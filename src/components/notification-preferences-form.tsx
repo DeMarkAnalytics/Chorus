@@ -21,6 +21,7 @@ interface NotificationPreferences {
   questionsRequested: boolean;
   questionsAnswered: boolean;
   mentioned: boolean;
+  pendingDigest: boolean;
 }
 
 const DEFAULT_PREFERENCES: NotificationPreferences = {
@@ -38,6 +39,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   questionsRequested: true,
   questionsAnswered: true,
   mentioned: true,
+  pendingDigest: true,
 };
 
 type PreferenceKey = keyof NotificationPreferences;
@@ -91,6 +93,10 @@ const PREFERENCE_GROUPS: PreferenceGroup[] = [
     labelKey: "mentionEvents",
     items: [{ key: "mentioned", labelKey: "mentioned" }],
   },
+  {
+    labelKey: "digestEvents",
+    items: [{ key: "pendingDigest", labelKey: "pendingDigest" }],
+  },
 ];
 
 export function NotificationPreferencesForm() {
@@ -122,6 +128,7 @@ export function NotificationPreferencesForm() {
               questionsRequested,
               questionsAnswered,
               mentioned,
+              pendingDigest,
             } = json.data;
             setPreferences({
               taskAssigned,
@@ -138,6 +145,7 @@ export function NotificationPreferencesForm() {
               questionsRequested: questionsRequested ?? true,
               questionsAnswered: questionsAnswered ?? true,
               mentioned: mentioned ?? true,
+              pendingDigest: pendingDigest ?? true,
             });
           }
         }
