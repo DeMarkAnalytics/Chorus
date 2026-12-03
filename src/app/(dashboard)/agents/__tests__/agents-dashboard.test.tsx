@@ -114,6 +114,9 @@ describe("Agents dashboard", () => {
     expect(cells[6]).toHaveTextContent("12.5%");
     expect(cells[6]).not.toHaveTextContent("Partial history");
     expect(cells[7]).toHaveTextContent("15%Partial history");
+    const missingValues = within(screen.getByRole("row", { name: /^Cal/ })).getAllByRole("cell");
+    expect(missingValues[1]).toHaveTextContent("Unknown");
+    expect(missingValues[5]).toHaveTextContent("Unknown");
     expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", GENERATED_AT);
   });
 

@@ -86,6 +86,7 @@ function SessionList({ sessions }: { sessions: DashboardSession[] }) {
 
 export function AgentsDashboard({ canViewAgents }: { canViewAgents: boolean }) {
   const t = useTranslations("agentsDashboard");
+  const common = useTranslations("common");
   const locale = useLocale();
   const format = useFormatter();
   const relativeTime = useRelativeTime();
@@ -156,7 +157,7 @@ export function AgentsDashboard({ canViewAgents }: { canViewAgents: boolean }) {
                   {agents.map((agent) => (
                     <TableRow key={agent.uuid} className="[&>td]:align-top">
                       <TableCell className="font-medium">{agent.name}</TableCell>
-                      <TableCell>{agent.owner?.name ?? "–"}</TableCell>
+                      <TableCell>{agent.owner?.name ?? common("unknown")}</TableCell>
                       <TableCell><Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge></TableCell>
                       <TableCell className="tabular-nums">{agent.activeSessions.length}</TableCell>
                       <TableCell className="max-w-80"><SessionList sessions={agent.activeSessions} /></TableCell>
@@ -165,7 +166,7 @@ export function AgentsDashboard({ canViewAgents }: { canViewAgents: boolean }) {
                           <time dateTime={agent.lastHeartbeatAt}>
                             {relativeTime(agent.lastHeartbeatAt, generatedAt.getTime())}
                           </time>
-                        ) : "–"}
+                        ) : common("unknown")}
                       </TableCell>
                       {BUSY_WINDOWS.map((window) => (
                         <TableCell key={window} className="tabular-nums">
