@@ -53,8 +53,10 @@ describe("canViewAgentDashboard", () => {
   });
 
   it("denies everyone when the env var is unset or blank", async () => {
-    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", " , ");
-    expect(await canViewAgentDashboard(user("admin@chorus.local"))).toBe(false);
+    for (const blank of ["", "   ", " , "]) {
+      vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", blank);
+      expect(await canViewAgentDashboard(user("admin@chorus.local"))).toBe(false);
+    }
     delete process.env.CHORUS_AGENT_DASHBOARD_ADMINS;
     expect(await canViewAgentDashboard(user("admin@chorus.local"))).toBe(false);
     expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
