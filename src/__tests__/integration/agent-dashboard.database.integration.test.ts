@@ -110,6 +110,18 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     expect(await prisma.agentSessionInterval.count({ where: { sessionUuid: session.uuid, endedAt: null } })).toBe(1);
   });
 
+  it("treats a repeated close as a no-op", async () => {
+    vi.useRealTimers();
+    const session = await sessions.createSession({ companyUuid, agentUuid, name: "twice" });
+    const first = await sessions.closeSession(companyUuid, session.uuid);
+    const intervals = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
+
+    const second = await sessions.closeSession(companyUuid, session.uuid);
+
+    expect(second.lastActiveAt).toBe(first.lastActiveAt);
+    expect(await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } })).toEqual(intervals);
+  });
+
   it("closes a stale session's interval at its stale cutoff", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(at(10 * H));

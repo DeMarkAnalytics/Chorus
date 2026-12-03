@@ -242,28 +242,35 @@ export async function closeSession(
     data: { checkoutAt: new Date() },
   });
 
-  // Heartbeat, status flip and interval close commit together; a closed row keeps its timestamp.
+  const closeInclude = {
+    taskCheckins: { select: { taskUuid: true, checkinAt: true, checkoutAt: true } },
+  } as const;
+  // Heartbeat, status flip and interval close commit together. The update is guarded on the
+  // status read here, so a close that loses a race (e.g. to a reopen) returns the current row.
   const updated = await prisma.$transaction(async (tx) => {
     const prior = await tx.agentSession.findUnique({
       where: { uuid: sessionUuid },
       select: { status: true, lastActiveAt: true },
     });
+    if (!prior) throw new Error("Session not found");
+    if (prior.status === "closed") {
+      return tx.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid }, include: closeInclude });
+    }
     const closed = await tx.agentSession.update({
-      where: { uuid: sessionUuid },
-      data: { status: "closed", ...(prior?.status === "closed" ? {} : { lastActiveAt: new Date() }) },
-      include: {
-        taskCheckins: {
-          select: { taskUuid: true, checkinAt: true, checkoutAt: true },
-        },
-      },
+      where: { uuid: sessionUuid, status: prior.status },
+      data: { status: "closed", lastActiveAt: new Date() },
+      include: closeInclude,
     });
     // A stale session's interval ends at its stale cutoff, not at the close.
     const intervalEnd = Math.min(
       closed.lastActiveAt.getTime(),
-      (prior?.lastActiveAt ?? closed.lastActiveAt).getTime() + SESSION_STALE_THRESHOLD_MS
+      prior.lastActiveAt.getTime() + SESSION_STALE_THRESHOLD_MS
     );
     await closeSessionIntervals(tx, sessionUuid, new Date(intervalEnd));
     return closed;
+  }).catch((err: unknown) => {
+    if ((err as { code?: string })?.code !== "P2025") throw err;
+    return prisma.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid }, include: closeInclude });
   });
 
   for (const checkin of activeCheckins) {
