@@ -306,14 +306,6 @@ export default function DashboardLayout({
   // Shared sidebar content used by both desktop aside and mobile Sheet
   const SidebarContent = ({ mobile = false }: { mobile?: boolean }) => {
     const { canViewAgentDashboard } = useAuth();
-    // Global navigation items.
-    // Note: the former /agent-connections page + its RadioTower nav item were
-    // removed — that view now lives in the daemon chat modal opened from the
-    // bottom-right daemon-presence entry (the former path is redirected to the
-    // dashboard in middleware). See AgentConnectionsModal + DaemonPresenceEntry
-    // mounted in the shell below.
-    // Settings is NOT here — it moved to the resident footer (below), so it shows
-    // on every dashboard page (project + global), not just the global-nav branch.
     const globalNavItems = [
       { href: "/projects", label: t("nav.projects"), icon: FolderKanban },
       ...(canViewAgentDashboard ? [{ href: "/agents", label: t("nav.agents"), icon: Bot }] : []),

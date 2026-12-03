@@ -246,6 +246,53 @@ describe("Agents dashboard", () => {
     expect(authFetch).toHaveBeenNthCalledWith(4, "/api/agents/dashboard", expect.any(Object));
   });
 
+  it("retries the session probe after a transient failure instead of showing a denial", async () => {
+    let sessionCalls = 0;
+    vi.mocked(authFetch).mockImplementation(async (url) => {
+      if (url === "/api/agents/dashboard") return response();
+      return ++sessionCalls === 1 ? new Response(null, { status: 503 }) : sessionResponse(true);
+    });
+    renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);
+
+    expect(await screen.findByRole("link", { name: "Agents" })).toBeVisible();
+    expect(await screen.findByRole("table")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sessionCalls).toBe(2);
+  });
+
+  it("recovers a 401 on tab resume and retries the dashboard during the same refresh", async () => {
+    let sessionCalls = 0;
+    let dashboardCalls = 0;
+    vi.mocked(resyncRefreshTokenFromStore).mockResolvedValueOnce(true);
+    vi.mocked(authFetch).mockImplementation(async (url) => {
+      if (url === "/api/agents/dashboard") {
+        dashboardCalls++;
+        if (dashboardCalls === 2) return new Response(null, { status: 401 });
+        return response(AGENTS, dashboardCalls === 1 ? GENERATED_AT : "2026-12-03T12:01:00.000Z");
+      }
+      sessionCalls++;
+      if (sessionCalls === 2 || sessionCalls === 3) return new Response(null, { status: 401 });
+      return sessionResponse(true);
+    });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    renderLocalized(<AuthProvider><AgentsPage /></AuthProvider>);
+    expect(await screen.findByText(/Last refreshed/)).toHaveAttribute("datetime", GENERATED_AT);
+
+    visibility.mockReturnValue("hidden");
+    hidden.mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    visibility.mockReturnValue("visible");
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+
+    expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", "2026-12-03T12:01:00.000Z");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(resyncRefreshTokenFromStore).toHaveBeenCalledTimes(1);
+    expect(sessionCalls).toBe(4);
+    expect(dashboardCalls).toBe(3);
+  });
+
   it("denies direct navigation and hides the nav capability when the session lacks access", async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(sessionResponse(false));
     renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);

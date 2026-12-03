@@ -6,7 +6,7 @@ import type { AgentDashboard } from "@/services/agent-dashboard.service";
 const REFRESH_INTERVAL_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
-export function useAgentDashboard(enabled: boolean) {
+export function useAgentDashboard(enabled: boolean, refreshSession?: () => Promise<boolean>) {
   const [dashboard, setDashboard] = useState<AgentDashboard | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "forbidden">("loading");
 
@@ -27,12 +27,17 @@ export function useAgentDashboard(enabled: boolean) {
       }, REQUEST_TIMEOUT_MS);
       controller.signal.addEventListener("abort", () => clearTimeout(deadline), { once: true });
       try {
-        const response = await authFetch("/api/agents/dashboard", {
+        const options = {
           signal: controller.signal,
           cache: "no-store",
-        });
+        } as const;
+        let response = await authFetch("/api/agents/dashboard", options);
+        if (response.status === 401 && !controller.signal.aborted && await refreshSession?.()) {
+          if (controller.signal.aborted) return;
+          response = await authFetch("/api/agents/dashboard", options);
+        }
         if (controller.signal.aborted) return;
-        if (response.status === 403 || response.status === 401) {
+        if (response.status === 403) {
           setDashboard(null);
           setStatus("forbidden");
           return;
@@ -70,7 +75,7 @@ export function useAgentDashboard(enabled: boolean) {
       stopPolling();
       document.removeEventListener("visibilitychange", syncPolling);
     };
-  }, [enabled]);
+  }, [enabled, refreshSession]);
 
   return { dashboard, status };
 }

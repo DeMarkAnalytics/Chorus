@@ -38,10 +38,10 @@ interface AuthContextState {
   user: UserInfo | null;
   company: CompanyInfo | null;
   loading: boolean;
-  canViewAgentDashboard: boolean;
+  canViewAgentDashboard: boolean | null;
   error: string | null;
   logout: () => Promise<void>;
-  refreshSession: () => Promise<void>;
+  refreshSession: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextState | null>(null);
@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null);
   const [company, setCompany] = useState<CompanyInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [canViewAgentDashboard, setCanViewAgentDashboard] = useState(false);
+  const [canViewAgentDashboard, setCanViewAgentDashboard] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Handle a genuinely dead session: clear state and route to login.
@@ -120,67 +120,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [handleSessionExpired]);
 
-  // Initialize session on mount: a single probe. The probe request is
-  // matcher-covered (the middleware refreshes an expiring cookie on it), and
-  // fetchSession's verdict chain owns retry + iOS cookie-purge recovery — there is
-  // no separate init-time sync/recovery step. Cookie-based, so this populates
-  // `user` for every login mode (OIDC, default-auth, superadmin).
-  useEffect(() => {
-    const init = async () => {
-      setLoading(true);
-      await fetchSession();
-      setLoading(false);
-    };
-
-    init();
+  const pendingProbe = useRef<Promise<boolean> | null>(null);
+  const refreshSession = useCallback(() => {
+    pendingProbe.current ??= fetchSession().finally(() => {
+      pendingProbe.current = null;
+    });
+    return pendingProbe.current;
   }, [fetchSession]);
 
-  // Re-validate the session when the page is RESTORED after being backgrounded.
-  //
-  // This is the fix for the iOS Chrome (WebKit) report: long-backgrounded tabs are
-  // restored from bfcache / frozen state via `pageshow(persisted)` or a
-  // visibilitychange→visible with NO server document request. In that case the access
-  // cookie may have expired in the background and nothing has refreshed it. We prime the
-  // cookie (matcher-covered request → middleware refresh) and re-resolve the session, so a
-  // resumed tab with a still-valid refresh token stays logged in instead of bouncing.
-  // `fetchSession` itself only redirects after its full verdict chain (retry +
-  // recovery) fails, so a truly dead session still goes to /login cleanly.
-  //
-  // A ref holds the latest fetchSession so this effect can mount once (empty deps) without
-  // re-binding listeners on every fetchSession identity change.
-  const fetchSessionRef = useRef(fetchSession);
-  fetchSessionRef.current = fetchSession;
-  const revalidateInFlight = useRef(false);
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    setLoading(true);
+    void refreshSession().then(() => setLoading(false));
+  }, [refreshSession]);
 
-    // An in-flight guard collapses the burst of resume signals into a single
-    // prime+probe cycle: an iOS bfcache restore fires BOTH `pageshow(persisted)` and
-    // `visibilitychange→visible`, and a refocus can fire visibilitychange repeatedly.
-    // Without the guard each would kick its own prime + 1-2 probes. It is idempotent
-    // either way (no redirect storm), but the guard avoids the redundant traffic.
-    const revalidate = async () => {
-      if (revalidateInFlight.current) return;
-      revalidateInFlight.current = true;
-      // Recovery (iOS cookie purge) lives inside fetchSession's verdict chain — the
-      // resume path needs no separate recovery step. Concurrent resume requests from
-      // SSE contexts are harmless: rotation is off, so parallel middleware refreshes
-      // of the same refresh token all succeed (re-enabling rotation at the IdP would
-      // require reintroducing resume burst suppression — see the oidc-session-refresh
-      // spec).
-      try {
-        await fetchSessionRef.current();
-      } finally {
-        revalidateInFlight.current = false;
-      }
-    };
-
+  useEffect(() => {
     const onPageShow = (e: PageTransitionEvent) => {
       // Only react to bfcache restores; a normal load already ran the init effect.
-      if (e.persisted) revalidate();
+      if (e.persisted) void refreshSession();
     };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") revalidate();
+      if (document.visibilityState === "visible") void refreshSession();
     };
 
     window.addEventListener("pageshow", onPageShow);
@@ -190,7 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("pageshow", onPageShow);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, []);
+  }, [refreshSession]);
 
   // Logout
   const logout = async () => {
@@ -211,11 +170,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearUserManager();
       router.push("/login");
     }
-  };
-
-  // Manual session refresh
-  const refreshSession = async () => {
-    await fetchSession();
   };
 
   return (
