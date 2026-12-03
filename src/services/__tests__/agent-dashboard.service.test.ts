@@ -1,0 +1,358 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+const mockPrisma = vi.hoisted(() => ({
+  agent: { findMany: vi.fn() },
+  daemonConnection: { findMany: vi.fn(), groupBy: vi.fn() },
+  daemonExecution: { groupBy: vi.fn() },
+  agentSession: { findMany: vi.fn(), groupBy: vi.fn() },
+  agentSessionInterval: { findMany: vi.fn() },
+  daemonSessionTurn: { findMany: vi.fn() },
+  proposal: { findMany: vi.fn() },
+  idea: { findMany: vi.fn() },
+  $queryRaw: vi.fn(),
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
+const mockAccessibleProjectUuids = vi.hoisted(() => vi.fn());
+vi.mock("@/services/project-access.service", () => ({ accessibleProjectUuids: mockAccessibleProjectUuids }));
+
+import { getAgentDashboard, getSessionIntervalHistoryStart } from "@/services/agent-dashboard.service";
+import { enrichAgentLiveness, searchMentionables, type Mentionable } from "@/services/mention.service";
+import type { AuthContext } from "@/types/auth";
+
+const companyUuid = "company-1";
+const auth = { type: "user", companyUuid, actorUuid: "user-1" } as AuthContext;
+const H = 60 * 60 * 1000;
+const M = 60 * 1000;
+const now = new Date("2026-12-03T12:00:00.000Z");
+const at = (msBeforeNow: number) => new Date(now.getTime() - msBeforeNow);
+
+type Agent = { uuid: string; name: string; owner: { uuid: string; name: string | null } | null };
+
+function totalPrismaCalls(): number {
+  let n = mockPrisma.$queryRaw.mock.calls.length;
+  for (const [key, model] of Object.entries(mockPrisma)) {
+    if (key.startsWith("$")) continue;
+    for (const fn of Object.values(model as Record<string, ReturnType<typeof vi.fn>>)) {
+      n += fn.mock.calls.length;
+    }
+  }
+  return n;
+}
+
+function seedTwoAgents() {
+  const agents: Agent[] = [
+    { uuid: "agent-a", name: "Alpha", owner: { uuid: "user-1", name: "admin" } },
+    { uuid: "agent-b", name: "Bob", owner: null },
+  ];
+  mockPrisma.agent.findMany.mockResolvedValue(agents);
+  mockPrisma.daemonConnection.findMany.mockResolvedValue([
+    { agentUuid: "agent-a", status: "online", lastSeenAt: at(10_000) },
+    { agentUuid: "agent-b", status: "online", lastSeenAt: at(10 * M) },
+  ]);
+  mockPrisma.daemonExecution.groupBy.mockResolvedValue([{ agentUuid: "agent-a", _count: { _all: 2 } }]);
+  mockPrisma.agentSession.findMany.mockResolvedValue([
+    {
+      uuid: "session-a1",
+      agentUuid: "agent-a",
+      lastActiveAt: at(5 * M),
+      taskCheckins: [
+        { task: { uuid: "task-1", title: "Build it", projectUuid: "project-1", proposalUuid: "proposal-1" } },
+        { task: { uuid: "task-2", title: "Quick fix", projectUuid: "project-1", proposalUuid: null } },
+      ],
+    },
+    { uuid: "session-a2", agentUuid: "agent-a", lastActiveAt: at(2 * H), taskCheckins: [] },
+  ]);
+  mockPrisma.proposal.findMany.mockResolvedValue([
+    { uuid: "proposal-1", inputType: "idea", inputUuids: ["idea-1"] },
+  ]);
+  mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-1", title: "The idea", projectUuid: "project-1" }]);
+  mockAccessibleProjectUuids.mockResolvedValue(["project-1"]);
+  mockPrisma.daemonConnection.groupBy.mockResolvedValue([
+    { agentUuid: "agent-a", _max: { lastSeenAt: at(10_000) } },
+    { agentUuid: "agent-b", _max: { lastSeenAt: at(10 * M) } },
+  ]);
+  mockPrisma.agentSession.groupBy.mockResolvedValue([
+    { agentUuid: "agent-a", _max: { lastActiveAt: at(5 * M) } },
+    { agentUuid: "agent-b", _max: { lastActiveAt: at(3 * M) } },
+  ]);
+  mockPrisma.agentSessionInterval.findMany.mockResolvedValue([
+    { agentUuid: "agent-a", startedAt: at(3 * H), endedAt: at(1 * H), session: { lastActiveAt: at(5 * M) } },
+    { agentUuid: "agent-a", startedAt: at(30 * M), endedAt: null, session: { lastActiveAt: at(5 * M) } },
+    { agentUuid: "agent-b", startedAt: at(12 * H), endedAt: null, session: { lastActiveAt: at(10 * H) } },
+  ]);
+  mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
+    { startedAt: at(20 * M), endedAt: null, status: "running", session: { agentUuid: "agent-a" } },
+    { startedAt: at(26 * H), endedAt: at(23 * H), status: "ended", session: { agentUuid: "agent-a" } },
+    { startedAt: null, endedAt: null, status: "pending", session: { agentUuid: "agent-b" } },
+  ]);
+  mockPrisma.$queryRaw.mockResolvedValue([{ finished_at: at(48 * H) }]);
+}
+
+function seedAgents(count: number) {
+  const agents: Agent[] = Array.from({ length: count }, (_, i) => ({
+    uuid: `agent-${i}`,
+    name: `Agent ${i}`,
+    owner: { uuid: "user-1", name: "admin" },
+  }));
+  mockPrisma.agent.findMany.mockResolvedValue(agents);
+  mockPrisma.daemonConnection.findMany.mockResolvedValue(
+    agents.map((a) => ({ agentUuid: a.uuid, status: "online", lastSeenAt: at(1000) }))
+  );
+  mockPrisma.daemonExecution.groupBy.mockResolvedValue(
+    agents.map((a) => ({ agentUuid: a.uuid, _count: { _all: 1 } }))
+  );
+  mockPrisma.agentSession.findMany.mockResolvedValue(
+    agents.map((a, i) => ({
+      uuid: `session-${i}`,
+      agentUuid: a.uuid,
+      lastActiveAt: at(M),
+      taskCheckins: [
+        { task: { uuid: `task-${i}`, title: "T", projectUuid: "project-1", proposalUuid: `proposal-${i}` } },
+      ],
+    }))
+  );
+  mockPrisma.proposal.findMany.mockResolvedValue(
+    agents.map((_, i) => ({ uuid: `proposal-${i}`, inputType: "idea", inputUuids: [`idea-${i}`] }))
+  );
+  mockPrisma.idea.findMany.mockResolvedValue(
+    agents.map((_, i) => ({ uuid: `idea-${i}`, title: "I", projectUuid: "project-1" }))
+  );
+  mockAccessibleProjectUuids.mockResolvedValue(["project-1"]);
+  mockPrisma.daemonConnection.groupBy.mockResolvedValue(
+    agents.map((a) => ({ agentUuid: a.uuid, _max: { lastSeenAt: at(1000) } }))
+  );
+  mockPrisma.agentSession.groupBy.mockResolvedValue(
+    agents.map((a) => ({ agentUuid: a.uuid, _max: { lastActiveAt: at(M) } }))
+  );
+  mockPrisma.agentSessionInterval.findMany.mockResolvedValue(
+    agents.map((a) => ({ agentUuid: a.uuid, startedAt: at(H), endedAt: null, session: { lastActiveAt: at(M) } }))
+  );
+  mockPrisma.daemonSessionTurn.findMany.mockResolvedValue(
+    agents.map((a) => ({ startedAt: at(H), endedAt: at(M), status: "ended", session: { agentUuid: a.uuid } }))
+  );
+  mockPrisma.$queryRaw.mockResolvedValue([{ finished_at: at(30 * 24 * H) }]);
+}
+
+// enrichAgentLiveness reads the wall clock, so pin it to the fixtures' `now`.
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("getAgentDashboard", () => {
+  it("returns the exact contract for multiple agents", async () => {
+    seedTwoAgents();
+
+    const result = await getAgentDashboard(auth, now);
+
+    expect(result).toEqual({
+      generatedAt: now.toISOString(),
+      agents: [
+        {
+          uuid: "agent-a",
+          name: "Alpha",
+          owner: { uuid: "user-1", name: "admin" },
+          online: true,
+          activeSessions: [
+            {
+              sessionUuid: "session-a1",
+              instance: null,
+              lastActiveAt: at(5 * M).toISOString(),
+              stale: false,
+              checkins: [
+                { taskUuid: "task-1", taskTitle: "Build it", ideaUuid: "idea-1", ideaTitle: "The idea", projectUuid: "project-1" },
+                { taskUuid: "task-2", taskTitle: "Quick fix", ideaUuid: null, ideaTitle: null, projectUuid: "project-1" },
+              ],
+            },
+            {
+              sessionUuid: "session-a2",
+              instance: null,
+              lastActiveAt: at(2 * H).toISOString(),
+              stale: true,
+              checkins: [],
+            },
+          ],
+          lastHeartbeatAt: at(10_000).toISOString(),
+          // 24h: [3h,1h) + [30m,now) + [26h,23h)∩24h = 2h + 30m + 1h = 3.5h
+          // 7d:  2h + 30m + 3h = 5.5h
+          busyPct: { "24h": 14.6, "7d": 3.3 },
+          historyComplete: { "24h": true, "7d": false },
+        },
+        {
+          uuid: "agent-b",
+          name: "Bob",
+          owner: null,
+          online: false,
+          activeSessions: [],
+          lastHeartbeatAt: at(3 * M).toISOString(),
+          // open interval [12h, 10h+1h stale cutoff) = 3h
+          busyPct: { "24h": 12.5, "7d": 1.8 },
+          historyComplete: { "24h": true, "7d": false },
+        },
+      ],
+    });
+  });
+
+  it("scopes every query to the company", async () => {
+    seedTwoAgents();
+    await getAgentDashboard(auth, now);
+
+    for (const fn of [
+      mockPrisma.agent.findMany,
+      mockPrisma.agentSession.findMany,
+      mockPrisma.agentSession.groupBy,
+      mockPrisma.daemonConnection.groupBy,
+      mockPrisma.agentSessionInterval.findMany,
+      mockPrisma.proposal.findMany,
+      mockPrisma.idea.findMany,
+    ]) {
+      expect(fn.mock.calls[0][0].where.companyUuid).toBe(companyUuid);
+    }
+    expect(mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0].where.session.companyUuid).toBe(companyUuid);
+  });
+
+  it("issues the same number of queries for 1 agent and for 50 agents", async () => {
+    seedAgents(1);
+    await getAgentDashboard(auth, now);
+    const one = totalPrismaCalls();
+
+    vi.resetAllMocks();
+    seedAgents(50);
+    const result = await getAgentDashboard(auth, now);
+    const fifty = totalPrismaCalls();
+
+    expect(result.agents).toHaveLength(50);
+    expect(one).toBe(fifty);
+    expect(one).toBe(11);
+  });
+
+  it("returns an empty list without further queries when the company has no agents", async () => {
+    mockPrisma.agent.findMany.mockResolvedValue([]);
+    expect(await getAgentDashboard(auth, now)).toEqual({ generatedAt: now.toISOString(), agents: [] });
+    expect(totalPrismaCalls()).toBe(1);
+  });
+
+  it("reports null heartbeat and zero busy time for an agent with no activity", async () => {
+    seedAgents(1);
+    mockPrisma.daemonConnection.findMany.mockResolvedValue([]);
+    mockPrisma.daemonExecution.groupBy.mockResolvedValue([]);
+    mockPrisma.agentSession.findMany.mockResolvedValue([]);
+    mockPrisma.daemonConnection.groupBy.mockResolvedValue([]);
+    mockPrisma.agentSession.groupBy.mockResolvedValue([]);
+    mockPrisma.agentSessionInterval.findMany.mockResolvedValue([]);
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([]);
+    mockPrisma.$queryRaw.mockResolvedValue([]);
+
+    const [agent] = (await getAgentDashboard(auth, now)).agents;
+    expect(agent).toMatchObject({
+      online: false,
+      activeSessions: [],
+      lastHeartbeatAt: null,
+      busyPct: { "24h": 0, "7d": 0 },
+      historyComplete: { "24h": false, "7d": false },
+    });
+    expect(mockPrisma.proposal.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("project visibility", () => {
+  it("redacts task and idea titles from projects the caller cannot see", async () => {
+    seedTwoAgents();
+    mockPrisma.agentSession.findMany.mockResolvedValue([
+      {
+        uuid: "session-a1",
+        agentUuid: "agent-a",
+        lastActiveAt: at(5 * M),
+        taskCheckins: [
+          { task: { uuid: "task-1", title: "Visible task", projectUuid: "project-1", proposalUuid: "proposal-1" } },
+          { task: { uuid: "task-2", title: "Private task", projectUuid: "project-private", proposalUuid: null } },
+        ],
+      },
+    ]);
+    mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-1", title: "Private idea", projectUuid: "project-private" }]);
+
+    const [agent] = (await getAgentDashboard(auth, now)).agents;
+    expect(mockAccessibleProjectUuids).toHaveBeenCalledWith(auth);
+    expect(agent.activeSessions[0].checkins).toEqual([
+      { taskUuid: "task-1", taskTitle: "Visible task", ideaUuid: null, ideaTitle: null, projectUuid: "project-1" },
+      { taskUuid: "task-2", taskTitle: null, ideaUuid: null, ideaTitle: null, projectUuid: "project-private" },
+    ]);
+  });
+
+  it("skips the access lookup when no session has a check-in", async () => {
+    seedAgents(1);
+    mockPrisma.agentSession.findMany.mockResolvedValue([
+      { uuid: "session-0", agentUuid: "agent-0", lastActiveAt: at(M), taskCheckins: [] },
+    ]);
+    await getAgentDashboard(auth, now);
+    expect(mockAccessibleProjectUuids).not.toHaveBeenCalled();
+  });
+});
+
+describe("history bounds", () => {
+  it("fetches open intervals only when their stale cutoff can reach the 7d window", async () => {
+    seedAgents(1);
+    await getAgentDashboard(auth, now);
+    const { where } = mockPrisma.agentSessionInterval.findMany.mock.calls[0][0];
+    expect(where.OR).toEqual([
+      { endedAt: null, session: { lastActiveAt: { gt: new Date(now.getTime() - 7 * 24 * H - H) } } },
+      { endedAt: { gt: new Date(now.getTime() - 7 * 24 * H) } },
+    ]);
+  });
+});
+
+describe("presence parity with the @mention picker", () => {
+  it("dashboard online equals enrichAgentLiveness and searchMentionables for the same fixtures", async () => {
+    seedTwoAgents();
+    const dashboard = await getAgentDashboard(auth, now);
+
+    const direct: Mentionable[] = [
+      { type: "agent", uuid: "agent-a", name: "Alpha" },
+      { type: "agent", uuid: "agent-b", name: "Bob" },
+    ];
+    await enrichAgentLiveness(companyUuid, direct);
+
+    mockPrisma.agent.findMany.mockResolvedValue([
+      { uuid: "agent-a", name: "Alpha", roles: [] },
+      { uuid: "agent-b", name: "Bob", roles: [] },
+    ]);
+    const picker = await searchMentionables({
+      companyUuid,
+      query: "",
+      actorType: "user",
+      actorUuid: "user-1",
+    });
+
+    const onlineOf = (list: Array<{ uuid: string; online?: boolean }>) =>
+      Object.fromEntries(list.map((m) => [m.uuid, m.online]));
+    expect(onlineOf(dashboard.agents)).toEqual({ "agent-a": true, "agent-b": false });
+    expect(onlineOf(dashboard.agents)).toEqual(onlineOf(direct));
+    expect(onlineOf(dashboard.agents)).toEqual(onlineOf(picker));
+  });
+});
+
+describe("getSessionIntervalHistoryStart", () => {
+  it("returns the migration finish time", async () => {
+    mockPrisma.$queryRaw.mockResolvedValue([{ finished_at: at(H) }]);
+    expect(await getSessionIntervalHistoryStart()).toEqual(at(H));
+  });
+
+  it("returns null when the migration row is missing", async () => {
+    mockPrisma.$queryRaw.mockResolvedValue([]);
+    expect(await getSessionIntervalHistoryStart()).toBeNull();
+  });
+
+  it("returns null when the schema was pushed without a migrations table", async () => {
+    mockPrisma.$queryRaw.mockRejectedValue(new Error('relation "_prisma_migrations" does not exist'));
+    expect(await getSessionIntervalHistoryStart()).toBeNull();
+  });
+
+  it("rethrows unrelated database errors", async () => {
+    mockPrisma.$queryRaw.mockRejectedValue(new Error("connection refused"));
+    await expect(getSessionIntervalHistoryStart()).rejects.toThrow("connection refused");
+  });
+});

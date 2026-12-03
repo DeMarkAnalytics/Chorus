@@ -52,6 +52,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/agent-connections/route.ts": "agent/daemon connection registry (owner-scoped)",
   "src/app/api/agents/[uuid]/route.ts": "agent management (owner-scoped)",
   "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner-scoped)",
+  "src/app/api/agents/dashboard/route.ts": "company agent dashboard (env allow-listed user UUIDs; titles from projects the caller cannot see are redacted, task/project UUIDs are returned)",
   "src/app/api/agents/route.ts": "agent management",
   "src/app/api/api-keys/[uuid]/route.ts": "API keys",
   "src/app/api/api-keys/route.ts": "API keys",
