@@ -93,4 +93,32 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     expect(closed.agents[0].activeSessions).toEqual([]);
     expect(closed.agents[0].lastHeartbeatAt).toBe(at(3.5 * H).toISOString());
   });
+
+  it("lets only one of two concurrent reopens open an interval", async () => {
+    vi.useRealTimers();
+    const session = await sessions.createSession({ companyUuid, agentUuid, name: "racer" });
+    await sessions.closeSession(companyUuid, session.uuid);
+
+    const results = await Promise.allSettled([
+      sessions.reopenSession(companyUuid, session.uuid),
+      sessions.reopenSession(companyUuid, session.uuid),
+    ]);
+
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const [rejected] = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(String(rejected.reason)).toContain("Only closed sessions can be reopened");
+    expect(await prisma.agentSessionInterval.count({ where: { sessionUuid: session.uuid, endedAt: null } })).toBe(1);
+  });
+
+  it("closes a stale session's interval at its stale cutoff", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(10 * H));
+    const session = await sessions.createSession({ companyUuid, agentUuid, name: "idle" });
+    vi.setSystemTime(at(20 * H));
+    await sessions.closeSession(companyUuid, session.uuid);
+
+    const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
+    expect(row.endedAt).toEqual(at(11 * H));
+    vi.useRealTimers();
+  });
 });

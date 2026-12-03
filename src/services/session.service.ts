@@ -242,15 +242,15 @@ export async function closeSession(
     data: { checkoutAt: new Date() },
   });
 
-  // Refresh lastActiveAt while the row is still open, then flip to closed.
-  // touchLastActiveAt itself will no-op once status='closed', so this
-  // ordering is the correct way to capture the close timestamp.
-  await touchLastActiveAt(sessionUuid);
-
+  // Heartbeat, status flip and interval close commit together; a closed row keeps its timestamp.
   const updated = await prisma.$transaction(async (tx) => {
+    const prior = await tx.agentSession.findUnique({
+      where: { uuid: sessionUuid },
+      select: { status: true, lastActiveAt: true },
+    });
     const closed = await tx.agentSession.update({
       where: { uuid: sessionUuid },
-      data: { status: "closed" },
+      data: { status: "closed", ...(prior?.status === "closed" ? {} : { lastActiveAt: new Date() }) },
       include: {
         taskCheckins: {
           select: { taskUuid: true, checkinAt: true, checkoutAt: true },
@@ -260,7 +260,7 @@ export async function closeSession(
     // A stale session's interval ends at its stale cutoff, not at the close.
     const intervalEnd = Math.min(
       closed.lastActiveAt.getTime(),
-      session.lastActiveAt.getTime() + SESSION_STALE_THRESHOLD_MS
+      (prior?.lastActiveAt ?? closed.lastActiveAt).getTime() + SESSION_STALE_THRESHOLD_MS
     );
     await closeSessionIntervals(tx, sessionUuid, new Date(intervalEnd));
     return closed;
@@ -417,8 +417,9 @@ export async function reopenSession(
   if (session.status !== "closed") throw new Error("Only closed sessions can be reopened");
 
   const updated = await prisma.$transaction(async (tx) => {
+    // The status guard makes a concurrent reopen that loses the race fail (P2025) instead of opening a second interval.
     const reopened = await tx.agentSession.update({
-      where: { uuid: sessionUuid },
+      where: { uuid: sessionUuid, status: "closed" },
       data: { status: "active", lastActiveAt: new Date() },
       include: {
         taskCheckins: {
@@ -434,6 +435,9 @@ export async function reopenSession(
       startedAt: reopened.lastActiveAt,
     });
     return reopened;
+  }).catch((err: unknown) => {
+    if ((err as { code?: string })?.code === "P2025") throw new Error("Only closed sessions can be reopened");
+    throw err;
   });
 
   return formatSessionResponse(updated);

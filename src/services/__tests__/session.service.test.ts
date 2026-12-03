@@ -196,6 +196,7 @@ describe("closeSession", () => {
   it("ends a stale session's interval at its stale cutoff, not at the close", async () => {
     const lastActive = new Date(now.getTime() - 10 * 60 * 60 * 1000);
     mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession({ lastActiveAt: lastActive }));
+    mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "active", lastActiveAt: lastActive });
     mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
     mockPrisma.sessionTaskCheckin.updateMany.mockResolvedValue({ count: 0 });
     mockPrisma.agentSession.update.mockResolvedValue(makeSession({ status: "closed", lastActiveAt: now }));
@@ -205,6 +206,23 @@ describe("closeSession", () => {
     expect(mockPrisma.agentSessionInterval.updateMany).toHaveBeenCalledWith({
       where: { sessionUuid, endedAt: null },
       data: { endedAt: new Date(lastActive.getTime() + SESSION_STALE_THRESHOLD_MS) },
+    });
+  });
+
+  it("keeps an already-closed session's timestamp and closes intervals at it", async () => {
+    const closedAt = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession({ status: "closed", lastActiveAt: closedAt }));
+    mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "closed", lastActiveAt: closedAt });
+    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
+    mockPrisma.sessionTaskCheckin.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.agentSession.update.mockResolvedValue(makeSession({ status: "closed", lastActiveAt: closedAt }));
+
+    await closeSession(companyUuid, sessionUuid);
+
+    expect(mockPrisma.agentSession.update.mock.calls[0][0].data).toEqual({ status: "closed" });
+    expect(mockPrisma.agentSessionInterval.updateMany).toHaveBeenCalledWith({
+      where: { sessionUuid, endedAt: null },
+      data: { endedAt: closedAt },
     });
   });
 
@@ -242,6 +260,15 @@ describe("reopenSession", () => {
   it("should throw when session is not closed", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession({ status: "active" }));
     await expect(reopenSession(companyUuid, sessionUuid)).rejects.toThrow("Only closed sessions can be reopened");
+  });
+
+  it("guards the reopen on status='closed' so a lost race opens no second interval", async () => {
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession({ status: "closed" }));
+    mockPrisma.agentSession.update.mockRejectedValue(Object.assign(new Error("Record not found"), { code: "P2025" }));
+
+    await expect(reopenSession(companyUuid, sessionUuid)).rejects.toThrow("Only closed sessions can be reopened");
+    expect(mockPrisma.agentSession.update.mock.calls[0][0].where).toEqual({ uuid: sessionUuid, status: "closed" });
+    expect(mockPrisma.agentSessionInterval.create).not.toHaveBeenCalled();
   });
 });
 
