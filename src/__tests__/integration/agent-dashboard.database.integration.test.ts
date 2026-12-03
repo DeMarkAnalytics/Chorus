@@ -23,6 +23,7 @@ const url = process.env.AGENT_DASHBOARD_DATABASE_URL;
 describe.skipIf(!url)("agent dashboard busy time through the real session write path", () => {
   const companyUuid = randomUUID();
   const agentUuid = randomUUID();
+  const auth = { type: "user" as const, companyUuid, actorUuid: randomUUID() };
   const H = 60 * 60 * 1000;
   const t0 = new Date("2026-11-20T08:00:00.000Z");
   const at = (offsetMs: number) => new Date(t0.getTime() + offsetMs);
@@ -65,7 +66,7 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
 
     // Mid-second-stretch: 1h closed stretch + 15m of the open one.
     vi.setSystemTime(at(3.25 * H));
-    const open = await dashboard.getAgentDashboard(companyUuid, at(3.25 * H));
+    const open = await dashboard.getAgentDashboard(auth, at(3.25 * H));
     expect(open.agents[0].busyPct["24h"]).toBe(Math.round(((1.25 * H) / (24 * H)) * 1000) / 10);
     expect(open.agents[0].activeSessions.map((s) => s.sessionUuid)).toEqual([session.uuid]);
 
@@ -83,7 +84,7 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     ]);
 
     vi.setSystemTime(at(4 * H));
-    const closed = await dashboard.getAgentDashboard(companyUuid, at(4 * H));
+    const closed = await dashboard.getAgentDashboard(auth, at(4 * H));
     // 1h + 30m busy; the 2h gap between close and reopen is not counted.
     expect(closed.agents[0].busyPct).toEqual({
       "24h": Math.round(((1.5 * H) / (24 * H)) * 1000) / 10,

@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { SESSION_STALE_THRESHOLD_MS } from "@/services/session.service";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
+import { accessibleProjectUuids } from "@/services/project-access.service";
+import type { AuthContext } from "@/types/auth";
 import {
   BUSY_WINDOWS_MS,
   busyPctByWindow,
@@ -18,7 +20,7 @@ import {
 
 export interface DashboardCheckin {
   taskUuid: string;
-  taskTitle: string;
+  taskTitle: string | null;
   ideaUuid: string | null;
   ideaTitle: string | null;
   projectUuid: string;
@@ -78,9 +80,10 @@ function laterOf(a: Date | null | undefined, b: Date | null | undefined): Date |
 }
 
 export async function getAgentDashboard(
-  companyUuid: string,
+  auth: AuthContext,
   now: Date = new Date()
 ): Promise<AgentDashboard> {
+  const { companyUuid } = auth;
   const agents = await prisma.agent.findMany({
     where: { companyUuid },
     select: { uuid: true, name: true, owner: { select: { uuid: true, name: true } } },
@@ -124,7 +127,11 @@ export async function getAgentDashboard(
         companyUuid,
         agentUuid: { in: agentUuids },
         startedAt: { lt: now },
-        OR: [{ endedAt: null }, { endedAt: { gt: windowStart } }],
+        OR: [
+          // An open interval ends by lastActiveAt + threshold, so older ones add nothing.
+          { endedAt: null, session: { lastActiveAt: { gt: new Date(windowStart.getTime() - SESSION_STALE_THRESHOLD_MS) } } },
+          { endedAt: { gt: windowStart } },
+        ],
       },
       select: {
         agentUuid: true,
@@ -149,10 +156,11 @@ export async function getAgentDashboard(
     getSessionIntervalHistoryStart(),
   ]);
 
-  const ideaTitleByTask = await resolveTaskIdeas(
-    companyUuid,
-    sessions.flatMap((s) => s.taskCheckins.map((c) => c.task))
-  );
+  const checkinTasks = sessions.flatMap((s) => s.taskCheckins.map((c) => c.task));
+  const [ideaByTask, visibleProjects] = await Promise.all([
+    resolveTaskIdeas(companyUuid, checkinTasks),
+    checkinTasks.length > 0 ? accessibleProjectUuids(auth).then((u) => new Set(u)) : new Set<string>(),
+  ]);
 
   const onlineByAgent = new Map(mentionables.map((m) => [m.uuid, m.online === true]));
   const sessionsByAgent = new Map<string, DashboardSession[]>();
@@ -162,13 +170,15 @@ export async function getAgentDashboard(
       instance: null,
       lastActiveAt: s.lastActiveAt.toISOString(),
       stale: isSessionStale(s.lastActiveAt, now, SESSION_STALE_THRESHOLD_MS),
+      // Titles from projects the caller cannot see are redacted to null.
       checkins: s.taskCheckins.map(({ task }) => {
-        const idea = ideaTitleByTask.get(task.uuid) ?? null;
+        const idea = ideaByTask.get(task.uuid);
+        const ideaVisible = idea !== undefined && visibleProjects.has(idea.projectUuid);
         return {
           taskUuid: task.uuid,
-          taskTitle: task.title,
-          ideaUuid: idea?.uuid ?? null,
-          ideaTitle: idea?.title ?? null,
+          taskTitle: visibleProjects.has(task.projectUuid) ? task.title : null,
+          ideaUuid: ideaVisible ? idea.uuid : null,
+          ideaTitle: ideaVisible ? idea.title : null,
           projectUuid: task.projectUuid,
         };
       }),
@@ -219,8 +229,8 @@ export async function getAgentDashboard(
 async function resolveTaskIdeas(
   companyUuid: string,
   tasks: Array<{ uuid: string; proposalUuid: string | null }>
-): Promise<Map<string, { uuid: string; title: string }>> {
-  const result = new Map<string, { uuid: string; title: string }>();
+): Promise<Map<string, { uuid: string; title: string; projectUuid: string }>> {
+  const result = new Map<string, { uuid: string; title: string; projectUuid: string }>();
   const proposalUuids = [...new Set(tasks.flatMap((t) => (t.proposalUuid ? [t.proposalUuid] : [])))];
   if (proposalUuids.length === 0) return result;
 
@@ -237,7 +247,7 @@ async function resolveTaskIdeas(
 
   const ideas = await prisma.idea.findMany({
     where: { companyUuid, uuid: { in: [...new Set(ideaByProposal.values())] } },
-    select: { uuid: true, title: true },
+    select: { uuid: true, title: true, projectUuid: true },
   });
   const ideaByUuid = new Map(ideas.map((i) => [i.uuid, i]));
   for (const t of tasks) {

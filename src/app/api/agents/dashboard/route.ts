@@ -14,5 +14,5 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   if (!(await canViewAgentDashboard(auth))) {
     return errors.forbidden("Agent dashboard access requires an allow-listed user");
   }
-  return success(await getAgentDashboard(auth.companyUuid));
+  return success(await getAgentDashboard(auth));
 });

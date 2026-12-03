@@ -62,7 +62,7 @@ describe("GET /api/agents/dashboard", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: dashboard });
-    expect(mockGetAgentDashboard).toHaveBeenCalledWith(companyUuid);
+    expect(mockGetAgentDashboard).toHaveBeenCalledWith(expect.objectContaining({ companyUuid, actorUuid: "user-1" }));
   });
 
   it("returns 403 for a user who is not allow-listed", async () => {
