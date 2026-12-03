@@ -582,7 +582,7 @@ export function compareMentionables(a: Mentionable, b: Mentionable): number {
  *
  * Mutates the `online`/`activeCount` fields of the agent entries in `results`.
  */
-async function enrichAgentLiveness(
+export async function enrichAgentLiveness(
   companyUuid: string,
   results: Mentionable[]
 ): Promise<void> {
