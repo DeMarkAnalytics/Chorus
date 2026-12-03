@@ -824,7 +824,7 @@ model DaemonSessionTurn {
 
   @@unique([sessionUuid, seq])
   @@index([sessionUuid, status])
-  @@index([sessionUuid, endedAt])
+  @@index([endedAt], map: "fork_DaemonSessionTurn_endedAt_idx")
 }
 
 // A single user/assistant transcript message on a turn. Tool-call, tool-result,

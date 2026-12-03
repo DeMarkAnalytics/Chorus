@@ -193,6 +193,21 @@ describe("closeSession", () => {
     });
   });
 
+  it("ends a stale session's interval at its stale cutoff, not at the close", async () => {
+    const lastActive = new Date(now.getTime() - 10 * 60 * 60 * 1000);
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession({ lastActiveAt: lastActive }));
+    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
+    mockPrisma.sessionTaskCheckin.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.agentSession.update.mockResolvedValue(makeSession({ status: "closed", lastActiveAt: now }));
+
+    await closeSession(companyUuid, sessionUuid);
+
+    expect(mockPrisma.agentSessionInterval.updateMany).toHaveBeenCalledWith({
+      where: { sessionUuid, endedAt: null },
+      data: { endedAt: new Date(lastActive.getTime() + SESSION_STALE_THRESHOLD_MS) },
+    });
+  });
+
   it("should throw when session not found", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(null);
     await expect(closeSession(companyUuid, "missing")).rejects.toThrow("Session not found");

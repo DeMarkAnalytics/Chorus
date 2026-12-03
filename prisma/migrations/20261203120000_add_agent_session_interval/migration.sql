@@ -26,4 +26,9 @@ CREATE INDEX "agent_session_interval_companyUuid_idx" ON "agent_session_interval
 
 
 -- CreateIndex
-CREATE INDEX "DaemonSessionTurn_sessionUuid_endedAt_idx" ON "DaemonSessionTurn"("sessionUuid", "endedAt");
+CREATE INDEX "fork_DaemonSessionTurn_endedAt_idx" ON "DaemonSessionTurn"("endedAt");
+
+-- Sessions already active when history starts get an open interval from now.
+INSERT INTO "agent_session_interval" ("uuid", "companyUuid", "agentUuid", "sessionUuid", "startedAt")
+SELECT gen_random_uuid()::text, "companyUuid", "agentUuid", "uuid", CURRENT_TIMESTAMP
+FROM "AgentSession" WHERE "status" = 'active';

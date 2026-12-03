@@ -257,7 +257,12 @@ export async function closeSession(
         },
       },
     });
-    await closeSessionIntervals(tx, sessionUuid, closed.lastActiveAt);
+    // A stale session's interval ends at its stale cutoff, not at the close.
+    const intervalEnd = Math.min(
+      closed.lastActiveAt.getTime(),
+      session.lastActiveAt.getTime() + SESSION_STALE_THRESHOLD_MS
+    );
+    await closeSessionIntervals(tx, sessionUuid, new Date(intervalEnd));
     return closed;
   });
 
