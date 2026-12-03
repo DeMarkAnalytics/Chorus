@@ -27,6 +27,11 @@ const mockPrisma = vi.hoisted(() => ({
   agentInstance: {
     findMany: vi.fn(),
   },
+  agentSessionInterval: {
+    create: vi.fn(),
+    updateMany: vi.fn(),
+  },
+  $transaction: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
@@ -83,6 +88,9 @@ beforeEach(() => {
   // Default for touchLastActiveAt's status precheck — most tests operate on
   // active sessions and expect the lastActiveAt write to fire.
   mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "active" });
+  mockPrisma.$transaction.mockImplementation(
+    async (fn: (tx: typeof mockPrisma) => unknown) => fn(mockPrisma)
+  );
 });
 
 // ===== createSession =====
@@ -104,6 +112,9 @@ describe("createSession", () => {
     expect(result.checkins).toEqual([]);
     expect(result.lastActiveAt).toBe(now.toISOString());
     expect(mockPrisma.agentSession.create).toHaveBeenCalledOnce();
+    expect(mockPrisma.agentSessionInterval.create).toHaveBeenCalledWith({
+      data: { companyUuid, agentUuid, sessionUuid, startedAt: now },
+    });
   });
 
   it("should pass description when provided", async () => {
@@ -176,6 +187,10 @@ describe("closeSession", () => {
     expect(eventBus.emitChange).toHaveBeenCalledWith(
       expect.objectContaining({ entityUuid: taskUuid, action: "updated" })
     );
+    expect(mockPrisma.agentSessionInterval.updateMany).toHaveBeenCalledWith({
+      where: { sessionUuid, endedAt: null },
+      data: { endedAt: closedSession.lastActiveAt },
+    });
   });
 
   it("should throw when session not found", async () => {
@@ -199,6 +214,9 @@ describe("reopenSession", () => {
         data: expect.objectContaining({ status: "active" }),
       })
     );
+    expect(mockPrisma.agentSessionInterval.create).toHaveBeenCalledWith({
+      data: { companyUuid, agentUuid, sessionUuid, startedAt: reopened.lastActiveAt },
+    });
   });
 
   it("should throw when session not found", async () => {

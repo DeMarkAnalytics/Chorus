@@ -5,6 +5,7 @@
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { claimTask } from "@/services/task.service";
+import { openSessionInterval, closeSessionIntervals } from "@/services/session-interval.service";
 
 // ===== Type Definitions =====
 
@@ -112,14 +113,23 @@ function formatSessionResponse(
 
 // Create Session
 export async function createSession(params: SessionCreateParams): Promise<SessionResponse> {
-  const session = await prisma.agentSession.create({
-    data: {
-      companyUuid: params.companyUuid,
-      agentUuid: params.agentUuid,
-      name: params.name,
-      description: params.description ?? null,
-      status: "active",
-    },
+  const session = await prisma.$transaction(async (tx) => {
+    const created = await tx.agentSession.create({
+      data: {
+        companyUuid: params.companyUuid,
+        agentUuid: params.agentUuid,
+        name: params.name,
+        description: params.description ?? null,
+        status: "active",
+      },
+    });
+    await openSessionInterval(tx, {
+      companyUuid: created.companyUuid,
+      agentUuid: created.agentUuid,
+      sessionUuid: created.uuid,
+      startedAt: created.createdAt,
+    });
+    return created;
   });
 
   return formatSessionResponse(session);
@@ -237,14 +247,18 @@ export async function closeSession(
   // ordering is the correct way to capture the close timestamp.
   await touchLastActiveAt(sessionUuid);
 
-  const updated = await prisma.agentSession.update({
-    where: { uuid: sessionUuid },
-    data: { status: "closed" },
-    include: {
-      taskCheckins: {
-        select: { taskUuid: true, checkinAt: true, checkoutAt: true },
+  const updated = await prisma.$transaction(async (tx) => {
+    const closed = await tx.agentSession.update({
+      where: { uuid: sessionUuid },
+      data: { status: "closed" },
+      include: {
+        taskCheckins: {
+          select: { taskUuid: true, checkinAt: true, checkoutAt: true },
+        },
       },
-    },
+    });
+    await closeSessionIntervals(tx, sessionUuid, closed.lastActiveAt);
+    return closed;
   });
 
   for (const checkin of activeCheckins) {
@@ -397,15 +411,24 @@ export async function reopenSession(
   if (!session) throw new Error("Session not found");
   if (session.status !== "closed") throw new Error("Only closed sessions can be reopened");
 
-  const updated = await prisma.agentSession.update({
-    where: { uuid: sessionUuid },
-    data: { status: "active", lastActiveAt: new Date() },
-    include: {
-      taskCheckins: {
-        where: { checkoutAt: null },
-        select: { taskUuid: true, checkinAt: true, checkoutAt: true },
+  const updated = await prisma.$transaction(async (tx) => {
+    const reopened = await tx.agentSession.update({
+      where: { uuid: sessionUuid },
+      data: { status: "active", lastActiveAt: new Date() },
+      include: {
+        taskCheckins: {
+          where: { checkoutAt: null },
+          select: { taskUuid: true, checkinAt: true, checkoutAt: true },
+        },
       },
-    },
+    });
+    await openSessionInterval(tx, {
+      companyUuid: reopened.companyUuid,
+      agentUuid: reopened.agentUuid,
+      sessionUuid,
+      startedAt: reopened.lastActiveAt,
+    });
+    return reopened;
   });
 
   return formatSessionResponse(updated);

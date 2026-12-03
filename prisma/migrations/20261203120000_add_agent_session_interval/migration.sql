@@ -1,0 +1,26 @@
+-- CreateTable
+CREATE TABLE "agent_session_interval" (
+    "id" SERIAL NOT NULL,
+    "uuid" TEXT NOT NULL,
+    "companyUuid" TEXT NOT NULL,
+    "agentUuid" TEXT NOT NULL,
+    "sessionUuid" TEXT NOT NULL,
+    "startedAt" TIMESTAMP(3) NOT NULL,
+    "endedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "agent_session_interval_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "agent_session_interval_uuid_key" ON "agent_session_interval"("uuid");
+
+-- CreateIndex
+CREATE INDEX "agent_session_interval_agentUuid_startedAt_idx" ON "agent_session_interval"("agentUuid", "startedAt");
+
+-- CreateIndex
+CREATE INDEX "agent_session_interval_sessionUuid_endedAt_idx" ON "agent_session_interval"("sessionUuid", "endedAt");
+
+-- CreateIndex
+CREATE INDEX "agent_session_interval_companyUuid_idx" ON "agent_session_interval"("companyUuid");
+
