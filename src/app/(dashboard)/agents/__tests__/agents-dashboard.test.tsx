@@ -246,18 +246,56 @@ describe("Agents dashboard", () => {
     expect(authFetch).toHaveBeenNthCalledWith(4, "/api/agents/dashboard", expect.any(Object));
   });
 
-  it("retries the session probe after a transient failure instead of showing a denial", async () => {
-    let sessionCalls = 0;
-    vi.mocked(authFetch).mockImplementation(async (url) => {
-      if (url === "/api/agents/dashboard") return response();
-      return ++sessionCalls === 1 ? new Response(null, { status: 503 }) : sessionResponse(true);
-    });
-    renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);
+  it("recovers sidebar access after repeated transient failures without opening Agents", async () => {
+    vi.useFakeTimers();
+    vi.mocked(authFetch)
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(sessionResponse(true));
+    renderLocalized(<AuthProvider><TestSidebar /></AuthProvider>);
+    await act(async () => {});
+    expect(screen.queryByRole("link", { name: "Agents" })).toBeNull();
 
-    expect(await screen.findByRole("link", { name: "Agents" })).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.queryByRole("link", { name: "Agents" })).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByRole("link", { name: "Agents" })).toBeVisible();
+    expect(authFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not show an access denial when the initial session probe is unavailable", async () => {
+    vi.mocked(authFetch).mockImplementation(async (url) => (
+      url === "/api/agents/dashboard" ? response() : new Response(null, { status: 503 })
+    ));
+    renderLocalized(<AuthProvider><AgentsPage /></AuthProvider>);
+
     expect(await screen.findByRole("table")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(sessionCalls).toBe(2);
+  });
+
+  it("recovers when a stalled initial probe outlives a visibility change", async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const sessionFetches = vi.fn()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce(sessionResponse(true));
+    vi.mocked(authFetch).mockImplementation(async (url) => (
+      url === "/api/agents/dashboard" ? response() : sessionFetches()
+    ));
+    renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);
+    const signal = vi.mocked(authFetch).mock.calls[0][1]?.signal;
+
+    visibility.mockReturnValue("visible");
+    hidden.mockReturnValue(false);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(sessionFetches).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(signal?.aborted).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByRole("link", { name: "Agents" })).toBeVisible();
+    expect(screen.getByRole("table")).toBeVisible();
+    expect(sessionFetches).toHaveBeenCalledTimes(2);
   });
 
   it("recovers a 401 on tab resume and retries the dashboard during the same refresh", async () => {
@@ -299,6 +337,6 @@ describe("Agents dashboard", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("not authorised");
     expect(screen.queryByRole("link", { name: "Agents" })).toBeNull();
-    expect(authFetch).toHaveBeenCalledExactlyOnceWith("/api/session");
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith("/api/session", expect.any(Object));
   });
 });

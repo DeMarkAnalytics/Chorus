@@ -45,6 +45,8 @@ interface AuthContextState {
 }
 
 const AuthContext = createContext<AuthContextState | null>(null);
+const SESSION_PROBE_TIMEOUT_MS = 10_000;
+const UNKNOWN_ACCESS_RETRY_MS = 5_000;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -78,13 +80,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // refresh-token recovery (iOS cookie purge), and only a 401 that survives all of it
   // is a true re-login condition. A transient/network failure must NOT redirect (the
   // next request retries), so it leaves session state untouched.
-  const fetchSession = useCallback(async () => {
+  const fetchSession = useCallback(async (signal: AbortSignal) => {
+    async function probe() {
+      const response = await authFetch("/api/session", { signal });
+      signal.throwIfAborted();
+      return response;
+    }
+
     try {
-      let response = await authFetch("/api/session");
+      let response = await probe();
 
       if (response.status === 401) {
         // Retry once — a second middleware refresh chance for transient failures.
-        response = await authFetch("/api/session");
+        response = await probe();
         if (response.status === 401) {
           // Last resort before declaring death (idea 3bf0819c): the double-401 may be
           // an iOS cookie purge whose early resync (init/revalidate) lost a race —
@@ -94,9 +102,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // chance. The helper no-ops (false) without a stored refresh token, and a
           // genuinely dead RT fails the IdP exchange during the prime — so true
           // session death still lands in handleSessionExpired right below.
-          if (await resyncRefreshTokenFromStore()) {
-            response = await authFetch("/api/session");
-          }
+          const restored = await resyncRefreshTokenFromStore(signal);
+          signal.throwIfAborted();
+          if (restored) response = await probe();
         }
         if (response.status === 401) {
           // Genuine session death (survived middleware refresh AND recovery).
@@ -106,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const data = await response.json();
+      signal.throwIfAborted();
 
       if (data.success) {
         setUser(data.data.user);
@@ -122,7 +131,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const pendingProbe = useRef<Promise<boolean> | null>(null);
   const refreshSession = useCallback(() => {
-    pendingProbe.current ??= fetchSession().finally(() => {
+    if (pendingProbe.current) return pendingProbe.current;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const deadline = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve(false);
+      }, SESSION_PROBE_TIMEOUT_MS);
+    });
+    pendingProbe.current = Promise.race([fetchSession(controller.signal), deadline]).finally(() => {
+      clearTimeout(timer);
       pendingProbe.current = null;
     });
     return pendingProbe.current;
@@ -132,6 +151,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     void refreshSession().then(() => setLoading(false));
   }, [refreshSession]);
+
+  useEffect(() => {
+    if (loading || canViewAgentDashboard !== null) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) void refreshSession();
+    }, UNKNOWN_ACCESS_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [loading, canViewAgentDashboard, refreshSession]);
 
   useEffect(() => {
     const onPageShow = (e: PageTransitionEvent) => {
