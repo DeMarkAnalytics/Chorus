@@ -283,6 +283,19 @@ describe("project visibility", () => {
     ]);
   });
 
+  it("includes the idea's project for a visible cross-project check-in", async () => {
+    seedTwoAgents();
+    mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-1", title: "The idea", projectUuid: "idea-project" }]);
+    mockAccessibleProjectUuids.mockResolvedValue(["project-1", "idea-project"]);
+
+    const [agent] = (await getAgentDashboard(auth, now)).agents;
+    expect(agent.activeSessions[0].checkins[0]).toMatchObject({
+      ideaUuid: "idea-1",
+      ideaProjectUuid: "idea-project",
+      projectUuid: "project-1",
+    });
+  });
+
   it("skips the access lookup when no session has a check-in", async () => {
     seedAgents(1);
     mockPrisma.agentSession.findMany.mockResolvedValue([
