@@ -230,32 +230,27 @@ export async function closeSession(
 
   if (!session) throw new Error("Session not found");
 
-  // Query active checkins before batch checkout for event emission
-  const activeCheckins = await prisma.sessionTaskCheckin.findMany({
-    where: { sessionUuid, checkoutAt: null },
-    select: { task: { select: { uuid: true, projectUuid: true } } },
-  });
-
-  // Batch checkout all active checkins
-  await prisma.sessionTaskCheckin.updateMany({
-    where: { sessionUuid, checkoutAt: null },
-    data: { checkoutAt: new Date() },
-  });
-
   const closeInclude = {
     taskCheckins: { select: { taskUuid: true, checkinAt: true, checkoutAt: true } },
   } as const;
-  // Heartbeat, status flip and interval close commit together. The update is guarded on the
-  // status read here, so a close that loses a race (e.g. to a reopen) returns the current row.
-  const updated = await prisma.$transaction(async (tx) => {
-    const prior = await tx.agentSession.findUnique({
-      where: { uuid: sessionUuid },
-      select: { status: true, lastActiveAt: true },
-    });
+  // FOR UPDATE serializes close and reopen on this row, so the status read here stays true
+  // through the checkout, the flip and the interval close; an already-closed session is a no-op.
+  const { updated, activeCheckins } = await prisma.$transaction(async (tx) => {
+    const [prior] = await tx.$queryRaw<Array<{ status: string; lastActiveAt: Date }>>`
+      SELECT "status", "lastActiveAt" FROM "AgentSession" WHERE "uuid" = ${sessionUuid} FOR UPDATE`;
     if (!prior) throw new Error("Session not found");
     if (prior.status === "closed") {
-      return tx.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid }, include: closeInclude });
+      const row = await tx.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid }, include: closeInclude });
+      return { updated: row, activeCheckins: [] };
     }
+    const checkins = await tx.sessionTaskCheckin.findMany({
+      where: { sessionUuid, checkoutAt: null },
+      select: { task: { select: { uuid: true, projectUuid: true } } },
+    });
+    await tx.sessionTaskCheckin.updateMany({
+      where: { sessionUuid, checkoutAt: null },
+      data: { checkoutAt: new Date() },
+    });
     const closed = await tx.agentSession.update({
       where: { uuid: sessionUuid, status: prior.status },
       data: { status: "closed", lastActiveAt: new Date() },
@@ -267,10 +262,7 @@ export async function closeSession(
       prior.lastActiveAt.getTime() + SESSION_STALE_THRESHOLD_MS
     );
     await closeSessionIntervals(tx, sessionUuid, new Date(intervalEnd));
-    return closed;
-  }).catch((err: unknown) => {
-    if ((err as { code?: string })?.code !== "P2025") throw err;
-    return prisma.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid }, include: closeInclude });
+    return { updated: closed, activeCheckins: checkins };
   });
 
   for (const checkin of activeCheckins) {
