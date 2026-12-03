@@ -1,0 +1,250 @@
+// src/services/agent-dashboard.service.ts
+// Company-wide agent dashboard: presence, active sessions, heartbeat and busy time.
+
+import { prisma } from "@/lib/prisma";
+import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
+import { SESSION_STALE_THRESHOLD_MS } from "@/services/session.service";
+import {
+  BUSY_WINDOWS_MS,
+  busyPctByWindow,
+  historyCompleteByWindow,
+  isSessionStale,
+  sessionIntervalSpan,
+  turnSpan,
+  type BusyWindow,
+  type Span,
+} from "@/lib/agent-busy-time";
+
+export interface DashboardCheckin {
+  taskUuid: string;
+  taskTitle: string;
+  ideaUuid: string | null;
+  ideaTitle: string | null;
+  projectUuid: string;
+}
+
+export interface DashboardSession {
+  sessionUuid: string;
+  instance: { host: string; cwd: string } | null;
+  lastActiveAt: string;
+  stale: boolean;
+  checkins: DashboardCheckin[];
+}
+
+export interface DashboardAgent {
+  uuid: string;
+  name: string;
+  owner: { uuid: string; name: string | null } | null;
+  online: boolean;
+  activeSessions: DashboardSession[];
+  lastHeartbeatAt: string | null;
+  busyPct: Record<BusyWindow, number>;
+  historyComplete: Record<BusyWindow, boolean>;
+}
+
+export interface AgentDashboard {
+  generatedAt: string;
+  agents: DashboardAgent[];
+}
+
+const HISTORY_MIGRATION_PATTERN = "%_add_agent_session_interval";
+
+/** When agent_session_interval started recording, or null if unknown. */
+export async function getSessionIntervalHistoryStart(): Promise<Date | null> {
+  try {
+    const rows = await prisma.$queryRaw<Array<{ finished_at: Date | null }>>`
+      SELECT finished_at FROM _prisma_migrations
+      WHERE migration_name LIKE ${HISTORY_MIGRATION_PATTERN} AND finished_at IS NOT NULL
+      ORDER BY finished_at ASC LIMIT 1`;
+    return rows[0]?.finished_at ?? null;
+  } catch (err) {
+    // A schema applied with `prisma db push` has no _prisma_migrations table.
+    if (/_prisma_migrations|42P01/.test(String(err))) return null;
+    throw err;
+  }
+}
+
+function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+
+function laterOf(a: Date | null | undefined, b: Date | null | undefined): Date | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  return a.getTime() >= b.getTime() ? a : b;
+}
+
+export async function getAgentDashboard(
+  companyUuid: string,
+  now: Date = new Date()
+): Promise<AgentDashboard> {
+  const agents = await prisma.agent.findMany({
+    where: { companyUuid },
+    select: { uuid: true, name: true, owner: { select: { uuid: true, name: true } } },
+    orderBy: { name: "asc" },
+  });
+  if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [] };
+  const agentUuids = agents.map((a) => a.uuid);
+  const windowStart = new Date(now.getTime() - BUSY_WINDOWS_MS["7d"]);
+
+  const mentionables: Mentionable[] = agents.map((a) => ({ type: "agent", uuid: a.uuid, name: a.name }));
+
+  const [, sessions, connectionMax, sessionMax, intervals, turns, historyStart] = await Promise.all([
+    enrichAgentLiveness(companyUuid, mentionables),
+    prisma.agentSession.findMany({
+      where: { companyUuid, agentUuid: { in: agentUuids }, status: "active" },
+      select: {
+        uuid: true,
+        agentUuid: true,
+        lastActiveAt: true,
+        taskCheckins: {
+          where: { checkoutAt: null },
+          select: {
+            task: { select: { uuid: true, title: true, projectUuid: true, proposalUuid: true } },
+          },
+        },
+      },
+      orderBy: { lastActiveAt: "desc" },
+    }),
+    prisma.daemonConnection.groupBy({
+      by: ["agentUuid"],
+      where: { companyUuid, agentUuid: { in: agentUuids } },
+      _max: { lastSeenAt: true },
+    }),
+    prisma.agentSession.groupBy({
+      by: ["agentUuid"],
+      where: { companyUuid, agentUuid: { in: agentUuids } },
+      _max: { lastActiveAt: true },
+    }),
+    prisma.agentSessionInterval.findMany({
+      where: {
+        companyUuid,
+        agentUuid: { in: agentUuids },
+        startedAt: { lt: now },
+        OR: [{ endedAt: null }, { endedAt: { gt: windowStart } }],
+      },
+      select: {
+        agentUuid: true,
+        startedAt: true,
+        endedAt: true,
+        session: { select: { lastActiveAt: true } },
+      },
+    }),
+    prisma.daemonSessionTurn.findMany({
+      where: {
+        session: { companyUuid, agentUuid: { in: agentUuids } },
+        startedAt: { not: null, lt: now },
+        OR: [{ endedAt: { gt: windowStart } }, { endedAt: null, status: "running" }],
+      },
+      select: {
+        startedAt: true,
+        endedAt: true,
+        status: true,
+        session: { select: { agentUuid: true } },
+      },
+    }),
+    getSessionIntervalHistoryStart(),
+  ]);
+
+  const ideaTitleByTask = await resolveTaskIdeas(
+    companyUuid,
+    sessions.flatMap((s) => s.taskCheckins.map((c) => c.task))
+  );
+
+  const onlineByAgent = new Map(mentionables.map((m) => [m.uuid, m.online === true]));
+  const sessionsByAgent = new Map<string, DashboardSession[]>();
+  for (const s of sessions) {
+    pushTo(sessionsByAgent, s.agentUuid, {
+      sessionUuid: s.uuid,
+      instance: null,
+      lastActiveAt: s.lastActiveAt.toISOString(),
+      stale: isSessionStale(s.lastActiveAt, now, SESSION_STALE_THRESHOLD_MS),
+      checkins: s.taskCheckins.map(({ task }) => {
+        const idea = ideaTitleByTask.get(task.uuid) ?? null;
+        return {
+          taskUuid: task.uuid,
+          taskTitle: task.title,
+          ideaUuid: idea?.uuid ?? null,
+          ideaTitle: idea?.title ?? null,
+          projectUuid: task.projectUuid,
+        };
+      }),
+    });
+  }
+
+  const heartbeatByAgent = new Map<string, Date | null>();
+  for (const c of connectionMax) heartbeatByAgent.set(c.agentUuid, c._max.lastSeenAt);
+  for (const s of sessionMax) {
+    heartbeatByAgent.set(s.agentUuid, laterOf(heartbeatByAgent.get(s.agentUuid), s._max.lastActiveAt));
+  }
+
+  const spansByAgent = new Map<string, Span[]>();
+  for (const i of intervals) {
+    pushTo(
+      spansByAgent,
+      i.agentUuid,
+      sessionIntervalSpan(
+        { startedAt: i.startedAt, endedAt: i.endedAt, sessionLastActiveAt: i.session.lastActiveAt },
+        now,
+        SESSION_STALE_THRESHOLD_MS
+      )
+    );
+  }
+  for (const t of turns) {
+    const span = turnSpan(t, now);
+    if (span) pushTo(spansByAgent, t.session.agentUuid, span);
+  }
+
+  const historyComplete = historyCompleteByWindow(historyStart, now);
+
+  return {
+    generatedAt: now.toISOString(),
+    agents: agents.map((a) => ({
+      uuid: a.uuid,
+      name: a.name,
+      owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
+      online: onlineByAgent.get(a.uuid) ?? false,
+      activeSessions: sessionsByAgent.get(a.uuid) ?? [],
+      lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
+      busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
+      historyComplete: { ...historyComplete },
+    })),
+  };
+}
+
+// Direct idea of a task: its proposal's first input idea (same rule as resolveDirectIdeaUuid).
+async function resolveTaskIdeas(
+  companyUuid: string,
+  tasks: Array<{ uuid: string; proposalUuid: string | null }>
+): Promise<Map<string, { uuid: string; title: string }>> {
+  const result = new Map<string, { uuid: string; title: string }>();
+  const proposalUuids = [...new Set(tasks.flatMap((t) => (t.proposalUuid ? [t.proposalUuid] : [])))];
+  if (proposalUuids.length === 0) return result;
+
+  const proposals = await prisma.proposal.findMany({
+    where: { companyUuid, uuid: { in: proposalUuids } },
+    select: { uuid: true, inputType: true, inputUuids: true },
+  });
+  const ideaByProposal = new Map<string, string>();
+  for (const p of proposals) {
+    const first = Array.isArray(p.inputUuids)
+      ? p.inputUuids.find((v): v is string => typeof v === "string")
+      : undefined;
+    if (p.inputType === "idea" && typeof first === "string") ideaByProposal.set(p.uuid, first);
+  }
+  if (ideaByProposal.size === 0) return result;
+
+  const ideas = await prisma.idea.findMany({
+    where: { companyUuid, uuid: { in: [...new Set(ideaByProposal.values())] } },
+    select: { uuid: true, title: true },
+  });
+  const ideaByUuid = new Map(ideas.map((i) => [i.uuid, i]));
+  for (const t of tasks) {
+    const ideaUuid = t.proposalUuid ? ideaByProposal.get(t.proposalUuid) : undefined;
+    const idea = ideaUuid ? ideaByUuid.get(ideaUuid) : undefined;
+    if (idea) result.set(t.uuid, idea);
+  }
+  return result;
+}
