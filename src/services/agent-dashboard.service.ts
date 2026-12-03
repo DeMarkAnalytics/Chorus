@@ -4,6 +4,7 @@
 import { prisma } from "@/lib/prisma";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { SESSION_STALE_THRESHOLD_MS } from "@/services/session.service";
+import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import {
   BUSY_WINDOWS_MS,
   busyPctByWindow,
@@ -214,7 +215,7 @@ export async function getAgentDashboard(
   };
 }
 
-// Direct idea of a task: its proposal's first input idea (same rule as resolveDirectIdeaUuid).
+// Batched form of lineage.service resolveDirectIdeaUuid for tasks.
 async function resolveTaskIdeas(
   companyUuid: string,
   tasks: Array<{ uuid: string; proposalUuid: string | null }>
@@ -229,10 +230,8 @@ async function resolveTaskIdeas(
   });
   const ideaByProposal = new Map<string, string>();
   for (const p of proposals) {
-    const first = Array.isArray(p.inputUuids)
-      ? p.inputUuids.find((v): v is string => typeof v === "string")
-      : undefined;
-    if (p.inputType === "idea" && typeof first === "string") ideaByProposal.set(p.uuid, first);
+    const ideaUuid = directIdeaUuidOfProposal(p);
+    if (ideaUuid) ideaByProposal.set(p.uuid, ideaUuid);
   }
   if (ideaByProposal.size === 0) return result;
 

@@ -16,7 +16,7 @@ CREATE TABLE "agent_session_interval" (
 CREATE UNIQUE INDEX "agent_session_interval_uuid_key" ON "agent_session_interval"("uuid");
 
 -- CreateIndex
-CREATE INDEX "agent_session_interval_agentUuid_startedAt_idx" ON "agent_session_interval"("agentUuid", "startedAt");
+CREATE INDEX "agent_session_interval_agentUuid_endedAt_idx" ON "agent_session_interval"("agentUuid", "endedAt");
 
 -- CreateIndex
 CREATE INDEX "agent_session_interval_sessionUuid_endedAt_idx" ON "agent_session_interval"("sessionUuid", "endedAt");
@@ -24,3 +24,6 @@ CREATE INDEX "agent_session_interval_sessionUuid_endedAt_idx" ON "agent_session_
 -- CreateIndex
 CREATE INDEX "agent_session_interval_companyUuid_idx" ON "agent_session_interval"("companyUuid");
 
+
+-- CreateIndex
+CREATE INDEX "DaemonSessionTurn_sessionUuid_endedAt_idx" ON "DaemonSessionTurn"("sessionUuid", "endedAt");
