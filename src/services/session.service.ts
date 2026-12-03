@@ -57,9 +57,8 @@ function freshSessionWhereClause() {
   };
 }
 
-// Single source of truth for refreshing lastActiveAt as a side-effect of
-// any session-touching operation. Skips the write when the session row is
-// already closed so closed sessions retain their final lastActiveAt.
+// Refreshes lastActiveAt for session-touching operations; skips closed rows.
+// closeSession writes lastActiveAt itself, inside its locked transaction.
 async function touchLastActiveAt(sessionUuid: string): Promise<void> {
   const session = await prisma.agentSession.findUnique({
     where: { uuid: sessionUuid },
@@ -217,9 +216,8 @@ export async function listAgentSessionsForUI(
   return sessions.map(formatSessionResponse);
 }
 
-// Close Session (status->closed, batch checkout all checkins).
-// Refreshes lastActiveAt before flipping to closed so the row's last
-// activity timestamp reflects the close itself.
+// Close Session: checks out all checkins, flips to closed and stamps lastActiveAt in one
+// transaction; closing an already-closed session is a no-op.
 export async function closeSession(
   companyUuid: string,
   sessionUuid: string

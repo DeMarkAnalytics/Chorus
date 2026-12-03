@@ -1,12 +1,4 @@
-/**
- * Opt-in test of session intervals → dashboard busy time against a REAL, migrated
- * PostgreSQL database. Use ONLY an isolated test database:
- *
- *   AGENT_DASHBOARD_DATABASE_URL=postgresql://chorus:chorus@localhost:5544/chorus \
- *     npx vitest run src/__tests__/integration/agent-dashboard.database.integration.test.ts
- *
- * Without the env var the suite is skipped. It creates its own company and deletes only its rows.
- */
+// Opt-in: set AGENT_DASHBOARD_DATABASE_URL to an isolated, migrated database; skipped otherwise.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
