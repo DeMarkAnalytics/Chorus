@@ -182,6 +182,28 @@ describe("Agents dashboard", () => {
     expect(screen.queryByText(/Last refreshed/)).toBeNull();
   });
 
+  it("refreshes on returning to the tab even if the previous request is still settling", async () => {
+    const fetchMock = vi.mocked(authFetch);
+    let finishOldRequest!: (result: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { finishOldRequest = resolve; }))
+      .mockResolvedValueOnce(response([], "2026-12-03T12:01:00.000Z"));
+    renderLocalized();
+    const signal = fetchMock.mock.calls[0][1]?.signal;
+
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(signal?.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => { finishOldRequest(response()); });
+    expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", "2026-12-03T12:01:00.000Z");
+    expect(screen.getByText("No agents to display.")).toBeVisible();
+  });
+
   it.each([true, false])("passes an allow-listed user's access decision to the nav and direct route (allowed=%s)", async (allowed) => {
     vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "admin");
     vi.mocked(getServerAuthContext).mockResolvedValue({

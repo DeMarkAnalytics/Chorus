@@ -11,13 +11,13 @@ export function useAgentDashboard(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
-    const controller = new AbortController();
+    let request: AbortController | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
-    let inFlight = false;
 
     async function refresh() {
-      if (document.hidden || inFlight) return;
-      inFlight = true;
+      if (document.hidden || request) return;
+      const controller = new AbortController();
+      request = controller;
       try {
         const response = await authFetch("/api/agents/dashboard", {
           signal: controller.signal,
@@ -38,12 +38,18 @@ export function useAgentDashboard(enabled: boolean) {
       } catch {
         if (!controller.signal.aborted) setStatus("error");
       } finally {
-        inFlight = false;
+        if (request === controller) request = undefined;
       }
     }
 
-    function syncPolling() {
+    function stopPolling() {
       clearInterval(timer);
+      request?.abort();
+      request = undefined;
+    }
+
+    function syncPolling() {
+      stopPolling();
       if (document.hidden) return;
       void refresh();
       timer = setInterval(refresh, REFRESH_INTERVAL_MS);
@@ -52,8 +58,7 @@ export function useAgentDashboard(enabled: boolean) {
     syncPolling();
     document.addEventListener("visibilitychange", syncPolling);
     return () => {
-      controller.abort();
-      clearInterval(timer);
+      stopPolling();
       document.removeEventListener("visibilitychange", syncPolling);
     };
   }, [enabled]);
