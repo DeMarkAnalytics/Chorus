@@ -3,8 +3,9 @@
 // excludes api/auth, so only at this path does the probe request itself get the
 // middleware's token refresh (which is why the prime dance could be deleted).
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
+import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 
 const getAuthContext = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth", async (importOriginal) => {
@@ -26,6 +27,8 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("GET /api/session", () => {
   it("returns the session for an authenticated user", async () => {
     getAuthContext.mockResolvedValue({ type: "user", companyUuid: "c1", actorUuid: "u1" });
@@ -43,6 +46,17 @@ describe("GET /api/session", () => {
     expect(json.success).toBe(true);
     expect(json.data.user.uuid).toBe("u1");
     expect(json.data.company.uuid).toBe("c1");
+  });
+
+  it.each([true, false])("publishes agent dashboard capability for the authenticated UUID (allowed=%s)", async (allowed) => {
+    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "admin");
+    const uuid = allowed ? "admin" : "member";
+    getAuthContext.mockResolvedValue({ type: "user", companyUuid: "c1", actorUuid: uuid });
+    getUserByUuid.mockResolvedValue({ uuid, company: { uuid: "c1", name: "Co" } });
+
+    const res = await GET(makeRequest());
+    expect(res.headers.get(AGENT_DASHBOARD_ACCESS_HEADER)).toBe(allowed ? "true" : null);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
   });
 
   it("401s with no auth context", async () => {

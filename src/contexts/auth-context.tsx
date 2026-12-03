@@ -18,6 +18,7 @@ import {
   clearUserManager,
 } from "@/lib/auth-client";
 import { clientLogger } from "@/lib/logger-client";
+import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 
 // User info from OIDC
 interface UserInfo {
@@ -37,6 +38,7 @@ interface AuthContextState {
   user: UserInfo | null;
   company: CompanyInfo | null;
   loading: boolean;
+  canViewAgentDashboard: boolean;
   error: string | null;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -49,12 +51,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null);
   const [company, setCompany] = useState<CompanyInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [canViewAgentDashboard, setCanViewAgentDashboard] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Handle a genuinely dead session: clear state and route to login.
   // Defined before fetchSession so the 401 path below can call it.
   const handleSessionExpired = useCallback(() => {
     setUser(null);
+    setCanViewAgentDashboard(false);
     setCompany(null);
     setError("Session expired. Please log in again.");
     // The verdict's recovery attempt has already proven the stored refresh token dead —
@@ -106,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.success) {
         setUser(data.data.user);
         setCompany(data.data.company);
+        setCanViewAgentDashboard(response.headers?.get(AGENT_DASHBOARD_ACCESS_HEADER) === "true");
         return true;
       }
       return false;
@@ -197,6 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await authLogout();
 
       setUser(null);
+      setCanViewAgentDashboard(false);
       setCompany(null);
       router.push("/login");
     } catch (err) {
@@ -218,6 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         company,
         loading,
+        canViewAgentDashboard,
         error,
         logout,
         refreshSession,

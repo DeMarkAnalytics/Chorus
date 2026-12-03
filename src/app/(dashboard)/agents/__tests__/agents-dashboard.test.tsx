@@ -4,22 +4,34 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authFetch } from "@/lib/auth-client";
-import { getServerAuthContext } from "@/lib/auth-server";
+import { authFetch, resyncRefreshTokenFromStore } from "@/lib/auth-client";
+import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import en from "../../../../../messages/en.json";
-import Layout from "../../layout";
 import AgentsPage from "../page";
 import { AgentsDashboard } from "../agents-dashboard";
 
-vi.mock("@/lib/auth-client", () => ({ authFetch: vi.fn() }));
-vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ isUser: (auth: { type: string }) => auth.type === "user" }));
-vi.mock("../../dashboard-layout", () => ({
-  default: ({ children, canViewAgents }: { children: React.ReactNode; canViewAgents: boolean }) => (
-    <>{canViewAgents && <a href="/agents">Agents</a>}{children}</>
-  ),
+vi.mock("@/lib/auth-client", () => ({
+  authFetch: vi.fn(),
+  resyncRefreshTokenFromStore: vi.fn(),
+  purgeDeadSession: vi.fn(),
 }));
+vi.mock("@/hooks/use-progress-router", () => {
+  const router = { push: vi.fn() };
+  return { useRouter: () => router };
+});
+
+function TestSidebar() {
+  return useAuth().canViewAgentDashboard ? <a href="/agents">Agents</a> : null;
+}
+
+function sessionResponse(allowed: boolean) {
+  return Response.json(
+    { success: true, data: { user: { uuid: "member" }, company: { uuid: "company" } } },
+    { headers: allowed ? { [AGENT_DASHBOARD_ACCESS_HEADER]: "true" } : {} },
+  );
+}
 
 const GENERATED_AT = "2026-12-03T12:00:00.000Z";
 
@@ -204,25 +216,42 @@ describe("Agents dashboard", () => {
     expect(screen.getByText("No agents to display.")).toBeVisible();
   });
 
-  it.each([true, false])("passes an allow-listed user's access decision to the nav and direct route (allowed=%s)", async (allowed) => {
-    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "admin");
-    vi.mocked(getServerAuthContext).mockResolvedValue({
-      type: "user",
-      actorUuid: allowed ? "admin" : "member",
-      companyUuid: "company",
-      email: "same@example.com",
-      name: "Member",
-    });
-    vi.mocked(authFetch).mockResolvedValueOnce(response());
+  it("times out a stalled request and retries on the next poll", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.mocked(authFetch);
+    fetchMock.mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(response());
+    renderLocalized();
+    const signal = fetchMock.mock.calls[0][1]?.signal;
 
-    renderLocalized(await Layout({ children: await AgentsPage() }));
-    if (allowed) {
-      expect(screen.getByRole("link", { name: "Agents" })).toHaveAttribute("href", "/agents");
-      expect(await screen.findByRole("table")).toBeVisible();
-    } else {
-      expect(screen.queryByRole("link", { name: "Agents" })).toBeNull();
-      expect(screen.getByRole("alert")).toHaveTextContent("not authorised");
-      expect(authFetch).not.toHaveBeenCalled();
-    }
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(signal?.aborted).toBe(true);
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not refresh");
+    await act(() => vi.advanceTimersByTimeAsync(45_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("table")).toBeVisible();
+  });
+
+  it("opens the direct route after cookie recovery grants access", async () => {
+    vi.mocked(authFetch)
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(sessionResponse(true))
+      .mockResolvedValueOnce(response());
+    vi.mocked(resyncRefreshTokenFromStore).mockResolvedValueOnce(true);
+    renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);
+
+    expect(await screen.findByRole("link", { name: "Agents" })).toHaveAttribute("href", "/agents");
+    expect(await screen.findByRole("table")).toBeVisible();
+    expect(resyncRefreshTokenFromStore).toHaveBeenCalledTimes(1);
+    expect(authFetch).toHaveBeenNthCalledWith(4, "/api/agents/dashboard", expect.any(Object));
+  });
+
+  it("denies direct navigation and hides the nav capability when the session lacks access", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(sessionResponse(false));
+    renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("not authorised");
+    expect(screen.queryByRole("link", { name: "Agents" })).toBeNull();
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith("/api/session");
   });
 });

@@ -84,7 +84,13 @@ function SessionList({ sessions }: { sessions: DashboardSession[] }) {
   );
 }
 
-export function AgentsDashboard({ canViewAgents }: { canViewAgents: boolean }) {
+export function AgentsDashboard({
+  canViewAgents,
+  checkingAccess = false,
+}: {
+  canViewAgents: boolean;
+  checkingAccess?: boolean;
+}) {
   const t = useTranslations("agentsDashboard");
   const common = useTranslations("common");
   const locale = useLocale();
@@ -92,7 +98,7 @@ export function AgentsDashboard({ canViewAgents }: { canViewAgents: boolean }) {
   const relativeTime = useRelativeTime();
   const { dashboard, status } = useAgentDashboard(canViewAgents);
   const [sort, setSort] = useState<Sort>({ column: "status", direction: "descending" });
-  const forbidden = !canViewAgents || status === "forbidden";
+  const forbidden = !checkingAccess && (!canViewAgents || status === "forbidden");
   const generatedAt = dashboard && !forbidden ? new Date(dashboard.generatedAt) : null;
   const agents = [...(dashboard?.agents ?? [])].sort((a, b) => compareAgents(a, b, sort, locale));
 

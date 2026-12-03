@@ -4,6 +4,7 @@ import type { ApiResponse } from "@/lib/api-response";
 import type { AgentDashboard } from "@/services/agent-dashboard.service";
 
 const REFRESH_INTERVAL_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 
 export function useAgentDashboard(enabled: boolean) {
   const [dashboard, setDashboard] = useState<AgentDashboard | null>(null);
@@ -18,6 +19,13 @@ export function useAgentDashboard(enabled: boolean) {
       if (document.hidden || request) return;
       const controller = new AbortController();
       request = controller;
+      const deadline = setTimeout(() => {
+        if (request !== controller) return;
+        controller.abort();
+        request = undefined;
+        setStatus("error");
+      }, REQUEST_TIMEOUT_MS);
+      controller.signal.addEventListener("abort", () => clearTimeout(deadline), { once: true });
       try {
         const response = await authFetch("/api/agents/dashboard", {
           signal: controller.signal,
@@ -38,6 +46,7 @@ export function useAgentDashboard(enabled: boolean) {
       } catch {
         if (!controller.signal.aborted) setStatus("error");
       } finally {
+        clearTimeout(deadline);
         if (request === controller) request = undefined;
       }
     }
