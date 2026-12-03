@@ -1,11 +1,24 @@
-// Real-database test of session intervals → dashboard busy time. Run against a migrated, throwaway DB:
-//   DATABASE_URL=postgresql://… pnpm prisma migrate deploy && DATABASE_URL=postgresql://… pnpm test:integration
+/**
+ * Opt-in test of session intervals → dashboard busy time against a REAL, migrated
+ * PostgreSQL database. Use ONLY an isolated test database:
+ *
+ *   AGENT_DASHBOARD_DATABASE_URL=postgresql://chorus:chorus@localhost:5544/chorus \
+ *     npx vitest run src/__tests__/integration/agent-dashboard.database.integration.test.ts
+ *
+ * Without the env var the suite is skipped. It creates its own company and deletes only its rows.
+ */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
+// Relative import: the "@/generated/prisma/client" alias points at a test stub.
+import { PrismaClient } from "../../generated/prisma/client";
 
+const state = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: { emitChange: vi.fn() } }));
 
-const url = process.env.DATABASE_URL;
+const url = process.env.AGENT_DASHBOARD_DATABASE_URL;
 
 describe.skipIf(!url)("agent dashboard busy time through the real session write path", () => {
   const companyUuid = randomUUID();
@@ -14,12 +27,15 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
   const t0 = new Date("2026-11-20T08:00:00.000Z");
   const at = (offsetMs: number) => new Date(t0.getTime() + offsetMs);
 
-  let prisma: typeof import("@/lib/prisma").prisma;
+  let pool: pg.Pool;
+  let prisma: PrismaClient;
   let sessions: typeof import("@/services/session.service");
   let dashboard: typeof import("@/services/agent-dashboard.service");
 
   beforeAll(async () => {
-    ({ prisma } = await import("@/lib/prisma"));
+    pool = new pg.Pool({ connectionString: url, max: 4 });
+    prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+    state.db = prisma;
     sessions = await import("@/services/session.service");
     dashboard = await import("@/services/agent-dashboard.service");
     await prisma.company.create({ data: { uuid: companyUuid, name: `dash-${companyUuid.slice(0, 8)}` } });
@@ -33,6 +49,8 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     await prisma.agentSession.deleteMany({ where: { companyUuid } });
     await prisma.agent.deleteMany({ where: { companyUuid } });
     await prisma.company.deleteMany({ where: { uuid: companyUuid } });
+    await prisma.$disconnect();
+    await pool.end();
   });
 
   it("counts both open stretches and excludes the closed gap", async () => {
