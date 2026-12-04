@@ -83,12 +83,14 @@ vi.mock("@/lib/event-bus", () => ({
 vi.mock("@/services/daemon-instruction.service", () => ({
   deliverTurnPing: vi.fn(),
 }));
-vi.mock("@/services/orchestrator.service", () => ({
+vi.mock("@/services/orchestrator.service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/services/orchestrator.service")>(),
   resolveResourceOrchestrator: vi.fn().mockResolvedValue(null),
 }));
 
 import { registerPmTools } from "@/mcp/tools/pm";
 import { handleActivity } from "@/services/notification-listener";
+import { canAgentReceiveTurn } from "@/services/daemon-session.service";
 import type { AgentAuthContext } from "@/types/auth";
 
 // ===== Scenario identifiers =====
@@ -138,7 +140,7 @@ function seed(ideaOverrides: Partial<(typeof agentInstanceStore.ideas)[number]> 
   agentInstanceStore.users.push(
     { uuid: OWNER, companyUuid: COMPANY, name: "Owner", email: "owner@example.com" },
     { uuid: CREATOR, companyUuid: COMPANY, name: "Creator", email: "creator@example.com" },
-    { uuid: TARGET_USER, companyUuid: COMPANY, name: "Bob", email: "bob@example.com" },
+    { uuid: TARGET_USER, companyUuid: COMPANY, name: "Bob", email: "bob@example.com", status: "active", deletedAt: null },
   );
   agentInstanceStore.agents.push(
     { uuid: CALLER, companyUuid: COMPANY, name: "Admin Claude", ownerUuid: OWNER, roles: ["admin_agent"], permissions: [] },
@@ -288,6 +290,17 @@ describe("assign_idea end-to-end — agent target (AC#1)", () => {
       (s) => s.uuid === agentInstanceStore.daemonSessionTurns[0].sessionUuid,
     );
     expect(session?.agentUuid).toBe(PM_AGENT);
+    expect(agentInstanceStore.daemonSessionTurns[0]).toMatchObject({
+      wakeNotificationUuid: agentNotif!.uuid,
+      wakeContext: { notificationUuid: agentNotif!.uuid },
+      wakeTargetConnectionUuid: null,
+      wakeRuntimeCwd: null,
+    });
+    const turnUuid = agentInstanceStore.daemonSessionTurns[0].uuid;
+    expect(await canAgentReceiveTurn(COMPANY, PM_AGENT, turnUuid)).toBe(true);
+    expect(await canAgentReceiveTurn(COMPANY, CALLER, turnUuid)).toBe(false);
+    expect(await canAgentReceiveTurn("another-company", PM_AGENT, turnUuid)).toBe(false);
+    expect(agentInstanceStore.daemonSessionTurns).toHaveLength(1);
   });
 
   it("rejects an ineligible target agent (no idea:write) — no assignment, no Activity, no notification", async () => {
@@ -481,6 +494,20 @@ describe("assign_idea end-to-end — agent_instance pin (AC#1)", () => {
 // =====================================================================================
 
 describe("assign_idea end-to-end — user target (AC#1)", () => {
+  it.each(["invited", "disabled", "deleted", "tombstone"])("rejects the %s UUID without assignment, Activity, notification or daemon wake", async state => {
+    seed();
+    const target = agentInstanceStore.users.find(user => user.uuid === TARGET_USER)!;
+    if (state === "tombstone") target.deletedAt = new Date();
+    else target.status = state;
+    const before = { ...ideaRow() };
+    await expect(assignAndNotify({ ideaUuid: IDEA, assigneeType: "user", assigneeUuid: TARGET_USER }))
+      .rejects.toMatchObject({ status: 403, message: "Assignee does not have access to this project" });
+    expect(ideaRow()).toEqual(before);
+    expect(assignedActivities()).toEqual([]);
+    expect(ideaClaimedNotifications()).toEqual([]);
+    expect(agentInstanceStore.daemonSessionTurns).toEqual([]);
+  });
+
   it("assigns to a same-company user, writes the Activity, notifies the user, and wakes NO daemon", async () => {
     seed();
     const { result } = await assignAndNotify({

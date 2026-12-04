@@ -43,14 +43,20 @@
  *                              bookkeeping entry)
  *   - session_shutdown       → close stray sessions (SessionEnd hook)
  *
- * MCP: no installer needed. pi-mcp-adapter auto-discovers the repo's .mcp.json
- * (or ~/.pi/agent/mcp.json) and exposes the chorus_* tools to the main agent.
- * This extension only calls chorus_* for its own bookkeeping (checkin, session
- * create/close) over a direct MCP-over-HTTP fetch — it does NOT rely on the
- * main agent's MCP gateway for that, so hooks fire even before the first turn.
+ * MCP: Pi 1.x has native support (global ~/.pi/agent/mcp.json or trusted-project
+ * .pi/mcp.json). Default codemode subcalls emit tool_call/tool_result with real
+ * mcp__<server>__<tool> names and parentToolCallId; direct MCP events use the same
+ * outer-name matcher. The codemode parent does not identify a workflow.
+ * pi-mcp-adapter remains a legacy route (.mcp.json or ~/.pi/agent/mcp.json) and
+ * replaces built-in MCP in sessions when it registers /mcp.
+ * This extension calls chorus_* for its own bookkeeping (checkin, session
+ * create/close) over a direct MCP-over-HTTP fetch, independently of either
+ * main-agent MCP route. Export CHORUS_URL + CHORUS_API_KEY for native project
+ * config; the existing fallback does not read .pi/mcp.json.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, VERSION, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { mcpCall as callChorusMcp } from "../lib/mcp-client.js";
 import {
   forceSubagentCallAsync,
   isReviewerAgent,
@@ -64,32 +70,36 @@ import {
   parseMaxCodeReviewRounds,
   resolveChorusBin,
   resolveChorusConfigFromMcpJson,
+  chorusConfigPaths,
+  chorusMcpBackend,
   resolveChorusToolName,
   NUDGE_TOOL_NAMES,
 } from "../lib/lib.js";
+import {
+  evaluateGate,
+  newSubmitGateState,
+  recordGateResult,
+  resolveGateMode,
+} from "../lib/submit-gate.js";
 
 // ─── Config ────────────────────────────────────────────────────────────
-// Connection: CHORUS_URL + CHORUS_API_KEY env vars take precedence. When
-// either is unset, fall back to the .mcp.json that pi-mcp-adapter auto-
-// discovers (project-root .mcp.json, then ~/.pi/agent/mcp.json) so a single
-// config source covers both the MCP gateway (literal URL+Bearer) and this
-// extension's own checkin / the OpenSpec wrapper script.
-const _envUrl = process.env.CHORUS_URL ?? "";
-const _envKey = process.env.CHORUS_API_KEY ?? "";
-const _mcp = _envUrl && _envKey
-  ? { url: "", apiKey: "" }
-  : (() => {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const _fs = require("node:fs");
-      const _home = process.env.HOME || "";
-      return resolveChorusConfigFromMcpJson(
-        [`${process.cwd()}/.mcp.json`, `${_home}/.pi/agent/mcp.json`],
-        { existsSync: _fs.existsSync },
-        (p: string) => _fs.readFileSync(p, "utf-8"),
-      );
-    })();
-const CHORUS_URL = _envUrl || _mcp.url;
-const CHORUS_API_KEY = _envKey || _mcp.apiKey;
+function resolveConnection(cwd: string, backend?: ReturnType<typeof chorusMcpBackend>) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const _fs = require("node:fs");
+  return resolveChorusConfigFromMcpJson(
+    chorusConfigPaths(cwd, getAgentDir(), VERSION, _fs, backend),
+    { existsSync: _fs.existsSync },
+    (path: string) => _fs.readFileSync(path, "utf-8"),
+    process.env,
+  );
+}
+const _mcp = resolveConnection(process.cwd());
+let CHORUS_URL = _mcp.url;
+let CHORUS_API_KEY = _mcp.apiKey;
+
+// Optional pre-submit read-back gate. Off unless CHORUS_SUBMIT_GATE=warn|block.
+const submitGateMode = resolveGateMode(process.env);
+const submitGate = newSubmitGateState();
 
 // A neutral SpecModeResult for the not-configured / connection-failed banners,
 // where buildSessionBanner returns before reading the spec fields.
@@ -123,7 +133,7 @@ const CHORUS_BIN = resolveChorusBin(import.meta.url, {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   existsSync: require("node:fs").existsSync,
 });
-const CONFIGURED = CHORUS_URL !== "" && CHORUS_API_KEY !== "";
+let CONFIGURED = CHORUS_URL !== "" && CHORUS_API_KEY !== "";
 
 // Package version — single source of truth is the bundled package.json (kept in
 // lockstep with the Chorus app version at release), never a hardcoded literal.
@@ -146,73 +156,8 @@ const PKG_VERSION: string = (() => {
 })();
 
 // ─── MCP-over-HTTP helper (TS replacement for chorus-mcp-call.sh) ───────────
-let mcpSessionId: string | null = null;
-
-function endpoint(): string {
-  const base = CHORUS_URL.replace(/\/$/, "");
-  return base.includes("/api/mcp") ? base : `${base}/api/mcp`;
-}
-
 async function mcpCall<T = unknown>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
-  const url = endpoint();
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${CHORUS_API_KEY}`,
-    "Content-Type": "application/json",
-    Accept: "application/json, text/event-stream",
-  };
-  if (mcpSessionId) headers["Mcp-Session-Id"] = mcpSessionId;
-
-  // 1. initialize
-  const init = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2025-03-26",
-        capabilities: {},
-        clientInfo: { name: "chorus-pi", version: PKG_VERSION },
-      },
-    }),
-  });
-  mcpSessionId = init.headers.get("mcp-session-id") ?? mcpSessionId;
-
-  // 2. initialized notification (no reply expected)
-  await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
-  });
-
-  // 3. tools/call
-  const res = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 2,
-      method: "tools/call",
-      params: { name: tool, arguments: args },
-    }),
-  });
-  let raw = await res.text();
-  // Streamable transport may wrap in SSE framing; strip 'data: ' prefix.
-  if (/^(event:|data:)/m.test(raw)) {
-    raw = raw
-      .split("\n")
-      .find((l) => l.startsWith("data: "))
-      ?.slice(6) ?? raw;
-  }
-  const json = JSON.parse(raw);
-  if (json.error) throw new Error(`MCP ${tool}: ${json.error.message ?? JSON.stringify(json.error)}`);
-  const text = json.result?.content?.[0]?.text ?? "{}";
-  try {
-    return JSON.parse(text) as T;
-  } catch {
-    return text as unknown as T;
-  }
+  return callChorusMcp<T>({ url: CHORUS_URL, apiKey: CHORUS_API_KEY, version: PKG_VERSION }, tool, args);
 }
 
 // ─── Session bookkeeping (ephemeral subagent model) ────────────────────────
@@ -300,6 +245,13 @@ export default function (pi: ExtensionAPI) {
   //   not configured        -> warning (env vars missing)
   //   connection failed     -> error (checkin couldn't reach Chorus)
   pi.on("session_start", async (event, ctx) => {
+    const backend = chorusMcpBackend(pi.getCommands?.() ?? []);
+    if (backend) {
+      const connection = resolveConnection(ctx.cwd, backend);
+      CHORUS_URL = connection.url;
+      CHORUS_API_KEY = connection.apiKey;
+      CONFIGURED = CHORUS_URL !== "" && CHORUS_API_KEY !== "";
+    }
     // Not configured — emit the warning banner and bail (no checkin to attempt).
     if (!CONFIGURED) {
       const banner = buildSessionBanner({
@@ -400,6 +352,20 @@ export default function (pi: ExtensionAPI) {
   // and inject its UUID + the session workflow into that task. The ephemeral
   // child pi subprocess spawned for that task receives the UUID in its prompt.
   pi.on("tool_call", async (event, ctx) => {
+    // ── Optional pre-submit gate (CHORUS_SUBMIT_GATE=warn|block; default off) ──
+    // Runs before the subagent early-return so chorus_* submits are covered. The
+    // gate only looks at the call; it never mutates input and never calls Chorus.
+    // With the gate off nothing is read at all — not even event.input — so the
+    // default path stays byte-for-byte the old behaviour (the event tests assert
+    // that recognition never touches arguments).
+    const gateTool = submitGateMode === "off" ? null : resolveChorusToolName(event);
+    if (gateTool) {
+      const verdict = evaluateGate(submitGate, gateTool, event.input, event.toolCallId);
+      if (verdict) {
+        if (submitGateMode === "block") return { block: true, reason: verdict.reason };
+        if (submitGateMode === "warn") ctx.ui.notify(verdict.reason, "warning");
+      }
+    }
     if (!CONFIGURED || event.toolName !== "subagent") return;
     const items = subagentTaskItems(event.input);
     // Every Chorus agent this extension spawns needs ambient MCP tools: the
@@ -452,6 +418,27 @@ export default function (pi: ExtensionAPI) {
   //   "create on tool_call start, close on tool_result".
   // → Also fires reviewer nudges after the 3 chorus_* submit/verify tools.
   pi.on("tool_result", async (event, ctx) => {
+    // ── Feed the optional submit gate before any early return below ──
+    // Folded into this handler on purpose: hosts and test harnesses are free to
+    // keep one handler per event, so a second registration would shadow this one.
+    if (submitGateMode !== "off") {
+      const gateTool = resolveChorusToolName(event);
+      if (gateTool) {
+        // Receipts are stamped from the read's start sequence, so the result text
+        // only needs the status/`valid` fields — never the whole payload.
+        const text = Array.isArray(event.content)
+          ? event.content
+              .map((block) =>
+                block && typeof block === "object" && "text" in block
+                  ? String((block as { text?: unknown }).text ?? "")
+                  : "",
+              )
+              .join("\n")
+          : "";
+        recordGateResult(submitGate, gateTool, event.input, Boolean(event.isError), event.toolCallId, text);
+      }
+    }
+
     if (!CONFIGURED) return;
 
     // ── subagent tool finished → close the worker session(s) ───────────
@@ -478,12 +465,17 @@ export default function (pi: ExtensionAPI) {
     }
 
     // Reviewer nudges only fire on a successful chorus_* call.
-    if (event.isError) return;
+    const adapterError = event.details && typeof event.details === "object"
+      ? (event.details as { error?: unknown }).error : undefined;
+    if (event.isError || (typeof adapterError === "string" && adapterError.length > 0)) return;
 
     // ── Reviewer nudges (the 3 Claude PostToolUse hooks) ──────────────
-    // In MCP gateway mode event.toolName === "mcp" and the real chorus tool
-    // name is in event.input.tool. resolveChorusToolName handles both gateway
-    // and direct modes and returns the native name (e.g. "chorus_submit_for_verify").
+    // Resolve only the outer toolName using an exact workflow suffix with any
+    // prefix. On Pi 1.x this includes native codemode child events: their own
+    // toolName is the real mcp__<server>__<tool>, with parentToolCallId linking
+    // the codemode call. Direct MCP events use the same rule. Arguments and
+    // script text never affect recognition; input.tool is never parsed.
+    // The codemode parent is a non-target, so it cannot add a second reminder.
     const native = resolveChorusToolName(event);
     if (native && (NUDGE_TOOL_NAMES as readonly string[]).includes(native)) {
       const nudges: Record<string, { spawn: string; enabled: boolean }> = {
@@ -496,7 +488,7 @@ export default function (pi: ExtensionAPI) {
           enabled: ENABLE_TASK_REVIEWER,
         },
         chorus_admin_verify_task: {
-          spawn: "if this was the last task of an idea-rooted proposal: spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment, then remind to archive the openspec change",
+          spawn: "if this was the last task of an idea-rooted proposal (and any Quick Tasks linked to that idea via ideaUuid are also done/closed), or the last Quick Task linked to a proposal-less idea (chorus_list_tasks with ideaUuid): spawn chorus-code-reviewer over the idea's aggregate change, wait for its VERDICT comment, then remind to archive the openspec change (proposal ideas only)",
           enabled: ENABLE_CODE_REVIEWER,
         },
       };
@@ -512,9 +504,8 @@ export default function (pi: ExtensionAPI) {
   // this is a no-op in the common case. It exists so that if tool_result did not
   // fire — or its close failed and retained the session — the sessions are still
   // closed (or retried) here rather than leaking until session_shutdown.
-  // NOTE: this event has NO `input` field (per pi ToolExecutionEndEvent type),
-  // so reviewer nudges (which need event.input to resolve the chorus tool name in
-  // MCP gateway mode) are handled in tool_result above, not here.
+  // Reviewer nudges stay in tool_result above so this fallback cannot inject
+  // a second reminder.
   pi.on("tool_execution_end", async (event, ctx) => {
     if (!CONFIGURED) return;
     if (event.toolName === "subagent") {
@@ -591,6 +582,5 @@ export default function (pi: ExtensionAPI) {
     runIdToSid.clear();
     injectedOnce = false;
     checkinContext = null;
-    mcpSessionId = null;
   });
 }

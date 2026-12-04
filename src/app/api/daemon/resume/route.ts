@@ -29,9 +29,12 @@ import {
   authorizeConnectionControl,
   dispatchControl,
   CONTROL_ENTITY_TYPES,
+  RESUME_TURN_CLIENT_TYPES,
 } from "@/services/daemon-control.service";
+import { createResumeTurn } from "@/services/daemon-session.service";
 import {
   resumeExecution,
+  restoreInterruptedExecution,
   publishExecutionChange,
   isConnectionLive,
 } from "@/services/daemon-execution.service";
@@ -42,6 +45,7 @@ const bodySchema = z.object({
   connectionUuid: z.string().min(1),
   entityType: z.enum([...CONTROL_ENTITY_TYPES]),
   entityUuid: z.string().min(1),
+  sessionId: z.string().optional(),
 });
 
 // POST /api/daemon/resume — resume an interrupted wake (user- or crash-interrupted).
@@ -62,7 +66,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   if (!parsed.success) {
     return errors.validationError(parsed.error.flatten());
   }
-  const { connectionUuid, entityType, entityUuid } = parsed.data;
+  const { connectionUuid, entityType, entityUuid, sessionId } = parsed.data;
 
   const hasTaskAdmin =
     (auth.type === "agent" || auth.type === "super_admin") &&
@@ -99,7 +103,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
   // Record the row transition. An interrupted row (reason user OR crash) is
   // resumable; any non-interrupted row is rejected with a precise error.
-  const result = await resumeExecution(auth.companyUuid, connectionUuid, entityType, entityUuid);
+  const result = await resumeExecution(auth.companyUuid, connectionUuid, entityType, entityUuid, sessionId ?? "");
   if (!result.ok) {
     if (result.reason === "not_found") return errors.notFound("Execution");
     return errors.badRequest(
@@ -107,17 +111,42 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     );
   }
   const execution = await prisma.daemonExecution?.findFirst({
-    where: { companyUuid: auth.companyUuid, connectionUuid, entityType, entityUuid },
-    select: { directIdeaUuid: true },
+    where: { companyUuid: auth.companyUuid, connectionUuid, entityType, entityUuid, sessionId: sessionId ?? "" },
+    select: { uuid: true, directIdeaUuid: true, sessionId: true },
   });
   const resumedSession = await prisma.daemonSession?.findFirst({
     where: {
       companyUuid: auth.companyUuid,
       agentUuid: authz.target.agentUuid,
-      sessionId: execution?.directIdeaUuid ?? entityUuid,
+      sessionId: execution?.sessionId || execution?.directIdeaUuid || entityUuid,
     },
-    select: { runtimeCwd: true },
+    select: { uuid: true, runtimeCwd: true },
   });
+
+  // A client that admits every run by turn (Hermes) needs a pending continuation turn:
+  // the interrupted turn is terminal, and a turn-less resume would let the client's
+  // admission pick up some OTHER pending turn of the session. So for those clients the
+  // turn is mandatory: if it cannot be created the resume is undone (the row stays
+  // interrupted and resumable) and nothing is dispatched. The daemon is unaffected.
+  let resumeTurnUuid: string | undefined;
+  const connection = await prisma.daemonConnection?.findFirst({
+    where: { companyUuid: auth.companyUuid, uuid: connectionUuid },
+    select: { clientType: true },
+  });
+  if (connection && RESUME_TURN_CLIENT_TYPES.has(connection.clientType)) {
+    try {
+      if (!resumedSession?.uuid || !execution?.uuid) throw new Error("no session to resume");
+      resumeTurnUuid = (await createResumeTurn({
+        sessionUuid: resumedSession.uuid,
+        executionUuid: execution.uuid,
+        resumedFrom: result.resumedFrom,
+      })).uuid;
+    } catch {
+      await restoreInterruptedExecution(auth.companyUuid, connectionUuid, entityType, entityUuid, result.resumedFrom, sessionId ?? "");
+      await publishExecutionChange(auth.companyUuid, connectionUuid);
+      return errors.conflict("Could not prepare the resumed run; the execution is still interrupted — try again.");
+    }
+  }
 
   // Tell the daemon to re-spawn and continue the session, then push the updated
   // active set so the UI reflects the resumed row immediately. `resumeReason` is the
@@ -128,8 +157,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     command: "resume",
     entityType,
     entityUuid,
+    sessionId: execution?.sessionId ?? "",
     resumeReason: result.resumedFrom,
     orchestrator,
+    ...(resumeTurnUuid ? { turnUuid: resumeTurnUuid } : {}),
     ...(resumedSession?.runtimeCwd ? { runtimeCwd: resumedSession.runtimeCwd } : {}),
   });
   await publishExecutionChange(auth.companyUuid, connectionUuid);

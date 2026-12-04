@@ -1028,8 +1028,9 @@ describe("Waker interrupt / crash reporting (子3)", () => {
     expect(snapshotDuringRun).toHaveLength(1);
     expect(snapshotDuringRun[0]).not.toHaveProperty("child");
     expect(Object.keys(snapshotDuringRun[0]).sort()).toEqual(
-      ["directIdeaUuid", "entityType", "entityUuid", "rootIdeaUuid", "startedAt", "status"].sort()
+      ["directIdeaUuid", "entityType", "entityUuid", "rootIdeaUuid", "sessionId", "startedAt", "status"].sort()
     );
+    expect(snapshotDuringRun[0].sessionId).toBe("");
   });
 
   it("reports interrupted(reason=user) when the control handler marked the entity interrupting", async () => {
@@ -1366,6 +1367,7 @@ describe("EventRouter dispatch", () => {
     };
     const { waker } = makeWaker({
       spawner,
+      advanceTurn: vi.fn(async ({ turnUuid }) => ({ ok: true, data: { turnUuid } })),
       lineage: { resolve: async () => ({ rootIdeaUuid: ROOT_IDEA, directIdeaUuid: DIRECT_IDEA }) },
     });
     const queue = new WakeQueue({
@@ -1394,7 +1396,8 @@ describe("EventRouter dispatch", () => {
       trigger: "human_instruction",
       promptText: "deploy the retry fix now",
     });
-    router.dispatch({ type: "new_notification", notificationUuid: "m1" });
+    router.dispatch({ type: "new_notification", notificationUuid: "m1", turnUuid: "t-mention",
+      wakeContext: { version: 1, notificationUuid: "m1", notification: mention } });
     await new Promise((r) => setTimeout(r, 15));
     expect(spawner.wake).toHaveBeenCalledTimes(1); // both piled up on the same key
 

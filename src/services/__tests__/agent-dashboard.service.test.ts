@@ -197,6 +197,51 @@ describe("getAgentDashboard", () => {
     });
   });
 
+  it("resolves a Quick Task's idea through its direct Task.ideaUuid link", async () => {
+    seedTwoAgents();
+    mockPrisma.agentSession.findMany.mockResolvedValue([
+      {
+        uuid: "session-a1",
+        agentUuid: "agent-a",
+        lastActiveAt: at(5 * M),
+        taskCheckins: [
+          { task: { uuid: "task-q", title: "Quick", projectUuid: "project-1", proposalUuid: null, ideaUuid: "idea-q" } },
+        ],
+      },
+    ]);
+    mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-q", title: "Quick idea", projectUuid: "project-1" }]);
+
+    const result = await getAgentDashboard(auth, now);
+
+    expect(result.agents[0].activeSessions[0].checkins).toEqual([
+      { taskUuid: "task-q", taskTitle: "Quick", ideaUuid: "idea-q", ideaTitle: "Quick idea", projectUuid: "project-1" },
+    ]);
+    expect(mockPrisma.proposal.findMany).not.toHaveBeenCalled();
+  });
+
+  it("stops counting a running CLI turn as busy once its lease has expired", async () => {
+    seedTwoAgents();
+    mockPrisma.agentSessionInterval.findMany.mockResolvedValue([]);
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
+      {
+        startedAt: at(12 * H),
+        endedAt: null,
+        status: "running",
+        trigger: "cli_session",
+        session: { agentUuid: "agent-b", cliLeaseExpiresAt: at(9 * H) },
+      },
+    ]);
+
+    const result = await getAgentDashboard(auth, now);
+
+    // [12h, 9h lease expiry) = 3h of 24h
+    expect(result.agents[1].busyPct["24h"]).toBe(12.5);
+    expect(mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0].select).toMatchObject({
+      trigger: true,
+      session: { select: { cliLeaseExpiresAt: true } },
+    });
+  });
+
   it("scopes every query to the company", async () => {
     seedTwoAgents();
     await getAgentDashboard(auth, now);

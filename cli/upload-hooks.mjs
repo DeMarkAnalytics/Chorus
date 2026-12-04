@@ -26,6 +26,7 @@
 // transcript, and the snapshot build + serialized fire-and-forget chaining for both.
 
 import { createDaemonRestClient } from "./daemon-rest-client.mjs";
+import { codexFamilyProfile } from "./codex-family.mjs";
 
 const NOOP_LOGGER = { info() {}, warn() {}, error() {} };
 
@@ -238,6 +239,19 @@ export const CODEX_USAGE_SOURCE = "codex";
 export const DSH_USAGE_SOURCE = "dsh";
 
 /**
+ * The usage `source` for the Codex-dialect `turn.completed` frame emitted by the
+ * Codex App Server spawner, driven by the backend's Codex-family profile: Codex →
+ * "codex", TRAE CLI → "trae" (CODEX_FAMILY[agentType].clientType, which equals the
+ * daemon's self-reported clientType). Non-family / unknown types keep the Codex
+ * default, so existing callers that pass no agent type are unchanged.
+ * @param {string|undefined} agentType
+ * @returns {string}
+ */
+export function codexUsageSourceFor(agentType) {
+  return codexFamilyProfile(agentType)?.clientType ?? CODEX_USAGE_SOURCE;
+}
+
+/**
  * Coerce a value to a non-negative integer token count, or null. Guards against a
  * CLI that ever emits a string / float / negative — a garbled count becomes null
  * (renders no badge) rather than a bogus number. Never throws.
@@ -345,9 +359,14 @@ export function extractTurnUsage(obj) {
  * against CLI drift).
  *
  * @param {any} obj  One parsed stream NDJSON object.
+ * @param {{ source?: string }} [opts]  `source` = usage source tag (default
+ *   CODEX_USAGE_SOURCE); the transcript hooks pass the backend profile's value (see
+ *   codexUsageSourceFor). An options object (not a positional string) so
+ *   `frames.map(extractCodexTurnUsage)` keeps the default source.
  * @returns {TokenUsage | null}
  */
-export function extractCodexTurnUsage(obj) {
+export function extractCodexTurnUsage(obj, opts) {
+  const source = typeof opts?.source === "string" && opts.source ? opts.source : CODEX_USAGE_SOURCE;
   if (!obj || typeof obj !== "object" || obj.type !== "turn.completed") return null;
   const usage = obj.usage;
   if (!usage || typeof usage !== "object") return null;
@@ -360,7 +379,7 @@ export function extractCodexTurnUsage(obj) {
     cacheCreationTokens: toTokenInt(usage.cache_write_input_tokens),
     cacheReadTokens: toTokenInt(usage.cached_input_tokens),
     model: null, // Codex stream carries no model id on any event
-    source: CODEX_USAGE_SOURCE,
+    source,
   };
 }
 
@@ -543,11 +562,39 @@ export function extractTranscriptText(obj) {
  *                                 retry waits `retryBackoffMs * N`.
  *   sleepImpl?: (ms: number) => Promise<void>,  Injectable backoff sleep for tests (default
  *                                 a real setTimeout-based delay).
+ *   agentType?: string,           Daemon backend (claude-code | codex | trae | …). Drives
+ *                                 the usage source of Codex-dialect frames via its
+ *                                 Codex-family profile (trae → "trae"); default "codex".
  * }} opts
  * @returns {UploadHooks}
  */
 export function createTranscriptUploadHooks(opts) {
+  const legacy = createTurnTranscriptUploadHooks(opts);
+  const turns = new Map();
+  const resolve = (info) => {
+    if (!info?.turnUuid) return legacy;
+    if (!turns.has(info.turnUuid)) turns.set(info.turnUuid, createTurnTranscriptUploadHooks(opts));
+    return turns.get(info.turnUuid);
+  };
+  return {
+    async onConnect() {},
+    onSessionStart: (info) => resolve(info).onSessionStart(info),
+    onTranscriptMessage: (info) => resolve(info).onTranscriptMessage(info),
+    async onSessionEnd(info) {
+      const hooks = resolve(info);
+      try {
+        return await hooks.onSessionEnd(info);
+      } finally {
+        if (info?.turnUuid && turns.get(info.turnUuid) === hooks) turns.delete(info.turnUuid);
+      }
+    },
+    onExecutionChange() {},
+  };
+}
+
+function createTurnTranscriptUploadHooks(opts) {
   const logger = opts.logger ?? NOOP_LOGGER;
+  const codexUsageSource = codexUsageSourceFor(opts.agentType);
   const batchDelayMs = opts.batchDelayMs ?? 50;
   const setTimeoutImpl = opts.setTimeoutImpl ?? setTimeout;
   const clearTimeoutImpl = opts.clearTimeoutImpl ?? clearTimeout;
@@ -567,20 +614,11 @@ export function createTranscriptUploadHooks(opts) {
     logger,
   });
 
-  // NOTE ON SCOPE: this instance's `currentSessionId` / `pending` / `chain` /
-  // `lastRelayError` are per-hook-instance, and the daemon builds ONE transcript-hook
-  // instance per connection (per cwd) — see daemon.mjs. The per-(agent,session) WakeQueue
-  // serializes wakes of the SAME session, but different sessions (root-idea keys) on the
-  // same cwd can run concurrently (maxConcurrency). This single-session-batching state
-  // therefore assumes at most one ACTIVE session producing transcript at a time on a given
-  // cwd, which holds for today's usage (one dispatched conversation per cwd at a time); it
-  // is NOT a general guarantee. `lastRelayError` inherits exactly this scope — no stronger,
-  // no weaker — so it is only as isolated as the batching state it rides alongside.
-  //
   // The session this batch belongs to (set by onSessionStart, and re-affirmed by each
   // message's observed session id from the stream). Messages queued for one session
   // are flushed before the session changes, so they always target the right turn.
   let currentSessionId = null;
+  let currentTurnUuid = null;
   /** @type {Array<{ role: "user"|"assistant", text: string }>} */
   let pending = [];
   let timer = null;
@@ -613,10 +651,10 @@ export function createTranscriptUploadHooks(opts) {
    * 502 previously dropped the turn's transcript silently on the first try). A `skipped`
    * result (empty batch / no session) is a success no-op, never retried.
    */
-  async function upload(sessionId, messages) {
+  async function upload(sessionId, turnUuid, messages) {
     if (!sessionId || messages.length === 0) return;
     for (let attempt = 1; attempt <= maxUploadAttempts; attempt += 1) {
-      const result = await client.transcript({ sessionId, messages });
+      const result = await client.transcript({ sessionId, turnUuid, messages });
       // ok (2xx) or an intentional skip → done. A success CLEARS any prior relay error
       // (a transient failure that a later batch recovered must not be surfaced as a drop).
       if (!result || result.ok || result.skipped) {
@@ -649,6 +687,7 @@ export function createTranscriptUploadHooks(opts) {
     }
     if (pending.length === 0) return;
     const sessionId = currentSessionId;
+    const turnUuid = currentTurnUuid;
     const batch = pending;
     pending = [];
     if (!sessionId) {
@@ -657,7 +696,7 @@ export function createTranscriptUploadHooks(opts) {
       logger.warn(`[Chorus] dropping ${batch.length} transcript msg — no session id yet`);
       return;
     }
-    const run = () => upload(sessionId, batch);
+    const run = () => upload(sessionId, turnUuid, batch);
     chain = chain.then(run, run);
   }
 
@@ -679,11 +718,12 @@ export function createTranscriptUploadHooks(opts) {
      * subsequent messages attach to the right turn. (子1 — onSessionStart contract.)
      * @param {{ rootIdeaKey: string, sessionId: string, isNew: boolean }} info
      */
-    async onSessionStart({ sessionId } = {}) {
+    async onSessionStart({ sessionId, turnUuid } = {}) {
       // If the session changed mid-stream, flush the old session's pending batch first
       // so its messages don't get re-tagged to the new session.
       if (currentSessionId && currentSessionId !== sessionId) flush();
       currentSessionId = sessionId || currentSessionId || null;
+      currentTurnUuid = turnUuid ?? null;
       // A new wake starts → clear the previous wake's relay error so a stale drop from an
       // earlier turn isn't re-reported here (fix #444 follow-up). This is sequential-reuse
       // hygiene; it does NOT defend against two sessions overlapping on one hook instance
@@ -712,7 +752,7 @@ export function createTranscriptUploadHooks(opts) {
       try {
         const usage =
           extractTurnUsage(message) ??
-          extractCodexTurnUsage(message) ??
+          extractCodexTurnUsage(message, { source: codexUsageSource }) ??
           extractDshTurnUsage(message);
         if (usage) lastUsage = usage;
       } catch (err) {

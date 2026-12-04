@@ -25,6 +25,7 @@ interface UserInfo {
   uuid: string;
   email: string;
   name?: string;
+  avatarSeed?: string | null;
 }
 
 // Company info from session
@@ -42,6 +43,8 @@ interface AuthContextState {
   error: string | null;
   logout: () => Promise<void>;
   refreshSession: () => Promise<boolean>;
+  applySavedAvatar: (userUuid: string, avatarSeed: string) => void;
+  applySavedName: (userUuid: string, name: string) => void;
 }
 
 const AuthContext = createContext<AuthContextState | null>(null);
@@ -55,6 +58,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [canViewAgentDashboard, setCanViewAgentDashboard] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const avatarSaveRevision = useRef(0);
+  const nameSaveRevision = useRef(0);
+  const applySavedName = useCallback((userUuid: string, name: string) => {
+    if (user?.uuid !== userUuid) return;
+    nameSaveRevision.current += 1;
+    setUser(current => current?.uuid === userUuid ? { ...current, name } : current);
+  }, [user?.uuid]);
+  const applySavedAvatar = useCallback((userUuid: string, avatarSeed: string) => {
+    if (user?.uuid !== userUuid) return;
+    avatarSaveRevision.current += 1;
+    setUser(current => current?.uuid === userUuid ? { ...current, avatarSeed } : current);
+  }, [user?.uuid]);
 
   // Handle a genuinely dead session: clear state and route to login.
   // Defined before fetchSession so the 401 path below can call it.
@@ -81,6 +96,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // is a true re-login condition. A transient/network failure must NOT redirect (the
   // next request retries), so it leaves session state untouched.
   const fetchSession = useCallback(async (signal: AbortSignal) => {
+    const startingAvatarRevision = avatarSaveRevision.current;
+    const startingNameRevision = nameSaveRevision.current;
     async function probe() {
       const response = await authFetch("/api/session", { signal });
       signal.throwIfAborted();
@@ -117,7 +134,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signal.throwIfAborted();
 
       if (data.success) {
-        setUser(data.data.user);
+        setUser(current => {
+          if (!current || current.uuid !== data.data.user.uuid) return data.data.user;
+          return {
+            ...data.data.user,
+            ...(startingAvatarRevision !== avatarSaveRevision.current ? { avatarSeed: current.avatarSeed } : {}),
+            ...(startingNameRevision !== nameSaveRevision.current ? { name: current.name } : {}),
+          };
+        });
         setCompany(data.data.company);
         setCanViewAgentDashboard(response.headers?.get(AGENT_DASHBOARD_ACCESS_HEADER) === "true");
         return true;
@@ -129,9 +153,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [handleSessionExpired]);
 
-  const pendingProbe = useRef<Promise<boolean> | null>(null);
+  // Joins an in-flight probe only if no avatar/name save landed since it started.
+  const pendingProbe = useRef<{ promise: Promise<boolean>; revision: string } | null>(null);
   const refreshSession = useCallback(() => {
-    if (pendingProbe.current) return pendingProbe.current;
+    const revision = `${avatarSaveRevision.current}:${nameSaveRevision.current}`;
+    if (pendingProbe.current?.revision === revision) return pendingProbe.current.promise;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const deadline = new Promise<boolean>((resolve) => {
@@ -140,11 +166,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resolve(false);
       }, SESSION_PROBE_TIMEOUT_MS);
     });
-    pendingProbe.current = Promise.race([fetchSession(controller.signal), deadline]).finally(() => {
+    const probe = { revision, promise: Promise.race([fetchSession(controller.signal), deadline]) };
+    probe.promise = probe.promise.finally(() => {
       clearTimeout(timer);
-      pendingProbe.current = null;
+      if (pendingProbe.current === probe) pendingProbe.current = null;
     });
-    return pendingProbe.current;
+    pendingProbe.current = probe;
+    return probe.promise;
   }, [fetchSession]);
 
   useEffect(() => {
@@ -209,6 +237,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         error,
         logout,
         refreshSession,
+        applySavedAvatar,
+        applySavedName,
       }}
     >
       {children}
@@ -223,6 +253,10 @@ export function useAuth() {
     throw new Error("useAuth must be used within an AuthProvider");
   }
   return context;
+}
+
+export function useOptionalAuth() {
+  return useContext(AuthContext);
 }
 
 // Hook to require authentication

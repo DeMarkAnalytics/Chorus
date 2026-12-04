@@ -1,4 +1,62 @@
 {
+  "projectTeam": {
+    "tab": "チーム",
+    "handoffAction": "引き継ぐ…",
+    "roleActions": "{role}の操作",
+    "discardTitle": "チームの変更を破棄しますか？",
+    "discardDescription": "保存していないチームの変更は失われます。",
+    "discard": "変更を破棄",
+    "keepEditing": "編集を続ける",
+    "title": "自分のプロジェクトチーム",
+    "description": "このプロジェクト専用の個人チームです。保存しても作業は割り当てられません。",
+    "privacy": "この設定を参照できるのは自分と自分のエージェントのみです。役割によって権限やプロジェクトへのアクセスは付与されません。",
+    "template": "個人テンプレート",
+    "manageTemplates": "テンプレートを管理",
+    "chooseTemplate": "自分のテンプレートを選択…",
+    "noTemplates": "個人テンプレートはまだありません。",
+    "frozen": "「{name}」は削除されました。メンバーは固定スナップショットです。ここで編集するか、新しいテンプレートを選択してください。",
+    "empty": "チームは未設定です。作業は手動で割り当てられます。",
+    "inherited": "継承",
+    "overridden": "上書き",
+    "snapshot": "固定スナップショット",
+    "emptyRole": "メンバーなし — 手動で作業を割り当ててください。",
+    "clearRole": "役割を空にする",
+    "reset": "継承に戻す",
+    "online": "オンライン · 実行中 / 待機中 {count}",
+    "offline": "オフライン · 実行中 / 待機中 {count}",
+    "checkOnSave": "保存後に適格性と接続状況を更新します。",
+    "noAccess": "共同作業にはプロジェクトの編集者権限が必要です。",
+    "ineligible": "引き継ぎ対象外",
+    "unbind": "連携解除",
+    "unbindDescription": "個人プロジェクトチームのみを解除しますか？既存のIdea担当とすべてのTaskは変更されません。テンプレートは削除されません。",
+    "confirmUnbind": "解除を確認",
+    "unbound": "個人チームを解除しました。担当は変更されません。",
+    "saved": "個人チームを保存しました。作業は割り当てられていません。",
+    "loadFailed": "個人チームを読み込めませんでした。",
+    "failed": "リクエストに失敗しました。入力は保持されています。再試行してください。",
+    "invalid": "メンバーの権限とプロジェクトアクセスを確認してください。入力は保持されています。",
+    "denied": "この操作の権限がありません。入力は保持されています。",
+    "stale": "プレビューが古いか期限切れです。担当は変更されていません。新しいプレビューで確認してください。",
+    "warning": "前回の引き継ぎ先：{name}。既存の担当は変更されません。修復するにはリードを明示的に選択し、新しいプレビューを確認してください。",
+    "deletedAgent": "削除済みエージェント",
+    "warningReasons": {
+      "removed_from_lead": "このエージェントはリードではありません。他に適格なリードがいても自動で引き継がれません。",
+      "ineligible": "このリードには必要な権限またはプロジェクトアクセスがありません。",
+      "deleted": "前回のリードは削除されました。"
+    },
+    "handoff": "Ideaの明示的な引き継ぎ",
+    "handoffDescription": "適格なリードを1人選択してください（オフラインも可）。自分または自分のエージェントが担当する未完了のIdeaをプレビューします。未割り当てや他の人のIdeaは対象外です。Task、セッション、進行中の作業は維持されます。",
+    "viewer": "閲覧者は個人チームを設定できますが、Ideaの引き継ぎには編集者権限が必要です。",
+    "chooseLead": "リードを明示的に選択…",
+    "noLead": "リードがいません。手動で割り当てるか、チームを更新してください。",
+    "saveFirst": "引き継ぎをプレビューする前に変更を保存してください。",
+    "preview": "引き継ぎをプレビュー",
+    "refreshPreview": "プレビューを更新",
+    "previewCount": "プレビュー対象のIdea：{count}件",
+    "expires": "プレビューの有効期限：{time}",
+    "confirmHandoff": "Ideaの引き継ぎを確認",
+    "handedOff": "Ideaを引き継ぎました。Taskの担当は変更されません。"
+  },
   "common": {
     "appName": "Chorus",
     "loading": "読み込み中...",
@@ -306,7 +364,45 @@
     "companyNamePlaceholder": "例：Acme Corporation",
     "emailDomainPlaceholder": "例：acme.com",
     "invalidCredentials": "認証情報が無効です",
-    "createCompanyFailed": "企業の作成に失敗しました"
+    "createCompanyFailed": "企業の作成に失敗しました",
+    "localBootstrap": {
+      "authMode": "認証方式",
+      "oidcMode": "OIDC / シングルサインオン",
+      "localMode": "ローカルのユーザー名とパスワード",
+      "oidcHelp": "ID プロバイダーを使用してワークスペースにサインインします。",
+      "localHelp": "ローカルワークスペースを作成し、最初のワークスペース管理者を招待します。ID プロバイダーは不要です。",
+      "initialAdmin": "初期ワークスペース管理者",
+      "initialAdminHelp": "管理者は招待リンクから自分でパスワードを設定します。作成後、この管理者にリンクを共有してください。",
+      "username": "管理者のユーザー名",
+      "usernameHelp": "@ を含まないユーザー名を使用してください。このワークスペース内で一意である必要があります。",
+      "email": "管理者のメールアドレス",
+      "name": "管理者の表示名（任意）",
+      "created": "ローカルワークスペース {name} を作成しました",
+      "shareHelp": "この招待リンクをコピーし、信頼できる手段で初期管理者に送信してください。メールは自動送信されません。このページを離れる前にリンクを保存してください。",
+      "invitationLink": "管理者の招待リンク",
+      "expiresAt": "リンクの有効期限：{expiresAt}",
+      "copyLink": "招待リンクをコピー",
+      "copied": "招待リンクをコピーしました。指定した管理者にのみ共有してください。",
+      "copyFailed": "リンクをコピーできませんでした。このページを離れる前に、上のリンクを選択して手動でコピーしてください。",
+      "continue": "ワークスペースへ進む"
+    },
+    "initialAdminInvitation": {
+      "title": "最初の管理者の招待",
+      "description": "有効化前に最初の管理者の招待を管理します。リンクにはブラウザーで現在開いているアドレスを使用します。",
+      "loadFailed": "最初の管理者の招待を読み込めませんでした。",
+      "noInvitation": "保留中の招待はありません。代わりの管理者を招待して設定を完了してください。",
+      "activated": "設定が完了したか、この招待は管理できなくなりました。以後のユーザー管理はワークスペース内の有効な管理者が担当します。",
+      "reinvite": "招待を再発行",
+      "revoke": "招待を取り消す",
+      "replace": "管理者を交代",
+      "invite": "最初の管理者を招待",
+      "reinviteHelp": "新しい一回限りの招待を発行しますか？以前のリンクは無効になります。メールは自動送信されません。",
+      "revokeHelp": "招待を取り消し、未有効化のアカウントを削除しますか？以前のリンクは無効になります。その後、代わりの管理者を招待してください。",
+      "replaceHelp": "保留中のアカウントを削除し、新しい管理者を一つの処理で招待します。以前のリンクは無効になります。同じユーザー名やメールでも、新しい UUID となり、履歴や権限は引き継ぎません。",
+      "stateChanged": "招待が変更されたか、有効化されました。ダイアログを閉じ、更新してから再試行してください。",
+      "revoked": "招待を取り消しました。代わりの管理者を招待できます。",
+      "issued": "招待を発行しました。リンクをコピーし、指定した管理者にのみ共有してください。"
+    }
   },
   "dashboard": {
     "title": "ダッシュボード",
@@ -345,11 +441,23 @@
     "deleteTitle": "このプロジェクトを削除",
     "deleteDescription": "このプロジェクトとすべてのデータを完全に削除します。この操作は取り消せません。",
     "agentCwds": {
-      "title": "Agent の作業ディレクトリ", "description": "このプロジェクトの Agent ごとにホストとディレクトリを固定します。",
-      "loading": "作業ディレクトリを読み込んでいます...", "loadFailed": "作業ディレクトリを読み込めませんでした。", "empty": "利用できる Agent がありません。", "emptyOnline": "オンラインの Agent がありません。",
-      "notConfigured": "操作ごとに一時ディレクトリを使用", "configure": "作業ディレクトリを設定", "replace": "作業ディレクトリを変更",
-      "clear": "固定作業ディレクトリを解除", "select": "ディレクトリを選択", "createFailed": "Agent の作業ディレクトリを保存できなかったため、プロジェクトは作成されませんでした。",
-      "status": { "valid": "利用可能", "offline": "ホストはオフライン", "invalid": "ディレクトリを利用できません" }
+      "title": "Agent の作業ディレクトリ",
+      "description": "このプロジェクトの Agent ごとにホストとディレクトリを固定します。",
+      "loading": "作業ディレクトリを読み込んでいます...",
+      "loadFailed": "作業ディレクトリを読み込めませんでした。",
+      "empty": "利用できる Agent がありません。",
+      "emptyOnline": "オンラインの Agent がありません。",
+      "notConfigured": "操作ごとに一時ディレクトリを使用",
+      "configure": "作業ディレクトリを設定",
+      "replace": "作業ディレクトリを変更",
+      "clear": "固定作業ディレクトリを解除",
+      "select": "ディレクトリを選択",
+      "createFailed": "Agent の作業ディレクトリを保存できなかったため、プロジェクトは作成されませんでした。",
+      "status": {
+        "valid": "利用可能",
+        "offline": "ホストはオフライン",
+        "invalid": "ディレクトリを利用できません"
+      }
     }
   },
   "fixedCwdAnchor": {
@@ -494,7 +602,13 @@
       "cancel": "キャンセル",
       "error": "移動に失敗しました：{message}",
       "successToast": "着想 {ideas} 件を移動しました — 提案 {proposals} 件、文書 {documents} 件、課題 {tasks} 件、アクティビティ {activities} 件を更新しました。",
-      "viewMovedIdea": "表示"
+      "viewMovedIdea": "表示",
+      "blockedTitle": "一部の担当者は移動先プロジェクトへのアクセス権がありません",
+      "blockedCounts": "（Idea {ideas} 件、タスク {tasks} 件）",
+      "blockedUnknownAssignee": "不明な担当者",
+      "blockedEntityIdea": "Idea",
+      "blockedEntityTask": "タスク",
+      "blockedHint": "先にこれらの項目を再割り当てまたは解放してから、もう一度移動してください。"
     }
   },
   "tasks": {
@@ -566,6 +680,18 @@
       "filtered": "{total} 件中 {filtered} 件の提案",
       "noResults": "提案が見つかりません",
       "filteredSubtitle": "{total} 件中 {filtered} 件の課題（絞り込み済み）"
+    },
+    "ideaLink": {
+      "label": "Idea（任意）",
+      "none": "Idea を関連付けない",
+      "current": "現在関連付けられている Idea",
+      "hint": "このクイックタスクを Idea に関連付けると、その Idea の進捗に反映されます。",
+      "sourceLabel": "Idea"
+    },
+    "ideaFilter": {
+      "label": "Idea：{title}",
+      "fallbackTitle": "関連付けられた Idea",
+      "clear": "Idea フィルターをクリア"
     }
   },
   "proposals": {
@@ -704,7 +830,12 @@
     "W4": "複数の課題がありますが、依存関係が定義されていません",
     "W5": "提案に説明がありません",
     "I1": "課題「{title}」に優先度が設定されていません",
-    "I2": "課題「{title}」にストーリーポイントが見積もられていません"
+    "I2": "課題「{title}」にストーリーポイントが見積もられていません",
+    "E-DEP-UNKNOWN": "タスク「{title}」がこの提案に含まれないドラフトに依存しています",
+    "E-DEP-SELF": "タスク「{title}」が自分自身に依存しています",
+    "E-DEP-CYCLE": "タスクドラフトに循環依存があります：{cycle}",
+    "W-IMPL": "実装作業として指定されたタスクがありません。提出前に、既存のタスクが実装作業をカバーしていることを確認してください。",
+    "I-KIND": "種類（kind）が指定されたタスクがないため、実装作業の有無を確認できません。各タスクの kind を implementation、verification、docs、other のいずれかに設定してください。"
   },
   "documents": {
     "title": "文書",
@@ -793,6 +924,92 @@
     "fetchingContent": "文書を読み込み中..."
   },
   "settings": {
+    "teams": {
+      "title": "エージェントチーム",
+      "subtitle": "自分のエージェントを、再利用できる役割分担テンプレートにまとめます。",
+      "manage": "エージェントチームを管理",
+      "backToSettings": "設定に戻る",
+      "privacy": "自分だけに公開され、自分のエージェントのみ選択できます。テンプレートは権限やプロジェクトへのアクセス権を付与せず、作業の割り当ても行いません。また、エージェントがオンラインであることを示すものではありません。今後のプロジェクト操作にも適切なアクセス権が必要で、レビューコメントにはプロジェクトの編集者権限が必要です。",
+      "create": "チームを作成",
+      "edit": "チームを編集",
+      "delete": "チームを削除",
+      "editNamed": "チーム「{name}」を編集",
+      "deleteNamed": "チーム「{name}」を削除",
+      "actionsNamed": "チーム「{name}」の操作",
+      "editorDescription": "役割ごとにチームを編成します。同じエージェントを複数の役割に割り当てられます。",
+      "roleAssignments": "役割の割り当て",
+      "optionalRoles": "すべての役割は任意です",
+      "addAgent": "エージェントを追加…",
+      "addAgentToRole": "{role}にエージェントを追加",
+      "allAgentsAdded": "追加できるエージェントはありません。",
+      "removeMember": "{name}を削除",
+      "permissionDetails": "必要な権限を表示",
+      "name": "チーム名",
+      "description": "説明（任意）",
+      "requiredPermissions": "必要な権限：{permissions}",
+      "missingPermissions": "不足している権限：{permissions}",
+      "retainedMember": "既存のメンバーです。そのまま残すことも、外すこともできます。一度外すと、権限の条件を満たすまで再選択できません。",
+      "selectedCount": "{count} 件選択中",
+      "emptyRole": "メンバーなし",
+      "cancel": "キャンセル",
+      "save": "チームを保存",
+      "saving": "保存中…",
+      "saved": "チームを保存しました。",
+      "deleted": "チームを削除しました。エージェントは変更されていません。",
+      "loading": "チームを読み込み中…",
+      "loadingEditor": "メンバーとエージェントの情報を更新中…",
+      "retry": "再試行",
+      "emptyTitle": "チームはまだありません",
+      "emptyDescription": "プロダクト、開発、レビュー、リードの役割をまとめた、自分専用のテンプレートを作成しましょう。メンバーがいない役割があってもかまいません。",
+      "noAgents": "エージェントはまだありません。空のチームを保存するか、先に設定でエージェントを作成できます。",
+      "manageAgents": "設定で自分のエージェントを管理",
+      "confirmDeleteTitle": "このチームを削除しますか？",
+      "confirmDeleteDescription": "「{name}」を削除しますか？この操作は取り消せません。連携済みプロジェクトチームは役割の上書きを含む最新メンバーを固定スナップショットとして保持し、更新を継承しなくなります。エージェント、Ideaの担当、Taskは変更されません。",
+      "confirmDelete": "削除を確定",
+      "deleting": "削除中…",
+      "errors": {
+        "request": "リクエストに失敗しました。入力内容は保持されています。もう一度お試しください。",
+        "denied": "自分専用のチームを管理するには、ご自身のユーザーアカウントでログインしてください。",
+        "notFound": "このチームは利用できなくなりました。入力内容は保持されています。編集画面を閉じ、ページを再読み込みして一覧を更新してください。",
+        "invalid": "チームを保存できませんでした。名前、説明、メンバーの権限を確認して、もう一度お試しください。入力内容は保持されています。"
+      },
+      "roles": {
+        "product": { "name": "プロダクト", "description": "アイデアを具体化し、提案や文書を作成します。管理者による確定はリードが担当します。" },
+        "development": { "name": "開発", "description": "タスクを実行し、検証に提出します。" },
+        "review": { "name": "レビュー", "description": "独立したレビュー結果をコメントします。実際にコメントするには、プロジェクトの編集者権限が必要です。" },
+        "lead": { "name": "リード", "description": "アイデアの割り当てと確定、タスクの委任、提案とタスクの承認判断、完了レポートの作成を担当します。" }
+      }
+    },
+    "displayName": {
+      "title": "表示名",
+      "description": "Chorus で表示する名前を設定します。ログイン情報は変更されません。",
+      "label": "表示名",
+      "hint": "先頭と末尾の空白は削除されます。複数の Unicode コードポイントで構成される絵文字は複数として数えます。",
+      "count": "{count} / {max} コードポイント",
+      "invalid": "無効な文字を含まない 1～{max} Unicode コードポイントを入力してください。空白のみにはできません。",
+      "save": "表示名を保存",
+      "saving": "保存中…",
+      "cancel": "キャンセル",
+      "loading": "表示名を読み込み中…",
+      "saved": "表示名を保存しました。",
+      "failed": "表示名を保存できませんでした。入力は保持されています。もう一度お試しください。",
+      "unsaved": "未保存の変更があります。"
+    },
+    "avatar": {
+      "title": "自分のアバター",
+      "description": "アバターを何度でもランダムにプレビューして、お気に入りを保存できます。",
+      "preview": "アバターのプレビュー",
+      "randomize": "ランダムに生成",
+      "save": "アバターを保存",
+      "cancel": "キャンセル",
+      "saving": "保存中…",
+      "loading": "アバターを読み込み中…",
+      "saved": "アバターを保存しました。",
+      "failed": "保存できませんでした。プレビューは保持されています。もう一度お試しください。",
+      "unsaved": "未保存のプレビューです。保存するまで現在のアバターは変わりません。",
+      "hint": "生成はプレビューのみ変更します。キャンセルするかページを離れると破棄されます。",
+      "attribution": "Personas 作成：<author>Draftbit</author> / 提供：<source>DiceBear</source> — <license>CC BY 4.0</license>"
+    },
     "title": "設定",
     "subtitle": "アカウントとエージェントの設定を管理します",
     "breadcrumb": "Chorus / 設定",
@@ -844,11 +1061,37 @@
   "login": {
     "title": "Chorus",
     "subtitle": "AI と人間の協働プラットフォーム",
-    "email": "メールアドレス",
+    "email": "ユーザー名またはメールアドレス",
     "emailPlaceholder": "you@company.com",
     "continue": "続ける",
     "checking": "確認中...",
-    "helpText": "サインインまたはアカウント作成のためにメールアドレスを入力してください",
+    "helpText": "ユーザー名またはメールアドレスを入力してください。SSO でサインインする場合は、仕事用のメールアドレスを使用してください。",
+    "local": {
+      "workspace": "{company} にサインイン",
+      "acceptTitle": "パスワードを設定",
+      "password": "新しいパスワード",
+      "confirmation": "パスワードの確認",
+      "passwordPolicy": "8 文字以上、UTF-8 エンコードで 72 バイト以下にしてください。",
+      "minimumLength": "8 文字以上",
+      "maximumBytes": "UTF-8 エンコードで 72 バイト以下",
+      "requirementsMet": "{total} 項目中 {count} 項目を満たしています",
+      "requirementMet": "満たしています：",
+      "requirementUnmet": "未達成：",
+      "showPassword": "パスワードを表示",
+      "hidePassword": "パスワードを非表示",
+      "showConfirmation": "確認用パスワードを表示",
+      "hideConfirmation": "確認用パスワードを非表示",
+      "passwordSignIn": "パスワードでサインイン",
+      "ssoSignIn": "SSO でサインイン",
+      "mismatch": "パスワードが一致しません。",
+      "invalidLink": "このリンクは無効、有効期限切れ、または使用済みです。ワークスペース管理者に新しいリンクを依頼してください。",
+      "networkError": "ネットワークエラーです。もう一度お試しください。",
+      "saving": "保存中...",
+      "acceptSubmit": "パスワードを保存してサインイン",
+      "back": "ログインに戻る",
+      "invalidCredentials": "ユーザー名またはパスワードが無効です。",
+      "rateLimited": "試行回数が多すぎます。1分待ってからもう一度お試しください。"
+    },
     "networkError": "ネットワークエラーです。もう一度お試しください。",
     "processingLogin": "ログインを処理中...",
     "sessionExpired": "セッションの有効期限が切れました。もう一度ログインを開始してください。",
@@ -857,31 +1100,32 @@
     "loginSuccess": "ログインに成功しました！リダイレクト中...",
     "authFailed": "認証に失敗しました",
     "backToLogin": "ログインに戻る",
-    "noOrganizationFound": "このメールアドレスに対応する組織が見つかりません",
+    "noOrganizationFound": "このユーザー名またはメールアドレスに対応するワークスペースが見つかりません。SSO には勤務先のメールアドレスを使用してください。",
     "defaultAuth": {
       "title": "サインイン",
       "email": "メールアドレス",
       "password": "パスワード",
       "submit": "サインイン",
       "error": "メールアドレスまたはパスワードが無効です",
-      "ssoLink": "代わりに SSO を使用",
+      "ssoLink": "SSO またはローカルアカウントでサインイン",
       "orDivider": "または"
     },
     "pickWorkspace": {
       "title": "ワークスペースを選択",
       "subtitle": "このメールアドレスは {count} 件のワークスペースに登録されています。サインインするワークスペースを選択してください。",
-      "differentEmail": "別のメールアドレスを使用",
+      "differentEmail": "別のユーザー名またはメールアドレスを使用",
       "loading": "ワークスペースを読み込み中...",
       "noCandidates": "このメールアドレスに対応するワークスペースが見つかりません。",
       "errorLoading": "ワークスペースの読み込みに失敗しました。もう一度お試しください。"
     },
     "rolePicker": {
-      "title": "このメールアドレスは複数の方法でサインインできます。続行方法を選択してください。",
+      "title": "このユーザー名またはメールアドレスでは複数の方法でサインインできます。続行方法を選択してください。",
+      "subtitle": "このユーザー名またはメールアドレスには {count} 件のサインイン候補があります。選択して続行してください。",
       "superAdmin": "スーパー管理者としてサインイン",
       "regularUser": "パスワードでサインイン",
       "oidcCompany": "{company} でサインイン",
       "oidcCompanyFallback": "SSO でサインイン",
-      "back": "別のメールアドレスを使用"
+      "back": "別のユーザー名またはメールアドレスを使用"
     }
   },
   "projectOverview": {
@@ -1266,11 +1510,13 @@
       "tabs": {
         "claudeCode": "Claude Code",
         "codex": "Codex",
+        "trae": "TRAE CLI",
         "kiro": "Kiro",
         "pi": "Pi",
         "dsh": "DeepSeek Harness",
         "opencode": "OpenCode",
         "openClaw": "OpenClaw",
+        "hermes": "Hermes",
         "other": "その他のエージェント"
       },
       "profileStep": {
@@ -1289,11 +1535,30 @@
         "step2Title": "ステップ 2：chorus agents add を実行",
         "step2Tip": "chorus agents add は Chorus プラグインをインストールし、CHORUS_URL・CHORUS_API_KEY・CHORUS_AGENT_PROFILE を ~/.codex/.env に書き込みます。そのため対話的な Codex では手動の export は不要です。"
       },
+      "trae": {
+        "step1Title": "ステップ 1：環境変数を設定",
+        "step1Tip": "永続化は不要です。ステップ 2 の chorus agents add が ~/.trae/.env（または $TRAE_HOME/.env）に書き込みます。",
+        "step2Title": "ステップ 2：chorus agents add を実行",
+        "step2Tip": "traecli 0.209.1 以降がインストール済みでログイン済みである必要があります。chorus agents add は traecli のプラグイン CLI で Chorus の Codex プラグインパッケージをインストールし、キーを含まない [mcp_servers.chorus] を traecli.toml に書き込み、CHORUS_URL・CHORUS_API_KEY・CHORUS_AGENT_PROFILE を ~/.trae/.env に書き込みます。そのため対話的な TRAE CLI では手動の export は不要です。",
+        "step3Title": "ステップ 3：Chorus のフックを信頼",
+        "step3Desc": "traecli は信頼済みのプラグインフックだけを実行します。traecli を開き、chorus@chorus-plugins のフック信頼確認を承認すると、セッションのチェックインとレビュアーのリマインダーが動作します。",
+        "step4Title": "ステップ 4（任意）：デーモンで TRAE CLI を起動",
+        "step4Tip": "起動のたびに独立した traecli app-server が立ち上がります。~/.trae/.env はデーモンがエクスポートする認証情報より優先されるため、TRAE エージェントごとに別の TRAE_HOME を用意してください。"
+      },
       "kiro": {
         "step1Title": "ステップ 1：環境変数を設定",
         "step1Tip": "ヒント：Kiro CLI が起動時に読み取れるよう、~/.bashrc または ~/.zshrc に追加してください。",
         "step2Title": "ステップ 2：chorus agents add を実行",
         "step2Tip": "chorus agents add は Chorus の skills、agents、steering、および chorus MCP サーバーを ~/.kiro にグローバルインストールし、Chorus をどのディレクトリでも利用できるようにします。CHORUS_URL と CHORUS_API_KEY は環境変数（ステップ 1）から読み取ります。別のディレクトリにインストールするには、実行前に KIRO_DIR を設定してください。 最初のコマンドは最新の Chorus CLI をグローバルにインストールします。"
+      },
+      "hermes": {
+        "step1Title": "ステップ 1：Hermes Agent をインストール",
+        "step1Desc": "Hermes Agent（Nous Research）をインストールし、hermes CLI が PATH から使えることを確認してください。",
+        "step1Link": "Hermes インストールガイド",
+        "step2Title": "ステップ 2：chorus agents add を実行",
+        "step2Tip": "chorus agents add --agents hermes は対応する Chorus リリースタグをコミット SHA に解決し（Hermes の --ref は完全な 40 文字の SHA のみ受け付けます）、2 つのプラグインディレクトリをインストールします：chorus（フック、スキル、ゲートウェイプラットフォーム、承認トランスポート）と chorus-mcp（Chorus MCP サーバー）。Chorus の URL が http://localhost:8637 以外の場合は、~/.hermes/config.yaml に mcp_servers.chorus も書き込みます。config.yaml にはキーそのものを保存せず、CHORUS_API_KEY を参照します。また、CHORUS_URL と CHORUS_API_KEY を ~/.hermes/.env（パーミッション 0600）に書き込み、ゲートウェイは起動時にそれを読み込みます。",
+        "step3Title": "ステップ 3：ゲートウェイを起動",
+        "step3Tip": "chorus agents add は認証情報を ~/.hermes/.env に書き込み、~/.hermes/config.yaml に terminal.cwd（実行したときの git リポジトリ、または --hermes-cwd /path/to/repo で指定したパス）を設定済みです。承認も Chorus のコメント経由に切り替え、approvals.mode manual を設定しているため、フラグが付いたコマンドが Hermes の guardian モデルに自動承認されず、必ずあなたに届きます。すでに設定していた値はそのまま残ります。1 つのゲートウェイが担当するのは 1 つのリポジトリです。変更するには hermes config set terminal.cwd /path/to/repo を実行してから hermes gateway restart してください。起動すると、エージェントは Chorus でオンラインと表示されます。"
       },
       "pi": {
         "step1Title": "ステップ 1：環境変数を設定",
@@ -1639,6 +1904,8 @@
     "clientKiro": "Kiro",
     "clientDsh": "DeepSeek Harness",
     "clientPi": "Pi",
+    "clientTrae": "TRAE CLI",
+    "clientHermes": "Hermes",
     "clientUnknown": "不明なクライアント",
     "uptimeMonoDays": "{days}日 {time}",
     "mobileBack": "接続",
@@ -1680,7 +1947,7 @@
     "interruptStuckConfirmTitle": "停止したターンをクリアしますか？",
     "interruptStuckConfirmBody": "Chorus では「{title}」のターンが実行中と表示されていますが、デーモンは対応するプロセスを報告していません。クリアするとそのターンは中断済みとして記録され、会話を再び使用できます。プロセスは停止しません（停止する対象がもう存在しません）。その後に再開できます。",
     "interruptStuckConfirmAction": "ターンをクリア",
-    "interruptStuckRequested": "\u300c{title}\u300d\u306e\u505c\u6b62\u3092 daemon \u306b\u4f9d\u983c\u3057\u307e\u3057\u305f\u3002\u5831\u544a\u5f8c\u306b\u30bf\u30fc\u30f3\u304c\u30af\u30ea\u30a2\u3055\u308c\u307e\u3059\u3002",
+    "interruptStuckRequested": "「{title}」の停止を daemon に依頼しました。報告後にターンがクリアされます。",
     "interruptStuckSuccess": "「{title}」の停止したターンをクリアしました。",
     "resume": "再開",
     "resuming": "再開中…",
@@ -1726,6 +1993,11 @@
     "mobileBack": "会話",
     "conversationAdHoc": "会話 {id}",
     "conversationIdea": "着想 {id}",
+    "childSession": {
+      "task": "タスク: {title}",
+      "review": "レビュー: {title}",
+      "instructionNote": "指示は着想の会話から送信してください。この子会話はタスク作業またはレビュー用です。"
+    },
     "badgeIdea": "着想",
     "running": "実行中",
     "runningElapsedLabel": "この実行の開始からの経過時間",
@@ -1804,7 +2076,17 @@
     "detailHost": "ホスト",
     "detailStarted": "開始",
     "copySessionId": "セッション ID をコピー",
-    "sessionIdCopied": "コピーしました！"
+    "sessionIdCopied": "コピーしました！",
+    "triggerCliSession": "ターミナル",
+    "runningInTerminal": "ターミナルで実行中",
+    "statusInTerminal": "ターミナル",
+    "turnStatusInTerminal": "ターミナル",
+    "turnCliSessionNote": "ターミナルで実行中です。出力は同期され次第ここに表示されます。",
+    "turnQueuedForTerminal": "キュー済み — ターミナルセッション終了後に配信されます",
+    "turnNotContinuableNote": "未配信 — この会話は Chorus から続行できません。",
+    "sendQueuedNote": "ターミナルで実行中 — 今送信したメッセージはキューに入り、ターミナルセッション終了後に配信されます。",
+    "sendUnboundNote": "この会話の元のマシンとディレクトリで、このエージェントの Chorus デーモンが実行されていません。続行するにはそこでデーモンを起動してください。",
+    "sendNotContinuableNote": "この会話は Chorus から続行できません — ターミナルで開始した際にエージェントセッションを特定できませんでした。"
   },
   "agentPresence": {
     "online": "オンライン",
@@ -1877,16 +2159,38 @@
     "title": "実行する作業ディレクトリを選択してください",
     "subtitle": "{name} は {hosts} 台のホストの {count} 件のインスタンスでオンラインです。ピン留めして起動するインスタンスを選択してください。",
     "confirm": "ピン留めして続行",
-    "cancel": "キャンセル", "browseAnother": "別のディレクトリを参照", "registeredDirectories": "登録済みディレクトリ", "useOnce": "この操作のみで使用"
+    "cancel": "キャンセル",
+    "browseAnother": "別のディレクトリを参照",
+    "registeredDirectories": "登録済みディレクトリ",
+    "useOnce": "この操作のみで使用"
   },
   "directoryBrowser": {
-    "chooseHost": "ホストを選択", "unknownHost": "不明なホスト", "chooseDirectorySource": "作業ディレクトリのソースを選択", "daemonCwd": "Daemon の作業ディレクトリ", "configuredCwd": "Daemon 設定ディレクトリ", "customCwd": "このホスト上の別のディレクトリ", "pathPrefix": "ディレクトリパスの接頭辞", "pathPlaceholder": "/home/user/project",
-    "browseRoot": "参照ルート", "loadingRoots": "許可されたルートを読み込み中…", "loadingCandidates": "ディレクトリ候補を読み込み中", "parent": "親ディレクトリへ移動",
-    "browse": "ディレクトリを参照", "noHosts": "この Agent にオンラインのホストがありません。", "empty": "一致するディレクトリがありません。", "selection": "選択したディレクトリ",
+    "chooseHost": "ホストを選択",
+    "unknownHost": "不明なホスト",
+    "chooseDirectorySource": "作業ディレクトリのソースを選択",
+    "daemonCwd": "Daemon の作業ディレクトリ",
+    "configuredCwd": "Daemon 設定ディレクトリ",
+    "customCwd": "このホスト上の別のディレクトリ",
+    "pathPrefix": "ディレクトリパスの接頭辞",
+    "pathPlaceholder": "/home/user/project",
+    "browseRoot": "参照ルート",
+    "loadingRoots": "許可されたルートを読み込み中…",
+    "loadingCandidates": "ディレクトリ候補を読み込み中",
+    "parent": "親ディレクトリへ移動",
+    "browse": "ディレクトリを参照",
+    "noHosts": "この Agent にオンラインのホストがありません。",
+    "empty": "一致するディレクトリがありません。",
+    "selection": "選択したディレクトリ",
     "errors": {
-      "HOST_OFFLINE": "選択したホストはオフラインです。別のホストを選択してください。", "TIMEOUT": "ホストが応答しませんでした。再試行してください。", "INVALID_PATH": "有効な絶対パスを入力してください。",
-      "OUTSIDE_ROOT": "このパスはホストで許可された参照ルートの外にあります。", "NOT_DIRECTORY": "選択したパスはディレクトリではありません。", "ACCESS_DENIED": "Daemon はこのディレクトリにアクセスできません。",
-      "STALE_TARGET": "選択が古くなりました。もう一度参照して選択してください。", "LIMIT_EXCEEDED": "一致する項目が多すぎます。より具体的な接頭辞を入力してください。", "INTERNAL_ERROR": "ディレクトリを読み込めませんでした。再試行してください。"
+      "HOST_OFFLINE": "選択したホストはオフラインです。別のホストを選択してください。",
+      "TIMEOUT": "ホストが応答しませんでした。再試行してください。",
+      "INVALID_PATH": "有効な絶対パスを入力してください。",
+      "OUTSIDE_ROOT": "このパスはホストで許可された参照ルートの外にあります。",
+      "NOT_DIRECTORY": "選択したパスはディレクトリではありません。",
+      "ACCESS_DENIED": "Daemon はこのディレクトリにアクセスできません。",
+      "STALE_TARGET": "選択が古くなりました。もう一度参照して選択してください。",
+      "LIMIT_EXCEEDED": "一致する項目が多すぎます。より具体的な接頭辞を入力してください。",
+      "INTERNAL_ERROR": "ディレクトリを読み込めませんでした。再試行してください。"
     }
   },
   "graph": {
@@ -2103,6 +2407,88 @@
       "opened": "社内ユーザーはグループを表示できます。非公開の子プロジェクトは非公開のままです。",
       "closed": "グループの表示は明示的なメンバーと子プロジェクトの利用者に制限されます。",
       "unchanged": "グループの表示範囲は変更されません。"
+    }
+  },
+  "workspaceUsers": {
+    "title": "ワークスペースのユーザー",
+    "description": "ローカルアカウントとワークスペース管理者権限を管理します。ユーザーを削除しても、過去の所有者情報は保持されます。",
+    "deniedTitle": "ユーザー管理を利用できません",
+    "deniedDescription": "ローカル認証のワークスペースでユーザーを管理できるのは、有効なローカルアカウントを持つワークスペース管理者のみです。アクセス権が必要な場合は、ワークスペース管理者にお問い合わせください。",
+    "backToSettings": "設定に戻る",
+    "loading": "ユーザーを読み込み中…",
+    "retry": "再試行",
+    "empty": "このワークスペースにはユーザーがいません。",
+    "noName": "未設定",
+    "operationSucceeded": "ユーザーを更新しました。",
+    "actionsFor": "{username}の操作",
+    "fields": {
+      "username": "ユーザー名",
+      "name": "表示名",
+      "email": "メールアドレス",
+      "role": "ロール",
+      "status": "ステータス",
+      "actions": "操作"
+    },
+    "roles": {
+      "admin": "ワークスペース管理者",
+      "member": "メンバー"
+    },
+    "statuses": {
+      "invited": "招待済み",
+      "active": "有効",
+      "disabled": "無効",
+      "deleted": "削除済み"
+    },
+    "actions": {
+      "invite": "ユーザーを招待",
+      "edit": "ユーザーを編集",
+      "grant": "ワークスペース管理者権限を付与",
+      "revoke": "ワークスペース管理者権限を取り消す",
+      "disable": "ユーザーを無効化",
+      "enable": "ユーザーを有効化",
+      "reset": "パスワードをリセット",
+      "reinvite": "招待を再発行",
+      "remove": "ユーザーを削除"
+    },
+    "confirmations": {
+      "grant": "{username}にワークスペース内のすべてのローカルユーザーを管理する権限を付与しますか？ この変更により、このユーザーの既存のセッションは無効になります。",
+      "revoke": "{username}のワークスペース管理者権限を取り消しますか？ この変更により、このユーザーの既存のセッションは無効になります。管理可能な最後の管理者の権限は取り消せません。",
+      "disable": "{username}を無効化しますか？ このユーザーのセッション、認証用リンク、および所有するエージェントAPIキーによるアクセスが利用できなくなります。管理可能な最後の管理者は無効化できません。",
+      "enable": "{username}を有効化しますか？ 設定済みのパスワードでサインインできるようになりますが、以前に無効化されたセッションは無効のままです。",
+      "reset": "{username}のパスワードリセットリンクを発行しますか？ 以前のリンクとセッションは無効になります。新しいリンクは信頼できる手段で送信してください。",
+      "reinvite": "{username}の新しい招待を発行しますか？ 以前の招待リンクは利用できなくなります。",
+      "remove": "{username}を削除しますか？ サインイン、認証用リンク、および所有するエージェントAPIキーによるアクセスが無効になります。過去の割り当てとアクティビティは保持されます。この操作は取り消せません。また、管理可能な最後の管理者は削除できません。"
+    },
+    "inviteDescription": "招待状態のアカウントと有効期限付きリンクを作成します。リンクはご自身で送信してください。メールは自動送信されません。",
+    "editDescription": "アカウント情報を更新します。招待済みユーザーのユーザー名やメールアドレスを編集すると、招待リンクが置き換わります。新しいリンクを招待対象者に共有してください。",
+    "usernameHint": "ASCIIの英字、数字、ピリオド、アンダースコア、ハイフンで3～64文字。@は使用できません。ユーザー名とメールアドレスは、このワークスペース内で一意である必要があります。",
+    "nameHint": "任意。編集時に空欄にすると、既存の表示名が保持されます。",
+    "pageSize": "1ページあたりの行数",
+    "pagination": "{pages}ページ中{page}ページ · {total}人のユーザー",
+    "previous": "前へ",
+    "next": "次へ",
+    "cancel": "キャンセル",
+    "saving": "保存中…",
+    "save": "保存",
+    "confirm": "確認",
+    "close": "閉じる",
+    "inviteLinkTitle": "招待リンクを発行しました",
+    "resetLinkTitle": "パスワードリセットリンクを発行しました",
+    "linkDescription": "この1回限り有効なリンクをコピーし、信頼できる手段で送信してください。メールは送信されていません。リンクを再発行すると、以前のリンクは無効になります。",
+    "issuedLink": "認証用リンク",
+    "expiresAt": "有効期限: {date}",
+    "copyLink": "リンクをコピー",
+    "copied": "リンクをコピーしました。",
+    "copyFailed": "リンクをコピーできませんでした。上のリンクを選択して手動でコピーしてください。",
+    "errors": {
+      "lastAdmin": "管理可能な最後のワークスペース管理者の権限取り消し、無効化、削除はできません。先に別の管理者を有効にしてください。",
+      "duplicate": "そのユーザー名またはメールアドレスは、このワークスペースですでに使用されています。別のものを指定してください。",
+      "acceptFirst": "このユーザーを有効化するには、先に招待を承諾し、パスワードを設定する必要があります。",
+      "notFound": "このユーザーは存在しないか、利用できません。一覧を更新して、もう一度お試しください。",
+      "invalidInput": "ユーザー名、有効なメールアドレス、表示名（200文字以内）を確認して、もう一度お試しください。操作はユーザーの現在のステータスに対応している必要があります。",
+      "operationFailed": "操作を完了できませんでした。接続を確認し、ユーザー一覧を更新して、もう一度お試しください。",
+      "loadFailed": "ユーザーを読み込めませんでした。接続を確認して、もう一度お試しください。",
+      "accessFailed": "ユーザー管理のアクセス権を確認できませんでした。接続を確認して、もう一度お試しください。"
     }
   }
 }

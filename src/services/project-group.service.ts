@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
 import type { AuthContext } from "@/types/auth";
 import { accessibleProjectWhere, computeProjectAccess, isProjectMemberRole, isProjectVisibility, levelAtLeast, membershipPrincipal, ProjectAccessDeniedError, ProjectNotFoundError, type ProjectVisibility, type ProjectMemberRole } from "@/services/project-access.service";
@@ -8,6 +9,7 @@ import { assertAccessConfirmation } from "@/services/project-access-preview.serv
 import { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
 import { auditGroup, groupAuth, lockGroups, lockProjects, materializeGroupGrants, publishGroupAccess } from "@/services/project-group-mutation.service";
 import { firstCompanyUser } from "@/services/project-group-implicit-admin.service";
+import { detachIdeaLineageForProjects } from "@/services/idea.service";
 export { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
 
 async function groupProjectWhere(companyUuid: string, auth?: AuthContext) {
@@ -99,6 +101,7 @@ export interface GroupDashboardResponse {
     value: unknown;
     actorType: string;
     actorUuid: string;
+    actorAvatarSeed?: string | null;
     createdAt: string;
   }[];
 }
@@ -199,8 +202,10 @@ export async function deleteProjectGroup(companyUuid: string, groupUuid: string,
       if (!deleteProjects) await materializeGroupGrants(tx, actor, groupUuid, project.uuid);
     }
     await auditGroup(tx, actor, groupUuid, projects.map((p) => p.uuid), "group_deleted", { deleteProjects });
-    if (deleteProjects) await tx.project.deleteMany({ where: { companyUuid, groupUuid } });
-    else await tx.project.updateMany({ where: { companyUuid, groupUuid }, data: { groupUuid: null } });
+    if (deleteProjects) {
+      await detachIdeaLineageForProjects(tx, companyUuid, projects.map((p) => p.uuid));
+      await tx.project.deleteMany({ where: { companyUuid, groupUuid } });
+    } else await tx.project.updateMany({ where: { companyUuid, groupUuid }, data: { groupUuid: null } });
     await tx.projectGroup.delete({ where: { uuid: groupUuid } });
     return projects.map((p) => p.uuid);
   });
@@ -467,6 +472,9 @@ export async function getGroupDashboard(
     orderBy: { createdAt: "desc" },
     take: 20,
   });
+  const actorIdentities = await batchResolveActorIdentities(companyUuid, recentActivity
+    .filter(activity => activity.actorType === "user")
+    .map(activity => ({ type: activity.actorType, uuid: activity.actorUuid })));
 
   // Resolve project names for activity
   const projectNameMap = new Map(projects.map((p) => [p.uuid, p.name]));
@@ -493,6 +501,7 @@ export async function getGroupDashboard(
       value: a.value,
       actorType: a.actorType,
       actorUuid: a.actorUuid,
+      ...(a.actorType === "user" ? { actorAvatarSeed: actorIdentities.get(`user:${a.actorUuid}`)?.avatarSeed ?? null } : {}),
       createdAt: a.createdAt.toISOString(),
     })),
   };

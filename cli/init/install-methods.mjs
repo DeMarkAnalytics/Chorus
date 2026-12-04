@@ -11,17 +11,30 @@
 // e.g. Codex's keyless [mcp_servers.chorus] bearer_token_env_var, Kiro's ${env:...}
 // mcp.json) — but NEVER a literal API key/secret (those live in the credential sinks).
 
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCommand } from "./run-command.mjs";
 import { binaryOnPath } from "./detect.mjs";
 import { installFileTemplate } from "./file-template.mjs";
 import { OUTCOME_ACTIONS } from "./contracts.mjs";
 import { CHORUS_PLUGIN_ID, CHORUS_MARKETPLACE_NAME, CHORUS_MARKETPLACE_SOURCE } from "./chorus-plugin-consts.mjs";
-import { writeCodexMcpServer } from "./codex-mcp-config.mjs";
+import { writeCodexMcpServer, resolveFamilyConfigPath } from "./codex-mcp-config.mjs";
+import { CODEX_FAMILY } from "../codex-family.mjs";
+import {
+  writeHermesMcpServer,
+  resolveHermesConfigPath,
+  isHermesLoopbackDefault,
+  readHermesGatewaySettings,
+  writeHermesGatewaySettings,
+  readHermesNativeMcpUrl,
+  HERMES_CWD_PLACEHOLDERS,
+  HERMES_RECOMMENDED_SETTINGS,
+} from "./hermes-mcp-config.mjs";
 import { resolveCredentials } from "../credentials.mjs";
+import { PI_LEGACY_ADAPTER_SPEC } from "./pi-compatibility.mjs";
+import { PI_CHORUS_SPEC, readPiPackageState, probePiBackend, inspectPiSettings, managePiPackages } from "./pi-mcp-backend.mjs";
 
 const STEP_ID = "plugin-install";
 const { INSTALLED, REPAIRED, SKIPPED, FAILED, UNSUPPORTED } = OUTCOME_ACTIONS;
@@ -30,7 +43,14 @@ const out = (agentId, action, detail) => ({ stepId: STEP_ID, agentId, action, de
 
 /** First non-empty line of a command result's stderr/stdout, trimmed short. */
 function errText(r) {
-  const t = (r?.stderr || r?.error || r?.stdout || "").trim().split("\n")[0] || "unknown error";
+  // Prefer the CLI's own "Error:"/"fatal:" line (and its wrapped continuation) over
+  // a leading banner — e.g. `hermes plugins install` prints a "Warning: custom
+  // (unreviewed) source" line on stdout before the real error.
+  const lines = [r?.stderr, r?.stdout].map((s) => String(s ?? "").trim()).filter(Boolean).join("\n").split("\n");
+  const at = lines.findIndex((l) => /^\s*(error|fatal)\b/i.test(l));
+  const t = at >= 0
+    ? lines.slice(at).map((l) => l.trim()).filter(Boolean).join(" ")
+    : (r?.stderr || r?.error || r?.stdout || "").trim().split("\n")[0] || "unknown error";
   return t.length > 160 ? `${t.slice(0, 157)}…` : t;
 }
 
@@ -109,24 +129,70 @@ export function installClaude(ctx) {
 // the Authorization header at connect time, so the API key stays only in ~/.codex/.env and a
 // daemon-woken Codex authenticates too. No secret is written into config.toml.
 // ---------------------------------------------------------------------------
-export function readCodexInstallState({ env = process.env } = {}) {
-  const home = env.HOME || homedir();
-  const codexHome = env.CODEX_HOME || join(home, ".codex");
-  const toml = readTextSafe(join(codexHome, "config.toml")) || "";
+//
+// TRAE CLI (traecli, a Codex fork) shares this implementation through its CODEX_FAMILY
+// profile — VERIFIED against `traecli plugin --help` + live runs on traecli 0.209.1 with an
+// isolated TRAE_HOME:
+//   `traecli plugin marketplace add <SOURCE>`          (local path | owner/repo | Git URL)
+//   `traecli plugin marketplace upgrade [MARKETPLACE]` (exit 1 "is not configured as a Git
+//                                                       marketplace" for a local-path source)
+//   `traecli plugin install <PLUGIN@MARKETPLACE> --yes` (re-run reinstalls into a fresh
+//                                                       `<version>+reinstall…` cache dir)
+// State lives in $TRAE_HOME|~/.trae/traecli.toml (`[marketplaces.chorus-plugins]`,
+// `[plugins."chorus@chorus-plugins"]`) — the same keys Codex writes into config.toml.
+// ---------------------------------------------------------------------------
+
+/** Per-family plugin-install argv (the only command shape that differs between forks). */
+const FAMILY_PLUGIN_INSTALL_ARGS = Object.freeze({
+  codex: Object.freeze(["plugin", "add", CHORUS_PLUGIN_ID, "--json"]),
+  trae: Object.freeze(["plugin", "install", CHORUS_PLUGIN_ID, "--yes"]),
+});
+
+// A local-path marketplace is read live from disk, so there is nothing to upgrade; traecli
+// reports that as an error. Treat it as a no-op so a dev/local source still refreshes.
+const LOCAL_MARKETPLACE_UPGRADE_RE = /not configured as a Git marketplace/i;
+
+/**
+ * Read a Codex-family install state from `$<homeEnv>|~/<homeDir>/<configFile>`.
+ * @param {typeof CODEX_FAMILY.codex} profile
+ * @param {{ env?: Record<string, string | undefined> }} [deps]
+ */
+export function readCodexFamilyInstallState(profile, { env = process.env } = {}) {
+  const toml = readTextSafe(resolveFamilyConfigPath(env, profile)) || "";
   return {
     marketplaceRegistered: toml.includes(`[marketplaces.${CHORUS_MARKETPLACE_NAME}]`),
     pluginInstalled: toml.includes(`[plugins."${CHORUS_PLUGIN_ID}"]`),
   };
 }
 
-export function installCodex(ctx) {
+export function readCodexInstallState(deps = {}) {
+  return readCodexFamilyInstallState(CODEX_FAMILY.codex, deps);
+}
+
+export function readTraeInstallState(deps = {}) {
+  return readCodexFamilyInstallState(CODEX_FAMILY.trae, deps);
+}
+
+/**
+ * Install / refresh the Chorus plugin for a Codex-family CLI, then write the keyless
+ * `[mcp_servers.chorus]` block into its config. Returns the adapter outcome shape
+ * `{ stepId, agentId, action, detail, codexMcpWritten }` (field name kept for compatibility;
+ * it means "family MCP block written").
+ * @param {typeof CODEX_FAMILY.codex} profile
+ * @param {object} ctx StepContext
+ */
+export function installCodexFamily(profile, ctx) {
   const run = ctx.run ?? runCommand;
   const env = ctx.env ?? process.env;
-  const home = env.HOME || homedir();
-  const codexHome = env.CODEX_HOME || join(home, ".codex");
-  const configPath = join(codexHome, "config.toml");
-  // Codex accepts owner/repo; allow an override, else the canonical repo slug.
-  const source = env.CHORUS_MARKETPLACE_SOURCE_CODEX || "Chorus-AIDLC/Chorus";
+  const agentId = profile.agentType;
+  const bin = profile.binaries.posix[0];
+  const configPath = resolveFamilyConfigPath(env, profile);
+  const configName = profile.configFile;
+  const installArgs = FAMILY_PLUGIN_INSTALL_ARGS[agentId];
+  if (!installArgs) throw new Error(`no plugin install command for ${agentId}`);
+  const installCmd = `${bin} ${installArgs.slice(0, 2).join(" ")}`;
+  // Both forks accept owner/repo; allow an override, else the canonical repo slug.
+  const source = env[profile.marketplaceSourceEnv] || "Chorus-AIDLC/Chorus";
   const state = safeState(ctx);
   const writeMcp = ctx.writeCodexMcpServer ?? writeCodexMcpServer;
   const resolveCreds = ctx.resolveCredentials ?? resolveCredentials;
@@ -146,6 +212,8 @@ export function installCodex(ctx) {
   // Ensure the native-MCP block is present + normalized to the keyless bearer_token_env_var
   // form. Idempotent; runs on both fresh install and re-run. Never writes a secret. A missing
   // URL is a non-fatal skip (the plugin surface is still installed). Returns a note suffix.
+  let codexMcpWritten = false;
+  const familyOut = (action, detail) => ({ ...out(agentId, action, detail), codexMcpWritten });
   const ensureMcp = () => {
     if (ctx.flags?.pluginOnly) return ""; // Upgrade preserves existing connection settings.
     if (!chorusUrl) {
@@ -153,44 +221,61 @@ export function installCodex(ctx) {
     }
     try {
       writeMcp({ configPath, url: chorusUrl });
+      codexMcpWritten = true;
       return ' and wrote [mcp_servers.chorus] (bearer_token_env_var="CHORUS_API_KEY")';
-    } catch (err) {
-      return ` (WARNING: could not write [mcp_servers.chorus]: ${errText({ error: err?.message ?? String(err) })})`;
+    } catch {
+      return ` (WARNING: could not write [mcp_servers.chorus]; check ${configName} permissions and retry)`;
     }
+  };
+  const addMarketplace = () => {
+    const r = run(bin, ["plugin", "marketplace", "add", source], { env });
+    return r.ok ? null : out(agentId, FAILED, `${bin} plugin marketplace add failed: ${errText(r)}`);
+  };
+  const installPlugin = () => {
+    const r = run(bin, [...installArgs], { env });
+    return r.ok ? null : out(agentId, FAILED, `${installCmd} failed: ${errText(r)}`);
   };
 
   if (state.pluginInstalled) {
     ctx.backup?.(configPath); // back up before we normalize the MCP block
     if (ctx.flags?.updateInstalled) {
       if (!state.marketplaceRegistered) {
-        const ra = run("codex", ["plugin", "marketplace", "add", source], { env });
-        if (!ra.ok) return out("codex", FAILED, `codex plugin marketplace add failed: ${errText(ra)}`);
+        const fail = addMarketplace();
+        if (fail) return fail;
       }
-      const ru = run("codex", ["plugin", "marketplace", "upgrade", CHORUS_MARKETPLACE_NAME], { env });
-      if (!ru.ok) return out("codex", FAILED, `codex plugin marketplace upgrade failed: ${errText(ru)}`);
-      const rp = run("codex", ["plugin", "add", CHORUS_PLUGIN_ID, "--json"], { env });
-      if (!rp.ok) return out("codex", FAILED, `codex plugin add failed: ${errText(rp)}`);
-      return out(
-        "codex",
+      const ru = run(bin, ["plugin", "marketplace", "upgrade", CHORUS_MARKETPLACE_NAME], { env });
+      if (!ru.ok && !(agentId === "trae" && LOCAL_MARKETPLACE_UPGRADE_RE.test(`${ru.stderr ?? ""}\n${ru.stdout ?? ""}`))) {
+        return out(agentId, FAILED, `${bin} plugin marketplace upgrade failed: ${errText(ru)}`);
+      }
+      const fail = installPlugin();
+      if (fail) return fail;
+      return familyOut(
         REPAIRED,
         `refreshed ${CHORUS_MARKETPLACE_NAME} and reinstalled ${CHORUS_PLUGIN_ID}${ensureMcp()}`,
       );
     }
-    return out("codex", SKIPPED, `already installed (config.toml)${ensureMcp()}`);
+    return familyOut(SKIPPED, `already installed (${configName})${ensureMcp()}`);
   }
 
   ctx.backup?.(configPath); // back up before the CLI edits it
   if (!state.marketplaceRegistered) {
-    const r = run("codex", ["plugin", "marketplace", "add", source], { env });
-    if (!r.ok) return out("codex", FAILED, `codex plugin marketplace add failed: ${errText(r)}`);
+    const fail = addMarketplace();
+    if (fail) return fail;
   }
-  const r2 = run("codex", ["plugin", "add", CHORUS_PLUGIN_ID, "--json"], { env });
-  if (!r2.ok) return out("codex", FAILED, `codex plugin add failed: ${errText(r2)}`);
-  return out(
-    "codex",
+  const fail = installPlugin();
+  if (fail) return fail;
+  return familyOut(
     state.marketplaceRegistered ? REPAIRED : INSTALLED,
-    `installed ${CHORUS_PLUGIN_ID} via codex plugin CLI${ensureMcp()}`,
+    `installed ${CHORUS_PLUGIN_ID} via ${bin} plugin CLI${ensureMcp()}`,
   );
+}
+
+export function installCodex(ctx) {
+  return installCodexFamily(CODEX_FAMILY.codex, ctx);
+}
+
+export function installTrae(ctx) {
+  return installCodexFamily(CODEX_FAMILY.trae, ctx);
 }
 
 // ---------------------------------------------------------------------------
@@ -469,118 +554,26 @@ export function installOpenclaw(ctx) {
     : out("openclaw", INSTALLED, `installed ${OPENCLAW_NPM_SPEC} and enabled ${OPENCLAW_PLUGIN_ID}`);
 }
 
-// ---------------------------------------------------------------------------
-// Pi — VERIFIED against docs/CONNECT_PI.md + packages/chorus-pi/README.md
-// (chorus-pi ships to npm as @chorus-aidlc/chorus-pi):
-//   `pi install npm:pi-mcp-adapter`            (the MCP adapter — exposes chorus_* tools)
-//   `pi install npm:@chorus-aidlc/chorus-pi`   (the Chorus skills/agents/extension)
-// pi installs extensions straight from an npm source (the `npm:` prefix on the
-// spec, like OpenClaw). There is NO marketplace step and NO separate enable
-// step (unlike claude / codex / openclaw). pi has no permission system and loads
-// TypeScript via jiti, so the package publishes source as-is — nothing to build.
-//
-// TWO packages: pi reaches the Chorus MCP tools ONLY through `pi-mcp-adapter` (which reads
-// the mcp.json `chorus agents add` writes — see credential-seed's pi branch + pi-mcp-config.mjs);
-// chorus.ts does NOT register tools itself. So we install the adapter FIRST (the tool surface),
-// then chorus-pi (the skills / reviewer agents / session extension). Both are idempotent.
-//
-// Graceful degradation: if the `pi` binary is absent we surface the exact manual
-// commands as UNSUPPORTED guidance (never a hard FAILED — UNSUPPORTED is not a
-// FAILURE_ACTION, so `chorus init` does not abort) and run ZERO commands. This
-// follows the "no guessed command / no crash" rule the other adapters share.
-//
-// VERIFIED-gap: `@chorus-aidlc/chorus-pi` is published at the next coordinated
-// release (A2), so the npm-install path could not be exercised end-to-end on this
-// build host. The command shapes + graceful fallback are implemented; the spec's
-// `pi install npm:<pkg>` form is the documented, reviewed command (pi-mcp-adapter is
-// published — verified 2.32.1).
-// ---------------------------------------------------------------------------
-const PI_ADAPTER_SPEC = "npm:pi-mcp-adapter";
-const PI_NPM_SPEC = "npm:@chorus-aidlc/chorus-pi";
-
-/**
- * Read pi's install state. `pi install` records each package's source in the
- * agent settings file (`<PI_CODING_AGENT_DIR|~/.pi/agent>/settings.json`) under a
- * `packages[]` array — entries are either a string source (`npm:@scope/pkg`) or an
- * object carrying that source plus filtering. We substring-match the stringified
- * entry so detection is robust to either shape. This is the file-read probe the pi
- * adapter previously lacked (its descriptor had no `readState`, so the runtime
- * defaulted `pluginInstalled:false` and every re-run reported a fresh INSTALL
- * instead of the SKIPPED/upgrade messaging the other adapters give).
- */
-export function readPiInstallState({ env = process.env, readJson = readJsonSafe } = {}) {
-  const home = env.HOME || homedir();
-  const agentDir = nonEmpty(env.PI_CODING_AGENT_DIR) || join(home, ".pi", "agent");
-  const settings = readJson(join(agentDir, "settings.json"));
-  const pkgs = Array.isArray(settings?.packages) ? settings.packages : [];
-  const hasPkg = (needle) =>
-    pkgs.some((p) => (typeof p === "string" ? p : JSON.stringify(p)).includes(needle));
-  const adapterInstalled = hasPkg("pi-mcp-adapter");
-  const pluginInstalled = hasPkg("@chorus-aidlc/chorus-pi");
-  return {
-    marketplaceRegistered: false, // pi has no marketplace concept
-    pluginInstalled: pluginInstalled && adapterInstalled,
-    chorusPiInstalled: pluginInstalled,
-    adapterInstalled,
-  };
+export function readPiInstallState(options = {}) {
+  return readPiPackageState(options);
 }
 
 export function installPi(ctx) {
   const run = ctx.run ?? runCommand;
   const env = ctx.env ?? process.env;
-
-  // `pi` must be on PATH to run the install. Probe via PATH (NOT `run`) so an
-  // absent pi surfaces the manual commands and executes NOTHING — and, because
-  // UNSUPPORTED is not a FAILURE_ACTION, never aborts `chorus init`. Injectable
-  // for unit tests (mirrors installDsh's pnpm precheck).
-  const hasBinary = ctx.binaryOnPath ?? binaryOnPath;
-  if (!hasBinary(["pi"], { env })) {
-    return out(
-      "pi",
-      UNSUPPORTED,
-      `pi CLI not found on PATH — install the Chorus extension manually once pi is available: ` +
-        `\`pi install ${PI_ADAPTER_SPEC} && pi install ${PI_NPM_SPEC}\``,
-    );
+  if (!(ctx.binaryOnPath ?? binaryOnPath)(["pi"], { env })) {
+    return out("pi", UNSUPPORTED, "pi CLI not found on PATH — once available, check pi --version. " +
+      `On supported native Pi install only: pi install ${PI_CHORUS_SPEC} --no-approve. ` +
+      `On supported legacy Pi first install: pi install ${PI_LEGACY_ADAPTER_SPEC} --no-approve. ` +
+      "Unknown/unsupported versions require manual compatibility confirmation; MCP setup is incomplete.");
   }
-
-  const state = safeState(ctx);
-  const bothInstalled = state.chorusPiInstalled && state.adapterInstalled;
-
-  // Already fully installed → recognize it (parity with codex/kiro's "already
-  // installed") and do NOTHING, unless the caller explicitly asked to update.
-  if (bothInstalled && !ctx.flags?.updateInstalled) {
-    return out(
-      "pi",
-      SKIPPED,
-      `already installed (${PI_ADAPTER_SPEC} + ${PI_NPM_SPEC} in pi settings) — re-run with --update-installed to upgrade`,
-    );
-  }
-
-  // Update requested on an existing install → use pi's OWN updater. `pi install`
-  // of an already-recorded package only re-writes the settings entry; it does NOT
-  // pull the newer published version, so it never clears pi's "Package updates
-  // available — Run pi update --extensions" nag. `pi update --extensions` (exactly
-  // what that nag tells the user to run) refreshes installed extensions — including
-  // chorus-pi + pi-mcp-adapter — to their latest published versions.
-  if (bothInstalled) {
-    const u = run("pi", ["update", "--extensions"], { env });
-    if (!u.ok) return out("pi", FAILED, `pi update --extensions failed: ${errText(u)}`);
-    return out("pi", REPAIRED, `updated installed pi extensions to latest via \`pi update --extensions\` (incl. ${PI_NPM_SPEC})`);
-  }
-
-  // Fresh or partial install → install what's needed (pi install is idempotent for
-  // any already-present one). The MCP adapter is the tool surface, so install it
-  // FIRST; then the chorus-pi package.
-  const ra = run("pi", ["install", PI_ADAPTER_SPEC], { env });
-  if (!ra.ok) return out("pi", FAILED, `pi install ${PI_ADAPTER_SPEC} failed: ${errText(ra)}`);
-  const r = run("pi", ["install", PI_NPM_SPEC], { env });
-  if (!r.ok) return out("pi", FAILED, `pi install failed: ${errText(r)}`);
-
-  // A partial pre-existing install we just completed → REPAIRED; a clean first
-  // install → INSTALLED (same distinction the other adapters draw).
-  return state.chorusPiInstalled || state.adapterInstalled
-    ? out("pi", REPAIRED, `reinstalled ${PI_ADAPTER_SPEC} + ${PI_NPM_SPEC} via pi install`)
-    : out("pi", INSTALLED, `installed ${PI_ADAPTER_SPEC} + ${PI_NPM_SPEC} via pi install`);
+  const backend = probePiBackend({ run, env, cwd: ctx.cwd });
+  const scopes = inspectPiSettings({ env, cwd: ctx.cwd, readJson: ctx.readJson });
+  const result = managePiPackages({ backend, scopes, run, env, cwd: ctx.cwd, update: !!ctx.flags?.updateInstalled });
+  const existing = scopes[0].chorus.length || scopes[0].adapters.length;
+  const action = result.failed ? FAILED : !result.complete ? UNSUPPORTED
+    : !result.changed ? SKIPPED : existing ? REPAIRED : INSTALLED;
+  return { ...out("pi", action, result.detail), complete: result.complete, backend, warnings: result.warnings };
 }
 
 // ---------------------------------------------------------------------------
@@ -662,10 +655,299 @@ export async function installKiro(ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// Hermes Agent — VERIFIED against the local Hermes CLI (`hermes plugins install
+// --help`, `hermes plugins list --help`):
+//   `hermes plugins install <owner/repo/subdir> --ref <40-hex COMMIT_SHA> --enable [--force]`
+//   `hermes plugins list --json`   → [{ name, status, version, source, ... }]
+// `--ref` accepts ONLY an immutable 40-character commit SHA (no tag names), so the
+// release tag `v<cli-version>` is first resolved with `git ls-remote` to its PEELED
+// commit (`refs/tags/v<ver>^{}`, present for annotated tags), falling back to the
+// unpeeled ref for a lightweight tag. An unresolvable tag fails CLOSED: nothing is
+// installed. Hermes installs a git subdirectory under $HERMES_HOME/plugins/<last
+// path segment>, i.e. `chorus` (native plugin) and `chorus-mcp` (portable MCP pkg).
+// Hermes presence comes from the plugin's own gateway connection (clientType
+// "hermes"), not the Chorus daemon, so the selection maps to agentType "offline".
+// No secret is written anywhere: the plugin reads CHORUS_URL / CHORUS_API_KEY from
+// the environment, and the follow-up checklist only names the variables.
+// Like Codex, Hermes is an exception to the "plugin surface only" rule: for a
+// NON-loopback Chorus the portable chorus-mcp package (literal loopback URL) cannot
+// reach the server, so we upsert a native `mcp_servers.chorus` entry in
+// $HERMES_HOME/config.yaml (literal URL + `Bearer ${CHORUS_API_KEY}` placeholder) via
+// writeHermesMcpServer — see cli/init/hermes-mcp-config.mjs for why not `hermes config set`.
+// ---------------------------------------------------------------------------
+export const HERMES_GIT_URL = "https://github.com/Chorus-AIDLC/Chorus.git";
+/** The two plugin directories `chorus agents add` installs, in order. `name` is the
+ *  installed plugin name (Hermes uses the last subdir segment). */
+export const HERMES_PLUGINS = Object.freeze([
+  Object.freeze({ name: "chorus", source: "Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus" }),
+  Object.freeze({ name: "chorus-mcp", source: "Chorus-AIDLC/Chorus/packages/chorus-hermes/chorus-mcp" }),
+]);
+export const HERMES_INSTALL_DOCS_URL = "https://hermes-agent.nousresearch.com/docs/getting-started/installation";
+
+const CLI_PACKAGE_JSON_URL = new URL("../../package.json", import.meta.url);
+
+/** The chorus CLI version (root package.json), or null when unreadable. */
+export function chorusCliVersion({ pkgUrl = CLI_PACKAGE_JSON_URL } = {}) {
+  try {
+    const v = JSON.parse(readFileSync(fileURLToPath(pkgUrl), "utf8"))?.version;
+    return nonEmpty(v) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function hermesHome(env) {
+  return nonEmpty(env.HERMES_HOME) ?? join(env.HOME || homedir(), ".hermes");
+}
+
+/**
+ * Resolve release tag `tag` to its commit SHA via `git ls-remote`. Prefers the
+ * peeled `^{}` line (annotated tag → commit); falls back to the unpeeled ref
+ * (lightweight tag already points at the commit).
+ * @returns {{ ok: true, sha: string } | { ok: false, error: string }}
+ */
+export function resolveHermesTagSha(tag, { run = runCommand, env = process.env, gitUrl = HERMES_GIT_URL } = {}) {
+  const ref = `refs/tags/${tag}`;
+  const r = run("git", ["ls-remote", gitUrl, ref, `${ref}^{}`], { env, timeoutMs: 60_000 });
+  if (!r?.ok) return { ok: false, error: `git ls-remote failed: ${errText(r)}` };
+  let peeled;
+  let unpeeled;
+  for (const line of String(r.stdout ?? "").split("\n")) {
+    const [sha, name] = line.trim().split(/\s+/);
+    if (!/^[0-9a-f]{40}$/i.test(sha ?? "")) continue;
+    if (name === `${ref}^{}`) peeled = sha.toLowerCase();
+    else if (name === ref) unpeeled = sha.toLowerCase();
+  }
+  const sha = peeled ?? unpeeled;
+  return sha ? { ok: true, sha } : { ok: false, error: `tag ${tag} not found on ${gitUrl}` };
+}
+
+/**
+ * Hermes install state. Prefers `hermes plugins list --json` (only when `hermes`
+ * is on PATH); otherwise falls back to the on-disk plugin dirs under
+ * $HERMES_HOME/plugins. Read-only.
+ */
+export function readHermesInstallState({ env = process.env, run, binaryOnPath: onPath = binaryOnPath } = {}) {
+  const names = HERMES_PLUGINS.map((p) => p.name);
+  let found = null;
+  if (onPath(["hermes"], { env })) {
+    const r = (run ?? runCommand)("hermes", ["plugins", "list", "--json"], { env, timeoutMs: 60_000 });
+    if (r?.ok) {
+      try {
+        const list = JSON.parse(r.stdout);
+        if (Array.isArray(list)) {
+          found = {};
+          for (const p of list) if (p && names.includes(p.name)) found[p.name] = p;
+        }
+      } catch {
+        found = null;
+      }
+    }
+  }
+  if (!found) {
+    const dir = join(hermesHome(env), "plugins");
+    found = {};
+    if (existsSync(join(dir, "chorus", "plugin.yaml"))) found.chorus = { name: "chorus" };
+    if (existsSync(join(dir, "chorus-mcp", "plugin.json"))) found["chorus-mcp"] = { name: "chorus-mcp" };
+  }
+  const installed = names.filter((n) => found[n]);
+  return {
+    marketplaceRegistered: false, // Hermes installs from a git subdirectory — no marketplace
+    pluginInstalled: installed.length === names.length,
+    installedPlugins: installed,
+    version: found.chorus?.version,
+  };
+}
+
+/** The post-install checklist (names env vars only — never a secret value). */
+export function hermesFollowUpChecklist({ url } = {}) {
+  return [
+    "Hermes next steps:",
+    "  1. hermes gateway install   (then: hermes gateway start — or hermes gateway restart if it is already running)",
+    `  chorus agents add has written CHORUS_URL (${url || "<your Chorus URL>"}) / CHORUS_API_KEY to $HERMES_HOME/.env (default ~/.hermes/.env)`,
+    "  and terminal.cwd + security.approval.transport chorus / transport_fallback builtin / approvals.mode manual to $HERMES_HOME/config.yaml",
+    "  (see the summary above for anything it could not set). One gateway serves one repository: to change it,",
+    "  hermes config set terminal.cwd <repo>  (or re-run with --hermes-cwd <repo>), then hermes gateway restart.",
+  ];
+}
+
+/** `git rev-parse --show-toplevel` of `cwd`, or undefined outside a repository. */
+export function findGitRoot(cwd, { env = process.env, run = runCommand } = {}) {
+  const r = run("git", ["rev-parse", "--show-toplevel"], { env, cwd, timeoutMs: 15_000 });
+  return r?.ok ? nonEmpty(String(r.stdout ?? "").split("\n")[0]) : undefined;
+}
+
+const expandHome = (p, env) => (p === "~" || p.startsWith("~/") ? join(env.HOME || homedir(), p.slice(1)) : p);
+const isDir = (p) => {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Fill in the gateway settings the plugin needs in $HERMES_HOME/config.yaml: terminal.cwd (the
+ * repository this gateway serves — a service-run gateway's own process cwd is $HERMES_HOME, and
+ * Hermes falls back to $HOME, so this must be decided at install time) and the approval routing
+ * (HERMES_RECOMMENDED_SETTINGS). Never overwrites a value the user already set, except that an
+ * explicit --hermes-cwd always wins. terminal.cwd source order: --hermes-cwd → an existing
+ * explicit directory → the git repository `chorus agents add` runs in (confirmed on a TTY) →
+ * a TTY prompt → warn. Returns a summary note suffix; never throws.
+ */
+async function configureHermesGateway(ctx, { env }) {
+  if (ctx.flags?.pluginOnly) return "";
+  const configPath = resolveHermesConfigPath(env);
+  const io = ctx.io ?? {};
+  // --yes means "accept the defaults": behave like a non-TTY run (no cwd prompt).
+  const ask = io.isTTY && typeof io.ask === "function" && !ctx.flags?.yes ? io.ask : null;
+  let current = {};
+  try {
+    current = (ctx.readHermesGatewaySettings ?? readHermesGatewaySettings)(configPath) ?? {};
+  } catch {
+    current = {};
+  }
+  const values = {};
+  const notes = [];
+
+  const cur = nonEmpty(current["terminal.cwd"]);
+  const curOk = cur && !HERMES_CWD_PLACEHOLDERS.has(cur) && isDir(expandHome(cur, env));
+  const accept = (p, how) => {
+    const abs = resolvePath(expandHome(p, env));
+    if (!isDir(abs)) {
+      notes.push(`WARNING: terminal.cwd not set — ${abs} is not a directory`);
+      return;
+    }
+    if (abs !== cur) values["terminal.cwd"] = abs;
+    else notes.push(`terminal.cwd already ${abs}`);
+    if (how) notes.push(how);
+  };
+  const explicit = nonEmpty(ctx.flags?.hermesCwd);
+  if (explicit) {
+    accept(explicit);
+  } else if (curOk) {
+    notes.push(`kept terminal.cwd ${cur}`);
+  } else {
+    const root = (ctx.findGitRoot ?? findGitRoot)(ctx.cwd ?? process.cwd(), { env });
+    if (root && ask) {
+      accept(nonEmpty(await ask(`Repository this Hermes gateway serves (terminal.cwd) [${root}]: `)) ?? root);
+    } else if (root) {
+      accept(root, "terminal.cwd taken from the current git repository — pass --hermes-cwd <repo> to choose another");
+    } else if (ask) {
+      const answer = nonEmpty(await ask("Repository this Hermes gateway serves (terminal.cwd, blank to skip): "));
+      if (answer) accept(answer);
+      else notes.push("WARNING: terminal.cwd not set — the chorus platform will not start until you run hermes config set terminal.cwd <repo>");
+    } else {
+      notes.push(
+        "WARNING: terminal.cwd not set (not run inside a git repository) — the chorus platform will not start until you " +
+          "run hermes config set terminal.cwd <repo> or re-run with --hermes-cwd <repo>",
+      );
+    }
+  }
+
+  for (const [k, v] of Object.entries(HERMES_RECOMMENDED_SETTINGS)) {
+    const have = nonEmpty(current[k]);
+    if (have === undefined) values[k] = v;
+    else if (have !== v) notes.push(`kept ${k}: ${have} (recommended: ${v})`);
+  }
+
+  if (Object.keys(values).length > 0) {
+    try {
+      const w = (ctx.writeHermesGatewaySettings ?? writeHermesGatewaySettings)({ configPath, values, backup: ctx.backup });
+      if (w?.changed !== false) {
+        notes.unshift(`set ${Object.entries(values).map(([k, v]) => `${k}=${v}`).join(", ")} in ${configPath}`);
+      }
+    } catch (err) {
+      notes.unshift(`WARNING: could not write ${Object.keys(values).join(", ")} to ${configPath}: ${err?.message ?? String(err)}`);
+    }
+  }
+  return notes.length ? `; ${notes.join("; ")}` : "";
+}
+
+export async function installHermes(ctx) {
+  const run = ctx.run ?? runCommand;
+  const env = ctx.env ?? process.env;
+  if (!(ctx.binaryOnPath ?? binaryOnPath)(["hermes"], { env })) {
+    return out("hermes", UNSUPPORTED, `hermes CLI not detected on PATH — install Hermes Agent first (${HERMES_INSTALL_DOCS_URL}), then re-run`);
+  }
+  const state = safeState(ctx, { run });
+  const update = !!ctx.flags?.updateInstalled;
+  // URL for the native mcp_servers.chorus entry: flag/env first, then (like Codex) the
+  // credential resolver, which covers a URL typed at the credential-seed prompt.
+  let chorusUrl = nonEmpty(ctx.flags?.url) ?? nonEmpty(env.CHORUS_URL);
+  if (!chorusUrl && !ctx.flags?.pluginOnly) {
+    try {
+      chorusUrl = nonEmpty((ctx.resolveCredentials ?? resolveCredentials)(ctx.flags ?? {}, { env }).url);
+    } catch {
+      chorusUrl = undefined;
+    }
+  }
+  const logChecklist = () => {
+    for (const line of hermesFollowUpChecklist({ url: chorusUrl })) ctx.io?.log?.(line);
+  };
+  // Non-loopback Chorus → write/merge the native mcp_servers.chorus entry (literal URL,
+  // `Bearer ${CHORUS_API_KEY}` placeholder — never the key). The loopback default is
+  // already served by the portable chorus-mcp package, BUT a native entry left by an
+  // earlier remote run still wins over it, so an existing literal entry is repointed to
+  // the loopback URL too (the .env, gateway and MCP must reach the same Chorus). An entry
+  // that already follows ${CHORUS_URL} tracks the .env and is left alone. Idempotent.
+  const ensureMcp = () => {
+    if (ctx.flags?.pluginOnly || !chorusUrl) return "";
+    const configPath = resolveHermesConfigPath(env);
+    let existing;
+    try {
+      existing = (ctx.readHermesNativeMcpUrl ?? readHermesNativeMcpUrl)(configPath);
+    } catch {
+      existing = undefined;
+    }
+    if (typeof existing === "string" && existing.includes("${CHORUS_URL}")) return "";
+    if (isHermesLoopbackDefault(chorusUrl) && existing === undefined) return "";
+    try {
+      const r = (ctx.writeHermesMcpServer ?? writeHermesMcpServer)({ configPath, url: chorusUrl, backup: ctx.backup });
+      return r.changed ? `; wrote mcp_servers.chorus (${r.mcpUrl}) to ${configPath}` : "; mcp_servers.chorus already up to date";
+    } catch (err) {
+      return `; WARNING: could not write mcp_servers.chorus to ${configPath}: ${err?.message ?? String(err)}`;
+    }
+  };
+  if (state.pluginInstalled && !update) {
+    const note = ensureMcp() + (await configureHermesGateway(ctx, { env }));
+    logChecklist();
+    return out("hermes", SKIPPED, `already installed (chorus + chorus-mcp)${note}`);
+  }
+
+  const version = nonEmpty(ctx.cliVersion) ?? chorusCliVersion();
+  if (!version) return out("hermes", FAILED, "could not determine the chorus CLI version to pin the Hermes plugins — nothing installed");
+  const tag = `v${version}`;
+  const resolved = (ctx.resolveTagSha ?? resolveHermesTagSha)(tag, { run, env });
+  if (!resolved?.ok) {
+    return out("hermes", FAILED, `could not resolve release tag ${tag} to a commit SHA (${resolved?.error ?? "unknown error"}) — nothing installed`);
+  }
+
+  const already = new Set(state.installedPlugins ?? []);
+  for (const { name, source } of HERMES_PLUGINS) {
+    // Re-install over an existing dir only on an accepted refresh (Hermes refuses
+    // an existing target without --force); a partial install skips what exists.
+    if (already.has(name) && !update) continue;
+    const args = ["plugins", "install", source, "--ref", resolved.sha, "--enable"];
+    if (already.has(name)) args.push("--force");
+    const r = run("hermes", args, { env, timeoutMs: 300_000 });
+    if (!r.ok) return out("hermes", FAILED, `hermes plugins install ${name} failed: ${errText(r)}`);
+  }
+  const note = ensureMcp() + (await configureHermesGateway(ctx, { env }));
+  logChecklist();
+  const repaired = already.size > 0;
+  return out(
+    "hermes",
+    repaired ? REPAIRED : INSTALLED,
+    `${repaired ? "reinstalled" : "installed"} chorus + chorus-mcp at ${tag} (${resolved.sha.slice(0, 12)}) and enabled them${note}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Guided (not automated) — the fallback mechanism for an agent that has no
 // verified native install path: surface a precise next step instead of running
 // an unverified command (the "no guessed command" rule). NO agent currently
-// ships as guided — claude / codex / opencode / openclaw / kiro / dsh / pi all
+// ships as guided — claude / codex / opencode / openclaw / kiro / dsh / pi / hermes all
 // have real installers (pi flipped to `installPi` once @chorus-aidlc/chorus-pi
 // shipped to npm). `guided()` is kept as the mechanism for a future agent added
 // before its install command is verified.

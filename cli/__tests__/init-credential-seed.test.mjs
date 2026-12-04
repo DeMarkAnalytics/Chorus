@@ -5,8 +5,8 @@
 // as its own agents[] entry tagged with the mapped daemon agentType. Validation /
 // append / write are injected; two tests drive the REAL appendAgentConfig +
 // writeLoginFile against a temp file to prove agents[] shape + merge-safety.
-import { describe, it, expect, vi } from "vitest";
-import { existsSync, mkdtempSync, statSync, writeFileSync, readFileSync } from "node:fs";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
@@ -18,9 +18,12 @@ import {
   readClaudeSettingsProfile,
   writeCodexEnvFile,
   readCodexEnvProfile,
+  writeHermesEnvFile,
+  resolveHermesEnvPath,
 } from "../init/steps/credential-seed.mjs";
 import { writePiMcpServer } from "../init/pi-mcp-config.mjs";
-import { appendAgentConfig, writeLoginFile } from "../login.mjs";
+import { appendAgentConfig, updateAgentSettings, writeLoginFile } from "../login.mjs";
+import { resolveInstallCwds } from "../daemon-install-config.mjs";
 import { OUTCOME_ACTIONS } from "../init/contracts.mjs";
 
 const { SEEDED, SKIPPED, FAILED } = OUTCOME_ACTIONS;
@@ -54,6 +57,7 @@ function baseCtx(over = {}) {
     validateCredentials: async ({ apiKey }) => identityFor(apiKey),
     appendAgent: fakeAppend(),
     writeLogin: vi.fn(),
+    updateAgentSettings: vi.fn(() => ({ ok: true, changed: false, index: 0, applied: [] })),
     // Default: no served cwds (per-agent cwds is opt-in via this resolver). Tests that
     // check per-agent cwds override it. Stubbed so the real resolveInstallCwds (which
     // reads process.cwd / daemon.json) never runs in unit tests.
@@ -70,6 +74,10 @@ function baseCtx(over = {}) {
     // identity" → the write path (no repoint prompt); repoint tests override it.
     writeCodexEnv: vi.fn(({ envPath }) => envPath),
     readCodexEnvProfile: () => undefined,
+    // Stub the Hermes $HERMES_HOME/.env sink so `hermes`-selection tests never touch the REAL
+    // ~/.hermes/.env. Tests that assert on the write override these.
+    writeHermesEnv: vi.fn(({ envPath }) => envPath),
+    readHermesEnvProfile: () => undefined,
     // Stub the pi ~/.pi/agent/mcp.json sink so `pi`-selection tests never touch the REAL
     // ~/.pi/agent/mcp.json. Tests that assert on the write override this (a recording fake, or
     // the real writer against a temp PI_CODING_AGENT_DIR).
@@ -82,6 +90,128 @@ describe("credentialSeedStep shape", () => {
   it("is a once-scoped step ordered before plugin-install", () => {
     expect(credentialSeedStep.scope).toBe("once");
     expect(credentialSeedStep.order).toBeLessThan(20);
+  });
+});
+
+describe("seedCredentials — real cwd resolver for existing agents", () => {
+  const tempDirs = [];
+  const existingAgent = {
+    apiKey: "cho_same", url: "https://c", agentType: "codex",
+    agentUuid: "saved-uuid", agentName: "Saved Agent", cwds: ["/repo"], daemonWake: true,
+  };
+
+  afterEach(() => {
+    for (const directory of tempDirs.splice(0)) rmSync(directory, { recursive: true, force: true });
+  });
+
+  function setup(config, overrides = {}) {
+    const directory = mkdtempSync(join(tmpdir(), "chorus-cwd-intent-"));
+    tempDirs.push(directory);
+    const path = join(directory, "daemon.json");
+    writeFileSync(path, JSON.stringify(config));
+    const original = readFileSync(path, "utf8");
+    const readJson = () => JSON.parse(readFileSync(path, "utf8"));
+    const update = vi.fn((settings) => updateAgentSettings(settings, { path }));
+    const context = baseCtx({
+      flags: { url: "https://c", apiKey: "cho_same" },
+      loginPath: path,
+      readJson,
+      appendAgent: (agent) => appendAgentConfig(agent, { path }),
+      updateAgentSettings: update,
+      writeDshEnv: vi.fn(({ dshHome }) => join(dshHome, ".env")),
+      resolveInstallCwds: (flags, options) => resolveInstallCwds(flags, {
+        ...options, home: directory, processCwd: "/somewhere/else",
+      }),
+      ...overrides,
+    });
+    return { context, update, readJson, unchanged: () => expect(readFileSync(path, "utf8")).toBe(original) };
+  }
+
+  it.each([false, true])("does not overwrite existing cwds on non-TTY rerun (yes=%s)", async (yes) => {
+    const test = setup({ agents: [existingAgent] }, {
+      flags: { url: "https://c", apiKey: "cho_same", yes },
+    });
+    const result = await seedCredentials(test.context);
+    expect(result[0].action).toBe(SKIPPED);
+    expect(test.update).not.toHaveBeenCalled();
+    test.unchanged();
+  });
+
+  it("does not copy inherited top-level cwds into an existing agent", async () => {
+    const test = setup({ cwds: ["/legacy-default"], agents: [existingAgent] });
+    expect((await seedCredentials(test.context))[0].action).toBe(SKIPPED);
+    expect(test.update).not.toHaveBeenCalled();
+    test.unchanged();
+  });
+
+  it.each([undefined, ["/repo"]])("skips a flat config without explicit settings (cwds=%s)", async (cwds) => {
+    const test = setup({ apiKey: "cho_same", url: "https://c", agent: "codex", cwds });
+    expect((await seedCredentials(test.context))[0].action).toBe(SKIPPED);
+    expect(test.update).not.toHaveBeenCalled();
+    test.unchanged();
+  });
+
+  it("applies explicit cwd flags without changing identity, backend or wake settings", async () => {
+    const sibling = { apiKey: "cho_other", cwds: ["/sibling"] };
+    const test = setup({ agents: [existingAgent, sibling], custom: { keep: true } }, {
+      flags: { url: "https://c", apiKey: "cho_same", cwd: ["/new", "/new"] },
+    });
+    expect((await seedCredentials(test.context))[0].action).toBe(SEEDED);
+    expect(test.update).toHaveBeenCalledWith({ apiKey: "cho_same", cwds: ["/new"] });
+    expect(test.readJson()).toEqual({
+      agents: [{ ...existingAgent, cwds: ["/new"] }, sibling], custom: { keep: true },
+    });
+  });
+
+  it("applies an interactive cwd answer with real resolution", async () => {
+    const promptFn = vi.fn(async (question) => {
+      if (question.startsWith("Working directory")) return "/interactive";
+      if (question.startsWith("Enable daemon")) return "yes";
+      return "";
+    });
+    const test = setup({ agents: [existingAgent] }, {
+      io: { isTTY: true, log: () => {} }, promptFn,
+    });
+    expect((await seedCredentials(test.context))[0].action).toBe(SEEDED);
+    expect(test.update).toHaveBeenCalledWith({ apiKey: "cho_same", cwds: ["/interactive"], daemonWake: true });
+    expect(test.readJson().agents[0]).toEqual({ ...existingAgent, cwds: ["/interactive"] });
+  });
+
+  it("does not treat a --yes TTY default as an explicit cwd answer", async () => {
+    const promptFn = vi.fn(async () => "yes");
+    const test = setup({ agents: [existingAgent] }, {
+      flags: { url: "https://c", apiKey: "cho_same", yes: true },
+      io: { isTTY: true, log: () => {} }, promptFn,
+    });
+    expect((await seedCredentials(test.context))[0].action).toBe(SKIPPED);
+    expect(test.update).toHaveBeenCalledWith({ apiKey: "cho_same", daemonWake: true });
+    expect(promptFn.mock.calls.some(([question]) => question.startsWith("Working directory"))).toBe(false);
+    test.unchanged();
+  });
+
+  it("applies explicit daemon wake without forwarding a default cwd", async () => {
+    const test = setup({ agents: [{ ...existingAgent, daemonWake: false }] }, {
+      flags: { url: "https://c", apiKey: "cho_same", daemonWake: ["claude"] },
+    });
+    expect((await seedCredentials(test.context))[0].action).toBe(SEEDED);
+    expect(test.update).toHaveBeenCalledWith({ apiKey: "cho_same", daemonWake: true });
+    expect(test.readJson().agents[0]).toEqual(existingAgent);
+  });
+
+  it("still gives a new agent its default cwd", async () => {
+    const test = setup({ agents: [] });
+    expect((await seedCredentials(test.context))[0].action).toBe(SEEDED);
+    expect(test.readJson().agents[0].cwds).toEqual(["/somewhere/else"]);
+    expect(test.update).not.toHaveBeenCalled();
+  });
+
+  it("does not infer explicit intent from a resolver without provenance", async () => {
+    const test = setup({ agents: [existingAgent] }, {
+      resolveInstallCwds: async () => ({ cwds: ["/unknown"] }),
+    });
+    expect((await seedCredentials(test.context))[0].action).toBe(SKIPPED);
+    expect(test.update).not.toHaveBeenCalled();
+    test.unchanged();
   });
 });
 
@@ -289,12 +419,62 @@ describe("seedCredentials — failure & idempotency", () => {
         // Same key typed for both agents → the second append dedups.
         promptFn: async () => "cho_same",
         appendAgent: append,
+        // Injected: the duplicate path now applies setting-only fields to the
+        // existing entry, and a unit test must not reach the real daemon.json.
+        updateAgentSettings: () => ({ ok: true, changed: false, index: 0, applied: [] }),
       }),
     );
     const outcomes = [].concat(res);
     expect(outcomes[0].action).toBe(SEEDED);
     expect(outcomes[1].action).toBe(SKIPPED);
     expect(outcomes[1].detail).toMatch(/already configured/);
+  });
+
+  it("applies --daemon-wake to an agent that is already configured", async () => {
+    // The whole point: before this, append's duplicate early-return dropped the
+    // daemonWake computed for this run, so waking could never be switched on.
+    const update = vi.fn(() => ({ ok: true, changed: true, index: 0, applied: ["daemonWake"] }));
+    const res = [].concat(await seedCredentials(baseCtx({
+      selection: ["claude"],
+      io: { log: () => {}, isTTY: false },
+      flags: { url: "https://c", apiKey: "cho_same", daemonWake: ["claude"] },
+      appendAgent: () => ({ ok: false, reason: "duplicate" }),
+      updateAgentSettings: update,
+    })));
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "cho_same", daemonWake: true }));
+    expect(res[0].action).toBe(SEEDED);
+    expect(res[0].detail).toMatch(/updated daemonWake on agents\[0\]/);
+  });
+
+  it("never applies a defaulted daemonWake to an existing agent", async () => {
+    // On a non-TTY with no flag, daemonWake defaults to false. Applying that to an
+    // already-configured agent would silently switch OFF an operator's opt-in.
+    const update = vi.fn();
+    const res = [].concat(await seedCredentials(baseCtx({
+      selection: ["claude"],
+      io: { log: () => {}, isTTY: false },
+      flags: { url: "https://c", apiKey: "cho_same" },
+      appendAgent: () => ({ ok: false, reason: "duplicate" }),
+      updateAgentSettings: update,
+    })));
+    expect(update).not.toHaveBeenCalled();
+    expect(res[0].action).toBe(SKIPPED);
+    expect(res[0].detail).toMatch(/left unchanged/);
+  });
+
+  it("fails loudly when a requested setting cannot be applied", async () => {
+    // Silence here is what made the original bug expensive: Done + exit 0 while
+    // the daemon then refused to wake anything.
+    const res = [].concat(await seedCredentials(baseCtx({
+      selection: ["claude"],
+      io: { log: () => {}, isTTY: false },
+      flags: { url: "https://c", apiKey: "cho_same", daemonWake: ["claude"] },
+      appendAgent: () => ({ ok: false, reason: "duplicate" }),
+      updateAgentSettings: () => ({ ok: false, reason: "absent" }),
+    })));
+    expect(res[0].action).toBe(FAILED);
+    expect(res[0].detail).toMatch(/could not be applied \(absent\)/);
+    expect(res[0].detail).toMatch(/chorus agents remove/);
   });
 
   it("skips entirely (single SKIPPED) when the selection is empty", async () => {
@@ -871,6 +1051,49 @@ function fakeCodexWrite(overrideFn) {
   return fn;
 }
 
+describe("seedCredentials — TRAE CLI ~/.trae/.env sink (verified: traecli loads $TRAE_HOME/.env)", () => {
+  it("single trae: writes $TRAE_HOME/.env, maps to agentType trae, tags codexEnvAgentId, never leaks the key", async () => {
+    const write = fakeCodexWrite();
+    const append = fakeAppend();
+    const res = await seedCredentials(
+      baseCtx({
+        selection: ["trae"],
+        env: { HOME: "/tmp/xyz-home", TRAE_HOME: "/tmp/xyz-trae-home", CODEX_HOME: "/tmp/not-this" },
+        flags: { url: "https://c", apiKey: "cho_secret" },
+        appendAgent: append,
+        writeCodexEnv: write,
+        validateCredentials: async () => ({ uuid: "u-trae", name: "Trae Agent" }),
+      }),
+    );
+    const o = [].concat(res)[0];
+    expect(o.action).toBe(SEEDED);
+    expect(append.calls[0]).toMatchObject({ agentType: "trae" });
+    expect(o).toMatchObject({ codexEnvWritten: true, codexEnvAgentId: "trae" });
+    expect(write.calls[0]).toMatchObject({ envPath: join("/tmp/xyz-trae-home", ".env"), apiKey: "cho_secret", agentProfile: "u-trae" });
+    expect(o.detail).toContain("new TRAE CLI processes load this environment");
+    expect(o.detail).not.toContain("cho_secret");
+  });
+  it("trae without TRAE_HOME falls back to ~/.trae/.env; codex outcome is tagged codex", async () => {
+    const write = fakeCodexWrite();
+    const res = await seedCredentials(
+      baseCtx({
+        selection: ["codex", "trae"],
+        env: { HOME: "/tmp/xyz-home" },
+        flags: { url: "https://c" },
+        promptFn: async () => "cho_k",
+        io: { log: () => {}, isTTY: true },
+        appendAgent: fakeAppend(),
+        writeCodexEnv: write,
+        resolveInstallCwds: async () => ({ cwds: [] }),
+        validateCredentials: async ({ apiKey }) => ({ uuid: `u-${apiKey}-${write.calls.length}`, name: "A" }),
+      }),
+    );
+    const outs = [].concat(res);
+    expect(write.calls.map((c) => c.envPath)).toEqual([join("/tmp/xyz-home", ".codex", ".env"), join("/tmp/xyz-home", ".trae", ".env")]);
+    expect(outs.map((o) => o.codexEnvAgentId)).toEqual(["codex", "trae"]);
+  });
+});
+
 describe("seedCredentials — Codex ~/.codex/.env sink", () => {
   it("single codex: writes ~/.codex/.env under CODEX_HOME, sets codexEnvWritten, never leaks the key", async () => {
     const write = fakeCodexWrite();
@@ -897,9 +1120,7 @@ describe("seedCredentials — Codex ~/.codex/.env sink", () => {
     expect(o.detail).toMatch(/\.env \(0600\)/);
   });
 
-  it("success note is export-free: names hooks + shell-tool + no manual export, no key value, no wrapper", async () => {
-    // The ~/.codex/.env sink reaches BOTH the plugin hooks (via Codex's process-env snapshot)
-    // and the shell tool, so the note states interactive Codex is export-free — no residual.
+  it("success note distinguishes new processes from running App Server sessions without claiming authentication", async () => {
     const write = fakeCodexWrite();
     const res = await seedCredentials(
       baseCtx({
@@ -913,7 +1134,9 @@ describe("seedCredentials — Codex ~/.codex/.env sink", () => {
     const o = [].concat(res)[0];
     expect(o.codexEnvWritten).toBe(true);
     expect(o.detail).toMatch(/hook/i); // hooks are named as covered
-    expect(o.detail).toMatch(/no manual export/i); // export-free, no residual
+    expect(o.detail).toContain("new Codex processes load this environment");
+    expect(o.detail).toContain("running App Server sessions may still use the old environment");
+    expect(o.detail).not.toContain("authenticates");
     expect(o.detail).not.toContain("cho_secret"); // key value never echoed
     expect(o.detail).not.toMatch(/wrapper|chorus launch/i); // owner rejected the wrapper
   });
@@ -1096,6 +1319,16 @@ function fakePiWrite(overrideFn) {
 }
 
 describe("seedCredentials — Pi ~/.pi/agent/mcp.json adapter sink", () => {
+  it.each([["0.87.1", "mcp-adapter.json", "directTools:true"], ["1.0.2", "mcp.json", "default codemode"], ["unknown", "mcp.json", "incomplete"]])("writes backend-specific configuration for %s", async (version, name, hint) => {
+    const write = fakePiWrite();
+    const results = await seedCredentials(baseCtx({ selection: ["pi"], env: { PI_CODING_AGENT_DIR: "/tmp/pi-seed-fixture" },
+      run: () => ({ ok: true, stdout: version }), flags: { url: "https://c", apiKey: "cho_secret" },
+      appendAgent: fakeAppend(), writePiMcp: write, validateCredentials: async () => ({ uuid: "u-pi", name: "Pi" }) }));
+    const result = [].concat(results)[0];
+    expect(write.calls[0].configPath).toBe(join("/tmp/pi-seed-fixture", name));
+    expect(result.detail).toContain(hint);
+    expect(result.detail).not.toContain("cho_secret");
+  });
   it("single pi: writes mcp.json under PI_CODING_AGENT_DIR with only { configPath, url } (no key), sets piMcpWritten, never leaks the key", async () => {
     const write = fakePiWrite();
     const res = await seedCredentials(
@@ -1115,7 +1348,7 @@ describe("seedCredentials — Pi ~/.pi/agent/mcp.json adapter sink", () => {
     // The writer is called with ONLY the config path + url — the API key is never passed here
     // (it lives as the env-referenced ${CHORUS_API_KEY} the writer emits into the header).
     expect(write.calls).toHaveLength(1);
-    expect(write.calls[0]).toEqual({ configPath: join("/tmp/xyz-pi-agent", "mcp.json"), url: "https://c" });
+    expect(write.calls[0]).toMatchObject({ configPath: join("/tmp/xyz-pi-agent", "mcp.json"), url: "https://c", backend: expect.any(Object) });
     expect(write.calls[0]).not.toHaveProperty("apiKey");
     expect(o.detail).not.toContain("cho_secret"); // key never echoed
     expect(o.detail).toMatch(/mcp\.json \(0600\)/);
@@ -1200,5 +1433,119 @@ describe("seedCredentials — Pi ~/.pi/agent/mcp.json adapter sink", () => {
       }),
     );
     expect(write.calls).toHaveLength(0);
+  });
+});
+
+describe("seedCredentials — hermes not detected", () => {
+  it("does not park a key for hermes when the hermes CLI is not on PATH, and the next agent still gets the prefill", async () => {
+    const append = fakeAppend();
+    const res = await seedCredentials(baseCtx({
+      selection: ["hermes", "opencode"],
+      flags: { url: "https://c.example", apiKey: "cho_first" },
+      appendAgent: append,
+      binaryOnPath: () => false,
+    }));
+    expect(append.calls).toHaveLength(1);
+    expect(append.calls[0]).toMatchObject({ apiKey: "cho_first", agentType: "offline" });
+    expect(res[0]).toMatchObject({ action: SKIPPED });
+    expect(res[0].detail).toContain("hermes");
+    expect(res[1]).toMatchObject({ action: SEEDED });
+  });
+
+  it("returns only the skip outcome for a hermes-only selection", async () => {
+    const append = fakeAppend();
+    const res = await seedCredentials(baseCtx({
+      selection: ["hermes"], flags: { url: "https://c.example", apiKey: "cho_k" }, appendAgent: append, binaryOnPath: () => false,
+    }));
+    expect(append.calls).toHaveLength(0);
+    expect(res).toHaveLength(1);
+    expect(res[0].action).toBe(SKIPPED);
+  });
+
+  it("seeds hermes as offline when the hermes CLI is on PATH", async () => {
+    const append = fakeAppend();
+    await seedCredentials(baseCtx({
+      selection: ["hermes"], flags: { url: "https://c.example", apiKey: "cho_k" }, appendAgent: append, binaryOnPath: () => true,
+    }));
+    expect(append.calls[0]).toMatchObject({ apiKey: "cho_k", agentType: "offline" });
+  });
+});
+
+describe("Hermes $HERMES_HOME/.env sink", () => {
+  it("resolveHermesEnvPath honors HERMES_HOME, then HOME/.hermes", () => {
+    expect(resolveHermesEnvPath({ HERMES_HOME: "/h/home", HOME: "/u" })).toBe(join("/h/home", ".env"));
+    expect(resolveHermesEnvPath({ HOME: "/u" })).toBe(join("/u", ".hermes", ".env"));
+  });
+
+  it("writeHermesEnvFile: 0600, merge-preserving (keeps model provider keys), idempotent", () => {
+    const dir = mkdtempSync(join(tmpdir(), "hermes-env-"));
+    const p = join(dir, ".env");
+    writeFileSync(p, "OPENROUTER_API_KEY=sk-keep\nCHORUS_URL=https://old\n");
+    writeHermesEnvFile({ envPath: p, url: "https://c", apiKey: "cho_k", agentProfile: "u-1" });
+    const parsed = parseEnv(readFileSync(p, "utf8"));
+    expect(parsed).toMatchObject({ OPENROUTER_API_KEY: "sk-keep", CHORUS_URL: "https://c", CHORUS_API_KEY: "cho_k", CHORUS_AGENT_PROFILE: "u-1" });
+    expect(statSync(p).mode & 0o777).toBe(0o600);
+    const before = readFileSync(p, "utf8");
+    writeHermesEnvFile({ envPath: p, url: "https://c", apiKey: "cho_k", agentProfile: "u-1" });
+    expect(readFileSync(p, "utf8")).toBe(before);
+    expect(() => writeHermesEnvFile({ envPath: p, url: "https://c", apiKey: "cho_k" })).toThrow(/requires/);
+  });
+
+  it("seedCredentials writes the real file under a temp HERMES_HOME, sets hermesEnvWritten, never echoes the key", async () => {
+    const home = mkdtempSync(join(tmpdir(), "hermes-home-"));
+    const res = await seedCredentials(baseCtx({
+      selection: ["hermes"],
+      env: { HERMES_HOME: home },
+      flags: { url: "https://c.example", apiKey: "cho_secret" },
+      binaryOnPath: () => true,
+      writeHermesEnv: writeHermesEnvFile,
+      readHermesEnvProfile: readCodexEnvProfile,
+      validateCredentials: async () => ({ uuid: "u-h", name: "Hermes Agent" }),
+    }));
+    const o = [].concat(res)[0];
+    expect(o.action).toBe(SEEDED);
+    expect(o.hermesEnvWritten).toBe(true);
+    expect(o.detail).toMatch(/\.env \(0600\)/);
+    expect(o.detail).not.toContain("cho_secret");
+    const parsed = parseEnv(readFileSync(join(home, ".env"), "utf8"));
+    expect(parsed).toMatchObject({ CHORUS_URL: "https://c.example", CHORUS_API_KEY: "cho_secret", CHORUS_AGENT_PROFILE: "u-h" });
+  });
+
+  it("repoint: non-TTY overwrites with a WARNING; TTY decline leaves the file alone", async () => {
+    const write = vi.fn(({ envPath }) => envPath);
+    const warned = [].concat(await seedCredentials(baseCtx({
+      selection: ["hermes"], binaryOnPath: () => true,
+      flags: { url: "https://c", apiKey: "cho_k" },
+      writeHermesEnv: write, readHermesEnvProfile: () => "u-OLD",
+      validateCredentials: async () => ({ uuid: "u-NEW", name: "H" }),
+    })))[0];
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(warned.detail).toMatch(/repointed Hermes from u-OLD to u-NEW/);
+
+    const write2 = vi.fn(({ envPath }) => envPath);
+    const declined = [].concat(await seedCredentials(baseCtx({
+      selection: ["hermes"], binaryOnPath: () => true,
+      io: { log: () => {}, isTTY: true },
+      promptFn: async () => "n",
+      flags: { url: "https://c", apiKey: "cho_k" },
+      writeHermesEnv: write2, readHermesEnvProfile: () => "u-OLD",
+      validateCredentials: async () => ({ uuid: "u-NEW", name: "H" }),
+    })))[0];
+    expect(write2).not.toHaveBeenCalled();
+    expect(declined.hermesEnvWritten).toBeUndefined();
+    expect(declined.detail).toMatch(/left Hermes as u-OLD/);
+  });
+
+  it("write failure: non-secret WARNING, hermesEnvWritten unset", async () => {
+    const o = [].concat(await seedCredentials(baseCtx({
+      selection: ["hermes"], binaryOnPath: () => true,
+      flags: { url: "https://c", apiKey: "cho_secret" },
+      env: { HERMES_HOME: "/nonexistent-hermes-home" },
+      writeHermesEnv: () => { throw new Error("EACCES"); },
+      validateCredentials: async () => ({ uuid: "u-h", name: "H" }),
+    })))[0];
+    expect(o.hermesEnvWritten).toBeUndefined();
+    expect(o.detail).toMatch(/WARNING: could not write .*EACCES/);
+    expect(o.detail).not.toContain("cho_secret");
   });
 });

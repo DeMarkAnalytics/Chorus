@@ -9,6 +9,7 @@ import { RESOURCES } from "@/lib/authz/types";
 import type { Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import { createTurnAndResolveTarget } from "@/services/notification-turn";
+import { createWakeContext } from "@/services/daemon-wake-context";
 import {
   resolveDirectIdeaUuid,
   type TurnView,
@@ -57,6 +58,7 @@ export interface NotificationCreateParams {
   // (notification-turn.ts resolvePinnedTarget), so it does not need these fields.
   // Both undefined/null → no pin (online-first, exactly as before).
   // `pinnedHost` "" = unknown-host instance; `pinnedCwd` null = unknown-path instance.
+  sessionAnchorHint?: string | null;
   pinnedHost?: string | null;
   pinnedCwd?: string | null;
   temporaryHost?: string | null;
@@ -214,10 +216,11 @@ async function formatNotifications(
   // live session anchor so the woken peer can be told where a reply lands. The waker is the
   // notification's actor (`actorUuid`). Two idea anchors:
   //   - idea entity  → the idea itself (`entityUuid`, no lookup, no traversal).
-  //   - task entity  → the task's DIRECT containing idea. A Task has no `ideaUuid` column;
-  //                    it links to its idea via `proposalUuid` → Proposal.inputUuids[0].
-  //                    `resolveDirectIdeaUuid` (the shallow canonical primitive) reads exactly
-  //                    that — task → proposal → inputUuids[0] — and NEVER hops a `parentUuid`,
+  //   - task entity  → the task's DIRECT containing idea. A linked Quick Task carries it
+  //                    in `ideaUuid`; a proposal task links via `proposalUuid` →
+  //                    Proposal.inputUuids[0]. `resolveDirectIdeaUuid` (the shallow canonical
+  //                    primitive) reads exactly that — task.ideaUuid, else task → proposal →
+  //                    inputUuids[0] — and NEVER hops a `parentUuid`,
   //                    honoring the AC's no-ancestry-climb rule. It is the SAME primitive that
   //                    keys the idea-anchored `DaemonSession` (`sessionId === directIdeaUuid`,
   //                    via notification-turn), so the anchor lookup matches a real session by
@@ -533,13 +536,9 @@ export async function createReturningTurn(
   // target connection. This is the single chokepoint where every wake notification is
   // born, so human and autonomous wakes are handled symmetrically. The bridge is
   // failure-isolated (logs + swallows): a turn-creation/ping failure MUST NOT abort or
-  // block this already-created notification. We surface its return so the send path gets
-  // the exact turn created (no seq read-back), and so the SSE event can carry the directed
-  // target. It runs BEFORE the SSE emit so the `new_notification` event can stamp the
-  // resolved `targetConnectionUuid` (the bridge reads only `params`, not the created row,
-  // so this reorder is behavior-preserving for the notification row itself).
-  const { turn, targetConnectionUuid, runtimeCwd, suppressWake } =
-    await createTurnAndResolveTarget(params);
+  // block this already-created notification.
+  const { turn, sessionId, targetConnectionUuid, runtimeCwd, suppressWake, wakeContext } =
+    await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(notification) });
 
   // Emit SSE event for real-time notification delivery (includes details for toast).
   //
@@ -567,6 +566,8 @@ export async function createReturningTurn(
   eventBus.emit(`notification:${params.recipientType}:${params.recipientUuid}`, {
     type: "new_notification",
     notificationUuid: notification.uuid,
+    ...(turn ? { sessionId } : {}),
+    ...(turn && wakeContext ? { turnUuid: turn.uuid, wakeContext } : {}),
     unreadCount,
     action: params.action,
     actorName: params.actorName,
@@ -603,6 +604,24 @@ export async function create(
 export async function createBatch(
   requested: NotificationCreateParams[]
 ): Promise<NotificationResponse[]> {
+  return (await createBatchWithTurns(requested)).map((entry) => entry.notification);
+}
+
+/** One created notification plus the wake turn the chokepoint queued for it (or null). */
+export interface BatchDelivery {
+  notification: NotificationResponse;
+  turnUuid: string | null;
+  sessionId: string | null;
+}
+
+/**
+ * createBatch, additionally reporting each recipient's queued wake turn. Fault tolerance
+ * is identical (a failed turn is logged, never thrown); callers that must confirm a wake
+ * was actually queued — structured review dispatch — inspect `turnUuid`/`sessionId`.
+ */
+export async function createBatchWithTurns(
+  requested: NotificationCreateParams[]
+): Promise<BatchDelivery[]> {
   // Silently drop recipients without access to the notification's project (no row, no
   // SSE event, no wake turn). Fan-out callers treat a dropped recipient as a no-op.
   const notifications = await filterNotificationsByProjectAccess(requested);
@@ -638,41 +657,32 @@ export async function createBatch(
   // `targetConnectionUuid` (directed live delivery, fix-pinned-wake-directed-delivery; this
   // is the path mentions take, so it is where the headline @mention misroute is fixed).
   // Each attempt is failure-isolated inside the bridge: a turn-creation/ping failure logs
-  // and is swallowed, never aborting the notifications that were already created. Run
-  // sequentially so per-session monotonic turn `seq` allocation is not raced when one batch
-  // carries multiple wakes for the same agent session. Map each resolved target back to its
-  // notification params (referential identity) so the per-recipient emit below can read it.
-  const targetByParams = new Map<
-    NotificationCreateParams,
-    { targetConnectionUuid: string | null; runtimeCwd: string | null; suppressWake: boolean }
-  >();
-  for (const params of notifications) {
-    const { targetConnectionUuid, runtimeCwd, suppressWake } =
-      await createTurnAndResolveTarget(params);
-    targetByParams.set(params, { targetConnectionUuid, runtimeCwd, suppressWake });
+  // and is swallowed, never aborting the notifications that were already created.
+  const wakes: Awaited<ReturnType<typeof createTurnAndResolveTarget>>[] = [];
+  for (const [index, params] of notifications.entries()) {
+    const result = await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(created[index]) });
+    wakes.push(result);
   }
 
-  // Deduplicate recipients and emit one event per recipient
-  const recipientKeys = new Set<string>();
-  for (const params of notifications) {
-    recipientKeys.add(`${params.recipientType}:${params.recipientUuid}:${params.companyUuid}`);
-  }
-
-  for (const key of recipientKeys) {
-    const [recipientType, recipientUuid, companyUuid] = key.split(":");
+  const emittedRecipients = new Set<string>();
+  for (const [index, matchParams] of notifications.entries()) {
+    const { recipientType, recipientUuid, companyUuid } = matchParams;
 
     const unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
 
-    const match = created.find(
-      (n) => n.recipientType === recipientType && n.recipientUuid === recipientUuid
-    );
-    const matchParams = notifications.find(
-      (n) => n.recipientType === recipientType && n.recipientUuid === recipientUuid
-    );
+    const match = created[index];
+    const wake = wakes[index];
+    const recipientKey = `${companyUuid}:${recipientType}:${recipientUuid}`;
+    const wakeRecoveryOnly = emittedRecipients.has(recipientKey);
+    if (wakeRecoveryOnly && !(wake?.turn && wake.wakeContext)) continue;
+    emittedRecipients.add(recipientKey);
 
     eventBus.emit(`notification:${recipientType}:${recipientUuid}`, {
       type: "new_notification",
       notificationUuid: match?.uuid,
+      ...(wake?.turn ? { sessionId: wake.sessionId } : {}),
+      ...(wakeRecoveryOnly ? { wakeRecoveryOnly: true } : {}),
+      ...(wake?.turn && wake.wakeContext ? { turnUuid: wake.turn.uuid, wakeContext: wake.wakeContext } : {}),
       unreadCount,
       action: matchParams?.action,
       actorName: matchParams?.actorName,
@@ -682,21 +692,19 @@ export async function createBatch(
       projectUuid: matchParams?.projectUuid,
       // Transport-only directed-delivery target for the recipient's wake (null when
       // un-pinned / notify-only). Resolved above by the wake-turn chokepoint.
-      targetConnectionUuid: matchParams
-        ? targetByParams.get(matchParams)?.targetConnectionUuid ?? null
-        : null,
-      runtimeCwd: matchParams
-        ? targetByParams.get(matchParams)?.runtimeCwd ?? null
-        : null,
+      targetConnectionUuid: wake?.targetConnectionUuid ?? null,
+      runtimeCwd: wake?.runtimeCwd ?? null,
       // Transport-only offline-pin marker: true ONLY for an offline-pin wake — tells every
       // daemon to suppress (Q2 notify-only), distinguishing it from an un-pinned wake.
-      suppressWake: matchParams
-        ? targetByParams.get(matchParams)?.suppressWake ?? false
-        : false,
+      suppressWake: wake?.suppressWake ?? false,
     });
   }
 
-  return formatNotifications(created);
+  return (await formatNotifications(created)).map((notification, index) => ({
+    notification,
+    turnUuid: wakes[index]?.turn?.uuid ?? null,
+    sessionId: wakes[index]?.turn ? wakes[index].sessionId ?? null : null,
+  }));
 }
 
 /**

@@ -12,14 +12,13 @@ import type { useTranslations as UseTranslationsType } from "next-intl";
 import {
   Send,
   Loader2,
-  User,
   AlertCircle,
   MoreHorizontal,
   Reply,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserIdentityAvatar } from "@/components/user-identity-avatar";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import {
   MentionEditor,
@@ -27,16 +26,17 @@ import {
   type ReplyMentionTarget,
 } from "@/components/mention-editor";
 import {
-  getCommentsAction,
   createCommentAction,
   deleteCommentAction,
 } from "@/app/(dashboard)/projects/comment-actions";
 import type { CommentWithOwner } from "@/services/comment.service";
+import { getCommentPage } from "@/lib/comment-reader";
 import {
   ContentWithMentions,
   type RenderMentionArg,
 } from "@/components/mention-renderer";
 import { MentionBadge } from "@/components/agent-presence";
+import { UserMention, UserMentionProvider } from "@/components/user-mention";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
@@ -97,13 +97,6 @@ function useMobileCommentActions() {
   );
 }
 
-// React-native mention rendering for the COMMENT surface only (passed as the opt-in
-// `renderMention` prop to ContentWithMentions). AGENT mentions become an interactive
-// MentionBadge (online dot + identity popover + owner/online-gated "Open
-// conversation"); USER mentions keep the existing styled-text appearance unchanged
-// (q1 = agent mentions only). Module-level + stable identity so it never churns the
-// memoized Streamdown components map upstream. Every OTHER ContentWithMentions
-// surface omits this prop and keeps its byte-stable DOM-injection rendering.
 function renderCommentMention(mention: RenderMentionArg) {
   if (mention.type === "agent") {
     return (
@@ -114,15 +107,12 @@ function renderCommentMention(mention: RenderMentionArg) {
       />
     );
   }
-  // User mention — same styled text the legacy DOM-injection path produced.
   return (
-    <span
+    <UserMention
       key={mention.index}
-      className="text-blue-600 font-medium"
-      title={`${mention.type}: ${mention.uuid}`}
-    >
-      @{mention.displayName}
-    </span>
+      uuid={mention.uuid}
+      fallback={mention.displayName}
+    />
   );
 }
 
@@ -258,7 +248,11 @@ interface UnifiedCommentsProps {
   compact?: boolean;
 }
 
-export function UnifiedComments({
+export function UnifiedComments(props: UnifiedCommentsProps) {
+  return <UnifiedCommentsContent key={`${props.targetType}:${props.targetUuid}`} {...props} />;
+}
+
+function UnifiedCommentsContent({
   targetType,
   targetUuid,
   currentUserUuid,
@@ -276,6 +270,7 @@ export function UnifiedComments({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoadingPage, setIsLoadingPage] = useState(false);
+  const [pageError, setPageError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [oldestCursor, setOldestCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -286,6 +281,14 @@ export function UnifiedComments({
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const deletingCommentUuidsRef = useRef(new Set<string>());
   const deletedCommentUuidsRef = useRef(new Set<string>());
+  const readRef = useRef<AbortController | null>(null);
+  const mutationRevisionRef = useRef(0);
+  const pendingSyncRef = useRef(false);
+  const pendingOlderRef = useRef(false);
+  const syncRef = useRef<() => Promise<void>>(async () => {});
+  const olderRef = useRef<() => Promise<void>>(async () => {});
+  const pageErrorRef = useRef(false);
+  const loadErrorRef = useRef<string | null>(null);
 
   // Mutable mirrors of state the IntersectionObserver / SSE callbacks read, so they
   // see fresh values without being torn down + rebuilt on every state change.
@@ -309,44 +312,125 @@ export function UnifiedComments({
   }, [total, onCountChange]);
 
   // Initial / reset load — the newest page only (fast first paint).
-  const loadInitial = useCallback(async () => {
+  const finishRead = useCallback((controller: AbortController) => {
+    if (readRef.current !== controller) return;
+    readRef.current = null;
+    if (pendingOlderRef.current && hasMoreRef.current && !pageErrorRef.current) {
+      pendingOlderRef.current = false;
+      void olderRef.current();
+    } else {
+      pendingOlderRef.current = false;
+      if (pendingSyncRef.current) void syncRef.current();
+    }
+  }, []);
+
+  const loadInitial = useCallback(async (): Promise<void> => {
+    readRef.current?.abort();
+    const controller = new AbortController();
+    readRef.current = controller;
+    const revision = mutationRevisionRef.current;
+    isLoadingRef.current = true;
+    isLoadingPageRef.current = false;
+    pageErrorRef.current = false;
+    pendingOlderRef.current = false;
+    loadErrorRef.current = null;
+    setIsLoadingPage(false);
+    setPageError(false);
     setIsLoading(true);
     setLoadError(null);
-    const result = await getCommentsAction(targetType, targetUuid, {
-      limit: COMMENT_PAGE_SIZE,
-    });
-    if (result.success) {
+    try {
+      const result = await getCommentPage(targetType, targetUuid, {
+        limit: COMMENT_PAGE_SIZE,
+        signal: controller.signal,
+      });
+      if (readRef.current !== controller) return;
+      if (revision !== mutationRevisionRef.current) {
+        void loadInitial();
+        return;
+      }
+      if (!result.success) throw new Error("Comment read failed");
+      commentsRef.current = result.comments;
+      oldestCursorRef.current = result.nextCursor;
+      hasMoreRef.current = result.hasMore;
       setComments(result.comments);
       setOldestCursor(result.nextCursor);
       setHasMore(result.hasMore);
       setTotal(result.total);
-    } else {
-      setLoadError(result.error);
+    } catch {
+      if (readRef.current !== controller) return;
+      loadErrorRef.current = "Failed to load comments";
+      setLoadError(loadErrorRef.current);
+    } finally {
+      if (readRef.current === controller) {
+        isLoadingRef.current = false;
+        setIsLoading(false);
+        finishRead(controller);
+      }
     }
-    setIsLoading(false);
-  }, [targetType, targetUuid]);
+  }, [targetType, targetUuid, finishRead]);
 
   useEffect(() => {
-    loadInitial();
+    void loadInitial();
+    return () => {
+      const controller = readRef.current;
+      readRef.current = null;
+      pendingSyncRef.current = false;
+      pendingOlderRef.current = false;
+      controller?.abort();
+    };
   }, [loadInitial]);
 
   // Load the next OLDER page (scroll-down) and append below the current list.
   const loadOlder = useCallback(async () => {
     if (isLoadingPageRef.current || isLoadingRef.current) return;
     if (!hasMoreRef.current || !oldestCursorRef.current) return;
+    pageErrorRef.current = false;
+    setPageError(false);
+    if (readRef.current) {
+      pendingOlderRef.current = true;
+      return;
+    }
+    const controller = new AbortController();
+    readRef.current = controller;
+    const revision = mutationRevisionRef.current;
+    isLoadingPageRef.current = true;
     setIsLoadingPage(true);
-    const result = await getCommentsAction(targetType, targetUuid, {
-      cursor: oldestCursorRef.current,
-      limit: COMMENT_PAGE_SIZE,
-    });
-    if (result.success) {
-      setComments((prev) => mergeCommentsByUuid(prev, result.comments));
+    try {
+      const result = await getCommentPage(targetType, targetUuid, {
+        cursor: oldestCursorRef.current,
+        limit: COMMENT_PAGE_SIZE,
+        signal: controller.signal,
+      });
+      if (readRef.current !== controller) return;
+      if (revision !== mutationRevisionRef.current) {
+        pendingSyncRef.current = true;
+        throw new Error("Comment page invalidated");
+      }
+      if (!result.success) throw new Error("Comment read failed");
+      const merged = mergeCommentsByUuid(commentsRef.current, result.comments);
+      commentsRef.current = merged;
+      oldestCursorRef.current = result.nextCursor;
+      hasMoreRef.current = result.hasMore;
+      setComments(merged);
       setOldestCursor(result.nextCursor);
       setHasMore(result.hasMore);
       setTotal(result.total);
+    } catch {
+      if (readRef.current !== controller) return;
+      pageErrorRef.current = true;
+      setPageError(true);
+    } finally {
+      if (readRef.current === controller) {
+        isLoadingPageRef.current = false;
+        setIsLoadingPage(false);
+        finishRead(controller);
+      }
     }
-    setIsLoadingPage(false);
-  }, [targetType, targetUuid]);
+  }, [targetType, targetUuid, finishRead]);
+
+  useEffect(() => {
+    olderRef.current = loadOlder;
+  }, [loadOlder]);
 
   // Auto-load older pages when the bottom sentinel scrolls into view. Re-runs once
   // the initial load finishes (isLoading flips false) so it attaches to the sentinel
@@ -356,7 +440,7 @@ export function UnifiedComments({
     if (!node) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) loadOlder();
+        if (entries[0]?.isIntersecting && !pageErrorRef.current) void loadOlder();
       },
       { rootMargin: "120px" }
     );
@@ -366,24 +450,59 @@ export function UnifiedComments({
 
   // SSE real-time delivery: instead of reloading the whole list, sweep newest→older
   // pages and merge them in de-duped by uuid (burst-safe — see syncLatestComments).
-  useRealtimeEntityEvent(targetType, targetUuid, (event) => {
-    if (currentUserUuid && event.actorUuid === currentUserUuid) return;
-    syncLatestComments(commentsRef.current, async (cursor) => {
-      const result = await getCommentsAction(targetType, targetUuid, {
-        cursor,
-        limit: COMMENT_PAGE_SIZE,
+  const syncComments = useCallback(async () => {
+    if (loadErrorRef.current) {
+      pendingSyncRef.current = false;
+      return;
+    }
+    if (readRef.current || isLoadingRef.current) {
+      pendingSyncRef.current = true;
+      return;
+    }
+    pendingSyncRef.current = false;
+    const controller = new AbortController();
+    readRef.current = controller;
+    const revision = mutationRevisionRef.current;
+    try {
+      const sync = await syncLatestComments(commentsRef.current, async (cursor) => {
+        const result = await getCommentPage(targetType, targetUuid, {
+          cursor,
+          limit: COMMENT_PAGE_SIZE,
+          signal: controller.signal,
+        });
+        if (!result.success) throw new Error("Comment sync failed");
+        return result;
       });
-      return result.success ? result : null;
-    }).then((sync) => {
+      if (readRef.current !== controller) return;
+      if (revision !== mutationRevisionRef.current) {
+        pendingSyncRef.current = true;
+        return;
+      }
       if (!sync) return;
+      commentsRef.current = sync.comments;
       setComments(sync.comments);
       setTotal(sync.total);
       if (!sync.contiguous) {
         // Window was reset to the newest pages — adopt the new bottom cursor.
         setOldestCursor(sync.resetOldestCursor);
         setHasMore(sync.resetHasMore);
+        oldestCursorRef.current = sync.resetOldestCursor;
+        hasMoreRef.current = sync.resetHasMore;
       }
-    });
+    } catch {
+      pendingSyncRef.current = false;
+    } finally {
+      finishRead(controller);
+    }
+  }, [targetType, targetUuid, finishRead]);
+
+  useEffect(() => {
+    syncRef.current = syncComments;
+  }, [syncComments]);
+
+  useRealtimeEntityEvent(targetType, targetUuid, (event) => {
+    if (currentUserUuid && event.actorUuid === currentUserUuid) return;
+    void syncComments();
   });
 
   const handleSubmit = async () => {
@@ -394,11 +513,14 @@ export function UnifiedComments({
     setIsSubmitting(false);
 
     if (result.success) {
+      mutationRevisionRef.current += 1;
       // Optimistic insert via the same merge path so the later SSE echo de-dups.
       // Only bump the total when the comment is genuinely new to the loaded window
       // (guards against a double-count if an echo already merged it in).
       const isNew = !commentsRef.current.some((c) => c.uuid === result.comment.uuid);
-      setComments((prev) => mergeCommentsByUuid(prev, [result.comment]));
+      const merged = mergeCommentsByUuid(commentsRef.current, [result.comment]);
+      commentsRef.current = merged;
+      setComments(merged);
       if (isNew) setTotal((prev) => prev + 1);
       setComment("");
       editorRef.current?.clear();
@@ -430,6 +552,7 @@ export function UnifiedComments({
         }
 
         deletedCommentUuidsRef.current.add(commentUuid);
+        mutationRevisionRef.current += 1;
         if (commentsRef.current.some((item) => item.uuid === commentUuid)) {
           const nextComments = commentsRef.current.filter(
             (item) => item.uuid !== commentUuid,
@@ -447,16 +570,13 @@ export function UnifiedComments({
   );
 
   return (
+    <UserMentionProvider targetType={targetType} targetUuid={targetUuid} comments={comments}>
     <PresenceIndicator entityType={targetType} entityUuid={targetUuid} subEntityType="comment">
     <div className="flex flex-col gap-0">
       {/* Input at top (hidden for read-only Viewers) */}
       {canComment ? (
       <div className={`flex items-center ${gap} pb-3 border-b border-[#F0EDE8] dark:border-[#26241f]`}>
-        <Avatar className={`${compact ? "h-6 w-6" : "h-7 w-7"} shrink-0`}>
-          <AvatarFallback className="bg-border text-muted-foreground">
-            <User className={`${compact ? "h-3 w-3" : "h-3.5 w-3.5"}`} />
-          </AvatarFallback>
-        </Avatar>
+        <UserIdentityAvatar userUuid={currentUserUuid} size={compact ? 24 : 28} decorative />
         <div className="flex-1 min-w-0">
           <MentionEditor
             ref={editorRef}
@@ -545,6 +665,13 @@ export function UnifiedComments({
                 {t("comments.loadingMore")}
               </span>
             </div>
+          ) : pageError ? (
+            <div role="alert" className="flex flex-col items-center gap-2 py-4 text-sm text-muted-foreground">
+              <p>{t("comments.loadError")}</p>
+              <Button variant="outline" size="sm" onClick={loadOlder}>
+                {t("comments.retry")}
+              </Button>
+            </div>
           ) : (
             !hasMore && (
               <p className="py-4 text-center text-xs text-muted-foreground italic">
@@ -556,6 +683,7 @@ export function UnifiedComments({
       )}
     </div>
     </PresenceIndicator>
+    </UserMentionProvider>
   );
 }
 
@@ -782,11 +910,7 @@ function CommentItem({
           className="shrink-0 rounded-full"
         />
       ) : (
-        <Avatar className={`${avatarSize} shrink-0`}>
-          <AvatarFallback className="bg-border text-muted-foreground text-[11px] font-medium">
-            {c.author.name.charAt(0).toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
+        <UserIdentityAvatar userUuid={c.author.uuid} name={c.author.name} avatarSeed={c.author.avatarSeed} size={compact ? 24 : 30} className={avatarSize} decorative />
       )}
       <div className="flex-1 min-w-0">
         {/* Meta line */}

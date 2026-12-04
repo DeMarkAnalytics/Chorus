@@ -107,7 +107,7 @@ export async function getAgentDashboard(
         taskCheckins: {
           where: { checkoutAt: null },
           select: {
-            task: { select: { uuid: true, title: true, projectUuid: true, proposalUuid: true } },
+            task: { select: { uuid: true, title: true, projectUuid: true, proposalUuid: true, ideaUuid: true } },
           },
         },
       },
@@ -151,7 +151,8 @@ export async function getAgentDashboard(
         startedAt: true,
         endedAt: true,
         status: true,
-        session: { select: { agentUuid: true } },
+        trigger: true,
+        session: { select: { agentUuid: true, cliLeaseExpiresAt: true } },
       },
     }),
     getSessionIntervalHistoryStart(),
@@ -208,7 +209,7 @@ export async function getAgentDashboard(
     );
   }
   for (const t of turns) {
-    const span = turnSpan(t, now);
+    const span = turnSpan({ ...t, cliLeaseExpiresAt: t.session.cliLeaseExpiresAt }, now);
     if (span) pushTo(spansByAgent, t.session.agentUuid, span);
   }
 
@@ -229,35 +230,43 @@ export async function getAgentDashboard(
   };
 }
 
-// Batched form of lineage.service resolveDirectIdeaUuid for tasks.
+// Batched form of lineage.service resolveDirectIdeaUuid for tasks: Task.ideaUuid wins.
 async function resolveTaskIdeas(
   companyUuid: string,
-  tasks: Array<{ uuid: string; proposalUuid: string | null }>
+  tasks: Array<{ uuid: string; proposalUuid: string | null; ideaUuid?: string | null }>
 ): Promise<Map<string, { uuid: string; title: string; projectUuid: string }>> {
   const result = new Map<string, { uuid: string; title: string; projectUuid: string }>();
-  const proposalUuids = [...new Set(tasks.flatMap((t) => (t.proposalUuid ? [t.proposalUuid] : [])))];
-  if (proposalUuids.length === 0) return result;
+  const proposalUuids = [
+    ...new Set(tasks.flatMap((t) => (!t.ideaUuid && t.proposalUuid ? [t.proposalUuid] : []))),
+  ];
 
-  const proposals = await prisma.proposal.findMany({
-    where: { companyUuid, uuid: { in: proposalUuids } },
-    select: { uuid: true, inputType: true, inputUuids: true },
-  });
   const ideaByProposal = new Map<string, string>();
-  for (const p of proposals) {
-    const ideaUuid = directIdeaUuidOfProposal(p);
-    if (ideaUuid) ideaByProposal.set(p.uuid, ideaUuid);
+  if (proposalUuids.length > 0) {
+    const proposals = await prisma.proposal.findMany({
+      where: { companyUuid, uuid: { in: proposalUuids } },
+      select: { uuid: true, inputType: true, inputUuids: true },
+    });
+    for (const p of proposals) {
+      const ideaUuid = directIdeaUuidOfProposal(p);
+      if (ideaUuid) ideaByProposal.set(p.uuid, ideaUuid);
+    }
   }
-  if (ideaByProposal.size === 0) return result;
+
+  const ideaUuidByTask = new Map<string, string>();
+  for (const t of tasks) {
+    const ideaUuid = t.ideaUuid || (t.proposalUuid ? ideaByProposal.get(t.proposalUuid) : undefined);
+    if (ideaUuid) ideaUuidByTask.set(t.uuid, ideaUuid);
+  }
+  if (ideaUuidByTask.size === 0) return result;
 
   const ideas = await prisma.idea.findMany({
-    where: { companyUuid, uuid: { in: [...new Set(ideaByProposal.values())] } },
+    where: { companyUuid, uuid: { in: [...new Set(ideaUuidByTask.values())] } },
     select: { uuid: true, title: true, projectUuid: true },
   });
   const ideaByUuid = new Map(ideas.map((i) => [i.uuid, i]));
-  for (const t of tasks) {
-    const ideaUuid = t.proposalUuid ? ideaByProposal.get(t.proposalUuid) : undefined;
-    const idea = ideaUuid ? ideaByUuid.get(ideaUuid) : undefined;
-    if (idea) result.set(t.uuid, idea);
+  for (const [taskUuid, ideaUuid] of ideaUuidByTask) {
+    const idea = ideaByUuid.get(ideaUuid);
+    if (idea) result.set(taskUuid, idea);
   }
   return result;
 }

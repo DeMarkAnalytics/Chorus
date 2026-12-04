@@ -35,6 +35,8 @@
 //       the turn table via the backfill read (instruction not lost).
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { isDeepStrictEqual } from "node:util";
+import { Prisma } from "@/generated/prisma/client";
 import { NextRequest } from "next/server";
 
 // ===== Stateful in-memory prisma fake =====
@@ -132,6 +134,20 @@ function matchWhere(store: Store, model: keyof Store["data"], row: Row, where: R
       )) return false;
       continue;
     }
+    if (key === "wakeNotification" && model === "daemonSessionTurn") {
+      const notification = store.data.notification.find((candidate) => candidate.uuid === row.wakeNotificationUuid);
+      const predicate = cond === null ? null : "is" in (cond as Row) ? (cond as Row).is : cond;
+      if (predicate === null) {
+        if (notification) return false;
+      } else if (!notification || matchWhere(store, "notification", notification, predicate as Row) !== true) {
+        return false;
+      }
+      continue;
+    }
+    if (key === "turns" && model === "daemonSession") {
+      if (!store.data.daemonSessionTurn.some((turn) => turn.sessionUuid === row.uuid && matchWhere(store, "daemonSessionTurn", turn, (cond as Row).some as Row))) return false;
+      continue;
+    }
     if (key === "session" && model === "daemonSessionTurn") {
       const session = store.data.daemonSession.find((s) => s.uuid === row.sessionUuid);
       if (!session) return false;
@@ -152,12 +168,27 @@ function matchWhere(store: Store, model: keyof Store["data"], row: Row, where: R
     }
     if (typeof cond === "object") {
       const c = cond as Row;
+      if ("equals" in c) {
+        const jsonValue = (value: unknown) => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+        const actual = Array.isArray(c.path)
+          ? (c.path as string[]).reduce<unknown>((value, field) => (value as Row | null)?.[field], val)
+          : val;
+        if (c.equals === Prisma.DbNull) {
+          if (actual != null) return false;
+        } else if (!isDeepStrictEqual(jsonValue(actual), jsonValue(c.equals))) return false;
+        continue;
+      }
       if ("not" in c) {
-        if (val === c.not) return false;
+        if (c.not === null) {
+          if (val == null) return false;
+        } else if (val == null) {
+          unknown = true;
+        } else if (val === c.not) return false;
         continue;
       }
       if ("in" in c) {
-        if (!Array.isArray(c.in) || !(c.in as unknown[]).includes(val)) return false;
+        if (val == null) unknown = true;
+        else if (!Array.isArray(c.in) || !(c.in as unknown[]).includes(val)) return false;
         continue;
       }
       if ("startsWith" in c) {
@@ -171,7 +202,8 @@ function matchWhere(store: Store, model: keyof Store["data"], row: Row, where: R
       // Unknown operator object — treat as no match to surface a gap loudly.
       return false;
     }
-    if (val !== cond) return false;
+    if (val == null) unknown = true;
+    else if (val !== cond) return false;
   }
   return unknown ? null : true;
 }
@@ -245,6 +277,34 @@ function compare(a: unknown, b: unknown): number {
 }
 
 function buildPrismaFake(store: Store) {
+  function createTurn(data: Row, skipDuplicates = false) {
+    const duplicate = store.data.daemonSessionTurn.some((turn) =>
+      (data.wakeNotificationUuid != null && turn.wakeNotificationUuid === data.wakeNotificationUuid) ||
+      (turn.sessionUuid === data.sessionUuid && turn.seq === data.seq),
+    );
+    if (duplicate) {
+      if (skipDuplicates) return null;
+      throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+    }
+    const row: Row = {
+      id: store.nextId(),
+      uuid: store.nextUuid("turn"),
+      backendSessionId: null,
+      promptText: null,
+      wakeContext: null,
+      wakeNotificationUuid: null,
+      wakeTargetConnectionUuid: null,
+      wakeRuntimeCwd: null,
+      executionUuid: null,
+      startedAt: null,
+      endedAt: null,
+      createdAt: new Date(),
+      ...data,
+    };
+    store.data.daemonSessionTurn.push(row);
+    return { ...row };
+  }
+
   function findMany(model: keyof Store["data"], args: Row = {}) {
     let rows = store.data[model].filter((r) => matchWhere(store, model, r, (args.where as Row) ?? {}));
     rows = applyOrderBy(store, model, rows, args.orderBy);
@@ -278,6 +338,7 @@ function buildPrismaFake(store: Store) {
           title: null,
           backendSessionId: null,
           directIdeaUuid: null,
+          continuable: true, // DB default (cli-agent-session-sync)
           lastTurnAt: now,
           createdAt: now,
           updatedAt: now,
@@ -311,21 +372,13 @@ function buildPrismaFake(store: Store) {
         findFirst("daemonSessionTurn", { where: args.where }),
       ),
       findMany: vi.fn(async (args: Row) => findMany("daemonSessionTurn", args)),
-      create: vi.fn(async (args: Row) => {
-        const row: Row = {
-          id: store.nextId(),
-          uuid: store.nextUuid("turn"),
-          backendSessionId: null,
-          promptText: null,
-          executionUuid: null,
-          startedAt: null,
-          endedAt: null,
-          createdAt: new Date(),
-          ...(args.data as Row),
-        };
-        store.data.daemonSessionTurn.push(row);
-        return { ...row };
-      }),
+      create: vi.fn(async (args: Row) => createTurn(args.data as Row)),
+      createManyAndReturn: vi.fn(async (args: Row) =>
+        (args.data as Row[]).flatMap((data) => {
+          const row = createTurn(data, args.skipDuplicates === true);
+          return row ? [row] : [];
+        }),
+      ),
       update: vi.fn(async (args: Row) => {
         const row = store.data.daemonSessionTurn.find((t) => t.uuid === (args.where as Row).uuid);
         if (!row) throw new Error("turn not found for update");
@@ -421,6 +474,14 @@ function buildPrismaFake(store: Store) {
       findFirst: vi.fn(async (args: Row) => findFirst("document", args)),
     },
     notification: {
+      findUnique: vi.fn(async (args: Row) => findFirst("notification", args)),
+      updateMany: vi.fn(async (args: Row) => {
+        const rows = store.data.notification.filter((row) =>
+          matchWhere(store, "notification", row, (args.where as Row) ?? {}) === true,
+        );
+        for (const row of rows) Object.assign(row, args.data as Row);
+        return { count: rows.length };
+      }),
       findFirst: vi.fn(async (args: Row) => findFirst("notification", args)),
       create: vi.fn(async (args: Row) => {
         const row: Row = {
@@ -507,6 +568,11 @@ vi.mock("@/lib/auth", () => ({ getAuthContext: mockGetAuthContext }));
 import * as notificationService from "@/services/notification.service";
 import {
   assertContinuable,
+  canAgentReceiveTurn,
+  createPendingTurn,
+  resolveOrCreateSession,
+  getPendingTurnsForConnection,
+  getWakeRecoveryDelivery,
   transcriptEventName,
   type TranscriptEvent,
 } from "@/services/daemon-session.service";
@@ -602,6 +668,7 @@ beforeEach(() => {
   // Pending-turn delivery now resolves the session's current idea project. The
   // fixture's lineage anchor must exist just as it does in the real database.
   store.data.idea.push({ uuid: IDEA, companyUuid: COMPANY, projectUuid: PROJECT });
+  store.data.task.push({ uuid: TASK, companyUuid: COMPANY, projectUuid: PROJECT });
 
   mockGetAuthContext.mockResolvedValue(agentAuth());
   // task → direct idea IDEA; default for anything else null.
@@ -620,7 +687,7 @@ beforeEach(() => {
 // ===== Thread 1 + 2: two wakes, one session, distinguished by trigger; lifecycle =====
 
 describe("integration: autonomous + human turns on ONE DaemonSession, distinguished by trigger", () => {
-  it("creates a task_assigned turn then a human_instruction turn on the SAME session, and the daemon advances each pending→running→ended", async () => {
+  it.each(["backend-A", IDEA])("advances two wakes on one session and migrates only a legacy bare-anchor backend (%s)", async (firstBackendId) => {
     const events: TranscriptEvent[] = [];
     const onEvent = (e: TranscriptEvent) => events.push(e);
 
@@ -671,14 +738,14 @@ describe("integration: autonomous + human turns on ONE DaemonSession, distinguis
         connectionUuid: ORIGIN_CONN,
         sessionId: IDEA,
         turnUuid: turn1Uuid,
-        backendSessionId: "backend-A",
+        backendSessionId: firstBackendId,
         status: "ended",
       }),
     );
     expect(end1.status).toBe(200);
     expect((store.data.daemonSessionTurn[0]).status).toBe("ended");
-    expect((store.data.daemonSessionTurn[0]).backendSessionId).toBe("backend-A");
-    expect(store.data.daemonSession[0].backendSessionId).toBe("backend-A");
+    expect((store.data.daemonSessionTurn[0]).backendSessionId).toBe(firstBackendId);
+    expect(store.data.daemonSession[0].backendSessionId).toBe(firstBackendId);
 
     // --- Thread 2: a human_instruction wake — notification carries instructionText ---
     const INSTRUCTION = "Please also update the changelog.";
@@ -722,7 +789,7 @@ describe("integration: autonomous + human turns on ONE DaemonSession, distinguis
         connectionUuid: ORIGIN_CONN,
         sessionId: IDEA,
         turnUuid: turn1Uuid,
-        backendSessionId: "backend-A",
+        backendSessionId: firstBackendId,
         status: "ended",
       }),
     );
@@ -742,7 +809,19 @@ describe("integration: autonomous + human turns on ONE DaemonSession, distinguis
     expect(end2.status).toBe(200);
     expect((store.data.daemonSessionTurn[1]).status).toBe("ended");
     expect(store.data.daemonSessionTurn[1].backendSessionId).toBe("backend-B");
-    expect(store.data.daemonSession[0].backendSessionId).toBe("backend-A");
+    expect(store.data.daemonSession[0].backendSessionId).toBe(firstBackendId === IDEA ? "backend-B" : firstBackendId);
+    expect(store.data.daemonSessionTurn[0].backendSessionId).toBe(firstBackendId);
+    const staleRetry = await turnAdvancePOST(
+      postReq("/api/daemon/turn-advance", {
+        connectionUuid: ORIGIN_CONN,
+        sessionId: IDEA,
+        turnUuid: turn1Uuid,
+        backendSessionId: firstBackendId,
+        status: "ended",
+      }),
+    );
+    expect(staleRetry.status).toBe(200);
+    expect(store.data.daemonSession[0].backendSessionId).toBe(firstBackendId === IDEA ? "backend-B" : firstBackendId);
 
     // SSE: turn_status_changed fired for the advances we captured (turn1 ended onward +
     // turn2 created/advances). At minimum we saw turn_created for turn 2 and
@@ -845,6 +924,85 @@ describe("integration: continuation pinned to origin connection (read-only when 
 // ===== Thread 5: dropped ping + reconnect re-derives the pending turn via backfill =====
 
 describe("integration: reconnect backfill re-derives the unstarted (pending) turn from the turn table", () => {
+  it.each([
+    { source: "persisted", visible: true },
+    { source: "legacy", visible: true },
+    { source: "malformed", visible: false },
+    { source: "wrong-recipient", visible: false },
+    { source: "missing-entity", visible: false },
+  ])("checks persisted turn source=$source for legacy and recovery delivery", async ({ source, visible }) => {
+    await notificationService.create({ ...baseNotif, action: "task_assigned", message: "Assigned" });
+    const turn = store.data.daemonSessionTurn[0];
+    const notification = store.data.notification.find((candidate) => candidate.uuid === turn.wakeNotificationUuid)!;
+    const context = turn.wakeContext as { notification: Record<string, unknown> };
+    if (source === "legacy") turn.wakeContext = null;
+    if (source === "malformed") turn.wakeContext = { version: 2 };
+    if (source === "wrong-recipient") context.notification.recipientUuid = "another-agent";
+    if (source === "missing-entity") context.notification.entityUuid = "deleted-task";
+    const scope = { companyUuid: COMPANY, agentUuid: AGENT, connectionUuid: ORIGIN_CONN };
+    expect(await getPendingTurnsForConnection(scope)).toEqual(
+      visible ? [expect.objectContaining({ turnUuid: turn.uuid })] : [],
+    );
+    expect(await getPendingTurnsForConnection({ ...scope, wakeRecoveryProtocol: 1 })).toEqual(
+      visible ? [expect.objectContaining({ turnUuid: turn.uuid })] : [],
+    );
+    expect(await canAgentReceiveTurn(COMPANY, AGENT, turn.uuid as string, ORIGIN_CONN)).toBe(visible);
+    expect(notification.readAt).toBeNull();
+  });
+
+  it.each(["/directed/runtime", null])("uses the turn target and runtime cwd %s instead of a changed canonical origin", async (runtimeCwd) => {
+    await notificationService.create({ ...baseNotif, action: "task_assigned", message: "Assigned" });
+    const session = store.data.daemonSession[0];
+    const turn = store.data.daemonSessionTurn[0];
+    Object.assign(session, { originConnectionUuid: OTHER_CONN, runtimeCwd: "/canonical/runtime" });
+    Object.assign(turn, { wakeTargetConnectionUuid: ORIGIN_CONN, wakeRuntimeCwd: runtimeCwd });
+
+    const pending = await getPendingTurnsForConnection({ companyUuid: COMPANY, agentUuid: AGENT, connectionUuid: ORIGIN_CONN });
+    expect(pending).toEqual([expect.objectContaining({ turnUuid: turn.uuid, runtimeCwd })]);
+    expect(await getPendingTurnsForConnection({ companyUuid: COMPANY, agentUuid: AGENT, connectionUuid: OTHER_CONN })).toEqual([]);
+    expect(await canAgentReceiveTurn(COMPANY, AGENT, turn.uuid as string, ORIGIN_CONN)).toBe(true);
+    expect(await canAgentReceiveTurn(COMPANY, AGENT, turn.uuid as string, OTHER_CONN)).toBe(false);
+    expect(await getWakeRecoveryDelivery(COMPANY, AGENT, ORIGIN_CONN, turn.uuid as string)).toMatchObject({
+      turnUuid: turn.uuid, targetConnectionUuid: ORIGIN_CONN, runtimeCwd,
+    });
+    expect(await getWakeRecoveryDelivery(COMPANY, AGENT, OTHER_CONN, turn.uuid as string)).toBeNull();
+    expect(await getPendingTurnsForConnection({ companyUuid: "another-company", agentUuid: AGENT, connectionUuid: ORIGIN_CONN })).toEqual([]);
+    expect(await getPendingTurnsForConnection({ companyUuid: COMPANY, agentUuid: "another-agent", connectionUuid: ORIGIN_CONN })).toEqual([]);
+  });
+
+  it("uses the canonical session origin and cwd when the turn has no explicit target", async () => {
+    await notificationService.create({ ...baseNotif, action: "task_assigned", message: "Assigned" });
+    const session = store.data.daemonSession[0];
+    const turn = store.data.daemonSessionTurn[0];
+    expect(turn).toMatchObject({ wakeTargetConnectionUuid: null, wakeRuntimeCwd: null });
+    Object.assign(session, { originConnectionUuid: OTHER_CONN, runtimeCwd: "/canonical/runtime" });
+
+    expect(await getPendingTurnsForConnection({ companyUuid: COMPANY, agentUuid: AGENT, connectionUuid: ORIGIN_CONN })).toEqual([]);
+    expect(await getPendingTurnsForConnection({ companyUuid: COMPANY, agentUuid: AGENT, connectionUuid: OTHER_CONN })).toEqual([
+      expect.objectContaining({ turnUuid: turn.uuid, runtimeCwd: "/canonical/runtime" }),
+    ]);
+    expect(await canAgentReceiveTurn(COMPANY, AGENT, turn.uuid as string, ORIGIN_CONN)).toBe(false);
+    expect(await canAgentReceiveTurn(COMPANY, AGENT, turn.uuid as string, OTHER_CONN)).toBe(true);
+  });
+
+  it("deduplicates a repeated wake notification while allocating a distinct sequence for concurrent wakes", async () => {
+    await notificationService.create({ ...baseNotif, action: "task_assigned", message: "Assigned" });
+    const original = store.data.daemonSessionTurn[0];
+    const wakeContext = original.wakeContext as NonNullable<Parameters<typeof createPendingTurn>[0]["wakeContext"]>;
+    const repeated = await createPendingTurn({ sessionUuid: original.sessionUuid as string, trigger: "task_assigned", wakeContext });
+    expect(repeated.uuid).toBe(original.uuid);
+    expect(store.data.daemonSessionTurn).toHaveLength(1);
+
+    const turns = await Promise.all(["wake-second", "wake-third"].map((notificationUuid) => createPendingTurn({
+      sessionUuid: original.sessionUuid as string,
+      trigger: "task_assigned",
+      wakeContext: { ...wakeContext, notificationUuid },
+    })));
+    expect(turns.map((turn) => turn.seq).sort()).toEqual([2, 3]);
+    expect(store.data.daemonSessionTurn).toHaveLength(3);
+    expect(new Set(store.data.daemonSessionTurn.map((turn) => turn.wakeNotificationUuid)).size).toBe(3);
+  });
+
   it("returns the pending human_instruction turn (with its promptText) for the origin connection, not from notifications", async () => {
     const INSTRUCTION = "Re-run after the dropped ping.";
     // A human_instruction wake creates a pending turn (simulating a wake whose SSE ping
@@ -886,4 +1044,94 @@ describe("integration: reconnect backfill re-derives the unstarted (pending) tur
     const res = await pendingTurnsGET(getReq(`/api/daemon/pending-turns?connectionUuid=conn-not-mine-9999`));
     expect(res.status).toBe(404);
   });
+});
+
+
+describe("purpose-scoped session integration", () => {
+  it("separates development/review, reuses round 2, inherits Idea cwd and transports both paths without persisting hints", async () => {
+    Object.assign(store.data.task[0], { assigneeType: "agent", assigneeUuid: AGENT, title: "Build feature" });
+    await resolveOrCreateSession({ companyUuid: COMPANY, agentUuid: AGENT, sessionId: IDEA,
+      directIdeaUuid: IDEA, originConnectionUuid: ORIGIN_CONN, runtimeCwd: "/work/idea" });
+    const events: Record<string, unknown>[] = [];
+    const channel = `notification:agent:${AGENT}`;
+    const capture = (event: Record<string, unknown>) => events.push(event);
+    eventBus.on(channel, capture);
+    try {
+      const development = await notificationService.createReturningTurn({ ...baseNotif, action: "task_assigned", message: "Task assigned" });
+      await notificationService.createBatch([{ ...baseNotif, action: "mentioned", message: "Review request", sessionAnchorHint: `review:task:${TASK}` }]);
+      await notificationService.createBatch([{ ...baseNotif, action: "mentioned", message: "Review request", sessionAnchorHint: `review:task:${TASK}` }]);
+      expect(store.data.daemonSession.map((row) => row.sessionId)).toEqual([IDEA, `task:${TASK}`, `review:task:${TASK}`]);
+      expect(store.data.daemonSession.slice(1).map((row) => [row.title, row.originConnectionUuid, row.runtimeCwd]))
+        .toEqual([["Task: Build feature", ORIGIN_CONN, "/work/idea"], ["Review: Build feature", ORIGIN_CONN, "/work/idea"]]);
+      expect(store.data.daemonSessionTurn[1].sessionUuid).toBe(store.data.daemonSessionTurn[2].sessionUuid);
+      expect(events.map((event) => event.sessionId)).toEqual([`task:${TASK}`, `review:task:${TASK}`, `review:task:${TASK}`]);
+      expect(store.data.notification.every((row) => !("sessionAnchorHint" in row))).toBe(true);
+      expect(development.turn).not.toBeNull();
+      // A plain comment that merely contains an envelope carries no hint: the developer's
+      // mention routes to its development session, never a review session.
+      await notificationService.createBatch([{ ...baseNotif, action: "mentioned", message: "Team review request — task, round 3" }]);
+      expect(events.at(-1)?.sessionId).toBe(`task:${TASK}`);
+      expect(store.data.daemonSession).toHaveLength(3);
+    } finally { eventBus.off(channel, capture); }
+  });
+
+  it("reports the queued scoped turn per recipient, and none when the wake bridge fails", async () => {
+    Object.assign(store.data.task[0], { assigneeType: "agent", assigneeUuid: AGENT, title: "Build feature" });
+    const hint = `review:task:${TASK}`;
+    const [ok] = await notificationService.createBatchWithTurns([{ ...baseNotif, action: "mentioned", message: "Review request", sessionAnchorHint: hint }]);
+    expect(ok.turnUuid).toEqual(expect.any(String));
+    expect(ok.sessionId).toBe(hint);
+    mockListConnectionsForAgent.mockRejectedValueOnce(new Error("injected connection lookup failure"));
+    const [failed] = await notificationService.createBatchWithTurns([{ ...baseNotif, action: "mentioned", message: "Review request", sessionAnchorHint: hint }]);
+    expect(failed.notification.uuid).toEqual(expect.any(String));
+    expect(failed.turnUuid).toBeNull();
+    expect(failed.sessionId).toBeNull();
+    // Fully offline reviewer: the notification is created but no wake turn is queued.
+    mockListConnectionsForAgent.mockResolvedValueOnce([]);
+    const [offline] = await notificationService.createBatchWithTurns([{ ...baseNotif, action: "mentioned", message: "Review request", sessionAnchorHint: hint }]);
+    expect(offline.notification.uuid).toEqual(expect.any(String));
+    expect(offline.turnUuid).toBeNull();
+  });
+
+  it("settles an anchored turn and accepts its transcript from an old daemon reporting the Idea key", async () => {
+    Object.assign(store.data.task[0], { assigneeType: "agent", assigneeUuid: AGENT, title: "Build feature" });
+    const { turn } = await notificationService.createReturningTurn({ ...baseNotif, action: "task_assigned", message: "Task assigned" });
+    expect(turn).not.toBeNull();
+    // The reported business key is still a fence: an unrelated key with a valid turn
+    // UUID never settles the turn.
+    const fenced = await turnAdvancePOST(postReq("/api/daemon/turn-advance", {
+      connectionUuid: ORIGIN_CONN, sessionId: "unrelated-session-key", turnUuid: turn!.uuid, status: "running",
+    }));
+    expect(fenced.status).toBe(404);
+    expect(store.data.daemonSessionTurn[0].status).toBe("pending");
+    for (const status of ["running", "ended"]) {
+      const response = await turnAdvancePOST(postReq("/api/daemon/turn-advance", {
+        connectionUuid: ORIGIN_CONN, sessionId: IDEA, turnUuid: turn!.uuid, status,
+      }));
+      expect(response.status).toBe(200);
+    }
+    expect(store.data.daemonSessionTurn[0].status).toBe("ended");
+    const response = await transcriptPOST(postReq("/api/daemon/transcript", {
+      connectionUuid: ORIGIN_CONN, turnUuid: turn!.uuid,
+      messages: [{ uuid: "legacy-message", role: "assistant", text: "Done" }],
+    }));
+    expect(response.status).toBe(200);
+    expect(store.data.daemonTranscriptMessage[0].turnUuid).toBe(turn!.uuid);
+    expect(store.data.daemonSession[0].sessionId).toBe(`task:${TASK}`);
+  });
+});
+
+
+it("binds a scoped turn to its own same-entity execution, not its review sibling", async () => {
+  Object.assign(store.data.task[0], { assigneeType: "agent", assigneeUuid: AGENT, title: "Build feature" });
+  const { turn } = await notificationService.createReturningTurn({ ...baseNotif, action: "task_assigned", message: "Task assigned" });
+  store.data.daemonExecution.push(
+    { uuid: "review-execution", companyUuid: COMPANY, connectionUuid: ORIGIN_CONN, entityType: "task", entityUuid: TASK, sessionId: `review:task:${TASK}` },
+    { uuid: "task-execution", companyUuid: COMPANY, connectionUuid: ORIGIN_CONN, entityType: "task", entityUuid: TASK, sessionId: `task:${TASK}` },
+  );
+  const response = await turnAdvancePOST(postReq("/api/daemon/turn-advance", {
+    connectionUuid: ORIGIN_CONN, sessionId: `task:${TASK}`, turnUuid: turn!.uuid, status: "running", entityType: "task", entityUuid: TASK,
+  }));
+  expect(response.status).toBe(200);
+  expect(store.data.daemonSessionTurn[0].executionUuid).toBe("task-execution");
 });

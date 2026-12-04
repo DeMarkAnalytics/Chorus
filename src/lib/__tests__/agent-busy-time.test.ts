@@ -87,6 +87,19 @@ describe("turnSpan", () => {
     expect(turnSpan({ startedAt: null, endedAt: null, status: "pending" }, now)).toBeNull();
     expect(turnSpan({ startedAt: at(H), endedAt: null, status: "interrupted" }, now)).toBeNull();
   });
+
+  it("ends a running CLI turn at its lease expiry when the lease ran out before now", () => {
+    const cli = { startedAt: at(3 * H), endedAt: null, status: "running", trigger: "cli_session" };
+    expect(turnSpan({ ...cli, cliLeaseExpiresAt: at(2 * H) }, now)).toEqual({
+      start: at(3 * H).getTime(),
+      end: at(2 * H).getTime(),
+    });
+    expect(turnSpan({ ...cli, cliLeaseExpiresAt: new Date(now.getTime() + 60_000) }, now)).toEqual({
+      start: at(3 * H).getTime(),
+      end: now.getTime(),
+    });
+    expect(turnSpan({ ...cli, cliLeaseExpiresAt: null }, now)).toBeNull();
+  });
 });
 
 describe("busyPctByWindow clipping", () => {

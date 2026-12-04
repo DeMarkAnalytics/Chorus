@@ -70,7 +70,8 @@ USAGE
   chorus agents run --name <n> [--type <t>] -- [args…]
                                     Launch an agent's binary in the foreground with its
                                     Chorus connection injected; args after \`--\` pass
-                                    through verbatim (see \`chorus agents run --help\`)
+                                    through verbatim; synced as a Chorus session unless
+                                    --no-sync (see \`chorus agents run --help\`)
   chorus agents remove <name|uuid>  Remove a configured agent from ~/.chorus/daemon.json
 
 Each listed UUID or name is a valid value for \`chorus mcp --agent <name|uuid>\` or the
@@ -288,6 +289,15 @@ export function removeAgent(argv = [], opts = {}) {
     out.write(
       "Note: any CHORUS_* env written into ~/.codex/.env " +
         "(and the keyless [mcp_servers.chorus] block in ~/.codex/config.toml, which references the key via bearer_token_env_var) were left untouched — clear them manually if needed.\n",
+    );
+  }
+  // TRAE CLI: same Codex-family install shape under $TRAE_HOME (default ~/.trae) —
+  // possibly CHORUS_* in ~/.trae/.env and the keyless [mcp_servers.chorus] block plus the
+  // chorus@chorus-plugins plugin entry in ~/.trae/traecli.toml. Left in place; tell the operator.
+  if (nonEmpty(removed.agentType) === "trae") {
+    out.write(
+      "Note: any CHORUS_* env written into ~/.trae/.env " +
+        "(and the keyless [mcp_servers.chorus] block and chorus@chorus-plugins plugin entry in ~/.trae/traecli.toml) were left untouched — clear them manually if needed.\n",
     );
   }
   return 0;

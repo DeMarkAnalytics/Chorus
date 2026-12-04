@@ -29,6 +29,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { normalizeWakeError, type WakeError } from "@/lib/daemon-wake-error";
+import { parseWakeContext, type WakeContext } from "@/services/daemon-wake-context";
 import { recheckResearchTurn, getResearchEligibility, lockResearchProject } from "@/services/research-eligibility.service";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 
@@ -42,6 +43,17 @@ type SessionTransactionClient = Omit<typeof prisma, "$connect" | "$disconnect" |
 // Only the exact, origin-fenced wake reporter may bypass the pending-turn FSM.
 const OPERATION_LAUNCH_ABORT = Symbol("operationLaunchAbort");
 import { eventBus } from "@/lib/event-bus";
+import { parseSessionAnchor } from "@/lib/session-anchor";
+import { dispatchControl } from "@/services/daemon-control.service";
+import {
+  CLI_SESSION_TRIGGER, DAEMON_OWNED_TURN, hasExpiredCliLease, isCliLeased, isDaemonOwnedTurn,
+  notCliLeasedWhere, toCliSessionView, type CliLeaseFields, type CliSessionView,
+} from "@/services/daemon-cli-lease";
+export {
+  CLI_SESSION_TRIGGER, CLI_LEASE_TTL_SEC, CLI_HEARTBEAT_INTERVAL_SEC, isCliLeased, isDaemonOwnedTurn,
+  type CliSessionView,
+} from "@/services/daemon-cli-lease";
+
 // Re-export the canonical DIRECT-idea primitive so the notification chokepoint and the
 // waker-session anchor resolve a session's idea anchor from ONE source (no ancestry climb).
 export { resolveDirectIdeaUuid } from "@/services/lineage.service";
@@ -95,7 +107,8 @@ interface SessionActivityEventBase {
   activityUuid: string;
   directIdeaUuid: string | null;
   agentUuid: string;
-  originConnectionUuid: string;
+  // Null for a CLI-registered session not yet bound to a daemon connection (D5).
+  originConnectionUuid: string | null;
 }
 
 /** Subscriber-facing activity projection. Authorization is relative to the caller. */
@@ -211,8 +224,16 @@ export interface SessionView {
   sessionId: string;
   backendSessionId: string | null;
   directIdeaUuid: string | null;
-  originConnectionUuid: string;
+  // Null while a CLI-registered session is not yet bound to a daemon connection (D5).
+  originConnectionUuid: string | null;
   runtimeCwd?: string | null;
+  // cli-agent-session-sync Module Contracts: `cli` is non-null for a session registered by
+  // `chorus agents run` ({ leased: live lease right now, host, cwd } of the launch);
+  // `originBound` = an origin daemon connection is bound; `continuable` = the stored flag
+  // (false when the CLI could not establish the backend resume identity).
+  cli: CliSessionView | null;
+  originBound: boolean;
+  continuable: boolean;
   status: string; // active | ended
   title: string | null;
   lastTurnAt: string; // ISO-8601
@@ -299,8 +320,15 @@ interface DaemonSessionRow {
   sessionId: string;
   backendSessionId: string | null;
   directIdeaUuid: string | null;
-  originConnectionUuid: string;
+  originConnectionUuid: string | null;
   runtimeCwd: string | null;
+  // CLI lease / binding columns (cli-agent-session-sync). Optional so plain test fixtures
+  // predating the feature still map (absent = daemon session, no lease, continuable).
+  cliLeaseHolder?: string | null;
+  cliLeaseExpiresAt?: Date | null;
+  cliHost?: string | null;
+  cliCwd?: string | null;
+  continuable?: boolean;
   status: string;
   title: string | null;
   lastTurnAt: Date;
@@ -357,15 +385,37 @@ function toTokenUsageView(raw: unknown): TokenUsage | null {
 
 // ===== Helpers =====
 
-function toSessionView(row: DaemonSessionRow): SessionView {
+function executionSessionId(sessionId: string): string {
+  const anchor = parseSessionAnchor(sessionId);
+  return anchor.kind === "task" || anchor.kind === "review" ? sessionId : "";
+}
+
+const CURRENT_BACKEND_INCLUDE = {
+  turns: {
+    where: { AND: [NON_OPERATION_TURN, { backendSessionId: { not: null } }] },
+    orderBy: { seq: "desc" },
+    take: 1,
+    select: { backendSessionId: true },
+  },
+} satisfies Prisma.DaemonSessionInclude;
+
+function toSessionView(row: DaemonSessionRow & { turns?: Array<{ backendSessionId: string | null }> }): SessionView {
   return {
     uuid: row.uuid,
     agentUuid: row.agentUuid,
     sessionId: row.sessionId,
-    backendSessionId: row.backendSessionId,
+    backendSessionId: row.turns?.[0]?.backendSessionId ?? row.backendSessionId,
     directIdeaUuid: row.directIdeaUuid,
-    originConnectionUuid: row.originConnectionUuid,
+    originConnectionUuid: row.originConnectionUuid ?? null,
     runtimeCwd: row.runtimeCwd ?? null,
+    cli: toCliSessionView({
+      cliLeaseHolder: row.cliLeaseHolder ?? null,
+      cliLeaseExpiresAt: row.cliLeaseExpiresAt ?? null,
+      cliHost: row.cliHost ?? null,
+      cliCwd: row.cliCwd ?? null,
+    }),
+    originBound: row.originConnectionUuid != null,
+    continuable: row.continuable ?? true,
     status: row.status,
     title: row.title,
     lastTurnAt: row.lastTurnAt.toISOString(),
@@ -492,6 +542,7 @@ export async function resolveOrCreateSession(params: {
   directIdeaUuid?: string | null;
   originConnectionUuid: string;
   runtimeCwd?: string | null;
+  title?: string;
 }, db: SessionTransactionClient = prisma): Promise<SessionView> {
   const row = await db.daemonSession.upsert({
     where: {
@@ -507,6 +558,7 @@ export async function resolveOrCreateSession(params: {
       directIdeaUuid: params.directIdeaUuid ?? null,
       originConnectionUuid: params.originConnectionUuid,
       runtimeCwd: params.runtimeCwd ?? null,
+      ...(params.title ? { title: params.title } : {}),
       status: "active",
     },
     update: {
@@ -545,6 +597,9 @@ export async function createPendingTurn(params: {
   trigger: TurnTrigger;
   promptText?: string | null;
   operationPayload?: OperationPayload;
+  wakeContext?: WakeContext;
+  wakeTargetConnectionUuid?: string;
+  wakeRuntimeCwd?: string | null;
   executionUuid?: string | null;
 }, db: SessionTransactionClient = prisma): Promise<TurnView> {
   // The session must exist and carries the companyUuid the SSE event needs. (The
@@ -589,17 +644,28 @@ export async function createPendingTurn(params: {
     });
     const seq = (last?.seq ?? 0) + 1;
     try {
-      row = await db.daemonSessionTurn.create({
-        data: {
-          sessionUuid: params.sessionUuid,
-          seq,
-          trigger: params.trigger,
-          promptText: params.promptText ?? null,
-          ...(params.operationPayload ? { operationPayload: params.operationPayload } : {}),
-          status: "pending",
-          executionUuid: params.executionUuid ?? null,
-        },
-      });
+      const data = {
+        sessionUuid: params.sessionUuid,
+        seq,
+        trigger: params.trigger,
+        promptText: params.promptText ?? null,
+        ...(params.operationPayload ? { operationPayload: params.operationPayload } : {}),
+        ...(params.wakeContext ? { wakeContext: params.wakeContext, wakeNotificationUuid: params.wakeContext.notificationUuid } : {}),
+        ...(params.wakeTargetConnectionUuid ? { wakeTargetConnectionUuid: params.wakeTargetConnectionUuid, wakeRuntimeCwd: params.wakeRuntimeCwd ?? null } : {}),
+        status: "pending" as const,
+        executionUuid: params.executionUuid ?? null,
+      };
+      if (params.wakeContext) {
+        const inserted = await db.daemonSessionTurn.createManyAndReturn({ data: [data], skipDuplicates: true });
+        row = inserted[0];
+        if (!row) {
+          const existing = await db.daemonSessionTurn.findUnique({ where: { wakeNotificationUuid: params.wakeContext.notificationUuid } });
+          if (existing) return toTurnView(existing);
+          continue;
+        }
+      } else {
+        row = await db.daemonSessionTurn.create({ data });
+      }
       break;
     } catch (e) {
       // P2002 = unique-constraint violation on (sessionUuid, seq): another create won
@@ -751,6 +817,12 @@ export async function advanceTurn(
     select: { uuid: true, sessionUuid: true, status: true, trigger: true, promptText: true },
   });
   if (!turn) return { ok: false, reason: "not_found" };
+  // D8: a `cli_session` turn belongs to the foreground CLI run, never to a daemon process.
+  // No daemon report, orphan reconcile, interrupt or resume may move it — it ends only via
+  // the CLI lease release / expiry (`endCliTurn`). Rejected before any write or SSE.
+  if (!isDaemonOwnedTurn(turn)) {
+    return { ok: false, reason: "invalid_transition", from: CLI_SESSION_TRIGGER, to: status };
+  }
   const turnSessionUuid = turn.sessionUuid;
 
   // The turn's persisted status must be a known lifecycle value to have legal edges;
@@ -1031,6 +1103,9 @@ export async function reconcileOrphanTurns(
     const runningTurns = await prisma.daemonSessionTurn.findMany({
       where: {
         status: "running",
+        // D8: a live CLI run's turn is never a daemon orphan — reconnect / stale /
+        // new-generation finalization must leave it running.
+        ...DAEMON_OWNED_TURN,
         session: { companyUuid, originConnectionUuid: connectionUuid },
       },
       select: { uuid: true },
@@ -1097,14 +1172,15 @@ export async function reconcileOrphanTurns(
  */
 async function reconcileOrphanTurnsForSessions(
   companyUuid: string,
-  sessions: { uuid: string; originConnectionUuid: string }[],
+  sessions: { uuid: string; originConnectionUuid: string | null }[],
 ): Promise<number> {
   if (sessions.length === 0) return 0;
   try {
     // Only origin connections that actually have a running turn among these sessions —
-    // avoids a per-connection no-op query storm on every list read.
+    // avoids a per-connection no-op query storm on every list read. CLI turns (D8) are
+    // not daemon orphans and never make a connection a reconcile candidate.
     const withRunning = await prisma.daemonSessionTurn.findMany({
-      where: { status: "running", sessionUuid: { in: sessions.map((s) => s.uuid) } },
+      where: { status: "running", ...DAEMON_OWNED_TURN, sessionUuid: { in: sessions.map((s) => s.uuid) } },
       select: { sessionUuid: true },
     });
     if (withRunning.length === 0) return 0;
@@ -1113,7 +1189,9 @@ async function reconcileOrphanTurnsForSessions(
       ...new Set(
         sessions
           .filter((s) => runningSessionUuids.has(s.uuid))
-          .map((s) => s.originConnectionUuid),
+          .map((s) => s.originConnectionUuid)
+          // An unbound session has no origin daemon to reconcile against.
+          .filter((u): u is string => u != null),
       ),
     ];
     let finalized = 0;
@@ -1157,7 +1235,11 @@ export async function getVisibleSessions(auth: {
   const rows = await prisma.daemonSession.findMany({
     where: { companyUuid: auth.companyUuid, ...ownerScope(auth) },
     orderBy: { lastTurnAt: "desc" },
+    include: CURRENT_BACKEND_INCLUDE,
   });
+  // D4 lazy check: an expired CLI lease is treated as released and drained before the
+  // caller derives running indicators. Best-effort (never breaks the read).
+  await drainExpiredCliLeases(auth.companyUuid, rows);
   // Read-time orphan-turn fallback: converge running turns whose origin daemon is
   // stale-dead BEFORE the caller derives per-session running indicators. Best-effort
   // (never breaks the read); the session rows themselves are unaffected.
@@ -1260,10 +1342,13 @@ export async function getSessionsPageForAgent(
     orderBy: [{ lastTurnAt: "desc" }, { uuid: "desc" }],
     ...(before ? { cursor: { uuid: before }, skip: 1 } : {}),
     take: limit + 1,
+    include: CURRENT_BACKEND_INCLUDE,
   });
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
   const nextCursor = hasMore ? pageRows[pageRows.length - 1].uuid : null;
+  // D4 lazy check, bounded to the page like the orphan reconcile below.
+  await drainExpiredCliLeases(auth.companyUuid, pageRows);
   // Reconcile only the PAGE's origin connections — bounded, not the full history.
   await reconcileOrphanTurnsForSessions(auth.companyUuid, pageRows);
   return { sessions: pageRows.map(toSessionView), nextCursor, hasMore };
@@ -1477,8 +1562,13 @@ export async function getSessionDetail(
 ): Promise<SessionDetailView | null> {
   const sessionRow = await prisma.daemonSession.findFirst({
     where: { uuid: sessionUuid, companyUuid: auth.companyUuid, ...ownerScope(auth) },
+    include: CURRENT_BACKEND_INCLUDE,
   });
   if (!sessionRow) return null; // not visible → 404 non-disclosure
+
+  // D4 lazy check: an expired CLI lease is released (CLI turn ended, queued turns drained)
+  // BEFORE the turn window below is loaded, so this read returns the converged state.
+  await drainExpiredCliLeases(auth.companyUuid, [sessionRow]);
 
   // Read-time orphan-turn fallback: a `running` turn whose origin daemon is stale-dead
   // is finalized `interrupted(offline)` BEFORE the turn window below is loaded, so this
@@ -1694,10 +1784,19 @@ export async function assertContinuable(
 ): Promise<string> {
   const session = await prisma.daemonSession.findFirst({
     where: { uuid: sessionUuid, companyUuid },
-    select: { originConnectionUuid: true },
+    select: { originConnectionUuid: true, continuable: true },
   });
   if (!session) {
     throw new Error(`DaemonSession ${sessionUuid} not found`);
+  }
+  // cli-agent-session-sync: two distinct refusal reasons BEFORE the origin-online gate.
+  // A not-continuable session (resume identity never established) can never be resumed;
+  // an unbound session (no daemon served its launch host+cwd yet) may bind later.
+  if (session.continuable === false) {
+    throw new SessionNotContinuableError();
+  }
+  if (session.originConnectionUuid == null) {
+    throw new SessionUnboundError();
   }
 
   // Resolve the origin connection by its uuid — which pins BOTH host AND cwd (the
@@ -1718,6 +1817,265 @@ export async function assertContinuable(
     throw new SessionReadOnlyError(session.originConnectionUuid);
   }
   return session.originConnectionUuid;
+}
+
+/**
+ * Send refused: the session was registered by `chorus agents run` but no daemon connection
+ * for its agent + host serves its launch cwd yet (D5 lazy origin binding). It becomes
+ * sendable once a matching connection registers (or reports the cwd as discovered).
+ */
+export class SessionUnboundError extends Error {
+  readonly code = "session_unbound";
+  constructor() {
+    super(
+      "This conversation is not yet bound to a daemon: no Chorus daemon is running for this " +
+        "agent on its origin machine and directory. Start a daemon there to continue it.",
+    );
+    this.name = "SessionUnboundError";
+  }
+}
+
+/**
+ * Send refused: the session's backend resume identity could not be established (the user
+ * passed their own resume flag, or the backend session id was not discovered), so the daemon
+ * could not continue the same conversation. Stored on `DaemonSession.continuable`.
+ */
+export class SessionNotContinuableError extends Error {
+  readonly code = "session_not_continuable";
+  constructor() {
+    super(
+      "This conversation cannot be continued from Chorus: its agent backend session could " +
+        "not be identified when it was started from the terminal.",
+    );
+    this.name = "SessionNotContinuableError";
+  }
+}
+
+// ===== CLI lease: expiry, CLI-turn end and queued-turn drain (cli-agent-session-sync D4) =====
+//
+// There is deliberately NO server timer. An expired lease is acted on by three idempotent
+// triggers: (1) the CLI's explicit release, (2) the origin daemon's connection heartbeat
+// (`sweepExpiredCliLeasesForConnection`), (3) a lazy check on session read / instruction
+// send / pending-turns backfill (`drainExpiredCliLeases`). Each claims the lease with ONE
+// conditional `updateMany` (holder + expiry fenced), so concurrent triggers drain once.
+
+type CliLeaseRow = CliLeaseFields & { uuid: string };
+
+/**
+ * End the session's running `cli_session` turn (`running → ended`) — the ONLY writer of a
+ * CLI turn's terminal edge (advanceTurn refuses CLI turns). Guarded on `status: running` so
+ * a repeat is a no-op. Publishes `turn_status_changed` + `session_ended` like advanceTurn.
+ */
+export async function endCliTurn(sessionUuid: string, now: Date = new Date()): Promise<TurnView[]> {
+  const running = await prisma.daemonSessionTurn.findMany({
+    where: { sessionUuid, trigger: CLI_SESSION_TRIGGER, status: "running" },
+    select: { uuid: true },
+  });
+  if (running.length === 0) return [];
+  const ended: TurnView[] = [];
+  for (const { uuid } of running) {
+    const claimed = await prisma.daemonSessionTurn.updateMany({
+      where: { uuid, trigger: CLI_SESSION_TRIGGER, status: "running" },
+      data: { status: "ended", endedAt: now },
+    });
+    if (claimed.count === 0) continue;
+    const row = await prisma.daemonSessionTurn.findUnique({ where: { uuid } });
+    if (row) ended.push(toTurnView(row));
+  }
+  if (ended.length === 0) return ended;
+  const session = await prisma.daemonSession.findUnique({
+    where: { uuid: sessionUuid },
+    select: {
+      companyUuid: true, directIdeaUuid: true, agentUuid: true, originConnectionUuid: true,
+      agent: { select: { ownerUuid: true } },
+    },
+  });
+  if (session) {
+    for (const turn of ended) {
+      publishTranscriptEvent({
+        companyUuid: session.companyUuid, sessionUuid, trigger: "turn_status_changed", turn, messages: [],
+      });
+      publishSessionActivityEvent({
+        type: "session_ended", companyUuid: session.companyUuid, sessionUuid, activityUuid: turn.uuid,
+        directIdeaUuid: session.directIdeaUuid, agentUuid: session.agentUuid,
+        originConnectionUuid: session.originConnectionUuid, agentOwnerUuid: session.agent?.ownerUuid ?? null,
+      });
+    }
+  }
+  return ended;
+}
+
+/** `interruptedReason` of a queued turn retired because its session cannot be continued. */
+export const NOT_CONTINUABLE_INTERRUPT_REASON = "session_not_continuable" as const;
+
+/**
+ * Retire the queued `human_instruction` turns of a NOT-continuable session: the backend
+ * resume identity was never established, so delivering them would run each instruction in a
+ * brand-new backend conversation with no context. They are settled `interrupted` with reason
+ * `session_not_continuable` (a server-side terminal write, like `research_stage_changed`) so
+ * the conversation reads honestly, and each change is published live. Returns the uuids.
+ */
+export async function retireNotContinuableQueuedTurns(
+  companyUuid: string,
+  sessionUuid: string,
+  now: Date = new Date(),
+): Promise<string[]> {
+  const pending = await prisma.daemonSessionTurn.findMany({
+    where: { sessionUuid, status: "pending", trigger: "human_instruction", session: { companyUuid } },
+    orderBy: { seq: "asc" },
+  });
+  const retired: string[] = [];
+  for (const row of pending) {
+    const claimed = await prisma.daemonSessionTurn.updateMany({
+      where: { uuid: row.uuid, status: "pending" },
+      data: { status: "interrupted", interruptedReason: NOT_CONTINUABLE_INTERRUPT_REASON, endedAt: now },
+    });
+    if (claimed.count === 0) continue;
+    retired.push(row.uuid);
+    publishTranscriptEvent({
+      companyUuid, sessionUuid, trigger: "turn_status_changed", messages: [],
+      turn: toTurnView({ ...row, status: "interrupted", interruptedReason: NOT_CONTINUABLE_INTERRUPT_REASON, endedAt: now }),
+    });
+  }
+  return retired;
+}
+
+/**
+ * Deliver a session's queued (pending, daemon-owned) turns to its origin daemon connection —
+ * the drain half of D4, shared by EVERY trigger (release, expiry sweep, lazy check, lazy
+ * bind). A no-op (returns []) when the session is unbound, still leased, or its origin is
+ * offline: those turns simply stay `pending` and the daemon's reconnect backfill delivers
+ * them later. A NOT-continuable session never delivers — its queued instructions are retired
+ * (`retireNotContinuableQueuedTurns`). When the origin is online, each pending turn is claimed
+ * with a conditional `drainedAt` stamp and only the claimer pings it (the same precise
+ * `deliver_turn` a live send emits, oldest first), so concurrent triggers deliver once; the
+ * daemon's per-session wake queue coalesces them like back-to-back live sends. No pending
+ * turns → nothing is woken. Returns the turn uuids pinged.
+ */
+export async function drainQueuedTurns(
+  companyUuid: string,
+  sessionUuid: string,
+  now: Date = new Date(),
+): Promise<string[]> {
+  const session = await prisma.daemonSession.findFirst({
+    where: { uuid: sessionUuid, companyUuid },
+    select: {
+      originConnectionUuid: true, runtimeCwd: true, cliLeaseHolder: true, cliLeaseExpiresAt: true, continuable: true,
+    },
+  });
+  if (!session || isCliLeased(session, now)) return [];
+  if (session.continuable === false) {
+    await retireNotContinuableQueuedTurns(companyUuid, sessionUuid, now);
+    return [];
+  }
+  if (!session.originConnectionUuid) return [];
+  const pending = await prisma.daemonSessionTurn.findMany({
+    where: { sessionUuid, status: "pending", drainedAt: null, ...DAEMON_OWNED_TURN },
+    orderBy: { seq: "asc" },
+    select: { uuid: true, wakeTargetConnectionUuid: true, wakeRuntimeCwd: true },
+  });
+  if (pending.length === 0) return [];
+  const origin = await prisma.daemonConnection.findFirst({
+    where: { uuid: session.originConnectionUuid, companyUuid },
+    select: { status: true, lastSeenAt: true },
+  });
+  const online = origin != null && origin.status === "online" &&
+    now.getTime() - origin.lastSeenAt.getTime() <= STALE_THRESHOLD_MS;
+  if (!online) return [];
+  const delivered: string[] = [];
+  for (const turn of pending) {
+    // Per-turn claim: a racing drain (e.g. a lazy bind against a release) loses here.
+    const claimed = await prisma.daemonSessionTurn.updateMany({
+      where: { uuid: turn.uuid, status: "pending", drainedAt: null },
+      data: { drainedAt: now },
+    });
+    if (claimed.count === 0) continue;
+    const target = turn.wakeTargetConnectionUuid ?? session.originConnectionUuid;
+    const runtimeCwd = turn.wakeTargetConnectionUuid ? turn.wakeRuntimeCwd : session.runtimeCwd;
+    try {
+      dispatchControl({
+        companyUuid, targetConnectionUuid: target, command: "deliver_turn", turnUuid: turn.uuid,
+        ...(runtimeCwd ? { runtimeCwd } : {}),
+      });
+      delivered.push(turn.uuid);
+    } catch (err) {
+      const { default: logger } = await import("@/lib/logger");
+      logger.warn({ err, sessionUuid, turnUuid: turn.uuid }, "CLI drain deliver_turn ping failed; reconnect backfill will recover it");
+    }
+  }
+  return delivered;
+}
+
+/**
+ * Claim an EXPIRED CLI lease (conditional clear fenced on holder AND expiry ≤ now), end the
+ * CLI turn and drain. Returns true only for the single trigger that won the claim — a
+ * concurrent sweep / lazy check / renewal makes this a no-op (idempotent, delivers once).
+ */
+export async function expireCliLeaseAndDrain(
+  companyUuid: string,
+  sessionUuid: string,
+  leaseHolder: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const claimed = await prisma.daemonSession.updateMany({
+    where: { uuid: sessionUuid, companyUuid, cliLeaseHolder: leaseHolder, cliLeaseExpiresAt: { lte: now } },
+    data: { cliLeaseHolder: null, cliLeaseExpiresAt: null },
+  });
+  if (claimed.count === 0) return false;
+  await endCliTurn(sessionUuid, now);
+  await drainQueuedTurns(companyUuid, sessionUuid, now);
+  return true;
+}
+
+/**
+ * D4 lazy check over already-loaded session rows: every row whose lease has expired is
+ * claimed + drained. Best-effort end to end — a failure is logged and never breaks the read
+ * / send / backfill hosting it. Returns how many leases this call released.
+ */
+export async function drainExpiredCliLeases(
+  companyUuid: string,
+  sessions: Array<Partial<CliLeaseRow> & { uuid: string }>,
+  now: Date = new Date(),
+): Promise<number> {
+  let released = 0;
+  try {
+    for (const s of sessions) {
+      const lease = { cliLeaseHolder: s.cliLeaseHolder ?? null, cliLeaseExpiresAt: s.cliLeaseExpiresAt ?? null };
+      if (!hasExpiredCliLease(lease, now)) continue;
+      if (await expireCliLeaseAndDrain(companyUuid, s.uuid, lease.cliLeaseHolder as string, now)) released += 1;
+    }
+  } catch (err) {
+    const { default: logger } = await import("@/lib/logger");
+    logger.error({ err, companyUuid }, "Lazy CLI lease expiry failed (caller continues)");
+  }
+  return released;
+}
+
+/**
+ * D4 trigger 2: on each daemon connection heartbeat, sweep expired CLI leases of the
+ * sessions BOUND to that connection (draining only matters when the origin daemon is online,
+ * and an online daemon heartbeats continuously). Bounded per call; best-effort.
+ */
+export async function sweepExpiredCliLeasesForConnection(
+  companyUuid: string,
+  connectionUuid: string,
+  now: Date = new Date(),
+): Promise<number> {
+  try {
+    const expired = await prisma.daemonSession.findMany({
+      where: {
+        companyUuid, originConnectionUuid: connectionUuid,
+        cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { lte: now },
+      },
+      select: { uuid: true, cliLeaseHolder: true, cliLeaseExpiresAt: true },
+      take: 50,
+    });
+    return await drainExpiredCliLeases(companyUuid, expired, now);
+  } catch (err) {
+    const { default: logger } = await import("@/lib/logger");
+    logger.error({ err, companyUuid, connectionUuid }, "CLI lease heartbeat sweep failed");
+    return 0;
+  }
 }
 
 // ===== Transcript ingest (append, text-only, rolling-window) =====
@@ -1806,6 +2164,92 @@ function filterPersistableMessages(
   );
 }
 
+// Bare-Idea reports from pre-recovery clients lack a purpose/turn identifier. Once
+// scoped sessions exist, resolve across the owned Idea family rather than silently
+// writing/advancing the Idea FIFO. Multiple matching purposes fail closed: entity T
+// cannot distinguish task:T from review:task:T. Within one purpose FIFO is retained;
+// attributable Idea reports without a scoped match keep the original mode/origin FIFO.
+// Transcripts have no entity at all: only a unique running conversation (or a unique
+// settled conversation for a late flush) is safe. Exact IDs bypass this compatibility
+// resolver, and families without scoped sessions retain their original paths.
+async function resolveLegacyIdeaTurn(params: {
+  companyUuid: string;
+  agentUuid: string;
+  sessionId: string;
+  connectionUuid?: string;
+  status?: TurnStatus;
+  entityType?: string | null;
+  entityUuid?: string | null;
+}): Promise<{ handled: false } | { handled: true; turnUuid: string | null }> {
+  const sessions = await prisma.daemonSession.findMany({
+    where: {
+      companyUuid: params.companyUuid, agentUuid: params.agentUuid,
+      directIdeaUuid: params.sessionId,
+    },
+    select: { uuid: true, sessionId: true },
+  });
+  const scoped = sessions.filter((session) => {
+    const anchor = parseSessionAnchor(session.sessionId ?? "");
+    return anchor.kind === "task" || anchor.kind === "review";
+  });
+  if (scoped.length === 0) return { handled: false };
+
+  const candidates = sessions.filter((session) => {
+    if (session.sessionId === params.sessionId) return true;
+    return scoped.some((candidate) => candidate.uuid === session.uuid);
+  });
+  const turns = await prisma.daemonSessionTurn.findMany({
+    where: {
+      sessionUuid: { in: candidates.map((session) => session.uuid) },
+      // D8: a daemon's bare-key report never resolves to a foreground CLI turn.
+      ...DAEMON_OWNED_TURN,
+      ...(params.status ? {
+        // Dedicated operations must never be admitted through legacy purpose inference.
+        AND: [NON_OPERATION_TURN],
+        status: params.status === "running" ? "pending" : "running",
+        OR: [{ wakeTargetConnectionUuid: null }, { wakeTargetConnectionUuid: params.connectionUuid }],
+      } : { status: { in: ["running", "ended", "interrupted"] } }),
+    },
+    orderBy: { seq: "asc" },
+    select: { uuid: true, sessionUuid: true, status: true, wakeContext: true },
+  });
+  let matching = turns;
+  if (params.status) {
+    if (!params.entityType || !params.entityUuid) return { handled: true, turnUuid: null };
+    matching = turns.filter((turn) => {
+      const session = candidates.find((candidate) => candidate.uuid === turn.sessionUuid)!;
+      const anchor = parseSessionAnchor(session.sessionId ?? "", params.sessionId);
+      const notification = parseWakeContext(turn.wakeContext)?.notification;
+      const entityMatches = notification?.entityType === params.entityType && notification?.entityUuid === params.entityUuid;
+      if (anchor.kind === "task" || anchor.kind === "review") {
+        return anchor.entityType === params.entityType && anchor.entityUuid === params.entityUuid &&
+          (!notification || entityMatches);
+      }
+      return entityMatches || (!notification && params.entityType === "idea" && params.entityUuid === params.sessionId);
+    });
+    const scopedMatches = matching.filter((turn) => scoped.some((session) => session.uuid === turn.sessionUuid));
+    if (scopedMatches.length === 0) {
+      // Do not select an Idea turn using the scoped-purpose filter above: legacy
+      // Idea FIFO may include research and operations according to client mode and
+      // origin. Defer attributable Idea reports to that unchanged path, even when
+      // no ordinary Idea turn is available (e.g. the research turn alone is running).
+      if (matching.length > 0 || (params.entityType === "idea" && params.entityUuid === params.sessionId)) {
+        return { handled: false };
+      }
+      return { handled: true, turnUuid: null };
+    }
+    matching = scopedMatches;
+  } else {
+    const running = turns.filter((turn) => turn.status === "running");
+    // Pending siblings do not steal output from the conversation producing it.
+    matching = running.length > 0 ? running : turns;
+  }
+  const sessionUuids = new Set(matching.map((turn) => turn.sessionUuid));
+  if (sessionUuids.size !== 1) return { handled: true, turnUuid: null };
+  return { handled: true, turnUuid: params.status || matching[0].status === "running"
+    ? matching[0].uuid : matching[matching.length - 1].uuid };
+}
+
 /**
  * Append transcript messages to one turn of a session the authenticated agent owns.
  *
@@ -1815,7 +2259,8 @@ function filterPersistableMessages(
  *    within its company; or
  *  - `sessionId` (the conversation business key — `directIdeaUuid` or the ad-hoc uuid,
  *    NOT the session's `uuid`) resolves the agent's `(agentUuid, sessionId)` session
- *    and appends to its most-recent turn (highest `seq`).
+ *    and appends to its running turn, falling back to its most-recent turn.
+ *    Bare Idea keys with scoped conversations use resolveLegacyIdeaTurn instead.
  * Every negative case (unknown turn/session, foreign agent, cross-company, or a session
  * with no turn yet) yields the SAME `not_found` so the route is non-disclosing.
  *
@@ -1841,6 +2286,13 @@ export async function appendTranscriptMessages(params: {
   sessionId?: string | null;
   messages: InboundTranscriptMessage[];
 }): Promise<AppendTranscriptResult> {
+  if (!params.turnUuid && params.sessionId) {
+    const resolved = await resolveLegacyIdeaTurn({ ...params, sessionId: params.sessionId });
+    if (resolved.handled) {
+      if (!resolved.turnUuid) return { ok: false, reason: "not_found" };
+      return appendTranscriptMessages({ ...params, turnUuid: resolved.turnUuid });
+    }
+  }
   // Resolve the target turn under the caller's ownership scope. Both paths fence on
   // the authenticated company + agent so a turn/session of another agent (or another
   // company) is indistinguishable from a non-existent one.
@@ -1876,15 +2328,17 @@ export async function appendTranscriptMessages(params: {
       // (the transcript variant of the advanceTurnForWake fix). Fall back to the most-
       // recent turn when none is `running` (e.g. a late flush just after the turn ended),
       // so trailing lines still land on the turn they belong to.
+      // D8: business-key attribution is the daemon's path; a foreground CLI turn (which the
+      // CLI addresses by exact `turnUuid`) is excluded so daemon output never lands on it.
       const running = await prisma.daemonSessionTurn.findFirst({
-        where: { sessionUuid: session.uuid, status: "running" },
+        where: { sessionUuid: session.uuid, status: "running", ...DAEMON_OWNED_TURN },
         orderBy: { seq: "asc" },
         select: { uuid: true, sessionUuid: true },
       });
       turn =
         running ??
         (await prisma.daemonSessionTurn.findFirst({
-          where: { sessionUuid: session.uuid },
+          where: { sessionUuid: session.uuid, ...DAEMON_OWNED_TURN },
           orderBy: { seq: "desc" },
           select: { uuid: true, sessionUuid: true },
         }));
@@ -2072,7 +2526,15 @@ export async function resolveControlSessionId(params: {
   agentUuid: string;
   connectionUuid: string;
   entityUuid: string;
+  sessionId?: string;
 }): Promise<{ sessionId: string | null; ambiguous: boolean }> {
+  if (params.sessionId) {
+    const session = await prisma.daemonSession.findFirst({
+      where: { companyUuid: params.companyUuid, agentUuid: params.agentUuid, sessionId: params.sessionId },
+      select: { sessionId: true },
+    });
+    return { sessionId: session?.sessionId ?? null, ambiguous: false };
+  }
   const candidates = await prisma.daemonSession.findMany({
     where: {
       companyUuid: params.companyUuid,
@@ -2091,7 +2553,8 @@ export async function resolveControlSessionId(params: {
   if (candidates.length === 1) return { sessionId: candidates[0].sessionId, ambiguous: false };
 
   const running = await prisma.daemonSessionTurn.findMany({
-    where: { sessionUuid: { in: candidates.map((c) => c.uuid) }, status: "running" },
+    // D8: a CLI run's turn is not interruptible daemon state — never a control candidate.
+    where: { sessionUuid: { in: candidates.map((c) => c.uuid) }, status: "running", ...DAEMON_OWNED_TURN },
     select: { sessionUuid: true },
     distinct: ["sessionUuid"],
   });
@@ -2110,6 +2573,9 @@ export async function advanceTurnForWake(params: {
   researchMode?: "isolated" | "legacy";
   operationProtocol?: boolean;
   turnUuid?: string | null;
+  wakeRecoveryProtocol?: 1;
+  turnUuids?: string[];
+  admissionUuid?: string;
   backendSessionId?: string | null;
   status: TurnStatus;
   entityType?: string | null;
@@ -2131,16 +2597,39 @@ export async function advanceTurnForWake(params: {
   // the same session (by ascending seq) are settled to `merged` — see below.
   coalescedCount?: number;
 }): Promise<AdvanceTurnForWakeResult> {
+  if (params.wakeRecoveryProtocol === 1) return advanceExactWake(params);
+  if (!params.turnUuid) {
+    const resolved = await resolveLegacyIdeaTurn(params);
+    if (resolved.handled) {
+      if (!resolved.turnUuid) return { ok: false, reason: "not_found" };
+      return advanceTurnForWake({ ...params, turnUuid: resolved.turnUuid });
+    }
+  }
   // Resolve the agent's OWN session by its business key (company + agent fenced).
   const session = await prisma.daemonSession.findFirst({
     where: {
       agentUuid: params.agentUuid,
       companyUuid: params.companyUuid,
-      sessionId: params.sessionId,
+      // The reported business key stays a fence. An old daemon reports the bare Idea
+      // key for an anchored wake, so with an exact turn UUID the key may also be the
+      // anchored session's direct Idea; any other key never matches.
+      ...(params.turnUuid
+        ? { turns: { some: { uuid: params.turnUuid } },
+            OR: [{ sessionId: params.sessionId }, { directIdeaUuid: params.sessionId }] }
+        : { sessionId: params.sessionId }),
     },
-    select: { uuid: true, originConnectionUuid: true },
+    select: {
+      uuid: true, originConnectionUuid: true, sessionId: true,
+      cliLeaseHolder: true, cliLeaseExpiresAt: true,
+    },
   });
   if (!session) return { ok: false, reason: "not_found" }; // non-disclosure 404
+  // isCliLeased admission gate (defense in depth behind the delivery gates): while a
+  // foreground CLI holds the conversation no pending turn may start on a daemon — it stays
+  // queued and is drained on release/expiry. Refused before any write.
+  if (params.status === "running" && isCliLeased(session)) {
+    return { ok: false, reason: "invalid_transition", from: "cli_leased", to: params.status };
+  }
 
   // New daemons correlate terminal reports to the exact turn UUID returned by their
   // →running report. Older daemons omit it and retain status-based FIFO resolution:
@@ -2158,9 +2647,15 @@ export async function advanceTurnForWake(params: {
   // Recheck origin in SQL, including settlement, if the session is repointed after
   // the initial read. Ordinary reports from an older origin keep their existing behavior.
   const originCompatible = { OR: [NON_OPERATION_TURN, { session: originFence }] };
-  const fifoFilter = isolateOperations || session.originConnectionUuid !== params.connectionUuid
+  const operationFilter = isolateOperations || session.originConnectionUuid !== params.connectionUuid
     ? NON_OPERATION_TURN : isolateResearch
       ? { AND: [NON_RESEARCH_TURN, originCompatible] } : originCompatible;
+  const legacyDeliveryFilter = { OR: [
+    { wakeTargetConnectionUuid: null }, { wakeTargetConnectionUuid: params.connectionUuid },
+  ] };
+  // D8: every FIFO resolution (→running pick, →ended/interrupted running pick, coalesced
+  // settlement) excludes the foreground CLI turn.
+  const fifoFilter = { AND: [operationFilter, legacyDeliveryFilter, DAEMON_OWNED_TURN] };
   const fromStatus =
     params.status === "running"
       ? "pending"
@@ -2169,7 +2664,7 @@ export async function advanceTurnForWake(params: {
         : null;
   const turn = await prisma.daemonSessionTurn.findFirst({
     where: params.turnUuid
-      ? { uuid: params.turnUuid, sessionUuid: session.uuid }
+      ? { uuid: params.turnUuid, sessionUuid: session.uuid, ...legacyDeliveryFilter, ...DAEMON_OWNED_TURN }
       : {
           sessionUuid: session.uuid,
           ...(fromStatus ? { status: fromStatus } : {}),
@@ -2262,10 +2757,11 @@ export async function advanceTurnForWake(params: {
       return { ok: false, reason: "backend_session_conflict" };
     }
 
-    // Preserve the session column as the immutable first-wake compatibility anchor.
-    // A zero count is expected on later wakes and is never a conflict.
     await prisma.daemonSession.updateMany({
-      where: { uuid: session.uuid, backendSessionId: null },
+      where: {
+        uuid: session.uuid,
+        OR: [{ backendSessionId: null }, { backendSessionId: params.sessionId }],
+      },
       data: { backendSessionId: params.backendSessionId },
     });
   }
@@ -2282,6 +2778,7 @@ export async function advanceTurnForWake(params: {
         connectionUuid: params.connectionUuid,
         entityType: params.entityType,
         entityUuid: params.entityUuid,
+        sessionId: executionSessionId(session.sessionId ?? params.sessionId),
       },
       select: { uuid: true },
     });
@@ -2416,7 +2913,231 @@ export async function advanceTurnForWake(params: {
  * uses, plus the `trigger`/`promptText` so a `human_instruction` re-runs with its
  * canonical free-text body.
  */
+/**
+ * `promptText` of a server-created `resume` continuation turn (POST /api/daemon/resume,
+ * turn-gated clients only). WIRE CONTRACT: pending-turn replay maps these exact strings
+ * back to `resumedFrom` (see `resumeView`), and resume turns already stored carry them.
+ * Changing a value would make stored crash turns replay as user resumes — add a new entry
+ * and keep the old one in `RESUME_TURN_REASON_BY_TEXT` instead.
+ */
+export const RESUME_TURN_PROMPT_TEXT = {
+  user: "Resumed after an interrupt.",
+  crash: "Resumed after the previous run exited abnormally.",
+} as const;
+
+const RESUME_TURN_REASON_BY_TEXT: ReadonlyMap<string, "user" | "crash"> = new Map([
+  [RESUME_TURN_PROMPT_TEXT.user, "user"],
+  [RESUME_TURN_PROMPT_TEXT.crash, "crash"],
+]);
+
+/**
+ * Create the pending `resume` continuation turn for a turn-gated client, linked to the
+ * execution it resumes. Older still-pending resume turns of the session are settled as
+ * `merged` first (superseded), so at most one resume turn is ever pending per session and
+ * none is left behind for a later FIFO admission to pick up.
+ */
+export async function createResumeTurn(params: {
+  sessionUuid: string;
+  executionUuid: string;
+  resumedFrom: "user" | "crash";
+}): Promise<TurnView> {
+  const superseded = await prisma.daemonSessionTurn.findMany({
+    where: { sessionUuid: params.sessionUuid, trigger: "resume", status: "pending" },
+  });
+  if (superseded.length > 0) {
+    await prisma.daemonSessionTurn.updateMany({
+      where: { uuid: { in: superseded.map((t) => t.uuid) }, status: "pending" },
+      data: { status: MERGED_TURN_STATUS },
+    });
+    const session = await prisma.daemonSession.findUnique({
+      where: { uuid: params.sessionUuid },
+      select: { companyUuid: true },
+    });
+    // Same live convergence as coalesced turns: a raw updateMany emits nothing on its own.
+    if (session) {
+      for (const row of superseded) {
+        publishTranscriptEvent({
+          companyUuid: session.companyUuid,
+          sessionUuid: params.sessionUuid,
+          trigger: "turn_status_changed",
+          turn: toTurnView({ ...row, status: MERGED_TURN_STATUS }),
+          messages: [],
+        });
+      }
+    }
+  }
+  return createPendingTurn({
+    sessionUuid: params.sessionUuid,
+    trigger: "resume",
+    executionUuid: params.executionUuid,
+    promptText: RESUME_TURN_PROMPT_TEXT[params.resumedFrom],
+  });
+}
+
+class ExactWakeConflict extends Error {}
+
+async function advanceExactWake(params: Parameters<typeof advanceTurnForWake>[0]): Promise<AdvanceTurnForWakeResult> {
+  const conflict = (from = "admission_conflict"): AdvanceTurnForWakeResult => ({
+    ok: false, reason: "invalid_transition", from, to: params.status,
+  });
+  if (!params.turnUuid || !params.admissionUuid ||
+    !["running", "ended", "interrupted"].includes(params.status)) return conflict();
+  const requested = params.turnUuids;
+  if (params.status === "running" && !requested) return conflict();
+  if (requested && (!requested.length ||
+    new Set(requested).size !== requested.length || !requested.includes(params.turnUuid))) return conflict();
+  const changed: TurnView[] = [];
+  let activity: Parameters<typeof publishSessionActivityEvent>[0] | undefined;
+  let result: AdvanceTurnForWakeResult;
+  try {
+    result = await prisma.$transaction(async (tx): Promise<AdvanceTurnForWakeResult> => {
+      const fence = {
+        companyUuid: params.companyUuid, agentUuid: params.agentUuid,
+      };
+      const sessions = await tx.$queryRaw<Array<{ uuid: string }>>`
+        SELECT "uuid" FROM "DaemonSession"
+        WHERE "companyUuid" = ${params.companyUuid} AND "agentUuid" = ${params.agentUuid}
+          AND "uuid" IN (SELECT "sessionUuid" FROM "DaemonSessionTurn" WHERE "uuid" = ${params.turnUuid})
+          AND ("sessionId" = ${params.sessionId} OR "directIdeaUuid" = ${params.sessionId})
+        FOR UPDATE`;
+      if (!sessions.length) return { ok: false, reason: "not_found" };
+      const session = await tx.daemonSession.findFirst({
+        where: { uuid: sessions[0].uuid, ...fence }, include: { agent: { select: { ownerUuid: true } } },
+      });
+      const connection = await tx.daemonConnection.findFirst({
+        where: { uuid: params.connectionUuid, companyUuid: params.companyUuid, agentUuid: params.agentUuid },
+        select: { uuid: true },
+      });
+      if (!session || !connection) return { ok: false, reason: "not_found" };
+      // isCliLeased admission gate: no exact admission while the CLI holds the session.
+      if (params.status === "running" && isCliLeased(session)) return conflict("cli_leased");
+      const primary = await tx.daemonSessionTurn.findFirst({ where: { uuid: params.turnUuid!, sessionUuid: session.uuid } });
+      if (!primary) return { ok: false, reason: "not_found" };
+      const stored = primary.admissionTurnUuids;
+      const members = requested ?? (Array.isArray(stored) && stored.every((value) => typeof value === "string") ? stored as string[] : []);
+      if (!members.length || !members.includes(primary.uuid)) return conflict();
+      const rows = await tx.daemonSessionTurn.findMany({ where: { uuid: { in: members }, sessionUuid: session.uuid } });
+      if (rows.length !== members.length) return { ok: false, reason: "not_found" };
+      // D8: a daemon can never admit, merge or terminate the foreground CLI turn.
+      if (rows.some((row) => !isDaemonOwnedTurn(row))) return { ok: false, reason: "not_found" };
+      for (const row of rows) {
+        if (params.status === "running" && (row.wakeTargetConnectionUuid ?? session.originConnectionUuid) !== params.connectionUuid) {
+          return { ok: false, reason: "not_found" };
+        }
+        if (!await canAgentReceiveSessionTurn(params.companyUuid, params.agentUuid, { ...row, session }, tx)) {
+          return { ok: false, reason: "not_found" };
+        }
+      }
+      if (primary.admissionUuid) {
+        if (primary.admissionConnectionUuid !== params.connectionUuid) return { ok: false, reason: "not_found" };
+        if (primary.admissionUuid !== params.admissionUuid || JSON.stringify(stored) !== JSON.stringify(members) ||
+          rows.some((row) => row.uuid !== primary.uuid && row.status !== MERGED_TURN_STATUS)) return conflict();
+        if ((primary.backendSessionId ?? null) !== (params.backendSessionId ?? null) &&
+          !(primary.status === "running" && params.status !== "running" && !primary.backendSessionId)) {
+          return { ok: false, reason: "backend_session_conflict" };
+        }
+        if (params.status === "running") {
+          return primary.status === "running" ? { ok: true, turn: toTurnView(primary) } : conflict(primary.status);
+        }
+        if (primary.status === params.status) return { ok: true, turn: toTurnView(primary) };
+        if (primary.status !== "running") return conflict(primary.status);
+      } else {
+        if (params.status !== "running" || rows.some((row) => row.status !== "pending" || row.admissionUuid)) return conflict(primary.status);
+        const isolated = rows.some((row) => isResearchTurn(row) || isOperationTrigger(row.trigger));
+        if (isolated && rows.length !== 1) return conflict();
+        if (isOperationTrigger(primary.trigger)) {
+          const idea = session.directIdeaUuid ? await tx.idea.findFirst({
+            where: { uuid: session.directIdeaUuid, companyUuid: params.companyUuid }, select: { projectUuid: true },
+          }) : null;
+          try {
+            validateOperationPayload(primary.trigger, primary.operationPayload, {
+              directIdeaUuid: session.directIdeaUuid, projectUuid: idea?.projectUuid ?? null,
+            });
+          } catch { return { ok: false, reason: "invalid_operation_payload" }; }
+        }
+        if (isResearchTurn(primary)) {
+          if (!session.directIdeaUuid) return conflict();
+          const idea = await tx.idea.findFirst({ where: { uuid: session.directIdeaUuid, companyUuid: params.companyUuid }, select: { projectUuid: true } });
+          if (!idea) return conflict();
+          await lockResearchProject(tx, params.companyUuid, idea.projectUuid);
+          if (!(await getResearchEligibility(params.companyUuid, session.directIdeaUuid, tx)).eligible) return conflict("research_stage_changed");
+        }
+        if (primary.backendSessionId && primary.backendSessionId !== params.backendSessionId) {
+          return { ok: false, reason: "backend_session_conflict" };
+        }
+      }
+      const terminal = params.status !== "running";
+      const wakeError = params.status === "interrupted" &&
+        (params.interruptedReason === "crash" || params.interruptedReason === "invalid_path") ? normalizeWakeError(params.wakeError) : null;
+      const execution = !terminal && params.entityType && params.entityUuid ? await tx.daemonExecution.findFirst({
+        where: {
+          companyUuid: params.companyUuid, connectionUuid: params.connectionUuid,
+          entityType: params.entityType, entityUuid: params.entityUuid,
+          sessionId: executionSessionId(session.sessionId),
+        },
+        select: { uuid: true },
+      }) : null;
+      const data: Prisma.DaemonSessionTurnUpdateManyMutationInput = terminal ? {
+        status: params.status, endedAt: params.endedAt ?? new Date(),
+        ...(params.backendSessionId ? { backendSessionId: params.backendSessionId } : {}),
+        interruptedReason: params.status === "interrupted" ? params.interruptedReason ?? null : null,
+        ...(params.relayError !== undefined ? { relayError: params.relayError } : {}),
+        ...(wakeError ? { wakeError: wakeError as unknown as Prisma.InputJsonValue } : {}),
+        ...(params.usage ? { usage: params.usage as unknown as Prisma.InputJsonValue } : {}),
+      } : {
+        status: "running", startedAt: params.startedAt ?? new Date(), admissionUuid: params.admissionUuid,
+        admissionTurnUuids: members, admissionConnectionUuid: params.connectionUuid, backendSessionId: params.backendSessionId ?? null,
+        ...(execution ? { executionUuid: execution.uuid } : {}),
+      };
+      const claimed = await tx.daemonSessionTurn.updateMany({
+        where: { uuid: primary.uuid, sessionUuid: session.uuid, status: primary.status, session: fence }, data,
+      });
+      if (claimed.count !== 1) throw new ExactWakeConflict();
+      if (!terminal) {
+        const secondary = members.filter((uuid) => uuid !== primary.uuid);
+        if (secondary.length) {
+          const settled = await tx.daemonSessionTurn.updateMany({
+            where: { uuid: { in: secondary }, sessionUuid: session.uuid, status: "pending", session: fence },
+            data: { status: MERGED_TURN_STATUS },
+          });
+          if (settled.count !== secondary.length) throw new ExactWakeConflict();
+          changed.push(...rows.filter((row) => secondary.includes(row.uuid)).map((row) => toTurnView({ ...row, status: MERGED_TURN_STATUS })));
+        }
+      } else if (params.usage) {
+        await tx.daemonSession.update({ where: { uuid: session.uuid }, data: {
+          totalInputTokens: { increment: params.usage.inputTokens ?? 0 }, totalOutputTokens: { increment: params.usage.outputTokens ?? 0 },
+          totalCacheReadTokens: { increment: params.usage.cacheReadTokens ?? 0 }, totalCacheCreationTokens: { increment: params.usage.cacheCreationTokens ?? 0 },
+        } });
+      }
+      if (params.backendSessionId) await tx.daemonSession.updateMany({
+        where: {
+          uuid: session.uuid,
+          OR: [{ backendSessionId: null }, { backendSessionId: params.sessionId }],
+        }, data: { backendSessionId: params.backendSessionId },
+      });
+      const updated = await tx.daemonSessionTurn.findUniqueOrThrow({ where: { uuid: primary.uuid } });
+      const view = toTurnView(updated);
+      changed.unshift(view);
+      activity = {
+        type: terminal ? "session_ended" : "session_started", companyUuid: params.companyUuid,
+        sessionUuid: session.uuid, activityUuid: primary.uuid, directIdeaUuid: session.directIdeaUuid,
+        agentUuid: session.agentUuid, originConnectionUuid: session.originConnectionUuid, agentOwnerUuid: session.agent?.ownerUuid ?? null,
+      };
+      return { ok: true, turn: view };
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error instanceof ExactWakeConflict || (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) return conflict();
+    throw error;
+  }
+  if (result.ok) {
+    for (const turn of changed) publishTranscriptEvent({ companyUuid: params.companyUuid, sessionUuid: turn.sessionUuid, trigger: "turn_status_changed", turn, messages: [] });
+    if (activity) publishSessionActivityEvent(activity);
+  }
+  return result;
+}
+
 export interface PendingTurnView {
+  wakeContext?: WakeContext | null;
   turnUuid: string;
   sessionUuid: string;
   sessionId: string;
@@ -2426,9 +3147,16 @@ export interface PendingTurnView {
   trigger: string;
   promptText: string | null;
   operationPayload?: unknown;
+  // ISO-8601 creation time. The wake bridge creates a turn right after its Notification row,
+  // so clients correlate a pending turn with the notification (and comment) that produced it.
+  createdAt: string | null;
+  // `resume` turns only: the resumed execution's entity and why it was interrupted, so a
+  // client can replay a resume whose control event was lost or whose admission failed.
+  resume?: { entityType: string; entityUuid: string; resumedFrom: "user" | "crash" };
 }
 
 interface TurnDeliveryAnchor {
+  wakeContext?: unknown;
   sessionUuid: string;
   trigger: string;
   session: { sessionId: string; directIdeaUuid: string | null };
@@ -2436,11 +3164,25 @@ interface TurnDeliveryAnchor {
 
 async function canAgentReceiveSessionTurn(
   companyUuid: string, agentUuid: string, turn: TurnDeliveryAnchor,
+  db: SessionTransactionClient = prisma,
 ): Promise<boolean> {
   const actor = { type: "agent", uuid: agentUuid };
+  if (turn.wakeContext != null) {
+    const context = parseWakeContext(turn.wakeContext);
+    if (!context || context.notification.recipientUuid !== agentUuid) return false;
+    const notification = context.notification;
+    if (notification.projectUuid) {
+      const currentProject = await resolveEntityProjectUuid(companyUuid, notification.entityType, notification.entityUuid, db);
+      if (!currentProject ||
+        !await canActorAccessProject(companyUuid, actor, currentProject, "viewer", db) ||
+        !await canActorAccessProject(companyUuid, actor, notification.projectUuid, "viewer", db)) return false;
+    } else if (notification.action !== "human_instruction" || notification.entityType !== "daemon_session") {
+      return false;
+    }
+  }
   if (turn.session.directIdeaUuid) {
-    const projectUuid = await resolveEntityProjectUuid(companyUuid, "idea", turn.session.directIdeaUuid);
-    return !!projectUuid && canActorAccessProject(companyUuid, actor, projectUuid, "viewer");
+    const projectUuid = await resolveEntityProjectUuid(companyUuid, "idea", turn.session.directIdeaUuid, db);
+    return !!projectUuid && canActorAccessProject(companyUuid, actor, projectUuid, "viewer", db);
   }
 
   // No idea ancestor does not mean no project: standalone task/comment wakes
@@ -2450,28 +3192,29 @@ async function canAgentReceiveSessionTurn(
   if (!entityUuid) return false;
   const projects = await Promise.all(
     ["task", "comment", "idea", "proposal", "document", "project"].map((type) =>
-      resolveEntityProjectUuid(companyUuid, type, entityUuid)),
+      resolveEntityProjectUuid(companyUuid, type, entityUuid, db)),
   );
   const projectUuids = [...new Set(projects.filter((uuid): uuid is string => !!uuid))];
   if (projectUuids.length) {
     return (await Promise.all(projectUuids.map((uuid) =>
-      canActorAccessProject(companyUuid, actor, uuid, "viewer")))).every(Boolean);
+      canActorAccessProject(companyUuid, actor, uuid, "viewer", db)))).every(Boolean);
   }
 
   // Autonomous turns always originate in project content; an unresolved or
   // deleted entity must not degrade to an ad-hoc conversation.
   if (turn.trigger !== "human_instruction") return false;
   const [projectNotification, autonomousTurn] = await Promise.all([
-    prisma.notification.findFirst({
+    db.notification.findFirst({
       where: {
         companyUuid, recipientType: "agent", recipientUuid: agentUuid,
         entityUuid, projectUuid: { not: "" },
       },
       select: { uuid: true },
     }),
-    prisma.daemonSessionTurn.findFirst({
+    db.daemonSessionTurn.findFirst({
       where: {
-        sessionUuid: turn.sessionUuid, trigger: { not: "human_instruction" },
+        // A foreground CLI turn (D8) is not autonomous project provenance either.
+        sessionUuid: turn.sessionUuid, trigger: { notIn: ["human_instruction", CLI_SESSION_TRIGGER] },
         session: { companyUuid, agentUuid },
       },
       select: { uuid: true },
@@ -2485,15 +3228,42 @@ async function canAgentReceiveSessionTurn(
 
 // A persisted pending turn is not a permanent access grant. Live delivery and
 // reconnect backfill must both resolve its current idea OR originating entity.
-export async function canAgentReceiveTurn(companyUuid: string, agentUuid: string, turnUuid: string): Promise<boolean> {
+export async function canAgentReceiveTurn(companyUuid: string, agentUuid: string, turnUuid: string, connectionUuid?: string): Promise<boolean> {
   const turn = await prisma.daemonSessionTurn.findFirst({
-    where: { uuid: turnUuid, session: { companyUuid, agentUuid } },
+    where: {
+      uuid: turnUuid, ...DAEMON_OWNED_TURN,
+      // isCliLeased delivery gate (SSE layer): a deliver_turn for a leased session is dropped.
+      session: { companyUuid, agentUuid, ...notCliLeasedWhere(), continuable: true },
+      ...(connectionUuid ? wakeTargetFilter(connectionUuid) : {}),
+    },
     select: {
-      sessionUuid: true, trigger: true,
+      sessionUuid: true, trigger: true, wakeContext: true,
       session: { select: { sessionId: true, directIdeaUuid: true } },
     },
   });
   return !!turn && canAgentReceiveSessionTurn(companyUuid, agentUuid, turn);
+}
+
+export async function getWakeRecoveryDelivery(companyUuid: string, agentUuid: string, connectionUuid: string, turnUuid: string) {
+  const turn = await prisma.daemonSessionTurn.findFirst({
+    where: {
+      uuid: turnUuid, status: "pending", ...DAEMON_OWNED_TURN,
+      // isCliLeased delivery gate (SSE layer): a leased session's queued turn is not delivered.
+      session: { companyUuid, agentUuid, ...notCliLeasedWhere(), continuable: true },
+      ...wakeTargetFilter(connectionUuid),
+    },
+    select: { uuid: true, sessionUuid: true, trigger: true, wakeContext: true, wakeTargetConnectionUuid: true, wakeRuntimeCwd: true, session: { select: { sessionId: true, directIdeaUuid: true, runtimeCwd: true } } },
+  });
+  if (!turn || !await canAgentReceiveSessionTurn(companyUuid, agentUuid, turn)) return null;
+  const wakeContext = parseWakeContext(turn.wakeContext);
+  return { turnUuid: turn.uuid, wakeContext, ...(wakeContext ? { notificationUuid: wakeContext.notificationUuid } : {}), runtimeCwd: turn.wakeTargetConnectionUuid ? turn.wakeRuntimeCwd : turn.session.runtimeCwd, targetConnectionUuid: connectionUuid };
+}
+
+function wakeTargetFilter(connectionUuid: string): Prisma.DaemonSessionTurnWhereInput {
+  return { OR: [
+    { wakeTargetConnectionUuid: connectionUuid },
+    { wakeTargetConnectionUuid: null, session: { originConnectionUuid: connectionUuid } },
+  ] };
 }
 
 /**
@@ -2515,15 +3285,25 @@ export async function getPendingTurnsForConnection(params: {
   agentUuid: string;
   connectionUuid: string;
   operationProtocol?: boolean;
+  wakeRecoveryProtocol?: 1;
 }): Promise<PendingTurnView[]> {
+  // D4 lazy check: release expired CLI leases of sessions bound to this connection first,
+  // so their queued turns are part of THIS backfill rather than waiting for a heartbeat.
+  const now = new Date();
+  await sweepExpiredCliLeasesForConnection(params.companyUuid, params.connectionUuid, now);
   const rows = await prisma.daemonSessionTurn.findMany({
     where: {
       status: "pending",
+      ...DAEMON_OWNED_TURN,
       session: {
         companyUuid: params.companyUuid,
         agentUuid: params.agentUuid,
-        originConnectionUuid: params.connectionUuid,
+        // isCliLeased backfill gate: a leased session's queued turns stay pending.
+        ...notCliLeasedWhere(now),
+        // A not-continuable session's queued turns never reach a daemon (they are retired).
+        continuable: true,
       },
+      ...wakeTargetFilter(params.connectionUuid),
     },
     orderBy: [{ session: { createdAt: "asc" } }, { seq: "asc" }],
     select: {
@@ -2533,14 +3313,30 @@ export async function getPendingTurnsForConnection(params: {
       trigger: true,
       promptText: true,
       operationPayload: true,
+      wakeContext: true,
+      wakeTargetConnectionUuid: true,
+      wakeRuntimeCwd: true,
+      executionUuid: true,
+      createdAt: true,
       session: { select: { sessionId: true, directIdeaUuid: true, runtimeCwd: true } },
     },
   });
+  const resumeExecutionUuids = rows
+    .filter((r) => r.trigger === "resume" && r.executionUuid)
+    .map((r) => r.executionUuid as string);
+  const resumeEntities = new Map<string, { entityType: string; entityUuid: string }>();
+  if (resumeExecutionUuids.length > 0) {
+    const executions = await prisma.daemonExecution.findMany({
+      where: { companyUuid: params.companyUuid, uuid: { in: resumeExecutionUuids } },
+      select: { uuid: true, entityType: true, entityUuid: true },
+    });
+    for (const e of executions) resumeEntities.set(e.uuid, { entityType: e.entityType, entityUuid: e.entityUuid });
+  }
 
   const deliverable = [];
   const accessBySession = new Map<string, Promise<boolean>>();
   for (const row of rows) {
-    const key = `${row.sessionUuid}:${row.trigger}`;
+    const key = row.wakeContext != null ? row.uuid : `${row.sessionUuid}:${row.trigger}`;
     if (!accessBySession.has(key)) {
       accessBySession.set(key, canAgentReceiveSessionTurn(params.companyUuid, params.agentUuid, row));
     }
@@ -2554,13 +3350,26 @@ export async function getPendingTurnsForConnection(params: {
   }
   return deliverable.map((r) => ({
     turnUuid: r.uuid,
+    ...(params.wakeRecoveryProtocol === 1 ? { wakeContext: parseWakeContext(r.wakeContext) } : {}),
     sessionUuid: r.sessionUuid,
     sessionId: r.session.sessionId,
     directIdeaUuid: r.session.directIdeaUuid,
-    runtimeCwd: r.session.runtimeCwd,
+    runtimeCwd: r.wakeTargetConnectionUuid ? r.wakeRuntimeCwd : r.session.runtimeCwd,
     seq: r.seq,
     trigger: !params.operationProtocol && isOperationTrigger(r.trigger) ? "human_instruction" : r.trigger,
     ...(params.operationProtocol ? { operationPayload: r.operationPayload ?? null } : {}),
     promptText: r.promptText,
+    createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
+    ...resumeView(r, resumeEntities),
   }));
+}
+
+function resumeView(
+  r: { trigger: string; executionUuid: string | null; promptText: string | null },
+  entities: Map<string, { entityType: string; entityUuid: string }>,
+): Pick<PendingTurnView, "resume"> {
+  const entity = r.trigger === "resume" && r.executionUuid ? entities.get(r.executionUuid) : undefined;
+  if (!entity) return {};
+  const resumedFrom = RESUME_TURN_REASON_BY_TEXT.get(r.promptText ?? "") ?? "user";
+  return { resume: { ...entity, resumedFrom } };
 }

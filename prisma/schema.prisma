@@ -12,20 +12,25 @@ datasource db {
 
 // Tenant
 model Company {
-  id           Int      @id @default(autoincrement())
-  uuid         String   @unique @default(uuid())
-  name         String
+  id               Int      @id @default(autoincrement())
+  uuid             String   @unique @default(uuid())
+  name             String
   // Email domain matching (used to identify Company during login)
-  emailDomains String[] @default([]) // e.g., ["example.com", "example.org"]
+  emailDomains     String[] @default([]) // e.g., ["example.com", "example.org"]
   // OIDC configuration (per-Company login, PKCE only, no Client Secret)
-  oidcIssuer   String? // OIDC Provider URL
-  oidcClientId String? // Client ID
-  oidcEnabled  Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  oidcIssuer       String? // OIDC Provider URL
+  oidcClientId     String? // Client ID
+  oidcEnabled      Boolean  @default(false)
+  localAuthEnabled Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
+  userCredentialTokens       UserCredentialToken[]
+  localUserAudits            LocalUserAudit[]
   users                      User[]
   agents                     Agent[]
+  agentTeams                 AgentTeam[]
+  projectAgentTeams          ProjectAgentTeam[]
   apiKeys                    ApiKey[]
   projects                   Project[]
   ideas                      Idea[]
@@ -44,22 +49,70 @@ model Company {
 
 // User (human, OIDC login)
 model User {
-  id          Int      @id @default(autoincrement())
-  uuid        String   @unique @default(uuid())
-  companyUuid String
-  company     Company  @relation(fields: [companyUuid], references: [uuid])
-  oidcSub     String // OIDC subject
-  email       String?
-  name        String?
-  avatarUrl   String?
-  createdAt   DateTime @default(now())
+  id               Int                   @id @default(autoincrement())
+  uuid             String                @unique @default(uuid())
+  companyUuid      String
+  company          Company               @relation(fields: [companyUuid], references: [uuid])
+  oidcSub          String // OIDC subject
+  email            String?
+  name             String?
+  nameCustomized   Boolean               @default(false)
+  avatarUrl        String?
+  avatarSeed       String                @default(dbgenerated("(gen_random_uuid())::text"))
+  authType         String                @default("oidc")
+  username         String?
+  localEmail       String?
+  passwordHash     String?
+  status           String                @default("active")
+  workspaceAdmin   Boolean               @default(false)
+  sessionVersion   Int                   @default(0)
+  deletedAt        DateTime?
+  credentialTokens UserCredentialToken[]
+  createdAt        DateTime              @default(now())
 
   ownedAgents                Agent[]
+  agentTeams                 AgentTeam[]
+  projectAgentTeams          ProjectAgentTeam[]
   projectAgentCwdPreferences ProjectAgentCwdPreference[]
   daemonDirectoryRequests    DaemonDirectoryRequest[]
 
   @@unique([companyUuid, oidcSub])
+  @@unique([companyUuid, username])
+  @@unique([companyUuid, localEmail])
   @@index([companyUuid])
+}
+
+model UserCredentialToken {
+  uuid           String    @id @default(uuid())
+  companyUuid    String
+  company        Company   @relation(fields: [companyUuid], references: [uuid])
+  userUuid       String
+  user           User      @relation(fields: [userUuid], references: [uuid])
+  tokenHash      String    @unique
+  purpose        String
+  sessionVersion Int
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([companyUuid])
+  @@index([userUuid])
+}
+
+// Workspace lifecycle auditing is not project-scoped like Activity.
+// Historical actor/target UUIDs intentionally survive user tombstoning.
+model LocalUserAudit {
+  uuid        String   @id @default(uuid())
+  companyUuid String
+  company     Company  @relation(fields: [companyUuid], references: [uuid])
+  actorType   String
+  actorUuid   String
+  targetUuid  String
+  action      String
+  createdAt   DateTime @default(now())
+
+  @@index([companyUuid, createdAt])
+  @@index([targetUuid])
 }
 
 // Agent (e.g., Claude Code)
@@ -81,6 +134,7 @@ model Agent {
 
   apiKeys                    ApiKey[]
   sessions                   AgentSession[]
+  teamMemberships            AgentTeamMember[]
   daemonConnections          DaemonConnection[]
   daemonExecutions           DaemonExecution[]
   daemonSessions             DaemonSession[]
@@ -91,6 +145,59 @@ model Agent {
 
   @@index([companyUuid])
   @@index([ownerUuid])
+}
+
+model AgentTeam {
+  uuid        String            @id @default(uuid())
+  companyUuid String
+  company     Company           @relation(fields: [companyUuid], references: [uuid], onDelete: Cascade)
+  ownerUuid   String
+  owner       User              @relation(fields: [ownerUuid], references: [uuid], onDelete: Cascade)
+  name        String
+  description String            @default("")
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  members     AgentTeamMember[]
+  projectTeams ProjectAgentTeam[]
+
+  @@index([companyUuid, ownerUuid])
+  @@index([ownerUuid])
+}
+
+model ProjectAgentTeam {
+  uuid              String   @id @default(uuid())
+  companyUuid       String
+  company           Company  @relation(fields: [companyUuid], references: [uuid], onDelete: Cascade)
+  projectUuid       String
+  project           Project  @relation(fields: [projectUuid], references: [uuid], onDelete: Cascade)
+  ownerUuid         String
+  owner             User     @relation(fields: [ownerUuid], references: [uuid], onDelete: Cascade)
+  templateUuid      String?
+  template          AgentTeam? @relation(fields: [templateUuid], references: [uuid], onDelete: SetNull)
+  templateName      String
+  overrides         Json     @default("{}")
+  snapshot          Json     @default("{}")
+  revision          Int      @default(1)
+  lastLeadAgentUuid  String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([projectUuid, ownerUuid])
+  @@index([companyUuid, ownerUuid])
+  @@index([ownerUuid])
+  @@index([templateUuid])
+}
+
+model AgentTeamMember {
+  uuid      String    @id @default(uuid())
+  teamUuid  String
+  team      AgentTeam @relation(fields: [teamUuid], references: [uuid], onDelete: Cascade)
+  agentUuid String
+  agent     Agent     @relation(fields: [agentUuid], references: [uuid], onDelete: Cascade)
+  role      String
+
+  @@unique([teamUuid, role, agentUuid])
+  @@index([agentUuid])
 }
 
 // AgentInstance — a durable, addressable (agent, host, cwd) actor. Created by
@@ -186,6 +293,7 @@ model Project {
   proposals           Proposal[]
   activities          Activity[]
   agentCwdPreferences ProjectAgentCwdPreference[]
+  agentTeams          ProjectAgentTeam[]
   members             ProjectMember[]
 
   @@index([companyUuid])
@@ -320,6 +428,7 @@ model Task {
   assignedByType          String? // user | agent (explicit assignment provenance)
   assignedByUuid          String? // User or Agent UUID (polymorphic provenance)
   proposalUuid            String? // Source Proposal UUID (traceable, optional)
+  ideaUuid                String? // Direct Idea link — Quick Tasks only (mutually exclusive with proposalUuid)
   createdByUuid           String // User or Agent UUID
   createdAt               DateTime              @default(now())
   updatedAt               DateTime              @updatedAt
@@ -334,6 +443,7 @@ model Task {
   @@index([companyUuid])
   @@index([projectUuid])
   @@index([proposalUuid])
+  @@index([ideaUuid])
   @@index([assigneeUuid])
   @@index([status])
 }
@@ -550,7 +660,7 @@ model DaemonConnection {
   agentUuid   String
   agent       Agent   @relation(fields: [agentUuid], references: [uuid], onDelete: Cascade)
 
-  clientType    String // claude_code | openclaw | browser | other
+  clientType    String // claude_code | openclaw | codex | kiro | dsh | pi | hermes | browser | other
   clientVersion String? // self-reported, untrusted, display-only
   // Self-reported hostname (display-only). Non-null with "" default: a @@unique
   // over a nullable column is broken for dedup because connectors treat each
@@ -692,6 +802,8 @@ model DaemonExecution {
   //   surfaces on the child conversation, not its parent. Null when the wake has
   //   no idea ancestor. Weak ref, no DB FK.
   directIdeaUuid String?
+  // Purpose-scoped anchor; empty for Idea, ad-hoc and legacy executions.
+  sessionId      String @default("")
 
   // running | queued | ended | interrupted
   //   `interrupted` is a STICKY status: when a wake's subprocess is stopped (by a
@@ -714,9 +826,9 @@ model DaemonExecution {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // A resource appears at most once per connection: re-dispatch updates the
-  // existing row (queued -> running -> ended) rather than inserting a duplicate.
-  @@unique([connectionUuid, entityType, entityUuid])
+  // A resource appears at most once per connection/session lane: re-dispatch
+  // updates that lane without overwriting a same-entity task or review sibling.
+  @@unique([connectionUuid, entityType, entityUuid, sessionId])
   @@index([connectionUuid, status])
   @@index([companyUuid, agentUuid])
 }
@@ -744,7 +856,22 @@ model DaemonSession {
   // → DaemonConnection.uuid (weak ref, no DB FK). The connection/cwd that owns
   //   the on-disk Claude transcript. Fixed at creation; continuation is only ever
   //   routed here, because `claude --resume <sessionId>` is cwd/machine-bound.
-  originConnectionUuid     String
+  //   Nullable since cli-agent-session-sync (D5 lazy origin binding): a session registered
+  //   by `chorus agents run` before any daemon serves its (host, cwd) stays unbound (null)
+  //   until a matching connection registers; sends to an unbound session are rejected.
+  originConnectionUuid     String?
+  // CLI lease (cli-agent-session-sync D1): while a foreground `chorus agents run` holds the
+  // conversation, `cliLeaseHolder` is its opaque per-run id and `cliLeaseExpiresAt` the
+  // heartbeat-renewed expiry. A live lease queues every pending turn (isCliLeased gate).
+  cliLeaseHolder           String?
+  cliLeaseExpiresAt        DateTime?
+  // The launching host + absolute cwd of a CLI-registered session (null for daemon-created
+  // sessions). Used for lazy origin binding and the session read payload's `cli` block.
+  cliHost                  String?
+  cliCwd                   String?
+  // Stored continuation flag: false when the CLI could not establish the backend resume
+  // identity (user-supplied resume flag, ambiguous discovery). Sends are then rejected.
+  continuable              Boolean             @default(true)
   // Directed discovered cwd. Null keeps the legacy connection-bound cwd behavior.
   // Once set, every continuation uses this value rather than the anchor connection cwd.
   runtimeCwd               String?
@@ -771,6 +898,7 @@ model DaemonSession {
   @@unique([agentUuid, sessionId])
   @@index([companyUuid, agentUuid])
   @@index([originConnectionUuid])
+  @@index([agentUuid, cliHost])
 }
 
 // One turn (wake) on a DaemonSession. Every wake — autonomous (task_assigned /
@@ -786,9 +914,17 @@ model DaemonSessionTurn {
   // immutable first-wake compatibility anchor.
   backendSessionId  String?
   seq               Int // monotonic per session
-  trigger           String // task_assigned | mentioned | elaboration | elaboration_verified | start_development | yolo_requested | resume | human_instruction | idea_creation_requested | research_requested
+  trigger           String // task_assigned | mentioned | elaboration | elaboration_verified | start_development | yolo_requested | resume | human_instruction | idea_creation_requested | research_requested | cli_session (foreground CLI run; never daemon-owned)
   promptText        String? // human instruction body or server-composed operation compatibility snapshot
   operationPayload  Json? // versioned dedicated operation; historical rows remain null
+  wakeContext       Json?
+  wakeNotificationUuid String? @unique
+  wakeNotification Notification? @relation(fields: [wakeNotificationUuid], references: [uuid], onDelete: Restrict)
+  wakeTargetConnectionUuid String?
+  wakeRuntimeCwd String?
+  admissionUuid     String?                   @unique
+  admissionConnectionUuid String?
+  admissionTurnUuids Json?
   status            String                    @default("pending") // pending | running | ended | interrupted
   // Discriminator for the `interrupted` status: `user` = user-requested interrupt,
   // `crash` = subprocess exited dirty, `shutdown` = daemon graceful shutdown killed
@@ -817,6 +953,10 @@ model DaemonSessionTurn {
   // Weak ref to the live DaemonExecution row this turn corresponds to (no DB FK;
   // execution rows are reconciled/transient).
   executionUuid     String?
+  // cli-agent-session-sync D4: set (once, conditionally) when a CLI-lease drain pinged this
+  // queued turn to its origin daemon. The per-turn claim that makes concurrent drain
+  // triggers (release / expiry sweep / lazy check / lazy bind) deliver exactly once.
+  drainedAt         DateTime?
   startedAt         DateTime?
   endedAt           DateTime?
   createdAt         DateTime                  @default(now())
@@ -824,6 +964,7 @@ model DaemonSessionTurn {
 
   @@unique([sessionUuid, seq])
   @@index([sessionUuid, status])
+  @@index([wakeTargetConnectionUuid, status])
   @@index([endedAt], map: "fork_DaemonSessionTurn_endedAt_idx")
 }
 
@@ -866,6 +1007,7 @@ model Notification {
   // daemon read the instruction body in the chorus_get_notifications call it already
   // makes, with no extra round-trip. Null for every non-instruction notification.
   instructionText String?
+  wakeTurn DaemonSessionTurn?
   actorType       String // user | agent
   actorUuid       String
   actorName       String // Denormalized to avoid joins

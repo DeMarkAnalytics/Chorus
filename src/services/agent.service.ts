@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { generateApiKey } from "@/lib/api-key";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
+import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
+import { publishAccountAccessChanged } from "@/lib/account-access-events";
 
 export interface AgentListParams {
   companyUuid: string;
@@ -138,10 +140,11 @@ export async function updateAgent(uuid: string, data: AgentUpdateParams, company
     }
   }
 
-  return prisma.agent.update({
+  const { companyUuid: tenant, ...agent } = await prisma.agent.update({
     where: { uuid },
     data,
     select: {
+      companyUuid: true,
       uuid: true,
       name: true,
       roles: true,
@@ -153,6 +156,10 @@ export async function updateAgent(uuid: string, data: AgentUpdateParams, company
       createdAt: true,
     },
   });
+  if (tenant && (data.roles !== undefined || data.permissions !== undefined)) {
+    publishAccountAccessChanged({ companyUuid: tenant, agentUuid: uuid });
+  }
+  return agent;
 }
 
 // Sync API key names when agent name changes
@@ -163,9 +170,27 @@ export async function syncApiKeyNames(agentUuid: string, name: string) {
   });
 }
 
-// Delete Agent (by UUID)
-export async function deleteAgent(uuid: string) {
-  return prisma.agent.delete({ where: { uuid } });
+// Delete Agent (company-scoped). In one transaction, releases the agent's
+// unfinished assignments (tasks/ideas assigned to the agent or any of its
+// AgentInstances) and then deletes the agent, cascading its API keys and
+// instances. Returns null when the agent is not in this company.
+export async function deleteAgent(companyUuid: string, agentUuid: string, actorUuid: string) {
+  const result = await prisma.$transaction(async (tx) => {
+    const agent = await tx.agent.findFirst({
+      where: { uuid: agentUuid, companyUuid },
+      select: { uuid: true },
+    });
+    if (!agent) return null;
+
+    const release = await releaseAgentAssignments(companyUuid, agent.uuid, actorUuid, tx);
+    const deleted = await tx.agent.delete({ where: { uuid: agent.uuid } });
+    return { deleted, release };
+  });
+
+  if (!result) return null;
+  publishAccountAccessChanged({ companyUuid, agentUuid });
+  result.release.publish();
+  return result.deleted;
 }
 
 // List API Keys
@@ -237,10 +262,12 @@ export async function getApiKey(companyUuid: string, uuid: string, ownerUuid?: s
 
 // Revoke API Key (by UUID)
 export async function revokeApiKey(uuid: string) {
-  return prisma.apiKey.update({
+  const key = await prisma.apiKey.update({
     where: { uuid },
     data: { revokedAt: new Date() },
   });
+  publishAccountAccessChanged({ companyUuid: key.companyUuid, keyUuid: key.uuid });
+  return key;
 }
 
 // Get Agents owned by user (for claim modal)
@@ -316,14 +343,15 @@ export async function getAssignableAgents(
     }));
 }
 
-// Get all users in company (for assignment)
+// Get active users in company (for new assignment, not historical attribution).
 export async function getCompanyUsers(companyUuid: string) {
   return prisma.user.findMany({
-    where: { companyUuid },
+    where: { companyUuid, status: "active", deletedAt: null },
     select: {
       uuid: true,
       name: true,
       email: true,
+      avatarSeed: true,
     },
     orderBy: { name: "asc" },
   });
