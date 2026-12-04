@@ -167,6 +167,18 @@ export async function getSession(
   return formatSessionResponse(session);
 }
 
+// Owner and status only, without getSession's lastActiveAt touch: close reads
+// lastActiveAt to cap a stale session's interval.
+export async function getSessionOwnership(
+  companyUuid: string,
+  sessionUuid: string
+): Promise<{ agentUuid: string; status: string } | null> {
+  return prisma.agentSession.findFirst({
+    where: { uuid: sessionUuid, companyUuid },
+    select: { agentUuid: true, status: true },
+  });
+}
+
 // List Agent's Sessions — unfiltered MCP/audit-trail entry point. Returns
 // every session for the agent regardless of staleness; status filter is
 // optional and exact-match.

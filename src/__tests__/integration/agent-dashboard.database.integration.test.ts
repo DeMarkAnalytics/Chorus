@@ -24,6 +24,8 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
   let prisma: PrismaClient;
   let sessions: typeof import("@/services/session.service");
   let dashboard: typeof import("@/services/agent-dashboard.service");
+  type ToolHandler = (params: Record<string, unknown>) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
+  const tools: Record<string, ToolHandler> = {};
 
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: url, max: 4 });
@@ -31,6 +33,12 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     state.db = prisma;
     sessions = await import("@/services/session.service");
     dashboard = await import("@/services/agent-dashboard.service");
+    const { registerSessionTools } = await import("@/mcp/tools/session");
+    const server = { registerTool: (name: string, _config: unknown, handler: ToolHandler) => { tools[name] = handler; } };
+    registerSessionTools(server as never, {
+      type: "agent", companyUuid, actorUuid: agentUuid, ownerUuid: auth.actorUuid,
+      roles: ["developer_agent"], permissions: [], agentName: "Dash Agent",
+    });
     await prisma.company.create({ data: { uuid: companyUuid, name: `dash-${companyUuid.slice(0, 8)}` } });
     await prisma.agent.create({ data: { uuid: agentUuid, companyUuid, name: "Dash Agent" } });
   });
@@ -123,6 +131,33 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
 
     const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
     expect(row.endedAt).toEqual(at(11 * H));
+    vi.useRealTimers();
+  });
+
+  it("caps a stale session's interval when chorus_close_session closes it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(30 * H));
+    const session = await sessions.createSession({ companyUuid, agentUuid, name: "idle-mcp" });
+    vi.setSystemTime(at(40 * H));
+
+    const res = await tools.chorus_close_session({ sessionUuid: session.uuid });
+
+    expect(res.isError).toBeUndefined();
+    const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
+    expect(row.endedAt).toEqual(at(31 * H));
+    vi.useRealTimers();
+  });
+
+  it("ends a fresh session's interval at the close when chorus_close_session closes it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(50 * H));
+    const session = await sessions.createSession({ companyUuid, agentUuid, name: "fresh-mcp" });
+    vi.setSystemTime(at(50.5 * H));
+
+    await tools.chorus_close_session({ sessionUuid: session.uuid });
+
+    const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
+    expect(row.endedAt).toEqual(at(50.5 * H));
     vi.useRealTimers();
   });
 });
