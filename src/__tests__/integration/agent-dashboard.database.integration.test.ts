@@ -1,6 +1,6 @@
 // Opt-in: set AGENT_DASHBOARD_DATABASE_URL to an isolated, migrated database; skipped otherwise.
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 // Relative import: the "@/generated/prisma/client" alias points at a test stub.
@@ -24,6 +24,8 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
   let prisma: PrismaClient;
   let sessions: typeof import("@/services/session.service");
   let dashboard: typeof import("@/services/agent-dashboard.service");
+  type ToolHandler = (params: Record<string, unknown>) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
+  const tools: Record<string, ToolHandler> = {};
 
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: url, max: 4 });
@@ -31,9 +33,17 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     state.db = prisma;
     sessions = await import("@/services/session.service");
     dashboard = await import("@/services/agent-dashboard.service");
+    const { registerSessionTools } = await import("@/mcp/tools/session");
+    const server = { registerTool: (name: string, _config: unknown, handler: ToolHandler) => { tools[name] = handler; } };
+    registerSessionTools(server as never, {
+      type: "agent", companyUuid, actorUuid: agentUuid, ownerUuid: auth.actorUuid,
+      roles: ["developer_agent"], permissions: [], agentName: "Dash Agent",
+    });
     await prisma.company.create({ data: { uuid: companyUuid, name: `dash-${companyUuid.slice(0, 8)}` } });
     await prisma.agent.create({ data: { uuid: agentUuid, companyUuid, name: "Dash Agent" } });
   });
+
+  afterEach(() => { vi.useRealTimers(); });
 
   afterAll(async () => {
     vi.useRealTimers();
@@ -123,6 +133,24 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
 
     const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
     expect(row.endedAt).toEqual(at(11 * H));
+    vi.useRealTimers();
+  });
+
+  // chorus_close_session must not refresh lastActiveAt before closing.
+  it.each([
+    ["stale", 30, 40, 31],
+    ["fresh", 50, 50.5, 50.5],
+  ])("ends a %s session's interval correctly through chorus_close_session", async (_kind, createdH, closedH, endedH) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at(createdH * H));
+    const session = await sessions.createSession({ companyUuid, agentUuid, name: `mcp-${createdH}` });
+    vi.setSystemTime(at(closedH * H));
+
+    const res = await tools.chorus_close_session({ sessionUuid: session.uuid });
+
+    expect(res.isError).toBeUndefined();
+    const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
+    expect(row.endedAt).toEqual(at(endedH * H));
     vi.useRealTimers();
   });
 });

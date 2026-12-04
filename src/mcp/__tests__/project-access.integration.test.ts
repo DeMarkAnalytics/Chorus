@@ -106,6 +106,7 @@ const fixture = vi.hoisted(() => {
     },
     session: {
       getSession: vi.fn(async (_company: string, uuid: string) => entity("session", uuid)),
+      getSessionOwnership: vi.fn(async (_company: string, uuid: string) => entity("session", uuid)),
       sessionCheckinToTask: vi.fn(async () => ({ checkinAt: "2026-10-01" })),
       listAgentSessions: vi.fn(async () => [] as Row[]),
       closeSession: vi.fn(async () => ({ uuid: "session", status: "closed", checkins: [{ taskUuid: "task-private" }] })),
@@ -760,6 +761,7 @@ describe("MCP central project access", () => {
     expect((await handlers[name]({ sessionUuid: "private-session" })).isError).toBe(true);
     expect(originals[name]).not.toHaveBeenCalled();
     expect(fixture.services.session.getSession).not.toHaveBeenCalled();
+    expect(fixture.services.session.getSessionOwnership).not.toHaveBeenCalled();
     expect(eventBus.emitPresence).not.toHaveBeenCalled();
   });
 

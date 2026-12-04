@@ -47,6 +47,7 @@ vi.mock("@/services/task.service", () => ({
 import {
   createSession,
   getSession,
+  getSessionOwnership,
   closeSession,
   reopenSession,
   sessionCheckinToTask,
@@ -160,6 +161,19 @@ describe("getSession", () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(null);
     const result = await getSession(companyUuid, "nonexistent");
     expect(result).toBeNull();
+  });
+});
+
+describe("getSessionOwnership", () => {
+  it("reads owner and status without touching lastActiveAt", async () => {
+    mockPrisma.agentSession.findFirst.mockResolvedValue({ agentUuid, status: "active" });
+
+    expect(await getSessionOwnership(companyUuid, sessionUuid)).toEqual({ agentUuid, status: "active" });
+    expect(mockPrisma.agentSession.findFirst).toHaveBeenCalledWith({
+      where: { uuid: sessionUuid, companyUuid },
+      select: { agentUuid: true, status: true },
+    });
+    expect(mockPrisma.agentSession.update).not.toHaveBeenCalled();
   });
 });
 
