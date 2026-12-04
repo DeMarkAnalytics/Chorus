@@ -1,6 +1,6 @@
 // Opt-in: set AGENT_DASHBOARD_DATABASE_URL to an isolated, migrated database; skipped otherwise.
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 // Relative import: the "@/generated/prisma/client" alias points at a test stub.
@@ -42,6 +42,8 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     await prisma.company.create({ data: { uuid: companyUuid, name: `dash-${companyUuid.slice(0, 8)}` } });
     await prisma.agent.create({ data: { uuid: agentUuid, companyUuid, name: "Dash Agent" } });
   });
+
+  afterEach(() => { vi.useRealTimers(); });
 
   afterAll(async () => {
     vi.useRealTimers();
