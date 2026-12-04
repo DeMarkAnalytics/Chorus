@@ -1078,9 +1078,9 @@ describe("getActiveSessionsForProject daemon turns", () => {
   });
   const entity = (uuid: string, project = projectUuid) => ({ uuid, projectUuid: project, title: `Title ${uuid}` });
 
-  async function run(turns: unknown[], opts: { tasks?: unknown[]; proposals?: unknown[]; ideas?: unknown[]; inProgress?: unknown[] } = {}) {
+  async function run(turns: unknown[], opts: { tasks?: unknown[]; proposals?: unknown[]; ideas?: unknown[]; inProgress?: unknown[]; checkins?: unknown[] } = {}) {
     const { getActiveSessionsForProject } = await import("@/services/session.service");
-    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
+    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue(opts.checkins ?? []);
     // 1st task.findMany = sessionless in_progress tasks; 2nd = turn-target resolver
     mockPrisma.task.findMany.mockReset(); // drop unconsumed Once values from earlier tests
     mockPrisma.task.findMany.mockResolvedValueOnce(opts.inProgress ?? []).mockResolvedValueOnce(opts.tasks ?? []);
@@ -1154,11 +1154,12 @@ describe("getActiveSessionsForProject daemon turns", () => {
   it("orders turns after session and direct workers and keeps the 7-slot cap", async () => {
     const turns = Array.from({ length: 9 }, (_, i) => turn(`b${i}`, `task:T${i}`));
     const result = await run(turns, {
+      checkins: [{ taskUuid: "C", checkinAt: now, session: { uuid: "s1", name: "sub", agentUuid: "a0", agent: { name: "Agent a0" } } }],
       inProgress: [{ uuid: "D", assigneeType: "agent", assigneeUuid: "a1", updatedAt: live }],
       tasks: turns.map((_, i) => entity(`T${i}`)),
     });
     expect(result).toHaveLength(7);
-    expect(result[0].agentUuid).toBe("a1");
+    expect(result.map((r) => r.agentUuid).slice(0, 2)).toEqual(["a0", "a1"]); // session, then direct
   });
 });
 

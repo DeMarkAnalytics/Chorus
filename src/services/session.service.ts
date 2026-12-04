@@ -661,6 +661,7 @@ export async function getActiveSessionsForProject(
       },
     },
     orderBy: { startedAt: "asc" },
+    take: 200, // running turns are few; bound the company-wide scan
   });
   const live = turns.filter((t) =>
     isTurnRunning({ ...t, cliLeaseExpiresAt: t.session.cliLeaseExpiresAt }, now)
