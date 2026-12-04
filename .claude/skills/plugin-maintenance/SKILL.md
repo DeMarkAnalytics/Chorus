@@ -1,16 +1,18 @@
 ---
 name: plugin-maintenance
-description: Guide for modifying the Chorus plugin (Claude Code, Codex, OpenClaw, Kiro, Pi, and dsh ports), updating skill documentation, and releasing new plugin versions.
+description: Guide for modifying the Chorus plugin (Claude Code, Codex/TRAE CLI, OpenClaw, Kiro, Pi, dsh, and Hermes ports), updating skill documentation, and releasing new plugin versions.
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.5.0"
+  version: "0.5.1"
   category: development
 ---
 
 # Chorus Plugin & Skill Maintenance
 
-How to modify the Chorus plugin, update skill documentation, and release new versions. **Six plugin packages** are maintained in parallel — Claude Code, Codex, OpenClaw, Kiro, Pi, and dsh (DeepSeek Harness) — plus the standalone skill surface. That is **seven skill surfaces total**; when you change skill content, sweep all seven (see [Skill Content Changes — Seven Surfaces](#skill-content-changes--seven-surfaces)).
+How to modify the Chorus plugin, update skill documentation, and release new versions. **Seven plugin packages** are maintained in parallel — Claude Code, Codex, OpenClaw, Kiro, Pi, dsh (DeepSeek Harness), and Hermes Agent — plus the standalone skill surface. That is **eight skill surfaces total**; when you change skill content, sweep all eight (see [Skill Content Changes — Seven Surfaces](#skill-content-changes--seven-surfaces), which also lists the Hermes copy). The Hermes port has its own section: [Hermes Agent port](#hermes-agent-port).
+
+**TRAE CLI is not an eighth package.** TRAE CLI (`traecli`, a Codex fork) installs the **Codex package** `plugins/chorus/` unchanged: it reads `.agents/plugins/marketplace.json` and `.codex-plugin/plugin.json`. TRAE has no separate skill copy, version sequence, or installer. The one package serves **two runtimes**, so every Codex-package change must keep working under both. See [Codex/TRAE plugin hooks](#codex-plugin-hooks-pluginschorushooks).
 
 ## File Structure
 
@@ -30,14 +32,16 @@ public/chorus-plugin/           ← Claude Code plugin package
     proposal-reviewer.md
     task-reviewer.md
 
-plugins/chorus/                 ← Codex plugin package (separate from Claude Code)
+plugins/chorus/                 ← Codex plugin package (separate from Claude Code); also installed by TRAE CLI
   .codex-plugin/
-    plugin.json                 ← Plugin metadata (version here)
-  hooks.json
-  hooks/                        ← Hook scripts (bash) — intentionally stateless
+    plugin.json                 ← Plugin metadata (version here; shared by Codex + TRAE)
+  hooks.json                    ← NEVER change the command strings (forces users to re-trust hooks)
+  hooks/                        ← Hook scripts (bash) — intentionally stateless, shared by both runtimes
     on-session-start.sh
     on-post-submit-proposal.sh
     on-post-submit-for-verify.sh
+    on-post-verify-task.sh
+    hook-runtime.sh             ← Codex-vs-TRAE runtime detection + tool_response UUID parsing
     chorus-mcp-call.sh          ← MCP helper (has hardcoded clientInfo version)
     hook-output.sh
   skills/
@@ -92,6 +96,10 @@ packages/chorus-dsh/            ← DeepSeek Harness (dsh) plugin — published 
                                   proposal/quick-dev/review/yolo/docs/orchestrate/openspec-aware/
                                   code-reviewer/proposal-reviewer/task-reviewer)
 
+packages/chorus-hermes/         ← Hermes Agent (Nous Research) port — NOT on npm/PyPI; installed from a git subdir pinned to a SHA
+  chorus/                       ← native plugin (plugin.yaml + register(ctx)); see "Hermes Agent port"
+  chorus-mcp/                   ← portable Agent Plugins v1 package (plugin.json + mcp.json): the chorus MCP server
+
 public/skill/                   ← Standalone skill (any MCP-compatible agent)
   chorus/SKILL.md               ← Same structure, softer language, IDE-agnostic
   proposal-chorus/SKILL.md
@@ -103,8 +111,8 @@ public/skill/                   ← Standalone skill (any MCP-compatible agent)
 | Aspect | Claude Code | Codex | OpenClaw | Kiro CLI | Pi |
 |--------|-------------|-------|----------|----------|----|
 | Skill invocation | `/chorus:develop` | `$develop` | `/develop` | `/chorus-develop` | `/skill:develop` |
-| Tool names | `chorus_<tool>` | `chorus_<tool>` | `chorus__<tool>` | `chorus_<tool>` / `@chorus` matcher | MCP gateway may expose `chorus_chorus_<tool>`; extension uses native `chorus_<tool>` |
-| MCP config | `.mcp.json` | `~/.codex/config.toml` | Plugin config | `~/.kiro/settings/mcp.json` | `.mcp.json` or `~/.pi/agent/mcp.json` via `pi-mcp-adapter` |
+| Tool names | `chorus_<tool>` | `chorus_<tool>` | `chorus__<tool>` | `chorus_<tool>` / `@chorus` matcher | Native `mcp__chorus__chorus_<tool>` (direct/codemode); legacy adapter5 direct `chorus_chorus_<tool>` or bare; extension uses backend names |
+| MCP config | `.mcp.json` | `~/.codex/config.toml` | Plugin config | `~/.kiro/settings/mcp.json` | Native global `~/.pi/agent/mcp.json` / trusted project `.pi/mcp.json`; legacy adapter5 global `mcp-adapter.json` |
 | Session lifecycle | SubagentStart/Stop hooks | Manual/stateless | Manual | `agentSpawn`/`stop` hooks | Automatic via mutable `subagent_spawn` and `subagent_manage` events |
 | Reviewers | `agents/*.md` via Task | Skills mounted in `spawn_agent` | Reviewer skills via `sessions_spawn` | Native JSON subagents | `agents/chorus-*-reviewer.md` via `pi-subagents` |
 | User interaction | `AskUserQuestion` | Plain text | Plain text | Plain text | Plain text |
@@ -112,6 +120,15 @@ public/skill/                   ← Standalone skill (any MCP-compatible agent)
 | Runtime/hooks | Stateful bash hooks | Stateless bash hooks | TypeScript SSE runtime | Bash 3.2 hooks in `chorus.json` | TypeScript native extension; shell only for OpenSpec mirroring |
 | Task execution | Agent Teams waves | `spawn_agent` | Main-agent waves | Kiro subagents | `subagent_spawn` workers |
 | Install | Marketplace | `install-codex.sh` | OpenClaw plugin manager | `install-kiro.sh` | npm (`pi install npm:@chorus-aidlc/chorus-pi`) |
+
+**TRAE CLI runtime of the Codex package.** Same column as Codex, except for these differences:
+- MCP config lives in `~/.trae/traecli.toml` (or `$TRAE_HOME`).
+- Sub-agents/reviewers are spawned with the `Agent` tool, not `spawn_agent`.
+- Skill routing uses `${PLUGIN_ROOT}/skills/<name>/SKILL.md`.
+- Plugin hooks run only after the user trusts them in traecli.
+- Hook processes do **not** receive `TRAE_HOME`. The only runtime marker is `PLUGIN_ROOT` resolving under `${TRAE_HOME:-$HOME/.trae}/plugins/`; `CHORUS_HOOK_RUNTIME=trae|codex` overrides it.
+- `tool_response` may arrive as a JSON-encoded string.
+- Install is `chorus agents add --agents trae`, which runs `traecli plugin marketplace add` + `traecli plugin install chorus@chorus-plugins --yes`. traecli has no npm plugin source.
 
 When porting a change between plugins, preserve these intentional differences. Don't add state files to the Codex/OpenClaw plugins, don't use `$`-prefix outside Codex, keep OpenClaw's `chorus__` names and manual-session/inline-detection wording, and preserve Kiro's `chorus-` skill prefix, `@chorus/<tool>` matchers, and `__CHORUS_BIN__` placeholder. For Pi, use `/skill:<name>`, `subagent_spawn`, native extension events, and plain-text interaction; do not introduce Claude hooks or Codex session wording.
 
@@ -131,7 +148,7 @@ When porting a change between plugins, preserve these intentional differences. D
 | New execution rule | All six plugin overviews + standalone overview (softer wording) |
 | Permission model change | All six plugin overviews + affected stage skills + runtime checks where applicable |
 | Hook script change (Claude Code) | `public/chorus-plugin/bin/*.sh` + `hooks.json` if new hook. **Never copy hook changes blindly into `plugins/chorus/hooks/`** — Codex hooks are intentionally stateless and lack subagent events. OpenClaw has no bash hooks at all. |
-| Hook script change (Codex) | `plugins/chorus/hooks/*.sh` — rarely needed; session-start, post-submit-proposal, post-submit-for-verify are the only three. If bumping plugin version, also update the hardcoded `clientInfo.version` in `chorus-mcp-call.sh`. |
+| Hook script change (Codex / TRAE) | `plugins/chorus/hooks/*.sh` — four hooks (session-start, post-submit-proposal, post-submit-for-verify, post-verify-task), **shared by Codex and TRAE**. Put runtime-specific wording behind `hook-runtime.sh`, never in a forked copy. Keep `hooks.json` command strings unchanged. Run `plugins/chorus/hooks/tests/test-shared-hooks.sh` (both runtimes) and `public/chorus-plugin/bin/tests/test-on-post-verify-task.sh`. If bumping plugin version, also update the hardcoded `clientInfo.version` in `chorus-mcp-call.sh`. |
 | OpenClaw runtime change | `packages/openclaw-plugin/src/*.ts` (TS SSE/MCP runtime) + `npm run typecheck` + `npm run test`. Not bash hooks — this is a compiled TypeScript extension. |
 | Pi runtime change | `packages/chorus-pi/extensions/*.ts` + `lib/*.ts`; run `bash test/all.sh` from the package directory |
 | Any plugin change | Bump version in every file for that package (see Version Bump Checklist) |
@@ -246,6 +263,7 @@ Users update via:
 ```bash
 /plugin update chorus@chorus-plugins           # Claude Code
 codex plugin update chorus@chorus-plugins      # Codex
+traecli plugin marketplace upgrade chorus-plugins && traecli plugin install chorus@chorus-plugins --yes   # TRAE CLI (or: chorus upgrade --plugins)
 # OpenClaw: reinstall/update via the OpenClaw plugin manager (npm spec @chorus-aidlc/chorus-openclaw-plugin)
 # Kiro: re-run `chorus agents add --agents kiro` (idempotent; installs the .kiro/ tree via the file-template installer)
 # Pi: pi install npm:@chorus-aidlc/chorus-pi   (reinstall to pull the latest published extension)
@@ -263,6 +281,7 @@ Chorus skill content lives in **seven parallel surfaces**. A content change must
 4. `public/kiro-plugin/.kiro/skills/chorus-<skill>/SKILL.md` — Kiro (note the `chorus-` **prefix**; the overview lives in `steering/chorus.md`, not a `chorus/SKILL.md`)
 5. `packages/chorus-pi/skills/<skill>/SKILL.md` — Pi
 6. `packages/chorus-dsh/skills/<skill>-chorus/SKILL.md` — dsh (note the `-chorus` **suffix**; keeps a `chorus/SKILL.md` overview)
+   - plus `packages/chorus-hermes/chorus/skills/<skill>/SKILL.md` — Hermes (bare names, loaded as `skill_view("chorus:<skill>")`; reviewers are `chorus-<kind>-reviewer` skills, not agent files). See [Hermes Agent port](#hermes-agent-port).
 7. `public/skill/<skill>-chorus/SKILL.md` — standalone (note the `-chorus` suffix and flatter set)
 
 **Sweep command** — find every occurrence before editing so nothing is missed:
@@ -270,7 +289,8 @@ Chorus skill content lives in **seven parallel surfaces**. A content change must
 grep -rniE "<your-search-term>" \
   public/chorus-plugin/skills/ plugins/chorus/skills/ \
   packages/openclaw-plugin/skills/ public/kiro-plugin/.kiro/skills/ \
-  packages/chorus-pi/skills/ packages/chorus-dsh/skills/ public/skill/
+  packages/chorus-pi/skills/ packages/chorus-dsh/skills/ \
+  packages/chorus-hermes/chorus/skills/ public/skill/
 ```
 
 Then bump the relevant version sequences (shared skill frontmatter across plugin surfaces 1–5, independent standalone version for #6, and per-package versions as needed).
@@ -285,7 +305,7 @@ Whenever you change content in one plugin, mirror it into the other plugin surfa
    - `diff public/chorus-plugin/skills/<skill>/SKILL.md packages/openclaw-plugin/skills/<skill>/SKILL.md`
    - `diff public/chorus-plugin/skills/<skill>/SKILL.md packages/chorus-pi/skills/<skill>/SKILL.md`
 3. Apply the same semantic change to every port, but **preserve** intentional phrasing:
-   - **Codex**: `.mcp.json` → `~/.codex/config.toml`, `Task tool` → `spawn_agent`, `/chorus:X` → `$X`, "sessions auto-managed" → "sessions are optional / stateless port"
+   - **Codex**: `.mcp.json` → `~/.codex/config.toml`, `Task tool` → `spawn_agent`, `/chorus:X` → `$X`, "sessions auto-managed" → "sessions are optional / stateless port". These skills are also read by TRAE CLI. Where an instruction names the sub-agent tool, add a short TRAE note (`Agent` tool) rather than forking the skill.
    - **OpenClaw**: tool names `chorus_<tool>` → `chorus__<tool>`, `AskUserQuestion` → plain-text prompt, reviewers via `sessions_spawn`, OpenSpec detection is inline (no SessionStart hook), sessions are manual
    - **Kiro**: `chorus-` skill prefix, native JSON subagents, `@chorus` tools, and hook-driven context
    - **Pi**: `/skill:X`, `subagent_spawn`, plain-text prompts, reviewer `.md` agents, extension-managed worker sessions
@@ -334,11 +354,20 @@ The plugin skill targets Claude Code specifically. The standalone skill targets 
 - `on-post-submit-proposal.sh`, `on-post-submit-for-verify.sh` — PostToolUse reviewer reminders
 
 ### Codex plugin hooks (`plugins/chorus/hooks/`)
+These scripts are shared by the Codex and TRAE CLI runtimes. There are no per-runtime copies or dispatcher.
 - `on-session-start.sh` — SessionStart hook (stateless; no caching)
 - `on-post-submit-proposal.sh` — PostToolUse for `chorus_pm_submit_proposal`
 - `on-post-submit-for-verify.sh` — PostToolUse for `chorus_submit_for_verify`
+- `on-post-verify-task.sh` — PostToolUse for `chorus_admin_verify_task` (archive / completion-report / code-review reminders)
+- `hook-runtime.sh` — sourced helper. It detects the runtime (Codex default; TRAE when `PLUGIN_ROOT` is under the TRAE plugins dir) and extracts UUIDs from object or string `tool_response`. Use it for any wording that must differ (banner, `spawn_agent` vs `Agent`).
 - `chorus-mcp-call.sh` — shared MCP-over-HTTP helper (bump `clientInfo.version` on release)
 - `hook-output.sh` — stdout-formatting helper
+
+Rules for these hooks:
+- Never change `hooks.json` command strings: every user would have to re-trust the hooks.
+- MCP list calls must use `pageSize` ≤ 100 (the server maximum). A larger value fails, and the hook exits silently.
+- Codex `spawn_agent` skill items need a `name`.
+- Escape backticks inside unquoted heredocs.
 
 **Codex has no SubagentStart/Stop events** — do not try to port lifecycle hooks from the Claude Code plugin. Instead, session management is documented as a main-agent responsibility in `plugins/chorus/skills/develop/SKILL.md` and `$yolo`.
 
@@ -392,7 +421,7 @@ After modifying the Pi package, run `cd packages/chorus-pi && bash test/all.sh`.
 
 After modifying:
 1. Run `/bin/bash public/chorus-plugin/bin/test-syntax.sh` (Claude Code + Codex hooks) and `/bin/bash public/kiro-plugin/bin/test-syntax.sh` (Kiro hooks) on macOS to verify Bash 3.2 compatibility — OpenClaw and Pi lifecycle code are TypeScript
-2. Test locally: `claude --plugin-dir public/chorus-plugin` (Claude Code), install via `codex plugin install` and reload (Codex), re-run `install-kiro.sh` (Kiro), or `pi install "$PWD/packages/chorus-pi"` from the Chorus checkout (Pi)
+2. Test locally: `claude --plugin-dir public/chorus-plugin` (Claude Code), install via `codex plugin install` and reload (Codex), for TRAE use an isolated `TRAE_HOME` under `~/.cache` (not `/tmp`; traecli refuses helper binaries there) with `traecli plugin marketplace add "$PWD"` + `traecli plugin install chorus@chorus-plugins --yes`, re-installing after each edit (TRAE CLI), re-run `install-kiro.sh` (Kiro), or `pi install "$PWD/packages/chorus-pi"` from the Chorus checkout (Pi)
 3. Bump plugin version for whichever packages changed (all affected packages)
 4. Users must restart the affected agent after updating (Kiro: re-run the installer; Pi: reinstall the package)
 
@@ -420,4 +449,98 @@ cd packages/chorus-pi && bash test/all.sh
 
 # dsh — typecheck + lint + unit tests + published-bundle validation
 cd packages/chorus-dsh && pnpm run typecheck && pnpm run lint && pnpm test && pnpm run check:package
+
+# Hermes — pytest (fakes only; node for prompt parity; no Hermes install needed)
+python -m pytest packages/chorus-hermes/chorus/tests
 ```
+
+## Hermes Agent port
+
+Source: `packages/chorus-hermes/`. User docs: `packages/chorus-hermes/README.md` (install, configure,
+troubleshooting, Hermes compatibility notes with file:line evidence) and `docs/CONNECT_HERMES{,.zh}.md`.
+Design/spec: `openspec/changes/add-hermes-plugin/`. Verified against Hermes commit `2b52acc2d`.
+
+### Layout — two directories, installed separately
+
+```
+packages/chorus-hermes/
+  README.md
+  chorus/                       ← native plugin, installed as ~/.hermes/plugins/chorus
+    plugin.yaml                 ← name: chorus, kind: standalone (no "general" kind), version, provides_hooks
+    __init__.py                 ← register(ctx): hooks, skills, gateway platform, approval transport
+    chorus_hermes/              ← config, mcp_client, rest, hooks, reminders, spec_mode, skills (reviewer guard),
+                                  sse, router, prompts (port of cli/prompts.mjs), adapter, turns, approval
+    skills/<name>/SKILL.md      ← independent Hermes copy (see below)
+    tests/                      ← pytest; fixtures/ holds the prompt-parity fixtures + node renderer
+  chorus-mcp/                   ← portable package, installed as ~/.hermes/plugins/chorus-mcp
+    plugin.json                 ← name: chorus-mcp, version
+    mcp.json                    ← chorus server, LITERAL http://localhost:8637/api/mcp + Bearer ${CHORUS_API_KEY}
+```
+
+Why two: Hermes declares MCP servers only in portable packages, and only a native plugin can register
+hooks, skills, a platform and an approval transport. Keep `mcp.json` out of `chorus/` and Python out of
+`chorus-mcp/` (enforced by `test_package.py`). Portable `mcp.json` URLs are not `${VAR}`-expanded, so do
+NOT "fix" the literal loopback URL; remote Chorus uses a native `mcp_servers.chorus` entry, which
+`chorus agents add` writes (`cli/init/hermes-mcp-config.mjs`). Keep `provides_hooks` in `plugin.yaml`
+equal to what `register()` registers, or `hermes plugins validate` fails. Both directories must keep
+scanning `safe` — git installs are `community` trust and a `caution` verdict blocks the install (the
+scanner flags phrases like "you are … now"; see the `_NOW` workaround in `prompts.py`).
+
+Runtime model: online scheduling through the `chorus` gateway platform (SSE client type `hermes`), like
+OpenClaw — **not** the Chorus daemon (`agent-type-map.mjs` maps hermes → `offline`). Operation turns
+(`research_requested`, `idea_creation_requested`) are skipped by the router, same as OpenClaw.
+
+### Version sync
+
+Hermes manifests are not npm packages, but they track the **app version** (root `package.json`) and
+pytest fails on drift. On every release bump, set `X.Y.Z` in:
+- `packages/chorus-hermes/chorus/plugin.yaml` — `version:`
+- `packages/chorus-hermes/chorus-mcp/plugin.json` — `"version"`
+- every `packages/chorus-hermes/chorus/skills/*/SKILL.md` — `metadata.version` (`test_skills.py::test_frontmatter`)
+
+The gateway's SSE `clientVersion` is read from `plugin.yaml` at runtime (`adapter._client_version`), and `mcp_client.py` sends no `initialize`/`clientInfo` — no version is hardcoded in Python.
+
+### Independent skill copy
+
+`chorus/skills/` is its own copy (started from `packages/chorus-pi/skills`), registered with
+`ctx.register_skill` and resolved as `chorus:<name>`. These skills are not listed in `<available_skills>`,
+so the session-start Quick Reference tells the model to `skill_view("chorus:<name>")`. When porting a
+skill change:
+- human questions → elaboration rounds / Chorus comments (no `AskUserQuestion`);
+- sub-agents → `delegate_task(goal, context)` (no `Task`/`Agent`/`spawn_agent`/`subagent`);
+- no `${CLAUDE_PLUGIN_ROOT}`, Codex paths or `/skill:` syntax;
+- reviewers are skills `chorus-{proposal,task,code}-reviewer`. The parent's `delegate_task` context
+  starts with `[chorus-reviewer:<kind>]`, and `skills.py` makes that child read-only. Keep the marker kinds
+  equal to the skill names (`test_reviewer_marker_kinds_match_skill_names`).
+`test_skills.py` greps for foreign-tool references and scan-triggering phrases. Run it after every edit.
+
+### Prompt parity
+
+`chorus_hermes/prompts.py` is a byte-exact Python port of `cli/prompts.mjs` (wake prompts for every
+`WAKE_ACTIONS` action). `tests/test_prompts_parity.py` renders `tests/fixtures/prompt_fixtures.json` with
+`node tests/fixtures/render_prompts.mjs` and compares the output with the Python output. **Any change to
+`cli/prompts.mjs` must be mirrored in `prompts.py`** and, for a new action or edge case, gets a fixture.
+The test skips without `node`. CI/dev must have it.
+
+Also mirror changes in `cli/event-router.mjs` (`NOTIFICATION_ACTION_TO_TURN_TRIGGER`) into `router.py`
+`ACTION_TO_TURN_TRIGGER`. Reminder text mirrors the **semantics** of `plugins/chorus/hooks/on-post-*.sh` under the Codex runtime (Codex parity), but uses Hermes `delegate_task` wording. When those hooks change, for example a new reminder branch or a fixed condition, update `reminders.py` to match. Ignore the TRAE-only wording.
+
+### Release = the tag's SHA is the install ref
+
+Hermes `--ref` accepts only a full 40-hex commit SHA, and a release commit cannot contain its own SHA. So
+**never commit a SHA** (`test_no_commit_sha_committed`). The release tag `vX.Y.Z` *is* the release:
+`chorus agents add --agents hermes` (`installHermes` in `cli/init/install-methods.mjs`) resolves
+`v<CLI version>` with `git ls-remote` — peeled `^{}` first, then the unpeeled ref (Chorus tags are
+lightweight) — and fails closed if the tag is missing. The tag must therefore be pushed to
+`github.com/Chorus-AIDLC/Chorus` before the matching CLI is published to npm, or new installs fail.
+Users update by re-running `chorus agents add --agents hermes`, which offers to reinstall with
+`--force` at the new tag's SHA (automatic under `--yes`), then `hermes gateway restart`.
+`chorus upgrade --plugins` does NOT cover Hermes: it only reinstalls daemon-backed agents.
+
+If you change the post-install checklist (`hermesFollowUpChecklist`), update the README "Configure"
+section, `docs/CONNECT_HERMES{,.zh}.md`, and the Hermes tab in
+`src/components/install-guide/AgentInstallGuide.tsx` (+ `messages/{en,zh,ja,ko}.json`).
+
+An end-to-end run against a real Hermes is optional and not part of version alignment. If the `hermes`
+CLI happens to be installed, `hermes plugins validate packages/chorus-hermes/chorus` (and `…/chorus-mcp`)
+is a cheap extra manifest check.

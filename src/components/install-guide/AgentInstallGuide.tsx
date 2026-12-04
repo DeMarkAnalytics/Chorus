@@ -43,6 +43,9 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
             <TabsTrigger value="codex" className="shrink-0">
               {t("install.tabs.codex")}
             </TabsTrigger>
+            <TabsTrigger value="trae" className="shrink-0">
+              {t("install.tabs.trae")}
+            </TabsTrigger>
             <TabsTrigger value="kiro" className="shrink-0">
               {t("install.tabs.kiro")}
             </TabsTrigger>
@@ -57,6 +60,9 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
             </TabsTrigger>
             <TabsTrigger value="openclaw" className="shrink-0">
               {t("install.tabs.openClaw")}
+            </TabsTrigger>
+            <TabsTrigger value="hermes" className="shrink-0">
+              {t("install.tabs.hermes")}
             </TabsTrigger>
             <TabsTrigger value="other" className="shrink-0">
               {t("install.tabs.other")}
@@ -120,6 +126,54 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
               </p>
             </div>
 
+          </TabsContent>
+
+          {/* TRAE CLI Tab */}
+          <TabsContent value="trae" className="mt-4 space-y-4">
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-foreground">
+                {t("install.trae.step1Title")}
+              </h3>
+              <CodeBlock
+                language="bash"
+                code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"`}
+              />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("install.trae.step1Tip")}
+              </p>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-foreground">
+                {t("install.trae.step2Title")}
+              </h3>
+              <CodeBlock
+                language="bash"
+                code={`npm install -g @chorus-aidlc/chorus\nchorus agents add --agents trae`}
+              />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("install.trae.step2Tip")}
+              </p>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-foreground">
+                {t("install.trae.step3Title")}
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                {t("install.trae.step3Desc")}
+              </p>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-foreground">
+                {t("install.trae.step4Title")}
+              </h3>
+              <CodeBlock language="bash" code="chorus daemon --agent trae" />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("install.trae.step4Tip")}
+              </p>
+            </div>
           </TabsContent>
 
           {/* Kiro Tab */}
@@ -365,6 +419,54 @@ export function AgentInstallGuide({ apiKey }: AgentInstallGuideProps) {
                 </div>
               </CollapsibleContent>
             </Collapsible>
+          </TabsContent>
+
+          {/* Hermes Tab */}
+          <TabsContent value="hermes" className="mt-4 space-y-4">
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-foreground">
+                {t("install.hermes.step1Title")}
+              </h3>
+              <p className="mb-2 text-sm text-muted-foreground">
+                {t("install.hermes.step1Desc")}{" "}
+                <a
+                  href="https://hermes-agent.nousresearch.com/docs/getting-started/installation"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary underline-offset-4 hover:underline"
+                >
+                  {t("install.hermes.step1Link")}
+                </a>
+              </p>
+              <CodeBlock language="bash" code="hermes --version" />
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-foreground">
+                {t("install.hermes.step2Title")}
+              </h3>
+              <CodeBlock
+                language="bash"
+                code={`export CHORUS_URL="${origin}"\nexport CHORUS_API_KEY="${displayKey}"\nnpm install -g @chorus-aidlc/chorus\ncd /path/to/your/repo\nchorus agents add --agents hermes`}
+              />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("install.hermes.step2Tip")}
+              </p>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-foreground">
+                {t("install.hermes.step3Title")}
+              </h3>
+              <CodeBlock
+                language="bash"
+                code={`hermes gateway install
+hermes gateway start`}
+              />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("install.hermes.step3Tip")}
+              </p>
+            </div>
           </TabsContent>
 
           {/* Other Agents Tab */}

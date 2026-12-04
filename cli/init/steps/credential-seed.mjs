@@ -4,7 +4,7 @@
 // the init SELECTION (ctx.selection) and captures ONE Chorus key per selected
 // agent, writing each as its own `agents[]` entry tagged with the daemon agentType
 // its adapter maps to (cli/init/agent-type-map.mjs — claude→claude-code, codex,
-// kiro, everything else→offline). This is how one `chorus init` run wires several
+// kiro, pi, everything else — opencode/openclaw/dsh/hermes — →offline). This is how one `chorus init` run wires several
 // agents into a single daemon at once (daemon-multi-agent).
 //
 // It reuses the existing, tested credential plumbing:
@@ -49,11 +49,15 @@ import { STEP_SCOPES, OUTCOME_ACTIONS } from "../contracts.mjs";
 import {
   prompt as defaultPrompt,
   appendAgentConfig as defaultAppendAgentConfig,
+  updateAgentSettings as defaultUpdateAgentSettings,
 } from "../../login.mjs";
 import { resolveInstallCwds as defaultResolveInstallCwds } from "../../daemon-install-config.mjs";
 import { validateAndFetchIdentity } from "../../chorus-client.mjs";
 import { agentTypeForSelection, isWakeableAgentType } from "../agent-type-map.mjs";
 import { writePiMcpServer, resolvePiMcpConfigPath } from "../pi-mcp-config.mjs";
+import { probePiBackend } from "../pi-mcp-backend.mjs";
+import { binaryOnPath as defaultBinaryOnPath } from "../detect.mjs";
+import { CODEX_FAMILY } from "../../codex-family.mjs";
 
 const STEP_ID = "credential-seed";
 const { SEEDED, SKIPPED, FAILED } = OUTCOME_ACTIONS;
@@ -349,15 +353,30 @@ function isCodexSelection(id) {
 }
 
 /**
+ * The Codex-family profile for an init selection id, or null. `codex` → CODEX_FAMILY.codex,
+ * `trae` → CODEX_FAMILY.trae. TRAE CLI (a Codex fork) gets the same `.env` sink at
+ * `$TRAE_HOME|~/.trae/.env` — VERIFIED traecli 0.209.1 with an isolated TRAE_HOME: the file is
+ * loaded into the traecli process env at startup (resolving `bearer_token_env_var` for native
+ * MCP), reaches child processes (app-server `command/exec`), and OVERRIDES a conflicting shell
+ * export — exactly the Codex semantics.
+ * @param {string} id
+ */
+function codexFamilySelection(id) {
+  return isCodexSelection(id) ? CODEX_FAMILY.codex : id === "trae" ? CODEX_FAMILY.trae : null;
+}
+
+/**
  * Resolve the Codex `~/.codex/.env` dotenv path. Honors `CODEX_HOME` (Codex's own override,
  * same as cli/codex-spawner.mjs + install-methods.mjs), then `HOME` (so tests can inject a
  * temp home), else the OS home dir — matching how the Codex install/spawn code already
  * resolves `~/.codex`. This is the file Codex's arg0 loader reads into its process env; the
  * literal `[mcp_servers.chorus]` Bearer lives separately in `config.toml` and is untouched.
+ * Pass a CODEX_FAMILY profile to resolve another fork's dotenv (TRAE: `$TRAE_HOME|~/.trae/.env`).
  * @param {Record<string, string | undefined>} env
+ * @param {typeof CODEX_FAMILY.codex} [profile] defaults to Codex
  */
-function resolveCodexEnvPath(env) {
-  const base = nonEmpty(env.CODEX_HOME) ?? join(nonEmpty(env.HOME) ?? homedir(), ".codex");
+export function resolveCodexEnvPath(env, profile = CODEX_FAMILY.codex) {
+  const base = nonEmpty(env[profile.homeEnv]) ?? join(nonEmpty(env.HOME) ?? homedir(), profile.homeDir);
   return join(base, ".env");
 }
 
@@ -403,6 +422,53 @@ export function writeCodexEnvFile({ envPath, url, apiKey, agentProfile }, deps =
 }
 
 /**
+ * Whether an init selection id is Hermes (`hermes`). Hermes gets its own credential sink —
+ * `$HERMES_HOME/.env` — because the Chorus Hermes plugin reads CHORUS_URL / CHORUS_API_KEY
+ * only from the process env, and Hermes' `load_hermes_dotenv()` loads that file into
+ * `os.environ` at CLI and gateway startup (overriding stale shell exports). A gateway run as
+ * a systemd/launchd service never inherits the operator's shell, so this file is the only
+ * export-free channel. Mirrors {@link isCodexSelection}.
+ * @param {string} id
+ */
+function isHermesSelection(id) {
+  return id === "hermes";
+}
+
+/**
+ * Resolve the Hermes dotenv path: `$HERMES_HOME/.env`, else `~/.hermes/.env` (Hermes'
+ * `get_hermes_home()`; same resolution as resolveHermesConfigPath). `HOME` is honored so
+ * tests can inject a temp home.
+ * @param {Record<string, string | undefined>} env
+ */
+export function resolveHermesEnvPath(env) {
+  const base = nonEmpty(env.HERMES_HOME) ?? join(nonEmpty(env.HOME) ?? homedir(), ".hermes");
+  return join(base, ".env");
+}
+
+/**
+ * Merge-preserving upsert of CHORUS_URL + CHORUS_API_KEY + CHORUS_AGENT_PROFILE into the
+ * Hermes `.env`. Same invariants as {@link writeCodexEnvFile} (shared {@link upsertDotenvFile}:
+ * idempotent, 0600, atomic temp+rename, other keys — e.g. model provider keys — preserved,
+ * key never echoed). The native `mcp_servers.chorus` entry keeps its `Bearer ${CHORUS_API_KEY}`
+ * placeholder, which Hermes expands from this env.
+ * @param {{ envPath: string, url: string, apiKey: string, agentProfile: string }} args
+ * @param {Parameters<typeof upsertDotenvFile>[1]} [deps]
+ * @returns {string} the `.env` path written
+ */
+export function writeHermesEnvFile({ envPath, url, apiKey, agentProfile }, deps = {}) {
+  const u = nonEmpty(url);
+  const k = nonEmpty(apiKey);
+  const prof = nonEmpty(agentProfile);
+  if (!u || !k || !prof) {
+    throw new Error("writeHermesEnvFile requires url, apiKey, and agentProfile");
+  }
+  return upsertDotenvFile(
+    { path: envPath, managed: { CHORUS_URL: u, CHORUS_API_KEY: k, CHORUS_AGENT_PROFILE: prof } },
+    deps,
+  );
+}
+
+/**
  * Read the `CHORUS_AGENT_PROFILE` currently recorded in a Codex `~/.codex/.env`, for cross-run
  * REPOINT detection (the Codex analogue of {@link readClaudeSettingsProfile}). Parses the
  * dotenv with `node:util` `parseEnv` (matching how the dsh tests read the same channel).
@@ -423,16 +489,13 @@ export function readCodexEnvProfile(envPath, deps = {}) {
 }
 
 /**
- * Whether an init selection id is Pi (`pi`). Pi's Chorus MCP access is via the ADAPTER
- * path (`pi-mcp-adapter` reads an mcp.json — chorus.ts never registers tools itself), so
- * — like Codex's `[mcp_servers.chorus]` — `chorus agents add` writes pi's global
- * `~/.pi/agent/mcp.json` with an `mcpServers.chorus` entry whose Authorization references
+ * Whether an init selection id is Pi (`pi`). Native MCP or the legacy adapter reads
+ * the selected global config with an mcpServers.chorus entry whose Authorization references
  * the API key by ENV VAR (`Bearer ${CHORUS_API_KEY}`), NO literal key on disk. Unlike dsh /
  * Claude Code / Codex, pi has NO settings env-file to persist the key + profile into, so this
  * write does NOT suppress the CHORUS_AGENT_PROFILE export hint: interactive pi still needs
  * CHORUS_API_KEY (+ CHORUS_AGENT_PROFILE) exported in its shell. We gate on the selection id,
- * NOT the mapped daemon agentType (`pi` → the shared "offline" type, so it can't single pi
- * out). Mirrors {@link isDshSelection} / {@link isClaudeSelection} / {@link isCodexSelection}.
+ * not other hosts. Mirrors {@link isDshSelection} / {@link isClaudeSelection} / {@link isCodexSelection}.
  * @param {string} id
  */
 function isPiSelection(id) {
@@ -453,6 +516,7 @@ export async function seedCredentials(ctx) {
   const flags = ctx.flags ?? {};
   const validate = ctx.validateCredentials ?? validateAndFetchIdentity;
   const append = ctx.appendAgent ?? defaultAppendAgentConfig;
+  const updateSettings = ctx.updateAgentSettings ?? defaultUpdateAgentSettings;
   const resolveCwds = ctx.resolveInstallCwds ?? defaultResolveInstallCwds;
   const ask = ctx.promptFn ?? defaultPrompt;
   const writeDshEnv = ctx.writeDshEnv ?? writeDshCredentialsEnv;
@@ -460,11 +524,24 @@ export async function seedCredentials(ctx) {
   const readSettingsProfile = ctx.readClaudeSettingsProfile ?? readClaudeSettingsProfile;
   const writeCodexEnv = ctx.writeCodexEnv ?? writeCodexEnvFile;
   const readCodexProfile = ctx.readCodexEnvProfile ?? readCodexEnvProfile;
+  const writeHermesEnv = ctx.writeHermesEnv ?? writeHermesEnvFile;
+  // Same dotenv format as ~/.codex/.env, so the Codex reader parses it.
+  const readHermesProfile = ctx.readHermesEnvProfile ?? readCodexEnvProfile;
   const writePiMcp = ctx.writePiMcp ?? writePiMcpServer;
 
-  const selection = Array.isArray(ctx.selection) ? ctx.selection.filter((id) => nonEmpty(id)) : [];
+  let selection = Array.isArray(ctx.selection) ? ctx.selection.filter((id) => nonEmpty(id)) : [];
   if (selection.length === 0) {
     return out(SKIPPED, "no agents selected — no credentials to seed");
+  }
+
+  // Hermes selected but not installed: its plugin-install step will report "not detected"
+  // and write nothing, so don't park a key for it in ~/.chorus/daemon.json either. Filtered
+  // BEFORE the loop so the first remaining agent still gets the --api-key/CHORUS_API_KEY prefill.
+  const skippedOutcomes = [];
+  if (selection.includes("hermes") && !(ctx.binaryOnPath ?? defaultBinaryOnPath)(["hermes"], { env })) {
+    selection = selection.filter((id) => id !== "hermes");
+    skippedOutcomes.push(out(SKIPPED, "hermes: hermes CLI not detected on PATH — no credentials seeded"));
+    if (selection.length === 0) return skippedOutcomes;
   }
 
   // The Chorus server URL is shared across all selected agents (one Chorus
@@ -480,6 +557,7 @@ export async function seedCredentials(ctx) {
   // no-op here so we take only the resolved value, never a top-level write (daemon-setup
   // no longer writes it either). Failure degrades to no cwds (daemon defaults to cwd).
   let cwds = [];
+  let cwdsRequested = false;
   try {
     const resolved = await resolveCwds(flags, {
       isTTY,
@@ -491,12 +569,13 @@ export async function seedCredentials(ctx) {
       log: typeof io.log === "function" ? io.log : () => {},
     });
     cwds = Array.isArray(resolved?.cwds) ? resolved.cwds : [];
+    cwdsRequested = resolved?.source === "flag" || resolved?.source === "interactive";
   } catch {
     cwds = [];
   }
 
   /** @type {import("../contracts.mjs").StepOutcome[]} */
-  const outcomes = [];
+  const outcomes = [...skippedOutcomes];
 
   for (let i = 0; i < selection.length; i += 1) {
     const id = selection[i];
@@ -536,16 +615,23 @@ export async function seedCredentials(ctx) {
     // (its key serves `chorus mcp`) but not woken until the operator opts in — via
     // `--daemon-wake <ids>` / `--daemon-wake-all`, or a per-agent prompt on a TTY.
     let daemonWake;
+    // Whether the operator actually ASKED for this value, as opposed to it being
+    // the non-TTY default. The distinction matters only on a re-run against an
+    // already-configured agent: applying a defaulted `false` there would quietly
+    // switch waking back OFF for an agent the operator had opted in.
+    let daemonWakeRequested = false;
     if (isWakeableAgentType(agentType)) {
       const flaggedAll = flags.daemonWakeAll === true;
       const flaggedThis = Array.isArray(flags.daemonWake) && flags.daemonWake.includes(id);
       if (flaggedAll || flaggedThis) {
         daemonWake = true;
+        daemonWakeRequested = true;
       } else if (isTTY && typeof ask === "function") {
         const ans = String(
           (await ask(`Enable daemon waking for ${identity.name} (${agentType})? [y/N]: `)) ?? "",
         ).trim();
         daemonWake = /^y(es)?$/i.test(ans);
+        daemonWakeRequested = true; // an interactive answer is an explicit choice
       } else {
         daemonWake = false; // non-TTY default: not woken
       }
@@ -667,8 +753,12 @@ export async function seedCredentials(ctx) {
     // profileInEnv / Claude Code's settingsEnvWritten). The key is only written into the 0600 file.
     let codexNote = "";
     let codexEnvWritten = false;
-    if (isCodexSelection(id)) {
-      const envPath = resolveCodexEnvPath(env);
+    const family = codexFamilySelection(id);
+    if (family) {
+      // Same sink for every Codex-family CLI (codex → ~/.codex/.env, trae → ~/.trae/.env).
+      const label = family.displayName;
+      const homeHint = `~/${family.homeDir}/.env`;
+      const envPath = resolveCodexEnvPath(env, family);
       const newProfile = identity.uuid;
       // Cross-run REPOINT detection (mirrors Claude Code): ~/.codex/.env carries ONE identity and
       // a single run configures `codex` at most once, so a DIFFERENT existing profile is a PRIOR
@@ -685,7 +775,7 @@ export async function seedCredentials(ctx) {
         if (isTTY && typeof ask === "function") {
           const ans = String(
             (await ask(
-              `Interactive Codex is currently configured as ${existingProfile}; ` +
+              `Interactive ${label} is currently configured as ${existingProfile}; ` +
                 `repoint it to ${identity.name} (${newProfile})? [y/N]: `,
             )) ?? "",
           ).trim();
@@ -694,7 +784,7 @@ export async function seedCredentials(ctx) {
             declined = true;
           }
         } else {
-          repointWarn = ` (WARNING: repointed interactive Codex from ${existingProfile} to ${newProfile})`;
+          repointWarn = ` (WARNING: repointed interactive ${label} from ${existingProfile} to ${newProfile})`;
         }
       }
       if (doWrite) {
@@ -706,15 +796,15 @@ export async function seedCredentials(ctx) {
           // "start codex from an exporting shell", no wrapper. Key never echoed.
           codexNote =
             `; wrote CHORUS_URL/CHORUS_API_KEY/CHORUS_AGENT_PROFILE into ${p} (0600)${repointWarn} — ` +
-            "interactive Codex (plugin hooks: SessionStart check-in / PostToolUse, AND shell-tool " +
-            "`chorus` calls) authenticates with no manual export. Your cho_ key is not shown here.";
+            `new ${label} processes load this environment for plugin hooks and shell-tool \`chorus\` calls; ` +
+            "running App Server sessions may still use the old environment. Your cho_ key is not shown here.";
         } catch (err) {
           // Write failed (locked/unwritable). Emit an actionable, non-secret WARNING; the export
           // hint is still shown (codexEnvWritten stays false). No launcher wrapper.
           codexNote =
             `; WARNING: could not write ${envPath} (${err?.message ?? String(err)}). ` +
-            "Interactive Codex will not reach Chorus until CHORUS_URL, CHORUS_API_KEY and " +
-            `CHORUS_AGENT_PROFILE are in ~/.codex/.env — add them there (or export them). ` +
+            `Interactive ${label} will not reach Chorus until CHORUS_URL, CHORUS_API_KEY and ` +
+            `CHORUS_AGENT_PROFILE are in ${homeHint} — add them there (or export them). ` +
             "Your cho_ key is not shown here.";
         }
       } else if (declined) {
@@ -722,13 +812,65 @@ export async function seedCredentials(ctx) {
         // loader OVERRIDES the shell, a shell export would be ignored — direct the operator to the
         // FILE, do not suggest exporting.
         codexNote =
-          `; left interactive Codex as ${existingProfile} — edit ${envPath} to change it ` +
-          "(a shell export would be overridden by Codex's ~/.codex/.env loader).";
+          `; left interactive ${label} as ${existingProfile} — edit ${envPath} to change it ` +
+          `(a shell export would be overridden by ${label}'s ${homeHint} loader).`;
       }
     }
 
-    // pi-only: ALSO write pi's global ~/.pi/agent/mcp.json so `pi-mcp-adapter` exposes the
-    // chorus_* tools to the pi agent (the ADAPTER path — chorus.ts never registers tools). The
+    // hermes-only: write $HERMES_HOME/.env so the Hermes CLI AND gateway (often a systemd/launchd
+    // service that never sees the operator's shell) load CHORUS_URL/CHORUS_API_KEY into os.environ,
+    // which is the only place the Chorus Hermes plugin reads them. Same repoint rules as Codex:
+    // the file holds ONE identity and Hermes' loader overrides the shell, so a DIFFERENT prior
+    // profile prompts on a TTY / warns on non-TTY. A successful write sets hermesEnvWritten
+    // (export hint suppressed). The key is only written into the 0600 file.
+    let hermesNote = "";
+    let hermesEnvWritten = false;
+    if (isHermesSelection(id)) {
+      const envPath = resolveHermesEnvPath(env);
+      const newProfile = identity.uuid;
+      const existingProfile = readHermesProfile(envPath);
+      const isRepoint = existingProfile !== undefined && existingProfile !== newProfile;
+      let doWrite = true;
+      let declined = false;
+      let repointWarn = "";
+      if (isRepoint) {
+        if (isTTY && typeof ask === "function") {
+          const ans = String(
+            (await ask(
+              `Hermes is currently configured as ${existingProfile}; ` +
+                `repoint it to ${identity.name} (${newProfile})? [y/N]: `,
+            )) ?? "",
+          ).trim();
+          if (!/^y(es)?$/i.test(ans)) {
+            doWrite = false;
+            declined = true;
+          }
+        } else {
+          repointWarn = ` (WARNING: repointed Hermes from ${existingProfile} to ${newProfile})`;
+        }
+      }
+      if (doWrite) {
+        try {
+          const p = writeHermesEnv({ envPath, url, apiKey, agentProfile: newProfile });
+          hermesEnvWritten = true;
+          hermesNote =
+            `; wrote CHORUS_URL/CHORUS_API_KEY/CHORUS_AGENT_PROFILE into ${p} (0600)${repointWarn} — ` +
+            "Hermes loads it at CLI and gateway startup; restart a running gateway (hermes gateway restart) " +
+            "to pick it up. Your cho_ key is not shown here.";
+        } catch (err) {
+          hermesNote =
+            `; WARNING: could not write ${envPath} (${err?.message ?? String(err)}). ` +
+            "The Hermes gateway will not reach Chorus until CHORUS_URL and CHORUS_API_KEY are in " +
+            `${envPath} — add them there. Your cho_ key is not shown here.`;
+        }
+      } else if (declined) {
+        hermesNote =
+          `; left Hermes as ${existingProfile} — edit ${envPath} to change it ` +
+          "(a shell export would be overridden by Hermes' .env loader).";
+      }
+    }
+
+    // pi-only: write the selected native or legacy backend's global MCP configuration. The
     // Authorization header references the key by env var (`Bearer ${CHORUS_API_KEY}`), so NO
     // literal cho_ key is written — the pi analogue of Codex's keyless [mcp_servers.chorus]
     // bearer_token_env_var and CC's plugin .mcp.json ${VAR} interpolation. The URL is not a
@@ -741,44 +883,76 @@ export async function seedCredentials(ctx) {
     let piNote = "";
     let piMcpWritten = false;
     if (isPiSelection(id)) {
-      const configPath = resolvePiMcpConfigPath(env);
+      const backend = probePiBackend({ run: ctx.run, env, cwd: ctx.cwd });
+      const configPath = resolvePiMcpConfigPath(env, backend);
       try {
-        const p = writePiMcp({ configPath, url });
+        const p = writePiMcp({ configPath, url, backend });
         piMcpWritten = true;
         piNote =
           `; wrote mcpServers.chorus (Authorization: Bearer \${CHORUS_API_KEY}) into ${p} (0600) — ` +
-          "pi-mcp-adapter exposes the chorus_* tools with the cho_ key env-sourced (no literal key on " +
-          "disk). Interactive pi still needs CHORUS_API_KEY (+ CHORUS_AGENT_PROFILE) exported in its " +
+          (backend.supported !== true ? `${backend.reason} MCP setup is incomplete. ` : backend.mode === "native"
+            ? "native MCP uses its default codemode; no adapter is required. "
+            : "legacy pi-mcp-adapter 5.0.0 uses mcp-adapter.json (takes precedence over migrated mcp.json). Fresh Chorus configuration enables directTools:true; existing user choices are preserved. Direct tool exposure is required for workflow/reviewer tool names. ") +
+          "Package/configuration setup does not verify live MCP connectivity. No literal key is written. " +
+          "Interactive pi still needs CHORUS_API_KEY (+ CHORUS_AGENT_PROFILE) exported in its " +
           "shell; the daemon injects them for the wake path. Your cho_ key is not shown here.";
-      } catch (err) {
+      } catch {
         piNote =
-          `; WARNING: could not write ${configPath} (${err?.message ?? String(err)}). ` +
+          `; WARNING: could not write ${configPath} safely; inspect existing configuration without overwriting it. ` +
           "pi will not reach Chorus MCP until an mcpServers.chorus entry with an env-referenced " +
           `Authorization (Bearer \${CHORUS_API_KEY}) exists — add it to ${configPath}. ` +
           "Your cho_ key is not shown here.";
       }
     }
 
-    // Combined side-file note + hint-suppression flags (dsh, claude, codex, and pi are mutually
+    // Combined side-file note + hint-suppression flags (dsh, claude, codex, hermes, and pi are mutually
     // exclusive selection ids, so at most one note is set per iteration). piMcpWritten is carried
     // for observability but is NOT a hint-suppression flag (see the pi branch above).
-    const sideNote = `${dshNote}${claudeNote}${codexNote}${piNote}`;
+    const sideNote = `${dshNote}${claudeNote}${codexNote}${hermesNote}${piNote}`;
     const hintFlags = {
       ...(profileInEnv ? { profileInEnv: true } : {}),
       ...(settingsEnvWritten ? { settingsEnvWritten: true } : {}),
-      ...(codexEnvWritten ? { codexEnvWritten: true } : {}),
+      // codexEnvAgentId names WHICH Codex-family selection wrote its .env (codex | trae), so the
+      // per-agent restart step never mistakes one fork's write for the other's.
+      ...(codexEnvWritten ? { codexEnvWritten: true, codexEnvAgentId: id } : {}),
+      ...(hermesEnvWritten ? { hermesEnvWritten: true } : {}),
       ...(piMcpWritten ? { piMcpWritten: true } : {}),
     };
 
     if (!res.ok) {
+      // The key already backs an agent, so `append` wrote nothing — including the
+      // daemonWake / cwds computed for THIS run. Apply those to the existing entry
+      // instead: without this, `--daemon-wake <id>` could never switch waking on
+      // for an agent that was already configured, and still reported success.
+      const requested = {
+        ...(daemonWakeRequested ? { daemonWake } : {}),
+        ...(cwdsRequested && cwds.length ? { cwds } : {}),
+      };
+      // Identity is carried either way so the orchestrator can still print the
+      // CHORUS_AGENT_PROFILE export hint on an idempotent re-run.
+      const meta = { agentUuid: identity.uuid, agentName: identity.name, ...hintFlags };
+      const settingNames = Object.keys(requested);
+      if (settingNames.length === 0) {
+        outcomes.push(
+          out(SKIPPED, `${id}: ${identity.name} (${identity.uuid}) already configured (same key) — left unchanged${sideNote}`, meta),
+        );
+        continue;
+      }
+      const upd = updateSettings({ apiKey, ...requested });
+      if (!upd.ok) {
+        // Settings were requested and could not be applied: report it as a failure
+        // so a scripted run sees a nonzero exit instead of "Done".
+        outcomes.push(
+          out(FAILED, `${id}: ${identity.name} (${identity.uuid}) is configured, but ${settingNames.join(" / ")} could not be applied `
+            + `(${upd.reason}) — edit ~/.chorus/daemon.json, or remove the agent with \`chorus agents remove ${identity.name}\` and add it again${sideNote}`, meta),
+        );
+        continue;
+      }
+      // changed:false is a genuine no-op — report it as SKIPPED, not as work done.
       outcomes.push(
-        out(
-          SKIPPED,
-          `${id}: ${identity.name} (${identity.uuid}) already configured (same key) — left unchanged${sideNote}`,
-          // Carry the identity so the orchestrator can print a CHORUS_AGENT_PROFILE
-          // export hint even on an idempotent re-run (the agent is still configured).
-          { agentUuid: identity.uuid, agentName: identity.name, ...hintFlags },
-        ),
+        upd.changed
+          ? out(SEEDED, `${id}: ${identity.name} (${identity.uuid}) already configured (same key) — updated ${upd.applied.join(" / ")} on agents[${upd.index}]${sideNote}`, meta)
+          : out(SKIPPED, `${id}: ${identity.name} (${identity.uuid}) already configured (same key) — ${settingNames.join(" / ")} already at the requested value${sideNote}`, meta),
       );
       continue;
     }

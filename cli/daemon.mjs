@@ -36,15 +36,16 @@ import { formatBanner, agentNotFoundWarningLine } from "./daemon-banner.mjs";
 import { ChorusClient, validateAndFetchIdentity } from "./chorus-client.mjs";
 import { SseListener } from "./sse-listener.mjs";
 import { createBackfill } from "./backfill.mjs";
+import { createDeliveryRecovery } from "./delivery-recovery.mjs";
 import { EventRouter } from "./event-router.mjs";
 import { WakeQueue } from "./wake-queue.mjs";
 import { Waker } from "./waker.mjs";
+import { executionKey } from "./session-anchor.mjs";
 import { LineageResolver } from "./lineage.mjs";
-import { resolveClaudePath, isNewSession } from "./claude-spawner.mjs";
-import { resolveCodexPath } from "./codex-spawner.mjs";
+import { isNewSession } from "./claude-spawner.mjs";
+import { findAgentCli } from "./agent-cli-probe.mjs";
 import { resolveDshPath } from "./dsh-spawner.mjs";
 import { prepareManagedDshConfig } from "./dsh-managed-config.mjs";
-import { resolveKiroPath } from "./kiro-spawner.mjs";
 import { selectSpawner } from "./spawner-select.mjs";
 import { overlayAgentEnv } from "./agent-cli-config.mjs";
 import {
@@ -296,6 +297,7 @@ export function buildDaemon(creds, deps = {}) {
         createTranscriptUploadHooks({
           url: creds.url,
           apiKey: creds.apiKey,
+          agentType,
           logger,
           fetchImpl: deps.fetchImpl,
         }),
@@ -319,8 +321,18 @@ export function buildDaemon(creds, deps = {}) {
         hooks,
         logger,
         reportInterrupt,
+        postComment: (comment) => mcpClient.callTool("chorus_add_comment", comment),
         advanceTurn,
+        getConnectionUuid: () => connectionState.connectionUuid,
         verbose,
+        onAdmissionCancelled: (turnUuids, deliveryAdmissions) => {
+          router.releaseAccepted(turnUuids, deliveryAdmissions);
+          recovery.reconcile();
+        },
+        onAdmissionRejected: (report) => {
+          router.rejectAdmission(report);
+          recovery.reconcile();
+        },
         validateRuntimeCwd: (runtimeCwd) => validateDirectory({ cwd: runtimeCwd, browseRoots }),
         killer: deps.killer,
         sigintTimeoutMs,
@@ -365,15 +377,18 @@ export function buildDaemon(creds, deps = {}) {
       // waker selected by the first item's runtimeCwd.
       wakeBatch: (notifications, key, attribution) =>
         selectWaker(notifications[0]).wakeBatch(notifications, key, attribution),
-      markInterrupting(entityType, entityUuid) {
+      markInterrupting(entityType, entityUuid, sessionId = "") {
         for (const candidate of runtimeWakers.values()) {
-          if (candidate.executions.has(`${entityType}:${entityUuid}`)) {
-            candidate.markInterrupting(entityType, entityUuid);
+          if (candidate.executions.has(executionKey(entityType, entityUuid, sessionId))) {
+            candidate.markInterrupting(entityType, entityUuid, sessionId);
           }
         }
       },
       interruptAll() {
         for (const candidate of runtimeWakers.values()) candidate.interruptAll();
+      },
+      cancelPendingAdmissions() {
+        for (const candidate of runtimeWakers.values()) candidate.cancelPendingAdmissions?.();
       },
       buildExecutionSnapshot: () =>
         [...runtimeWakers.values()].flatMap((candidate) => candidate.buildExecutionSnapshot()),
@@ -416,6 +431,7 @@ export function buildDaemon(creds, deps = {}) {
       resumeReason,
       runtimeCwd,
       orchestrator,
+      sessionId,
     ) => {
       router.dispatchResume?.({
         entityType,
@@ -423,9 +439,10 @@ export function buildDaemon(creds, deps = {}) {
         resumeReason,
         runtimeCwd,
         orchestrator,
+        ...(sessionId !== undefined ? { sessionId } : {}),
       });
     };
-    const deliverTurn = (turnUuid) => backfill?.pendingTurnsOnly?.(turnUuid);
+    const deliverTurn = (turnUuid) => recovery.deliver(turnUuid);
     const onControl = createControlHandler({
       waker,
       getConnectionUuid: () => connectionState.connectionUuid,
@@ -466,9 +483,11 @@ export function buildDaemon(creds, deps = {}) {
       url: creds.url,
       apiKey: creds.apiKey,
       getConnectionUuid: () => connectionState.connectionUuid,
-      dispatchPendingTurn: (turn) => router.dispatchPendingTurn?.(turn),
+      dispatchPendingTurn: (turn, options) => router.dispatchPendingTurn?.(turn, options),
+      reconcilePendingTurns: (turns) => router.reconcilePendingTurns(turns),
       fetchImpl: deps.fetchImpl,
     });
+    const recovery = createDeliveryRecovery({ router, backfill, getConnectionUuid: () => connectionState.connectionUuid, logger });
 
     // Per-connection SSE listener, self-reporting THIS connection's cwd so the server
     // registers it as a distinct (agent, clientType, host, cwd) row. Test injection:
@@ -496,9 +515,11 @@ export function buildDaemon(creds, deps = {}) {
         // The working directory THIS connection serves (T3). `undefined` ⇒ the listener
         // reports its process cwd (single-path / HARD-1). It is just the served path.
         cwd,
-        onEvent: (event) => router.dispatch(event),
+        onEvent: (event) => recovery.dispatch(event),
         onConnectionId: (connectionUuid) => {
+          if (connectionState.connectionUuid && connectionState.connectionUuid !== connectionUuid) waker.cancelPendingAdmissions();
           connectionState.connectionUuid = connectionUuid;
+          recovery.register();
           logger.info(
             `[Chorus] registered as connection ${connectionUuid}` +
               (cwd ? ` (cwd=${cwd})` : "")
@@ -523,6 +544,8 @@ export function buildDaemon(creds, deps = {}) {
               `Stop the other daemon (or wait for it to go offline) and restart to take it over.`
           );
           outcome.skipped = true;
+          recovery.stop();
+          waker.cancelPendingAdmissions();
           // Tear down THIS path's listener: no reconnect, no re-probe (Q4).
           sseListener.disconnect?.();
           // Terminal outcome: this path conflicted (idempotent — counts once).
@@ -530,7 +553,7 @@ export function buildDaemon(creds, deps = {}) {
         },
         onControl,
         acknowledgeHeartbeat: (registration) => daemonRestClient.heartbeat(registration),
-        onReconnect: backfill,
+        onReconnect: () => { recovery.suspend(); },
         logger,
       });
 
@@ -542,6 +565,7 @@ export function buildDaemon(creds, deps = {}) {
       queue,
       router,
       backfill,
+      recovery,
       sseListener,
       hooks,
       outcome,
@@ -584,6 +608,7 @@ export function buildDaemon(creds, deps = {}) {
       // 1. Stop taking new work: disconnect the SSE listeners (no new notifications)
       //    and latch the queue (queued-but-unstarted wakes never spawn).
       for (const c of connections) {
+        c.recovery?.stop();
         c.sseListener.disconnect?.();
         // Latch each connection's OWN queue (queues are per-connection now — add-daemon-
         // wake-coalescing) so queued-but-unstarted wakes never spawn.
@@ -817,12 +842,18 @@ export async function runDaemon(flags = {}, deps = {}) {
   const writeCreds = deps.writeLoginFile ?? writeLoginFile;
   const version = deps.version ?? readVersion();
   // Backend executable resolvers — injectable for tests. The SELECTED backend's
-  // resolver runs below (claude-code → findClaude, codex → findCodex), so the
-  // banner shows the right binary instead of always probing for `claude`.
-  const findClaude = deps.resolveClaudePath ?? resolveClaudePath;
-  const findCodex = deps.resolveCodexPath ?? resolveCodexPath;
+  // resolver runs below via findAgentCli (claude-code → claude, codex → codex,
+  // trae → traecli, …), so the banner shows the right binary instead of always
+  // probing for `claude`. Undefined entries fall back to the real resolvers.
+  const cliResolvers = {
+    resolveClaudePath: deps.resolveClaudePath,
+    resolveCodexPath: deps.resolveCodexPath,
+    resolveDshPath: deps.resolveDshPath,
+    resolveKiroPath: deps.resolveKiroPath,
+    resolvePiPath: deps.resolvePiPath,
+    resolveTraePath: deps.resolveTraePath,
+  };
   const findDsh = deps.resolveDshPath ?? resolveDshPath;
-  const findKiro = deps.resolveKiroPath ?? resolveKiroPath;
   const verbose = flags.verbose === true || env.CHORUS_VERBOSE === "1";
 
   // Resolve the agent backend (default claude-code). An unknown --agent /
@@ -1033,14 +1064,7 @@ export async function runDaemon(flags = {}, deps = {}) {
   // backend probes its own binary, including the `dsh` CLI for dsh, so the
   // startup banner and warning report the selected runtime rather than Claude.
   const discoveryEnv = overlayAgentEnv(env, cliConfig.env);
-  const cliPath =
-    agentType === "codex"
-      ? findCodex({ env: discoveryEnv })
-      : agentType === "kiro"
-        ? findKiro({ env: discoveryEnv })
-        : agentType === "dsh"
-          ? findDsh({ env: discoveryEnv })
-          : findClaude({ env: discoveryEnv });
+  const cliPath = findAgentCli(agentType, { env: discoveryEnv }, cliResolvers);
 
   // The daemon.json the layered config readers (credentials, sigint timeout, cwds)
   // consult. Surfacing its absolute path + presence in the banner makes it obvious

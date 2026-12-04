@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { getAgentAvatarDataUri } from "@/components/ui/agent-avatar";
+import { getUserAvatarDataUri } from "@/components/ui/user-avatar";
 
 // Localized strings the (module-level, hook-less) popup renderer needs. Built in
 // the component via useTranslations and threaded through as plain strings.
@@ -97,6 +98,7 @@ export interface Mentionable {
   type: "user" | "agent";
   uuid: string;
   name: string;
+  avatarSeed?: string | null;
   email?: string;
   roles?: string[];
   // Agent liveness (agents only; see mention.service.ts). `online` drives the
@@ -435,6 +437,39 @@ function plainTextToEditorContent(text: string): Record<string, unknown> {
 
 // ── Imperative suggestion popup rendering ──────────────────────
 
+type ClientRectSource = DOMRect | null | (() => DOMRect | null) | undefined;
+
+// Anchor the fixed-position popup to the caret rect: below it, or above it when
+// there is too little room below. Exported for unit testing.
+export function positionSuggestionPopup(popup: HTMLElement, clientRect: ClientRectSource) {
+  const rect = typeof clientRect === "function" ? clientRect() : clientRect;
+  if (!rect) return;
+  popup.style.position = "fixed";
+  popup.style.left = `${rect.left}px`;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  if (spaceBelow < 220) {
+    popup.style.top = "";
+    popup.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+  } else {
+    popup.style.bottom = "";
+    popup.style.top = `${rect.bottom + 4}px`;
+  }
+}
+
+// Keeps the popup glued to the caret while the editor itself moves without a
+// Tiptap update — e.g. typing "@" while a Sheet is still sliding in, or when an
+// ancestor scrolls. Returns a cleanup function.
+export function trackSuggestionPopup(popup: HTMLElement, getClientRect: () => ClientRectSource) {
+  const reposition = () => positionSuggestionPopup(popup, getClientRect());
+  const events = ["animationend", "transitionend", "scroll"] as const;
+  for (const type of events) document.addEventListener(type, reposition, true);
+  window.addEventListener("resize", reposition);
+  return () => {
+    for (const type of events) document.removeEventListener(type, reposition, true);
+    window.removeEventListener("resize", reposition);
+  };
+}
+
 // Exported for unit testing the row DOM (dot / count badge / roles-removed /
 // user-row-unchanged) without booting a full Tiptap editor + suggestion flow.
 export function createSuggestionPopupRenderer(
@@ -512,11 +547,6 @@ export function createSuggestionPopupRenderer(
       const avatarWrap = document.createElement("div");
       avatarWrap.className = "relative shrink-0";
 
-      // Agents render the shared DiceBear Voxel Bot avatar (same seed = name as the
-      // React <AgentAvatar>). This is raw-DOM, so we mount the generated data URI
-      // on an <img>; on a generation failure we fall back to the Bot glyph. Users
-      // keep the plain User-icon avatar tile, unchanged. Reduced-motion is read
-      // synchronously here (client-only render path) to pick the static form.
       if (item.type === "agent") {
         const prefersReducedMotion =
           typeof window !== "undefined" &&
@@ -553,6 +583,15 @@ export function createSuggestionPopupRenderer(
           "flex h-6 w-6 items-center justify-center rounded-full bg-border text-muted-foreground";
         avatar.innerHTML =
           '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+        avatar.setAttribute("aria-hidden", "true");
+        const uri = getUserAvatarDataUri(item.avatarSeed);
+        if (uri) {
+          const image = document.createElement("img");
+          image.src = uri;
+          image.alt = "";
+          image.className = "h-6 w-6 rounded-full";
+          image.onload = () => avatar.replaceChildren(image);
+        }
         avatarWrap.appendChild(avatar);
       }
 
@@ -813,6 +852,9 @@ export const MentionEditor = forwardRef<MentionEditorRef, MentionEditorProps>(
     const keyDownRef = useRef<KeyDownHandler | null>(null);
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const popupRef = useRef<HTMLDivElement | null>(null);
+    // Latest caret rect source + listener cleanup for repositioning the popup.
+    const clientRectRef = useRef<ClientRectSource>(null);
+    const stopTrackingRef = useRef<(() => void) | null>(null);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const currentCommandRef = useRef<((attrs: any) => void) | null>(null);
     const [, forceUpdate] = useState(0);
@@ -1000,22 +1042,10 @@ export const MentionEditor = forwardRef<MentionEditorRef, MentionEditorProps>(
                   popupRef.current = popup;
                   currentCommandRef.current = props.command;
 
-                  if (props.clientRect) {
-                    const rect =
-                      typeof props.clientRect === "function"
-                        ? props.clientRect()
-                        : props.clientRect;
-                    if (rect) {
-                      popup.style.position = "fixed";
-                      popup.style.left = `${rect.left}px`;
-                      const spaceBelow = window.innerHeight - rect.bottom;
-                      if (spaceBelow < 220) {
-                        popup.style.bottom = `${window.innerHeight - rect.top + 4}px`;
-                      } else {
-                        popup.style.top = `${rect.bottom + 4}px`;
-                      }
-                    }
-                  }
+                  clientRectRef.current = props.clientRect;
+                  positionSuggestionPopup(popup, props.clientRect);
+                  stopTrackingRef.current?.();
+                  stopTrackingRef.current = trackSuggestionPopup(popup, () => clientRectRef.current);
 
                   // Mount inside the editor wrapper (not document.body) so the
                   // popup lives within the same DOM subtree as the editor. When
@@ -1043,22 +1073,9 @@ export const MentionEditor = forwardRef<MentionEditorRef, MentionEditorProps>(
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 onUpdate: (props: any) => {
                   currentCommandRef.current = props.command;
-                  if (popupRef.current && props.clientRect) {
-                    const rect =
-                      typeof props.clientRect === "function"
-                        ? props.clientRect()
-                        : props.clientRect;
-                    if (rect) {
-                      popupRef.current.style.left = `${rect.left}px`;
-                      const spaceBelow = window.innerHeight - rect.bottom;
-                      if (spaceBelow < 220) {
-                        popupRef.current.style.top = "";
-                        popupRef.current.style.bottom = `${window.innerHeight - rect.top + 4}px`;
-                      } else {
-                        popupRef.current.style.bottom = "";
-                        popupRef.current.style.top = `${rect.bottom + 4}px`;
-                      }
-                    }
+                  clientRectRef.current = props.clientRect;
+                  if (popupRef.current) {
+                    positionSuggestionPopup(popupRef.current, props.clientRect);
                   }
 
                   if (popupRef.current) {
@@ -1081,6 +1098,9 @@ export const MentionEditor = forwardRef<MentionEditorRef, MentionEditorProps>(
                   return false;
                 },
                 onExit: () => {
+                  stopTrackingRef.current?.();
+                  stopTrackingRef.current = null;
+                  clientRectRef.current = null;
                   popupRef.current?.remove();
                   popupRef.current = null;
                   currentCommandRef.current = null;
@@ -1144,6 +1164,9 @@ export const MentionEditor = forwardRef<MentionEditorRef, MentionEditorProps>(
         editor.setEditable(!disabled);
       }
     }, [disabled, editor]);
+
+    // Drop popup reposition listeners if unmounted mid-suggestion.
+    useEffect(() => () => stopTrackingRef.current?.(), []);
 
     const insertProgrammaticReply = useCallback(
       (attrs: {

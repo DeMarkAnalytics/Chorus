@@ -1,8 +1,14 @@
 // src/app/api/events/notifications/route.ts
 // User-scoped SSE endpoint for real-time notification delivery
-// Auth via cookie (EventSource automatically sends cookies)
+// Auth via getAuthContext, which accepts both paths:
+//  - Browser: session cookie. EventSource sends cookies automatically but cannot
+//    set custom headers, so the web UI relies on the cookie.
+//  - Agent daemon: `Authorization: Bearer cho_…` API key. The daemon reads the
+//    stream with fetch (cli/sse-listener.mjs), not EventSource, so it is not
+//    subject to that header limitation. This is its primary wake channel.
 
 import { getAuthContext } from "@/lib/auth";
+import { createSseAuthGate } from "@/lib/sse-auth";
 import { eventBus, controlEventName, type ProjectAccessChangedEvent } from "@/lib/event-bus";
 import { canActorAccessProject, membershipPrincipal } from "@/services/project-access.service";
 import logger from "@/lib/logger";
@@ -18,7 +24,7 @@ import {
   reconcileOffline,
   publishExecutionChange,
 } from "@/services/daemon-execution.service";
-import { canAgentReceiveTurn, reconcileOrphanTurns } from "@/services/daemon-session.service";
+import { canAgentReceiveTurn, getWakeRecoveryDelivery, reconcileOrphanTurns } from "@/services/daemon-session.service";
 import { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +34,8 @@ export async function GET(request: NextRequest) {
   if (!auth) {
     return new Response("Unauthorized", { status: 401 });
   }
+  const wakeRecoveryProtocol = request.nextUrl.searchParams.get("wakeRecoveryProtocol");
+  if (wakeRecoveryProtocol !== null && wakeRecoveryProtocol !== "1") return new Response("Unsupported wake recovery protocol", { status: 400 });
 
   // Self-report registry (auth is already settled above — these query params
   // are read AFTER auth and never influence the authorization outcome).
@@ -48,17 +56,12 @@ export async function GET(request: NextRequest) {
   const conn = isConnectionConflict(registration) ? null : registration;
 
   const userKey = `${auth.type}:${auth.actorUuid}`;
-  const encoder = new TextEncoder();
-
-  const stream = new ReadableStream({
+  let closeStream: (() => void) | undefined;
+  const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const send = (data: string) => {
-        try {
-          controller.enqueue(encoder.encode(data));
-        } catch {
-          // Stream closed
-        }
-      };
+      const delivery = createSseAuthGate(request, auth, controller, () => cleanup());
+      closeStream = delivery.close;
+      const send = delivery.send;
 
       // Send initial connection confirmation
       send(": connected\n\n");
@@ -82,6 +85,7 @@ export async function GET(request: NextRequest) {
           `data: ${JSON.stringify({
             type: "connection_registered",
             connectionUuid: conn.uuid,
+            ...(wakeRecoveryProtocol === "1" ? { wakeRecoveryProtocol: 1 } : {}),
             ...(acknowledgmentAware ? { connectedAt: conn.connectedAt.toISOString() } : {}),
           })}\n\n`,
         );
@@ -99,11 +103,11 @@ export async function GET(request: NextRequest) {
       eventBus.on("project_access_changed", accessChanged);
       const deliverGuarded = (event: Record<string, unknown>, allowed: () => Promise<boolean>) => {
         deliveryChain = deliveryChain.then(async () => {
-          for (let attempt = 0; attempt < 3 && !request.signal.aborted; attempt++) {
+          for (let attempt = 0; attempt < 3 && !request.signal.aborted && !delivery.closed; attempt++) {
             const revision = accessRevision;
             const canDeliver = await allowed();
             if (revision !== accessRevision) continue;
-            if (canDeliver) send(`data: ${JSON.stringify(event)}\n\n`);
+            if (canDeliver) await send(`data: ${JSON.stringify(event)}\n\n`, undefined, () => revision === accessRevision);
             return;
           }
         }).catch((err) => {
@@ -113,12 +117,31 @@ export async function GET(request: NextRequest) {
 
       // Creation-time filtering is insufficient for delayed/Redis delivery.
       const handler = (event: Record<string, unknown>) => {
+        const legacy = { ...event };
+        delete legacy.wakeContext;
+        delete legacy.turnUuid;
+        delete legacy.wakeRecoveryOnly;
+        if (event.wakeRecoveryOnly && (!conn || wakeRecoveryProtocol !== "1")) return;
+        if (conn && wakeRecoveryProtocol === "1" && event.type === "new_notification") {
+          const delivery = { ...event, wakeRecoveryProtocol: 1, wakeContext: null, suppressWake: true } as Record<string, unknown>;
+          if (typeof event.turnUuid === "string") {
+            deliverGuarded(delivery, async () => {
+              const recovered = await getWakeRecoveryDelivery(auth.companyUuid, auth.actorUuid, conn.uuid, event.turnUuid as string);
+              if (!recovered) return false;
+              Object.assign(delivery, recovered, { suppressWake: event.suppressWake === true || !recovered.wakeContext });
+              return true;
+            });
+          } else if (typeof event.projectUuid === "string" && event.projectUuid) {
+            deliverGuarded(delivery, () => canActorAccessProject(auth.companyUuid, { type: auth.type, uuid: auth.actorUuid }, event.projectUuid as string, "viewer"));
+          } else send(`data: ${JSON.stringify(delivery)}\n\n`);
+          return;
+        }
         if (typeof event.projectUuid === "string" && event.projectUuid) {
-          deliverGuarded(event, () => canActorAccessProject(
+          deliverGuarded(legacy, () => canActorAccessProject(
             auth.companyUuid, { type: auth.type, uuid: auth.actorUuid }, event.projectUuid as string, "viewer",
           ));
         } else {
-          send(`data: ${JSON.stringify(event)}\n\n`);
+          send(`data: ${JSON.stringify(legacy)}\n\n`);
         }
       };
 
@@ -135,7 +158,17 @@ export async function GET(request: NextRequest) {
         ? (event: Record<string, unknown>) => {
             if (event.command === "deliver_turn") {
               if (typeof event.turnUuid !== "string") return;
-              deliverGuarded(event, () => canAgentReceiveTurn(auth.companyUuid, auth.actorUuid, event.turnUuid as string));
+              if (wakeRecoveryProtocol === "1") {
+                const delivery = { ...event, wakeRecoveryProtocol: 1 };
+                deliverGuarded(delivery, async () => {
+                  const recovered = await getWakeRecoveryDelivery(auth.companyUuid, auth.actorUuid, conn.uuid, event.turnUuid as string);
+                  if (!recovered) return false;
+                  Object.assign(delivery, recovered);
+                  return true;
+                });
+                return;
+              }
+              deliverGuarded(event, () => canAgentReceiveTurn(auth.companyUuid, auth.actorUuid, event.turnUuid as string, conn.uuid));
             } else {
               send(`data: ${JSON.stringify(event)}\n\n`);
             }
@@ -147,14 +180,14 @@ export async function GET(request: NextRequest) {
 
       // Heartbeat every 30s to keep connection alive
       const heartbeat = setInterval(() => {
-        send(": heartbeat\n\n");
-        // Liveness safety net: bump lastSeenAt. Fire-and-forget — the service
-        // swallows + logs its own errors and never throws.
-        if (conn && !acknowledgmentAware) void touchConnection(auth.companyUuid, conn);
+        void send(": heartbeat\n\n", () => {
+          // Never maintain daemon liveness with revoked credentials.
+          if (conn && !acknowledgmentAware) void touchConnection(auth.companyUuid, conn);
+        });
       }, 30_000);
 
-      // Cleanup on abort (client disconnect)
-      request.signal.addEventListener("abort", () => {
+      // The same idempotent cleanup runs on revocation, abort, and reader cancel.
+      const cleanup = () => {
         eventBus.off(`notification:${userKey}`, handler);
         eventBus.off("project_access_changed", accessChanged);
         // Tear down the per-connection control subscription alongside the
@@ -163,11 +196,6 @@ export async function GET(request: NextRequest) {
           eventBus.off(controlEventName(conn.uuid), controlHandler);
         }
         clearInterval(heartbeat);
-        try {
-          controller.close();
-        } catch {
-          // Already closed
-        }
         // Primary disconnect signal: mark the registry row offline, then
         // reconcile its running/queued execution rows to the `ended` terminal
         // state (rows retained as history) and push the now-empty active set to
@@ -190,8 +218,10 @@ export async function GET(request: NextRequest) {
           }, STALE_THRESHOLD_MS);
           orphanTimer.unref?.();
         }
-      });
+      };
+      if (request.signal.aborted) delivery.close();
     },
+    cancel() { closeStream?.(); },
   });
 
   return new Response(stream, {

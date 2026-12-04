@@ -1,4 +1,5 @@
 import { NON_OPERATION_TURN } from "@/services/daemon-operation";
+import { DAEMON_OWNED_TURN } from "@/services/daemon-cli-lease";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // ===== Prisma mock =====
@@ -33,6 +34,7 @@ const mockPrisma = vi.hoisted(() => {
     },
     daemonExecution: {
     findFirst: vi.fn(),
+    findMany: vi.fn(),
     },
     notification: { findFirst: vi.fn() },
   } as Record<string, any>;
@@ -106,6 +108,8 @@ import {
   advanceTurnForWake,
   resolveControlSessionId,
   getPendingTurnsForConnection,
+  createResumeTurn,
+  RESUME_TURN_PROMPT_TEXT,
   canAgentReceiveTurn,
   reconcileOrphanTurns,
   SessionReadOnlyError,
@@ -121,7 +125,10 @@ const connectionUuid = "conn-0000-0000-0000-000000000001";
 const sessionUuid = "sess-0000-0000-0000-000000000001";
 const sessionId = "idea-0000-0000-0000-000000000001"; // directIdeaUuid as session id
 const turnUuid = "turn-0000-0000-0000-000000000001";
-const nonResearchTurn = NON_OPERATION_TURN;
+const legacyDeliveryFilter = {
+  OR: [{ wakeTargetConnectionUuid: null }, { wakeTargetConnectionUuid: connectionUuid }],
+};
+const legacyFifoFilter = { AND: [NON_OPERATION_TURN, legacyDeliveryFilter, DAEMON_OWNED_TURN] };
 
 function sessionRow(overrides: Partial<Record<string, unknown>> = {}) {
   return {
@@ -1056,6 +1063,12 @@ describe("getVisibleSessions", () => {
     expect(mockPrisma.daemonSession.findMany.mock.calls[0][0]).toEqual({
       where: { companyUuid, agent: { ownerUuid } },
       orderBy: { lastTurnAt: "desc" },
+      include: {
+        turns: {
+          where: expect.any(Object), orderBy: { seq: "desc" }, take: 1,
+          select: { backendSessionId: true },
+        },
+      },
     });
     expect(result).toHaveLength(1);
     expect(result[0].uuid).toBe(sessionUuid);
@@ -2203,7 +2216,7 @@ describe("appendTranscriptMessages", () => {
     expect(sessionWhere).toEqual({ agentUuid, companyUuid, sessionId });
     // Running turn, oldest-first (status: running). NOT seq desc.
     const turnQuery = mockPrisma.daemonSessionTurn.findFirst.mock.calls[0][0];
-    expect(turnQuery.where).toEqual({ sessionUuid, status: "running" });
+    expect(turnQuery.where).toEqual({ sessionUuid, status: "running", ...DAEMON_OWNED_TURN });
     expect(turnQuery.orderBy).toEqual({ seq: "asc" });
   });
 
@@ -2226,9 +2239,9 @@ describe("appendTranscriptMessages", () => {
     });
     expect(result.ok).toBe(true);
     const runningQuery = mockPrisma.daemonSessionTurn.findFirst.mock.calls[0][0];
-    expect(runningQuery.where).toEqual({ sessionUuid, status: "running" });
+    expect(runningQuery.where).toEqual({ sessionUuid, status: "running", ...DAEMON_OWNED_TURN });
     const fallbackQuery = mockPrisma.daemonSessionTurn.findFirst.mock.calls[1][0];
-    expect(fallbackQuery.where).toEqual({ sessionUuid });
+    expect(fallbackQuery.where).toEqual({ sessionUuid, ...DAEMON_OWNED_TURN });
     expect(fallbackQuery.orderBy).toEqual({ seq: "desc" });
   });
 
@@ -2643,11 +2656,14 @@ describe("advanceTurnForWake", () => {
     // Session resolved under the agent + company + business-key fence.
     expect(mockPrisma.daemonSession.findFirst).toHaveBeenCalledWith({
       where: { agentUuid, companyUuid, sessionId },
-      select: { uuid: true, originConnectionUuid: true },
+      select: {
+        uuid: true, originConnectionUuid: true, sessionId: true,
+        cliLeaseHolder: true, cliLeaseExpiresAt: true,
+      },
     });
     // Execution row resolved for the weak link.
     expect(mockPrisma.daemonExecution.findFirst).toHaveBeenCalledWith({
-      where: { companyUuid, connectionUuid, entityType: "task", entityUuid: "task-9" },
+      where: { companyUuid, connectionUuid, entityType: "task", entityUuid: "task-9", sessionId: "" },
       select: { uuid: true },
     });
     // advanceTurn wrote running + a startedAt + the resolved executionUuid.
@@ -2666,7 +2682,7 @@ describe("advanceTurnForWake", () => {
     ownedSessionWithLatestTurn("pending");
     await advanceTurnForWake({ companyUuid, agentUuid, connectionUuid, sessionId, status: "running" });
     const runningResolve = mockPrisma.daemonSessionTurn.findFirst.mock.calls[0][0];
-    expect(runningResolve.where).toEqual({ sessionUuid, status: "pending", ...nonResearchTurn });
+    expect(runningResolve.where).toEqual({ sessionUuid, status: "pending", ...legacyFifoFilter });
     expect(runningResolve.orderBy).toEqual({ seq: "asc" });
 
     vi.clearAllMocks();
@@ -2675,7 +2691,7 @@ describe("advanceTurnForWake", () => {
     ownedSessionWithLatestTurn("running");
     await advanceTurnForWake({ companyUuid, agentUuid, connectionUuid, sessionId, status: "ended" });
     const endedResolve = mockPrisma.daemonSessionTurn.findFirst.mock.calls[0][0];
-    expect(endedResolve.where).toEqual({ sessionUuid, status: "running", ...nonResearchTurn });
+    expect(endedResolve.where).toEqual({ sessionUuid, status: "running", ...legacyFifoFilter });
     expect(endedResolve.orderBy).toEqual({ seq: "asc" });
   });
 
@@ -2718,7 +2734,10 @@ describe("advanceTurnForWake", () => {
     expect(res).toMatchObject({ ok: true });
     expect(mockPrisma.daemonSession.findFirst).toHaveBeenCalledWith({
       where: { agentUuid, companyUuid, sessionId },
-      select: { uuid: true, originConnectionUuid: true },
+      select: {
+        uuid: true, originConnectionUuid: true, sessionId: true,
+        cliLeaseHolder: true, cliLeaseExpiresAt: true,
+      },
     });
     expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledWith({
       where: {
@@ -2728,7 +2747,7 @@ describe("advanceTurnForWake", () => {
       data: { backendSessionId: "thread-1" },
     });
     expect(mockPrisma.daemonSession.updateMany).toHaveBeenCalledWith({
-      where: { uuid: sessionUuid, backendSessionId: null },
+      where: { uuid: sessionUuid, OR: [{ backendSessionId: null }, { backendSessionId: sessionId }] },
       data: { backendSessionId: "thread-1" },
     });
   });
@@ -2781,7 +2800,7 @@ describe("advanceTurnForWake", () => {
     });
 
     expect(mockPrisma.daemonSessionTurn.findFirst).toHaveBeenCalledWith({
-      where: { uuid: turnUuid, sessionUuid },
+      where: { uuid: turnUuid, sessionUuid, ...legacyDeliveryFilter, ...DAEMON_OWNED_TURN },
       orderBy: { seq: "asc" },
     });
   });
@@ -2892,7 +2911,7 @@ describe("advanceTurnForWake", () => {
 
     expect(res).toEqual({ ok: false, reason: "not_found" });
     expect(mockPrisma.daemonSessionTurn.findFirst).toHaveBeenCalledWith({
-      where: { sessionUuid, status: "running", ...nonResearchTurn },
+      where: { sessionUuid, status: "running", ...legacyFifoFilter },
       orderBy: { seq: "asc" },
     });
     expect(mockPrisma.daemonSessionTurn.updateMany).not.toHaveBeenCalled();
@@ -3011,7 +3030,7 @@ describe("advanceTurnForWake", () => {
 
     expect(res).toMatchObject({ ok: true, turn: { uuid: "turn-1" } });
     expect(mockPrisma.daemonSessionTurn.findFirst).toHaveBeenCalledWith({
-      where: { uuid: "turn-1", sessionUuid },
+      where: { uuid: "turn-1", sessionUuid, ...legacyDeliveryFilter, ...DAEMON_OWNED_TURN },
       orderBy: { seq: "asc" },
     });
     expect(mockPrisma.daemonSessionTurn.updateMany).not.toHaveBeenCalled();
@@ -3102,7 +3121,7 @@ describe("advanceTurnForWake", () => {
     expect(res).toMatchObject({ ok: true });
     // → interrupted leaves from the same state as → ended: the running turn.
     const resolve = mockPrisma.daemonSessionTurn.findFirst.mock.calls[0][0];
-    expect(resolve.where).toEqual({ sessionUuid, status: "running", ...nonResearchTurn });
+    expect(resolve.where).toEqual({ sessionUuid, status: "running", ...legacyFifoFilter });
     const updateArg = mockPrisma.daemonSessionTurn.updateMany.mock.calls.find(
       (call: any[]) => call[0].data.status === "interrupted",
     )![0];
@@ -3218,13 +3237,13 @@ describe("advanceTurnForWake — coalescedCount settlement of superseded pending
 
     // The N-1 coalesced-away turns are the next PENDING ones by ascending seq, seq > X(=10), capped at N-1(=2).
     const findArg = mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0];
-    expect(findArg.where).toEqual({ sessionUuid, status: "pending", seq: { gt: 10 }, ...nonResearchTurn });
+    expect(findArg.where).toEqual({ sessionUuid, status: "pending", seq: { gt: 10 }, ...legacyFifoFilter });
     expect(findArg.orderBy).toEqual({ seq: "asc" });
     expect(findArg.take).toBe(2);
 
     // They are settled to the terminal 'merged' status by uuid — nothing else touched.
     expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledWith({
-      where: { uuid: { in: ["turn-2", "turn-3"] }, status: "pending", ...nonResearchTurn },
+      where: { uuid: { in: ["turn-2", "turn-3"] }, status: "pending", ...legacyFifoFilter },
       data: { status: MERGED_TURN_STATUS },
     });
     expect(MERGED_TURN_STATUS).toBe("merged");
@@ -3265,7 +3284,7 @@ describe("advanceTurnForWake — coalescedCount settlement of superseded pending
     expect(findArg.take).toBe(1);
     expect(findArg.where.seq).toEqual({ gt: 10 });
     expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledWith({
-      where: { uuid: { in: ["turn-2"] }, status: "pending", ...nonResearchTurn },
+      where: { uuid: { in: ["turn-2"] }, status: "pending", ...legacyFifoFilter },
       data: { status: MERGED_TURN_STATUS },
     });
   });
@@ -3372,6 +3391,7 @@ describe("reconcileOrphanTurns", () => {
     const findArg = mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0];
     expect(findArg.where).toEqual({
       status: "running",
+      ...DAEMON_OWNED_TURN,
       session: { companyUuid, originConnectionUuid: connectionUuid },
     });
     // Written through advanceTurn: status + reason + endedAt.
@@ -3547,7 +3567,7 @@ describe("reconcileOrphanTurns", () => {
     expect(mockPrisma.daemonSessionTurn.findFirst.mock.calls[0][0].where).toEqual({
       sessionUuid,
       status: "running",
-      ...nonResearchTurn,
+      ...legacyFifoFilter,
     });
     expect(mockPrisma.daemonSessionTurn.update.mock.calls[0][0].where).toEqual({
       uuid: newTurnUuid,
@@ -3652,15 +3672,35 @@ describe("read-time orphan-turn fallback", () => {
 
 // ===== getPendingTurnsForConnection (backfill read of unstarted turns) =====
 describe("getPendingTurnsForConnection", () => {
+  it("returns a resume turn's resumed entity and reason so a client can replay it", async () => {
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
+      { uuid: "r1", sessionUuid: "s1", seq: 2, trigger: "resume", promptText: RESUME_TURN_PROMPT_TEXT.crash,
+        executionUuid: "exec-1", session: { sessionId: "idea-1", directIdeaUuid: "idea-1" } },
+      { uuid: "h1", sessionUuid: "s2", seq: 1, trigger: "human_instruction", promptText: "hi",
+        executionUuid: null, session: { sessionId: "adhoc-h", directIdeaUuid: null } },
+    ]);
+    mockPrisma.daemonExecution.findMany.mockResolvedValue([{ uuid: "exec-1", entityType: "task", entityUuid: "t-1" }]);
+    const turns = await getPendingTurnsForConnection({ companyUuid, agentUuid, connectionUuid });
+    expect(turns.map((t) => t.turnUuid)).toEqual(["r1", "h1"]);
+    expect(turns[0].resume).toEqual({ entityType: "task", entityUuid: "t-1", resumedFrom: "crash" });
+    expect(turns[1]).not.toHaveProperty("resume");
+    expect(mockPrisma.daemonExecution.findMany).toHaveBeenCalledWith({
+      where: { companyUuid, uuid: { in: ["exec-1"] } },
+      select: { uuid: true, entityType: true, entityUuid: true },
+    });
+  });
   it("live turn delivery checks the same current project access as backfill", async () => {
     mockPrisma.daemonSessionTurn.findFirst.mockResolvedValue({ session: { directIdeaUuid: "idea-1" } });
     expect(await canAgentReceiveTurn(companyUuid, agentUuid, "turn-1")).toBe(true);
     mockCanAccessProject.mockResolvedValue(false);
     expect(await canAgentReceiveTurn(companyUuid, agentUuid, "turn-1")).toBe(false);
     expect(mockPrisma.daemonSessionTurn.findFirst).toHaveBeenCalledWith({
-      where: { uuid: "turn-1", session: { companyUuid, agentUuid } },
+      where: {
+        uuid: "turn-1", ...DAEMON_OWNED_TURN,
+        session: { companyUuid, agentUuid, OR: expect.any(Array), continuable: true },
+      },
       select: {
-        sessionUuid: true, trigger: true,
+        sessionUuid: true, trigger: true, wakeContext: true,
         session: { select: { sessionId: true, directIdeaUuid: true } },
       },
     });
@@ -3673,7 +3713,7 @@ describe("getPendingTurnsForConnection", () => {
     ]);
     const turns = await getPendingTurnsForConnection({ companyUuid, agentUuid, connectionUuid });
     expect(turns.map((t) => t.turnUuid)).toEqual(["adhoc"]);
-    expect(mockCanAccessProject).toHaveBeenCalledWith(companyUuid, { type: "agent", uuid: agentUuid }, "project-1", "viewer");
+    expect(mockCanAccessProject).toHaveBeenCalledWith(companyUuid, { type: "agent", uuid: agentUuid }, "project-1", "viewer", mockPrisma);
   });
   it("lists pending turns of the connection's origin-pinned, agent-owned sessions, mapped to the backfill view", async () => {
     mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
@@ -3683,6 +3723,7 @@ describe("getPendingTurnsForConnection", () => {
         seq: 4,
         trigger: "human_instruction",
         promptText: "do X",
+        createdAt: new Date("2026-01-01T00:00:01.000Z"),
         session: { sessionId: "idea-1", directIdeaUuid: "idea-1" },
       },
       {
@@ -3691,6 +3732,7 @@ describe("getPendingTurnsForConnection", () => {
         seq: 1,
         trigger: "human_instruction",
         promptText: "do Y",
+        createdAt: new Date("2026-01-01T00:00:02.000Z"),
         session: { sessionId: "adhoc-2", directIdeaUuid: null },
       },
     ]);
@@ -3699,16 +3741,19 @@ describe("getPendingTurnsForConnection", () => {
 
     // The query fences status=pending AND session owner-scope AND origin pinning.
     const whereArg = mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0].where;
-    expect(whereArg.status).toBe("pending");
-    expect(whereArg.session).toEqual({
-      companyUuid,
-      agentUuid,
-      originConnectionUuid: connectionUuid,
+    expect(whereArg).toEqual({
+      status: "pending",
+      ...DAEMON_OWNED_TURN,
+      session: { companyUuid, agentUuid, OR: expect.any(Array), continuable: true },
+      OR: [
+        { wakeTargetConnectionUuid: connectionUuid },
+        { wakeTargetConnectionUuid: null, session: { originConnectionUuid: connectionUuid } },
+      ],
     });
 
     expect(turns).toEqual([
-      { turnUuid: "t1", sessionUuid: "s1", sessionId: "idea-1", directIdeaUuid: "idea-1", seq: 4, trigger: "human_instruction", promptText: "do X" },
-      { turnUuid: "t2", sessionUuid: "s2", sessionId: "adhoc-2", directIdeaUuid: null, seq: 1, trigger: "human_instruction", promptText: "do Y" },
+      { turnUuid: "t1", sessionUuid: "s1", sessionId: "idea-1", directIdeaUuid: "idea-1", seq: 4, trigger: "human_instruction", promptText: "do X", createdAt: "2026-01-01T00:00:01.000Z" },
+      { turnUuid: "t2", sessionUuid: "s2", sessionId: "adhoc-2", directIdeaUuid: null, seq: 1, trigger: "human_instruction", promptText: "do Y", createdAt: "2026-01-01T00:00:02.000Z" },
     ]);
   });
 
@@ -3723,5 +3768,61 @@ describe("getPendingTurnsForConnection", () => {
     await expect(
       getPendingTurnsForConnection({ companyUuid, agentUuid, connectionUuid }),
     ).rejects.toThrow(/db down/);
+  });
+});
+
+describe("createResumeTurn", () => {
+  it("supersedes older pending resume turns, then creates one linked to the execution", async () => {
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
+      { uuid: "turn-old", sessionUuid: "s1", seq: 3, trigger: "resume", status: "pending", promptText: null,
+        backendSessionId: null, startedAt: null, endedAt: null, createdAt: new Date(), interruptedReason: null,
+        relayError: null, wakeError: null, usage: null, operationPayload: null, executionUuid: "exec-0" },
+    ]);
+    mockPrisma.daemonSessionTurn.updateMany.mockResolvedValue({ count: 1 });
+    mockPrisma.daemonSession.findUnique.mockResolvedValue({ uuid: "s1", companyUuid, directIdeaUuid: null });
+    mockPrisma.daemonSessionTurn.findFirst.mockResolvedValue({ seq: 3 });
+    mockPrisma.daemonSessionTurn.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
+      uuid: "turn-new", backendSessionId: null, startedAt: null, endedAt: null, createdAt: new Date(),
+      interruptedReason: null, relayError: null, wakeError: null, usage: null, operationPayload: null, ...data,
+    }));
+    const view = await createResumeTurn({ sessionUuid: "s1", executionUuid: "exec-1", resumedFrom: "user" });
+    expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenCalledWith({
+      where: { uuid: { in: ["turn-old"] }, status: "pending" },
+      data: { status: "merged" },
+    });
+    expect(mockPrisma.daemonSessionTurn.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        sessionUuid: "s1", seq: 4, trigger: "resume", status: "pending",
+        executionUuid: "exec-1", promptText: RESUME_TURN_PROMPT_TEXT.user,
+      }),
+    });
+    expect(view.uuid).toBe("turn-new");
+    const changed = mockEventBus.emit.mock.calls.map(([, p]) => p).filter((p) => p?.trigger === "turn_status_changed");
+    expect(changed.map((p) => [p.turn.uuid, p.turn.status])).toEqual([["turn-old", "merged"]]);
+  });
+});
+
+
+describe("scoped control session resolution", () => {
+  it("resolves only the exact owned anchor, not same-entity sibling sessions", async () => {
+    const sessionId = "review:task:T";
+    mockPrisma.daemonSession.findFirst.mockResolvedValue({ sessionId });
+    expect(await resolveControlSessionId({ companyUuid, agentUuid, connectionUuid, entityUuid: "T", sessionId }))
+      .toEqual({ sessionId, ambiguous: false });
+    expect(mockPrisma.daemonSession.findFirst).toHaveBeenCalledWith({ where: { companyUuid, agentUuid, sessionId }, select: { sessionId: true } });
+    expect(mockPrisma.daemonSession.findMany).not.toHaveBeenCalled();
+  });
+  it("does not fall back to a sibling when the requested anchor is missing", async () => {
+    mockPrisma.daemonSession.findFirst.mockResolvedValue(null);
+    expect(await resolveControlSessionId({ companyUuid, agentUuid, connectionUuid, entityUuid: "T", sessionId: "review:task:T" }))
+      .toEqual({ sessionId: null, ambiguous: false });
+    expect(mockPrisma.daemonSession.findMany).not.toHaveBeenCalled();
+  });
+  it("stores a scoped title only on session creation", async () => {
+    mockPrisma.daemonSession.upsert.mockResolvedValue(sessionRow());
+    await resolveOrCreateSession({ companyUuid, agentUuid, originConnectionUuid: connectionUuid, sessionId: "task:T", title: "Task: Build feature" });
+    const call = mockPrisma.daemonSession.upsert.mock.calls[0][0];
+    expect(call.create.title).toBe("Task: Build feature");
+    expect(call.update.title).toBeUndefined();
   });
 });

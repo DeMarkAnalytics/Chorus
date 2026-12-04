@@ -3,16 +3,18 @@
  *
  * Copied from pi's official subagent reference example
  * (earendil-works/pi: packages/coding-agent/examples/extensions/subagent/agents.ts)
- * with ONE chorus-pi customization: `discoverAgents` also loads from a
+ * with Chorus customizations: `discoverAgents` also loads from a
  * package-relative `agents/` directory (BUNDLED_DIR) so the 3 Chorus reviewer
  * agents that ship inside this package are discovered with ZERO manual copy
- * into ~/.pi/agent/agents/. Everything else is verbatim upstream.
+ * into ~/.pi/agent/agents/, and reviewer tool lists include discovered native
+ * Chorus read/comment tools when building a Pi 1.x hard allowlist.
  */
 
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG_DIR_NAME, getAgentDir, parseFrontmatter } from "@earendil-works/pi-coding-agent";
+import { isRoleToolAllowed } from "../../lib/role-policy.ts";
 
 export type AgentScope = "user" | "project" | "both";
 
@@ -20,6 +22,7 @@ export interface AgentConfig {
 	name: string;
 	description: string;
 	tools?: string[];
+	subagentOnlyExtensions?: string[];
 	model?: string;
 	systemPrompt: string;
 	source: "user" | "project";
@@ -29,6 +32,37 @@ export interface AgentConfig {
 export interface AgentDiscoveryResult {
 	agents: AgentConfig[];
 	projectAgentsDir: string | null;
+}
+
+/**
+ * Packaged role gateways need no host-specific expansion. Legacy reviewer
+ * overrides receive only direct operations permitted by the shared policy.
+ */
+export function expandReviewerTools(
+	agentName: string,
+	tools: string[] | undefined,
+	availableToolNames: readonly string[],
+): string[] | undefined {
+	const reviewers = ["chorus-proposal-reviewer", "chorus-task-reviewer", "chorus-code-reviewer"];
+	if (!tools) return reviewers.includes(agentName) ? [] : undefined;
+	if (!reviewers.includes(agentName)) return [...tools];
+	const excluded = ["mcp", "mcpScript", "codemode", "tool_search", "chorus_work"];
+	const canonicalName = (name: string) => name.startsWith("mcp__") ? name.slice(name.lastIndexOf("__") + 2)
+		: name.startsWith("chorus_chorus_") ? name.slice("chorus_".length) : name;
+	const expanded = new Set(tools.filter((name) => !excluded.includes(name) && (
+		name === "chorus_review" || (!name.startsWith("mcp__") && !name.startsWith("chorus_")) ||
+		isRoleToolAllowed("reviewer", canonicalName(name))
+	)));
+	if (expanded.has("chorus_review")) return [...expanded];
+	for (const name of availableToolNames) {
+		if (isRoleToolAllowed("reviewer", canonicalName(name))) expanded.add(name);
+	}
+	if (tools.includes("codemode") && availableToolNames.includes("codemode") &&
+		!availableToolNames.some((name) => name.startsWith("chorus_")) &&
+		[...expanded].some((name) => name.startsWith("mcp__") && name.includes("__chorus_"))) {
+		expanded.add("codemode");
+	}
+	return [...expanded];
 }
 
 /**
@@ -52,6 +86,7 @@ type AgentFrontmatter = {
 	name?: unknown;
 	description?: unknown;
 	tools?: unknown;
+	subagentOnlyExtensions?: unknown;
 	model?: unknown;
 };
 
@@ -112,6 +147,8 @@ function loadAgentsFromDir(dir: string, source: "user" | "project"): AgentConfig
 			name: frontmatter.name,
 			description: frontmatter.description,
 			tools: parseToolList(frontmatter.tools),
+			subagentOnlyExtensions: parseToolList(frontmatter.subagentOnlyExtensions)?.map((extension) =>
+				path.resolve(path.dirname(filePath), extension)),
 			model: typeof frontmatter.model === "string" ? frontmatter.model : undefined,
 			systemPrompt: body,
 			source,

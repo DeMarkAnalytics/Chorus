@@ -45,12 +45,18 @@ const mockReconcileOrphanTurns = vi.hoisted(() => vi.fn(async (..._args: unknown
 vi.mock("@/services/daemon-session.service", () => ({
   reconcileOrphanTurns: (...args: unknown[]) => mockReconcileOrphanTurns(...args),
 }));
+// cli-agent-session-sync D5: registration lazily schedules unbound CLI session binding.
+const mockBindCli = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => 0));
+vi.mock("@/services/daemon-cli-session.service", () => ({
+  bindUnboundCliSessionsForConnection: (...args: unknown[]) => mockBindCli(...args),
+}));
 
 import {
   DAEMON_CLIENT_TYPES,
   STALE_THRESHOLD_MS,
   parseSelfReport,
   registerConnection as registerConnectionRaw,
+  scheduleCliSessionBinding,
   isConnectionConflict,
   markDisconnected,
   touchConnection,
@@ -112,8 +118,8 @@ beforeEach(() => {
 
 // ===== Constants =====
 describe("constants", () => {
-  it("DAEMON_CLIENT_TYPES are claude_code + openclaw + codex + kiro + dsh + pi", () => {
-    expect(DAEMON_CLIENT_TYPES).toEqual(["claude_code", "openclaw", "codex", "kiro", "dsh", "pi"]);
+  it("DAEMON_CLIENT_TYPES are claude_code + openclaw + codex + kiro + dsh + pi + trae + hermes", () => {
+    expect(DAEMON_CLIENT_TYPES).toEqual(["claude_code", "openclaw", "codex", "kiro", "dsh", "pi", "trae", "hermes"]);
   });
 
   it("STALE_THRESHOLD_MS is 90s (3x the 30s heartbeat)", () => {
@@ -289,6 +295,33 @@ describe("registerConnection", () => {
       expect(mockPrisma.daemonConnection.upsert).toHaveBeenCalledTimes(1);
     });
 
+    it("registers a trae clientType (TRAE CLI daemon backend)", async () => {
+      mockPrisma.daemonConnection.upsert.mockResolvedValue({ uuid: connectionUuid, connectedAt });
+      const report = parseSelfReport(
+        new URLSearchParams({ clientType: "trae", livenessAck: "v1", host: "linux-box", cwd: "/srv/work" }),
+      );
+      expect(report.clientType).toBe("trae");
+      const result = await registerConnection(companyUuid, agentUuid, report);
+      expect(result).toEqual({ uuid: connectionUuid, connectedAt });
+      expect(mockPrisma.daemonConnection.upsert.mock.calls[0][0].where).toEqual({
+        agentUuid_clientType_host_cwd: { agentUuid, clientType: "trae", host: "linux-box", cwd: "/srv/work" },
+      });
+    });
+
+    it("registers a hermes clientType (Hermes gateway plugin connection)", async () => {
+      mockPrisma.daemonConnection.upsert.mockResolvedValue({ uuid: connectionUuid, connectedAt });
+      const report = parseSelfReport(
+        new URLSearchParams({ clientType: "hermes", livenessAck: "v1", host: "linux-box", cwd: "/srv/repo" }),
+      );
+      expect(report.clientType).toBe("hermes");
+      const result = await registerConnection(companyUuid, agentUuid, report);
+      expect(result).toEqual({ uuid: connectionUuid, connectedAt });
+      expect(mockPrisma.daemonConnection.upsert).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.daemonConnection.upsert.mock.calls[0][0].where).toEqual({
+        agentUuid_clientType_host_cwd: { agentUuid, clientType: "hermes", host: "linux-box", cwd: "/srv/repo" },
+      });
+    });
+
     // ===== New-generation orphan-turn reconcile (restart-window seam) =====
     // A crashed daemon restarting within the staleness window reuses this row with a
     // fresh lastSeenAt, so the age-only reconcile can never fire — the changed
@@ -321,6 +354,24 @@ describe("registerConnection", () => {
         expect(mockReconcileOrphanTurns).toHaveBeenCalledWith(companyUuid, connectionUuid, {
           force: true,
         });
+      });
+
+      it("schedules unbound CLI session binding for the registered connection", async () => {
+        mockPrisma.daemonConnection.findFirst.mockResolvedValue(null);
+        mockPrisma.daemonConnection.upsert.mockResolvedValue({ uuid: connectionUuid, connectedAt });
+        await registerConnection(companyUuid, agentUuid, report);
+        await flush();
+        expect(mockBindCli).toHaveBeenCalledWith(companyUuid, connectionUuid);
+      });
+
+      it("logs (never throws) when the CLI binding dispatch fails", async () => {
+        mockBindCli.mockRejectedValueOnce(new Error("bind boom"));
+        scheduleCliSessionBinding(companyUuid, connectionUuid);
+        await flush();
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ connectionUuid }),
+          "CLI session binding failed to dispatch",
+        );
       });
 
       it("does NOT fire for the SAME startedAt (same process reconnecting after a transient drop)", async () => {
