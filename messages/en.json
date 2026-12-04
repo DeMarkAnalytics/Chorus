@@ -1058,6 +1058,10 @@
     "noEffectivePermissions": "No permissions granted",
     "customRole": "Custom"
   },
+  "sourceNotice": {
+    "link": "Source code",
+    "aria": "Open this Chorus fork's source code on GitHub (opens in a new tab)"
+  },
   "login": {
     "title": "Chorus",
     "subtitle": "AI-Human Collaboration Platform",
@@ -2490,9 +2494,5 @@
       "loadFailed": "Could not load users. Check your connection and retry.",
       "accessFailed": "Could not check user management access. Check your connection and retry."
     }
-  },
-  "sourceNotice": {
-    "link": "Source code",
-    "aria": "Open this Chorus fork's source code on GitHub (opens in a new tab)"
   }
 }

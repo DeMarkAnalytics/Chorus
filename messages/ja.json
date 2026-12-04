@@ -1058,6 +1058,10 @@
     "noEffectivePermissions": "付与された権限はありません",
     "customRole": "カスタム"
   },
+  "sourceNotice": {
+    "link": "ソースコード",
+    "aria": "この Chorus フォークのソースコードを GitHub で開く（新しいタブで開きます）"
+  },
   "login": {
     "title": "Chorus",
     "subtitle": "AI と人間の協働プラットフォーム",
@@ -2490,9 +2494,5 @@
       "loadFailed": "ユーザーを読み込めませんでした。接続を確認して、もう一度お試しください。",
       "accessFailed": "ユーザー管理のアクセス権を確認できませんでした。接続を確認して、もう一度お試しください。"
     }
-  },
-  "sourceNotice": {
-    "link": "ソースコード",
-    "aria": "この Chorus フォークのソースコードを GitHub で開く（新しいタブで開きます）"
   }
 }

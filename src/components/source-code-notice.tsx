@@ -9,7 +9,7 @@ const FORK_SOURCE_URL = "https://github.com/DeMarkAnalytics/Chorus";
 
 export function SourceCodeNotice({ className }: { className?: string }) {
   const t = useTranslations("sourceNotice");
-  const sha = process.env.NEXT_PUBLIC_GIT_SHA?.trim();
+  const sha = process.env.NEXT_PUBLIC_GIT_SHA?.trim() ?? "";
 
   return (
     <div className={cn("flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground", className)}>
@@ -19,7 +19,7 @@ export function SourceCodeNotice({ className }: { className?: string }) {
         </a>
       </Button>
       <span>(AGPL-3.0)</span>
-      {sha && <span className="font-mono">· {sha.slice(0, 7)}</span>}
+      {/^[0-9a-f]{7,40}$/i.test(sha) && <span className="font-mono">· {sha.slice(0, 7)}</span>}
     </div>
   );
 }

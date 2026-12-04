@@ -29,7 +29,7 @@ describe("SourceCodeNotice", () => {
     expect(screen.getByText("· 44b9980")).toBeTruthy();
   });
 
-  it.each(["", "  "])("omits the commit when NEXT_PUBLIC_GIT_SHA is %j", (sha) => {
+  it.each(["", "  ", "unknown"])("omits the commit when NEXT_PUBLIC_GIT_SHA is %j", (sha) => {
     vi.stubEnv("NEXT_PUBLIC_GIT_SHA", sha);
     const { container } = render(<SourceCodeNotice />);
     expect(container.querySelector(".font-mono")).toBeNull();
