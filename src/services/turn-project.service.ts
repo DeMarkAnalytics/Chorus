@@ -31,13 +31,13 @@ export async function resolveSessionProjects(
   }
   const uuidsOf = (t: SessionProjectTarget["entityType"]) =>
     [...new Set([...refs.values()].filter((r) => r.entityType === t).map((r) => r.entityUuid))];
-  const select = { uuid: true, projectUuid: true, title: true } as const;
-  const where = (uuids: string[]) => ({ uuid: { in: uuids }, companyUuid });
-  const [tasks, proposals, ideas] = await Promise.all([
-    uuidsOf("task").length ? prisma.task.findMany({ where: where(uuidsOf("task")), select }) : [],
-    uuidsOf("proposal").length ? prisma.proposal.findMany({ where: where(uuidsOf("proposal")), select }) : [],
-    uuidsOf("idea").length ? prisma.idea.findMany({ where: where(uuidsOf("idea")), select }) : [],
-  ]);
+  const find = (t: SessionProjectTarget["entityType"]) => {
+    const uuids = uuidsOf(t);
+    if (!uuids.length) return Promise.resolve([]);
+    const args = { where: { uuid: { in: uuids }, companyUuid }, select: { uuid: true, projectUuid: true, title: true } } as const;
+    return t === "task" ? prisma.task.findMany(args) : t === "proposal" ? prisma.proposal.findMany(args) : prisma.idea.findMany(args);
+  };
+  const [tasks, proposals, ideas] = await Promise.all([find("task"), find("proposal"), find("idea")]);
   const byType = {
     task: new Map(tasks.map((e) => [e.uuid, e])),
     proposal: new Map(proposals.map((e) => [e.uuid, e])),
