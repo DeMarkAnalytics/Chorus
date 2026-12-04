@@ -1,0 +1,342 @@
+// @vitest-environment jsdom
+
+import "@testing-library/jest-dom/vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { authFetch, resyncRefreshTokenFromStore } from "@/lib/auth-client";
+import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
+import type { DashboardAgent } from "@/services/agent-dashboard.service";
+import en from "../../../../../messages/en.json";
+import AgentsPage from "../page";
+import { AgentsDashboard } from "../agents-dashboard";
+
+vi.mock("@/lib/auth-client", () => ({
+  authFetch: vi.fn(),
+  resyncRefreshTokenFromStore: vi.fn(),
+  purgeDeadSession: vi.fn(),
+}));
+vi.mock("@/hooks/use-progress-router", () => {
+  const router = { push: vi.fn() };
+  return { useRouter: () => router };
+});
+
+function TestSidebar() {
+  return useAuth().canViewAgentDashboard ? <a href="/agents">Agents</a> : null;
+}
+
+function sessionResponse(allowed: boolean) {
+  return Response.json(
+    { success: true, data: { user: { uuid: "member" }, company: { uuid: "company" } } },
+    { headers: allowed ? { [AGENT_DASHBOARD_ACCESS_HEADER]: "true" } : {} },
+  );
+}
+
+const GENERATED_AT = "2026-12-03T12:00:00.000Z";
+
+function agent(name: string, online: boolean, lastHeartbeatAt: string | null, busy24h: number, busy7d: number): DashboardAgent {
+  return {
+    uuid: name,
+    name,
+    online,
+    owner: null,
+    activeSessions: [],
+    lastHeartbeatAt,
+    busyPct: { "24h": busy24h, "7d": busy7d },
+    historyComplete: { "24h": true, "7d": true },
+  };
+}
+
+const AGENTS: DashboardAgent[] = [
+  agent("Abe", true, "2026-12-03T10:00:00.000Z", 35, 5),
+  {
+    ...agent("Zoe", true, "2026-12-03T11:45:00.000Z", 12.5, 15),
+    owner: { uuid: "owner", name: "Ada" },
+    activeSessions: [
+      {
+        sessionUuid: "first-session",
+        instance: null,
+        lastActiveAt: GENERATED_AT,
+        stale: true,
+        checkins: [
+          { taskUuid: "task", taskTitle: "Build report", ideaUuid: "idea", ideaTitle: "Reporting", ideaProjectUuid: "idea-project", projectUuid: "project" },
+          { taskUuid: "private", taskTitle: null, ideaUuid: null, ideaTitle: null, projectUuid: "private-project" },
+        ],
+      },
+      {
+        sessionUuid: "second-session",
+        instance: null,
+        lastActiveAt: "2026-12-02T11:00:00.000Z",
+        stale: false,
+        checkins: [],
+      },
+    ],
+    historyComplete: { "24h": true, "7d": false },
+  },
+  agent("Bea", false, "2026-12-03T11:55:00.000Z", 0, 50),
+  agent("Cal", false, null, 0, 0),
+];
+
+function response(agents: DashboardAgent[] = AGENTS, generatedAt = GENERATED_AT) {
+  return Response.json({ success: true, data: { agents, generatedAt } });
+}
+
+function renderLocalized(children = <AgentsDashboard canViewAgents />) {
+  return render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      {children}
+    </NextIntlClientProvider>,
+  );
+}
+
+function rowNames() {
+  return screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
+}
+
+beforeEach(() => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("Agents dashboard", () => {
+  it("renders API values, groups check-ins by session, and respects title redaction", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response());
+    renderLocalized();
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading agents");
+    const row = await screen.findByRole("row", { name: /Zoe/ });
+    const cells = within(row).getAllByRole("cell");
+    expect(cells[1]).toHaveTextContent("Ada");
+    expect(cells[2]).toHaveTextContent("Online");
+    expect(cells[3]).toHaveTextContent(/^2$/);
+    expect(cells[4]).toHaveTextContent("Private task");
+    expect(within(cells[4]).getAllByRole("link")).toHaveLength(2);
+    expect(within(row).getByRole("link", { name: "Build report" })).toHaveAttribute("href", "/projects/project/tasks/task");
+    expect(within(row).getByRole("link", { name: "Reporting" })).toHaveAttribute("href", "/projects/idea-project/dashboard?panel=idea");
+    expect(within(row).getAllByText("Stale")).toHaveLength(1);
+    expect(cells[5]).toHaveTextContent("15m ago");
+    expect(cells[6]).toHaveTextContent("12.5%");
+    expect(cells[6]).not.toHaveTextContent("Partial history");
+    expect(cells[7]).toHaveTextContent("15%Partial history");
+    const missingValues = within(screen.getByRole("row", { name: /^Cal/ })).getAllByRole("cell");
+    expect(missingValues[1]).toHaveTextContent("Unknown");
+    expect(missingValues[5]).toHaveTextContent("Unknown");
+    expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", GENERATED_AT);
+  });
+
+  it("defaults to online then recent and sorts by name, status, heartbeat and each busy window", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response());
+    renderLocalized();
+    await screen.findByRole("table");
+
+    expect(rowNames()).toEqual(["Zoe", "Abe", "Bea", "Cal"]);
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    expect(rowNames()).toEqual(["Bea", "Cal", "Zoe", "Abe"]);
+    fireEvent.click(screen.getByRole("button", { name: "Name" }));
+    expect(rowNames()).toEqual(["Abe", "Bea", "Cal", "Zoe"]);
+    fireEvent.click(screen.getByRole("button", { name: "Name" }));
+    expect(rowNames()).toEqual(["Zoe", "Cal", "Bea", "Abe"]);
+    fireEvent.click(screen.getByRole("button", { name: "Last heartbeat" }));
+    expect(rowNames()).toEqual(["Bea", "Zoe", "Abe", "Cal"]);
+    fireEvent.click(screen.getByRole("button", { name: "Busy (24h)" }));
+    expect(rowNames()).toEqual(["Abe", "Zoe", "Bea", "Cal"]);
+    fireEvent.click(screen.getByRole("button", { name: "Busy (7d)" }));
+    expect(rowNames()).toEqual(["Bea", "Zoe", "Abe", "Cal"]);
+    expect(screen.getByRole("columnheader", { name: "Busy (7d)" })).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("presents the empty and error states", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response([])).mockRejectedValueOnce(new Error("offline"));
+    const first = renderLocalized();
+    expect(await screen.findByText("No agents to display.")).toBeVisible();
+    first.unmount();
+
+    renderLocalized();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not refresh");
+    expect(screen.queryByText(/Last refreshed/)).toBeNull();
+  });
+
+  it("polls at 60 seconds, pauses when hidden, refreshes on return, and clears rows on a 403", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.mocked(authFetch);
+    fetchMock
+      .mockResolvedValueOnce(response())
+      .mockResolvedValueOnce(response([], "2026-12-03T12:01:00.000Z"))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    renderLocalized();
+    await act(async () => {});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", GENERATED_AT);
+
+    await act(() => vi.advanceTimersByTimeAsync(59_999));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", "2026-12-03T12:01:00.000Z");
+
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("alert")).toHaveTextContent("not authorised");
+    expect(screen.queryByText(/Last refreshed/)).toBeNull();
+  });
+
+  it("refreshes on returning to the tab even if the previous request is still settling", async () => {
+    const fetchMock = vi.mocked(authFetch);
+    let finishOldRequest!: (result: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { finishOldRequest = resolve; }))
+      .mockResolvedValueOnce(response([], "2026-12-03T12:01:00.000Z"));
+    renderLocalized();
+    const signal = fetchMock.mock.calls[0][1]?.signal;
+
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(signal?.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => { finishOldRequest(response()); });
+    expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", "2026-12-03T12:01:00.000Z");
+    expect(screen.getByText("No agents to display.")).toBeVisible();
+  });
+
+  it("times out a stalled request and retries on the next poll", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.mocked(authFetch);
+    fetchMock.mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(response());
+    renderLocalized();
+    const signal = fetchMock.mock.calls[0][1]?.signal;
+
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(signal?.aborted).toBe(true);
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not refresh");
+    await act(() => vi.advanceTimersByTimeAsync(45_000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("table")).toBeVisible();
+  });
+
+  it("opens the direct route after cookie recovery grants access", async () => {
+    vi.mocked(authFetch)
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(sessionResponse(true))
+      .mockResolvedValueOnce(response());
+    vi.mocked(resyncRefreshTokenFromStore).mockResolvedValueOnce(true);
+    renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);
+
+    expect(await screen.findByRole("link", { name: "Agents" })).toHaveAttribute("href", "/agents");
+    expect(await screen.findByRole("table")).toBeVisible();
+    expect(resyncRefreshTokenFromStore).toHaveBeenCalledTimes(1);
+    expect(authFetch).toHaveBeenNthCalledWith(4, "/api/agents/dashboard", expect.any(Object));
+  });
+
+  it("recovers sidebar access after repeated transient failures without opening Agents", async () => {
+    vi.useFakeTimers();
+    vi.mocked(authFetch)
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(sessionResponse(true));
+    renderLocalized(<AuthProvider><TestSidebar /></AuthProvider>);
+    await act(async () => {});
+    expect(screen.queryByRole("link", { name: "Agents" })).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.queryByRole("link", { name: "Agents" })).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByRole("link", { name: "Agents" })).toBeVisible();
+    expect(authFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not show an access denial when the initial session probe is unavailable", async () => {
+    vi.mocked(authFetch).mockImplementation(async (url) => (
+      url === "/api/agents/dashboard" ? response() : new Response(null, { status: 503 })
+    ));
+    renderLocalized(<AuthProvider><AgentsPage /></AuthProvider>);
+
+    expect(await screen.findByRole("table")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("recovers when a stalled initial probe outlives a visibility change", async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const sessionFetches = vi.fn()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce(sessionResponse(true));
+    vi.mocked(authFetch).mockImplementation(async (url) => (
+      url === "/api/agents/dashboard" ? response() : sessionFetches()
+    ));
+    renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);
+    const signal = vi.mocked(authFetch).mock.calls[0][1]?.signal;
+
+    visibility.mockReturnValue("visible");
+    hidden.mockReturnValue(false);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(sessionFetches).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(signal?.aborted).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(screen.getByRole("link", { name: "Agents" })).toBeVisible();
+    expect(screen.getByRole("table")).toBeVisible();
+    expect(sessionFetches).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers a 401 on tab resume and retries the dashboard during the same refresh", async () => {
+    let sessionCalls = 0;
+    let dashboardCalls = 0;
+    vi.mocked(resyncRefreshTokenFromStore).mockResolvedValueOnce(true);
+    vi.mocked(authFetch).mockImplementation(async (url) => {
+      if (url === "/api/agents/dashboard") {
+        dashboardCalls++;
+        if (dashboardCalls === 2) return new Response(null, { status: 401 });
+        return response(AGENTS, dashboardCalls === 1 ? GENERATED_AT : "2026-12-03T12:01:00.000Z");
+      }
+      sessionCalls++;
+      if (sessionCalls === 2 || sessionCalls === 3) return new Response(null, { status: 401 });
+      return sessionResponse(true);
+    });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    renderLocalized(<AuthProvider><AgentsPage /></AuthProvider>);
+    expect(await screen.findByText(/Last refreshed/)).toHaveAttribute("datetime", GENERATED_AT);
+
+    visibility.mockReturnValue("hidden");
+    hidden.mockReturnValue(true);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    visibility.mockReturnValue("visible");
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+
+    expect(screen.getByText(/Last refreshed/)).toHaveAttribute("datetime", "2026-12-03T12:01:00.000Z");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(resyncRefreshTokenFromStore).toHaveBeenCalledTimes(1);
+    expect(sessionCalls).toBe(4);
+    expect(dashboardCalls).toBe(3);
+  });
+
+  it("denies direct navigation and hides the nav capability when the session lacks access", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(sessionResponse(false));
+    renderLocalized(<AuthProvider><TestSidebar /><AgentsPage /></AuthProvider>);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("not authorised");
+    expect(screen.queryByRole("link", { name: "Agents" })).toBeNull();
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith("/api/session", expect.any(Object));
+  });
+});

@@ -19,13 +19,14 @@ import {
   LogOut,
   Menu,
   Network,
+  Bot,
 } from "lucide-react";
 import { authFetch, logout as authLogout, clearUserManager } from "@/lib/auth-client";
 import { PixelCanvasWidget } from "@/components/pixel-canvas-widget";
 import { RealtimeProvider } from "@/contexts/realtime-context";
 import { AgentPresenceProvider } from "@/contexts/agent-presence-context";
 import { PixelActivityProvider } from "@/contexts/pixel-activity-context";
-import { AuthProvider } from "@/contexts/auth-context";
+import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { DaemonPresenceEntry } from "@/components/daemon-presence-entry";
 import { SidebarPreferences } from "@/components/sidebar-preferences";
 import { AgentConnectionsModal } from "@/components/agent-presence";
@@ -148,10 +149,10 @@ export default function DashboardLayout({
       .catch(() => setCurrentGroupName(null));
   }, [currentGroupUuid]);
 
-  // Global pages: /projects, /settings
   const isGlobalPage =
     pathname === "/projects" ||
     pathname === "/settings" ||
+    pathname === "/agents" ||
     pathname.startsWith("/project-groups");
   const isProjectContext = currentProjectUuid && !isGlobalPage;
   // Pages that opt out of the centered max-w-[1200px] container and use the
@@ -290,18 +291,6 @@ export default function DashboardLayout({
     { href: `/projects/${projectUuid}/activity`, label: t("nav.activity"), icon: Activity },
   ];
 
-  // Global navigation items.
-  // Note: the former /agent-connections page + its RadioTower nav item were
-  // removed — that view now lives in the daemon chat modal opened from the
-  // bottom-right daemon-presence entry (the former path is redirected to the
-  // dashboard in middleware). See AgentConnectionsModal + DaemonPresenceEntry
-  // mounted in the shell below.
-  // Settings is NOT here — it moved to the resident footer (below), so it shows
-  // on every dashboard page (project + global), not just the global-nav branch.
-  const globalNavItems = [
-    { href: "/projects", label: t("nav.projects"), icon: FolderKanban },
-  ];
-
   const isNavActive = (href: string) => {
     // Exact match for dashboard
     if (href.endsWith("/dashboard")) {
@@ -316,6 +305,12 @@ export default function DashboardLayout({
 
   // Shared sidebar content used by both desktop aside and mobile Sheet
   const SidebarContent = ({ mobile = false }: { mobile?: boolean }) => {
+    const { canViewAgentDashboard } = useAuth();
+    const globalNavItems = [
+      { href: "/projects", label: t("nav.projects"), icon: FolderKanban },
+      ...(canViewAgentDashboard ? [{ href: "/agents", label: t("nav.agents"), icon: Bot }] : []),
+    ];
+
     // Mobile drawer uses larger text/icons since it has more room (280px vs 220px)
     const navTextSize = mobile ? "text-[15px]" : "text-[13px]";
     const navIconSize = mobile ? "h-5 w-5" : "h-4 w-4";

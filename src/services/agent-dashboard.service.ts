@@ -23,6 +23,7 @@ export interface DashboardCheckin {
   taskTitle: string | null;
   ideaUuid: string | null;
   ideaTitle: string | null;
+  ideaProjectUuid?: string;
   projectUuid: string;
 }
 
@@ -179,6 +180,9 @@ export async function getAgentDashboard(
           taskTitle: visibleProjects.has(task.projectUuid) ? task.title : null,
           ideaUuid: ideaVisible ? idea.uuid : null,
           ideaTitle: ideaVisible ? idea.title : null,
+          ...(ideaVisible && idea.projectUuid !== task.projectUuid
+            ? { ideaProjectUuid: idea.projectUuid }
+            : {}),
           projectUuid: task.projectUuid,
         };
       }),

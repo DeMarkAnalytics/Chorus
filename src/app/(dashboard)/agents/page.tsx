@@ -1,0 +1,17 @@
+"use client";
+
+import { useAuth } from "@/contexts/auth-context";
+import { AgentsDashboard } from "./agents-dashboard";
+
+export default function AgentsPage() {
+  const { user, loading, canViewAgentDashboard, refreshSession } = useAuth();
+
+  return (
+    <AgentsDashboard
+      key={`${user?.uuid ?? ""}:${canViewAgentDashboard === false}`}
+      canViewAgents={!loading && canViewAgentDashboard !== false}
+      checkingAccess={loading}
+      refreshSession={refreshSession}
+    />
+  );
+}
