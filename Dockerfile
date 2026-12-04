@@ -37,6 +37,9 @@ RUN pnpm install --frozen-lockfile || pnpm install
 
 COPY . .
 RUN node scripts/prisma-migration-version.mjs > /prisma-migration-version
+# Shown next to the AGPL source link; pass --build-arg NEXT_PUBLIC_GIT_SHA=$(git rev-parse HEAD).
+ARG NEXT_PUBLIC_GIT_SHA=
+ENV NEXT_PUBLIC_GIT_SHA=$NEXT_PUBLIC_GIT_SHA
 RUN pnpm build
 
 # Dereference pnpm symlinks for PGlite packages (needed in production stage)

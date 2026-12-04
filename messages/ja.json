@@ -1058,6 +1058,10 @@
     "noEffectivePermissions": "付与された権限はありません",
     "customRole": "カスタム"
   },
+  "sourceNotice": {
+    "link": "ソースコード",
+    "aria": "この Chorus フォークのソースコードを GitHub で開く（新しいタブで開きます）"
+  },
   "login": {
     "title": "Chorus",
     "subtitle": "AI と人間の協働プラットフォーム",

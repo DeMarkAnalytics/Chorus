@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Shield, Eye, EyeOff, ArrowLeft } from "lucide-react";
+import { SourceCodeNotice } from "@/components/source-code-notice";
 
 function AdminLoginForm() {
   const t = useTranslations();
@@ -150,6 +151,7 @@ function AdminLoginForm() {
               </Button>
             </Link>
           </div>
+          <SourceCodeNotice className="mt-6 justify-center" />
         </CardContent>
       </Card>
     </div>

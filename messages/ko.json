@@ -1058,6 +1058,10 @@
     "noEffectivePermissions": "부여된 권한이 없습니다",
     "customRole": "사용자 지정"
   },
+  "sourceNotice": {
+    "link": "소스 코드",
+    "aria": "이 Chorus 포크의 소스 코드를 GitHub에서 열기(새 탭에서 열림)"
+  },
   "login": {
     "title": "Chorus",
     "subtitle": "AI-인간 협업 플랫폼",

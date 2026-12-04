@@ -1058,6 +1058,10 @@
     "noEffectivePermissions": "尚未授予任何权限",
     "customRole": "自定义"
   },
+  "sourceNotice": {
+    "link": "源代码",
+    "aria": "在 GitHub 上查看此 Chorus 分支的源代码（在新标签页中打开）"
+  },
   "login": {
     "title": "Chorus",
     "subtitle": "AI 与人类协作平台",

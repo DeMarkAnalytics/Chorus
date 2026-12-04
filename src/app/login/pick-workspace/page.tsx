@@ -13,6 +13,7 @@ import {
   type OidcConfig,
 } from "@/lib/oidc";
 import { clientLogger } from "@/lib/logger-client";
+import { SourceCodeNotice } from "@/components/source-code-notice";
 import { getProjectIconColor, getProjectInitials, projectIconStyle } from "@/lib/project-colors";
 import type { IdentifyCandidate, IdentifyResponse } from "@/types/admin";
 
@@ -249,6 +250,7 @@ export default function PickWorkspacePage() {
               {t("login.pickWorkspace.differentEmail")}
             </Button>
           </div>
+          <SourceCodeNotice className="mt-6 justify-center" />
         </CardContent>
       </Card>
     </div>

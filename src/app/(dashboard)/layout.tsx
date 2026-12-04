@@ -48,6 +48,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { motion, AnimatePresence } from "framer-motion";
 import { dropdownVariants } from "@/lib/animation";
 import { clientLogger } from "@/lib/logger-client";
+import { SourceCodeNotice } from "@/components/source-code-notice";
 
 interface User {
   uuid: string;
@@ -537,6 +538,7 @@ export default function DashboardLayout({
             mobile Sheet (both render SidebarContent). */}
         <WorkspaceUsersNavigation pathname={pathname} mobile={mobile} />
         <SidebarPreferences mobile={mobile} />
+        <SourceCodeNotice className="px-2" />
 
         {/* User Profile */}
         <div className="px-2 pt-1">

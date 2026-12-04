@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarPreferences } from "@/components/sidebar-preferences";
 import { LayoutDashboard, Building2, Shield, LogOut } from "lucide-react";
 import { clientLogger } from "@/lib/logger-client";
+import { SourceCodeNotice } from "@/components/source-code-notice";
 
 interface AdminUser {
   email: string;
@@ -130,6 +131,7 @@ export default function AdminLayout({
             <LogOut className="mr-2 h-4 w-4" />
             {t("common.signOut")}
           </Button>
+          <SourceCodeNotice className="mt-2 px-2" />
         </div>
       </aside>
 
