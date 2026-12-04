@@ -153,9 +153,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [handleSessionExpired]);
 
-  const pendingProbe = useRef<Promise<boolean> | null>(null);
+  // Joins an in-flight probe only if no avatar/name save landed since it started.
+  const pendingProbe = useRef<{ promise: Promise<boolean>; revision: string } | null>(null);
   const refreshSession = useCallback(() => {
-    if (pendingProbe.current) return pendingProbe.current;
+    const revision = `${avatarSaveRevision.current}:${nameSaveRevision.current}`;
+    if (pendingProbe.current?.revision === revision) return pendingProbe.current.promise;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const deadline = new Promise<boolean>((resolve) => {
@@ -164,11 +166,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resolve(false);
       }, SESSION_PROBE_TIMEOUT_MS);
     });
-    pendingProbe.current = Promise.race([fetchSession(controller.signal), deadline]).finally(() => {
+    const probe = { revision, promise: Promise.race([fetchSession(controller.signal), deadline]) };
+    probe.promise = probe.promise.finally(() => {
       clearTimeout(timer);
-      pendingProbe.current = null;
+      if (pendingProbe.current === probe) pendingProbe.current = null;
     });
-    return pendingProbe.current;
+    pendingProbe.current = probe;
+    return probe.promise;
   }, [fetchSession]);
 
   useEffect(() => {
