@@ -13,6 +13,7 @@ import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { clientLogger } from "@/lib/logger-client";
 import type { IdentifyRoleOption } from "@/types/admin";
 import { isImeComposing } from "@/lib/ime";
+import { SourceCodeNotice } from "@/components/source-code-notice";
 import { getProjectIconColor, getProjectInitials, projectIconStyle } from "@/lib/project-colors";
 
 export default function LoginPage() {
@@ -474,6 +475,7 @@ export default function LoginPage() {
 
             </>
           )}
+          <SourceCodeNotice className="mt-6 justify-center" />
         </CardContent>
       </Card>
     </div>
