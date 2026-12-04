@@ -1,6 +1,8 @@
 // src/lib/agent-busy-time.ts
 // Pure busy-time math for the agent dashboard (no I/O).
 
+import { CLI_SESSION_TRIGGER } from "@/services/daemon-cli-lease";
+
 export type BusyWindow = "24h" | "7d";
 
 export const BUSY_WINDOWS_MS: Record<BusyWindow, number> = {
@@ -24,6 +26,8 @@ export interface TurnInput {
   startedAt: Date | null;
   endedAt: Date | null;
   status: string;
+  trigger?: string;
+  cliLeaseExpiresAt?: Date | null;
 }
 
 /** An open interval ends at min(now, sessionLastActiveAt + staleThresholdMs). */
@@ -43,8 +47,13 @@ export function sessionIntervalSpan(
 export function turnSpan(turn: TurnInput, now: Date): Span | null {
   if (!turn.startedAt) return null;
   if (turn.endedAt) return { start: turn.startedAt.getTime(), end: turn.endedAt.getTime() };
-  if (turn.status === "running") return { start: turn.startedAt.getTime(), end: now.getTime() };
-  return null;
+  if (turn.status !== "running") return null;
+  // A crashed CLI run leaves its turn running; only its lease says when it stopped.
+  if (turn.trigger === CLI_SESSION_TRIGGER) {
+    if (!turn.cliLeaseExpiresAt) return null;
+    return { start: turn.startedAt.getTime(), end: Math.min(now.getTime(), turn.cliLeaseExpiresAt.getTime()) };
+  }
+  return { start: turn.startedAt.getTime(), end: now.getTime() };
 }
 
 /** Length of the union of `spans` clipped to [windowStart, windowEnd). */
