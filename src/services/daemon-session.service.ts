@@ -28,6 +28,7 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { emitTurnProjectChange } from "@/services/turn-project.service";
 import { normalizeWakeError, type WakeError } from "@/lib/daemon-wake-error";
 import { parseWakeContext, type WakeContext } from "@/services/daemon-wake-context";
 import { recheckResearchTurn, getResearchEligibility, lockResearchProject } from "@/services/research-eligibility.service";
@@ -130,6 +131,7 @@ export function publishSessionActivityEvent(
   event: PublishedSessionActivityEvent,
 ): void {
   eventBus.emit(SESSION_ACTIVITY_EVENT_NAME, event);
+  void emitTurnProjectChange(event.companyUuid, event.sessionUuid);
 }
 
 // A SERVER-ONLY terminal turn status (daemon-wake-coalescing). Assigned when a pending

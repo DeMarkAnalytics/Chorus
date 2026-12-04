@@ -5,6 +5,8 @@
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { claimTask } from "@/services/task.service";
+import { isTurnRunning } from "@/lib/agent-busy-time";
+import { resolveSessionProjects } from "@/services/turn-project.service";
 import { openSessionInterval, closeSessionIntervals } from "@/services/session-interval.service";
 
 // ===== Type Definitions =====
@@ -488,7 +490,7 @@ export async function getSessionName(sessionUuid: string): Promise<string | null
 
 /**
  * Get all active workers for a project's PixelCanvas.
- * Returns up to 5 unique workers (for PixelCanvas slots).
+ * Returns up to 7 unique workers (for PixelCanvas slots).
  *
  * Sources (merged, session-based workers listed first):
  * 1. Session-based: each unique active+fresh session with active checkins = one sub-agent worker
@@ -496,6 +498,9 @@ export async function getSessionName(sessionUuid: string): Promise<string | null
  *    on those tasks = the main agent working directly (e.g. OpenClaw single-agent mode).
  *    Even if the same agent has sessions on other tasks, the main agent still counts
  *    as a separate worker when it works on tasks without delegating to a session.
+ * 3. Daemon turns: running turns (same definition as the Agent dashboard busy %) whose
+ *    session key maps to this project; one desk per (agent, entity), skipping work
+ *    already shown by 1 or 2.
  */
 export async function getActiveSessionsForProject(
   companyUuid: string,
@@ -523,11 +528,13 @@ export async function getActiveSessionsForProject(
 
   // Deduplicate by session UUID, keep first checkin per session
   const seenSessions = new Set<string>();
+  const shownWork = new Set<string>(); // `${agentUuid}:${entityUuid}` already on a desk
   const results: TaskSessionInfo[] = [];
   // Collect task UUIDs that have active session checkins
   const tasksWithCheckins = new Set<string>();
   for (const c of checkins) {
     tasksWithCheckins.add(c.taskUuid);
+    shownWork.add(`${c.session.agentUuid}:${c.taskUuid}`);
     if (seenSessions.has(c.session.uuid)) continue;
     seenSessions.add(c.session.uuid);
     results.push({
@@ -591,6 +598,10 @@ export async function getActiveSessionsForProject(
 
   // Deduplicate by RESOLVED agent UUID — one entry per "main agent" working directly
   // (two instances of the same agent collapse to one worker entry).
+  for (const t of sessionlessTasks) {
+    const a = resolveTaskAgentUuid(t);
+    if (a) shownWork.add(`${a}:${t.uuid}`);
+  }
   const seenDirectAgents = new Set<string>();
   const uniqueAgentTasks: Array<{ agentUuid: string; updatedAt: Date }> = [];
   for (const task of sessionlessTasks) {
@@ -622,5 +633,58 @@ export async function getActiveSessionsForProject(
     }
   }
 
+  if (results.length >= 7) return results;
+
+  // 3. Daemon turns: where almost all agent work runs; they never check in to sessions.
+  const now = new Date();
+  const turns = await prisma.daemonSessionTurn.findMany({
+    where: {
+      status: "running",
+      endedAt: null,
+      startedAt: { not: null },
+      session: { companyUuid },
+    },
+    select: {
+      uuid: true,
+      status: true,
+      trigger: true,
+      startedAt: true,
+      endedAt: true,
+      session: {
+        select: {
+          sessionId: true,
+          directIdeaUuid: true,
+          agentUuid: true,
+          cliLeaseExpiresAt: true,
+          agent: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: { startedAt: "asc" },
+  });
+  const live = turns.filter((t) =>
+    isTurnRunning({ ...t, cliLeaseExpiresAt: t.session.cliLeaseExpiresAt }, now)
+  );
+  if (live.length === 0) return results;
+
+  const targets = await resolveSessionProjects(
+    companyUuid,
+    live.map((t) => ({ sessionId: t.session.sessionId, directIdeaUuid: t.session.directIdeaUuid }))
+  );
+  for (const t of live) {
+    const target = targets.get(t.session.sessionId);
+    if (!target || target.projectUuid !== projectUuid) continue;
+    const key = `${t.session.agentUuid}:${target.entityUuid}`;
+    if (shownWork.has(key)) continue;
+    shownWork.add(key);
+    results.push({
+      sessionUuid: "",
+      sessionName: `${t.session.agent.name}: ${target.title}`,
+      agentUuid: t.session.agentUuid,
+      agentName: t.session.agent.name,
+      checkinAt: t.startedAt!.toISOString(),
+    });
+    if (results.length >= 7) break;
+  }
   return results;
 }

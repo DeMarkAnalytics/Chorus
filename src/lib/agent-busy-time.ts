@@ -56,6 +56,13 @@ export function turnSpan(turn: TurnInput, now: Date): Span | null {
   return { start: turn.startedAt.getTime(), end: now.getTime() };
 }
 
+/** True while the turn is live now: the busy-% span is still open (CLI turns end at their lease). */
+export function isTurnRunning(turn: TurnInput, now: Date): boolean {
+  if (turn.endedAt) return false;
+  const span = turnSpan(turn, now);
+  return span !== null && span.end >= now.getTime();
+}
+
 /** Length of the union of `spans` clipped to [windowStart, windowEnd). */
 export function unionDurationWithin(spans: Span[], windowStart: number, windowEnd: number): number {
   const clipped = spans

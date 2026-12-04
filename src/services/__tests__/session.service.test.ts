@@ -24,6 +24,9 @@ const mockPrisma = vi.hoisted(() => ({
   agent: {
     findMany: vi.fn(),
   },
+  daemonSessionTurn: { findMany: vi.fn() },
+  proposal: { findMany: vi.fn() },
+  idea: { findMany: vi.fn() },
   agentInstance: {
     findMany: vi.fn(),
   },
@@ -87,6 +90,7 @@ function makeSession(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([]);
   // Default for touchLastActiveAt's status precheck — most tests operate on
   // active sessions and expect the lastActiveAt write to fire.
   mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "active" });
@@ -1057,6 +1061,104 @@ describe("closeSession task-status preservation", () => {
     // throw `mockReturnValue is undefined`-style errors and fail the test.)
     void claimTask;
     void eventBus;
+  });
+});
+
+// ===== getActiveSessionsForProject: daemon-turn workers =====
+describe("getActiveSessionsForProject daemon turns", () => {
+  const live = new Date(Date.now() - 60_000);
+  const turn = (agent: string, sessionId: string, extra: Record<string, unknown> = {}, directIdeaUuid: string | null = null) => ({
+    uuid: `turn-${agent}-${sessionId}`,
+    status: "running",
+    trigger: "task_assigned",
+    startedAt: live,
+    endedAt: null,
+    session: { sessionId, directIdeaUuid, agentUuid: agent, cliLeaseExpiresAt: null, agent: { name: `Agent ${agent}` } },
+    ...extra,
+  });
+  const entity = (uuid: string, project = projectUuid) => ({ uuid, projectUuid: project, title: `Title ${uuid}` });
+
+  async function run(turns: unknown[], opts: { tasks?: unknown[]; proposals?: unknown[]; ideas?: unknown[]; inProgress?: unknown[] } = {}) {
+    const { getActiveSessionsForProject } = await import("@/services/session.service");
+    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
+    // 1st task.findMany = sessionless in_progress tasks; 2nd = turn-target resolver
+    mockPrisma.task.findMany.mockReset(); // drop unconsumed Once values from earlier tests
+    mockPrisma.task.findMany.mockResolvedValueOnce(opts.inProgress ?? []).mockResolvedValueOnce(opts.tasks ?? []);
+    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "Agent a1" }]);
+    mockPrisma.proposal.findMany.mockResolvedValue(opts.proposals ?? []);
+    mockPrisma.idea.findMany.mockResolvedValue(opts.ideas ?? []);
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue(turns);
+    return getActiveSessionsForProject(companyUuid, projectUuid);
+  }
+
+  it.each([
+    ["task:", "task:T1", { tasks: [entity("T1")] }],
+    ["review:task:", "review:task:T1", { tasks: [entity("T1")] }],
+    ["review:proposal:", "review:proposal:P1", { proposals: [entity("P1")] }],
+    ["review:idea:", "review:idea:I1", { ideas: [entity("I1")] }],
+  ])("maps a %s session to the project", async (_n, sessionId, opts) => {
+    const result = await run([turn("a1", sessionId)], opts);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ sessionUuid: "", agentUuid: "a1" });
+    expect(result[0].sessionName).toMatch(/^Agent a1: Title /);
+  });
+
+  it("maps a bare idea-UUID session (directIdeaUuid) to the project", async () => {
+    const result = await run([turn("a1", "I1", {}, "I1")], { ideas: [entity("I1")] });
+    expect(result).toHaveLength(1);
+  });
+
+  it("excludes unmappable sessions and entities in another project", async () => {
+    const result = await run(
+      [turn("a1", "adhoc-uuid"), turn("a2", "task:T2"), turn("a3", "task:missing")],
+      { tasks: [entity("T2", "other-project")] },
+    );
+    expect(result).toEqual([]);
+  });
+
+  it("excludes a cli_session turn whose lease expired, keeps one with a live lease", async () => {
+    const cli = (agent: string) => turn(agent, `task:T-${agent}`, { trigger: "cli_session" });
+    const expired = cli("a1");
+    expired.session.cliLeaseExpiresAt = new Date(Date.now() - 1000) as never;
+    const held = cli("a2");
+    held.session.cliLeaseExpiresAt = new Date(Date.now() + 30_000) as never;
+    const result = await run([expired, held], { tasks: [entity("T-a1"), entity("T-a2")] });
+    expect(result.map((r) => r.agentUuid)).toEqual(["a2"]);
+  });
+
+  it("excludes a turn that is not running or already ended", async () => {
+    const result = await run(
+      [turn("a1", "task:T1", { status: "ended" }), turn("a2", "task:T1", { endedAt: new Date() })],
+      { tasks: [entity("T1")] },
+    );
+    expect(result).toEqual([]);
+  });
+
+  it("does not double count work already shown as an in_progress task", async () => {
+    const result = await run([turn("a1", "task:T1"), turn("a1", "review:task:T1")], {
+      inProgress: [{ uuid: "T1", assigneeType: "agent", assigneeUuid: "a1", updatedAt: live }],
+      tasks: [entity("T1")],
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0].checkinAt).toBe(live.toISOString()); // the direct desk, not a turn desk
+  });
+
+  it("collapses two turns on the same work but keeps different work as separate desks", async () => {
+    const result = await run(
+      [turn("a1", "task:T1"), turn("a1", "review:task:T1"), turn("a1", "task:T2")],
+      { tasks: [entity("T1"), entity("T2")] },
+    );
+    expect(result).toHaveLength(2);
+  });
+
+  it("orders turns after session and direct workers and keeps the 7-slot cap", async () => {
+    const turns = Array.from({ length: 9 }, (_, i) => turn(`b${i}`, `task:T${i}`));
+    const result = await run(turns, {
+      inProgress: [{ uuid: "D", assigneeType: "agent", assigneeUuid: "a1", updatedAt: live }],
+      tasks: turns.map((_, i) => entity(`T${i}`)),
+    });
+    expect(result).toHaveLength(7);
+    expect(result[0].agentUuid).toBe("a1");
   });
 });
 
