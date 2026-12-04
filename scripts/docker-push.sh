@@ -91,6 +91,7 @@ BUILD_ARGS=(
   --target production
   --label "org.opencontainers.image.source=https://github.com/chorusaidlc/chorus-app"
   --label "org.opencontainers.image.revision=${GIT_SHA}"
+  --build-arg "NEXT_PUBLIC_GIT_SHA=${GIT_SHA}"
   --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   "${TAG_ARGS[@]}"
 )

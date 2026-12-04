@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // AGPL-3.0 §13: network users of this modified fork must be offered its source.
-export const FORK_SOURCE_URL = "https://github.com/DeMarkAnalytics/Chorus";
+const FORK_SOURCE_URL = "https://github.com/DeMarkAnalytics/Chorus";
 
 export function SourceCodeNotice({ className }: { className?: string }) {
   const t = useTranslations("sourceNotice");
@@ -18,7 +18,7 @@ export function SourceCodeNotice({ className }: { className?: string }) {
           {t("link")}
         </a>
       </Button>
-      <span>{t("license")}</span>
+      <span>(AGPL-3.0)</span>
       {sha && <span className="font-mono">· {sha.slice(0, 7)}</span>}
     </div>
   );

@@ -6,7 +6,7 @@ vi.mock("next-intl", () => ({
   useTranslations: (ns: string) => (key: string) => `${ns}.${key}`,
 }));
 
-import { FORK_SOURCE_URL, SourceCodeNotice } from "@/components/source-code-notice";
+import { SourceCodeNotice } from "@/components/source-code-notice";
 
 describe("SourceCodeNotice", () => {
   afterEach(() => {
@@ -18,10 +18,9 @@ describe("SourceCodeNotice", () => {
     render(<SourceCodeNotice />);
     const link = screen.getByRole("link", { name: "sourceNotice.aria" });
     expect(link.getAttribute("href")).toBe("https://github.com/DeMarkAnalytics/Chorus");
-    expect(FORK_SOURCE_URL).toBe("https://github.com/DeMarkAnalytics/Chorus");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(screen.getByText("sourceNotice.license")).toBeTruthy();
+    expect(screen.getByText("(AGPL-3.0)")).toBeTruthy();
   });
 
   it("shows the short build commit when NEXT_PUBLIC_GIT_SHA is set", () => {
