@@ -134,30 +134,21 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     vi.useRealTimers();
   });
 
-  it("caps a stale session's interval when chorus_close_session closes it", async () => {
+  // chorus_close_session must not refresh lastActiveAt before closing.
+  it.each([
+    ["stale", 30, 40, 31],
+    ["fresh", 50, 50.5, 50.5],
+  ])("ends a %s session's interval correctly through chorus_close_session", async (_kind, createdH, closedH, endedH) => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(at(30 * H));
-    const session = await sessions.createSession({ companyUuid, agentUuid, name: "idle-mcp" });
-    vi.setSystemTime(at(40 * H));
+    vi.setSystemTime(at(createdH * H));
+    const session = await sessions.createSession({ companyUuid, agentUuid, name: `mcp-${createdH}` });
+    vi.setSystemTime(at(closedH * H));
 
     const res = await tools.chorus_close_session({ sessionUuid: session.uuid });
 
     expect(res.isError).toBeUndefined();
     const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
-    expect(row.endedAt).toEqual(at(31 * H));
-    vi.useRealTimers();
-  });
-
-  it("ends a fresh session's interval at the close when chorus_close_session closes it", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(at(50 * H));
-    const session = await sessions.createSession({ companyUuid, agentUuid, name: "fresh-mcp" });
-    vi.setSystemTime(at(50.5 * H));
-
-    await tools.chorus_close_session({ sessionUuid: session.uuid });
-
-    const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
-    expect(row.endedAt).toEqual(at(50.5 * H));
+    expect(row.endedAt).toEqual(at(endedH * H));
     vi.useRealTimers();
   });
 });
