@@ -343,3 +343,35 @@ describe("AuthProvider last-resort recovery in the death verdict", () => {
     expect(authFetch.mock.calls.filter((c) => c[0] === "/api/session").length).toBe(2);
   });
 });
+
+describe("AuthProvider probe sharing across avatar/name saves", () => {
+  it("starts a fresh probe after a save and keeps the newer probe shared after the older one settles", async () => {
+    const ok = { status: 200, json: async () => ({ success: true, data: { user: { uuid: "self" }, company: {} } }) };
+    authFetch.mockResolvedValue(ok);
+    let auth: ReturnType<typeof useAuth> | undefined;
+    function Capture() {
+      auth = useAuth();
+      return null;
+    }
+    render(<AuthProvider><Capture /></AuthProvider>);
+    await waitFor(() => expect(auth?.user?.uuid).toBe("self"));
+
+    const probes = () => authFetch.mock.calls.filter((c) => c[0] === "/api/session").length;
+    const settle: Array<() => void> = [];
+    authFetch.mockImplementation(() => new Promise((resolve) => settle.push(() => resolve(ok))));
+    const base = probes();
+
+    act(() => { void auth!.refreshSession(); void auth!.refreshSession(); });
+    expect(probes()).toBe(base + 1);
+
+    act(() => { auth!.applySavedAvatar("self", "saved"); });
+    act(() => { void auth!.refreshSession(); });
+    expect(probes()).toBe(base + 2);
+
+    await act(async () => { settle[0](); await Promise.resolve(); await Promise.resolve(); });
+    act(() => { void auth!.refreshSession(); });
+    expect(probes()).toBe(base + 2);
+
+    await act(async () => { settle[1](); });
+  });
+});
