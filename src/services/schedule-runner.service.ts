@@ -44,6 +44,12 @@ function localTime(date: Date, timeZone: string) {
   return { date: day, time, datetime: `${day} ${time}` };
 }
 
+class DestinationAccessBusyError extends ApiError {
+  constructor() {
+    super("CONFLICT", "Destination project access is changing. Retry the schedule run.", 409);
+  }
+}
+
 async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date) {
   const { uuid, companyUuid, projectUuid, name, lastTaskUuid, createdByUuid, assigneeUuid } = schedule;
   const actorType = schedule.createdByType === "agent" ? "agent" : "user";
@@ -60,7 +66,8 @@ async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date) {
   if (previous) {
     if (previous.projectUuid !== projectUuid) {
       if (!(await tryLockProjectAccess(tx, companyUuid, previous.projectUuid))) {
-        return { fields: { outcome: "skipped", taskUuid: previous.uuid } };
+        // Roll back the entire run, including the cron claim, before retrying.
+        throw new DestinationAccessBusyError();
       }
       const creator = { type: actorType, uuid: createdByUuid };
       try {
@@ -157,6 +164,7 @@ async function recordRun(
     try {
       ({ fields, publish } = await executeTick(tx, schedule, trigger === "cron" ? scheduledFor : startedAt));
     } catch (error) {
+      if (error instanceof DestinationAccessBusyError) throw error;
       await tx.$executeRaw`ROLLBACK TO SAVEPOINT schedule_run_effects`;
       log.warn({ err: error, scheduleUuid }, "Schedule tick failed");
       fields = { outcome: "failed", error: error instanceof ApiError ? error.message : "Could not create scheduled task" };
@@ -342,6 +350,7 @@ export async function runDueSchedule(schedule: Schedule, now?: Date): Promise<Sc
     );
     return result ? publishRun(result) : null;
   } catch (error) {
+    if (error instanceof DestinationAccessBusyError) return null;
     return failedRun(schedule, due, "cron", asOf, error);
   }
 }
