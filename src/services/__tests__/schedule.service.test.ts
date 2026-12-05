@@ -106,7 +106,8 @@ describe("schedule service", () => {
     [{ name: " " }, "Schedule name is required"],
     [{ template: { ...input.template, title: " " } }, "Scheduled task title is required"],
     [{ template: { ...input.template, acceptanceCriteriaItems: [] } }, "At least one acceptance criterion"],
-    [{ template: { ...input.template, storyPoints: -1 } }, "non-negative number"],
+    [{ template: { ...input.template, storyPoints: -1 } }, "between 0 and 1000"],
+    [{ template: { ...input.template, storyPoints: 1001 } }, "between 0 and 1000"],
   ])("rejects invalid schedule input %j", async (overrides, message) => {
     await expect(createSchedule(company, actor, { ...input, ...overrides })).rejects.toThrow(message);
     expect(db.schedule.create).not.toHaveBeenCalled();
@@ -195,6 +196,15 @@ describe("schedule service", () => {
       where: { companyUuid: company, uuid: "schedule" },
       data: expect.objectContaining({ ...patch, nextRunAt: new Date(next) }),
     });
+  });
+
+  it("accepts the 1000-hour limit on edit and rejects values above it", async () => {
+    await updateSchedule(company, actor, "schedule", { template: { ...input.template, storyPoints: 1000 } });
+    expect(db.schedule.update.mock.calls[0][0].data.template).toMatchObject({ storyPoints: 1000 });
+    await expect(updateSchedule(company, actor, "schedule", {
+      template: { ...input.template, storyPoints: 1001 },
+    })).rejects.toThrow("between 0 and 1000");
+    expect(db.schedule.update).toHaveBeenCalledOnce();
   });
 
   it("keeps the next tick on template and name edits", async () => {

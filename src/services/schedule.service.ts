@@ -95,8 +95,9 @@ function validateTemplate(template: ScheduleTemplate) {
   if (!title) throw badRequest("Scheduled task title is required");
   const acceptanceCriteriaItems = normalizeAcceptanceCriteria(template.acceptanceCriteriaItems);
   if (!acceptanceCriteriaItems.length) throw badRequest(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
-  if (template.storyPoints != null && (!Number.isFinite(template.storyPoints) || template.storyPoints < 0)) {
-    throw badRequest("Scheduled task story points must be a non-negative number");
+  const { storyPoints } = template;
+  if (storyPoints != null && (!Number.isFinite(storyPoints) || storyPoints < 0 || storyPoints > 1000)) {
+    throw badRequest("Scheduled task story points must be between 0 and 1000 agent hours");
   }
   return { ...template, title, acceptanceCriteriaItems: acceptanceCriteriaItems.map((item) => ({ ...item })) };
 }
