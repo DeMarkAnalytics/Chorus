@@ -20,6 +20,8 @@ Discovery and collaboration tools (`chorus_get_*`, `chorus_list_*`, `chorus_chec
 
 Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` requires `project:read`, plus project `viewer` access and personal-owner scoping at read time. Team membership never grants permissions or project access.
 
+`chorus_list_schedules` and `chorus_get_schedule` are also permission-gated. They require `project:admin` and respect project access.
+
 > Note: `chorus_create_tasks` and `chorus_update_task` field edits are public because handler-level assignee / authorship guards enforce who can actually mutate state. Operational status transitions (`in_progress`, `to_verify`) still require the caller to be the task's assignee at the service layer — the permission gate is about tool visibility, not operation authorization.
 
 ### Gated Tool → Required Permission Matrix
@@ -69,6 +71,14 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_admin_update_project_group` | `project:write` |
 | `chorus_admin_delete_project_group` | `project:write` |
 | `chorus_admin_move_project_to_group` | `project:write` |
+| `chorus_admin_create_schedule` | `project:admin` |
+| `chorus_admin_update_schedule` | `project:admin` |
+| `chorus_admin_delete_schedule` | `project:admin` |
+| `chorus_admin_pause_schedule` | `project:admin` |
+| `chorus_admin_resume_schedule` | `project:admin` |
+| `chorus_admin_run_schedule_now` | `project:admin` |
+| `chorus_list_schedules` | `project:admin` |
+| `chorus_get_schedule` | `project:admin` |
 | `chorus_admin_approve_proposal` | `proposal:admin` |
 | `chorus_admin_close_proposal` | `proposal:admin` |
 | `chorus_admin_verify_task` | `task:admin` |
@@ -1836,6 +1846,46 @@ Three distinct edit modes can be combined in a single call:
 ## Admin Agent Tools
 
 Tools gated by one of the `*:admin` permissions or `project:write`. Available to any agent whose effective permissions cover the required permission listed under each tool. The `admin_agent` preset carries all `*:admin` permissions, but individual admin tools can be granted to other agents via custom permissions.
+
+### Recurring task schedules
+
+All eight tools require `project:admin`. Read tools require at least viewer access to the project. Mutations require project management access.
+
+| Tool | Input | Result |
+|------|-------|--------|
+| `chorus_admin_create_schedule` | `projectUuid`, `name`, `cron`, `timezone`, `assigneeUuid`, `template`, optional `enabled` (defaults to `true`) | Created schedule |
+| `chorus_admin_update_schedule` | `scheduleUuid` plus any of `name`, `cron`, `timezone`, `assigneeUuid`, `template`, `enabled` | Updated schedule |
+| `chorus_admin_delete_schedule` | `scheduleUuid` | Deleted schedule. Its run history is removed and tasks created by past runs are retained. |
+| `chorus_admin_pause_schedule` | `scheduleUuid` | Paused schedule |
+| `chorus_admin_resume_schedule` | `scheduleUuid` | Enabled schedule with its next tick computed from the current time |
+| `chorus_admin_run_schedule_now` | `scheduleUuid` | Manual run result. The same overlap rules apply, and the cron cadence is preserved. |
+| `chorus_list_schedules` | Optional `projectUuid`, `page` (default 1), `pageSize` (default 20, maximum 100) | `{ schedules, page, pageSize, returned, total }`. Supply `projectUuid` to restrict the list to one accessible project. |
+| `chorus_get_schedule` | `scheduleUuid` | Schedule detail and up to 20 recent runs, newest first, in `{ schedule, runs, page, pageSize, returned, total }` |
+
+Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints`. A template supplied to the update tool replaces the current template in full.
+
+#### Example QA sweep
+
+Call `chorus_admin_create_schedule` with the following arguments to schedule a QA sweep every day at 06:00 and 15:00 Phoenix time. Replace the two UUID placeholders with the QA project and its sweep agent.
+
+```json
+{
+  "projectUuid": "<qa-project-uuid>",
+  "name": "QA sweep",
+  "cron": "0 6,15 * * *",
+  "timezone": "America/Phoenix",
+  "assigneeUuid": "<qa-agent-uuid>",
+  "template": {
+    "title": "QA sweep {{datetime}}",
+    "description": "Triage the latest QA run and record the findings.",
+    "acceptanceCriteriaItems": [
+      { "description": "QA findings and follow-up tickets are recorded on the task." }
+    ]
+  }
+}
+```
+
+Use the returned schedule UUID with `chorus_get_schedule` to inspect its next tick and recent runs. The schedule's time zone is also used to render `{{date}}`, `{{time}}`, and `{{datetime}}` in the task title.
 
 ### chorus_admin_create_project
 

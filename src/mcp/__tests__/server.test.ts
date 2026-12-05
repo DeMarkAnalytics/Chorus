@@ -33,6 +33,7 @@ import { registerPmTools } from "@/mcp/tools/pm";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPublicTools } from "@/mcp/tools/public";
+import { registerScheduleTools } from "@/mcp/tools/schedule";
 import { registerSessionTools } from "@/mcp/tools/session";
 import {
   TOOL_PERMISSIONS,
@@ -78,6 +79,7 @@ function registeredTools(): Array<{ name: string; collection: boolean }> {
   registerDeveloperTools(server as any, auth);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerAdminTools(server as any, auth);
+  registerScheduleTools(server as never, auth);
 
   return tools;
 }
@@ -108,6 +110,7 @@ function registeredFor(permissions: Permission[]): Set<string> {
   registerDeveloperTools(server as any, auth);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerAdminTools(server as any, auth);
+  registerScheduleTools(server as never, auth);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerPublicTools(server as any, auth);
   const gated = new Set(Object.keys(TOOL_PERMISSIONS));
@@ -250,6 +253,17 @@ const OLD_ADMIN_TOOLS = [
   "chorus_admin_move_project_to_group",
 ];
 
+const SCHEDULE_TOOLS = [
+  "chorus_admin_create_schedule",
+  "chorus_admin_update_schedule",
+  "chorus_admin_delete_schedule",
+  "chorus_admin_pause_schedule",
+  "chorus_admin_resume_schedule",
+  "chorus_admin_run_schedule_now",
+  "chorus_list_schedules",
+  "chorus_get_schedule",
+];
+
 describe("MCP tool permission wiring", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -312,12 +326,13 @@ describe("MCP tool permission wiring", () => {
   });
 
   describe("backward-compat: admin_agent preset (AC6)", () => {
-    it("admin_agent sees exactly the union of 0.6.x admin + pm + developer tool sets plus 0.9.0 chorus_create_report, 0.9.4 chorus_pm_validate_elaboration, and 0.10.0 chorus_edit_idea", () => {
+    it("admin_agent sees exactly the union of 0.6.x admin + pm + developer tool sets plus later admin tools", () => {
       const registered = registeredFor([...ROLE_PRESETS.admin_agent]);
       const expected = new Set([
         ...OLD_ADMIN_TOOLS,
         ...OLD_PM_TOOLS,
         ...OLD_DEVELOPER_TOOLS,
+        ...SCHEDULE_TOOLS,
         // 0.9.0: public-namespaced, document:write-gated. admin_agent carries
         // document:write so the tool is visible to admin presets.
         "chorus_create_report",

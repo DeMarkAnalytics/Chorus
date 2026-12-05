@@ -311,6 +311,41 @@ chorus_admin_delete_task({ taskUuid: "<task-uuid>" })
 
 ### Workflow C: Project & Idea Management
 
+#### Recurring task schedules
+
+All eight tools require `project:admin`. Listing and reading respect viewer access. Mutating a schedule requires project management access.
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_admin_create_schedule` | Create a recurring task schedule in a project |
+| `chorus_admin_update_schedule` | Pass `scheduleUuid` and the fields to change |
+| `chorus_admin_delete_schedule` | Delete the schedule and its run history, retaining tasks created by past runs |
+| `chorus_admin_pause_schedule` | Pause automatic ticks |
+| `chorus_admin_resume_schedule` | Compute the next automatic tick from the current time |
+| `chorus_admin_run_schedule_now` | Run once under the same overlap rules and preserve the cron cadence |
+| `chorus_list_schedules` | List accessible schedules (optional `projectUuid`, `page`, and `pageSize`) |
+| `chorus_get_schedule` | Read a schedule and up to 20 recent runs using `scheduleUuid` |
+
+Use `scheduleUuid` for operations on an existing schedule. The assignee must have `task:write` and editor access to the project.
+
+To create a QA sweep at 06:00 and 15:00 Phoenix time every day, pass your project and agent UUIDs:
+
+```javascript
+chorus_admin_create_schedule({
+  projectUuid: "<qa-project-uuid>",
+  name: "QA sweep",
+  cron: "0 6,15 * * *",
+  timezone: "America/Phoenix",
+  assigneeUuid: "<qa-agent-uuid>",
+  template: {
+    title: "QA sweep {{datetime}}",
+    acceptanceCriteriaItems: [
+      { description: "QA findings and follow-up tickets are recorded on the task." }
+    ]
+  }
+})
+```
+
 #### Create Project
 
 ```
