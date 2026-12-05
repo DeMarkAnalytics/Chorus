@@ -1126,6 +1126,24 @@ describe("getActiveSessionsForProject daemon turns", () => {
     expect(result.map((r) => r.agentUuid)).toEqual(["a2"]);
   });
 
+  it("filters expired CLI leases in the query and does not cap the scan before project filtering", async () => {
+    await run([], {});
+    const args = mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0];
+    expect(args.take).toBeUndefined();
+    expect(args.where.OR).toEqual([
+      { trigger: { not: "cli_session" } },
+      { session: { cliLeaseExpiresAt: { gt: expect.any(Date) } } },
+    ]);
+  });
+
+  it("maps an idea-anchored CLI session (random sessionId) through directIdeaUuid", async () => {
+    const t = turn("a1", "random-cli-id", { trigger: "cli_session" }, "I1");
+    t.session.cliLeaseExpiresAt = new Date(Date.now() + 30_000) as never;
+    const result = await run([t], { ideas: [entity("I1")] });
+    expect(result).toHaveLength(1);
+    expect(result[0].sessionName).toBe("Agent a1: Title I1");
+  });
+
   it("excludes a turn that is not running or already ended", async () => {
     const result = await run(
       [turn("a1", "task:T1", { status: "ended" }), turn("a2", "task:T1", { endedAt: new Date() })],

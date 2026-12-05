@@ -164,6 +164,7 @@ describe("isTurnRunning", () => {
     const cli = { ...base, trigger: "cli_session" };
     expect(isTurnRunning({ ...cli, cliLeaseExpiresAt: new Date(now.getTime() + 1000) }, now)).toBe(true);
     expect(isTurnRunning({ ...cli, cliLeaseExpiresAt: at(1000) }, now)).toBe(false);
+    expect(isTurnRunning({ ...cli, cliLeaseExpiresAt: now }, now)).toBe(false); // lease == now is expired
     expect(isTurnRunning({ ...cli, cliLeaseExpiresAt: null }, now)).toBe(false);
   });
 });

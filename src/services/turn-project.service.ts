@@ -28,6 +28,8 @@ export async function resolveSessionProjects(
     const a = parseSessionAnchor(s.sessionId, s.directIdeaUuid);
     if (a.kind === "task" || a.kind === "review") refs.set(s.sessionId, { entityType: a.entityType, entityUuid: a.entityUuid });
     else if (a.kind === "idea") refs.set(s.sessionId, { entityType: "idea", entityUuid: a.sessionId });
+    // A CLI-registered idea session has a random sessionId; its idea lineage is directIdeaUuid.
+    else if (s.directIdeaUuid) refs.set(s.sessionId, { entityType: "idea", entityUuid: s.directIdeaUuid });
   }
   const uuidsOf = (t: SessionProjectTarget["entityType"]) =>
     [...new Set([...refs.values()].filter((r) => r.entityType === t).map((r) => r.entityUuid))];

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { claimTask } from "@/services/task.service";
 import { isTurnRunning } from "@/lib/agent-busy-time";
+import { CLI_SESSION_TRIGGER } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
 import { openSessionInterval, closeSessionIntervals } from "@/services/session-interval.service";
 
@@ -643,6 +644,11 @@ export async function getActiveSessionsForProject(
       endedAt: null,
       startedAt: { not: null },
       session: { companyUuid },
+      // A cli_session turn counts only under a live lease (matches isTurnRunning).
+      OR: [
+        { trigger: { not: CLI_SESSION_TRIGGER } },
+        { session: { cliLeaseExpiresAt: { gt: now } } },
+      ],
     },
     select: {
       uuid: true,
@@ -661,7 +667,6 @@ export async function getActiveSessionsForProject(
       },
     },
     orderBy: { startedAt: "asc" },
-    take: 200, // running turns are few; bound the company-wide scan
   });
   const live = turns.filter((t) =>
     isTurnRunning({ ...t, cliLeaseExpiresAt: t.session.cliLeaseExpiresAt }, now)
