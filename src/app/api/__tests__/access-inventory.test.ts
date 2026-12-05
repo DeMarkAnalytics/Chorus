@@ -30,6 +30,11 @@ const rel = (file: string) => relative(ROOT, file).split(sep).join("/");
 // Any of these in a route file counts as an access check.
 const ROUTE_ACCESS = /\b(requireProjectAccess|requireEntityAccess|requireProjectOperation|getProjectAccess)\b|project-member\.service|project-group(-preview)?\.service/;
 
+// Schedule handlers gate dashboard access, then delegate project authorization to their services.
+const SCHEDULE_ROUTE = /^src\/app\/api\/schedules\//;
+const SCHEDULE_ACCESS = /withScheduleAccess\b/;
+const SCHEDULE_SERVICE = /@\/services\/schedule(?:-runner)?\.service/;
+
 const GROUP_ROUTE = /^src\/app\/api\/project-groups(?:\/|\/\[uuid\]\/)/;
 const GROUP_ACCESS = /\b(requireGroupOperation|getGroupAccess)\b|project-group(-member|-preview)?\.service/;
 
@@ -138,6 +143,7 @@ describe("API route access inventory", () => {
     const unclassified = routes
       .filter((r) => !PROJECT_OR_ENTITY_ROUTE.some((re) => re.test(r.path)))
       .filter((r) => !GROUP_ROUTE.test(r.path))
+      .filter((r) => !SCHEDULE_ROUTE.test(r.path))
       .filter((r) => !(r.path in NON_PROJECT_ROUTES))
       .map((r) => r.path);
     expect(unclassified).toEqual([]);
@@ -146,6 +152,15 @@ describe("API route access inventory", () => {
   it("every group route delegates discovery and explicit authority to a shared group service", () => {
     expect(routes.filter((r) => GROUP_ROUTE.test(r.path))
       .filter((r) => !GROUP_ACCESS.test(readFileSync(r.file, "utf8")))
+      .map((r) => r.path)).toEqual([]);
+  });
+
+  it("every schedule route gates dashboard access and calls a schedule service", () => {
+    expect(routes.filter((r) => SCHEDULE_ROUTE.test(r.path))
+      .filter((r) => {
+        const source = readFileSync(r.file, "utf8");
+        return !SCHEDULE_ACCESS.test(source) || !SCHEDULE_SERVICE.test(source);
+      })
       .map((r) => r.path)).toEqual([]);
   });
 
