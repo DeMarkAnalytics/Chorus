@@ -56,6 +56,16 @@ export function turnSpan(turn: TurnInput, now: Date): Span | null {
   return { start: turn.startedAt.getTime(), end: now.getTime() };
 }
 
+/** True while the turn is live now; a cli_session turn ends at its lease (lease <= now is expired). */
+export function isTurnRunning(turn: TurnInput, now: Date): boolean {
+  if (turn.endedAt || turn.status !== "running" || !turn.startedAt) return false;
+  if (turn.startedAt.getTime() >= now.getTime()) return false; // the dashboard counts startedAt < now
+  if (turn.trigger === CLI_SESSION_TRIGGER) {
+    return !!turn.cliLeaseExpiresAt && turn.cliLeaseExpiresAt.getTime() > now.getTime();
+  }
+  return true;
+}
+
 /** Length of the union of `spans` clipped to [windowStart, windowEnd). */
 export function unionDurationWithin(spans: Span[], windowStart: number, windowEnd: number): number {
   const clipped = spans

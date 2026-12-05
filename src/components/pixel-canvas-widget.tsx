@@ -18,6 +18,8 @@ import { getProjectActiveSessionsAction } from "@/app/(dashboard)/projects/[uuid
 import { useRealtimeEvent } from "@/contexts/realtime-context";
 import { usePixelActivity } from "@/contexts/pixel-activity-context";
 
+const PIXEL_RECHECK_MS = 30_000;
+
 interface PixelCanvasWidgetProps {
   projectUuid: string;
   projectName: string;
@@ -77,6 +79,13 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
 
   // Initial fetch + SSE-driven refresh via context
   useRealtimeEvent(fetchSessions);
+
+  // Re-check while open: a crashed CLI turn or expired lease emits no event.
+  useEffect(() => {
+    if (!open) return;
+    const id = setInterval(fetchSessions, PIXEL_RECHECK_MS);
+    return () => clearInterval(id);
+  }, [open, fetchSessions]);
 
   const handleEffectsConsumed = useCallback(() => {
     setEffects([]);

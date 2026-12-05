@@ -8,6 +8,7 @@ import {
   busyPctByWindow,
   historyCompleteByWindow,
   isSessionStale,
+  isTurnRunning,
   sessionIntervalSpan,
   turnSpan,
   unionDurationWithin,
@@ -148,5 +149,23 @@ describe("historyCompleteByWindow", () => {
 
   it("is false for every window when history start is unknown", () => {
     expect(historyCompleteByWindow(null, now)).toEqual({ "24h": false, "7d": false });
+  });
+});
+
+describe("isTurnRunning", () => {
+  const base = { startedAt: at(H), endedAt: null, status: "running" };
+  it("is true only for an open running turn", () => {
+    expect(isTurnRunning(base, now)).toBe(true);
+    expect(isTurnRunning({ ...base, status: "ended" }, now)).toBe(false);
+    expect(isTurnRunning({ ...base, endedAt: at(1) }, now)).toBe(false);
+    expect(isTurnRunning({ ...base, startedAt: null }, now)).toBe(false);
+    expect(isTurnRunning({ ...base, startedAt: new Date(now.getTime() + 1000) }, now)).toBe(false); // future start
+  });
+  it("caps a cli_session turn at its lease", () => {
+    const cli = { ...base, trigger: "cli_session" };
+    expect(isTurnRunning({ ...cli, cliLeaseExpiresAt: new Date(now.getTime() + 1000) }, now)).toBe(true);
+    expect(isTurnRunning({ ...cli, cliLeaseExpiresAt: at(1000) }, now)).toBe(false);
+    expect(isTurnRunning({ ...cli, cliLeaseExpiresAt: now }, now)).toBe(false); // lease == now is expired
+    expect(isTurnRunning({ ...cli, cliLeaseExpiresAt: null }, now)).toBe(false);
   });
 });
