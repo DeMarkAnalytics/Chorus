@@ -72,7 +72,7 @@ describe("schedule service", () => {
 
   it("stores the template, creator and next run", async () => {
     db.schedule.create.mockResolvedValue(schedule);
-    expect(await createSchedule(company, actor, input)).toEqual(schedule);
+    expect(await createSchedule(company, actor, { ...input, timezone: " America/Phoenix " })).toEqual(schedule);
     expect(db.schedule.create).toHaveBeenCalledWith({
       data: {
         ...input,
@@ -234,7 +234,9 @@ describe("schedule service", () => {
     expect(previewNextRuns(company, actor, input.cron, timezone, new Date(from))).toEqual(expected.map((date) => new Date(date)));
   });
 
-  it("defaults preview to the current time", () => {
-    expect(previewNextRuns(company, actor, input.cron, input.timezone)[0]).toEqual(schedule.nextRunAt);
+  it("defaults preview to the current time and trims time zones as save does", () => {
+    const expected = previewNextRuns(company, actor, input.cron, input.timezone);
+    expect(expected[0]).toEqual(schedule.nextRunAt);
+    expect(previewNextRuns(company, actor, input.cron, " America/Phoenix ")).toEqual(expected);
   });
 });

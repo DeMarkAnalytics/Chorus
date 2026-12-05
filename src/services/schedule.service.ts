@@ -109,7 +109,7 @@ export function previewNextRuns(
   timezone: string,
   from = new Date(),
 ): Date[] {
-  return upcomingRuns(cron, timezone, from, 3);
+  return upcomingRuns(cron, timezone.trim(), from, 3);
 }
 
 function upcomingRuns(cron: string, timezone: string, from: Date, count: number): Date[] {
