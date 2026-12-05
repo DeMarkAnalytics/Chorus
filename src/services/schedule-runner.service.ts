@@ -14,7 +14,7 @@ import {
   pruneRuns,
   validateScheduleAssignee,
   withScheduleMutation,
-  visibleScheduleTaskUuids,
+  visibleScheduleTaskProjects,
   type ScheduleActor,
   type ScheduleTemplate,
 } from "@/services/schedule.service";
@@ -50,7 +50,7 @@ class DestinationAccessBusyError extends ApiError {
   }
 }
 
-async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date) {
+async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date, manualActor?: ScheduleActor) {
   const { uuid, companyUuid, projectUuid, name, lastTaskUuid, createdByUuid, assigneeUuid } = schedule;
   const actorType = schedule.createdByType === "agent" ? "agent" : "user";
   let scheduleName = `Schedule "${name}"`;
@@ -73,6 +73,9 @@ async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date) {
       try {
         // The creator still needs editor permission to comment in the destination.
         await assertAssigneeProjectAccess(companyUuid, creator, previous.projectUuid, tx);
+        if (manualActor && (manualActor.type !== creator.type || manualActor.uuid !== creator.uuid)) {
+          await assertAssigneeProjectAccess(companyUuid, manualActor, previous.projectUuid, tx);
+        }
       } catch (error) {
         if (!(error instanceof AssigneeAccessError)) throw error;
         return { fields: { outcome: "skipped", taskUuid: previous.uuid } };
@@ -143,7 +146,7 @@ async function recordRun(
   scheduledFor: Date,
   startedAt: Date,
   trigger: Trigger,
-  initialFields?: RunResult,
+  { initialFields, manualActor }: { initialFields?: RunResult; manualActor?: ScheduleActor } = {},
 ): Promise<CompletedRun> {
   const { uuid: scheduleUuid, companyUuid } = schedule;
   const key = { scheduleUuid, scheduledFor };
@@ -162,7 +165,7 @@ async function recordRun(
   if (!fields) {
     await tx.$executeRaw`SAVEPOINT schedule_run_effects`;
     try {
-      ({ fields, publish } = await executeTick(tx, schedule, trigger === "cron" ? scheduledFor : startedAt));
+      ({ fields, publish } = await executeTick(tx, schedule, trigger === "cron" ? scheduledFor : startedAt, manualActor));
     } catch (error) {
       if (error instanceof DestinationAccessBusyError) throw error;
       await tx.$executeRaw`ROLLBACK TO SAVEPOINT schedule_run_effects`;
@@ -185,7 +188,7 @@ async function recordRun(
   return { run, publish };
 }
 
-async function recordManualRun(tx: Tx, schedule: Schedule, now: Date): Promise<CompletedRun> {
+async function recordManualRun(tx: Tx, schedule: Schedule, now: Date, actor?: ScheduleActor): Promise<CompletedRun> {
   // Cron uses whole-minute keys. Concurrent manual requests can also share a
   // millisecond; give each request a free key while preserving its start time.
   let scheduledFor = now;
@@ -198,7 +201,7 @@ async function recordManualRun(tx: Tx, schedule: Schedule, now: Date): Promise<C
   ) {
     scheduledFor = new Date(scheduledFor.getTime() + 1);
   }
-  return recordRun(tx, schedule, scheduledFor, now, "manual");
+  return recordRun(tx, schedule, scheduledFor, now, "manual", { manualActor: actor });
 }
 
 async function withLockedSchedule<T>(
@@ -257,18 +260,22 @@ export async function runTick(schedule: Schedule, scheduledFor: Date, trigger: T
   }
 }
 
-export async function runNow(companyUuid: string, actor: ScheduleActor, uuid: string): Promise<ScheduleRun> {
+export async function runNow(
+  companyUuid: string,
+  actor: ScheduleActor,
+  uuid: string,
+): Promise<ScheduleRun & { taskProjectUuid?: string | null }> {
   const result = await withScheduleMutation(companyUuid, actor, uuid, async (tx, current, auth) => {
-    const completed = await recordManualRun(tx, current, new Date());
+    const completed = await recordManualRun(tx, current, new Date(), actor);
+    let taskProjectUuid = completed.run.outcome === "created" ? current.projectUuid : null;
     if (completed.run.outcome === "skipped" && completed.run.taskUuid) {
-      const visible = await visibleScheduleTaskUuids(auth, [completed.run.taskUuid], [current.projectUuid], tx);
-      if (!visible.has(completed.run.taskUuid)) {
-        return { ...completed, run: { ...completed.run, taskUuid: null } };
-      }
+      const visible = await visibleScheduleTaskProjects(auth, [completed.run.taskUuid], [current.projectUuid], tx);
+      taskProjectUuid = visible.get(completed.run.taskUuid) ?? null;
     }
-    return completed;
+    return { ...completed, taskProjectUuid };
   });
-  return publishRun(result);
+  const run = publishRun(result);
+  return { ...run, taskUuid: result.taskProjectUuid ? run.taskUuid : null, taskProjectUuid: result.taskProjectUuid };
 }
 
 async function missedTicks(schedule: Schedule, due: Date, now: Date) {
@@ -336,7 +343,7 @@ async function claimAndRecord(
     RETURNING uuid
   `;
   if (!claimed.length) return null;
-  return recordRun(tx, current, due, startedAt, "cron", fields);
+  return recordRun(tx, current, due, startedAt, "cron", { initialFields: fields });
 }
 
 export async function runDueSchedule(schedule: Schedule, now?: Date): Promise<ScheduleRun | null> {

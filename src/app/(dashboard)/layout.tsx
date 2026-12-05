@@ -20,6 +20,7 @@ import {
   Menu,
   Network,
   Bot,
+  CalendarClock,
 } from "lucide-react";
 import { authFetch, logout as authLogout, clearUserManager } from "@/lib/auth-client";
 import { PixelCanvasWidget } from "@/components/pixel-canvas-widget";
@@ -314,7 +315,10 @@ export default function DashboardLayout({
     const { canViewAgentDashboard } = useAuth();
     const globalNavItems = [
       { href: "/projects", label: t("nav.projects"), icon: FolderKanban },
-      ...(canViewAgentDashboard ? [{ href: "/agents", label: t("nav.agents"), icon: Bot }] : []),
+      ...(canViewAgentDashboard ? [
+        { href: "/agents", label: t("nav.agents"), icon: Bot },
+        { href: "/schedules", label: t("nav.schedules"), icon: CalendarClock },
+      ] : []),
     ];
 
     // Mobile drawer uses larger text/icons since it has more room (280px vs 220px)
