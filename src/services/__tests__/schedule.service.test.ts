@@ -64,7 +64,9 @@ describe("schedule service", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(now);
     db.$transaction.mockImplementation((run) => run(db));
-    db.agent.findFirst.mockResolvedValue({ roles: [], permissions: ["task:write"] });
+    db.$queryRaw.mockImplementation((sql: TemplateStringsArray) =>
+      sql.join("").includes('FROM "Agent"') ? [{ roles: [], permissions: ["task:write"] }] : [],
+    );
     db.schedule.findFirst.mockResolvedValue(schedule);
     access.accessibleProjectUuids.mockResolvedValue(["project", "another"]);
   });
@@ -114,9 +116,11 @@ describe("schedule service", () => {
   });
 
   it.each([null, { roles: [], permissions: ["task:read"] }])("rejects invalid assignee %j", async (agent) => {
-    db.agent.findFirst.mockResolvedValue(agent);
+    db.$queryRaw.mockImplementation((sql: TemplateStringsArray) =>
+      sql.join("").includes('FROM "Agent"') && agent ? [agent] : [],
+    );
     await expect(createSchedule(company, actor, input)).rejects.toThrow("task:write");
-    expect(db.agent.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { uuid: "assignee", companyUuid: company } }));
+    expect(db.$queryRaw).toHaveBeenCalledWith(expect.arrayContaining([expect.stringContaining('FROM "Agent"')]), "assignee", company);
     expect(db.schedule.create).not.toHaveBeenCalled();
   });
 

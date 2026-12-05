@@ -67,17 +67,19 @@ async function validateAssignee(
   companyUuid: string,
   projectUuid: string,
   assigneeUuid: string,
-  db: ScheduleTransaction = prisma,
+  tx: ScheduleTransaction,
 ) {
-  const agent = await db.agent.findFirst({
-    where: { uuid: assigneeUuid, companyUuid },
-    select: { roles: true, permissions: true },
-  });
+  // Hold the assignee row through commit so deletion or permission changes serialize with the save.
+  const [agent] = await tx.$queryRaw<{ roles: string[]; permissions: string[] }[]>`
+    SELECT roles, permissions FROM "Agent"
+    WHERE uuid = ${assigneeUuid} AND "companyUuid" = ${companyUuid}
+    FOR SHARE
+  `;
   if (!agent || !computeEffectivePermissions(agent.roles, agent.permissions).has("task:write")) {
     throw badRequest("Schedule assignee must be an agent in this company with task:write permission");
   }
   try {
-    await assertAssigneeProjectAccess(companyUuid, { type: "agent", uuid: assigneeUuid }, projectUuid, db);
+    await assertAssigneeProjectAccess(companyUuid, { type: "agent", uuid: assigneeUuid }, projectUuid, tx);
   } catch (error) {
     if (!(error instanceof AssigneeAccessError)) throw error;
     throw badRequest("Schedule assignee must have editor access to the project");

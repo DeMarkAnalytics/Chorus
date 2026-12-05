@@ -78,6 +78,51 @@ describe.skipIf(!databaseUrl)("schedule persistence on PostgreSQL", () => {
     await expect(schedules.listSchedules(companyUuid, outsider)).resolves.not.toContainEqual(schedule);
   });
 
+  it.each(["create", "update", "resume"] as const)("rejects %s when concurrent assignee deletion commits first", async (operation) => {
+    const { uuid: deletedAssignee } = await db.agent.create({
+      data: { companyUuid, name: "Concurrent assignee", roles: [], permissions: ["task:write"] },
+    });
+    const name = `Concurrent ${operation}`;
+    const input = { ...scheduleInput(), name, assigneeUuid: deletedAssignee };
+    const previous = operation === "create"
+      ? null
+      : await schedules.createSchedule(companyUuid, actor, { ...input, enabled: false });
+
+    const { outcome, blocked } = await db.$transaction(async (deletion) => {
+      const [{ pid }] = await deletion.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      // Keep the deletion uncommitted while a separate connection attempts the save.
+      await deletion.agent.delete({ where: { uuid: deletedAssignee } });
+      const save = previous === null
+        ? schedules.createSchedule(companyUuid, actor, input)
+        : operation === "update"
+          ? schedules.updateSchedule(companyUuid, actor, previous.uuid, { name: "Updated" })
+          : schedules.resumeSchedule(companyUuid, actor, previous.uuid);
+      let finished = false;
+      const outcome = save.then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      ).finally(() => { finished = true; });
+      let blocked = false;
+      await vi.waitFor(async () => {
+        const [row] = await db.$queryRaw<{ blocked: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM pg_locks AS pid_of_waiter WHERE NOT granted AND ${pid} = ANY(pg_blocking_pids(pid_of_waiter.pid))
+          ) AS blocked
+        `;
+        blocked = row.blocked;
+        expect(finished || blocked).toBe(true);
+      });
+      return { outcome, blocked };
+    });
+
+    expect(await outcome).toMatchObject({
+      error: { status: 400, message: expect.stringContaining("task:write") },
+    });
+    expect(blocked).toBe(true);
+    const persisted = await db.schedule.findMany({ where: { companyUuid, assigneeUuid: deletedAssignee } });
+    expect(persisted).toEqual(previous === null ? [] : [previous]);
+  });
+
   it("keeps the newest 500 runs within 90 days, then deletes just the schedule and its history", async () => {
     const schedule = await schedules.createSchedule(companyUuid, actor, scheduleInput());
     const other = await schedules.createSchedule(companyUuid, actor, scheduleInput());
