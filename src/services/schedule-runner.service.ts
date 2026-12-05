@@ -7,7 +7,7 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { createActivityInTx } from "@/services/activity.service";
 import { createGeneratedTaskCommentInTx } from "@/services/comment.service";
-import { lockProjectAccess } from "@/services/project-access-preview.service";
+import { lockProjectAccess, tryLockProjectAccess } from "@/services/project-access-preview.service";
 import {
   lockSchedule,
   lockScheduleCompany,
@@ -59,6 +59,9 @@ async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date) {
 
   if (previous) {
     if (previous.projectUuid !== projectUuid) {
+      if (!(await tryLockProjectAccess(tx, companyUuid, previous.projectUuid))) {
+        return { fields: { outcome: "skipped", taskUuid: previous.uuid } };
+      }
       const creator = { type: actorType, uuid: createdByUuid };
       try {
         // The creator still needs editor permission to comment in the destination.

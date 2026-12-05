@@ -24,7 +24,18 @@ async function runSchedule(schedule: Schedule, now?: Date) {
   }
 }
 
+function expireTimelyQueue(asOf?: Date): void {
+  for (const [uuid, { schedule, now, complete }] of timelyQueue) {
+    const cutoff = (asOf ?? now ?? new Date()).getTime() - MAX_TICK_LATENESS_MS;
+    if (!schedule.nextRunAt || schedule.nextRunAt.getTime() < cutoff) {
+      timelyQueue.delete(uuid);
+      complete();
+    }
+  }
+}
+
 function dispatchTimely() {
+  expireTimelyQueue();
   for (const [uuid, { schedule, now, complete }] of timelyQueue) {
     if (timelyRunning >= TICK_CONCURRENCY) break;
     timelyQueue.delete(uuid);
@@ -48,6 +59,8 @@ export async function pollSchedules(now?: Date): Promise<void> {
       orderBy: { nextRunAt: "asc" },
     });
     const cutoff = asOf.getTime() - MAX_TICK_LATENESS_MS;
+    // Expired queued ticks return to the database-backed overdue scan.
+    expireTimelyQueue(asOf);
     const available = due.filter((schedule) => !running.has(schedule.uuid) && !timelyQueue.has(schedule.uuid));
     for (const schedule of available) {
       if (schedule.nextRunAt && schedule.nextRunAt.getTime() >= cutoff) {

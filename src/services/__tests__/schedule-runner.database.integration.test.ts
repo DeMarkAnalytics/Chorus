@@ -217,6 +217,36 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
     ]);
   });
 
+  it("skips the comment when a moved task's destination permissions are being edited", async () => {
+    const schedule = await makeSchedule();
+    const { uuid: destination } = await db.project.create({
+      data: { companyUuid, name: "Destination", visibility: "public" },
+    });
+    const task = await db.task.create({
+      data: { companyUuid, projectUuid: destination, title: "Moved sweep", createdByUuid: assigneeUuid, status: "assigned" },
+    });
+    await db.schedule.update({ where: { uuid: schedule.uuid }, data: { lastTaskUuid: task.uuid } });
+
+    const destinationLocked = Promise.withResolvers<void>();
+    const releaseDestination = Promise.withResolvers<void>();
+    const edit = db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT uuid FROM "Project" WHERE uuid = ${destination} FOR UPDATE`;
+      destinationLocked.resolve();
+      await releaseDestination.promise;
+    });
+    await destinationLocked.promise;
+    try {
+      await expect(runner.runDueSchedule(schedule, tick)).resolves.toMatchObject({ outcome: "skipped", taskUuid: task.uuid });
+      expect(await db.comment.count({ where: { targetUuid: task.uuid } })).toBe(0);
+    } finally {
+      releaseDestination.resolve();
+      await edit;
+    }
+    await expect(runner.runNow(companyUuid, { type: "agent", uuid: assigneeUuid }, schedule.uuid))
+      .resolves.toMatchObject({ outcome: "skipped", taskUuid: task.uuid });
+    expect(await db.comment.count({ where: { targetUuid: task.uuid } })).toBe(1);
+  });
+
   it("records one missed run, prunes history, then executes the next future tick", async () => {
     const schedule = await makeSchedule();
     const expired = new Date("2026-08-01T00:00:00Z");

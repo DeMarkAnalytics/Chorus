@@ -105,6 +105,50 @@ describe("scheduler", () => {
     }
   });
 
+  it("moves expired queued ticks into the overdue scan before filling free timely slots", async () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const later = new Date(now.getTime() + 91_000);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    const busy = Array.from({ length: 4 }, (_, index) => ({ uuid: String(index), nextRunAt: now }));
+    const backlog = { uuid: "backlog", nextRunAt: now };
+    const fresh = { uuid: "fresh", nextRunAt: later };
+    const workersStarted = Promise.withResolvers<void>();
+    const releaseWorkers = Promise.withResolvers<void>();
+    const overdueStarted = Promise.withResolvers<void>();
+    const releaseOverdue = Promise.withResolvers<void>();
+    const freshStarted = Promise.withResolvers<void>();
+    findMany.mockResolvedValueOnce([...busy, backlog]).mockResolvedValueOnce([backlog, fresh]);
+    let workerCount = 0;
+    runDueSchedule.mockImplementation((schedule) => {
+      if (schedule === backlog) {
+        overdueStarted.resolve();
+        return releaseOverdue.promise;
+      }
+      if (schedule === fresh) {
+        freshStarted.resolve();
+        return Promise.resolve(null);
+      }
+      if (++workerCount === 4) workersStarted.resolve();
+      return releaseWorkers.promise;
+    });
+
+    const first = pollSchedules();
+    await workersStarted.promise;
+    vi.setSystemTime(later);
+    const second = pollSchedules();
+    try {
+      await overdueStarted.promise;
+      releaseWorkers.resolve();
+      await freshStarted.promise;
+      expect(runDueSchedule.mock.calls.map(([{ uuid }]) => uuid)).toEqual(["0", "1", "2", "3", "backlog", "fresh"]);
+    } finally {
+      releaseWorkers.resolve();
+      releaseOverdue.resolve();
+      await Promise.all([first, second]);
+    }
+  });
+
   it("passes the poll time to every due schedule even if one execution throws", async () => {
     vi.useFakeTimers();
     const now = new Date("2026-12-05T12:00:00Z");

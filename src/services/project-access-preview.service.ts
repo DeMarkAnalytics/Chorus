@@ -109,22 +109,55 @@ export async function lockProjectAccess(
   companyUuid: string,
   projectUuid: string,
 ): Promise<void> {
+  await lockProjectAccessRows(tx, companyUuid, projectUuid, false);
+}
+
+// A runner can already hold a source project and a task. Skip a contended
+// destination instead of waiting on a transaction that may need those rows.
+export async function tryLockProjectAccess(
+  tx: Pick<typeof prisma, "project" | "$queryRaw">,
+  companyUuid: string,
+  projectUuid: string,
+): Promise<boolean> {
+  return lockProjectAccessRows(tx, companyUuid, projectUuid, true);
+}
+
+async function lockProjectAccessRows(
+  tx: Pick<typeof prisma, "project" | "$queryRaw">,
+  companyUuid: string,
+  projectUuid: string,
+  skipLocked: boolean,
+): Promise<boolean> {
   const before = await tx.project.findFirst({
     where: { companyUuid, uuid: projectUuid }, select: { groupUuid: true },
   });
-  if (!before) throw new ProjectNotFoundError();
+  if (!before) {
+    if (skipLocked) return false;
+    throw new ProjectNotFoundError();
+  }
   const groupUuid = before.groupUuid ?? null;
   if (groupUuid) {
-    await tx.$queryRaw`SELECT uuid FROM "ProjectGroup" WHERE uuid = ${groupUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    const group = skipLocked
+      ? await tx.$queryRaw<{ uuid: string }[]>`SELECT uuid FROM "ProjectGroup" WHERE uuid = ${groupUuid} AND "companyUuid" = ${companyUuid} FOR SHARE SKIP LOCKED`
+      : await tx.$queryRaw<{ uuid: string }[]>`SELECT uuid FROM "ProjectGroup" WHERE uuid = ${groupUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    if (skipLocked && !group.length) return false;
   }
-  await tx.$queryRaw`SELECT uuid FROM "Project" WHERE uuid = ${projectUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+  const project = skipLocked
+    ? await tx.$queryRaw<{ uuid: string }[]>`SELECT uuid FROM "Project" WHERE uuid = ${projectUuid} AND "companyUuid" = ${companyUuid} FOR SHARE SKIP LOCKED`
+    : await tx.$queryRaw<{ uuid: string }[]>`SELECT uuid FROM "Project" WHERE uuid = ${projectUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+  if (skipLocked && !project.length) return false;
   const after = await tx.project.findFirst({
     where: { companyUuid, uuid: projectUuid }, select: { groupUuid: true },
   });
-  if (!after) throw new ProjectNotFoundError();
+  if (!after) {
+    if (skipLocked) return false;
+    throw new ProjectNotFoundError();
+  }
   if ((after.groupUuid ?? null) !== groupUuid) {
+    if (skipLocked) return false;
     throw new ApiError("CONFLICT", "Project group changed; retry with a fresh access preview", 409);
   }
+  return true;
 }
 
 export async function getProjectVisibilityPreview(
