@@ -5,25 +5,35 @@ import { MAX_TICK_LATENESS_MS, runDueSchedule } from "@/services/schedule-runner
 
 const POLL_INTERVAL_MS = 30_000;
 const TICK_CONCURRENCY = 4;
-const queued = new Set<string>();
+const running = new Set<string>();
+const timelyQueue = new Map<string, { schedule: Schedule; now?: Date; complete: () => void }>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let fetching = false;
-let timelyWork: Promise<void> | undefined;
+let timelyRunning = 0;
 let overdueWork: Promise<void> | undefined;
 
-async function runBatch(schedules: Schedule[], concurrency: number, now?: Date) {
-  for (let offset = 0; offset < schedules.length; offset += concurrency) {
-    await Promise.all(schedules.slice(offset, offset + concurrency).map(async (schedule) => {
-      if (queued.has(schedule.uuid)) return;
-      queued.add(schedule.uuid);
-      try {
-        await runDueSchedule(schedule, now);
-      } catch (error) {
-        logger.error({ err: error, scheduleUuid: schedule.uuid }, "Schedule tick failed");
-      } finally {
-        queued.delete(schedule.uuid);
-      }
-    }));
+async function runSchedule(schedule: Schedule, now?: Date) {
+  if (running.has(schedule.uuid)) return;
+  running.add(schedule.uuid);
+  try {
+    await runDueSchedule(schedule, now);
+  } catch (error) {
+    logger.error({ err: error, scheduleUuid: schedule.uuid }, "Schedule tick failed");
+  } finally {
+    running.delete(schedule.uuid);
+  }
+}
+
+function dispatchTimely() {
+  for (const [uuid, { schedule, now, complete }] of timelyQueue) {
+    if (timelyRunning >= TICK_CONCURRENCY) break;
+    timelyQueue.delete(uuid);
+    timelyRunning++;
+    void runSchedule(schedule, now).finally(() => {
+      timelyRunning--;
+      complete();
+      dispatchTimely();
+    });
   }
 }
 
@@ -38,20 +48,26 @@ export async function pollSchedules(now?: Date): Promise<void> {
       orderBy: { nextRunAt: "asc" },
     });
     const cutoff = asOf.getTime() - MAX_TICK_LATENESS_MS;
-    const available = due.filter((schedule) => !queued.has(schedule.uuid));
-    if (!timelyWork) {
-      const timely = available.filter((schedule) => schedule.nextRunAt && schedule.nextRunAt.getTime() >= cutoff);
-      if (timely.length) {
-        timelyWork = runBatch(timely, TICK_CONCURRENCY, now).finally(() => { timelyWork = undefined; });
-        started.push(timelyWork);
+    const available = due.filter((schedule) => !running.has(schedule.uuid) && !timelyQueue.has(schedule.uuid));
+    for (const schedule of available) {
+      if (schedule.nextRunAt && schedule.nextRunAt.getTime() >= cutoff) {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        timelyQueue.set(schedule.uuid, { schedule, now, complete: resolve });
+        started.push(promise);
       }
     }
+    dispatchTimely();
+
     // Keep scanning newly due rows while a long downtime scan works through
     // the missed backlog. Each process runs only one stale scan at a time.
     if (!overdueWork) {
       const overdue = available.filter((schedule) => schedule.nextRunAt && schedule.nextRunAt.getTime() < cutoff);
       if (overdue.length) {
-        overdueWork = runBatch(overdue, 1, now).finally(() => { overdueWork = undefined; });
+        overdueWork = (async () => {
+          for (const schedule of overdue) {
+            if (!timelyQueue.has(schedule.uuid)) await runSchedule(schedule, now);
+          }
+        })().finally(() => { overdueWork = undefined; });
         started.push(overdueWork);
       }
     }

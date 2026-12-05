@@ -14,10 +14,11 @@ import {
   pruneRuns,
   validateScheduleAssignee,
   withScheduleMutation,
+  visibleScheduleTaskUuids,
   type ScheduleActor,
   type ScheduleTemplate,
 } from "@/services/schedule.service";
-import { claimTaskInTx, createAcceptanceCriteria, createTaskInTx } from "@/services/task.service";
+import { AssigneeAccessError, assertAssigneeProjectAccess, claimTaskInTx, createAcceptanceCriteria, createTaskInTx } from "@/services/task.service";
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 type Trigger = "cron" | "manual";
@@ -46,7 +47,7 @@ function localTime(date: Date, timeZone: string) {
 async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date) {
   const { uuid, companyUuid, projectUuid, name, lastTaskUuid, createdByUuid, assigneeUuid } = schedule;
   const actorType = schedule.createdByType === "agent" ? "agent" : "user";
-  const scheduleName = `Schedule "${name}"`;
+  let scheduleName = `Schedule "${name}"`;
   const local = localTime(scheduledFor, schedule.timezone);
 
   const previous = lastTaskUuid && (await tx.$queryRaw<{ uuid: string; projectUuid: string }[]>`
@@ -57,16 +58,28 @@ async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date) {
   `)[0];
 
   if (previous) {
-    // A moved task still blocks overlap. Its new project owns visibility and
-    // comments, so do not expose its ID or post on it from the old project.
-    if (previous.projectUuid !== projectUuid) return { fields: { outcome: "skipped" } };
+    if (previous.projectUuid !== projectUuid) {
+      const creator = { type: actorType, uuid: createdByUuid };
+      try {
+        // The creator still needs editor permission to comment in the destination.
+        await assertAssigneeProjectAccess(companyUuid, creator, previous.projectUuid, tx);
+      } catch (error) {
+        if (!(error instanceof AssigneeAccessError)) throw error;
+        return { fields: { outcome: "skipped", taskUuid: previous.uuid } };
+      }
+      const source = await tx.project.findFirst({
+        where: { uuid: projectUuid, companyUuid }, select: { visibility: true },
+      });
+      // The destination can have viewers who cannot see the source schedule.
+      if (source?.visibility === "private") scheduleName = "Schedule";
+    }
     const comment = await createGeneratedTaskCommentInTx(tx, {
       companyUuid,
       targetUuid: previous.uuid,
       authorType: actorType,
       authorUuid: createdByUuid,
       content: `${scheduleName}: tick at ${local.datetime} (${schedule.timezone}) skipped, because this run is still active.`,
-    }, projectUuid);
+    }, previous.projectUuid);
     return { fields: { outcome: "skipped", taskUuid: previous.uuid }, publish: comment.publish };
   }
 
@@ -234,9 +247,16 @@ export async function runTick(schedule: Schedule, scheduledFor: Date, trigger: T
 }
 
 export async function runNow(companyUuid: string, actor: ScheduleActor, uuid: string): Promise<ScheduleRun> {
-  const result = await withScheduleMutation(companyUuid, actor, uuid, (tx, current) =>
-    recordManualRun(tx, current, new Date()),
-  );
+  const result = await withScheduleMutation(companyUuid, actor, uuid, async (tx, current, auth) => {
+    const completed = await recordManualRun(tx, current, new Date());
+    if (completed.run.outcome === "skipped" && completed.run.taskUuid) {
+      const visible = await visibleScheduleTaskUuids(auth, [completed.run.taskUuid], [current.projectUuid], tx);
+      if (!visible.has(completed.run.taskUuid)) {
+        return { ...completed, run: { ...completed.run, taskUuid: null } };
+      }
+    }
+    return completed;
+  });
   return publishRun(result);
 }
 

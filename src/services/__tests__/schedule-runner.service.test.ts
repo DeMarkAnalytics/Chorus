@@ -24,6 +24,7 @@ const { db, effects, scheduleService } = vi.hoisted(() => ({
     pruneRuns: vi.fn(),
     validateScheduleAssignee: vi.fn(),
     withScheduleMutation: vi.fn(),
+    visibleScheduleTaskUuids: vi.fn(),
   },
 }));
 
@@ -97,6 +98,7 @@ describe("schedule runner", () => {
     scheduleService.withScheduleMutation.mockImplementation((_company, _actor, _uuid, callback) =>
       db.$transaction(() => callback(db, schedule)),
     );
+    scheduleService.visibleScheduleTaskUuids.mockImplementation((_auth, taskUuids) => Promise.resolve(new Set(taskUuids)));
     publishAssignment.mockImplementation(() => { publishStates.push(insideTransaction); });
     publishComment.mockImplementation(() => { publishStates.push(insideTransaction); });
   });

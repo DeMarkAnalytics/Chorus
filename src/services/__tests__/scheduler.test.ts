@@ -80,6 +80,31 @@ describe("scheduler", () => {
     }
   });
 
+  it("admits newly due ticks while another timely tick occupies a worker", async () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const shortly = new Date("2026-12-05T12:00:30Z");
+    const busy = { uuid: "busy", nextRunAt: now };
+    const fresh = { uuid: "fresh", nextRunAt: shortly };
+    const busyStarted = Promise.withResolvers<void>();
+    const finishBusy = Promise.withResolvers<void>();
+    findMany.mockResolvedValueOnce([busy]).mockResolvedValueOnce([busy, fresh]);
+    runDueSchedule.mockImplementation((schedule) => {
+      if (schedule !== busy) return Promise.resolve(null);
+      busyStarted.resolve();
+      return finishBusy.promise;
+    });
+
+    const first = pollSchedules(now);
+    try {
+      await busyStarted.promise;
+      await pollSchedules(shortly);
+      expect(runDueSchedule.mock.calls).toEqual([[busy, now], [fresh, shortly]]);
+    } finally {
+      finishBusy.resolve();
+      await first;
+    }
+  });
+
   it("passes the poll time to every due schedule even if one execution throws", async () => {
     vi.useFakeTimers();
     const now = new Date("2026-12-05T12:00:00Z");

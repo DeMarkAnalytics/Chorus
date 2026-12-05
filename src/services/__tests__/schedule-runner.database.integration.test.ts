@@ -15,6 +15,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
   let companyUuid: string;
   let assigneeUuid: string;
   let runner: typeof import("../schedule-runner.service");
+  let schedules: typeof import("../schedule.service");
   let scheduler: typeof import("../scheduler");
   let unsubscribe: (() => void) | undefined;
   const publishedNotifications = new Set<string>();
@@ -23,6 +24,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
     state.db = db;
     runner = await import("../schedule-runner.service");
+    schedules = await import("../schedule.service");
     scheduler = await import("../scheduler");
     await import("../notification-listener");
 
@@ -187,9 +189,32 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
 
     const run = await runner.runDueSchedule(schedule, tick);
 
-    expect(run).toMatchObject({ outcome: "skipped", taskUuid: null });
+    expect(run).toMatchObject({ outcome: "skipped", taskUuid: task.uuid });
+    const actor = { type: "agent", uuid: assigneeUuid } as const;
+    await expect(schedules.getSchedule(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ lastTaskUuid: null });
+    await expect(schedules.listRuns(companyUuid, actor, schedule.uuid)).resolves.toMatchObject([{ taskUuid: null }]);
+    await expect(runner.runNow(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ outcome: "skipped", taskUuid: null });
     expect(await db.task.count({ where: { projectUuid: schedule.projectUuid } })).toBe(0);
     expect(await db.comment.count({ where: { targetUuid: task.uuid } })).toBe(0);
+  });
+
+  it("keeps the history link and comments on a moved task when the destination permits it", async () => {
+    const schedule = await makeSchedule();
+    const { uuid: destination } = await db.project.create({
+      data: { companyUuid, name: "Public destination", visibility: "public" },
+    });
+    const task = await db.task.create({
+      data: { companyUuid, projectUuid: destination, title: "Moved sweep", createdByUuid: assigneeUuid, status: "assigned" },
+    });
+    await db.schedule.update({ where: { uuid: schedule.uuid }, data: { lastTaskUuid: task.uuid } });
+
+    const actor = { type: "agent", uuid: assigneeUuid } as const;
+    await expect(runner.runDueSchedule(schedule, tick)).resolves.toMatchObject({ outcome: "skipped", taskUuid: task.uuid });
+    await expect(schedules.getSchedule(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ lastTaskUuid: task.uuid });
+    await expect(schedules.listRuns(companyUuid, actor, schedule.uuid)).resolves.toMatchObject([{ taskUuid: task.uuid }]);
+    expect(await db.comment.findMany({ where: { targetUuid: task.uuid } })).toMatchObject([
+      { authorUuid: assigneeUuid, content: expect.stringMatching(/^Schedule "Sweep": .*skipped/) },
+    ]);
   });
 
   it("records one missed run, prunes history, then executes the next future tick", async () => {

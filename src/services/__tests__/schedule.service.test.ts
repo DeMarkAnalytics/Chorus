@@ -14,6 +14,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }));
 
 const access = vi.hoisted(() => ({
   accessibleProjectUuids: vi.fn(),
+  computeProjectAccess: vi.fn(),
   requireProjectAccess: vi.fn(),
 }));
 vi.mock("@/services/project-access.service", async (importOriginal) => ({
@@ -74,6 +75,7 @@ describe("schedule service", () => {
     db.schedule.delete.mockResolvedValue(schedule);
     db.scheduleRun.findMany.mockResolvedValue([]);
     access.accessibleProjectUuids.mockResolvedValue(["project", "another"]);
+    access.computeProjectAccess.mockResolvedValue({ level: "none" });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -190,6 +192,9 @@ describe("schedule service", () => {
     await expect(pauseSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: null });
     await expect(listRuns(company, actor, "schedule")).resolves.toEqual([{ taskUuid: null }, { taskUuid: "local" }]);
     expect(withLastTask.lastTaskUuid).toBe("moved");
+    access.computeProjectAccess.mockResolvedValue({ level: "viewer" });
+    await expect(getSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: "moved" });
+    await expect(listRuns(company, actor, "schedule")).resolves.toEqual([{ taskUuid: "moved" }, { taskUuid: "local" }]);
   });
 
   it("checks agent-owner project visibility and denies missing or inaccessible rows", async () => {
