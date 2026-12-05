@@ -7,7 +7,12 @@ import {
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { isValidCron, isValidTimezone, nextRuns } from "@/lib/cron";
 import { prisma } from "@/lib/prisma";
-import { accessibleProjectUuids, requireProjectAccess } from "@/services/project-access.service";
+import {
+  accessibleProjectUuids,
+  ProjectNotFoundError,
+  requireProjectAccess,
+} from "@/services/project-access.service";
+import { lockProjectAccess } from "@/services/project-access-preview.service";
 import { AssigneeAccessError, assertAssigneeProjectAccess } from "@/services/task.service";
 import type { AuthContext } from "@/types/auth";
 
@@ -116,28 +121,32 @@ function upcomingRuns(cron: string, timezone: string, from: Date, count: number)
 
 export async function createSchedule(companyUuid: string, actor: ScheduleActor, input: CreateScheduleInput) {
   const auth = await actorAuth(companyUuid, actor);
-  await requireProjectAccess(auth, input.projectUuid, "editor");
   const name = validateName(input.name);
   const template = validateTemplate(input.template);
   const cron = input.cron.trim();
   const timezone = input.timezone.trim();
   const enabled = input.enabled ?? true;
-  await validateAssignee(companyUuid, input.projectUuid, input.assigneeUuid);
-  const [nextRunAt] = upcomingRuns(cron, timezone, new Date(), 1);
-  return prisma.schedule.create({
-    data: {
-      companyUuid,
-      projectUuid: input.projectUuid,
-      assigneeUuid: input.assigneeUuid,
-      name,
-      template: { ...template },
-      cron,
-      timezone,
-      enabled,
-      nextRunAt: enabled ? nextRunAt : null,
-      createdByType: actor.type,
-      createdByUuid: actor.uuid,
-    },
+  return prisma.$transaction(async (tx) => {
+    await lockScheduleCompany(tx, companyUuid);
+    await lockProjectAccess(tx, companyUuid, input.projectUuid);
+    await requireProjectAccess(auth, input.projectUuid, "editor", tx);
+    await validateAssignee(companyUuid, input.projectUuid, input.assigneeUuid, tx);
+    const [nextRunAt] = upcomingRuns(cron, timezone, new Date(), 1);
+    return tx.schedule.create({
+      data: {
+        companyUuid,
+        projectUuid: input.projectUuid,
+        assigneeUuid: input.assigneeUuid,
+        name,
+        template,
+        cron,
+        timezone,
+        enabled,
+        nextRunAt: enabled ? nextRunAt : null,
+        createdByType: actor.type,
+        createdByUuid: actor.uuid,
+      },
+    });
   });
 }
 
@@ -147,13 +156,23 @@ async function findSchedule(
   db: Pick<ScheduleTransaction, "schedule"> = prisma,
 ) {
   const schedule = await db.schedule.findFirst({ where: { uuid, companyUuid } });
-  if (!schedule) throw new ApiError("NOT_FOUND", "Schedule not found", 404);
+  if (!schedule) throw scheduleNotFound();
   return schedule;
 }
 
+function scheduleNotFound() {
+  return new ApiError("NOT_FOUND", "Schedule not found", 404);
+}
+
 export async function getSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
+  const auth = await actorAuth(companyUuid, actor);
   const schedule = await findSchedule(companyUuid, uuid);
-  await requireProjectAccess(await actorAuth(companyUuid, actor), schedule.projectUuid, "viewer");
+  try {
+    await requireProjectAccess(auth, schedule.projectUuid, "viewer");
+  } catch (error) {
+    if (error instanceof ProjectNotFoundError) throw scheduleNotFound();
+    throw error;
+  }
   return schedule;
 }
 
@@ -176,21 +195,42 @@ export async function lockSchedule(tx: ScheduleTransaction, uuid: string): Promi
   await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${uuid}))`;
 }
 
+// Company deletion locks the company before its Prisma-managed cascades.
+async function lockScheduleCompany(tx: ScheduleTransaction, companyUuid: string) {
+  await tx.$queryRaw`SELECT uuid FROM "Company" WHERE uuid = ${companyUuid} FOR KEY SHARE`;
+}
+
+async function withScheduleMutation<T>(
+  companyUuid: string,
+  actor: ScheduleActor,
+  uuid: string,
+  mutate: (tx: ScheduleTransaction, current: Awaited<ReturnType<typeof findSchedule>>) => Promise<T>,
+): Promise<T> {
+  const auth = await actorAuth(companyUuid, actor);
+  return prisma.$transaction(async (tx) => {
+    await lockScheduleCompany(tx, companyUuid);
+    await lockSchedule(tx, uuid);
+    const schedule = await findSchedule(companyUuid, uuid, tx);
+    try {
+      await lockProjectAccess(tx, companyUuid, schedule.projectUuid);
+      await requireProjectAccess(auth, schedule.projectUuid, "editor", tx);
+    } catch (error) {
+      if (error instanceof ProjectNotFoundError) throw scheduleNotFound();
+      throw error;
+    }
+    return mutate(tx, schedule);
+  });
+}
+
 export async function updateSchedule(
   companyUuid: string,
   actor: ScheduleActor,
   uuid: string,
   input: UpdateScheduleInput,
 ) {
-  const auth = await actorAuth(companyUuid, actor);
-  const schedule = await findSchedule(companyUuid, uuid);
-  await requireProjectAccess(auth, schedule.projectUuid, "editor");
-  const name = input.name === undefined ? undefined : validateName(input.name);
-  const template = input.template === undefined ? undefined : { ...validateTemplate(input.template) };
-
-  return prisma.$transaction(async (tx) => {
-    await lockSchedule(tx, uuid);
-    const current = await findSchedule(companyUuid, uuid, tx);
+  return withScheduleMutation(companyUuid, actor, uuid, async (tx, current) => {
+    const name = input.name === undefined ? undefined : validateName(input.name);
+    const template = input.template === undefined ? undefined : validateTemplate(input.template);
     const assigneeUuid = input.assigneeUuid ?? current.assigneeUuid;
     const cron = input.cron?.trim() ?? current.cron;
     const timezone = input.timezone?.trim() ?? current.timezone;
@@ -208,24 +248,16 @@ export async function updateSchedule(
   });
 }
 
-export async function deleteSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
-  const schedule = await findSchedule(companyUuid, uuid);
-  await requireProjectAccess(await actorAuth(companyUuid, actor), schedule.projectUuid, "editor");
-  return prisma.$transaction(async (tx) => {
-    await lockSchedule(tx, uuid);
-    await findSchedule(companyUuid, uuid, tx);
-    return tx.schedule.delete({ where: { uuid, companyUuid } });
-  });
+export function deleteSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
+  return withScheduleMutation(companyUuid, actor, uuid, (tx) =>
+    tx.schedule.delete({ where: { uuid, companyUuid } }),
+  );
 }
 
-export async function pauseSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
-  const schedule = await findSchedule(companyUuid, uuid);
-  await requireProjectAccess(await actorAuth(companyUuid, actor), schedule.projectUuid, "editor");
-  return prisma.$transaction(async (tx) => {
-    await lockSchedule(tx, uuid);
-    await findSchedule(companyUuid, uuid, tx);
-    return tx.schedule.update({ where: { uuid, companyUuid }, data: { enabled: false, nextRunAt: null } });
-  });
+export function pauseSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
+  return withScheduleMutation(companyUuid, actor, uuid, (tx) =>
+    tx.schedule.update({ where: { uuid, companyUuid }, data: { enabled: false, nextRunAt: null } }),
+  );
 }
 
 export function resumeSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {

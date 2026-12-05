@@ -70,7 +70,11 @@ describe.skipIf(!databaseUrl)("schedule persistence on PostgreSQL", () => {
       ...scheduleInput(privateProjectUuid), assigneeUuid: owned.uuid,
     });
     const outsider = { type: "agent", uuid: assigneeUuid } as const;
-    await expect(schedules.getSchedule(companyUuid, outsider, schedule.uuid)).rejects.toMatchObject({ status: 404 });
+    for (const uuid of [schedule.uuid, "absent"]) {
+      await expect(schedules.getSchedule(companyUuid, outsider, uuid)).rejects.toMatchObject({
+        code: "NOT_FOUND", status: 404, message: "Schedule not found",
+      });
+    }
     await expect(schedules.listSchedules(companyUuid, outsider)).resolves.not.toContainEqual(schedule);
   });
 

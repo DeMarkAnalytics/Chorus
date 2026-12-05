@@ -3,7 +3,9 @@ import { Cron } from "croner";
 function parseCron(expression: string, timezone?: string): Cron {
   const fields = expression.trim().split(/\s+/);
   if (fields.length !== 5) throw new Error("Expected a five-field cron expression");
-  return new Cron(fields.join(" "), { mode: "5-part", timezone });
+  const cron = new Cron(fields.join(" "), { mode: "5-part", timezone });
+  if (cron.getOnce()) throw new Error("Expected recurring cron, not a one-time date");
+  return cron;
 }
 
 export function isValidCron(expression: string): boolean {

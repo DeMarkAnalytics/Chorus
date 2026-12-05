@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-handler";
+import { ProjectNotFoundError } from "@/services/project-access.service";
 
 const db = vi.hoisted(() => ({
   agent: { findFirst: vi.fn() },
@@ -14,7 +15,11 @@ const access = vi.hoisted(() => ({
   accessibleProjectUuids: vi.fn(),
   requireProjectAccess: vi.fn(),
 }));
-vi.mock("@/services/project-access.service", () => access);
+vi.mock("@/services/project-access.service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/services/project-access.service")>(),
+  ...access,
+}));
+vi.mock("@/services/project-access-preview.service", () => ({ lockProjectAccess: vi.fn() }));
 vi.mock("@/services/task.service", () => ({
   assertAssigneeProjectAccess: vi.fn(),
   AssigneeAccessError: class extends Error {},
@@ -93,6 +98,7 @@ describe("schedule service", () => {
   it.each([
     [{ cron: "* * * * * *" }, "five-field cron expression"],
     [{ cron: "@daily" }, "five-field cron expression"],
+    [{ cron: "Dec 5, 2026 15:00 UTC" }, "five-field cron expression"],
     [{ cron: "61 * * * *" }, "five-field cron expression"],
     [{ cron: "0 0 31 2 *" }, "has no future run"],
     [{ timezone: "America/Atlantis" }, "valid IANA time zone"],
@@ -118,6 +124,17 @@ describe("schedule service", () => {
     await expect(createSchedule(company, actor, { ...input, projectUuid: "private" }))
       .rejects.toMatchObject({ status: 400, message: expect.stringContaining("editor access") });
     expect(assertAssigneeProjectAccess).toHaveBeenCalledWith(company, { type: "agent", uuid: "assignee" }, "private", db);
+    expect(db.schedule.create).not.toHaveBeenCalled();
+  });
+
+  it("rechecks project existence and editor access inside the create transaction", async () => {
+    access.requireProjectAccess.mockRejectedValueOnce(new ProjectNotFoundError());
+    await expect(createSchedule(company, actor, input)).rejects.toMatchObject({ status: 404 });
+    access.requireProjectAccess.mockRejectedValueOnce(new ApiError("FORBIDDEN", "Insufficient project access", 403));
+    await expect(createSchedule(company, actor, input)).rejects.toMatchObject({ status: 403 });
+    expect(access.requireProjectAccess).toHaveBeenLastCalledWith(
+      { companyUuid: company, type: "user", actorUuid: "owner" }, "project", "editor", db,
+    );
     expect(db.schedule.create).not.toHaveBeenCalled();
   });
 
@@ -154,12 +171,19 @@ describe("schedule service", () => {
     expect(access.accessibleProjectUuids).toHaveBeenCalledWith({
       companyUuid: company, type: "agent", actorUuid: "agent", ownerUuid: "owner",
     });
-    access.requireProjectAccess.mockRejectedValue(new ApiError("NOT_FOUND", "Project not found", 404));
-    await expect(getSchedule(company, agent, "schedule")).rejects.toThrow("Project not found");
+    access.requireProjectAccess.mockRejectedValue(new ProjectNotFoundError());
+    await expect(getSchedule(company, agent, "schedule")).rejects.toMatchObject({
+      code: "NOT_FOUND", status: 404, message: "Schedule not found",
+    });
+    access.requireProjectAccess.mockRejectedValue(new ApiError("FORBIDDEN", "Insufficient project access", 403));
+    await expect(deleteSchedule(company, agent, "schedule")).rejects.toMatchObject({ status: 403 });
+    expect(access.requireProjectAccess).toHaveBeenLastCalledWith(expect.anything(), "project", "editor", db);
+    expect(db.schedule.delete).not.toHaveBeenCalled();
     db.schedule.findFirst.mockResolvedValue(null);
     await expect(getSchedule("other-company", actor, "schedule")).rejects.toThrow("Schedule not found");
     db.agent.findFirst.mockResolvedValue(null);
     await expect(listSchedules(company, agent)).rejects.toThrow("must be an agent in this company");
+    await expect(getSchedule(company, agent, "schedule")).rejects.toMatchObject({ status: 403 });
   });
 
   it.each([
