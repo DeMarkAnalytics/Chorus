@@ -315,8 +315,10 @@ All eight tools require `project:admin`. Listing and reading respect viewer acce
 | `chorus_admin_pause_schedule` | Pause automatic ticks |
 | `chorus_admin_resume_schedule` | Compute the next automatic tick from the current time |
 | `chorus_admin_run_schedule_now` | Run once under the same overlap rules and preserve the cron cadence |
-| `chorus_list_schedules` | List accessible schedules (optional `projectUuid`, `page`, and `pageSize`) |
-| `chorus_get_schedule` | Read a schedule and up to 20 recent runs using `scheduleUuid` |
+| `chorus_list_schedules` | List accessible schedules (optional `projectUuid`, `page`, and `pageSize`, up to 20 per page) |
+| `chorus_get_schedule` | Read a schedule and up to 20 recent runs using `scheduleUuid`. Set `includeRuns: false` to read the complete schedule and template. |
+
+With history included, an oversized response can return `scheduleCompacted: true` with a schedule summary and shortened run error messages.
 
 Use `scheduleUuid` for operations on an existing schedule. The assignee must have `task:write` and editor access to the project.
 

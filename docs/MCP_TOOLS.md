@@ -1859,8 +1859,10 @@ All eight tools require `project:admin`. Read tools require at least viewer acce
 | `chorus_admin_pause_schedule` | `scheduleUuid` | Paused schedule |
 | `chorus_admin_resume_schedule` | `scheduleUuid` | Enabled schedule with its next tick computed from the current time |
 | `chorus_admin_run_schedule_now` | `scheduleUuid` | Manual run result. The same overlap rules apply, and the cron cadence is preserved. |
-| `chorus_list_schedules` | Optional `projectUuid`, `page` (default 1), `pageSize` (default 20, maximum 100) | `{ schedules, page, pageSize, returned, total }`. Supply `projectUuid` to restrict the list to one accessible project. |
-| `chorus_get_schedule` | `scheduleUuid` | Schedule detail and up to 20 recent runs, newest first, in `{ schedule, runs, page, pageSize, returned, total }` |
+| `chorus_list_schedules` | Optional `projectUuid`, `page` (default 1), `pageSize` (default and maximum 20) | `{ schedules, page, pageSize, returned, total }`. Supply `projectUuid` to restrict the list to one accessible project. |
+| `chorus_get_schedule` | `scheduleUuid`, optional `includeRuns` (defaults to `true`) | `{ schedule, runs, page, pageSize, returned, total }` with up to 20 recent runs, newest first. With `includeRuns: false`, returns `{ schedule }` with the complete template. |
+
+When schedule detail and history together exceed the response limit, `chorus_get_schedule` can return a schedule summary with `scheduleCompacted: true` and shorten run error messages. Call again with `includeRuns: false` to retrieve the full schedule and template without the history.
 
 Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints`. A template supplied to the update tool replaces the current template in full.
 

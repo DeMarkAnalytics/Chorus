@@ -9,7 +9,9 @@ import type { Schedule, ScheduleRun } from "@/generated/prisma/client";
 const db = vi.hoisted(() => ({
   agent: { findFirst: vi.fn() },
   project: { findFirst: vi.fn(), findMany: vi.fn() },
+  projectMember: { findFirst: vi.fn(), findUnique: vi.fn() },
   schedule: {
+    count: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
     findFirst: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock("@/services/schedule-runner.service", () => ({ runNow: vi.fn() }));
 
 import { createMcpServer } from "../server";
 import { TOOL_PROJECT_ACCESS_OVERRIDES } from "../tools/permission-map";
+import { lockProjectAccess } from "@/services/project-access-preview.service";
 import { runNow } from "@/services/schedule-runner.service";
 
 const companyUuid = "company-1";
@@ -126,11 +129,19 @@ async function callJson(client: Client, name: string, args?: Record<string, unkn
 
 const admin = () => agent([...ROLE_PRESETS.admin_agent]);
 
+let schedules: Schedule[];
+type ScheduleFilter = { companyUuid: string; projectUuid: { in: string[] } };
+
+function filteredSchedules(where: ScheduleFilter) {
+  return schedules.filter((schedule) => schedule.companyUuid === where.companyUuid &&
+    where.projectUuid.in.includes(schedule.projectUuid));
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
-  const schedules: Schedule[] = [
+  schedules = [
     publicSchedule,
     { ...publicSchedule, uuid: privateScheduleUuid, projectUuid: privateProjectUuid, name: "Private sweep" },
     { ...publicSchedule, uuid: otherScheduleUuid, projectUuid: otherProjectUuid, companyUuid: "company-2", name: "Other company's sweep" },
@@ -144,8 +155,11 @@ beforeEach(() => {
       where.OR.some(({ visibility }: { visibility: { not: string } }) => project.visibility !== visibility.not)));
   db.schedule.findFirst.mockImplementation(async ({ where }) =>
     schedules.find((schedule) => schedule.uuid === where.uuid && schedule.companyUuid === where.companyUuid) ?? null);
-  db.schedule.findMany.mockImplementation(async ({ where }) =>
-    schedules.filter((schedule) => schedule.companyUuid === where.companyUuid && where.projectUuid.in.includes(schedule.projectUuid)));
+  db.schedule.count.mockImplementation(async ({ where }) => filteredSchedules(where).length);
+  db.schedule.findMany.mockImplementation(async ({ where, skip, take }) =>
+    filteredSchedules(where)
+      .sort((left, right) => left.name.localeCompare(right.name) || left.uuid.localeCompare(right.uuid))
+      .slice(skip, skip + take));
   db.scheduleRun.findMany.mockResolvedValue([]);
   db.$transaction.mockImplementation(async (operation) => operation(db));
   db.$queryRaw.mockImplementation(async (query: TemplateStringsArray) =>
@@ -224,7 +238,9 @@ describe("MCP schedule tools", () => {
       expect(await callJson(client, "chorus_admin_run_schedule_now", { scheduleUuid })).toEqual({
         ...manualRun, scheduledFor: now.toISOString(), startedAt: now.toISOString(),
       });
-      expect(runNow).toHaveBeenCalledExactlyOnceWith(companyUuid, { type: "agent", uuid: actorUuid }, scheduleUuid);
+      expect(runNow).toHaveBeenCalledExactlyOnceWith(
+        companyUuid, { type: "agent", uuid: actorUuid, requireManagement: true }, scheduleUuid,
+      );
     });
   });
 
@@ -259,11 +275,68 @@ describe("MCP schedule tools", () => {
       expect(await callJson(client, "chorus_list_schedules", { page: 2, pageSize: 1 })).toEqual({
         schedules: [], page: 2, pageSize: 1, total: 1, returned: 0,
       });
-      expect(db.schedule.findMany).toHaveBeenCalledWith(expect.objectContaining({
-        where: { companyUuid, projectUuid: { in: [projectUuid] } },
-      }));
+      const where = { companyUuid, projectUuid: { in: [projectUuid] } };
+      expect(db.schedule.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where, skip: 1, take: 1 }));
+      expect(db.schedule.count).toHaveBeenLastCalledWith({ where });
       expect(await callTool(client, "chorus_list_schedules", { projectUuid: privateProjectUuid }))
         .toMatchObject({ isError: true });
+    });
+  });
+
+  it("returns history for an oversized schedule and allows fetching its full template separately", async () => {
+    const template = { ...input.template, description: "Long tasks ".repeat(8_000) };
+    db.schedule.findFirst.mockResolvedValue({ ...publicSchedule, template });
+    db.scheduleRun.findMany.mockResolvedValue([manualRun]);
+
+    await withClient(admin(), async (client) => {
+      const history = await callJson(client, "chorus_get_schedule", { scheduleUuid });
+      expect(history).toMatchObject({
+        schedule: { uuid: scheduleUuid, name: input.name },
+        scheduleCompacted: true,
+        runs: [{ uuid: manualRun.uuid }],
+        returned: 1,
+      });
+      expect(history).not.toHaveProperty("schedule.template");
+
+      expect(await callJson(client, "chorus_get_schedule", { scheduleUuid, includeRuns: false }))
+        .toMatchObject({ schedule: { uuid: scheduleUuid, template } });
+      expect(db.scheduleRun.findMany).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("returns each accessible schedule exactly once across pages with long names", async () => {
+    const longNames = Array.from({ length: 21 }, (_, index): Schedule => ({
+      ...publicSchedule,
+      uuid: `schedule-${index}`,
+      name: `${String(index).padStart(2, "0")} ${"🔍".repeat(2_000)}`,
+    }));
+    schedules = [...schedules.filter((schedule) => schedule.uuid !== scheduleUuid), ...longNames];
+
+    await withClient(admin(), async (client) => {
+      expect(await callJson(client, "chorus_list_schedules")).toMatchObject({
+        page: 1, pageSize: 20, returned: 20, total: 21,
+        schedules: longNames.slice(0, 20).map(({ uuid }) => ({ uuid })),
+      });
+      expect(await callJson(client, "chorus_list_schedules", { page: 2 })).toMatchObject({
+        page: 2, pageSize: 20, returned: 1, total: 21,
+        schedules: [{ uuid: longNames[20].uuid }],
+      });
+    });
+  });
+
+  it("requires project management after locking even if preflight saw an admin", async () => {
+    const ownerUuid = "schedule-owner";
+    let role = "admin";
+    db.agent.findFirst.mockResolvedValue({ ownerUuid });
+    db.projectMember.findUnique.mockImplementation(async () => ({ role }));
+    db.projectMember.findFirst.mockResolvedValue({ userUuid: "another-admin" });
+    vi.mocked(lockProjectAccess).mockImplementation(async () => { role = "editor"; });
+
+    await withClient({ ...admin(), ownerUuid }, async (client) => {
+      expect(await callTool(client, "chorus_admin_pause_schedule", { scheduleUuid: privateScheduleUuid }))
+        .toMatchObject({ isError: true, content: [{ type: "text", text: "Only project admins can manage this project" }] });
+      expect(lockProjectAccess).toHaveBeenCalledExactlyOnceWith(db, companyUuid, privateProjectUuid);
+      expect(db.schedule.update).not.toHaveBeenCalled();
     });
   });
 

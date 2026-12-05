@@ -199,8 +199,11 @@ export async function requireProjectOperation(
   auth: AuthContext,
   projectUuid: string,
   op: ProjectOperation,
+  client?: ProjectAccessClient,
 ): Promise<Project & { accessLevel: ProjectMemberRole }> {
-  const { project, level } = await getProjectAccess(auth, projectUuid);
+  const { project, level } = client
+    ? await computeProjectAccess(auth, projectUuid, client)
+    : await getProjectAccess(auth, projectUuid);
   if (!project || level === "none") throw new ProjectNotFoundError("project");
   const min = requiredLevelForOperation(op, project.visibility);
   if (!levelAtLeast(level, min)) {
