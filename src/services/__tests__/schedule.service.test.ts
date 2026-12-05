@@ -4,6 +4,7 @@ import { ProjectNotFoundError } from "@/services/project-access.service";
 
 const db = vi.hoisted(() => ({
   agent: { findFirst: vi.fn() },
+  task: { findMany: vi.fn() },
   schedule: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
   scheduleRun: { findMany: vi.fn() },
   $transaction: vi.fn(),
@@ -68,6 +69,10 @@ describe("schedule service", () => {
       sql.join("").includes('FROM "Agent"') ? [{ roles: [], permissions: ["task:write"] }] : [],
     );
     db.schedule.findFirst.mockResolvedValue(schedule);
+    db.schedule.findMany.mockResolvedValue([schedule]);
+    db.schedule.update.mockResolvedValue(schedule);
+    db.schedule.delete.mockResolvedValue(schedule);
+    db.scheduleRun.findMany.mockResolvedValue([]);
     access.accessibleProjectUuids.mockResolvedValue(["project", "another"]);
   });
   afterEach(() => vi.useRealTimers());
@@ -167,6 +172,24 @@ describe("schedule service", () => {
     });
     await deleteSchedule(company, actor, "schedule");
     expect(db.schedule.delete).toHaveBeenCalledWith({ where: { uuid: "schedule", companyUuid: company } });
+  });
+
+  it("redacts moved tasks from schedule responses without changing stored pointers", async () => {
+    const withLastTask = { ...schedule, lastTaskUuid: "moved" };
+    db.schedule.findFirst.mockResolvedValue(withLastTask);
+    db.schedule.findMany.mockResolvedValue([withLastTask]);
+    db.schedule.update.mockResolvedValue(withLastTask);
+    db.scheduleRun.findMany.mockResolvedValue([{ taskUuid: "moved" }, { taskUuid: "local" }]);
+    db.task.findMany.mockResolvedValue([
+      { uuid: "moved", projectUuid: "another" },
+      { uuid: "local", projectUuid: schedule.projectUuid },
+    ]);
+
+    await expect(getSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: null });
+    await expect(listSchedules(company, actor)).resolves.toMatchObject([{ lastTaskUuid: null }]);
+    await expect(pauseSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: null });
+    await expect(listRuns(company, actor, "schedule")).resolves.toEqual([{ taskUuid: null }, { taskUuid: "local" }]);
+    expect(withLastTask.lastTaskUuid).toBe("moved");
   });
 
   it("checks agent-owner project visibility and denies missing or inaccessible rows", async () => {

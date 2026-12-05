@@ -1,31 +1,62 @@
+import type { Schedule } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { runDueSchedule } from "@/services/schedule-runner.service";
+import { MAX_TICK_LATENESS_MS, runDueSchedule } from "@/services/schedule-runner.service";
 
 const POLL_INTERVAL_MS = 30_000;
+const TICK_CONCURRENCY = 4;
+const queued = new Set<string>();
 let timer: ReturnType<typeof setInterval> | undefined;
-let polling = false;
+let fetching = false;
+let timelyWork: Promise<void> | undefined;
+let overdueWork: Promise<void> | undefined;
 
-export async function pollSchedules(now?: Date): Promise<void> {
-  if (polling) return;
-  polling = true;
-  try {
-    const due = await prisma.schedule.findMany({
-      where: { enabled: true, nextRunAt: { lte: now ?? new Date() } },
-      orderBy: { nextRunAt: "asc" },
-    });
-    for (const schedule of due) {
+async function runBatch(schedules: Schedule[], concurrency: number, now?: Date) {
+  for (let offset = 0; offset < schedules.length; offset += concurrency) {
+    await Promise.all(schedules.slice(offset, offset + concurrency).map(async (schedule) => {
+      if (queued.has(schedule.uuid)) return;
+      queued.add(schedule.uuid);
       try {
-        await runDueSchedule(schedule, now ?? new Date());
+        await runDueSchedule(schedule, now);
       } catch (error) {
         logger.error({ err: error, scheduleUuid: schedule.uuid }, "Schedule tick failed");
+      } finally {
+        queued.delete(schedule.uuid);
       }
+    }));
+  }
+}
+
+export async function pollSchedules(now?: Date): Promise<void> {
+  if (fetching) return;
+  fetching = true;
+  const started: Promise<void>[] = [];
+  try {
+    const asOf = now ?? new Date();
+    const due = await prisma.schedule.findMany({
+      where: { enabled: true, nextRunAt: { lte: asOf } },
+      orderBy: { nextRunAt: "asc" },
+    });
+    const cutoff = asOf.getTime() - MAX_TICK_LATENESS_MS;
+    const available = due.filter((schedule) => !queued.has(schedule.uuid));
+    if (!timelyWork) {
+      const timely = available.filter((schedule) => schedule.nextRunAt && schedule.nextRunAt.getTime() >= cutoff);
+      timelyWork = runBatch(timely, TICK_CONCURRENCY, now).finally(() => { timelyWork = undefined; });
+      started.push(timelyWork);
+    }
+    // Keep scanning newly due rows while a long downtime scan works through
+    // the missed backlog. Each process runs only one stale scan at a time.
+    if (!overdueWork) {
+      const overdue = available.filter((schedule) => schedule.nextRunAt && schedule.nextRunAt.getTime() < cutoff);
+      overdueWork = runBatch(overdue, 1, now).finally(() => { overdueWork = undefined; });
+      started.push(overdueWork);
     }
   } catch (error) {
     logger.error({ err: error }, "Schedule poll failed");
   } finally {
-    polling = false;
+    fetching = false;
   }
+  await Promise.all(started);
 }
 
 export function startScheduler(): void {

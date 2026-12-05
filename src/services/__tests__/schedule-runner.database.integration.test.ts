@@ -53,6 +53,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
       await db.task.deleteMany({ where });
       await db.project.deleteMany({ where });
       await db.agent.deleteMany({ where });
+      await db.user.deleteMany({ where });
       await db.company.delete({ where: { uuid: companyUuid } });
     }
     await db?.$disconnect();
@@ -215,6 +216,21 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
     const next = await runner.runDueSchedule(updated, future);
     expect(next).toMatchObject({ outcome: "created", scheduledFor: future });
     await assignedNotification(next!.taskUuid!);
+  });
+
+  it("records a failed run for an agent whose owner can no longer authenticate", async () => {
+    const owner = await db.user.create({
+      data: { companyUuid, oidcSub: "disabled-owner", email: "disabled-owner@example.test", status: "disabled" },
+    });
+    const ownedAgent = await db.agent.create({
+      data: { companyUuid, ownerUuid: owner.uuid, name: "Owned agent", permissions: ["task:write"] },
+    });
+    const schedule = await makeSchedule({ assignee: ownedAgent.uuid });
+
+    const run = await runner.runDueSchedule(schedule, tick);
+
+    expect(run).toMatchObject({ outcome: "failed", taskUuid: null, error: expect.stringContaining("owner is not eligible") });
+    expect(await db.task.count({ where: { projectUuid: schedule.projectUuid } })).toBe(0);
   });
 
   it("records assignee permission and project access failures and continues polling", async () => {

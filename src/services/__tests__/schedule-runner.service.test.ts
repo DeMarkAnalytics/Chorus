@@ -161,6 +161,21 @@ describe("schedule runner", () => {
     expect(db.$queryRaw.mock.calls[0]).toContainEqual(nextTick);
   });
 
+  it("uses the time after waiting for locks and drops a tick that passed the grace cutoff", async () => {
+    vi.setSystemTime(new Date("2026-12-05T00:06:29.000Z"));
+    const startedAt = new Date("2026-12-05T00:06:31.000Z");
+    effects.lockProjectAccess.mockImplementationOnce(async () => { vi.setSystemTime(startedAt); });
+
+    await expect(runDueSchedule(schedule)).resolves.toMatchObject({ outcome: "missed", missedCount: 2 });
+    expect(db.scheduleRun.createMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ scheduledFor: tick, startedAt }),
+    }));
+    expect(db.schedule.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ lastRunAt: startedAt, lastRunOutcome: "missed" }),
+    }));
+    expect(effects.createTaskInTx).not.toHaveBeenCalled();
+  });
+
   it("records access failure without creating a task", async () => {
     scheduleService.validateScheduleAssignee.mockRejectedValueOnce(new ApiError("BAD_REQUEST", "Assignee lost editor access"));
 

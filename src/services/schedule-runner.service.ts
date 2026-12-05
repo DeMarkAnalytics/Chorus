@@ -22,9 +22,10 @@ import { claimTaskInTx, createAcceptanceCriteria, createTaskInTx } from "@/servi
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 type Trigger = "cron" | "manual";
 type RunResult = Pick<ScheduleRun, "outcome"> & Partial<Pick<ScheduleRun, "taskUuid" | "missedCount" | "error">>;
+type TickPlan = { next: Date | null; fields?: { outcome: "missed"; missedCount: number } | { outcome: "failed"; error: string } };
 type CompletedRun = { run: ScheduleRun; publish?: () => void };
 const log = logger.child({ module: "schedule-runner" });
-const MAX_TICK_LATENESS_MS = 90_000;
+export const MAX_TICK_LATENESS_MS = 90_000;
 
 function localTime(date: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -138,7 +139,7 @@ async function recordRun(
   if (!fields) {
     await tx.$executeRaw`SAVEPOINT schedule_run_effects`;
     try {
-      ({ fields, publish } = await executeTick(tx, schedule, scheduledFor));
+      ({ fields, publish } = await executeTick(tx, schedule, trigger === "cron" ? scheduledFor : startedAt));
     } catch (error) {
       await tx.$executeRaw`ROLLBACK TO SAVEPOINT schedule_run_effects`;
       log.warn({ err: error, scheduleUuid }, "Schedule tick failed");
@@ -208,9 +209,10 @@ function failedRun(schedule: Schedule, scheduledFor: Date, trigger: Trigger, sta
   };
 }
 
-export async function runTick(schedule: Schedule, scheduledFor: Date, trigger: Trigger, now = new Date()): Promise<ScheduleRun> {
+export async function runTick(schedule: Schedule, scheduledFor: Date, trigger: Trigger, now?: Date): Promise<ScheduleRun> {
+  const asOf = now ?? new Date();
   try {
-    const plan = trigger === "cron" ? await planTick(schedule, scheduledFor, now) : null;
+    const plan = trigger === "cron" ? await planTick(schedule, scheduledFor, asOf) : null;
     const result = await withLockedSchedule(schedule, async (tx, current) => {
       if (!plan) {
         await lockProjectAccess(tx, current.companyUuid, current.projectUuid);
@@ -220,14 +222,14 @@ export async function runTick(schedule: Schedule, scheduledFor: Date, trigger: T
         where: { scheduleUuid_scheduledFor: { scheduleUuid: current.uuid, scheduledFor } },
       });
       if (previous) return { run: previous };
-      return claimAndRecord(tx, schedule, current, scheduledFor, now, plan);
+      return claimAndRecord(tx, schedule, current, scheduledFor, plan, now);
     });
     if (!result) {
-      return failedRun(schedule, scheduledFor, trigger, now, new ApiError("CONFLICT", "Schedule tick is no longer due", 409));
+      return failedRun(schedule, scheduledFor, trigger, asOf, new ApiError("CONFLICT", "Schedule tick is no longer due", 409));
     }
     return publishRun(result);
   } catch (error) {
-    return failedRun(schedule, scheduledFor, trigger, now, error);
+    return failedRun(schedule, scheduledFor, trigger, asOf, error);
   }
 }
 
@@ -256,7 +258,7 @@ async function missedTicks(schedule: Schedule, due: Date, now: Date) {
 
 // A long outage can require scanning thousands of ticks. Plan outside the
 // transaction, then check that the schedule still uses the same cadence.
-async function planTick(schedule: Schedule, due: Date, now: Date) {
+async function planTick(schedule: Schedule, due: Date, now: Date): Promise<TickPlan> {
   try {
     if (now.getTime() - due.getTime() > MAX_TICK_LATENESS_MS) {
       const missed = await missedTicks(schedule, due, now);
@@ -275,34 +277,48 @@ async function claimAndRecord(
   snapshot: Schedule,
   current: Schedule,
   due: Date,
-  now: Date,
-  { next, fields }: Awaited<ReturnType<typeof planTick>>,
+  { next, fields }: TickPlan,
+  now?: Date,
 ): Promise<CompletedRun | null> {
-  if (!current.enabled || current.nextRunAt?.getTime() !== due.getTime() || due > now
+  if (!current.enabled || current.nextRunAt?.getTime() !== due.getTime()
     || current.cron !== snapshot.cron || current.timezone !== snapshot.timezone) return null;
 
   // Project deletion locks the project before cascading to its schedules.
   await lockProjectAccess(tx, current.companyUuid, current.projectUuid);
+  const startedAt = now ?? new Date();
+  if (due > startedAt) return null;
+
+  // Recheck the cutoff after waiting for the locks. For an existing missed
+  // plan only the first previously-future tick and later ones need recounting.
+  if (!fields && startedAt.getTime() - due.getTime() > MAX_TICK_LATENESS_MS) {
+    ({ next, fields } = await planTick(current, due, startedAt));
+  } else if (fields?.outcome === "missed" && next && next <= startedAt) {
+    const more = await missedTicks(current, next, startedAt);
+    fields = { outcome: "missed", missedCount: fields.missedCount + more.count };
+    next = more.next;
+  }
+
   const claimed = await tx.$queryRaw<{ uuid: string }[]>`
     UPDATE "Schedule"
-    SET "nextRunAt" = ${next}, "updatedAt" = ${now}
+    SET "nextRunAt" = ${next}, "updatedAt" = ${startedAt}
     WHERE uuid = ${current.uuid} AND "nextRunAt" = ${due} AND enabled
     RETURNING uuid
   `;
   if (!claimed.length) return null;
-  return recordRun(tx, current, due, now, "cron", fields);
+  return recordRun(tx, current, due, startedAt, "cron", fields);
 }
 
-export async function runDueSchedule(schedule: Schedule, now: Date): Promise<ScheduleRun | null> {
+export async function runDueSchedule(schedule: Schedule, now?: Date): Promise<ScheduleRun | null> {
   const due = schedule.nextRunAt;
-  if (!due || due > now) return null;
+  const asOf = now ?? new Date();
+  if (!due || due > asOf) return null;
   try {
-    const plan = await planTick(schedule, due, now);
+    const plan = await planTick(schedule, due, asOf);
     const result = await withLockedSchedule(schedule, (tx, current) =>
-      claimAndRecord(tx, schedule, current, due, now, plan),
+      claimAndRecord(tx, schedule, current, due, plan, now),
     );
     return result ? publishRun(result) : null;
   } catch (error) {
-    return failedRun(schedule, due, "cron", now, error);
+    return failedRun(schedule, due, "cron", asOf, error);
   }
 }

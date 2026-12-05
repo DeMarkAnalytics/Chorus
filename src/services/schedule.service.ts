@@ -1,3 +1,4 @@
+import type { Schedule } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/api-handler";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
@@ -13,6 +14,7 @@ import {
   requireProjectAccess,
 } from "@/services/project-access.service";
 import { lockProjectAccess } from "@/services/project-access-preview.service";
+import { getUserAccountState } from "@/services/local-user.service";
 import { AssigneeAccessError, assertAssigneeProjectAccess } from "@/services/task.service";
 import type { AuthContext } from "@/types/auth";
 
@@ -70,13 +72,20 @@ export async function validateScheduleAssignee(
   tx: ScheduleTransaction,
 ) {
   // Hold the assignee row through commit so deletion or permission changes serialize with the save.
-  const [agent] = await tx.$queryRaw<{ roles: string[]; permissions: string[] }[]>`
-    SELECT roles, permissions FROM "Agent"
+  const [agent] = await tx.$queryRaw<{ roles: string[]; permissions: string[]; ownerUuid: string | null }[]>`
+    SELECT roles, permissions, "ownerUuid" FROM "Agent"
     WHERE uuid = ${assigneeUuid} AND "companyUuid" = ${companyUuid}
     FOR SHARE
   `;
   if (!agent || !computeEffectivePermissions(agent.roles, agent.permissions).has("task:write")) {
     throw badRequest("Schedule assignee must be an agent in this company with task:write permission");
+  }
+  if (agent.ownerUuid) {
+    const owner = await getUserAccountState(companyUuid, agent.ownerUuid, tx);
+    if (!owner || owner.deletedAt || owner.status !== "active" ||
+        (owner.authType === "local" && (!owner.company.localAuthEnabled || owner.company.oidcEnabled))) {
+      throw badRequest("Schedule assignee's owner is not eligible");
+    }
   }
   try {
     await assertAssigneeProjectAccess(companyUuid, { type: "agent", uuid: assigneeUuid }, projectUuid, tx);
@@ -167,7 +176,28 @@ function scheduleNotFound() {
   return new ApiError("NOT_FOUND", "Schedule not found", 404);
 }
 
-export async function getSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
+async function loadTaskProjects(companyUuid: string, taskUuids: string[], db: Pick<typeof prisma, "task"> = prisma) {
+  const tasks = taskUuids.length ? await db.task.findMany({
+    where: { companyUuid, uuid: { in: taskUuids } },
+    select: { uuid: true, projectUuid: true },
+  }) : [];
+  return new Map(tasks.map(({ uuid, projectUuid }) => [uuid, projectUuid]));
+}
+
+async function presentSchedules(companyUuid: string, schedules: Schedule[], db?: Pick<typeof prisma, "task">) {
+  const taskUuids = schedules.flatMap(({ lastTaskUuid }) => lastTaskUuid ? [lastTaskUuid] : []);
+  const projects = await loadTaskProjects(companyUuid, taskUuids, db);
+  return schedules.map((schedule) => schedule.lastTaskUuid && projects.get(schedule.lastTaskUuid) !== schedule.projectUuid
+    ? { ...schedule, lastTaskUuid: null }
+    : schedule);
+}
+
+async function presentSchedule(schedule: Schedule, db?: Pick<typeof prisma, "task">) {
+  const [response] = await presentSchedules(schedule.companyUuid, [schedule], db);
+  return response;
+}
+
+async function findVisibleSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
   const auth = await actorAuth(companyUuid, actor);
   const schedule = await findSchedule(companyUuid, uuid);
   try {
@@ -179,6 +209,11 @@ export async function getSchedule(companyUuid: string, actor: ScheduleActor, uui
   return schedule;
 }
 
+export async function getSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
+  const schedule = await findVisibleSchedule(companyUuid, actor, uuid);
+  return presentSchedule(schedule);
+}
+
 export async function listSchedules(
   companyUuid: string,
   actor: ScheduleActor,
@@ -187,10 +222,11 @@ export async function listSchedules(
   const auth = await actorAuth(companyUuid, actor);
   if (projectUuid !== undefined) await requireProjectAccess(auth, projectUuid, "viewer");
   const projects = projectUuid === undefined ? await accessibleProjectUuids(auth) : [projectUuid];
-  return prisma.schedule.findMany({
+  const schedules = await prisma.schedule.findMany({
     where: { companyUuid, projectUuid: { in: projects } },
     orderBy: [{ name: "asc" }, { uuid: "asc" }],
   });
+  return presentSchedules(companyUuid, schedules);
 }
 
 // Share this lock with the tick runner when mutating a schedule or recording a run.
@@ -241,25 +277,25 @@ export async function updateSchedule(
     await validateScheduleAssignee(companyUuid, current.projectUuid, assigneeUuid, tx);
     const data = { name, template, assigneeUuid, cron, timezone, enabled };
     if (cron === current.cron && timezone === current.timezone && enabled === current.enabled) {
-      return tx.schedule.update({ where: { uuid, companyUuid }, data });
+      return presentSchedule(await tx.schedule.update({ where: { uuid, companyUuid }, data }), tx);
     }
     const [nextRunAt] = upcomingRuns(cron, timezone, new Date(), 1);
-    return tx.schedule.update({
+    return presentSchedule(await tx.schedule.update({
       where: { uuid, companyUuid },
       data: { ...data, nextRunAt: enabled ? nextRunAt : null },
-    });
+    }), tx);
   });
 }
 
 export function deleteSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
-  return withScheduleMutation(companyUuid, actor, uuid, (tx) =>
-    tx.schedule.delete({ where: { uuid, companyUuid } }),
+  return withScheduleMutation(companyUuid, actor, uuid, async (tx) =>
+    presentSchedule(await tx.schedule.delete({ where: { uuid, companyUuid } }), tx),
   );
 }
 
 export function pauseSchedule(companyUuid: string, actor: ScheduleActor, uuid: string) {
-  return withScheduleMutation(companyUuid, actor, uuid, (tx) =>
-    tx.schedule.update({ where: { uuid, companyUuid }, data: { enabled: false, nextRunAt: null } }),
+  return withScheduleMutation(companyUuid, actor, uuid, async (tx) =>
+    presentSchedule(await tx.schedule.update({ where: { uuid, companyUuid }, data: { enabled: false, nextRunAt: null } }), tx),
   );
 }
 
@@ -268,12 +304,16 @@ export function resumeSchedule(companyUuid: string, actor: ScheduleActor, uuid: 
 }
 
 export async function listRuns(companyUuid: string, actor: ScheduleActor, uuid: string) {
-  await getSchedule(companyUuid, actor, uuid);
-  return prisma.scheduleRun.findMany({
+  const schedule = await findVisibleSchedule(companyUuid, actor, uuid);
+  const runs = await prisma.scheduleRun.findMany({
     where: { companyUuid, scheduleUuid: uuid },
     orderBy: [...newestRuns],
     take: MAX_RUNS,
   });
+  const projects = await loadTaskProjects(companyUuid, runs.flatMap(({ taskUuid }) => taskUuid ? [taskUuid] : []));
+  return runs.map((run) => run.taskUuid && projects.get(run.taskUuid) !== schedule.projectUuid
+    ? { ...run, taskUuid: null }
+    : run);
 }
 
 export function pruneRuns(

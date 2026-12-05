@@ -6,7 +6,7 @@ const { findMany, runDueSchedule } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: { schedule: { findMany } } }));
-vi.mock("../schedule-runner.service", () => ({ runDueSchedule }));
+vi.mock("../schedule-runner.service", () => ({ MAX_TICK_LATENESS_MS: 90_000, runDueSchedule }));
 
 import { pollSchedules, startScheduler, stopScheduler } from "../scheduler";
 
@@ -44,16 +44,52 @@ describe("scheduler", () => {
     expect(findMany).toHaveBeenCalledTimes(initialQueries + 1);
   });
 
+  it("starts timely ticks before the downtime backlog", async () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const overdue = { uuid: "old", nextRunAt: new Date("2026-12-04T12:00:00Z") };
+    const timely = { uuid: "fresh", nextRunAt: new Date("2026-12-05T11:59:30Z") };
+    findMany.mockResolvedValue([overdue, timely]);
+
+    await pollSchedules(now);
+
+    expect(runDueSchedule.mock.calls).toEqual([[timely, now], [overdue, now]]);
+  });
+
+  it("polls newly due ticks while an overdue scan is still in flight", async () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const shortly = new Date("2026-12-05T12:00:30Z");
+    const overdue = { uuid: "old", nextRunAt: new Date("2026-12-04T12:00:00Z") };
+    const timely = { uuid: "fresh", nextRunAt: shortly };
+    const overdueStarted = Promise.withResolvers<void>();
+    const finishOverdue = Promise.withResolvers<void>();
+    findMany.mockResolvedValueOnce([overdue]).mockResolvedValueOnce([overdue, timely]);
+    runDueSchedule.mockImplementation((schedule) => {
+      if (schedule !== overdue) return Promise.resolve(null);
+      overdueStarted.resolve();
+      return finishOverdue.promise;
+    });
+
+    const first = pollSchedules(now);
+    try {
+      await overdueStarted.promise;
+      await pollSchedules(shortly);
+      expect(runDueSchedule.mock.calls).toEqual([[overdue, now], [timely, shortly]]);
+    } finally {
+      finishOverdue.resolve();
+      await first;
+    }
+  });
+
   it("passes the poll time to every due schedule even if one execution throws", async () => {
     vi.useFakeTimers();
     const now = new Date("2026-12-05T12:00:00Z");
     vi.setSystemTime(now);
-    const failing = { uuid: "first" };
-    const succeeding = { uuid: "second" };
+    const failing = { uuid: "first", nextRunAt: now };
+    const succeeding = { uuid: "second", nextRunAt: now };
     findMany.mockResolvedValue([failing, succeeding]);
     runDueSchedule.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce(null);
 
-    await pollSchedules();
+    await pollSchedules(now);
 
     expect(runDueSchedule.mock.calls).toEqual([[failing, now], [succeeding, now]]);
   });
