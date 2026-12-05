@@ -8,6 +8,8 @@ import type { Schedule, ScheduleRun } from "@/generated/prisma/client";
 
 const db = vi.hoisted(() => ({
   agent: { findFirst: vi.fn() },
+  comment: { create: vi.fn() },
+  task: { findMany: vi.fn() },
   project: { findFirst: vi.fn(), findMany: vi.fn() },
   projectMember: { findFirst: vi.fn(), findUnique: vi.fn() },
   schedule: {
@@ -18,19 +20,23 @@ const db = vi.hoisted(() => ({
     findMany: vi.fn(),
     update: vi.fn(),
   },
-  scheduleRun: { findMany: vi.fn() },
+  scheduleRun: {
+    createMany: vi.fn(),
+    findMany: vi.fn(),
+    findUnique: vi.fn(),
+    update: vi.fn(),
+  },
+  $executeRaw: vi.fn(),
   $queryRaw: vi.fn(),
   $transaction: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/services/project-access-preview.service", () => ({ lockProjectAccess: vi.fn() }));
 vi.mock("@/services/task.service", () => ({ assertAssigneeProjectAccess: vi.fn() }));
-vi.mock("@/services/schedule-runner.service", () => ({ runNow: vi.fn() }));
 
 import { createMcpServer } from "../server";
 import { TOOL_PROJECT_ACCESS_OVERRIDES } from "../tools/permission-map";
 import { lockProjectAccess } from "@/services/project-access-preview.service";
-import { runNow } from "@/services/schedule-runner.service";
 
 const companyUuid = "company-1";
 const actorUuid = "agent-1";
@@ -164,7 +170,6 @@ beforeEach(() => {
   db.$transaction.mockImplementation(async (operation) => operation(db));
   db.$queryRaw.mockImplementation(async (query: TemplateStringsArray) =>
     query.join("").includes('FROM "Agent"') ? [{ roles: [], permissions: ["task:write"], ownerUuid: null }] : []);
-  vi.mocked(runNow).mockResolvedValue(manualRun);
 });
 
 afterEach(() => vi.useRealTimers());
@@ -233,14 +238,36 @@ describe("MCP schedule tools", () => {
     });
   });
 
-  it("passes the authenticated actor and schedule to the manual runner", async () => {
+  it("records a skipped manual run for an active task without advancing the cron cadence", async () => {
+    const taskUuid = "active-task";
+    const task = { uuid: taskUuid, projectUuid };
+    const scheduledFor = new Date(now.getTime() + 1);
+    db.schedule.findFirst.mockResolvedValue({ ...publicSchedule, lastTaskUuid: taskUuid });
+    db.task.findMany.mockResolvedValue([task]);
+    db.$queryRaw.mockImplementation(async (query: TemplateStringsArray) =>
+      query.join("").includes('FROM "Task"') ? [task] : []);
+    db.scheduleRun.createMany.mockResolvedValue({ count: 1 });
+    db.scheduleRun.update.mockImplementation(async ({ where, data }) => ({
+      ...manualRun, ...where.scheduleUuid_scheduledFor, ...data,
+    }));
+
     await withClient(admin(), async (client) => {
       expect(await callJson(client, "chorus_admin_run_schedule_now", { scheduleUuid })).toEqual({
-        ...manualRun, scheduledFor: now.toISOString(), startedAt: now.toISOString(),
+        ...manualRun, taskUuid, scheduledFor: scheduledFor.toISOString(), startedAt: now.toISOString(),
       });
-      expect(runNow).toHaveBeenCalledExactlyOnceWith(
-        companyUuid, { type: "agent", uuid: actorUuid, requireManagement: true }, scheduleUuid,
-      );
+      expect(db.scheduleRun.createMany).toHaveBeenCalledExactlyOnceWith({
+        data: { companyUuid, scheduleUuid, startedAt: now, scheduledFor, trigger: "manual", outcome: "failed" },
+        skipDuplicates: true,
+      });
+      expect(db.scheduleRun.update).toHaveBeenCalledExactlyOnceWith({
+        where: { scheduleUuid_scheduledFor: { scheduleUuid, scheduledFor } },
+        data: { outcome: "skipped", taskUuid },
+      });
+      expect(db.comment.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ companyUuid, targetUuid: taskUuid, content: expect.stringContaining("skipped") }),
+      }));
+      expect(db.schedule.update).toHaveBeenCalledOnce();
+      expect(db.schedule.update.mock.calls[0][0].data).not.toHaveProperty("nextRunAt");
     });
   });
 
@@ -283,18 +310,23 @@ describe("MCP schedule tools", () => {
     });
   });
 
-  it("returns history for an oversized schedule and allows fetching its full template separately", async () => {
-    const template = { ...input.template, description: "Long tasks ".repeat(8_000) };
+  it.each([64_000, 90_000])("preserves the newest runs with a %d-byte template description", async (size) => {
+    const template = { ...input.template, description: "x".repeat(size) };
+    const runs = Array.from({ length: 20 }, (_, index) => ({
+      ...manualRun,
+      uuid: `big-template-run-${index}`,
+      error: "x".repeat(600),
+    }));
     db.schedule.findFirst.mockResolvedValue({ ...publicSchedule, template });
-    db.scheduleRun.findMany.mockResolvedValue([manualRun]);
+    db.scheduleRun.findMany.mockResolvedValue(runs);
 
     await withClient(admin(), async (client) => {
       const history = await callJson(client, "chorus_get_schedule", { scheduleUuid });
       expect(history).toMatchObject({
         schedule: { uuid: scheduleUuid, name: input.name },
         scheduleCompacted: true,
-        runs: [{ uuid: manualRun.uuid }],
-        returned: 1,
+        runs: runs.map(({ uuid }) => ({ uuid })),
+        returned: runs.length,
       });
       expect(history).not.toHaveProperty("schedule.template");
 
@@ -324,21 +356,25 @@ describe("MCP schedule tools", () => {
     });
   });
 
-  it("requires project management after locking even if preflight saw an admin", async () => {
-    const ownerUuid = "schedule-owner";
-    let role = "admin";
-    db.agent.findFirst.mockResolvedValue({ ownerUuid });
-    db.projectMember.findUnique.mockImplementation(async () => ({ role }));
-    db.projectMember.findFirst.mockResolvedValue({ userUuid: "another-admin" });
-    vi.mocked(lockProjectAccess).mockImplementation(async () => { role = "editor"; });
+  it.each(["chorus_admin_pause_schedule", "chorus_admin_run_schedule_now"])(
+    "requires project management after locking for %s even if preflight saw an admin",
+    async (name) => {
+      const ownerUuid = "schedule-owner";
+      let role = "admin";
+      db.agent.findFirst.mockResolvedValue({ ownerUuid });
+      db.projectMember.findUnique.mockImplementation(async () => ({ role }));
+      db.projectMember.findFirst.mockResolvedValue({ userUuid: "another-admin" });
+      vi.mocked(lockProjectAccess).mockImplementation(async () => { role = "editor"; });
 
-    await withClient({ ...admin(), ownerUuid }, async (client) => {
-      expect(await callTool(client, "chorus_admin_pause_schedule", { scheduleUuid: privateScheduleUuid }))
-        .toMatchObject({ isError: true, content: [{ type: "text", text: "Only project admins can manage this project" }] });
-      expect(lockProjectAccess).toHaveBeenCalledExactlyOnceWith(db, companyUuid, privateProjectUuid);
-      expect(db.schedule.update).not.toHaveBeenCalled();
-    });
-  });
+      await withClient({ ...admin(), ownerUuid }, async (client) => {
+        expect(await callTool(client, name, { scheduleUuid: privateScheduleUuid }))
+          .toMatchObject({ isError: true, content: [{ type: "text", text: "Only project admins can manage this project" }] });
+        expect(lockProjectAccess).toHaveBeenCalledExactlyOnceWith(db, companyUuid, privateProjectUuid);
+        expect(db.schedule.update).not.toHaveBeenCalled();
+        expect(db.scheduleRun.createMany).not.toHaveBeenCalled();
+      });
+    },
+  );
 
   it("returns the same error for hidden and missing schedules before running a mutation", async () => {
     await withClient(admin(), async (client) => {
@@ -347,7 +383,7 @@ describe("MCP schedule tools", () => {
       const absent = await callTool(client, name, { scheduleUuid: missingScheduleUuid });
       expect(hidden).toEqual(absent);
       expect(hidden).toMatchObject({ isError: true, content: [{ type: "text", text: "Schedule not found" }] });
-      expect(runNow).not.toHaveBeenCalled();
+      expect(db.$transaction).not.toHaveBeenCalled();
     });
   });
 });

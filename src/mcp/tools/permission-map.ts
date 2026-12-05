@@ -100,7 +100,6 @@ export const TOOL_PERMISSIONS = {
   chorus_admin_delete_idea: "idea:admin",
   chorus_admin_delete_document: "document:admin",
 
-  // Schedule administration
   chorus_admin_create_schedule: "project:admin",
   chorus_admin_update_schedule: "project:admin",
   chorus_admin_delete_schedule: "project:admin",

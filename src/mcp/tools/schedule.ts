@@ -6,6 +6,7 @@ import { runNow } from "@/services/schedule-runner.service";
 import {
   COLLECTION_TOOL_INVENTORY,
   CollectionPayloadTooLargeError,
+  buildBoundedCollectionPayload,
   collectionPageSchema,
   collectionToolConfig,
   compactCollectionRow,
@@ -137,17 +138,18 @@ export function registerScheduleTools(server: McpServer, auth: AgentAuthContext)
       pageSize: recentRunLimit,
     };
     try {
-      return textResult(serializeBoundedCollection({ ...history, extra: { schedule } }));
+      const detail = buildBoundedCollectionPayload({ ...history, extra: { schedule } });
+      if (detail.returned === history.rows.length) return jsonResult(detail);
     } catch (error) {
       if (!(error instanceof CollectionPayloadTooLargeError)) throw error;
-      return textResult(serializeBoundedCollection({
-        ...history,
-        rows: history.rows.map((run) => ({
-          ...run,
-          error: run.error && truncateCodePoints(run.error, summaryTextLimit),
-        })),
-        extra: { schedule: summarizeSchedule(schedule), scheduleCompacted: true },
-      }));
     }
+    return textResult(serializeBoundedCollection({
+      ...history,
+      rows: history.rows.map((run) => ({
+        ...run,
+        error: run.error && truncateCodePoints(run.error, summaryTextLimit),
+      })),
+      extra: { schedule: summarizeSchedule(schedule), scheduleCompacted: true },
+    }));
   });
 }
