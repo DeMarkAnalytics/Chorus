@@ -59,6 +59,7 @@ export function turnSpan(turn: TurnInput, now: Date): Span | null {
 /** True while the turn is live now; a cli_session turn ends at its lease (lease <= now is expired). */
 export function isTurnRunning(turn: TurnInput, now: Date): boolean {
   if (turn.endedAt || turn.status !== "running" || !turn.startedAt) return false;
+  if (turn.startedAt.getTime() >= now.getTime()) return false; // the dashboard counts startedAt < now
   if (turn.trigger === CLI_SESSION_TRIGGER) {
     return !!turn.cliLeaseExpiresAt && turn.cliLeaseExpiresAt.getTime() > now.getTime();
   }

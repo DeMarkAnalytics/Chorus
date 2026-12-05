@@ -1130,6 +1130,7 @@ describe("getActiveSessionsForProject daemon turns", () => {
     await run([], {});
     const args = mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0];
     expect(args.take).toBeUndefined();
+    expect(args.where.startedAt).toEqual({ not: null, lt: expect.any(Date) });
     expect(args.where.OR).toEqual([
       { trigger: { not: "cli_session" } },
       { session: { cliLeaseExpiresAt: { gt: expect.any(Date) } } },

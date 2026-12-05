@@ -642,7 +642,7 @@ export async function getActiveSessionsForProject(
     where: {
       status: "running",
       endedAt: null,
-      startedAt: { not: null },
+      startedAt: { not: null, lt: now },
       session: { companyUuid },
       // A cli_session turn counts only under a live lease (matches isTurnRunning).
       OR: [

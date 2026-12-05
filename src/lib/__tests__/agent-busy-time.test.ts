@@ -159,6 +159,7 @@ describe("isTurnRunning", () => {
     expect(isTurnRunning({ ...base, status: "ended" }, now)).toBe(false);
     expect(isTurnRunning({ ...base, endedAt: at(1) }, now)).toBe(false);
     expect(isTurnRunning({ ...base, startedAt: null }, now)).toBe(false);
+    expect(isTurnRunning({ ...base, startedAt: new Date(now.getTime() + 1000) }, now)).toBe(false); // future start
   });
   it("caps a cli_session turn at its lease", () => {
     const cli = { ...base, trigger: "cli_session" };
