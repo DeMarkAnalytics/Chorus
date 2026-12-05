@@ -526,6 +526,7 @@ describe("claimTask", () => {
       { type: "agent", uuid: "a1" },
       PROJECT_UUID,
       "editor",
+      mockPrisma,
     );
   });
 

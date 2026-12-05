@@ -8,7 +8,7 @@ import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, b
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
-import { canActorAccessProject } from "@/services/project-access.service";
+import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
@@ -290,11 +290,12 @@ export async function assertAssigneeProjectAccess(
   companyUuid: string,
   assignee: { type: string; uuid: string },
   projectUuid: string,
+  db: ProjectAccessClient & Pick<typeof prisma, "agent" | "agentInstance"> = prisma,
 ): Promise<void> {
   // A public project's editor floor is not proof that this is a live user.
   // Keep historical resolution separate from eligibility for a new assignment.
   if (assignee.type === "user") {
-    const user = await prisma.user.findFirst({
+    const user = await db.user.findFirst({
       where: { uuid: assignee.uuid, companyUuid, status: "active", deletedAt: null },
       select: { uuid: true },
     });
@@ -302,14 +303,14 @@ export async function assertAssigneeProjectAccess(
   }
   let actor = assignee;
   if (assignee.type === "agent_instance") {
-    const instance = await prisma.agentInstance.findFirst({
+    const instance = await db.agentInstance.findFirst({
       where: { uuid: assignee.uuid, companyUuid },
       select: { agentUuid: true },
     });
     if (!instance) throw new AssigneeAccessError();
     actor = { type: "agent", uuid: instance.agentUuid };
   }
-  const allowed = await canActorAccessProject(companyUuid, actor, projectUuid, "editor");
+  const allowed = await canActorAccessProject(companyUuid, actor, projectUuid, "editor", db);
   if (!allowed) throw new AssigneeAccessError();
 }
 
