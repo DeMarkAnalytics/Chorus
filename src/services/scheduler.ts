@@ -41,15 +41,19 @@ export async function pollSchedules(now?: Date): Promise<void> {
     const available = due.filter((schedule) => !queued.has(schedule.uuid));
     if (!timelyWork) {
       const timely = available.filter((schedule) => schedule.nextRunAt && schedule.nextRunAt.getTime() >= cutoff);
-      timelyWork = runBatch(timely, TICK_CONCURRENCY, now).finally(() => { timelyWork = undefined; });
-      started.push(timelyWork);
+      if (timely.length) {
+        timelyWork = runBatch(timely, TICK_CONCURRENCY, now).finally(() => { timelyWork = undefined; });
+        started.push(timelyWork);
+      }
     }
     // Keep scanning newly due rows while a long downtime scan works through
     // the missed backlog. Each process runs only one stale scan at a time.
     if (!overdueWork) {
       const overdue = available.filter((schedule) => schedule.nextRunAt && schedule.nextRunAt.getTime() < cutoff);
-      overdueWork = runBatch(overdue, 1, now).finally(() => { overdueWork = undefined; });
-      started.push(overdueWork);
+      if (overdue.length) {
+        overdueWork = runBatch(overdue, 1, now).finally(() => { overdueWork = undefined; });
+        started.push(overdueWork);
+      }
     }
   } catch (error) {
     logger.error({ err: error }, "Schedule poll failed");
