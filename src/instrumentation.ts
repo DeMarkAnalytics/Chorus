@@ -5,5 +5,7 @@ export async function register() {
     const { warnOnInsecureNextAuthSecret } = await import("./lib/secret-check");
     warnOnInsecureNextAuthSecret();
     await import("./services/notification-listener");
+    const { startScheduler } = await import("./services/scheduler");
+    startScheduler();
   }
 }

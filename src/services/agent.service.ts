@@ -176,10 +176,13 @@ export async function syncApiKeyNames(agentUuid: string, name: string) {
 // instances. Returns null when the agent is not in this company.
 export async function deleteAgent(companyUuid: string, agentUuid: string, actorUuid: string) {
   const result = await prisma.$transaction(async (tx) => {
-    const agent = await tx.agent.findFirst({
-      where: { uuid: agentUuid, companyUuid },
-      select: { uuid: true },
-    });
+    // Take the agent lock before reading assignments. Schedule runs hold a
+    // shared lock until their new assignment commits.
+    const [agent] = await tx.$queryRaw<{ uuid: string }[]>`
+      SELECT uuid FROM "Agent"
+      WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid}
+      FOR UPDATE
+    `;
     if (!agent) return null;
 
     const release = await releaseAgentAssignments(companyUuid, agent.uuid, actorUuid, tx);

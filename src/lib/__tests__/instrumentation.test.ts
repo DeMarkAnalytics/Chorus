@@ -1,13 +1,13 @@
 /**
  * Tests for src/instrumentation.ts#register() — the Next.js startup hook.
  *
- * The notification-listener module is mocked so importing it does not open
- * Redis / DB connections.
+ * Startup services are mocked to avoid network connections and timers.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const warnOnInsecureNextAuthSecret = vi.fn();
 const listenerLoaded = vi.fn();
+const startScheduler = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
@@ -17,6 +17,8 @@ vi.mock("@/services/notification-listener", () => {
   listenerLoaded();
   return {};
 });
+
+vi.mock("@/services/scheduler", () => ({ startScheduler }));
 
 const originalRuntime = process.env.NEXT_RUNTIME;
 
@@ -38,18 +40,20 @@ describe("instrumentation.register", () => {
     restoreRuntime();
   });
 
-  it("warns about insecure secret before loading the notification listener under nodejs runtime", async () => {
+  it("warns about insecure secret and loads the listener before starting the Node.js scheduler", async () => {
     process.env.NEXT_RUNTIME = "nodejs";
     const order: string[] = [];
     warnOnInsecureNextAuthSecret.mockImplementation(() => order.push("warn"));
     listenerLoaded.mockImplementation(() => order.push("listener"));
+    startScheduler.mockImplementation(() => order.push("scheduler"));
 
     const { register } = await import("@/instrumentation");
     await register();
 
     expect(warnOnInsecureNextAuthSecret).toHaveBeenCalledTimes(1);
     expect(listenerLoaded).toHaveBeenCalledTimes(1);
-    expect(order).toEqual(["warn", "listener"]);
+    expect(startScheduler).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["warn", "listener", "scheduler"]);
   });
 
   it("does nothing under the edge runtime", async () => {
@@ -60,6 +64,7 @@ describe("instrumentation.register", () => {
 
     expect(warnOnInsecureNextAuthSecret).not.toHaveBeenCalled();
     expect(listenerLoaded).not.toHaveBeenCalled();
+    expect(startScheduler).not.toHaveBeenCalled();
   });
 
   it("does nothing when NEXT_RUNTIME is unset", async () => {
@@ -70,5 +75,6 @@ describe("instrumentation.register", () => {
 
     expect(warnOnInsecureNextAuthSecret).not.toHaveBeenCalled();
     expect(listenerLoaded).not.toHaveBeenCalled();
+    expect(startScheduler).not.toHaveBeenCalled();
   });
 });

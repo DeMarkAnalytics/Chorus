@@ -63,7 +63,7 @@ async function actorAuth(companyUuid: string, actor: ScheduleActor): Promise<Aut
   return { ...auth, ownerUuid: agent.ownerUuid ?? undefined };
 }
 
-async function validateAssignee(
+export async function validateScheduleAssignee(
   companyUuid: string,
   projectUuid: string,
   assigneeUuid: string,
@@ -133,7 +133,7 @@ export async function createSchedule(companyUuid: string, actor: ScheduleActor, 
     await lockScheduleCompany(tx, companyUuid);
     await lockProjectAccess(tx, companyUuid, input.projectUuid);
     await requireProjectAccess(auth, input.projectUuid, "editor", tx);
-    await validateAssignee(companyUuid, input.projectUuid, input.assigneeUuid, tx);
+    await validateScheduleAssignee(companyUuid, input.projectUuid, input.assigneeUuid, tx);
     const [nextRunAt] = upcomingRuns(cron, timezone, new Date(), 1);
     return tx.schedule.create({
       data: {
@@ -199,11 +199,11 @@ export async function lockSchedule(tx: ScheduleTransaction, uuid: string): Promi
 }
 
 // Company deletion locks the company before its Prisma-managed cascades.
-async function lockScheduleCompany(tx: ScheduleTransaction, companyUuid: string) {
+export async function lockScheduleCompany(tx: ScheduleTransaction, companyUuid: string) {
   await tx.$queryRaw`SELECT uuid FROM "Company" WHERE uuid = ${companyUuid} FOR KEY SHARE`;
 }
 
-async function withScheduleMutation<T>(
+export async function withScheduleMutation<T>(
   companyUuid: string,
   actor: ScheduleActor,
   uuid: string,
@@ -238,7 +238,7 @@ export async function updateSchedule(
     const cron = input.cron?.trim() ?? current.cron;
     const timezone = input.timezone?.trim() ?? current.timezone;
     const enabled = input.enabled ?? current.enabled;
-    await validateAssignee(companyUuid, current.projectUuid, assigneeUuid, tx);
+    await validateScheduleAssignee(companyUuid, current.projectUuid, assigneeUuid, tx);
     const data = { name, template, assigneeUuid, cron, timezone, enabled };
     if (cron === current.cron && timezone === current.timezone && enabled === current.enabled) {
       return tx.schedule.update({ where: { uuid, companyUuid }, data });
