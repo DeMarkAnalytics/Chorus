@@ -3,7 +3,8 @@ import { ApiError } from "@/lib/api-handler";
 import { ProjectNotFoundError } from "@/services/project-access.service";
 
 const db = vi.hoisted(() => ({
-  agent: { findFirst: vi.fn() },
+  agent: { findFirst: vi.fn(), findMany: vi.fn() },
+  project: { findMany: vi.fn() },
   task: { findMany: vi.fn() },
   schedule: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
   scheduleRun: { findMany: vi.fn() },
@@ -14,6 +15,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }));
 
 const access = vi.hoisted(() => ({
   accessibleProjectUuids: vi.fn(),
+  accessibleProjectWhere: vi.fn(),
   computeProjectAccess: vi.fn(),
   requireProjectAccess: vi.fn(),
 }));
@@ -21,6 +23,8 @@ vi.mock("@/services/project-access.service", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/services/project-access.service")>(),
   ...access,
 }));
+const getUserAccountState = vi.hoisted(() => vi.fn());
+vi.mock("@/services/local-user.service", () => ({ getUserAccountState }));
 vi.mock("@/services/project-access-preview.service", () => ({ lockProjectAccess: vi.fn() }));
 vi.mock("@/services/task.service", () => ({
   assertAssigneeProjectAccess: vi.fn(),
@@ -32,6 +36,7 @@ import {
   deleteSchedule,
   getSchedule,
   listRuns,
+  listScheduleOptions,
   listSchedules,
   pauseSchedule,
   previewNextRuns,
@@ -57,6 +62,7 @@ const schedule = {
   uuid: "schedule",
   companyUuid: company,
   enabled: true,
+  lastTaskUuid: null,
   nextRunAt: new Date("2026-12-05T22:00:00Z"),
 };
 
@@ -75,6 +81,12 @@ describe("schedule service", () => {
     db.schedule.delete.mockResolvedValue(schedule);
     db.scheduleRun.findMany.mockResolvedValue([]);
     access.accessibleProjectUuids.mockResolvedValue(["project", "another"]);
+    access.accessibleProjectWhere.mockResolvedValue({ companyUuid: company });
+    db.project.findMany.mockResolvedValue([
+      { uuid: "project", name: "QA", visibility: "public" },
+      { uuid: "another", name: "Restricted", visibility: "private" },
+    ]);
+    db.agent.findMany.mockResolvedValue([]);
     access.computeProjectAccess.mockResolvedValue({ level: "none" });
   });
   afterEach(() => vi.useRealTimers());
@@ -157,7 +169,7 @@ describe("schedule service", () => {
   });
 
   it("fetches, lists by project, lists runs and deletes within the company", async () => {
-    await expect(getSchedule(company, actor, "schedule")).resolves.toEqual(schedule);
+    await expect(getSchedule(company, actor, "schedule")).resolves.toEqual({ ...schedule, lastTaskProjectUuid: null });
     await listSchedules(company, actor);
     expect(db.schedule.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
       where: { companyUuid: company, projectUuid: { in: ["project", "another"] } },
@@ -187,14 +199,87 @@ describe("schedule service", () => {
       { uuid: "local", projectUuid: schedule.projectUuid },
     ]);
 
-    await expect(getSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: null });
-    await expect(listSchedules(company, actor)).resolves.toMatchObject([{ lastTaskUuid: null }]);
-    await expect(pauseSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: null });
-    await expect(listRuns(company, actor, "schedule")).resolves.toEqual([{ taskUuid: null }, { taskUuid: "local" }]);
+    await expect(getSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: null, lastTaskProjectUuid: null });
+    await expect(listSchedules(company, actor)).resolves.toMatchObject([{ lastTaskUuid: null, lastTaskProjectUuid: null }]);
+    await expect(pauseSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: null, lastTaskProjectUuid: null });
+    await expect(listRuns(company, actor, "schedule")).resolves.toEqual([
+      { taskUuid: null, taskProjectUuid: null },
+      { taskUuid: "local", taskProjectUuid: "project" },
+    ]);
     expect(withLastTask.lastTaskUuid).toBe("moved");
     access.computeProjectAccess.mockResolvedValue({ level: "viewer" });
-    await expect(getSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: "moved" });
-    await expect(listRuns(company, actor, "schedule")).resolves.toEqual([{ taskUuid: "moved" }, { taskUuid: "local" }]);
+    await expect(getSchedule(company, actor, "schedule")).resolves.toMatchObject({ lastTaskUuid: "moved", lastTaskProjectUuid: "another" });
+    await expect(listRuns(company, actor, "schedule")).resolves.toEqual([
+      { taskUuid: "moved", taskProjectUuid: "another" },
+      { taskUuid: "local", taskProjectUuid: "project" },
+    ]);
+  });
+
+  it("returns labels and only accessible projects, including read-only projects", async () => {
+    db.agent.findMany.mockResolvedValue([{ uuid: "agent", name: "Agent" }]);
+    db.project.findMany.mockResolvedValue([
+      { uuid: "project", name: "QA", visibility: "public" },
+      { uuid: "another", name: "Restricted", visibility: "private" },
+      { uuid: "inaccessible", name: "Unlisted", visibility: "private" },
+    ]);
+    access.computeProjectAccess.mockImplementation((_auth, uuid) => ({
+      level: uuid === "another" ? "viewer" : "none",
+    }));
+    await expect(listScheduleOptions(company, actor)).resolves.toEqual({
+      projects: [
+        { uuid: "project", name: "QA", canEdit: true },
+        { uuid: "another", name: "Restricted", canEdit: false },
+      ],
+      assignees: [{ uuid: "agent", name: "Agent" }],
+    });
+    expect(db.agent.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyUuid: company } }));
+  });
+
+  it("offers only task-writing agents with eligible owners and editor access", async () => {
+    access.requireProjectAccess.mockResolvedValue({ uuid: "another", name: "Restricted", visibility: "private", accessLevel: "admin" });
+    const eligible = { uuid: "agent", name: "Agent", ownerUuid: "editor", roles: ["developer_agent"], permissions: [] };
+    db.agent.findMany.mockResolvedValue([
+      eligible,
+      { ...eligible, uuid: "outside", ownerUuid: "outside" },
+      { ...eligible, uuid: "read-only", ownerUuid: "reader" },
+      { ...eligible, uuid: "ownerless", ownerUuid: null },
+      { ...eligible, uuid: "removed", ownerUuid: "removed" },
+      { ...eligible, uuid: "ineligible", ownerUuid: "ineligible" },
+      { ...eligible, uuid: "inactive", ownerUuid: "inactive" },
+      { ...eligible, uuid: "no-task-write", roles: [] },
+    ]);
+    getUserAccountState.mockImplementation((_company, uuid) => {
+      if (uuid === "removed") return null;
+      return {
+        authType: uuid === "ineligible" ? "local" : "oidc",
+        deletedAt: null, status: uuid === "inactive" ? "disabled" : "active",
+        company: { localAuthEnabled: false, oidcEnabled: true },
+      };
+    });
+    access.computeProjectAccess.mockImplementation(({ actorUuid }) => ({
+      level: ({ editor: "editor", reader: "viewer" } as Record<string, string>)[actorUuid] ?? "none",
+    }));
+
+    await expect(listScheduleOptions(company, actor, "another")).resolves.toEqual({
+      projects: [{ uuid: "another", name: "Restricted", canEdit: true }],
+      assignees: [{ uuid: "agent", name: "Agent" }],
+    });
+    expect(db.project.findMany).not.toHaveBeenCalled();
+    expect(access.requireProjectAccess).toHaveBeenCalledWith(expect.objectContaining({ actorUuid: "owner" }), "another", "editor");
+  });
+
+  it("allows ownerless task-writing agents in public projects", async () => {
+    access.requireProjectAccess.mockResolvedValue({ uuid: "project", visibility: "public", accessLevel: "editor" });
+    db.agent.findMany.mockResolvedValue([{ uuid: "agent", name: "Agent", ownerUuid: null, roles: [], permissions: ["task:write"] }]);
+    await expect(listScheduleOptions(company, actor, "project")).resolves.toMatchObject({
+      assignees: [{ uuid: "agent", name: "Agent" }],
+    });
+  });
+
+  it("denies assignee discovery for a project the caller cannot edit", async () => {
+    access.requireProjectAccess.mockRejectedValue(new ApiError("FORBIDDEN", "Insufficient project access", 403));
+    await expect(listScheduleOptions(company, actor, "another")).rejects.toMatchObject({ status: 403 });
+    expect(db.agent.findMany).not.toHaveBeenCalled();
   });
 
   it("checks agent-owner project visibility and denies missing or inaccessible rows", async () => {

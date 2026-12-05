@@ -149,6 +149,9 @@ importers:
       croner:
         specifier: ^11.0.1
         version: 11.0.1
+      cronstrue:
+        specifier: ^3.48.0
+        version: 3.64.0
       d3-hierarchy:
         specifier: ^3.1.2
         version: 3.1.2
@@ -4661,6 +4664,10 @@ packages:
   d3-chord@3.0.1:
     resolution: {integrity: sha512-VE5S6TNa+j8msksl7HwjxMHDM2yNK3XCkusIlpX5kwauBfXuyLAtNg9jCp/iHH61tgI4sb6R/EIMWCqEIdjT/g==}
     engines: {node: '>=12'}
+
+  cronstrue@3.64.0:
+    resolution: {integrity: sha512-b2X8I645qhrPWt2xiolkUPOMpdaQjl68V+GOwONKf5ufVMHD7mEdW3OerB+qHz8LrJ+vMDx84maxW3bKExduEw==}
+    hasBin: true
 
   d3-color@3.1.0:
     resolution: {integrity: sha512-zg/chbXyeBtMQ1LbD/WSoW2DpC3I0mpmPdW+ynRTj/x2DAWYrIY7qeZIHidozwV24m4iavr15lNwIwLxRmOxhA==}
@@ -13013,6 +13020,8 @@ snapshots:
   d3-chord@3.0.1:
     dependencies:
       d3-path: 3.1.0
+
+  cronstrue@3.64.0: {}
 
   d3-color@3.1.0: {}
 

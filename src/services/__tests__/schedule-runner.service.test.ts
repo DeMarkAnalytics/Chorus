@@ -24,7 +24,7 @@ const { db, effects, scheduleService } = vi.hoisted(() => ({
     pruneRuns: vi.fn(),
     validateScheduleAssignee: vi.fn(),
     withScheduleMutation: vi.fn(),
-    visibleScheduleTaskUuids: vi.fn(),
+    visibleScheduleTaskProjects: vi.fn(),
   },
 }));
 
@@ -98,7 +98,7 @@ describe("schedule runner", () => {
     scheduleService.withScheduleMutation.mockImplementation((_company, _actor, _uuid, callback) =>
       db.$transaction(() => callback(db, schedule)),
     );
-    scheduleService.visibleScheduleTaskUuids.mockImplementation((_auth, taskUuids) => Promise.resolve(new Set(taskUuids)));
+    scheduleService.visibleScheduleTaskProjects.mockImplementation((_auth, taskUuids) => Promise.resolve(new Map(taskUuids.map((uuid: string) => [uuid, "project"]))));
     publishAssignment.mockImplementation(() => { publishStates.push(insideTransaction); });
     publishComment.mockImplementation(() => { publishStates.push(insideTransaction); });
   });
@@ -129,7 +129,7 @@ describe("schedule runner", () => {
     );
     db.$queryRaw.mockResolvedValueOnce([{ uuid: previousTaskUuid, projectUuid: schedule.projectUuid }]);
 
-    await expect(runNow(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ outcome: "skipped", taskUuid: previousTaskUuid });
+    await expect(runNow(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ outcome: "skipped", taskUuid: previousTaskUuid, taskProjectUuid: "project" });
 
     expect(effects.createTaskInTx).not.toHaveBeenCalled();
     expect(effects.createGeneratedTaskCommentInTx).toHaveBeenCalledWith(db, expect.objectContaining({
