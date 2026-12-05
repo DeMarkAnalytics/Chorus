@@ -1,0 +1,206 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api-handler";
+
+const db = vi.hoisted(() => ({
+  agent: { findFirst: vi.fn() },
+  schedule: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
+  scheduleRun: { findMany: vi.fn() },
+  $transaction: vi.fn(),
+  $queryRaw: vi.fn(),
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: db }));
+
+const access = vi.hoisted(() => ({
+  accessibleProjectUuids: vi.fn(),
+  requireProjectAccess: vi.fn(),
+}));
+vi.mock("@/services/project-access.service", () => access);
+vi.mock("@/services/task.service", () => ({
+  assertAssigneeProjectAccess: vi.fn(),
+  AssigneeAccessError: class extends Error {},
+}));
+
+import {
+  createSchedule,
+  deleteSchedule,
+  getSchedule,
+  listRuns,
+  listSchedules,
+  pauseSchedule,
+  previewNextRuns,
+  resumeSchedule,
+  updateSchedule,
+  type CreateScheduleInput,
+} from "@/services/schedule.service";
+import { AssigneeAccessError, assertAssigneeProjectAccess } from "@/services/task.service";
+
+const company = "company";
+const actor = { type: "user", uuid: "owner" } as const;
+const now = new Date("2026-12-05T15:00:00Z");
+const input: CreateScheduleInput = {
+  name: " QA sweep ",
+  projectUuid: "project",
+  cron: "0 6,15 * * *",
+  timezone: "America/Phoenix",
+  assigneeUuid: "assignee",
+  template: { title: "QA {{date}}", acceptanceCriteriaItems: [{ description: "Check QA" }] },
+};
+const schedule = {
+  ...input,
+  uuid: "schedule",
+  companyUuid: company,
+  enabled: true,
+  nextRunAt: new Date("2026-12-05T22:00:00Z"),
+};
+
+describe("schedule service", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    db.$transaction.mockImplementation((run) => run(db));
+    db.agent.findFirst.mockResolvedValue({ roles: [], permissions: ["task:write"] });
+    db.schedule.findFirst.mockResolvedValue(schedule);
+    access.accessibleProjectUuids.mockResolvedValue(["project", "another"]);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("stores the template, creator and next run", async () => {
+    db.schedule.create.mockResolvedValue(schedule);
+    expect(await createSchedule(company, actor, input)).toEqual(schedule);
+    expect(db.schedule.create).toHaveBeenCalledWith({
+      data: {
+        ...input,
+        name: "QA sweep",
+        companyUuid: company,
+        enabled: true,
+        template: { title: "QA {{date}}", acceptanceCriteriaItems: [{ description: "Check QA", required: true }] },
+        nextRunAt: schedule.nextRunAt,
+        createdByType: "user",
+        createdByUuid: "owner",
+      },
+    });
+    expect(assertAssigneeProjectAccess).toHaveBeenCalledWith(
+      company, { type: "agent", uuid: "assignee" }, "project", db,
+    );
+  });
+
+  it("creates a disabled schedule without a pending tick", async () => {
+    await createSchedule(company, actor, { ...input, enabled: false });
+    expect(db.schedule.create).toHaveBeenCalledWith({ data: expect.objectContaining({ enabled: false, nextRunAt: null }) });
+  });
+
+  it.each([
+    [{ cron: "* * * * * *" }, "five-field cron expression"],
+    [{ cron: "@daily" }, "five-field cron expression"],
+    [{ cron: "61 * * * *" }, "five-field cron expression"],
+    [{ cron: "0 0 31 2 *" }, "has no future run"],
+    [{ timezone: "America/Atlantis" }, "valid IANA time zone"],
+    [{ timezone: "+05:00" }, "valid IANA time zone"],
+    [{ name: " " }, "Schedule name is required"],
+    [{ template: { ...input.template, title: " " } }, "Scheduled task title is required"],
+    [{ template: { ...input.template, acceptanceCriteriaItems: [] } }, "At least one acceptance criterion"],
+    [{ template: { ...input.template, storyPoints: -1 } }, "non-negative number"],
+  ])("rejects invalid schedule input %j", async (overrides, message) => {
+    await expect(createSchedule(company, actor, { ...input, ...overrides })).rejects.toThrow(message);
+    expect(db.schedule.create).not.toHaveBeenCalled();
+  });
+
+  it.each([null, { roles: [], permissions: ["task:read"] }])("rejects invalid assignee %j", async (agent) => {
+    db.agent.findFirst.mockResolvedValue(agent);
+    await expect(createSchedule(company, actor, input)).rejects.toThrow("task:write");
+    expect(db.agent.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { uuid: "assignee", companyUuid: company } }));
+    expect(db.schedule.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a task writer who lacks access to the private project", async () => {
+    vi.mocked(assertAssigneeProjectAccess).mockRejectedValue(new AssigneeAccessError());
+    await expect(createSchedule(company, actor, { ...input, projectUuid: "private" }))
+      .rejects.toMatchObject({ status: 400, message: expect.stringContaining("editor access") });
+    expect(assertAssigneeProjectAccess).toHaveBeenCalledWith(company, { type: "agent", uuid: "assignee" }, "private", db);
+    expect(db.schedule.create).not.toHaveBeenCalled();
+  });
+
+  it("preserves unexpected project access errors", async () => {
+    const error = new Error("database unavailable");
+    vi.mocked(assertAssigneeProjectAccess).mockRejectedValue(error);
+    await expect(createSchedule(company, actor, input)).rejects.toBe(error);
+  });
+
+  it("fetches, lists by project, lists runs and deletes within the company", async () => {
+    await expect(getSchedule(company, actor, "schedule")).resolves.toEqual(schedule);
+    await listSchedules(company, actor);
+    expect(db.schedule.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { companyUuid: company, projectUuid: { in: ["project", "another"] } },
+    }));
+    await listSchedules(company, actor, { projectUuid: "project" });
+    expect(db.schedule.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { companyUuid: company, projectUuid: { in: ["project"] } },
+    }));
+    await listRuns(company, actor, "schedule");
+    expect(db.scheduleRun.findMany).toHaveBeenCalledWith({
+      where: { companyUuid: company, scheduleUuid: "schedule" },
+      orderBy: [{ startedAt: "desc" }, { scheduledFor: "desc" }],
+      take: 500,
+    });
+    await deleteSchedule(company, actor, "schedule");
+    expect(db.schedule.delete).toHaveBeenCalledWith({ where: { uuid: "schedule", companyUuid: company } });
+  });
+
+  it("checks agent-owner project visibility and denies missing or inaccessible rows", async () => {
+    db.agent.findFirst.mockResolvedValue({ ownerUuid: "owner" });
+    const agent = { type: "agent", uuid: "agent" } as const;
+    await listSchedules(company, agent);
+    expect(access.accessibleProjectUuids).toHaveBeenCalledWith({
+      companyUuid: company, type: "agent", actorUuid: "agent", ownerUuid: "owner",
+    });
+    access.requireProjectAccess.mockRejectedValue(new ApiError("NOT_FOUND", "Project not found", 404));
+    await expect(getSchedule(company, agent, "schedule")).rejects.toThrow("Project not found");
+    db.schedule.findFirst.mockResolvedValue(null);
+    await expect(getSchedule("other-company", actor, "schedule")).rejects.toThrow("Schedule not found");
+    db.agent.findFirst.mockResolvedValue(null);
+    await expect(listSchedules(company, agent)).rejects.toThrow("must be an agent in this company");
+  });
+
+  it.each([
+    [{ cron: "30 * * * *" }, "2026-12-05T15:30:00Z"],
+    [{ timezone: "UTC" }, "2026-12-06T06:00:00Z"],
+  ])("recomputes nextRunAt from now after changing %j", async (patch, next) => {
+    await updateSchedule(company, actor, "schedule", patch);
+    expect(db.schedule.update).toHaveBeenCalledWith({
+      where: { companyUuid: company, uuid: "schedule" },
+      data: expect.objectContaining({ ...patch, nextRunAt: new Date(next) }),
+    });
+  });
+
+  it("keeps the next tick on template and name edits", async () => {
+    await updateSchedule(company, actor, "schedule", { name: " Retitled ", template: input.template });
+    const { data } = db.schedule.update.mock.calls[0][0];
+    expect(data).toMatchObject({ name: "Retitled", template: { title: "QA {{date}}" } });
+    expect(data).not.toHaveProperty("nextRunAt");
+  });
+
+  it("clears the next tick at disable and computes a new one when resumed", async () => {
+    await updateSchedule(company, actor, "schedule", { enabled: false });
+    expect(db.schedule.update.mock.calls[0][0].data).toMatchObject({ enabled: false, nextRunAt: null });
+    await pauseSchedule(company, actor, "schedule");
+    expect(db.schedule.update.mock.calls[1][0].data).toEqual({ enabled: false, nextRunAt: null });
+    db.schedule.findFirst.mockResolvedValue({ ...schedule, enabled: false, nextRunAt: null });
+    vi.setSystemTime(new Date("2026-12-08T14:00:00Z"));
+    await resumeSchedule(company, actor, "schedule");
+    expect(db.schedule.update.mock.calls[2][0].data).toMatchObject({
+      enabled: true, nextRunAt: new Date("2026-12-08T22:00:00Z"),
+    });
+  });
+
+  it.each([
+    ["America/Phoenix", "2026-12-05T13:00:00Z", ["2026-12-05T22:00:00Z", "2026-12-06T13:00:00Z", "2026-12-06T22:00:00Z"]],
+    ["America/New_York", "2026-03-07T11:00:00Z", ["2026-03-07T20:00:00Z", "2026-03-08T10:00:00Z", "2026-03-08T19:00:00Z"]],
+  ])("previews the next three ticks in %s", (timezone, from, expected) => {
+    expect(previewNextRuns(company, actor, input.cron, timezone, new Date(from))).toEqual(expected.map((date) => new Date(date)));
+  });
+
+  it("defaults preview to the current time", () => {
+    expect(previewNextRuns(company, actor, input.cron, input.timezone)[0]).toEqual(schedule.nextRunAt);
+  });
+});

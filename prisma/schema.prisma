@@ -290,6 +290,7 @@ model Project {
   ideas               Idea[]
   documents           Document[]
   tasks               Task[]
+  schedules           Schedule[]
   proposals           Proposal[]
   activities          Activity[]
   agentCwdPreferences ProjectAgentCwdPreference[]
@@ -446,6 +447,49 @@ model Task {
   @@index([ideaUuid])
   @@index([assigneeUuid])
   @@index([status])
+}
+
+model Schedule {
+  uuid           String        @id @default(uuid())
+  companyUuid    String
+  projectUuid    String
+  project        Project       @relation(fields: [projectUuid], references: [uuid], onDelete: Cascade)
+  name           String
+  cron           String
+  timezone       String
+  enabled        Boolean       @default(true)
+  assigneeUuid   String
+  template       Json
+  nextRunAt      DateTime?
+  lastRunAt      DateTime?
+  lastRunOutcome String?
+  lastTaskUuid   String?
+  createdByType  String
+  createdByUuid  String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  runs           ScheduleRun[]
+
+  @@index([companyUuid, projectUuid])
+  @@index([projectUuid])
+  @@index([enabled, nextRunAt])
+}
+
+model ScheduleRun {
+  uuid         String   @id @default(uuid())
+  scheduleUuid String
+  schedule     Schedule @relation(fields: [scheduleUuid], references: [uuid], onDelete: Cascade)
+  companyUuid  String
+  scheduledFor DateTime
+  startedAt    DateTime @default(now())
+  trigger      String
+  outcome      String
+  taskUuid     String?
+  missedCount  Int?
+  error        String?
+
+  @@unique([scheduleUuid, scheduledFor])
+  @@index([scheduleUuid, startedAt])
 }
 
 // Task dependency (DAG edge)

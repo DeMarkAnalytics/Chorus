@@ -211,6 +211,7 @@ describe("claimIdea", () => {
       { type: "agent", uuid: ACTOR_UUID },
       PROJECT_UUID,
       "editor",
+      mockPrisma,
     );
     expect(mockPrisma.idea.update).not.toHaveBeenCalled();
   });
@@ -433,6 +434,7 @@ describe("assignIdea", () => {
       { type: "user", uuid: "outsider" },
       PROJECT_UUID,
       "editor",
+      mockPrisma,
     );
     expect(mockPrisma.idea.update).not.toHaveBeenCalled();
   });
@@ -457,6 +459,7 @@ describe("assignIdea", () => {
       { type: "agent", uuid: "agent-of-inst" },
       PROJECT_UUID,
       "editor",
+      mockPrisma,
     );
   });
 
