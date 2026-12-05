@@ -357,7 +357,7 @@ The table below shows default tool availability for each preset (no custom permi
 
 | Tool Group | Required Permission | Developer | PM | Admin |
 |------------|--------------------|-----------|------|-------|
-| Public discovery tools (`chorus_get_*` / `chorus_list_*` / `chorus_search*`) | (public, read) | Yes | Yes | Yes |
+| Public discovery tools (see gated exceptions below) | (public, read) | Yes | Yes | Yes |
 | `chorus_checkin` | (public) | Yes | Yes | Yes |
 | `chorus_add_comment` / `chorus_get_comments` | (public) | Yes | Yes | Yes |
 | `chorus_update_task` (field edits + status) | (public; assignee required for status) | Yes | Yes | Yes |
