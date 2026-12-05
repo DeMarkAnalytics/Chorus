@@ -22,6 +22,7 @@ const mockPrisma = vi.hoisted(() => ({
     findMany: vi.fn(),
   },
   $transaction: vi.fn(),
+  $queryRaw: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
@@ -322,7 +323,7 @@ describe("deleteAgent", () => {
 
   it("releases assignments then deletes the agent in one transaction, publishing after commit", async () => {
     const order: string[] = [];
-    mockPrisma.agent.findFirst.mockResolvedValue({ uuid: agentUuid });
+    mockPrisma.$queryRaw.mockResolvedValue([{ uuid: agentUuid }]);
     mockReleaseAgentAssignments.mockImplementation(async () => {
       order.push("release");
       return { releasedTaskUuids: [], releasedIdeaUuids: [], publish: () => { order.push("publish"); } };
@@ -336,17 +337,16 @@ describe("deleteAgent", () => {
 
     expect(result).toEqual(makeAgent());
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(mockPrisma.agent.findFirst).toHaveBeenCalledWith({
-      where: { uuid: agentUuid, companyUuid },
-      select: { uuid: true },
-    });
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining("FOR UPDATE")]), agentUuid, companyUuid,
+    );
     expect(mockReleaseAgentAssignments).toHaveBeenCalledWith(companyUuid, agentUuid, actorUuid, mockPrisma);
     expect(mockPrisma.agent.delete).toHaveBeenCalledWith({ where: { uuid: agentUuid } });
     expect(order).toEqual(["release", "delete", "publish"]);
   });
 
   it("returns null without releasing or deleting when the agent is not in the company", async () => {
-    mockPrisma.agent.findFirst.mockResolvedValue(null);
+    mockPrisma.$queryRaw.mockResolvedValue([]);
 
     const result = await deleteAgent(companyUuid, agentUuid, actorUuid);
 
@@ -356,7 +356,7 @@ describe("deleteAgent", () => {
   });
 
   it("does not publish release events when the delete fails", async () => {
-    mockPrisma.agent.findFirst.mockResolvedValue({ uuid: agentUuid });
+    mockPrisma.$queryRaw.mockResolvedValue([{ uuid: agentUuid }]);
     mockPrisma.agent.delete.mockRejectedValue(new Error("delete failed"));
 
     await expect(deleteAgent(companyUuid, agentUuid, actorUuid)).rejects.toThrow("delete failed");

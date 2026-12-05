@@ -328,12 +328,13 @@ async function resolveTaskAssigneeFields(
   companyUuid: string,
   assigneeType: string,
   assigneeUuid: string,
-  instanceUuid?: string | null,
+  instanceUuid: string | null | undefined,
+  db: Pick<typeof prisma, "agentInstance">,
 ): Promise<{ assigneeType: string; assigneeUuid: string; accessActor: { type: string; uuid: string } }> {
   if (!instanceUuid) {
     return { assigneeType, assigneeUuid, accessActor: { type: assigneeType, uuid: assigneeUuid } };
   }
-  const instance = await prisma.agentInstance.findFirst({
+  const instance = await db.agentInstance.findFirst({
     where: { uuid: instanceUuid, companyUuid },
     select: { uuid: true, agentUuid: true },
   });
@@ -723,14 +724,14 @@ export async function assertValidTaskIdeaLink(
   }
 }
 
-// Create Task
-export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
+// Call publish after the enclosing transaction commits.
+export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea">, params: TaskCreateParams) {
   await assertValidTaskIdeaLink(params.companyUuid, {
     projectUuid: params.projectUuid,
     proposalUuid: params.proposalUuid,
     ideaUuid: params.ideaUuid,
-  });
-  const task = await prisma.task.create({
+  }, db);
+  const task = await db.task.create({
     data: {
       companyUuid: params.companyUuid,
       projectUuid: params.projectUuid,
@@ -765,9 +766,21 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
       updatedAt: true,
     },
   });
+  return {
+    task,
+    publish: () => eventBus.emitChange({
+      companyUuid: params.companyUuid,
+      projectUuid: params.projectUuid,
+      entityType: "task",
+      entityUuid: task.uuid,
+      action: "created",
+    }),
+  };
+}
 
-  eventBus.emitChange({ companyUuid: params.companyUuid, projectUuid: params.projectUuid, entityType: "task", entityUuid: task.uuid, action: "created" });
-
+export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
+  const { task, publish } = await createTaskInTx(prisma, params);
+  publish();
   return formatTaskResponse(task);
 }
 
@@ -916,7 +929,14 @@ export async function updateTask(
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")
 // The atomic update is keyed on the task uuid + status guard; `companyUuid` is
 // used to company-scope the optional instance-override validation.
-export async function claimTask({
+export async function claimTask(params: TaskClaimParams): Promise<TaskResponse> {
+  const { task, publish } = await claimTaskInTx(prisma, params);
+  publish();
+  return formatTaskResponse(task);
+}
+
+// Call publish after the enclosing transaction commits.
+export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma, "task" | "agent" | "agentInstance">, {
   taskUuid,
   companyUuid,
   assigneeType,
@@ -927,18 +947,18 @@ export async function claimTask({
   cwdSource,
   cwdHost,
   runtimeCwd,
-}: TaskClaimParams): Promise<TaskResponse> {
+}: TaskClaimParams) {
   try {
     // Apply an optional durable instance override pin (validates company
     // ownership; may promote the row to assigneeType="agent_instance"). With no
     // override the assignee fields are written as-is — re-assigning without an
     // override therefore reverts a prior instance pin back to a plain agent.
-    const resolved = await resolveTaskAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid);
+    const resolved = await resolveTaskAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, db);
     const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
 
     // The assignee must have editor access to the task's project (private
     // project isolation). A task outside this company reads as not claimable.
-    const anchor = await prisma.task.findFirst({
+    const anchor = await db.task.findFirst({
       where: { uuid: taskUuid, companyUuid },
       select: { projectUuid: true },
     });
@@ -947,9 +967,10 @@ export async function claimTask({
       companyUuid,
       resolved.accessActor,
       anchor.projectUuid,
+      db,
     );
 
-    const task = await prisma.task.update({
+    const task = await db.task.update({
       where: { uuid: taskUuid, status: { in: ["open", "assigned"] } },
       data: {
         status: "assigned",
@@ -966,9 +987,16 @@ export async function claimTask({
       },
     });
 
-    eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
-
-    return formatTaskResponse(task);
+    return {
+      task,
+      publish: () => eventBus.emitChange({
+        companyUuid: task.companyUuid,
+        projectUuid: task.project.uuid,
+        entityType: "task",
+        entityUuid: task.uuid,
+        action: "updated",
+      }),
+    };
   } catch (e: unknown) {
     if (isPrismaNotFound(e)) {
       throw new AlreadyClaimedError("Task");
@@ -1102,11 +1130,12 @@ export async function createTasksFromProposal(
 export async function createAcceptanceCriteria(
   taskUuid: string,
   items: Array<{ description: string; required?: boolean; sortOrder?: number }>,
+  db: Pick<typeof prisma, "acceptanceCriterion"> = prisma,
 ): Promise<AcceptanceCriterionResponse[]> {
   if (items.length === 0) return [];
 
   const createPromises = items.map((item, index) =>
-    prisma.acceptanceCriterion.create({
+    db.acceptanceCriterion.create({
       data: {
         taskUuid,
         description: item.description,

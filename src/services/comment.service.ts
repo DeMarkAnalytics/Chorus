@@ -211,63 +211,58 @@ async function listCommentsCursor(
   return { comments, total, nextCursor, hasMore };
 }
 
-// Create comment
-export async function createComment({
-  companyUuid,
-  targetType,
-  targetUuid,
-  content,
-  authorType,
-  authorUuid,
-  reviewAnchor,
-}: CommentCreateParams): Promise<CommentResponse> {
-  // Validate target exists
+async function insertComment(
+  db: Pick<typeof prisma, "comment">,
+  { companyUuid, targetType, targetUuid, content, authorType, authorUuid }: CommentCreateParams,
+) {
+  return db.comment.create({
+    data: { companyUuid, targetType, targetUuid, content, authorType, authorUuid },
+    select: COMMENT_SELECT,
+  });
+}
+
+function publishCommentChange(
+  { companyUuid, targetType, targetUuid, authorUuid }: CommentCreateParams,
+  projectUuid: string,
+) {
+  eventBus.emitChange({
+    companyUuid,
+    projectUuid,
+    entityType: targetType as RealtimeEvent["entityType"],
+    entityUuid: targetUuid,
+    action: "updated",
+    actorUuid: authorUuid,
+  });
+}
+
+// Generated text is literal. The caller validates the target in the same
+// transaction and publishes its change only after commit.
+export async function createGeneratedTaskCommentInTx(
+  db: Pick<typeof prisma, "comment">,
+  params: Omit<CommentCreateParams, "targetType" | "reviewAnchor">,
+  projectUuid: string,
+) {
+  const taskComment = { ...params, targetType: "task" } as const;
+  await insertComment(db, taskComment);
+  return { publish: () => publishCommentChange(taskComment, projectUuid) };
+}
+
+export async function createComment(params: CommentCreateParams): Promise<CommentResponse> {
+  const { companyUuid, targetType, targetUuid, content, authorType, authorUuid, reviewAnchor } = params;
   const exists = await validateTargetExists(targetType, targetUuid, companyUuid);
   if (!exists) {
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
-  const comment = await prisma.comment.create({
-    data: {
-      companyUuid,
-      targetType,
-      targetUuid,
-      content,
-      authorType,
-      authorUuid,
-    },
-    select: {
-      uuid: true,
-      targetType: true,
-      targetUuid: true,
-      content: true,
-      authorType: true,
-      authorUuid: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
-
-  // Get author name
+  const comment = await insertComment(prisma, params);
   const [response] = await toCommentResponses([comment], companyUuid);
 
-  // Emit SSE event for real-time comment updates (fire-and-forget)
   resolveProjectUuid(targetType, targetUuid, companyUuid).then((projectUuid) => {
-    if (projectUuid) {
-      eventBus.emitChange({
-        companyUuid,
-        projectUuid,
-        entityType: targetType as RealtimeEvent["entityType"],
-        entityUuid: targetUuid,
-        action: "updated",
-        actorUuid: authorUuid,
-      });
-    }
+    if (projectUuid) publishCommentChange(params, projectUuid);
   }).catch(() => {});
 
-  // Process @mentions in comment content. Fire-and-forget for ordinary comments;
-  // a structured review request awaits so a failed reviewer wake is not silent.
-  const mentionWork: Promise<mentionService.MentionDelivery[]> = processCommentMentions(
+  // Ordinary mentions are fire-and-forget; a structured review waits for dispatch.
+  const mentionWork = processCommentMentions(
     companyUuid,
     targetType,
     targetUuid,

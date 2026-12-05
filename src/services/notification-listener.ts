@@ -682,10 +682,14 @@ export async function handleActivity(event: ActivityEvent): Promise<void> {
   if (!notificationType) return; // Not a notifiable action
 
   try {
-    // Resolve context in parallel
+    // Schedule assignment activities carry the name at the time of the run.
+    const scheduleName = event.actorType === "system" && notificationType === "task_assigned"
+      && event.value && typeof event.value === "object" && "scheduleName" in event.value
+      && typeof event.value.scheduleName === "string"
+      ? event.value.scheduleName : null;
     const [entityTitle, actorName, projectName] = await Promise.all([
       resolveEntityTitle(event.targetType, event.targetUuid),
-      resolveActorName(event.actorType, event.actorUuid),
+      scheduleName === null ? resolveActorName(event.actorType, event.actorUuid) : `Schedule "${scheduleName}"`,
       resolveProjectName(event.companyUuid, event.projectUuid),
     ]);
 
