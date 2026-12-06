@@ -58,6 +58,7 @@ const ENTITY_FIELDS = {
   taskUuid: "task",
   proposalUuid: "proposal",
   documentUuid: "document",
+  scheduleUuid: "schedule",
   commentUuid: "comment",
 } as const;
 

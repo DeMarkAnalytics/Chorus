@@ -13,6 +13,7 @@ import {
   computeProjectAccess,
   ProjectNotFoundError,
   requireProjectAccess,
+  requireProjectOperation,
 } from "@/services/project-access.service";
 import { lockProjectAccess } from "@/services/project-access-preview.service";
 import { getUserAccountState } from "@/services/local-user.service";
@@ -22,6 +23,7 @@ import type { AuthContext } from "@/types/auth";
 export interface ScheduleActor {
   type: "user" | "agent";
   uuid: string;
+  requireManagement?: boolean;
 }
 
 export interface ScheduleTemplate {
@@ -132,6 +134,17 @@ function upcomingRuns(cron: string, timezone: string, from: Date, count: number)
   return runs;
 }
 
+function requireScheduleWriteAccess(
+  auth: AuthContext,
+  actor: ScheduleActor,
+  projectUuid: string,
+  tx: ScheduleTransaction,
+) {
+  return actor.requireManagement
+    ? requireProjectOperation(auth, projectUuid, "manage_project", tx)
+    : requireProjectAccess(auth, projectUuid, "editor", tx);
+}
+
 export async function createSchedule(companyUuid: string, actor: ScheduleActor, input: CreateScheduleInput) {
   const auth = await actorAuth(companyUuid, actor);
   const name = validateName(input.name);
@@ -142,7 +155,7 @@ export async function createSchedule(companyUuid: string, actor: ScheduleActor, 
   return prisma.$transaction(async (tx) => {
     await lockScheduleCompany(tx, companyUuid);
     await lockProjectAccess(tx, companyUuid, input.projectUuid);
-    await requireProjectAccess(auth, input.projectUuid, "editor", tx);
+    await requireScheduleWriteAccess(auth, actor, input.projectUuid, tx);
     await validateScheduleAssignee(companyUuid, input.projectUuid, input.assigneeUuid, tx);
     const [nextRunAt] = upcomingRuns(cron, timezone, new Date(), 1);
     return tx.schedule.create({
@@ -226,19 +239,36 @@ export async function getSchedule(companyUuid: string, actor: ScheduleActor, uui
   return presentSchedule(auth, schedule);
 }
 
+async function scheduleListScope(companyUuid: string, actor: ScheduleActor, projectUuid?: string) {
+  const auth = await actorAuth(companyUuid, actor);
+  if (projectUuid !== undefined) await requireProjectAccess(auth, projectUuid, "viewer");
+  const projects = projectUuid === undefined ? await accessibleProjectUuids(auth) : [projectUuid];
+  return { auth, where: { companyUuid, projectUuid: { in: projects } } };
+}
+
+const scheduleListOrder = [{ name: "asc" }, { uuid: "asc" }] as const;
+
 export async function listSchedules(
   companyUuid: string,
   actor: ScheduleActor,
   { projectUuid }: { projectUuid?: string } = {},
 ) {
-  const auth = await actorAuth(companyUuid, actor);
-  if (projectUuid !== undefined) await requireProjectAccess(auth, projectUuid, "viewer");
-  const projects = projectUuid === undefined ? await accessibleProjectUuids(auth) : [projectUuid];
-  const schedules = await prisma.schedule.findMany({
-    where: { companyUuid, projectUuid: { in: projects } },
-    orderBy: [{ name: "asc" }, { uuid: "asc" }],
-  });
+  const { auth, where } = await scheduleListScope(companyUuid, actor, projectUuid);
+  const schedules = await prisma.schedule.findMany({ where, orderBy: [...scheduleListOrder] });
   return presentSchedules(auth, schedules);
+}
+
+export async function listSchedulePage(
+  companyUuid: string,
+  actor: ScheduleActor,
+  { projectUuid, skip, take }: { projectUuid?: string; skip: number; take: number },
+) {
+  const { auth, where } = await scheduleListScope(companyUuid, actor, projectUuid);
+  const [schedules, total] = await Promise.all([
+    prisma.schedule.findMany({ where, orderBy: [...scheduleListOrder], skip, take }),
+    prisma.schedule.count({ where }),
+  ]);
+  return { schedules: await presentSchedules(auth, schedules), total };
 }
 
 // Share this lock with the tick runner when mutating a schedule or recording a run.
@@ -264,7 +294,7 @@ export async function withScheduleMutation<T>(
     const schedule = await findSchedule(companyUuid, uuid, tx);
     try {
       await lockProjectAccess(tx, companyUuid, schedule.projectUuid);
-      await requireProjectAccess(auth, schedule.projectUuid, "editor", tx);
+      await requireScheduleWriteAccess(auth, actor, schedule.projectUuid, tx);
     } catch (error) {
       if (error instanceof ProjectNotFoundError) throw scheduleNotFound();
       throw error;

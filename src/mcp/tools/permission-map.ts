@@ -99,6 +99,15 @@ export const TOOL_PERMISSIONS = {
   // for these delete operations.
   chorus_admin_delete_idea: "idea:admin",
   chorus_admin_delete_document: "document:admin",
+
+  chorus_admin_create_schedule: "project:admin",
+  chorus_admin_update_schedule: "project:admin",
+  chorus_admin_delete_schedule: "project:admin",
+  chorus_admin_pause_schedule: "project:admin",
+  chorus_admin_resume_schedule: "project:admin",
+  chorus_admin_run_schedule_now: "project:admin",
+  chorus_list_schedules: "project:admin",
+  chorus_get_schedule: "project:admin",
 } as const satisfies Record<string, Permission>;
 
 export type ManagedToolName = keyof typeof TOOL_PERMISSIONS;
@@ -171,6 +180,8 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_admin_move_project_to_group: { scope: "resource", required: "manage_project" },
   chorus_admin_delete_project_group: { scope: "resource", required: "manage_project" },
 
+  chorus_get_schedule: { scope: "resource", required: "viewer" },
+  chorus_list_schedules: { scope: "filtered" },
   chorus_list_projects: { scope: "filtered" },
   chorus_search: { scope: "filtered" },
   chorus_get_my_assignments: { scope: "filtered" },

@@ -292,6 +292,14 @@ export const COLLECTION_TOOL_INVENTORY = {
   chorus_get_activity: { mode: "page", collectionKey: "activities", detailSource: "list-authoritative" },
   chorus_get_comments: { mode: "page", collectionKey: "comments", detailSource: "list-authoritative" },
   chorus_get_notifications: { mode: "page", collectionKey: "notifications", detailSource: "list-authoritative" },
+  chorus_list_schedules: { mode: "page", collectionKey: "schedules", detailSource: "single-get" },
+  chorus_get_schedule: {
+    mode: "bounded",
+    collectionKey: "runs",
+    maximumRows: 20,
+    reason: "Schedule detail includes the 20 most recent retained runs.",
+    detailSource: "single-get",
+  },
   chorus_list_sessions: { mode: "page", collectionKey: "sessions", detailSource: "single-get" },
   chorus_search: {
     mode: "bounded",
@@ -357,6 +365,14 @@ export type ToolCollectionClassification = "collection" | "non-collection";
  * requires a deliberate collection/non-collection decision.
  */
 export const TOOL_COLLECTION_CLASSIFICATION = {
+  chorus_admin_create_schedule: "non-collection",
+  chorus_admin_update_schedule: "non-collection",
+  chorus_admin_delete_schedule: "non-collection",
+  chorus_admin_pause_schedule: "non-collection",
+  chorus_admin_resume_schedule: "non-collection",
+  chorus_admin_run_schedule_now: "non-collection",
+  chorus_list_schedules: "collection",
+  chorus_get_schedule: "collection",
   chorus_add_comment: "non-collection",
   chorus_request_review: "non-collection",
   chorus_add_reference: "non-collection",

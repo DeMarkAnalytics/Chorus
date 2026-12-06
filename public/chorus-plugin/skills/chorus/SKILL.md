@@ -61,7 +61,7 @@ Each agent's tool visibility is driven by a **permission set**, not by the role 
 | `pm_agent` | all `*:read` + `idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` |
 | `admin_agent` | all 15 permissions (every `read` + `write` + `admin`) |
 
-**Custom permissions** are also supported: when creating an agent you can pick a preset AND/OR add individual permissions. The effective permission set is the union. Read-only and discovery tools (`chorus_get_*`, `chorus_list_*`, `chorus_checkin`, `chorus_search*`, comments, elaboration answers, sessions, `chorus_create_tasks`, `chorus_update_task`) are shared across presets; applicable resource permissions and project-access checks still apply.
+**Custom permissions** are also supported: when creating an agent you can pick a preset AND/OR add individual permissions. The effective permission set is the union. Public discovery and collaboration tools are available across presets, subject to applicable resource permissions and project access. Schedule reads require `project:admin`.
 
 > **Note**: possessing `task:write` grants *tool visibility*, not unconditional authority. Handler-level guards still enforce that only the task's assignee can execute operational transitions like `chorus_submit_for_verify` or `chorus_report_work`. A PM agent that happens to have `task:write` (via the preset) cannot operate on a task they haven't claimed or been assigned.
 
@@ -353,11 +353,11 @@ If it fails, check: API Key correct (`cho_` prefix)? URL reachable? Claude Code 
 
 ### 4. Tool Access by Preset
 
-The table below shows default tool availability for each preset (no custom permissions). Read-only tools are available to everyone; the gated tools shown here require the listed permissions.
+The table below shows default tool availability for each preset (no custom permissions). Gated tools require the listed permissions.
 
 | Tool Group | Required Permission | Developer | PM | Admin |
 |------------|--------------------|-----------|------|-------|
-| `chorus_get_*` / `chorus_list_*` / `chorus_search*` | (public, read) | Yes | Yes | Yes |
+| Public discovery tools (see gated exceptions below) | (public, read) | Yes | Yes | Yes |
 | `chorus_checkin` | (public) | Yes | Yes | Yes |
 | `chorus_add_comment` / `chorus_get_comments` | (public) | Yes | Yes | Yes |
 | `chorus_update_task` (field edits + status) | (public; assignee required for status) | Yes | Yes | Yes |
@@ -367,10 +367,13 @@ The table below shows default tool availability for each preset (no custom permi
 | `chorus_pm_create_document` / `chorus_pm_update_document` / `chorus_create_report` | `document:write` | No | Yes | Yes |
 | `chorus_add_reference` / `chorus_update_reference` / `chorus_remove_reference` | `document:write` | No | Yes | Yes |
 | `chorus_admin_create_project` / `chorus_admin_*_project_group` / `chorus_admin_move_project_to_group` | `project:write` | No | **Yes** (0.7.0+) | Yes |
+| `chorus_admin_*_schedule*` / `chorus_list_schedules` / `chorus_get_schedule` | `project:admin` | No | No | Yes |
 | `chorus_admin_approve_proposal` / `chorus_admin_close_proposal` | `proposal:admin` | No | No | Yes |
 | `chorus_admin_verify_task` / `chorus_admin_reopen_task` / `chorus_admin_close_task` / `chorus_mark_acceptance_criteria` / `chorus_admin_delete_task` | `task:admin` | No | No | Yes |
 | `chorus_admin_delete_idea` | `idea:admin` | No | No | Yes |
 | `chorus_admin_delete_document` | `document:admin` | No | No | Yes |
+
+See [Recurring task schedules](../review/SKILL.md#recurring-task-schedules) for schedule operations and a QA sweep example.
 
 ### 5. Review Agent Configuration
 
