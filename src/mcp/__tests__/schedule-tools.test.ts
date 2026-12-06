@@ -310,7 +310,7 @@ describe("MCP schedule tools", () => {
     });
   });
 
-  it.each([64_000, 90_000])("preserves the newest runs with a %d-byte template description", async (size) => {
+  it.each([63_000, 90_000])("preserves the newest runs with a %d-byte template description", async (size) => {
     const template = { ...input.template, description: "x".repeat(size) };
     const runs = Array.from({ length: 20 }, (_, index) => ({
       ...manualRun,
