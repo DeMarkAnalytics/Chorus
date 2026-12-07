@@ -58,7 +58,7 @@ function CronSummary({ cron, timezone }: Pick<ScheduleDto, "cron" | "timezone">)
   // such as 5-6L and MON-FRI#2 must keep their raw expressions.
   const ambiguousMonthDay = /[LW]/i.test(dayOfMonth) && !/^(?:LW?|[0-9]{1,2}W)$/i.test(dayOfMonth);
   const ambiguousWeekDay = /[L#]/i.test(dayOfWeek) &&
-    !/^\+?(?:[0-7]|SUN|MON|TUE|WED|THU|FRI|SAT)(?:L|#[1-5])$/i.test(dayOfWeek);
+    !/^\+?(?:0*[0-7]|SUN|MON|TUE|WED|THU|FRI|SAT)(?:L|#[1-5])$/i.test(dayOfWeek);
   const unambiguousDays = andDays || [dayOfMonth, dayOfWeek].some((field) => field === "*" || field === "?");
   if (unambiguousDays && !ambiguousMonthDay && !ambiguousWeekDay) {
     try {

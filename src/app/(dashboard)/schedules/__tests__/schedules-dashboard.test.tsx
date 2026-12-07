@@ -158,6 +158,8 @@ describe("Schedules dashboard", () => {
     ["0 8 L * *", /last day of the month/],
     ["0 8 * * 1#2", /second Monday of the month/],
     ["0 8 * * 5L", /last Friday of the month/],
+    ["0 8 * * 05L", /last Friday of the month/],
+    ["0 8 * * 01#2", /second Monday of the month/],
   ])("keeps the readable summary for %s", async (cron, summary) => {
     mockSchedules({ ...audit, cron });
     renderLocalized();
