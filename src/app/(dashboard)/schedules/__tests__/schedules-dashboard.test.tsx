@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/contexts/auth-context";
 import { authFetch } from "@/lib/auth-client";
 import en from "../../../../../messages/en.json";
+import zh from "../../../../../messages/zh.json";
 import SchedulesPage from "../page";
 import type { ScheduleDto, ScheduleOptions } from "../schedule-types";
 import { SchedulesDashboard } from "../schedules-dashboard";
@@ -38,7 +39,7 @@ const report: ScheduleDto = {
   lastRunAt: "2026-12-05T22:00:00.000Z",
   lastRunOutcome: "created",
   lastTaskUuid: "report-task",
-  template: { title: "Report {{date}}", acceptanceCriteriaItems: [{ description: "Report published", required: true }] },
+  template: { title: "Report {{date}}", description: "    Keep this Markdown indentation. ", acceptanceCriteriaItems: [{ description: "Report published", required: true }] },
 };
 const audit: ScheduleDto = {
   ...report,
@@ -66,8 +67,8 @@ function renderLocalized(children = <SchedulesDashboard canViewSchedules checkin
   );
 }
 
-function mockSchedules() {
-  let schedules = [report, audit];
+function mockSchedules(auditSchedule = audit) {
+  let schedules = [report, auditSchedule];
   const options: ScheduleOptions = { projects: [project, otherProject], assignees: [agent, otherAgent] };
   return vi.mocked(authFetch).mockImplementation(async (path, init) => {
     if (path === "/api/schedules") return success(schedules);
@@ -75,6 +76,10 @@ function mockSchedules() {
     if (path === "/api/schedules/options") return success(options);
     if (path === "/api/schedules/options?projectUuid=reports") return success({ ...options, assignees: [agent] });
     if (path === "/api/schedules/preview") return success(upcoming);
+    if (path === "/api/schedules/daily-report/runs") return success([
+      { uuid: "failed-run", scheduledFor: upcoming[0], startedAt: upcoming[0], trigger: "cron", outcome: "failed",
+        taskUuid: null, missedCount: null, error: "Could not create scheduled task" },
+    ]);
     if (path === "/api/schedules/daily-report" && init?.method === "PATCH") return success(report);
     if (path === "/api/schedules/daily-report" && init?.method === "DELETE") {
       schedules = schedules.filter((item) => item.uuid !== report.uuid);
@@ -141,6 +146,42 @@ describe("Schedules dashboard", () => {
     });
   });
 
+  it("shows the raw expression when a weekday range uses Croner's last-weekday selector", async () => {
+    const cron = "0 8 * * 5-6L";
+    mockSchedules({ ...audit, cron });
+    renderLocalized();
+    const row = await screen.findByRole("row", { name: /Daily audit/ });
+    expect(within(row).getByText(en.schedules.customSchedule)).toBeVisible();
+    expect(within(row).getByText(cron)).toBeVisible();
+  });
+
+  it("returns keyboard focus to the button that opened the create and history dialogs", async () => {
+    mockSchedules();
+    renderLocalized();
+    await screen.findByRole("row", { name: /Daily report/ });
+    const create = screen.getByRole("button", { name: en.schedules.create });
+    fireEvent.click(create);
+    const editor = await screen.findByRole("dialog", { name: en.schedules.editor.createTitle });
+    fireEvent.click(within(editor).getByRole("button", { name: en.common.cancel }));
+    await waitFor(() => expect(create).toHaveFocus());
+
+    const reportButton = screen.getByRole("button", { name: report.name });
+    fireEvent.click(reportButton);
+    const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
+    fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
+    await waitFor(() => expect(reportButton).toHaveFocus());
+  });
+
+  it("localizes known failure messages in run history", async () => {
+    mockSchedules();
+    render(<NextIntlClientProvider locale="zh" messages={zh} timeZone="UTC">
+      <SchedulesDashboard canViewSchedules checkingAccess={false} />
+    </NextIntlClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: report.name }));
+    expect(await screen.findByText(zh.schedules.history.failure.create)).toBeVisible();
+    expect(screen.queryByText("Could not create scheduled task")).not.toBeInTheDocument();
+  });
+
   it("previews the next three fire times in the entered time zone and filters the assignee picker", async () => {
     const request = mockSchedules();
     renderLocalized();
@@ -198,6 +239,9 @@ describe("Schedules dashboard", () => {
     expect(deletionRequests()).toHaveLength(0);
     fireEvent.click(within(first).getByRole("button", { name: en.schedules.cancel }));
     await waitFor(() => expect(first).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", {
+      name: en.schedules.rowActions.replace("{name}", report.name),
+    })).toHaveFocus());
     expect(screen.getByRole("row", { name: /Daily report/ })).toBeVisible();
     expect(deletionRequests()).toHaveLength(0);
 

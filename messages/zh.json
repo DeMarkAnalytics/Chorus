@@ -52,7 +52,13 @@
       "scheduled": "计划时间",
       "started": "开始时间",
       "missedCount": "错过 {count} 次运行",
-      "diagnostic": "{message}"
+      "diagnostic": "错误：{message}",
+      "failure": {
+        "create": "无法创建定时任务",
+        "cadence": "无法计算计划的下次运行时间",
+        "commit": "无法保存计划运行记录",
+        "assignee": "计划的负责人已不再符合此项目的分配条件"
+      }
     },
     "editor": {
       "editTitle": "编辑计划",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CalendarClock, Ellipsis, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import cronstrue from "cronstrue";
@@ -34,7 +34,7 @@ const ALL_PROJECTS = "all";
 function templateValues(template: ScheduleTemplate) {
   return {
     title: template.title,
-    description: template.description ?? null,
+    description: template.description || null,
     priority: template.priority ?? "medium",
     storyPoints: template.storyPoints ?? null,
     acceptanceCriteriaItems: template.acceptanceCriteriaItems.map(({ description, required }) => ({
@@ -54,7 +54,9 @@ function CronSummary({ cron, timezone }: Pick<ScheduleDto, "cron" | "timezone">)
   const andDays = dayOfWeek?.startsWith("+");
   // Croner ORs the day selectors by default. The formatter can describe those
   // expressions as AND, and can normalize selectors such as */1 differently.
-  if (andDays || [dayOfMonth, dayOfWeek].some((field) => field === "*" || field === "?")) {
+  // Range and list combinations with last/nth selectors differ across parsers.
+  const advancedDays = /[LW]/i.test(dayOfMonth) || /(?:L(?![A-Z])|#)/i.test(dayOfWeek);
+  if (!advancedDays && (andDays || [dayOfMonth, dayOfWeek].some((field) => field === "*" || field === "?"))) {
     try {
       summary = cronstrue.toString(cron.replace(/\+/g, ""), {
         locale: CRON_LOCALES[locale] ?? "en",
@@ -84,6 +86,9 @@ export function SchedulesDashboard({
 }) {
   const t = useTranslations("schedules");
   const locale = useLocale();
+  const rowActions = useRef(new Map<string, HTMLButtonElement>());
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<{ schedule: ScheduleDto | null } | null>(null);
@@ -99,6 +104,14 @@ export function SchedulesDashboard({
   const projects = options.data?.projects ?? [];
   const assignees = options.data?.assignees ?? [];
   const reload = () => setRevision((previous) => previous + 1);
+
+  function restoreDialogFocus(event: Event) {
+    event.preventDefault();
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (target?.isConnected && !target.matches(":disabled")) target.focus();
+    else filterTrigger.current?.focus();
+  }
 
   async function save(input: CreateScheduleInput) {
     if (editor?.schedule) {
@@ -126,6 +139,7 @@ export function SchedulesDashboard({
     try {
       if (action === "delete") {
         await scheduleRequest(`/${schedule.uuid}`, { method: "DELETE" });
+        returnFocus.current = filterTrigger.current;
         setDeleteTarget(null);
         if (history?.uuid === schedule.uuid) setHistory(null);
       } else {
@@ -158,13 +172,16 @@ export function SchedulesDashboard({
         <h1 id="schedules-heading" className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
           <CalendarClock aria-hidden="true" className="size-6" /> {t("title")}
         </h1>
-        <Button disabled={!projects.some((project) => project.canEdit)} onClick={() => setEditor({ schedule: null })}>
+        <Button disabled={!projects.some((project) => project.canEdit)} onClick={(event) => {
+          returnFocus.current = event.currentTarget;
+          setEditor({ schedule: null });
+        }}>
           <Plus aria-hidden="true" /> {t("create")}
         </Button>
       </header>
       <div className="flex items-center gap-3">
         <Select value={projectFilter} onValueChange={setProjectFilter}>
-          <SelectTrigger aria-label={t("filterProject")} className="min-w-48">
+          <SelectTrigger ref={filterTrigger} aria-label={t("filterProject")} className="min-w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -200,10 +217,14 @@ export function SchedulesDashboard({
                 const project = projects.find((item) => item.uuid === schedule.projectUuid);
                 const assignee = assignees.find((item) => item.uuid === schedule.assigneeUuid);
                 const lastRunHasTask = schedule.lastRunOutcome === "created" || schedule.lastRunOutcome === "skipped";
+                const rememberRowActions = () => { returnFocus.current = rowActions.current.get(schedule.uuid) ?? null; };
                 return (
                   <TableRow key={schedule.uuid}>
                     <TableCell>
-                      <Button variant="link" className="h-auto p-0 font-medium" onClick={() => setHistory(schedule)}>
+                      <Button variant="link" className="h-auto p-0 font-medium" onClick={(event) => {
+                        returnFocus.current = event.currentTarget;
+                        setHistory(schedule);
+                      }}>
                         {schedule.name}
                       </Button>
                     </TableCell>
@@ -227,18 +248,28 @@ export function SchedulesDashboard({
                     <TableCell className="text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" aria-label={t("rowActions", { name: schedule.name })} disabled={pending !== null}>
+                          <Button ref={(button) => {
+                            if (button) rowActions.current.set(schedule.uuid, button);
+                            else rowActions.current.delete(schedule.uuid);
+                          }} variant="ghost" size="icon" aria-label={t("rowActions", { name: schedule.name })} disabled={pending !== null}>
                             <Ellipsis aria-hidden="true" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => setHistory(schedule)}>{t("history.title")}</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => {
+                            rememberRowActions();
+                            setHistory(schedule);
+                          }}>{t("history.title")}</DropdownMenuItem>
                           <DropdownMenuItem disabled={!project?.canEdit} onSelect={() => void act(schedule, "run")}>{t("runNow")}</DropdownMenuItem>
                           <DropdownMenuItem disabled={!project?.canEdit} onSelect={() => void act(schedule, schedule.enabled ? "pause" : "resume")}>
                             {schedule.enabled ? t("pause") : t("resume")}
                           </DropdownMenuItem>
-                          <DropdownMenuItem disabled={!project?.canEdit} onSelect={() => setEditor({ schedule })}>{t("edit")}</DropdownMenuItem>
+                          <DropdownMenuItem disabled={!project?.canEdit} onSelect={() => {
+                            rememberRowActions();
+                            setEditor({ schedule });
+                          }}>{t("edit")}</DropdownMenuItem>
                           <DropdownMenuItem disabled={!project?.canEdit} variant="destructive" onSelect={() => {
+                            rememberRowActions();
                             setDeleteError(null);
                             setDeleteTarget(schedule);
                           }}>{t("delete")}</DropdownMenuItem>
@@ -254,11 +285,11 @@ export function SchedulesDashboard({
       )}
       {editor && <ScheduleEditor
         key={editor.schedule?.uuid ?? "new"} open onOpenChange={(open) => { if (!open) setEditor(null); }}
-        schedule={editor.schedule} projects={projects} onSave={save}
+        schedule={editor.schedule} projects={projects} onSave={save} onCloseAutoFocus={restoreDialogFocus}
       />}
-      <ScheduleHistory schedule={history} onClose={() => setHistory(null)} revision={revision} refreshSession={refreshSession} />
+      <ScheduleHistory schedule={history} onClose={() => setHistory(null)} revision={revision} refreshSession={refreshSession} onCloseAutoFocus={restoreDialogFocus} />
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !pending) setDeleteTarget(null); }}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={restoreDialogFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("deleteTitle")}</AlertDialogTitle>
             <AlertDialogDescription>{t("deleteDescription", { name: deleteTarget?.name ?? "" })}</AlertDialogDescription>

@@ -36,6 +36,7 @@ type RequestResult<T> =
 interface ScheduleEditorProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
   schedule: ScheduleDto | null;
   projects: ScheduleProject[];
   onSave: (input: CreateScheduleInput) => Promise<void>;
@@ -45,7 +46,7 @@ export function ScheduleEditor({ open, ...props }: ScheduleEditorProps) {
   return open ? <EditorForm key={props.schedule?.uuid ?? "create"} {...props} /> : null;
 }
 
-function EditorForm({ onOpenChange, schedule, projects, onSave }: Omit<ScheduleEditorProps, "open">) {
+function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave }: Omit<ScheduleEditorProps, "open">) {
   const t = useTranslations("schedules.editor");
   const tCommon = useTranslations("common");
   const tPriority = useTranslations("priority");
@@ -143,7 +144,7 @@ function EditorForm({ onOpenChange, schedule, projects, onSave }: Omit<ScheduleE
         enabled,
         template: {
           title: title.trim(),
-          description: description.trim() || null,
+          description: description || null,
           priority,
           storyPoints: storyPoints === "" ? null : Number(storyPoints),
           acceptanceCriteriaItems: criteria.filter((item) => item.description.trim()),
@@ -163,6 +164,7 @@ function EditorForm({ onOpenChange, schedule, projects, onSave }: Omit<ScheduleE
       onOpenChange={(open) => { if (!saving) onOpenChange(open); }}
       className="sm:max-w-2xl"
       showCloseButton={false}
+      onCloseAutoFocus={onCloseAutoFocus}
       header={
         <>
           <ScrollableDialogTitle>{t(schedule ? "editTitle" : "createTitle")}</ScrollableDialogTitle>

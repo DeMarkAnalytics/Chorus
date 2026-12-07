@@ -55,6 +55,7 @@ export interface ScrollableDialogProps {
    * mounted callers map `(o) => { if (!o) onClose(); }`.
    */
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   /** Header slot — typically a `<ScrollableDialogTitle>` (+ optional description). */
   header: React.ReactNode;
   /** Footer slot — typically the action buttons (Cancel / confirm). */
@@ -83,6 +84,7 @@ export interface ScrollableDialogProps {
 export function ScrollableDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   header,
   footer,
   children,
@@ -102,6 +104,7 @@ export function ScrollableDialog({
           className,
         )}
         overlayClassName={zIndexClassName}
+        onCloseAutoFocus={onCloseAutoFocus}
         showCloseButton={showCloseButton}
       >
         {/* Pinned header — never compresses, never scrolls away. */}

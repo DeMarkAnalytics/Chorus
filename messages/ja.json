@@ -52,7 +52,13 @@
       "scheduled": "予定時刻",
       "started": "開始時刻",
       "missedCount": "未実行 {count} 件",
-      "diagnostic": "{message}"
+      "diagnostic": "エラー：{message}",
+      "failure": {
+        "create": "スケジュールされたタスクを作成できませんでした",
+        "cadence": "スケジュールの次回実行時刻を算出できませんでした",
+        "commit": "スケジュールの実行結果を保存できませんでした",
+        "assignee": "スケジュールの担当者はこのプロジェクトで割り当て対象外になりました"
+      }
     },
     "editor": {
       "editTitle": "スケジュールを編集",

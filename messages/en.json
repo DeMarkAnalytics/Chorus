@@ -52,7 +52,13 @@
       "scheduled": "Scheduled for",
       "started": "Started",
       "missedCount": "{count, plural, one {# missed occurrence} other {# missed occurrences}}",
-      "diagnostic": "{message}"
+      "diagnostic": "Error: {message}",
+      "failure": {
+        "create": "Could not create scheduled task",
+        "cadence": "Could not compute the schedule’s next run",
+        "commit": "Could not save the schedule run",
+        "assignee": "The schedule’s assignee is no longer eligible for this project"
+      }
     },
     "editor": {
       "editTitle": "Edit schedule",

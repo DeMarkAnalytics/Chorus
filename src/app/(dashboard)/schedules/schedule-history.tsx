@@ -8,23 +8,43 @@ import { formatScheduleDate, ScheduleOutcomeBadge, ScheduleTaskLink } from "./sc
 import type { ScheduleDto } from "./schedule-types";
 import { useScheduleRuns } from "./use-schedules";
 
-export function ScheduleHistory({ schedule, revision, onClose, refreshSession }: {
+// Stored messages predate the dashboard and stay readable in the API and MCP.
+const failureKeys = new Map([
+  ["Could not create scheduled task", "create"],
+  ["Could not compute schedule cadence", "cadence"],
+  ["Could not commit schedule run", "commit"],
+  ["Schedule assignee must be an agent in this company with task:write permission", "assignee"],
+  ["Schedule assignee's owner is not eligible", "assignee"],
+  ["Schedule assignee must have editor access to the project", "assignee"],
+]);
+
+function RunError({ message }: { message: string }) {
+  const t = useTranslations("schedules.history");
+  const key = failureKeys.get(message);
+  return <p className="break-words text-destructive">
+    {key ? t("failure." + key) : t("diagnostic", { message })}
+  </p>;
+}
+
+export function ScheduleHistory({ schedule, revision, onClose, refreshSession, onCloseAutoFocus }: {
   schedule: ScheduleDto | null;
   revision: number;
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   refreshSession?: () => Promise<boolean>;
 }) {
   return (
     <Sheet open={Boolean(schedule)} onOpenChange={(open) => { if (!open) onClose(); }}>
-      {schedule && <HistoryContent key={schedule.uuid} schedule={schedule} revision={revision} refreshSession={refreshSession} />}
+      {schedule && <HistoryContent key={schedule.uuid} schedule={schedule} revision={revision} refreshSession={refreshSession} onCloseAutoFocus={onCloseAutoFocus} />}
     </Sheet>
   );
 }
 
-function HistoryContent({ schedule, revision, refreshSession }: {
+function HistoryContent({ schedule, revision, refreshSession, onCloseAutoFocus }: {
   schedule: ScheduleDto;
   revision: number;
   refreshSession?: () => Promise<boolean>;
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const t = useTranslations("schedules");
   const locale = useLocale();
@@ -33,7 +53,7 @@ function HistoryContent({ schedule, revision, refreshSession }: {
   const date = (value: string) => formatScheduleDate(value, locale, schedule.timezone);
 
   return (
-    <SheetContent className="w-full sm:max-w-xl" showCloseButton={false}>
+    <SheetContent className="w-full sm:max-w-xl" showCloseButton={false} onCloseAutoFocus={onCloseAutoFocus}>
       <SheetHeader className="border-b">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
@@ -67,7 +87,7 @@ function HistoryContent({ schedule, revision, refreshSession }: {
                   <dd><time dateTime={run.startedAt}>{date(run.startedAt)}</time></dd>
                 </dl>
                 {run.missedCount !== null && <p>{t("history.missedCount", { count: run.missedCount })}</p>}
-                {run.error && <p className="break-words text-destructive">{t("history.diagnostic", { message: run.error })}</p>}
+                {run.error && <RunError message={run.error} />}
                 {run.taskUuid && <ScheduleTaskLink uuid={run.taskUuid} projectUuid={run.taskProjectUuid ?? schedule.projectUuid} />}
               </li>
             ))}
