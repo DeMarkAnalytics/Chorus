@@ -101,7 +101,11 @@ export function registerScheduleTools(server: McpServer, auth: AgentAuthContext)
   registerPermissionedTool(server, auth, "project:admin", "chorus_admin_run_schedule_now", {
     description: "Run a schedule immediately under the overlap rule and keep its automatic cadence.",
     inputSchema: scheduleIdentitySchema,
-  }, async ({ scheduleUuid }) => jsonResult(await runNow(companyUuid, managingActor, scheduleUuid)));
+  }, async ({ scheduleUuid }) => {
+    const run = await runNow(companyUuid, managingActor, scheduleUuid);
+    // The dashboard uses taskProjectUuid to build its REST task links.
+    return jsonResult({ ...run, taskProjectUuid: undefined });
+  });
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_list_schedules", collectionToolConfig({
     description: "List compact schedule summaries in accessible projects, optionally filtered by project. Use chorus_get_schedule for details.",
