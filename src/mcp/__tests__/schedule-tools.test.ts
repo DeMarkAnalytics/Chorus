@@ -272,20 +272,29 @@ describe("MCP schedule tools", () => {
   });
 
   it("gets the schedule and at most the 20 newest runs through the service", async () => {
+    const taskUuid = "active-task";
+    db.schedule.findFirst.mockResolvedValue({ ...publicSchedule, lastTaskUuid: taskUuid });
+    db.task.findMany.mockResolvedValue([{ uuid: taskUuid, projectUuid }]);
     const runs = Array.from({ length: 21 }, (_, index): ScheduleRun => ({
       ...manualRun,
       uuid: `run-${index}`,
+      taskUuid,
       scheduledFor: new Date(now.getTime() - index * 60_000),
       startedAt: new Date(now.getTime() - index * 60_000),
     }));
     db.scheduleRun.findMany.mockResolvedValue(runs);
     await withClient(admin(), async (client) => {
-      expect(await callJson(client, "chorus_get_schedule", { scheduleUuid })).toMatchObject({
-        schedule: { uuid: scheduleUuid },
-        runs: runs.slice(0, 20).map(({ uuid }) => ({ uuid })),
+      const detail = await callJson(client, "chorus_get_schedule", { scheduleUuid });
+      expect(detail).toMatchObject({
+        schedule: { uuid: scheduleUuid, lastTaskUuid: taskUuid },
+        runs: runs.slice(0, 20).map(({ uuid }) => ({ uuid, taskUuid })),
         total: runs.length,
         returned: 20,
       });
+      expect(detail).not.toHaveProperty("schedule.lastTaskProjectUuid");
+      expect(detail).not.toHaveProperty("runs.0.taskProjectUuid");
+      expect(await callJson(client, "chorus_get_schedule", { scheduleUuid, includeRuns: false }))
+        .not.toHaveProperty("schedule.lastTaskProjectUuid");
       expect(db.scheduleRun.findMany).toHaveBeenCalledWith(expect.objectContaining({
         where: { companyUuid, scheduleUuid },
         orderBy: [{ startedAt: "desc" }, { scheduledFor: "desc" }],

@@ -207,9 +207,9 @@ export async function visibleScheduleTaskProjects(
   });
   const visible = new Set(sourceProjects);
   const destinations = new Set(tasks.map(({ projectUuid }) => projectUuid).filter((uuid) => !visible.has(uuid)));
-  await Promise.all([...destinations].map(async (uuid) => {
+  await mapAccessInBatches([...destinations], async (uuid) => {
     if ((await computeProjectAccess(auth, uuid, db)).level !== "none") visible.add(uuid);
-  }));
+  });
   return new Map(tasks.filter((task) => visible.has(task.projectUuid)).map((task) => [task.uuid, task.projectUuid]));
 }
 
@@ -276,17 +276,28 @@ export async function listSchedulePage(
   return { schedules: await presentSchedules(auth, schedules), total };
 }
 
+// Access resolution performs several database reads per candidate.
+const ACCESS_BATCH_SIZE = 8;
+
+async function mapAccessInBatches<T, R>(rows: readonly T[], resolve: (row: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let i = 0; i < rows.length; i += ACCESS_BATCH_SIZE) {
+    results.push(...await Promise.all(rows.slice(i, i + ACCESS_BATCH_SIZE).map(resolve)));
+  }
+  return results;
+}
+
 async function listScheduleProjects(auth: AuthContext) {
   const projects = await prisma.project.findMany({
     where: await accessibleProjectWhere(auth),
     orderBy: [{ name: "asc" }, { uuid: "asc" }],
     select: { uuid: true, name: true, visibility: true },
   });
-  const options = await Promise.all(projects.map(async ({ uuid, name, visibility }) => {
+  const options = await mapAccessInBatches(projects, async ({ uuid, name, visibility }) => {
     if (visibility !== "private") return { uuid, name, canEdit: true };
     const { level } = await computeProjectAccess(auth, uuid);
     return level === "none" ? null : { uuid, name, canEdit: levelAtLeast(level, "editor") };
-  }));
+  });
   return options.filter((option) => option !== null);
 }
 
@@ -300,7 +311,7 @@ async function listEligibleScheduleAssignees(companyUuid: string, projectUuid: s
     computeEffectivePermissions(roles, permissions).has("task:write"));
   const owners = new Set(taskWriters.flatMap(({ ownerUuid }) => ownerUuid ? [ownerUuid] : []));
   const eligibleOwners = new Set<string>();
-  await Promise.all([...owners].map(async (ownerUuid) => {
+  await mapAccessInBatches([...owners], async (ownerUuid) => {
     if (!(await isEligibleAssigneeOwner(companyUuid, ownerUuid))) return;
     if (visibility === "private") {
       // Agents inherit their owners' project access.
@@ -308,7 +319,7 @@ async function listEligibleScheduleAssignees(companyUuid: string, projectUuid: s
       if (!levelAtLeast(level, "editor")) return;
     }
     eligibleOwners.add(ownerUuid);
-  }));
+  });
   return taskWriters
     .filter(({ ownerUuid }) => ownerUuid ? eligibleOwners.has(ownerUuid) : visibility !== "private")
     .map(({ uuid, name }) => ({ uuid, name }));

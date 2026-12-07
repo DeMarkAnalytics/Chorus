@@ -66,6 +66,14 @@ function jsonResult(value: unknown) {
   return textResult(JSON.stringify(value, null, 2));
 }
 
+// Task project UUIDs are used by the REST dashboard to build links.
+function omitTaskLinkProjects<T extends { lastTaskProjectUuid?: string | null; taskProjectUuid?: string | null }>(value: T) {
+  const result = { ...value };
+  delete result.lastTaskProjectUuid;
+  delete result.taskProjectUuid;
+  return result;
+}
+
 export function registerScheduleTools(server: McpServer, auth: AgentAuthContext): void {
   server = enforceToolClassification(server);
   const { companyUuid, actorUuid } = auth;
@@ -81,31 +89,27 @@ export function registerScheduleTools(server: McpServer, auth: AgentAuthContext)
     description: "Update supplied fields on a recurring task schedule. A supplied template replaces the existing template.",
     inputSchema: scheduleFields.partial().extend(scheduleIdentitySchema.shape),
   }, async ({ scheduleUuid, ...updates }) =>
-    jsonResult(await scheduleService.updateSchedule(companyUuid, managingActor, scheduleUuid, updates)));
+    jsonResult(omitTaskLinkProjects(await scheduleService.updateSchedule(companyUuid, managingActor, scheduleUuid, updates))));
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_admin_delete_schedule", {
     description: "Delete a recurring task schedule and its run history. Tasks that it created remain.",
     inputSchema: scheduleIdentitySchema,
-  }, async ({ scheduleUuid }) => jsonResult(await scheduleService.deleteSchedule(companyUuid, managingActor, scheduleUuid)));
+  }, async ({ scheduleUuid }) => jsonResult(omitTaskLinkProjects(await scheduleService.deleteSchedule(companyUuid, managingActor, scheduleUuid))));
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_admin_pause_schedule", {
     description: "Pause automatic runs for a recurring task schedule.",
     inputSchema: scheduleIdentitySchema,
-  }, async ({ scheduleUuid }) => jsonResult(await scheduleService.pauseSchedule(companyUuid, managingActor, scheduleUuid)));
+  }, async ({ scheduleUuid }) => jsonResult(omitTaskLinkProjects(await scheduleService.pauseSchedule(companyUuid, managingActor, scheduleUuid))));
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_admin_resume_schedule", {
     description: "Resume a recurring task schedule at its next future tick.",
     inputSchema: scheduleIdentitySchema,
-  }, async ({ scheduleUuid }) => jsonResult(await scheduleService.resumeSchedule(companyUuid, managingActor, scheduleUuid)));
+  }, async ({ scheduleUuid }) => jsonResult(omitTaskLinkProjects(await scheduleService.resumeSchedule(companyUuid, managingActor, scheduleUuid))));
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_admin_run_schedule_now", {
     description: "Run a schedule immediately under the overlap rule and keep its automatic cadence.",
     inputSchema: scheduleIdentitySchema,
-  }, async ({ scheduleUuid }) => {
-    const run = await runNow(companyUuid, managingActor, scheduleUuid);
-    // The dashboard uses taskProjectUuid to build its REST task links.
-    return jsonResult({ ...run, taskProjectUuid: undefined });
-  });
+  }, async ({ scheduleUuid }) => jsonResult(omitTaskLinkProjects(await runNow(companyUuid, managingActor, scheduleUuid))));
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_list_schedules", collectionToolConfig({
     description: "List compact schedule summaries in accessible projects, optionally filtered by project. Use chorus_get_schedule for details.",
@@ -131,12 +135,12 @@ export function registerScheduleTools(server: McpServer, auth: AgentAuthContext)
     description: `Get a recurring task schedule and up to ${recentRunLimit} recent runs. Set includeRuns to false for complete schedule details without a collection limit.`,
     inputSchema: scheduleIdentitySchema.extend({ includeRuns: z.boolean().default(true) }),
   }), async ({ scheduleUuid, includeRuns }) => {
-    const schedule = await scheduleService.getSchedule(companyUuid, actor, scheduleUuid);
+    const schedule = omitTaskLinkProjects(await scheduleService.getSchedule(companyUuid, actor, scheduleUuid));
     if (!includeRuns) return jsonResult({ schedule });
     const runs = await scheduleService.listRuns(companyUuid, actor, scheduleUuid);
     const history = {
       collectionKey: "runs",
-      rows: runs.slice(0, recentRunLimit),
+      rows: runs.slice(0, recentRunLimit).map(omitTaskLinkProjects),
       total: runs.length,
       page: 1,
       pageSize: recentRunLimit,

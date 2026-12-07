@@ -235,6 +235,27 @@ describe("schedule service", () => {
     expect(db.agent.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyUuid: company } }));
   });
 
+  it("bounds simultaneous private project access reads for schedule options", async () => {
+    const projects = Array.from({ length: 20 }, (_, index) => ({
+      uuid: String(index), name: String(index), visibility: "private",
+    }));
+    db.project.findMany.mockResolvedValue(projects);
+    let pending = 0;
+    let peak = 0;
+    access.computeProjectAccess.mockImplementation(async () => {
+      pending++;
+      peak = Math.max(peak, pending);
+      await Promise.resolve();
+      pending--;
+      return { level: "editor" };
+    });
+
+    const result = await listScheduleOptions(company, actor);
+    expect(result.projects.map(({ uuid }) => uuid)).toEqual(projects.map(({ uuid }) => uuid));
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(8);
+  });
+
   it("offers only task-writing agents with eligible owners and editor access", async () => {
     access.requireProjectAccess.mockResolvedValue({ uuid: "another", name: "Restricted", visibility: "private", accessLevel: "admin" });
     const eligible = { uuid: "agent", name: "Agent", ownerUuid: "editor", roles: ["developer_agent"], permissions: [] };
