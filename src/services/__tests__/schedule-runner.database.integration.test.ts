@@ -191,9 +191,9 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
 
     expect(run).toMatchObject({ outcome: "skipped", taskUuid: task.uuid });
     const actor = { type: "agent", uuid: assigneeUuid } as const;
-    await expect(schedules.getSchedule(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ lastTaskUuid: null });
-    await expect(schedules.listRuns(companyUuid, actor, schedule.uuid)).resolves.toMatchObject([{ taskUuid: null }]);
-    await expect(runner.runNow(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ outcome: "skipped", taskUuid: null });
+    await expect(schedules.getSchedule(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ lastTaskUuid: null, lastTaskProjectUuid: null });
+    await expect(schedules.listRuns(companyUuid, actor, schedule.uuid)).resolves.toMatchObject([{ taskUuid: null, taskProjectUuid: null }]);
+    await expect(runner.runNow(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ outcome: "skipped", taskUuid: null, taskProjectUuid: null });
     expect(await db.task.count({ where: { projectUuid: schedule.projectUuid } })).toBe(0);
     expect(await db.comment.count({ where: { targetUuid: task.uuid } })).toBe(0);
   });
@@ -210,11 +210,44 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
 
     const actor = { type: "agent", uuid: assigneeUuid } as const;
     await expect(runner.runDueSchedule(schedule, tick)).resolves.toMatchObject({ outcome: "skipped", taskUuid: task.uuid });
-    await expect(schedules.getSchedule(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({ lastTaskUuid: task.uuid });
-    await expect(schedules.listRuns(companyUuid, actor, schedule.uuid)).resolves.toMatchObject([{ taskUuid: task.uuid }]);
+    await expect(schedules.getSchedule(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({
+      lastTaskUuid: task.uuid, lastTaskProjectUuid: destination,
+    });
+    await expect(schedules.listRuns(companyUuid, actor, schedule.uuid)).resolves.toMatchObject([{
+      taskUuid: task.uuid, taskProjectUuid: destination,
+    }]);
     expect(await db.comment.findMany({ where: { targetUuid: task.uuid } })).toMatchObject([
       { authorUuid: assigneeUuid, content: expect.stringMatching(/^Schedule "Sweep": .*skipped/) },
     ]);
+    await expect(runner.runNow(companyUuid, actor, schedule.uuid)).resolves.toMatchObject({
+      outcome: "skipped", taskUuid: task.uuid, taskProjectUuid: destination,
+    });
+  });
+
+  it("does not comment in a moved task's project on behalf of a source-only manual caller", async () => {
+    const schedule = await makeSchedule();
+    const creator = await db.user.create({ data: { companyUuid, oidcSub: "schedule-author" } });
+    const caller = await db.user.create({ data: { companyUuid, oidcSub: "manual-caller" } });
+    const { uuid: destination } = await db.project.create({
+      data: { companyUuid, name: "Private destination", visibility: "private", createdByUuid: creator.uuid },
+    });
+    const task = await db.task.create({
+      data: { companyUuid, projectUuid: destination, title: "Moved sweep", createdByUuid: creator.uuid, status: "assigned" },
+    });
+    await db.schedule.update({
+      where: { uuid: schedule.uuid },
+      data: { lastTaskUuid: task.uuid, createdByType: "user", createdByUuid: creator.uuid },
+    });
+
+    await expect(runner.runNow(companyUuid, { type: "user", uuid: caller.uuid }, schedule.uuid)).resolves.toMatchObject({
+      outcome: "skipped", taskUuid: null, taskProjectUuid: null,
+    });
+    expect(await db.comment.count({ where: { targetUuid: task.uuid } })).toBe(0);
+
+    await expect(runner.runNow(companyUuid, { type: "user", uuid: creator.uuid }, schedule.uuid)).resolves.toMatchObject({
+      outcome: "skipped", taskUuid: task.uuid, taskProjectUuid: destination,
+    });
+    expect(await db.comment.count({ where: { targetUuid: task.uuid, authorUuid: creator.uuid } })).toBe(1);
   });
 
   it("retries the same cron tick after destination lock contention", async () => {

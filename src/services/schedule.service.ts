@@ -10,7 +10,9 @@ import { isValidCron, isValidTimezone, nextRuns } from "@/lib/cron";
 import { prisma } from "@/lib/prisma";
 import {
   accessibleProjectUuids,
+  accessibleProjectWhere,
   computeProjectAccess,
+  levelAtLeast,
   ProjectNotFoundError,
   requireProjectAccess,
   requireProjectOperation,
@@ -52,8 +54,8 @@ const MAX_RUNS = 500;
 const RUN_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const newestRuns = [{ startedAt: "desc" }, { scheduledFor: "desc" }] as const;
 
-function badRequest(message: string): ApiError {
-  return new ApiError("BAD_REQUEST", message);
+function badRequest(reason: string, message: string): ApiError {
+  return new ApiError("BAD_REQUEST", message, 400, { reason });
 }
 
 async function actorAuth(companyUuid: string, actor: ScheduleActor): Promise<AuthContext> {
@@ -66,6 +68,12 @@ async function actorAuth(companyUuid: string, actor: ScheduleActor): Promise<Aut
   });
   if (!agent) throw new ApiError("FORBIDDEN", "Schedule actor must be an agent in this company", 403);
   return { ...auth, ownerUuid: agent.ownerUuid ?? undefined };
+}
+
+async function isEligibleAssigneeOwner(companyUuid: string, ownerUuid: string, tx?: ScheduleTransaction) {
+  const owner = await getUserAccountState(companyUuid, ownerUuid, tx);
+  return !!owner && !owner.deletedAt && owner.status === "active" &&
+    (owner.authType !== "local" || (owner.company.localAuthEnabled && !owner.company.oidcEnabled));
 }
 
 export async function validateScheduleAssignee(
@@ -81,37 +89,33 @@ export async function validateScheduleAssignee(
     FOR SHARE
   `;
   if (!agent || !computeEffectivePermissions(agent.roles, agent.permissions).has("task:write")) {
-    throw badRequest("Schedule assignee must be an agent in this company with task:write permission");
+    throw badRequest("assignee", "Schedule assignee must be an agent in this company with task:write permission");
   }
-  if (agent.ownerUuid) {
-    const owner = await getUserAccountState(companyUuid, agent.ownerUuid, tx);
-    if (!owner || owner.deletedAt || owner.status !== "active" ||
-        (owner.authType === "local" && (!owner.company.localAuthEnabled || owner.company.oidcEnabled))) {
-      throw badRequest("Schedule assignee's owner is not eligible");
-    }
+  if (agent.ownerUuid && !(await isEligibleAssigneeOwner(companyUuid, agent.ownerUuid, tx))) {
+    throw badRequest("assignee", "Schedule assignee's owner is not eligible");
   }
   try {
     await assertAssigneeProjectAccess(companyUuid, { type: "agent", uuid: assigneeUuid }, projectUuid, tx);
   } catch (error) {
     if (!(error instanceof AssigneeAccessError)) throw error;
-    throw badRequest("Schedule assignee must have editor access to the project");
+    throw badRequest("assignee", "Schedule assignee must have editor access to the project");
   }
 }
 
 function validateName(name: string): string {
   const trimmed = name.trim();
-  if (!trimmed) throw badRequest("Schedule name is required");
+  if (!trimmed) throw badRequest("name", "Schedule name is required");
   return trimmed;
 }
 
 function validateTemplate(template: ScheduleTemplate) {
   const title = template.title.trim();
-  if (!title) throw badRequest("Scheduled task title is required");
+  if (!title) throw badRequest("title", "Scheduled task title is required");
   const acceptanceCriteriaItems = normalizeAcceptanceCriteria(template.acceptanceCriteriaItems);
-  if (!acceptanceCriteriaItems.length) throw badRequest(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
+  if (!acceptanceCriteriaItems.length) throw badRequest("criteria", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
   const { storyPoints } = template;
   if (storyPoints != null && (!Number.isFinite(storyPoints) || storyPoints < 0 || storyPoints > 1000)) {
-    throw badRequest("Scheduled task story points must be between 0 and 1000 agent hours");
+    throw badRequest("storyPoints", "Scheduled task story points must be between 0 and 1000 agent hours");
   }
   return { ...template, title, acceptanceCriteriaItems: acceptanceCriteriaItems.map((item) => ({ ...item })) };
 }
@@ -127,10 +131,10 @@ export function previewNextRuns(
 }
 
 function upcomingRuns(cron: string, timezone: string, from: Date, count: number): Date[] {
-  if (!isValidCron(cron)) throw badRequest("Schedule requires a valid five-field cron expression");
-  if (!isValidTimezone(timezone)) throw badRequest("Schedule requires a valid IANA time zone");
+  if (!isValidCron(cron)) throw badRequest("cron", "Schedule requires a valid five-field cron expression");
+  if (!isValidTimezone(timezone)) throw badRequest("timezone", "Schedule requires a valid IANA time zone");
   const runs = nextRuns(cron, timezone, from, count);
-  if (!runs.length) throw badRequest("Schedule cron expression has no future run");
+  if (!runs.length) throw badRequest("noFutureRuns", "Schedule cron expression has no future run");
   return runs;
 }
 
@@ -190,31 +194,32 @@ function scheduleNotFound() {
   return new ApiError("NOT_FOUND", "Schedule not found", 404);
 }
 
-export async function visibleScheduleTaskUuids(
+export async function visibleScheduleTaskProjects(
   auth: AuthContext,
   taskUuids: string[],
   sourceProjects: string[],
   db: ScheduleTransaction = prisma,
 ) {
-  if (taskUuids.length === 0) return new Set<string>();
+  if (taskUuids.length === 0) return new Map<string, string>();
   const tasks = await db.task.findMany({
     where: { companyUuid: auth.companyUuid, uuid: { in: taskUuids } },
     select: { uuid: true, projectUuid: true },
   });
   const visible = new Set(sourceProjects);
   const destinations = new Set(tasks.map(({ projectUuid }) => projectUuid).filter((uuid) => !visible.has(uuid)));
-  await Promise.all([...destinations].map(async (uuid) => {
+  await mapAccessInBatches([...destinations], async (uuid) => {
     if ((await computeProjectAccess(auth, uuid, db)).level !== "none") visible.add(uuid);
-  }));
-  return new Set(tasks.filter((task) => visible.has(task.projectUuid)).map((task) => task.uuid));
+  });
+  return new Map(tasks.filter((task) => visible.has(task.projectUuid)).map((task) => [task.uuid, task.projectUuid]));
 }
 
 async function presentSchedules(auth: AuthContext, schedules: Schedule[], db?: ScheduleTransaction) {
   const taskUuids = schedules.flatMap(({ lastTaskUuid }) => lastTaskUuid ? [lastTaskUuid] : []);
-  const visible = await visibleScheduleTaskUuids(auth, taskUuids, schedules.map(({ projectUuid }) => projectUuid), db);
-  return schedules.map((schedule) => schedule.lastTaskUuid && !visible.has(schedule.lastTaskUuid)
-    ? { ...schedule, lastTaskUuid: null }
-    : schedule);
+  const visible = await visibleScheduleTaskProjects(auth, taskUuids, schedules.map(({ projectUuid }) => projectUuid), db);
+  return schedules.map((schedule) => {
+    const lastTaskProjectUuid = visible.get(schedule.lastTaskUuid ?? "") ?? null;
+    return { ...schedule, lastTaskUuid: lastTaskProjectUuid ? schedule.lastTaskUuid : null, lastTaskProjectUuid };
+  });
 }
 
 async function presentSchedule(auth: AuthContext, schedule: Schedule, db?: ScheduleTransaction) {
@@ -269,6 +274,75 @@ export async function listSchedulePage(
     prisma.schedule.count({ where }),
   ]);
   return { schedules: await presentSchedules(auth, schedules), total };
+}
+
+// Access resolution performs several database reads per candidate.
+const ACCESS_BATCH_SIZE = 8;
+
+async function mapAccessInBatches<T, R>(rows: readonly T[], resolve: (row: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let i = 0; i < rows.length; i += ACCESS_BATCH_SIZE) {
+    results.push(...await Promise.all(rows.slice(i, i + ACCESS_BATCH_SIZE).map(resolve)));
+  }
+  return results;
+}
+
+async function listScheduleProjects(auth: AuthContext) {
+  const projects = await prisma.project.findMany({
+    where: await accessibleProjectWhere(auth),
+    orderBy: [{ name: "asc" }, { uuid: "asc" }],
+    select: { uuid: true, name: true, visibility: true },
+  });
+  const options = await mapAccessInBatches(projects, async ({ uuid, name, visibility }) => {
+    if (visibility !== "private") return { uuid, name, canEdit: true };
+    const { level } = await computeProjectAccess(auth, uuid);
+    return level === "none" ? null : { uuid, name, canEdit: levelAtLeast(level, "editor") };
+  });
+  return options.filter((option) => option !== null);
+}
+
+async function listEligibleScheduleAssignees(companyUuid: string, projectUuid: string, visibility: string) {
+  const agents = await prisma.agent.findMany({
+    where: { companyUuid },
+    orderBy: [{ name: "asc" }, { uuid: "asc" }],
+    select: { uuid: true, name: true, ownerUuid: true, roles: true, permissions: true },
+  });
+  const taskWriters = agents.filter(({ roles, permissions }) =>
+    computeEffectivePermissions(roles, permissions).has("task:write"));
+  const owners = new Set(taskWriters.flatMap(({ ownerUuid }) => ownerUuid ? [ownerUuid] : []));
+  const eligibleOwners = new Set<string>();
+  await mapAccessInBatches([...owners], async (ownerUuid) => {
+    if (!(await isEligibleAssigneeOwner(companyUuid, ownerUuid))) return;
+    if (visibility === "private") {
+      // Agents inherit their owners' project access.
+      const { level } = await computeProjectAccess({ type: "user", companyUuid, actorUuid: ownerUuid }, projectUuid);
+      if (!levelAtLeast(level, "editor")) return;
+    }
+    eligibleOwners.add(ownerUuid);
+  });
+  return taskWriters
+    .filter(({ ownerUuid }) => ownerUuid ? eligibleOwners.has(ownerUuid) : visibility !== "private")
+    .map(({ uuid, name }) => ({ uuid, name }));
+}
+
+export async function listScheduleOptions(companyUuid: string, actor: ScheduleActor, projectUuid?: string) {
+  const auth = await actorAuth(companyUuid, actor);
+  if (projectUuid !== undefined) {
+    const project = await requireProjectAccess(auth, projectUuid, "editor");
+    return {
+      projects: [{ uuid: project.uuid, name: project.name, canEdit: true }],
+      assignees: await listEligibleScheduleAssignees(companyUuid, project.uuid, project.visibility),
+    };
+  }
+  const [projects, assignees] = await Promise.all([
+    listScheduleProjects(auth),
+    prisma.agent.findMany({
+      where: { companyUuid },
+      orderBy: [{ name: "asc" }, { uuid: "asc" }],
+      select: { uuid: true, name: true },
+    }),
+  ]);
+  return { projects, assignees };
 }
 
 // Share this lock with the tick runner when mutating a schedule or recording a run.
@@ -352,10 +426,11 @@ export async function listRuns(companyUuid: string, actor: ScheduleActor, uuid: 
     orderBy: [...newestRuns],
     take: MAX_RUNS,
   });
-  const visible = await visibleScheduleTaskUuids(auth, runs.flatMap(({ taskUuid }) => taskUuid ? [taskUuid] : []), [schedule.projectUuid]);
-  return runs.map((run) => run.taskUuid && !visible.has(run.taskUuid)
-    ? { ...run, taskUuid: null }
-    : run);
+  const visible = await visibleScheduleTaskProjects(auth, runs.flatMap(({ taskUuid }) => taskUuid ? [taskUuid] : []), [schedule.projectUuid]);
+  return runs.map((run) => {
+    const taskProjectUuid = visible.get(run.taskUuid ?? "") ?? null;
+    return { ...run, taskUuid: taskProjectUuid ? run.taskUuid : null, taskProjectUuid };
+  });
 }
 
 export function pruneRuns(
