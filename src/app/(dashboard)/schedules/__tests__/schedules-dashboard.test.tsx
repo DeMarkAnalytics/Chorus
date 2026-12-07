@@ -146,13 +146,23 @@ describe("Schedules dashboard", () => {
     });
   });
 
-  it("shows the raw expression when a weekday range uses Croner's last-weekday selector", async () => {
-    const cron = "0 8 * * 5-6L";
+  it.each(["0 8 * * 5-6L", "0 8 * * MON-FRI#2"])("shows the raw expression for ambiguous selector %s", async (cron) => {
     mockSchedules({ ...audit, cron });
     renderLocalized();
     const row = await screen.findByRole("row", { name: /Daily audit/ });
     expect(within(row).getByText(en.schedules.customSchedule)).toBeVisible();
     expect(within(row).getByText(cron)).toBeVisible();
+  });
+
+  it.each([
+    ["0 8 L * *", /last day of the month/],
+    ["0 8 * * 1#2", /second Monday of the month/],
+    ["0 8 * * 5L", /last Friday of the month/],
+  ])("keeps the readable summary for %s", async (cron, summary) => {
+    mockSchedules({ ...audit, cron });
+    renderLocalized();
+    const row = await screen.findByRole("row", { name: /Daily audit/ });
+    expect(within(row).getByText(summary)).toBeVisible();
   });
 
   it("returns keyboard focus to the button that opened the create and history dialogs", async () => {

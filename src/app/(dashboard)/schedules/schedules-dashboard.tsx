@@ -54,9 +54,13 @@ function CronSummary({ cron, timezone }: Pick<ScheduleDto, "cron" | "timezone">)
   const andDays = dayOfWeek?.startsWith("+");
   // Croner ORs the day selectors by default. The formatter can describe those
   // expressions as AND, and can normalize selectors such as */1 differently.
-  // Range and list combinations with last/nth selectors differ across parsers.
-  const advancedDays = /[LW]/i.test(dayOfMonth) || /(?:L(?![A-Z])|#)/i.test(dayOfWeek);
-  if (!advancedDays && (andDays || [dayOfMonth, dayOfWeek].some((field) => field === "*" || field === "?"))) {
+  // Standalone last/nearest/nth selectors agree across parsers. Combinations
+  // such as 5-6L and MON-FRI#2 must keep their raw expressions.
+  const ambiguousMonthDay = /[LW]/i.test(dayOfMonth) && !/^(?:LW?|[0-9]{1,2}W)$/i.test(dayOfMonth);
+  const ambiguousWeekDay = /[L#]/i.test(dayOfWeek) &&
+    !/^\+?(?:[0-7]|SUN|MON|TUE|WED|THU|FRI|SAT)(?:L|#[1-5])$/i.test(dayOfWeek);
+  const unambiguousDays = andDays || [dayOfMonth, dayOfWeek].some((field) => field === "*" || field === "?");
+  if (unambiguousDays && !ambiguousMonthDay && !ambiguousWeekDay) {
     try {
       summary = cronstrue.toString(cron.replace(/\+/g, ""), {
         locale: CRON_LOCALES[locale] ?? "en",
