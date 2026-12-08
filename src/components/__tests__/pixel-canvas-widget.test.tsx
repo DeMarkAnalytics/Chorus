@@ -4,16 +4,18 @@ import { act, cleanup, render } from "@testing-library/react";
 
 const fetchAction = vi.hoisted(() => vi.fn());
 const ctx = vi.hoisted(() => ({ open: true }));
-const canvasProps = vi.hoisted(() => ({ last: null as null | { agents: PlacedAgentLike[]; overflowCount: number } }));
+const canvasProps = vi.hoisted(() => ({ last: null as null | { agents: PlacedAgentLike[]; countText: string } }));
 type PlacedAgentLike = { key: string; name: string; zone: string; home: number; slot: { x: number; y: number } };
-vi.mock("next-intl", () => ({ useTranslations: () => (k: string) => k }));
+vi.mock("next-intl", () => ({
+  useTranslations: () => (k: string, v?: Record<string, unknown>) => (v ? `${k}:${JSON.stringify(v)}` : k),
+}));
 vi.mock("@/app/(dashboard)/projects/[uuid]/actions", () => ({ getProjectActiveSessionsAction: fetchAction }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEvent: vi.fn() }));
 vi.mock("@/contexts/pixel-activity-context", () => ({
   usePixelActivity: () => ({ open: ctx.open, setOpen: vi.fn(), setAvailable: vi.fn() }),
 }));
 vi.mock("@/components/pixel-canvas", () => ({
-  PixelCanvas: (props: { agents: PlacedAgentLike[]; overflowCount: number }) => {
+  PixelCanvas: (props: { agents: PlacedAgentLike[]; countText: string }) => {
     canvasProps.last = props;
     return null;
   },
@@ -38,6 +40,7 @@ const worker = (agent: string, session = "") => ({
 beforeEach(() => {
   vi.useFakeTimers();
   fetchAction.mockReset().mockResolvedValue({ success: true, data: [] });
+  canvasProps.last = null;
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -88,6 +91,19 @@ describe("PixelCanvasWidget scene agents", () => {
     render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     expect(canvasProps.last!.agents).toHaveLength(20);
-    expect(canvasProps.last!.overflowCount).toBe(3);
+    expect(canvasProps.last!.countText).toBe('agentCountHidden:{"count":23,"hidden":3}');
+  });
+
+  it("ignores a response that arrives after a newer one", async () => {
+    ctx.open = true;
+    let resolveSlow: (v: unknown) => void = () => {};
+    fetchAction
+      .mockReturnValueOnce(new Promise((r) => (resolveSlow = r)))
+      .mockResolvedValueOnce({ success: true, data: [worker("fresh")] });
+    render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["fresh"]);
+    await act(async () => resolveSlow({ success: true, data: [worker("stale")] }));
+    expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["fresh"]);
   });
 });

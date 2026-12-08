@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import {
   Dialog,
@@ -57,6 +57,22 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
   const [overflowCount, setOverflowCount] = useState(0);
   // Home slots persist across fetches so agents do not hop between seats.
   const homesRef = useRef<Map<string, number>>(new Map());
+  // Only the newest fetch may update homes, so a late response cannot reseat agents.
+  const fetchSeqRef = useRef(0);
+  const labels = useMemo(
+    () => ({
+      desks: t("zoneDesks"),
+      library: t("zoneLibrary"),
+      whiteboards: t("zoneWhiteboards"),
+      arcade: t("zoneArcade"),
+    }),
+    [t],
+  );
+  const total = placed.length + overflowCount;
+  const countText =
+    overflowCount > 0
+      ? t("agentCountHidden", { count: total, hidden: overflowCount })
+      : t("agentCount", { count: total });
   const [effects, setEffects] = useState<PixelCanvasEffect[]>([]);
 
   // Announce to the shell-level bridge that a project-scoped pixel view is
@@ -73,8 +89,9 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
   }, [setAvailable, setOpen]);
 
   const fetchSessions = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     const result = await getProjectActiveSessionsAction(projectUuid);
-    if (!result.success || !result.data) return;
+    if (seq !== fetchSeqRef.current || !result.success || !result.data) return;
 
     const agents = sceneAgentsFromSessions(result.data);
     const homes = assignHomeSlots(agents.map((a) => a.key), homesRef.current);
@@ -112,7 +129,8 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
           <PixelCanvas
             agents={placed}
             projectName={projectName}
-            overflowCount={overflowCount}
+            countText={countText}
+            labels={labels}
             collapsed={!open}
             effects={effects}
             onEffectsConsumed={handleEffectsConsumed}

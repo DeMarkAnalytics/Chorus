@@ -49,10 +49,15 @@ export function deskCell(i: number): { x: number; y: number } {
 export const LIBRARY_ROWS = [76, 108];
 export const LIBRARY_X0 = 292;
 export const WHITEBOARDS = [{ x: 288 }, { x: 400 }];
-const WHITEBOARD_ROWS = [176, 200];
+const WHITEBOARD_ROWS = [172, 204];
 export const ARCADE_ROWS = [{ cabinetY: 228, feetY: 276 }, { cabinetY: 282, feetY: 330 }];
 export const ARCADE_X0 = 286;
 export const ARCADE_PITCH = 22;
+export const ARCADE_PER_ROW = SCENE_CAPACITY / ARCADE_ROWS.length;
+// Name labels: 5px monospace, about 3px per character, drawn above the head.
+const LABEL_CHAR_W = 3;
+const LABEL_H = 7;
+export const LABEL_GAP = 19;
 
 function range(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i);
@@ -76,8 +81,8 @@ function buildZones(): Record<ZoneId, Zone> {
     return { x: board.x + 10 + (k % 5) * 20, y: WHITEBOARD_ROWS[Math.floor(k / 5)], seated: false };
   });
   const arcade = range(SCENE_CAPACITY).map((i) => ({
-    x: ARCADE_X0 + (i % 10) * ARCADE_PITCH + 7,
-    y: ARCADE_ROWS[Math.floor(i / 10)].feetY,
+    x: ARCADE_X0 + (i % ARCADE_PER_ROW) * ARCADE_PITCH + 7,
+    y: ARCADE_ROWS[Math.floor(i / ARCADE_PER_ROW)].feetY,
     seated: false,
   }));
   return {
@@ -166,4 +171,10 @@ export function placeAgents(
 /** The character's bounding box for a slot. */
 export function slotRect(s: SlotPoint): { x: number; y: number; w: number; h: number } {
   return { x: s.x - CHAR_W / 2, y: s.y - CHAR_H, w: CHAR_W, h: CHAR_H };
+}
+
+/** The widest name label a zone's slot can carry. */
+export function labelRect(s: SlotPoint, labelChars: number): { x: number; y: number; w: number; h: number } {
+  const w = labelChars * LABEL_CHAR_W + 2;
+  return { x: s.x - w / 2, y: s.y - LABEL_GAP - LABEL_H + 1, w, h: LABEL_H };
 }

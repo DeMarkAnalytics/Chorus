@@ -12,6 +12,7 @@ import {
   drawAgentLabel,
   drawSceneBackground,
   drawTopBar,
+  type SceneLabels,
 } from "@/lib/pixel-scene-art";
 
 // ────────────────────────── Types ──────────────────────────
@@ -26,8 +27,9 @@ export interface PixelCanvasEffect {
 export interface PixelCanvasProps {
   agents: PlacedAgent[];
   projectName: string;
-  // Online agents that did not fit in the scene.
-  overflowCount?: number;
+  // Top-bar agent count, already translated.
+  countText: string;
+  labels: SceneLabels;
   collapsed?: boolean;
   effects?: PixelCanvasEffect[];
   onEffectsConsumed?: () => void;
@@ -38,7 +40,7 @@ export interface PixelCanvasProps {
 const SCALE = 2;
 const FRAME_MS = 300;
 
-interface ActiveEffect {
+export interface ActiveEffect {
   type: EffectType;
   agentKey?: string;
   elapsed: number;
@@ -114,19 +116,20 @@ function renderEffects(ctx: CanvasRenderingContext2D, effects: ActiveEffect[], a
 export function paintScene(
   ctx: CanvasRenderingContext2D,
   background: CanvasImageSource | null,
+  labels: SceneLabels,
   agents: PlacedAgent[],
   projectName: string,
-  overflowCount: number,
+  countText: string,
   frame: number,
   effects: ActiveEffect[] = [],
 ) {
   ctx.save();
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   if (background) ctx.drawImage(background, 0, 0, SCENE_W, SCENE_H);
-  else drawSceneBackground(ctx);
+  else drawSceneBackground(ctx, labels);
   for (const agent of agents) drawAgent(ctx, agent, frame);
   for (const agent of agents) drawAgentLabel(ctx, agent);
-  drawTopBar(ctx, projectName, agents.length, overflowCount);
+  drawTopBar(ctx, projectName, countText);
   renderEffects(ctx, effects, agents);
   ctx.restore();
 }
@@ -136,7 +139,8 @@ export function paintScene(
 export function PixelCanvas({
   agents,
   projectName,
-  overflowCount = 0,
+  countText,
+  labels,
   collapsed = false,
   effects,
   onEffectsConsumed,
@@ -153,17 +157,19 @@ export function PixelCanvas({
 
   const agentsRef = useRef(agents);
   const projectNameRef = useRef(projectName);
-  const overflowRef = useRef(overflowCount);
+  const countTextRef = useRef(countText);
+  const labelsRef = useRef(labels);
   const collapsedRef = useRef(collapsed);
   const activeEffectsRef = useRef<ActiveEffect[]>([]);
 
   useEffect(() => {
     agentsRef.current = agents;
     projectNameRef.current = projectName;
-    overflowRef.current = overflowCount;
+    countTextRef.current = countText;
+    labelsRef.current = labels;
     collapsedRef.current = collapsed;
     dirtyRef.current = true;
-  }, [agents, projectName, overflowCount, collapsed]);
+  }, [agents, projectName, countText, labels, collapsed]);
 
   useEffect(() => {
     if (!effects || effects.length === 0) return;
@@ -178,13 +184,26 @@ export function PixelCanvas({
     onEffectsConsumed?.();
   }, [effects, onEffectsConsumed]);
 
+  // The static scene is drawn into an offscreen canvas, again only when the labels change.
+  useEffect(() => {
+    const bg = document.createElement("canvas");
+    bg.width = SCENE_W;
+    bg.height = SCENE_H;
+    const bgCtx = bg.getContext("2d");
+    if (!bgCtx) return;
+    drawSceneBackground(bgCtx, labels);
+    backgroundRef.current = bg;
+    dirtyRef.current = true;
+  }, [labels]);
+
   const draw = useCallback((ctx: CanvasRenderingContext2D) => {
     paintScene(
       ctx,
       backgroundRef.current,
+      labelsRef.current,
       agentsRef.current,
       projectNameRef.current,
-      overflowRef.current,
+      countTextRef.current,
       frameRef.current,
       activeEffectsRef.current,
     );
@@ -222,15 +241,6 @@ export function PixelCanvas({
     if (!ctx) return;
     ctxRef.current = ctx;
     ctx.imageSmoothingEnabled = false;
-    // The static scene is drawn once into an offscreen canvas.
-    const bg = document.createElement("canvas");
-    bg.width = SCENE_W;
-    bg.height = SCENE_H;
-    const bgCtx = bg.getContext("2d");
-    if (bgCtx) {
-      drawSceneBackground(bgCtx);
-      backgroundRef.current = bg;
-    }
     draw(ctx);
     lastTimeRef.current = performance.now();
     animFrameRef.current = requestAnimationFrame(loop);

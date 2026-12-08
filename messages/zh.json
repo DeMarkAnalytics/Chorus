@@ -1302,7 +1302,13 @@
     "checkins": "{count} 个任务"
   },
   "pixelCanvas": {
-    "title": "工作区"
+    "title": "工作区",
+    "zoneDesks": "工位",
+    "zoneLibrary": "图书馆",
+    "zoneWhiteboards": "白板",
+    "zoneArcade": "游戏厅",
+    "agentCount": "{count} 个智能体",
+    "agentCountHidden": "{count} 个智能体（{hidden} 个未显示）"
   },
   "notifications": {
     "title": "通知",

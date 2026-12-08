@@ -8,6 +8,7 @@ import {
   TOP_BAR_H,
   ZONES,
   assignHomeSlots,
+  labelRect,
   placeAgents,
   slotRect,
   type PixelActivity,
@@ -57,6 +58,20 @@ describe("scene zones", () => {
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         expect(overlaps(all[i].r, all[j].r), `${all[i].id}#${i} vs ${all[j].id}#${j}`).toBe(false);
+      }
+    }
+  });
+
+  it("keeps every name label clear of other agents' bodies and labels", () => {
+    // Slots sharing a home index belong to the same agent, so only one is ever occupied.
+    const all = Object.values(ZONES).flatMap((z) =>
+      z.slots.map((s, home) => ({ home, body: slotRect(s), label: labelRect(s, z.labelChars) })),
+    );
+    for (const a of all) {
+      for (const b of all) {
+        if (a.home === b.home) continue;
+        expect(overlaps(a.label, b.body)).toBe(false);
+        expect(overlaps(a.label, b.label)).toBe(false);
       }
     }
   });

@@ -1,8 +1,10 @@
 // Procedural pixel art for the workspace scene, drawn in logical scene pixels.
 import {
+  ARCADE_PER_ROW,
   ARCADE_PITCH,
   ARCADE_ROWS,
   ARCADE_X0,
+  LABEL_GAP,
   LIBRARY_ROWS,
   LIBRARY_X0,
   SCENE_CAPACITY,
@@ -17,6 +19,14 @@ import {
 } from "@/lib/pixel-scene-layout";
 
 type Ctx = CanvasRenderingContext2D;
+
+/** Translated text drawn on the canvas. */
+export interface SceneLabels {
+  desks: string;
+  library: string;
+  whiteboards: string;
+  arcade: string;
+}
 
 const SHIRTS = ["#e0533d", "#3d7be0", "#3dbf6e", "#c48a2a", "#9b59d0", "#2ab3b3", "#d04f8f", "#6b7a8f"];
 const SKINS = ["#f1c9a5", "#d9a57b", "#a8754f", "#7a4e2d"];
@@ -50,7 +60,7 @@ function drawFloor(ctx: Ctx) {
   rect(ctx, 274, 218, SCENE_W - 274, 3, "#6d6458");
 }
 
-function drawDesks(ctx: Ctx) {
+function drawDesks(ctx: Ctx, label: string) {
   for (let i = 0; i < SCENE_CAPACITY; i++) {
     const c = deskCell(i);
     // Desk with monitor and keyboard.
@@ -66,10 +76,10 @@ function drawDesks(ctx: Ctx) {
     rect(ctx, c.x + 41, c.y + 38, 14, 14, "#e8d27a");
     rect(ctx, c.x + 43, c.y + 40, 10, 10, "#f2e3a0");
   }
-  caption(ctx, "DESKS", 10, TOP_BAR_H + 1);
+  caption(ctx, label, 10, TOP_BAR_H + 1);
 }
 
-function drawLibrary(ctx: Ctx) {
+function drawLibrary(ctx: Ctx, label: string) {
   const colors = ["#b03a2e", "#2e6eb0", "#2eb05a", "#b0952e", "#7d2eb0"];
   for (let x = 280; x < SCENE_W - 8; x += 28) {
     rect(ctx, x, 26, 26, 20, "#5e3d22");
@@ -83,10 +93,10 @@ function drawLibrary(ctx: Ctx) {
     rect(ctx, LIBRARY_X0 - 10, feetY - 26, 200, 8, "#8a5a32");
     rect(ctx, LIBRARY_X0 - 10, feetY - 19, 200, 1, "#5e3d22");
   }
-  caption(ctx, "LIBRARY", 278, TOP_BAR_H + 1);
+  caption(ctx, label, 278, TOP_BAR_H + 1);
 }
 
-function drawWhiteboards(ctx: Ctx) {
+function drawWhiteboards(ctx: Ctx, label: string) {
   for (const board of WHITEBOARDS) {
     rect(ctx, board.x, 128, 104, 26, "#8c8c8c");
     rect(ctx, board.x + 2, 130, 100, 22, "#fbfbf8");
@@ -97,13 +107,13 @@ function drawWhiteboards(ctx: Ctx) {
     rect(ctx, board.x + 70, 140, 24, 1, "#2eb05a");
     rect(ctx, board.x + 30, 154, 44, 2, "#6d6d6d");
   }
-  caption(ctx, "WHITEBOARDS", 278, 121);
+  caption(ctx, label, 278, 121);
 }
 
-function drawArcade(ctx: Ctx) {
+function drawArcade(ctx: Ctx, label: string) {
   const screens = ["#ff4fa3", "#4fd1ff", "#9dff4f", "#ffcf4f"];
   for (const row of ARCADE_ROWS) {
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < ARCADE_PER_ROW; i++) {
       const x = ARCADE_X0 + i * ARCADE_PITCH;
       rect(ctx, x, row.cabinetY, 14, 24, "#3a2a5c");
       rect(ctx, x + 1, row.cabinetY + 1, 12, 3, screens[(i + 1) % screens.length]);
@@ -114,19 +124,19 @@ function drawArcade(ctx: Ctx) {
       rect(ctx, x + 9, row.cabinetY + 16, 2, 2, "#40e0e0");
     }
   }
-  caption(ctx, "ARCADE", 278, 221);
+  caption(ctx, label, 278, 221);
 }
 
 /** Draw everything that does not move. Callers may cache the result. */
-export function drawSceneBackground(ctx: Ctx) {
+export function drawSceneBackground(ctx: Ctx, labels: SceneLabels) {
   drawFloor(ctx);
-  drawDesks(ctx);
-  drawLibrary(ctx);
-  drawWhiteboards(ctx);
-  drawArcade(ctx);
+  drawDesks(ctx, labels.desks);
+  drawLibrary(ctx, labels.library);
+  drawWhiteboards(ctx, labels.whiteboards);
+  drawArcade(ctx, labels.arcade);
 }
 
-export function drawTopBar(ctx: Ctx, projectName: string, shown: number, overflow: number) {
+export function drawTopBar(ctx: Ctx, projectName: string, countText: string) {
   rect(ctx, 0, 0, SCENE_W, TOP_BAR_H, "#d0d0e0");
   rect(ctx, 0, 0, SCENE_W, 1, "#e4e4f0");
   rect(ctx, 0, TOP_BAR_H - 1, SCENE_W, 1, "#9999aa");
@@ -138,9 +148,7 @@ export function drawTopBar(ctx: Ctx, projectName: string, shown: number, overflo
   ctx.fillText(name, 6, TOP_BAR_H / 2);
   ctx.textAlign = "right";
   ctx.fillStyle = "#336";
-  const total = shown + overflow;
-  const more = overflow > 0 ? ` (+${overflow} not shown)` : "";
-  ctx.fillText(`${total} agent${total !== 1 ? "s" : ""}${more}`, SCENE_W - 6, TOP_BAR_H / 2);
+  ctx.fillText(countText, SCENE_W - 6, TOP_BAR_H / 2);
 }
 
 function agentColors(key: string) {
@@ -192,7 +200,7 @@ export function drawAgentLabel(ctx: Ctx, agent: PlacedAgent) {
   ctx.textBaseline = "bottom";
   const tw = ctx.measureText(text).width;
   const px = agent.slot.x;
-  const py = agent.slot.y - 19;
+  const py = agent.slot.y - LABEL_GAP;
   ctx.fillStyle = "rgba(0,0,0,0.55)";
   ctx.fillRect(px - tw / 2 - 1, py - 6, tw + 2, 7);
   ctx.fillStyle = "#fff";

@@ -682,10 +682,26 @@ describe("getActiveSessionsForProject", () => {
     expect(result[1].sessionUuid).toBe("s2");
   });
 
-  it("should limit to ACTIVE_WORKER_LIMIT workers total", async () => {
-    const { getActiveSessionsForProject, ACTIVE_WORKER_LIMIT } = await import("@/services/session.service");
+  it("counts the cap in distinct agents, so one agent's many sessions crowd out no one", async () => {
+    const { getActiveSessionsForProject, ACTIVE_AGENT_LIMIT } = await import("@/services/session.service");
+    const session = (i: number, agent: string) => ({
+      taskUuid: `t${i}`,
+      checkinAt: now,
+      session: { uuid: `s${i}`, name: `w${i}`, agentUuid: agent, agent: { name: agent } },
+    });
+    const busy = Array.from({ length: ACTIVE_AGENT_LIMIT + 5 }, (_, i) => session(i, "busy"));
+    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([...busy, session(999, "other")]);
+    mockPrisma.task.findMany.mockResolvedValue([]);
 
-    const checkins = Array.from({ length: ACTIVE_WORKER_LIMIT + 3 }, (_, i) => ({
+    const result = await getActiveSessionsForProject(companyUuid, projectUuid);
+
+    expect(new Set(result.map((r) => r.agentUuid))).toEqual(new Set(["busy", "other"]));
+  });
+
+  it("should limit to ACTIVE_AGENT_LIMIT agents total", async () => {
+    const { getActiveSessionsForProject, ACTIVE_AGENT_LIMIT } = await import("@/services/session.service");
+
+    const checkins = Array.from({ length: ACTIVE_AGENT_LIMIT + 3 }, (_, i) => ({
       taskUuid: `t${i}`,
       checkinAt: now,
       session: {
@@ -701,7 +717,7 @@ describe("getActiveSessionsForProject", () => {
 
     const result = await getActiveSessionsForProject(companyUuid, projectUuid);
 
-    expect(result).toHaveLength(ACTIVE_WORKER_LIMIT);
+    expect(result).toHaveLength(ACTIVE_AGENT_LIMIT);
   });
 
   it("should include sessionless workers (agents with in_progress tasks without session)", async () => {
@@ -1269,14 +1285,14 @@ describe("getActiveSessionsForProject daemon turns", () => {
   });
 
   it("orders turns after session and direct workers and keeps the worker cap", async () => {
-    const { ACTIVE_WORKER_LIMIT } = await import("@/services/session.service");
-    const turns = Array.from({ length: ACTIVE_WORKER_LIMIT + 2 }, (_, i) => turn(`b${i}`, `task:T${i}`));
+    const { ACTIVE_AGENT_LIMIT } = await import("@/services/session.service");
+    const turns = Array.from({ length: ACTIVE_AGENT_LIMIT + 2 }, (_, i) => turn(`b${i}`, `task:T${i}`));
     const result = await run(turns, {
       checkins: [{ taskUuid: "C", checkinAt: now, session: { uuid: "s1", name: "sub", agentUuid: "a0", agent: { name: "Agent a0" } } }],
       inProgress: [{ uuid: "D", assigneeType: "agent", assigneeUuid: "a1", updatedAt: live }],
       tasks: turns.map((_, i) => entity(`T${i}`)),
     });
-    expect(result).toHaveLength(ACTIVE_WORKER_LIMIT);
+    expect(result).toHaveLength(ACTIVE_AGENT_LIMIT);
     expect(result.map((r) => r.agentUuid).slice(0, 2)).toEqual(["a0", "a1"]); // session, then direct
   });
 });

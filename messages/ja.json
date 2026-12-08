@@ -1302,7 +1302,13 @@
     "checkins": "課題 {count} 件"
   },
   "pixelCanvas": {
-    "title": "ワークスペース"
+    "title": "ワークスペース",
+    "zoneDesks": "デスク",
+    "zoneLibrary": "図書室",
+    "zoneWhiteboards": "ホワイトボード",
+    "zoneArcade": "ゲームコーナー",
+    "agentCount": "{count} エージェント",
+    "agentCountHidden": "{count} エージェント（{hidden} 件は非表示）"
   },
   "notifications": {
     "title": "通知",
