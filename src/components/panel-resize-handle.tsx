@@ -1,10 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { PanelResizeHandleProps as HandleProps } from "@/hooks/use-resizable-panel-width";
+import type { ResizeHandleBindings } from "@/hooks/use-resizable-panel-width";
 import { cn } from "@/lib/utils";
 
-export interface PanelResizeHandleProps extends HandleProps {
+export interface PanelResizeHandleProps extends ResizeHandleBindings {
   /** id of the panel this handle resizes. */
   "aria-controls"?: string;
   className?: string;

@@ -35,7 +35,7 @@ export interface UseResizablePanelWidthOptions {
   maxCap?: number;
 }
 
-export interface PanelResizeHandleProps {
+export interface ResizeHandleBindings {
   role: "separator";
   "aria-orientation": "vertical";
   "aria-valuenow": number;
@@ -53,7 +53,7 @@ export interface PanelResizeHandleProps {
 export interface ResizablePanelWidth {
   width: number;
   isResizable: boolean;
-  handleProps: PanelResizeHandleProps;
+  handleProps: ResizeHandleBindings;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -71,7 +71,7 @@ export function readStoredPanelWidth(
   } catch {
     return null;
   }
-  if (raw === null || raw.trim() === "") return null;
+  if (raw === null) return null;
   const value = Number(raw);
   if (!Number.isFinite(value) || value < min || value > maxCap) return null;
   return value;
@@ -104,11 +104,12 @@ export function useResizablePanelWidth({
   const pendingRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const width = clamp(preferred, min, maxNow);
+  const maxWidth = Math.max(min, maxNow);
+  const width = clamp(preferred, min, maxWidth);
 
   // Layout effect so the stored width applies before the first paint.
   useLayoutEffect(() => {
-    setMaxNow(maxRef.current());
+    setMaxNow(Math.round(maxRef.current()));
     const stored = readStoredPanelWidth(storageKey, min, maxCap);
     if (stored !== null) setPreferred(stored);
 
@@ -116,7 +117,8 @@ export function useResizablePanelWidth({
     setIsResizable(mql.matches);
     const onChange = (e: MediaQueryListEvent) => setIsResizable(e.matches);
     mql.addEventListener("change", onChange);
-    const onResize = () => setMaxNow(maxRef.current());
+    // Rounded so sub-pixel resizes do not re-render.
+    const onResize = () => setMaxNow(Math.round(maxRef.current()));
     window.addEventListener("resize", onResize);
     return () => {
       mql.removeEventListener("change", onChange);
@@ -232,7 +234,7 @@ export function useResizablePanelWidth({
       "aria-orientation": "vertical",
       "aria-valuenow": width,
       "aria-valuemin": min,
-      "aria-valuemax": Math.max(min, Math.round(maxNow)),
+      "aria-valuemax": maxWidth,
       tabIndex: 0,
       onKeyDown,
       onPointerDown,

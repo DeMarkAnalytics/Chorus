@@ -32,5 +32,6 @@ export function saveTaskPanelTab(tab: TaskPanelTab): void {
 
 /** Task path for a notification; comment notifications open the Activity tab. */
 export function taskNotificationPath(base: string, taskUuid: string, action: string | undefined): string {
-  return action === "comment_added" ? `${base}/tasks/${taskUuid}?tab=activity` : `${base}/tasks/${taskUuid}`;
+  const path = `${base}/tasks/${taskUuid}`;
+  return action === "comment_added" ? `${path}?tab=activity` : path;
 }
