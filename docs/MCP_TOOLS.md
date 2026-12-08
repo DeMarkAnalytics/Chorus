@@ -1172,8 +1172,9 @@ Every Session tool that takes a `sessionUuid` parameter and successfully resolve
 | activity | string | No | Self-reported activity: `working`, `waiting`, `researching`, `planning` or `idle`. Overrides the lifecycle-derived pixel-workspace activity for 15 minutes, then falls back. |
 | waitingOn | string | No | With `activity: "waiting"`: `human` (comment, review, approval) or `machine` (CI, build, rate limit, Copilot, background job). Ignored for other activities. |
 | activityReason | string | No | Short detail shown with the activity (max 200 chars). |
+| clearActivity | boolean | No | Drop the previous report so the lifecycle-derived activity shows again. Cannot be combined with `activity`. |
 
-`waitingOn` or `activityReason` without `activity` is an error. Omitting all three keeps the plain heartbeat.
+`waitingOn` or `activityReason` without `activity` is an error. A `waiting` report without `waitingOn` is treated as waiting on a machine. Omitting all of these keeps the plain heartbeat.
 
 **Output**: Confirmation message (includes updated lastActiveAt)
 

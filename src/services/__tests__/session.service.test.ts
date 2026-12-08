@@ -476,6 +476,22 @@ describe("heartbeatSession", () => {
     expect(data).toMatchObject({ reportedActivity: "planning", reportedWaitingOn: null, reportedActivityReason: null });
   });
 
+  it("clears the report when passed null", async () => {
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "active" });
+    mockPrisma.agentSession.update.mockResolvedValue(makeSession());
+
+    await heartbeatSession(companyUuid, sessionUuid, null);
+
+    expect(mockPrisma.agentSession.update.mock.calls[0][0].data).toEqual({
+      lastActiveAt: expect.any(Date),
+      reportedActivity: null,
+      reportedWaitingOn: null,
+      reportedActivityReason: null,
+      reportedActivityAt: null,
+    });
+  });
+
   it("ignores a report on a closed session", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
     mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "closed" });

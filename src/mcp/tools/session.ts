@@ -14,7 +14,14 @@ import {
 } from "./collection-contract";
 import type { AgentAuthContext } from "@/types/auth";
 import * as sessionService from "@/services/session.service";
-import { AGENT_ACTIVITIES, REPORTED_ACTIVITY_REASON_MAX, WAITING_ON } from "@/lib/agent-activity";
+import {
+  AGENT_ACTIVITIES,
+  REPORTED_ACTIVITY_REASON_MAX,
+  REPORTED_ACTIVITY_TTL_MS,
+  WAITING_ON,
+} from "@/lib/agent-activity";
+
+const REPORT_TTL_MINUTES = REPORTED_ACTIVITY_TTL_MS / 60_000;
 
 export function registerSessionTools(server: McpServer, auth: AgentAuthContext) {
   server = enforceToolClassification(server);
@@ -236,8 +243,7 @@ export function registerSessionTools(server: McpServer, auth: AgentAuthContext) 
   server.registerTool(
     "chorus_session_heartbeat",
     {
-      description:
-        "Session heartbeat (updates lastActiveAt). Optionally report what the agent is doing; the report overrides the lifecycle-derived pixel-workspace activity for 15 minutes.",
+      description: `Session heartbeat (updates lastActiveAt). Optionally report what the agent is doing; the report overrides the lifecycle-derived pixel-workspace activity for ${REPORT_TTL_MINUTES} minutes. clearActivity drops the report early.`,
       inputSchema: z.object({
         sessionUuid: z.string().describe("Session UUID"),
         activity: z
@@ -253,9 +259,13 @@ export function registerSessionTools(server: McpServer, auth: AgentAuthContext) 
           .max(REPORTED_ACTIVITY_REASON_MAX)
           .optional()
           .describe("Optional short detail shown with the activity, e.g. \"waiting for CI\""),
+        clearActivity: z
+          .boolean()
+          .optional()
+          .describe("Drop the previous report so the lifecycle-derived activity shows again"),
       }),
     },
-    async ({ sessionUuid, activity, waitingOn, activityReason }) => {
+    async ({ sessionUuid, activity, waitingOn, activityReason, clearActivity }) => {
       const session = await sessionService.getSession(auth.companyUuid, sessionUuid);
       if (!session) {
         return { content: [{ type: "text", text: "Session not found" }], isError: true };
@@ -271,11 +281,21 @@ export function registerSessionTools(server: McpServer, auth: AgentAuthContext) 
           isError: true,
         };
       }
+      if (clearActivity && activity) {
+        return {
+          content: [{ type: "text", text: "Pass either activity or clearActivity, not both" }],
+          isError: true,
+        };
+      }
 
       await sessionService.heartbeatSession(
         auth.companyUuid,
         sessionUuid,
-        activity ? { activity, waitingOn: waitingOn ?? null, reason: activityReason ?? null } : undefined,
+        clearActivity
+          ? null
+          : activity
+            ? { activity, waitingOn: waitingOn ?? null, reason: activityReason ?? null }
+            : undefined,
       );
 
       return {

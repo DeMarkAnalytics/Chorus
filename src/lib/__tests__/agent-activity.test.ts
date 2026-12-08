@@ -75,6 +75,36 @@ describe("resolveActivity — waiting", () => {
     expect(r.wait?.on).toBe("human");
   });
 
+  it("keeps working while another task is unblocked", () => {
+    const other = { type: "task" as const, uuid: "task-2" };
+    const r = resolveActivity({
+      lifecycle: { workingTasks: [task, other], waitingOnHuman: [{ on: "human", kind: "review", entity: task }] },
+      now,
+    });
+    expect(r).toEqual({ activity: "working", source: "lifecycle", entity: other });
+  });
+
+  it("waits when every working task is blocked, preferring a human blocker", () => {
+    const other = { type: "task" as const, uuid: "task-2" };
+    const r = resolveActivity({
+      lifecycle: {
+        workingTasks: [task, other],
+        waitingOnMachine: [{ on: "machine", kind: "ci", entity: task }],
+        waitingOnHuman: [{ on: "human", kind: "review", entity: other }],
+      },
+      now,
+    });
+    expect(r).toMatchObject({ activity: "waiting", wait: { on: "human" }, entity: other });
+  });
+
+  it("ignores a blocker on a task the agent is not working", () => {
+    const r = resolveActivity({
+      lifecycle: { workingTasks: [task], waitingOnHuman: [{ on: "human", entity: { type: "task", uuid: "x" } }] },
+      now,
+    });
+    expect(r.activity).toBe("working");
+  });
+
   it("does not wait without a working task", () => {
     const r = resolveActivity({ lifecycle: { waitingOnMachine: [{ on: "machine" }] }, now });
     expect(r.activity).toBe("idle");
@@ -158,5 +188,11 @@ describe("isReportFresh", () => {
   it("accepts ISO strings and small future skew", () => {
     expect(isReportFresh({ activity: "working", reportedAt: ago(1000).toISOString() }, now)).toBe(true);
     expect(isReportFresh({ activity: "working", reportedAt: new Date(now.getTime() + 5000) }, now)).toBe(true);
+  });
+
+  it("rejects a report stamped far in the future", () => {
+    expect(isReportFresh({ activity: "working", reportedAt: new Date(now.getTime() + 60 * 60 * 1000) }, now)).toBe(
+      false,
+    );
   });
 });

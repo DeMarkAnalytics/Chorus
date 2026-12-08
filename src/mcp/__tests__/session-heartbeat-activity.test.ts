@@ -66,7 +66,18 @@ describe("chorus_session_heartbeat reported activity", () => {
   });
 
   it("rejects waitingOn or a reason without an activity", async () => {
-    const res = await heartbeat({ sessionUuid: "s-1", waitingOn: "machine" });
+    expect((await heartbeat({ sessionUuid: "s-1", waitingOn: "machine" })).isError).toBe(true);
+    expect((await heartbeat({ sessionUuid: "s-1", activityReason: "ci" })).isError).toBe(true);
+    expect(session.heartbeatSession).not.toHaveBeenCalled();
+  });
+
+  it("clears the report with clearActivity", async () => {
+    await heartbeat({ sessionUuid: "s-1", clearActivity: true });
+    expect(session.heartbeatSession).toHaveBeenCalledWith("company-1", "s-1", null);
+  });
+
+  it("rejects clearActivity together with an activity", async () => {
+    const res = await heartbeat({ sessionUuid: "s-1", clearActivity: true, activity: "working" });
     expect(res.isError).toBe(true);
     expect(session.heartbeatSession).not.toHaveBeenCalled();
   });

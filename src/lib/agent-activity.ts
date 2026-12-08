@@ -11,6 +11,9 @@ export const REPORTED_ACTIVITY_TTL_MS = 15 * 60 * 1000;
 
 export const REPORTED_ACTIVITY_REASON_MAX = 200;
 
+// Clock skew tolerated on a report stamped in the future.
+export const REPORTED_ACTIVITY_MAX_SKEW_MS = 60 * 1000;
+
 export interface ActivityEntityRef {
   type: "task" | "idea" | "proposal";
   uuid: string;
@@ -32,7 +35,7 @@ export interface AgentLifecycleSignals {
   researching?: ActivityEntityRef[];
   // Ideas being elaborated and proposals in draft by this agent.
   planning?: ActivityEntityRef[];
-  // Known blockers on the agent's working tasks.
+  // Blockers. One with an `entity` blocks that working task only; one without blocks the agent.
   waitingOnHuman?: ActivityWait[];
   waitingOnMachine?: ActivityWait[];
 }
@@ -76,8 +79,7 @@ export function isReportFresh(
   const at = new Date(reported.reportedAt).getTime();
   if (Number.isNaN(at)) return false;
   const age = now.getTime() - at;
-  // A report stamped slightly in the future (clock skew) still counts as fresh.
-  return age < ttlMs;
+  return age > -REPORTED_ACTIVITY_MAX_SKEW_MS && age < ttlMs;
 }
 
 function firstOf(list: ActivityEntityRef[] | undefined): ActivityEntityRef | undefined {
@@ -101,14 +103,22 @@ export function resolveActivity({
     return result;
   }
 
-  const working = firstOf(lifecycle.workingTasks);
-  if (working) {
-    // Human waits take precedence: they need someone to act.
-    const wait = lifecycle.waitingOnHuman?.[0] ?? lifecycle.waitingOnMachine?.[0];
-    if (wait) {
-      return { activity: "waiting", source: "lifecycle", wait, entity: wait.entity ?? working };
+  const working = lifecycle.workingTasks ?? [];
+  if (working.length > 0) {
+    // Human waits first: they need someone to act.
+    const waits = [...(lifecycle.waitingOnHuman ?? []), ...(lifecycle.waitingOnMachine ?? [])];
+    const agentWait = waits.find((w) => !w.entity);
+    const taskWaits = working.map((t) => waits.find((w) => w.entity?.uuid === t.uuid));
+    // Waiting only when nothing is left to work on.
+    if (agentWait) {
+      return { activity: "waiting", source: "lifecycle", wait: agentWait, entity: working[0] };
     }
-    return { activity: "working", source: "lifecycle", entity: working };
+    if (taskWaits.every(Boolean)) {
+      const wait = taskWaits.find((w) => w!.on === "human") ?? taskWaits[0]!;
+      return { activity: "waiting", source: "lifecycle", wait, entity: wait.entity };
+    }
+    const free = working[taskWaits.findIndex((w) => !w)];
+    return { activity: "working", source: "lifecycle", entity: free };
   }
   const researching = firstOf(lifecycle.researching);
   if (researching) return { activity: "researching", source: "lifecycle", entity: researching };

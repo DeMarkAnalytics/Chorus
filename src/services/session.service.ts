@@ -72,9 +72,14 @@ function freshSessionWhereClause() {
 
 // Refreshes lastActiveAt for session-touching operations; skips closed rows.
 // closeSession writes lastActiveAt itself, inside its locked transaction.
+type ReportedActivityColumns = Pick<
+  Prisma.AgentSessionUpdateInput,
+  "reportedActivity" | "reportedWaitingOn" | "reportedActivityReason" | "reportedActivityAt"
+>;
+
 async function touchLastActiveAt(
   sessionUuid: string,
-  extra?: Prisma.AgentSessionUpdateInput
+  extra?: ReportedActivityColumns
 ): Promise<void> {
   const session = await prisma.agentSession.findUnique({
     where: { uuid: sessionUuid },
@@ -419,11 +424,18 @@ export interface ReportedActivityInput {
   reason?: string | null;
 }
 
-// Without `reported` this only refreshes lastActiveAt, as before.
+const CLEARED_REPORT: ReportedActivityColumns = {
+  reportedActivity: null,
+  reportedWaitingOn: null,
+  reportedActivityReason: null,
+  reportedActivityAt: null,
+};
+
+// Without `reported` this only refreshes lastActiveAt, as before; `null` clears the report.
 export async function heartbeatSession(
   companyUuid: string,
   sessionUuid: string,
-  reported?: ReportedActivityInput
+  reported?: ReportedActivityInput | null
 ): Promise<void> {
   const session = await prisma.agentSession.findFirst({
     where: { uuid: sessionUuid, companyUuid },
@@ -433,7 +445,7 @@ export async function heartbeatSession(
 
   await touchLastActiveAt(
     sessionUuid,
-    reported && {
+    reported === null ? CLEARED_REPORT : reported && {
       reportedActivity: reported.activity,
       reportedWaitingOn: reported.activity === "waiting" ? reported.waitingOn ?? null : null,
       reportedActivityReason: reported.reason?.slice(0, REPORTED_ACTIVITY_REASON_MAX) || null,
