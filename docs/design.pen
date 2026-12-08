@@ -133321,10 +133321,10 @@
             {
               "type": "text",
               "id": "agg0032",
-              "name": "alice.chen@a…",
+              "name": "alice@example…",
               "x": 68,
               "y": 1007,
-              "content": "alice.chen@a…",
+              "content": "alice@example…",
               "fill": "#6B6B6B",
               "fontFamily": "IBM Plex Sans",
               "fontSize": 12,
@@ -133532,7 +133532,7 @@
               "height": 16,
               "icon": "arrow-down",
               "library": "lucide",
-              "fill": "#2C2C2C"
+              "fill": "#6B6B6B"
             },
             {
               "type": "text",
@@ -134527,7 +134527,7 @@
                 {
                   "type": "text",
                   "id": "agg0129",
-                  "name": "Partial history",
+                  "name": "Partial history (24h)",
                   "x": 938,
                   "y": 29,
                   "content": "Partial history",
@@ -134551,7 +134551,7 @@
                 {
                   "type": "text",
                   "id": "agg0131",
-                  "name": "Partial history",
+                  "name": "Partial history (7d)",
                   "x": 1049,
                   "y": 29,
                   "content": "Partial history",
@@ -135001,10 +135001,10 @@
             {
               "type": "text",
               "id": "agg0169",
-              "name": "alice.chen@a…",
+              "name": "alice@example…",
               "x": 68,
               "y": 1007,
-              "content": "alice.chen@a…",
+              "content": "alice@example…",
               "fill": "#6B6B6B",
               "fontFamily": "IBM Plex Sans",
               "fontSize": 12,
@@ -136401,7 +136401,7 @@
             {
               "type": "text",
               "id": "agg0275",
-              "name": "Partial history",
+              "name": "Partial history (24h)",
               "x": 16,
               "y": 170,
               "content": "Partial history",
@@ -136437,7 +136437,7 @@
             {
               "type": "text",
               "id": "agg0278",
-              "name": "Partial history",
+              "name": "Partial history (7d)",
               "x": 194,
               "y": 170,
               "content": "Partial history",
@@ -136909,10 +136909,10 @@
             {
               "type": "text",
               "id": "agg0322",
-              "name": "alice.chen@a…",
+              "name": "alice@example…",
               "x": 68,
               "y": 1007,
-              "content": "alice.chen@a…",
+              "content": "alice@example…",
               "fill": "#B7ADA3",
               "fontFamily": "IBM Plex Sans",
               "fontSize": 12,
@@ -137120,7 +137120,7 @@
               "height": 16,
               "icon": "arrow-down",
               "library": "lucide",
-              "fill": "#F2EDE7"
+              "fill": "#B7ADA3"
             },
             {
               "type": "text",
@@ -138115,7 +138115,7 @@
                 {
                   "type": "text",
                   "id": "agg0419",
-                  "name": "Partial history",
+                  "name": "Partial history (24h)",
                   "x": 938,
                   "y": 29,
                   "content": "Partial history",
@@ -138139,7 +138139,7 @@
                 {
                   "type": "text",
                   "id": "agg0421",
-                  "name": "Partial history",
+                  "name": "Partial history (7d)",
                   "x": 1049,
                   "y": 29,
                   "content": "Partial history",
@@ -138589,10 +138589,10 @@
             {
               "type": "text",
               "id": "agg0459",
-              "name": "alice.chen@a…",
+              "name": "alice@example…",
               "x": 68,
               "y": 1007,
-              "content": "alice.chen@a…",
+              "content": "alice@example…",
               "fill": "#B7ADA3",
               "fontFamily": "IBM Plex Sans",
               "fontSize": 12,
@@ -139989,7 +139989,7 @@
             {
               "type": "text",
               "id": "agg0565",
-              "name": "Partial history",
+              "name": "Partial history (24h)",
               "x": 16,
               "y": 170,
               "content": "Partial history",
@@ -140025,7 +140025,7 @@
             {
               "type": "text",
               "id": "agg0568",
-              "name": "Partial history",
+              "name": "Partial history (7d)",
               "x": 194,
               "y": 170,
               "content": "Partial history",
