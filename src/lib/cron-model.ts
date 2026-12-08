@@ -21,11 +21,17 @@ export interface ParsedCronField {
   values: number[];
   /** Set for a bare wildcard step (star-slash-n). */
   step?: number;
-  /** Phrases for L, W and # items, e.g. "the last day". */
-  specials: string[];
+  /** L, W and # items. */
+  specials: CronSpecial[];
   /** Only `*`, a wildcard step, or plain values and ranges. */
   simple: boolean;
 }
+
+export type CronSpecial =
+  | { kind: "lastDay" }
+  | { kind: "lastWeekday" }
+  | { kind: "nearestWeekday"; day: number }
+  | { kind: "nthWeekday"; weekday: number; nth: number | "last" };
 
 export interface ParsedCron {
   fields: Record<CronFieldName, ParsedCronField>;
@@ -33,7 +39,7 @@ export interface ParsedCron {
   dayAnd: boolean;
 }
 
-export const CRON_FIELD_ORDER: CronFieldName[] = ["minute", "hour", "dayOfMonth", "month", "dayOfWeek"];
+const CRON_FIELD_ORDER: CronFieldName[] = ["minute", "hour", "dayOfMonth", "month", "dayOfWeek"];
 
 const BOUNDS: Record<CronFieldName, { min: number; max: number; label: string }> = {
   minute: { min: 0, max: 59, label: "Minute" },
@@ -46,14 +52,18 @@ const BOUNDS: Record<CronFieldName, { min: number; max: number; label: string }>
 
 const MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-export const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 class CronSyntaxError extends Error {}
 
-export function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+/** Consecutive runs in sorted values, as [from, to] pairs. */
+export function groupRuns(values: number[]): [number, number][] {
+  const runs: [number, number][] = [];
+  for (const v of values) {
+    const last = runs[runs.length - 1];
+    if (last && v === last[1] + 1) last[1] = v;
+    else runs.push([v, v]);
+  }
+  return runs;
 }
 
 function parseNumber(token: string, field: CronFieldName): number {
@@ -99,19 +109,17 @@ function weekdayItem(item: string, out: ParsedCronField): boolean {
   if (!nth) return false;
   const [from, to] = parseRange(nth[1], "dayOfWeek");
   const which = nth[2] ?? "L";
-  const label = which.toUpperCase() === "L" ? "last" : ordinal(Number(which));
-  for (const day of rangeValues(from, to)) {
-    out.specials.push(`the ${label} ${WEEKDAY_LABELS[day % 7]} of the month`);
-  }
+  const n = which.toUpperCase() === "L" ? "last" : Number(which);
+  for (const day of rangeValues(from, to)) out.specials.push({ kind: "nthWeekday", weekday: day % 7, nth: n });
   return true;
 }
 
 function monthDayItem(item: string, out: ParsedCronField): boolean {
   const upper = item.toUpperCase();
-  if (upper === "L") out.specials.push("the last day");
-  else if (upper === "LW") out.specials.push("the last weekday");
+  if (upper === "L") out.specials.push({ kind: "lastDay" });
+  else if (upper === "LW") out.specials.push({ kind: "lastWeekday" });
   else if (/^\d+W$/.test(upper)) {
-    out.specials.push(`the weekday nearest the ${ordinal(parseNumber(upper.slice(0, -1), "dayOfMonth"))}`);
+    out.specials.push({ kind: "nearestWeekday", day: parseNumber(upper.slice(0, -1), "dayOfMonth") });
   } else return false;
   return true;
 }
@@ -150,8 +158,8 @@ function parseField(raw: string, field: CronFieldName): ParsedCronField {
     }
   }
   if (out.specials.length) out.simple = false;
-  const normalized = [...values].map((v) => (field === "dayOfWeek" ? v % 7 : v));
-  out.values = [...new Set(normalized)].sort((a, b) => a - b);
+  const normalize = field === "dayOfWeek" ? (v: number) => v % 7 : (v: number) => v;
+  out.values = [...new Set([...values].map(normalize))].sort((a, b) => a - b);
   return out;
 }
 
@@ -179,12 +187,12 @@ export function parseCronFields(expression: string): { ok: true; parsed: ParsedC
   }
   try {
     const fields = {} as Record<CronFieldName, ParsedCronField>;
-    CRON_FIELD_ORDER.forEach((name, i) => {
+    for (const [i, name] of CRON_FIELD_ORDER.entries()) {
       if (!/^[\w*?,\-/#]+$/.test(parts[i])) {
         throw new CronSyntaxError(`${BOUNDS[name].label} field "${parts[i]}" contains invalid characters`);
       }
       fields[name] = parseField(parts[i], name);
-    });
+    }
     return { ok: true, parsed: { fields, dayAnd } };
   } catch (error) {
     if (error instanceof CronSyntaxError) return { ok: false, error: error.message };
@@ -200,42 +208,51 @@ function toModelField(field: ParsedCronField): CronField {
   return { kind: "values", values: field.values };
 }
 
+export type CronAnalysis =
+  | { ok: false; error: string }
+  /** `parsed` is null when croner accepts syntax this parser does not know. */
+  | { ok: true; parsed: ParsedCron | null };
+
+/** Validates with croner and parses once; shared by the model, the summary and error display. */
+export function analyzeCron(expression: string): CronAnalysis {
+  const patternError = cronPatternError(expression ?? "");
+  const fields = parseCronFields(expression);
+  if (patternError !== null) return { ok: false, error: fields.ok ? patternError : fields.error };
+  return { ok: true, parsed: fields.ok ? fields.parsed : null };
+}
+
 /** Null when the runner accepts the expression; otherwise a message naming the problem. */
 export function cronError(expression: string): string | null {
-  const patternError = cronPatternError(expression ?? "");
-  if (patternError === null) return null;
-  const fields = parseCronFields(expression);
-  return fields.ok ? patternError : fields.error;
+  const analysis = analyzeCron(expression);
+  return analysis.ok ? null : analysis.error;
 }
+
+const NOT_REPRESENTABLE: CronParseResult = { ok: true, representable: false, model: null };
 
 /** Parse a 5-field cron. `representable` is false when the builder pickers cannot express it. */
 export function parseCronModel(expression: string): CronParseResult {
-  const error = cronError(expression);
-  if (error !== null) return { ok: false, error };
-  const result = parseCronFields(expression);
-  // croner accepted syntax this parser does not know: still valid, but not editable in pickers.
-  if (!result.ok) return { ok: true, representable: false, model: null };
-  const { fields } = result.parsed;
-  const nonRepresentable: CronParseResult = { ok: true, representable: false, model: null };
-  if (CRON_FIELD_ORDER.some((name) => !fields[name].simple)) return nonRepresentable;
+  const analysis = analyzeCron(expression);
+  if (!analysis.ok) return analysis;
+  if (!analysis.parsed) return NOT_REPRESENTABLE;
+  const { fields } = analysis.parsed;
+  if (CRON_FIELD_ORDER.some((name) => !fields[name].simple)) return NOT_REPRESENTABLE;
   // croner ORs (or with `+`, ANDs) the day fields when neither is a literal `*`; pickers cannot show that.
-  if (!fields.dayOfMonth.star && !fields.dayOfWeek.star) return nonRepresentable;
+  if (!fields.dayOfMonth.star && !fields.dayOfWeek.star) return NOT_REPRESENTABLE;
   const model = {} as CronModel;
   for (const name of CRON_FIELD_ORDER) model[name] = toModelField(fields[name]);
   return { ok: true, representable: true, model };
 }
 
+/** Runs of 3+ become `a-b`; shorter runs stay listed. */
+export function formatRuns(values: number[], label: (v: number) => string, range: (a: string, b: string) => string): string[] {
+  return groupRuns(values).flatMap(([from, to]) =>
+    to - from >= 2 ? [range(label(from), label(to))] : rangeValues(from, to).map(label),
+  );
+}
+
 function serializeValues(values: number[]): string {
   const sorted = [...new Set(values)].sort((a, b) => a - b);
-  const parts: string[] = [];
-  for (let i = 0; i < sorted.length; ) {
-    let j = i;
-    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
-    if (j - i >= 2) parts.push(`${sorted[i]}-${sorted[j]}`);
-    else for (let k = i; k <= j; k++) parts.push(String(sorted[k]));
-    i = j + 1;
-  }
-  return parts.join(",");
+  return formatRuns(sorted, String, (a, b) => `${a}-${b}`).join(",");
 }
 
 function serializeField(field: CronField): string {
