@@ -1307,7 +1307,13 @@
     "checkins": "작업 {count}개"
   },
   "pixelCanvas": {
-    "title": "워크스페이스"
+    "title": "워크스페이스",
+    "zoneDesks": "책상",
+    "zoneLibrary": "도서관",
+    "zoneWhiteboards": "화이트보드",
+    "zoneArcade": "오락실",
+    "agentCount": "에이전트 {count}명",
+    "agentCountHidden": "에이전트 {count}명 ({hidden}명 숨김)"
   },
   "notifications": {
     "title": "알림",

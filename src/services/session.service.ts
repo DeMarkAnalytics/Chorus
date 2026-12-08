@@ -581,9 +581,12 @@ export async function getSessionName(sessionUuid: string): Promise<string | null
   return session?.name ?? null;
 }
 
+// Distinct agents listed for the pixel scene: above its 20-seat capacity so it can count overflow.
+export const ACTIVE_AGENT_LIMIT = 40;
+
 /**
  * Get all active workers for a project's PixelCanvas.
- * Returns up to 7 unique workers (for PixelCanvas slots).
+ * Returns workers for up to ACTIVE_AGENT_LIMIT distinct agents; one agent may have several rows.
  *
  * Sources (merged, session-based workers listed first):
  * 1. Session-based: each unique active+fresh session with active checkins = one sub-agent worker
@@ -623,6 +626,8 @@ export async function getActiveSessionsForProject(
   const seenSessions = new Set<string>();
   const shownWork = new Set<string>(); // `${agentUuid}:${entityUuid}` already on a desk
   const results: TaskSessionInfo[] = [];
+  const listedAgents = new Set<string>();
+  const full = () => listedAgents.size >= ACTIVE_AGENT_LIMIT;
   // Collect task UUIDs that have active session checkins
   const tasksWithCheckins = new Set<string>();
   for (const c of checkins) {
@@ -637,7 +642,8 @@ export async function getActiveSessionsForProject(
       agentName: c.session.agent.name,
       checkinAt: c.checkinAt.toISOString(),
     });
-    if (results.length >= 7) return results;
+    listedAgents.add(c.session.agentUuid);
+    if (full()) return results;
   }
 
   // 2. Sessionless workers: agents doing in_progress tasks without a session
@@ -697,12 +703,14 @@ export async function getActiveSessionsForProject(
   }
   const seenDirectAgents = new Set<string>();
   const uniqueAgentTasks: Array<{ agentUuid: string; updatedAt: Date }> = [];
+  const pendingAgents = new Set(listedAgents);
   for (const task of sessionlessTasks) {
     const agentUuid = resolveTaskAgentUuid(task);
     if (!agentUuid || seenDirectAgents.has(agentUuid)) continue;
     seenDirectAgents.add(agentUuid);
     uniqueAgentTasks.push({ agentUuid, updatedAt: task.updatedAt });
-    if (results.length + uniqueAgentTasks.length >= 7) break;
+    pendingAgents.add(agentUuid);
+    if (pendingAgents.size >= ACTIVE_AGENT_LIMIT) break;
   }
 
   if (uniqueAgentTasks.length > 0) {
@@ -723,10 +731,11 @@ export async function getActiveSessionsForProject(
         agentName,
         checkinAt: task.updatedAt.toISOString(),
       });
+      listedAgents.add(task.agentUuid);
     }
   }
 
-  if (results.length >= 7) return results;
+  if (full()) return results;
 
   // 3. Daemon turns: where almost all agent work runs; they never check in to sessions.
   const now = new Date();
@@ -774,6 +783,7 @@ export async function getActiveSessionsForProject(
     if (!target || target.projectUuid !== projectUuid) continue;
     const key = `${t.session.agentUuid}:${target.entityUuid}`;
     if (shownWork.has(key)) continue;
+    if (full() && !listedAgents.has(t.session.agentUuid)) continue;
     shownWork.add(key);
     results.push({
       sessionUuid: "",
@@ -782,7 +792,7 @@ export async function getActiveSessionsForProject(
       agentName: t.session.agent.name,
       checkinAt: t.startedAt!.toISOString(),
     });
-    if (results.length >= 7) break;
+    listedAgents.add(t.session.agentUuid);
   }
   return results;
 }

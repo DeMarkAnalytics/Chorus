@@ -1,0 +1,64 @@
+import { describe, it, expect } from "vitest";
+import { drawAgent, drawAgentLabel, drawSceneBackground, drawTopBar } from "@/lib/pixel-scene-art";
+import { ACTIVITY_ZONE, ZONES, type PixelActivity, type PlacedAgent } from "@/lib/pixel-scene-layout";
+
+// Records fill calls; enough of CanvasRenderingContext2D for the painters.
+function recordingCtx() {
+  const rects: Array<[number, number, number, number]> = [];
+  const texts: string[] = [];
+  const ctx = {
+    fillStyle: "",
+    font: "",
+    textAlign: "",
+    textBaseline: "",
+    fillRect: (x: number, y: number, w: number, h: number) => rects.push([x, y, w, h]),
+    fillText: (t: string) => texts.push(t),
+    measureText: (t: string) => ({ width: t.length * 3 }),
+  };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, rects, texts };
+}
+
+const labels = { desks: "D", library: "L", whiteboards: "W", arcade: "A" };
+
+function placed(activity: PixelActivity, name = "Homer"): PlacedAgent {
+  const zone = ACTIVITY_ZONE[activity];
+  return { key: `k-${activity}`, name, activity, zone, home: 3, slot: ZONES[zone].slots[3] };
+}
+
+describe("pixel scene art", () => {
+  it("draws the background with the translated zone captions", () => {
+    const { ctx, rects, texts } = recordingCtx();
+    drawSceneBackground(ctx, labels);
+    expect(texts).toEqual(["D", "L", "W", "A"]);
+    expect(rects.length).toBeGreaterThan(100);
+  });
+
+  it("draws the top bar with the given count text", () => {
+    const { ctx, texts } = recordingCtx();
+    drawTopBar(ctx, "x".repeat(60), "3 agents");
+    expect(texts[0]).toHaveLength(40);
+    expect(texts[1]).toBe("3 agents");
+  });
+
+  it.each(["working", "waiting", "researching", "planning", "idle"] as PixelActivity[])(
+    "draws a %s agent within a few pixels of its slot",
+    (activity) => {
+      for (const frame of [0, 1]) {
+        const { ctx, rects } = recordingCtx();
+        const agent = placed(activity);
+        drawAgent(ctx, agent, frame);
+        for (const [x, y] of rects) {
+          expect(Math.abs(x - agent.slot.x)).toBeLessThanOrEqual(16);
+          expect(agent.slot.y - y).toBeLessThanOrEqual(26);
+        }
+      }
+    },
+  );
+
+  it("truncates labels to the zone's width", () => {
+    const { ctx, texts } = recordingCtx();
+    drawAgentLabel(ctx, placed("idle", "Bartholomew"));
+    drawAgentLabel(ctx, placed("working", "Bartholomew"));
+    expect(texts).toEqual(["Bart…", "Bartholom…"]);
+  });
+});

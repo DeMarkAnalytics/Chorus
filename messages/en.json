@@ -1307,7 +1307,13 @@
     "checkins": "{count} task(s)"
   },
   "pixelCanvas": {
-    "title": "Workspace"
+    "title": "Workspace",
+    "zoneDesks": "DESKS",
+    "zoneLibrary": "LIBRARY",
+    "zoneWhiteboards": "WHITEBOARDS",
+    "zoneArcade": "ARCADE",
+    "agentCount": "{count, plural, one {# agent} other {# agents}}",
+    "agentCountHidden": "{count, plural, one {# agent} other {# agents}} (+{hidden} not shown)"
   },
   "notifications": {
     "title": "Notifications",
