@@ -235,18 +235,38 @@ describe("Schedules dashboard", () => {
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
 
     const calendar = await form.findByRole("region", { name: en.schedules.calendar.label });
-    // The calendar remounts after each preview refetch, so query it fresh.
-    const times = () => [...(form.queryByRole("region", { name: en.schedules.calendar.label })?.querySelectorAll("time") ?? [])];
+    const times = () => [...calendar.querySelectorAll("time")];
     expect(times()).toHaveLength(23);
     expect(times().every((time) => time.dateTime.endsWith("T00:00:00.000Z"))).toBe(true);
     expect(within(calendar).getAllByText("9:00 AM").length).toBe(times().length);
 
+    fireEvent.click(within(calendar).getByRole("button", { name: en.schedules.calendar.nextMonth }));
+    expect(within(calendar).getByText("January 2027")).toBeVisible();
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "America/Phoenix" } });
-    await waitFor(() => expect(times().length && times().every((time) => time.dateTime.endsWith("T16:00:00.000Z"))).toBe(true));
+    await waitFor(() => expect(times().every((time) => time.dateTime.endsWith("T16:00:00.000Z"))).toBe(true));
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "30 9 * * *" } });
-    await waitFor(() => expect(times().length && times().every((time) => time.dateTime.endsWith("T16:30:00.000Z"))).toBe(true));
+    await waitFor(() => expect(times().every((time) => time.dateTime.endsWith("T16:30:00.000Z"))).toBe(true));
+    // Paging survives edits and preview refetches.
+    expect(form.getByRole("region", { name: en.schedules.calendar.label })).toHaveTextContent("January 2027");
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * *" } });
     await waitFor(() => expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument());
+  });
+
+  it("hides the calendar when the server preview rejects the schedule", async () => {
+    const request = mockSchedules();
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (path, init) => path === "/api/schedules/preview"
+      ? Response.json({ success: false, error: { code: "BAD_REQUEST", message: "x", details: { reason: "noFutureRuns" } } }, { status: 400 })
+      : base(path, init));
+    renderLocalized();
+    await screen.findByRole("row", { name: /Daily report/ });
+    fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
+    const form = within(screen.getByRole("dialog", { name: en.schedules.editor.createTitle }));
+    fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "UTC" } });
+    fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 0 31 2 *" } });
+
+    expect(await form.findByText(en.schedules.editor.validation.noFutureRuns)).toBeVisible();
+    expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument();
   });
 
   it("sends only changed fields so a rename cannot overwrite a concurrent pause", async () => {

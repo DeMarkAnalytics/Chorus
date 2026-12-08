@@ -302,7 +302,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
               </ol>
             )}
           </div>
-          {preview && "data" in preview && <ScheduleCalendar cron={previewCron} timezone={previewTimezone} />}
+          {!(preview && "error" in preview) && <ScheduleCalendar cron={previewCron} timezone={previewTimezone} />}
           <div className="flex items-center gap-2">
             <Switch id={`${formId}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
             <Label htmlFor={`${formId}-enabled`}>{t("enabled")}</Label>
