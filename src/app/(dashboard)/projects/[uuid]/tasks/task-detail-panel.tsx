@@ -330,6 +330,11 @@ export function TaskDetailPanel({
   // Storage is read after mount (before paint) so the server render and hydration agree.
   const [activeTab, setActiveTab] = useState<TaskPanelTab>(() => resolveTaskPanelTab(urlTab, null));
   const [commentCount, setCommentCount] = useState(0);
+  const [countTaskUuid, setCountTaskUuid] = useState(task?.uuid);
+  if (countTaskUuid !== task?.uuid) {
+    setCountTaskUuid(task?.uuid);
+    setCommentCount(0);
+  }
   useLayoutEffect(() => {
     setActiveTab(resolveTaskPanelTab(urlTab, readStoredTaskPanelTab()));
   }, [task?.uuid, urlTab]);

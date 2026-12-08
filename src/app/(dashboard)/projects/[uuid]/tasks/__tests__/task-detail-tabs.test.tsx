@@ -42,9 +42,12 @@ vi.mock("../[taskUuid]/dependency-actions", () => ({
 }));
 vi.mock("../session-actions", () => ({ getTaskSessionsAction: vi.fn().mockResolvedValue({ success: true, data: [] }) }));
 vi.mock("../assign-task-modal", () => ({ AssignTaskModal: () => null }));
+const commentCountReport = vi.hoisted(() => ({ value: 2 as number | null }));
 vi.mock("@/components/unified-comments", () => ({
   UnifiedComments: ({ onCountChange }: { onCountChange?: (n: number) => void }) => {
-    React.useEffect(() => onCountChange?.(2), [onCountChange]);
+    React.useEffect(() => {
+      if (commentCountReport.value !== null) onCountChange?.(commentCountReport.value);
+    }, [onCountChange]);
     return <div data-testid="comments" />;
   },
 }));
@@ -80,6 +83,7 @@ const tab = (name: string) => screen.getByRole("tab", { name: new RegExp(`^${nam
 
 beforeEach(() => {
   vi.clearAllMocks();
+  commentCountReport.value = 2;
   window.localStorage.clear();
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
   Element.prototype.hasPointerCapture = () => false;
@@ -174,5 +178,17 @@ describe("TaskDetailPanel tabs", () => {
     await user.click(screen.getByRole("button", { name: en.tasks.saveChanges }));
     await waitFor(() => expect(tab(en.tasks.tabs.overview).getAttribute("aria-selected")).toBe("true"));
     expect(screen.getByText("Save exploded").closest("[role=tabpanel]")?.getAttribute("data-state")).toBe("active");
+  });
+
+  it("does not show the previous task's comment count after switching tasks", () => {
+    const view = renderPanel();
+    expect(tab(en.tasks.tabs.activity).textContent).toContain("2");
+    commentCountReport.value = null;
+    view.rerender(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <TaskDetailPanel task={{ ...task, uuid: "task-2" }} projectUuid="project-1" currentUserUuid="user-1" onClose={vi.fn()} />
+      </NextIntlClientProvider>,
+    );
+    expect(tab(en.tasks.tabs.activity).textContent).not.toContain("2");
   });
 });
