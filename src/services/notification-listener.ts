@@ -3,9 +3,9 @@
 // Zero invasion of existing service code — all wiring happens via EventBus.
 
 import { eventBus } from "@/lib/event-bus";
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import * as notificationService from "./notification.service";
-import type { NotificationCreateParams } from "./notification.service";
+import type { AssignmentDeliveryState, NotificationCreateParams } from "./notification.service";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { filterRecipientsByProjectAccess } from "./project-access.service";
 import logger from "@/lib/logger";
@@ -676,137 +676,208 @@ export async function notifyIdeaTeamHandoff(event: ActivityEvent): Promise<void>
 
 // ===== Main listener =====
 
+async function prepareActivityNotifications(
+  event: ActivityEvent,
+  notificationType: string,
+): Promise<NotificationCreateParams[]> {
+  // Schedule assignment activities carry the name at the time of the run.
+  const scheduleName = event.actorType === "system" && notificationType === "task_assigned"
+    && event.value && typeof event.value === "object" && "scheduleName" in event.value
+    && typeof event.value.scheduleName === "string"
+    ? event.value.scheduleName : null;
+  const [entityTitle, actorName, projectName] = await Promise.all([
+    resolveEntityTitle(event.targetType, event.targetUuid),
+    scheduleName === null ? resolveActorName(event.actorType, event.actorUuid) : `Schedule "${scheduleName}"`,
+    resolveProjectName(event.companyUuid, event.projectUuid),
+  ]);
+
+  // Resolve recipients (pass notificationType so switch cases match)
+  const resolvedRecipients = await resolveRecipients(
+    notificationType,
+    event.targetType,
+    event.targetUuid,
+    event.companyUuid,
+    event.actorType,
+    event.actorUuid
+  );
+
+  // Private project access (Tech Design D4): drop recipients who cannot see the
+  // event's project — users by membership, agents via their owner. Covers every
+  // notification type including the comment fan-out, and therefore every daemon
+  // wake born from these notifications. Order is preserved.
+  const recipients = await filterRecipientsByProjectAccess(
+    event.companyUuid,
+    event.projectUuid,
+    resolvedRecipients
+  );
+
+  if (recipients.length === 0) return [];
+
+  // Deduplicate recipients (same type+uuid)
+  const seen = new Set<string>();
+  const uniqueRecipients = recipients.filter((r) => {
+    const key = `${r.type}:${r.uuid}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  // Don't notify the actor about their own action
+  const filteredRecipients = uniqueRecipients.filter(
+    (r) => !(r.type === event.actorType && r.uuid === event.actorUuid)
+  );
+
+  if (filteredRecipients.length === 0) return [];
+
+  // Filter by NotificationPreference
+  const prefField = PREF_FIELD_MAP[notificationType];
+  const eligibleRecipients: Recipient[] = [];
+
+  for (const recipient of filteredRecipients) {
+    if (prefField) {
+      const prefs = await notificationService.getPreferences(
+        event.companyUuid,
+        recipient.type,
+        recipient.uuid
+      );
+      if (!prefs[prefField]) continue; // Preference is disabled
+    }
+    eligibleRecipients.push(recipient);
+  }
+
+  if (eligibleRecipients.length === 0) return [];
+
+  const message = buildMessage(notificationType, actorName, entityTitle, event.value);
+  const value = event.value && typeof event.value === "object"
+    ? event.value as Record<string, unknown> : {};
+  return eligibleRecipients.map((recipient) => ({
+    companyUuid: event.companyUuid,
+    projectUuid: event.projectUuid,
+    recipientType: recipient.type,
+    recipientUuid: recipient.uuid,
+    entityType: event.targetType,
+    entityUuid: event.targetUuid,
+    entityTitle,
+    projectName,
+    action: notificationType,
+    message,
+    actorType: event.actorType,
+    actorUuid: event.actorUuid,
+    actorName,
+    temporaryHost: typeof value.temporaryHost === "string" ? value.temporaryHost : undefined,
+    temporaryRuntimeCwd: typeof value.temporaryRuntimeCwd === "string" ? value.temporaryRuntimeCwd : undefined,
+    resolvedCwdSource: typeof value.resolvedCwdSource === "string" ? value.resolvedCwdSource : undefined,
+    resolvedCwdHost: typeof value.resolvedCwdHost === "string" ? value.resolvedCwdHost : undefined,
+    resolvedRuntimeCwd: typeof value.resolvedRuntimeCwd === "string" ? value.resolvedRuntimeCwd : undefined,
+  }));
+}
+
 export async function handleActivity(event: ActivityEvent): Promise<void> {
   await notifyIdeaTeamHandoff(event);
   const notificationType = resolveNotificationType(event.action, event.targetType);
-  if (!notificationType) return; // Not a notifiable action
-
+  if (!notificationType) return;
   try {
-    // Schedule assignment activities carry the name at the time of the run.
-    const scheduleName = event.actorType === "system" && notificationType === "task_assigned"
-      && event.value && typeof event.value === "object" && "scheduleName" in event.value
-      && typeof event.value.scheduleName === "string"
-      ? event.value.scheduleName : null;
-    const [entityTitle, actorName, projectName] = await Promise.all([
-      resolveEntityTitle(event.targetType, event.targetUuid),
-      scheduleName === null ? resolveActorName(event.actorType, event.actorUuid) : `Schedule "${scheduleName}"`,
-      resolveProjectName(event.companyUuid, event.projectUuid),
-    ]);
-
-    // Resolve recipients (pass notificationType so switch cases match)
-    const resolvedRecipients = await resolveRecipients(
-      notificationType,
-      event.targetType,
-      event.targetUuid,
-      event.companyUuid,
-      event.actorType,
-      event.actorUuid
-    );
-
-    // Private project access (Tech Design D4): drop recipients who cannot see the
-    // event's project — users by membership, agents via their owner. Covers every
-    // notification type including the comment fan-out, and therefore every daemon
-    // wake born from these notifications. Order is preserved.
-    const recipients = await filterRecipientsByProjectAccess(
-      event.companyUuid,
-      event.projectUuid,
-      resolvedRecipients
-    );
-
-    if (recipients.length === 0) return;
-
-    // Deduplicate recipients (same type+uuid)
-    const seen = new Set<string>();
-    const uniqueRecipients = recipients.filter((r) => {
-      const key = `${r.type}:${r.uuid}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-
-    // Don't notify the actor about their own action
-    const filteredRecipients = uniqueRecipients.filter(
-      (r) => !(r.type === event.actorType && r.uuid === event.actorUuid)
-    );
-
-    if (filteredRecipients.length === 0) return;
-
-    // Filter by NotificationPreference
-    const prefField = PREF_FIELD_MAP[notificationType];
-    const eligibleRecipients: Recipient[] = [];
-
-    for (const recipient of filteredRecipients) {
-      if (prefField) {
-        const prefs = await notificationService.getPreferences(
-          event.companyUuid,
-          recipient.type,
-          recipient.uuid
-        );
-        if (!prefs[prefField]) continue; // Preference is disabled
-      }
-      eligibleRecipients.push(recipient);
-    }
-
-    if (eligibleRecipients.length === 0) return;
-
-    // Build notification params
-    const message = buildMessage(notificationType, actorName, entityTitle, event.value);
-
-    const notifications: NotificationCreateParams[] = eligibleRecipients.map(
-      (recipient) => {
-        const value =
-          event.value && typeof event.value === "object"
-            ? (event.value as Record<string, unknown>)
-            : {};
-        return {
-        companyUuid: event.companyUuid,
-        projectUuid: event.projectUuid,
-        recipientType: recipient.type,
-        recipientUuid: recipient.uuid,
-        entityType: event.targetType,
-        entityUuid: event.targetUuid,
-        entityTitle,
-        projectName,
-        action: notificationType,
-        message,
-        actorType: event.actorType,
-        actorUuid: event.actorUuid,
-        actorName,
-        temporaryHost:
-          typeof value.temporaryHost === "string" ? value.temporaryHost : undefined,
-        temporaryRuntimeCwd:
-          typeof value.temporaryRuntimeCwd === "string"
-            ? value.temporaryRuntimeCwd
-            : undefined,
-        resolvedCwdSource:
-          typeof value.resolvedCwdSource === "string"
-            ? value.resolvedCwdSource
-            : undefined,
-        resolvedCwdHost:
-          typeof value.resolvedCwdHost === "string"
-            ? value.resolvedCwdHost
-            : undefined,
-        resolvedRuntimeCwd:
-          typeof value.resolvedRuntimeCwd === "string"
-            ? value.resolvedRuntimeCwd
-            : undefined,
-      };
-      }
-    );
-
-    await notificationService.createBatch(notifications);
+    const notifications = await prepareActivityNotifications(event, notificationType);
+    if (notifications.length) await notificationService.createBatch(notifications);
   } catch (error) {
     nlLogger.error({ err: error }, "Failed to process activity");
   }
 }
 
+const ASSIGNMENT_RECOVERY_INTERVAL_MS = 30_000;
+const ASSIGNMENT_RECOVERY_BATCH_SIZE = 50;
+let recoveringAssignments = false;
+let assignmentRecoveryTimer: ReturnType<typeof setInterval> | undefined;
+
+async function deliverTaskAssignment(activityUuid: string, recovering: boolean): Promise<void> {
+  try {
+    const delivery = await prisma.taskAssignmentDelivery.findUnique({
+      where: { activityUuid },
+      include: { activity: true },
+    });
+    if (!delivery || delivery.deliveredAt) return;
+
+    const { activity, assigneeType, assigneeUuid } = delivery;
+    const [notification] = await prepareActivityNotifications({
+      ...activity, sessionUuid: activity.sessionUuid ?? undefined, sessionName: activity.sessionName ?? undefined,
+    }, "task_assigned");
+
+    const commit = <T extends { notification: { uuid: string } }>(
+      write: (tx: ExtendedTransactionClient, state: AssignmentDeliveryState) => Promise<T | null>,
+      defer = false,
+    ) => prisma.$transaction(async (tx) => {
+      const [pending] = await tx.$queryRaw<Array<{ notificationUuid: string | null }>>`
+        SELECT "notificationUuid" FROM "TaskAssignmentDelivery"
+        WHERE "activityUuid" = ${activityUuid} AND "deliveredAt" IS NULL AND "nextAttemptAt" <= ${new Date()}
+        FOR UPDATE SKIP LOCKED
+      `;
+      if (!pending) return null;
+
+      // Recovery must not wake a newer assignee or use a superseded instance pin.
+      const [assignment] = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT "status" FROM "Task"
+        WHERE "uuid" = ${activity.targetUuid} AND "companyUuid" = ${activity.companyUuid}
+          AND "projectUuid" = ${activity.projectUuid}
+          AND "assigneeType" = ${assigneeType} AND "assigneeUuid" = ${assigneeUuid}
+          AND "assignmentActivityUuid" = ${activityUuid}
+        FOR UPDATE
+      `;
+      const mayWake = assignment?.status === "assigned";
+      const result = assignment ? await write(tx, { notificationUuid: pending.notificationUuid, mayWake }) : null;
+      await tx.taskAssignmentDelivery.update({
+        where: { activityUuid },
+        data: defer && mayWake && result
+          ? { notificationUuid: result.notification.uuid, nextAttemptAt: new Date(Date.now() + ASSIGNMENT_RECOVERY_INTERVAL_MS) }
+          : { deliveredAt: new Date() },
+      });
+      return result;
+    });
+
+    if (notification) await notificationService.createAssignmentNotification(notification, commit, recovering);
+    else await commit(async () => null);
+  } catch (error) {
+    nlLogger.error({ err: error, activityUuid }, "Failed to deliver task assignment");
+    // Move a failed row behind other due work so it cannot occupy the front of every batch.
+    await prisma.taskAssignmentDelivery.updateMany({
+      where: { activityUuid, deliveredAt: null },
+      data: { nextAttemptAt: new Date(Date.now() + ASSIGNMENT_RECOVERY_INTERVAL_MS) },
+    }).catch((err) => nlLogger.error({ err, activityUuid }, "Failed to defer task assignment retry"));
+  }
+}
+
+export async function recoverTaskAssignments(): Promise<void> {
+  if (recoveringAssignments) return;
+  recoveringAssignments = true;
+  try {
+    const pending = await prisma.taskAssignmentDelivery.findMany({
+      where: { deliveredAt: null, nextAttemptAt: { lte: new Date() } },
+      orderBy: [{ nextAttemptAt: "asc" }, { activityUuid: "asc" }],
+      take: ASSIGNMENT_RECOVERY_BATCH_SIZE,
+      select: { activityUuid: true },
+    });
+    for (const { activityUuid } of pending) await deliverTaskAssignment(activityUuid, true);
+  } catch (error) {
+    nlLogger.error({ err: error }, "Failed to scan pending task assignments");
+  } finally {
+    recoveringAssignments = false;
+  }
+}
+
+export function startTaskAssignmentRecovery(): void {
+  if (assignmentRecoveryTimer) return;
+  assignmentRecoveryTimer = setInterval(() => void recoverTaskAssignments(), ASSIGNMENT_RECOVERY_INTERVAL_MS);
+  assignmentRecoveryTimer.unref();
+  void recoverTaskAssignments();
+}
+
 // Subscribe to activity events
-eventBus.on("activity", (event: ActivityEvent & { _remote?: boolean }) => {
+eventBus.on("activity", (event: ActivityEvent & { _remote?: boolean; durableAssignment?: boolean }) => {
   // Skip events relayed from other instances via Redis — the originating
   // instance already created notifications, so processing again would duplicate.
   if (event._remote) return;
   // Fire-and-forget — don't block the activity creation flow
-  handleActivity(event);
+  if (event.durableAssignment) void deliverTaskAssignment(event.uuid, false);
+  else void handleActivity(event);
 });
 
 nlLogger.info("Subscribed to activity events");

@@ -935,6 +935,19 @@ export async function claimTask(params: TaskClaimParams): Promise<TaskResponse> 
   return formatTaskResponse(task);
 }
 
+export async function claimTaskWithAssignmentActivity(
+  params: TaskClaimParams,
+  actor: Pick<activityService.ActivityCreateParams, "actorType" | "actorUuid" | "value">,
+): Promise<void> {
+  const { claimed, assignment } = await prisma.$transaction(async (tx) => {
+    const claimed = await claimTaskInTx(tx, params);
+    const assignment = await activityService.createTaskAssignmentActivityInTx(tx, claimed.task, actor);
+    return { claimed, assignment };
+  });
+  claimed.publish();
+  assignment.publish();
+}
+
 // Call publish after the enclosing transaction commits.
 export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma, "task" | "agent" | "agentInstance">, {
   taskUuid,
@@ -979,6 +992,7 @@ export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma
         cwdSource: runtimeCwd && cwdSource?.trim() ? cwdSource : null,
         cwdHost: runtimeCwd ? cwdHost : null,
         runtimeCwd: runtimeCwd ?? null,
+        assignmentActivityUuid: null,
         assignedAt: new Date(),
         ...provenance,
       },
@@ -1017,6 +1031,7 @@ export async function releaseTask(uuid: string): Promise<TaskResponse> {
         cwdSource: null,
         cwdHost: null,
         runtimeCwd: null,
+        assignmentActivityUuid: null,
         assignedAt: null,
         assignedByType: null,
         assignedByUuid: null,

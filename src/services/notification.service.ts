@@ -2,15 +2,16 @@
 // Notification Service Layer — creation, querying, marking as read, preference management
 // All operations scoped by companyUuid for multi-tenancy
 
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { RESOURCES } from "@/lib/authz/types";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Notification, Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import { createTurnAndResolveTarget } from "@/services/notification-turn";
 import { createWakeContext } from "@/services/daemon-wake-context";
 import {
+  publishTranscriptEvent,
   resolveDirectIdeaUuid,
   type TurnView,
 } from "@/services/daemon-session.service";
@@ -22,6 +23,7 @@ import {
 } from "@/services/orchestrator.service";
 import {
   accessibleProjectUuids,
+  canActorAccessProject,
   filterRecipientsByProjectAccess,
   ProjectAccessDeniedError,
 } from "@/services/project-access.service";
@@ -481,6 +483,25 @@ async function countUnread(where: Prisma.NotificationWhereInput): Promise<number
   });
 }
 
+function notificationData(params: NotificationCreateParams) {
+  return {
+    companyUuid: params.companyUuid,
+    projectUuid: params.projectUuid,
+    recipientType: params.recipientType,
+    recipientUuid: params.recipientUuid,
+    entityType: params.entityType,
+    entityUuid: params.entityUuid,
+    entityTitle: params.entityTitle,
+    projectName: params.projectName,
+    action: params.action,
+    message: params.message,
+    actorType: params.actorType,
+    actorUuid: params.actorUuid,
+    actorName: params.actorName,
+    instructionText: params.instructionText ?? null,
+  };
+}
+
 /**
  * Create a single notification, emit its SSE event, and run the wake-turn chokepoint —
  * returning BOTH the notification and the `DaemonSessionTurn` the chokepoint created (or
@@ -504,26 +525,7 @@ export async function createReturningTurn(
       throw new ProjectAccessDeniedError("Notification recipient cannot access this project");
     }
   }
-  const notification = await prisma.notification.create({
-    data: {
-      companyUuid: params.companyUuid,
-      projectUuid: params.projectUuid,
-      recipientType: params.recipientType,
-      recipientUuid: params.recipientUuid,
-      entityType: params.entityType,
-      entityUuid: params.entityUuid,
-      entityTitle: params.entityTitle,
-      projectName: params.projectName,
-      action: params.action,
-      message: params.message,
-      actorType: params.actorType,
-      actorUuid: params.actorUuid,
-      actorName: params.actorName,
-      // Write-once denormalized copy of a human_instruction turn's prompt; null for
-      // every other notification. The canonical copy is the turn's promptText.
-      instructionText: params.instructionText ?? null,
-    },
-  });
+  const notification = await prisma.notification.create({ data: notificationData(params) });
 
   const unreadCount = await getUnreadCount(
     params.companyUuid,
@@ -540,47 +542,8 @@ export async function createReturningTurn(
   const { turn, sessionId, targetConnectionUuid, runtimeCwd, suppressWake, wakeContext } =
     await createTurnAndResolveTarget({ ...params, wakeContext: createWakeContext(notification) });
 
-  // Emit SSE event for real-time notification delivery (includes details for toast).
-  //
-  // DIRECTED LIVE DELIVERY (fix-pinned-wake-directed-delivery): for a PINNED autonomous
-  // wake (or the idea-anchored elaboration_verified wake) that resolved to an ONLINE
-  // target, `targetConnectionUuid` is the resolved connection. It is surfaced TRANSPORT-
-  // ONLY on this `new_notification` event so the daemon can compare it to its own
-  // connection identity and SUPPRESS the broadcast wake on non-target connections (only
-  // the target acts). It is NOT a persisted column and NOT inferable at read time (a
-  // mention pin is transport-only and never stored), so it rides the SSE event the daemon
-  // already receives — which the Redis fan-out delivers intact to every instance/daemon,
-  // making suppression reliable in multi-instance deployments. An un-pinned wake carries
-  // `targetConnectionUuid: null` AND `suppressWake: false` → no suppression, broadcast →
-  // online-first, byte-identical to before. The precise `deliver_turn` ping (emitted by the
-  // bridge to the target) plus the reconnect pending-turn backfill remain the durability
-  // net, so a missed stamp degrades to the pre-change broadcast, never to a lost wake.
-  //
-  // OFFLINE-PIN SUPPRESS-ALL (the offline-pin-vs-un-pinned discriminator): an offline-pin
-  // wake (a real pin matched NO online connection — Q2 notify-only, wake nothing) ALSO
-  // carries `targetConnectionUuid: null`, so it is indistinguishable from an un-pinned wake
-  // by the target alone. `suppressWake: true` is the transport-only flag that tells EVERY
-  // daemon "this pinned wake resolved to no online instance — do NOT wake," so an
-  // offline-pin is not silently re-woken as if it were un-pinned. It is `false` for every
-  // other case (un-pinned, directed, fully-offline `none`).
-  eventBus.emit(`notification:${params.recipientType}:${params.recipientUuid}`, {
-    type: "new_notification",
-    notificationUuid: notification.uuid,
-    ...(turn ? { sessionId } : {}),
-    ...(turn && wakeContext ? { turnUuid: turn.uuid, wakeContext } : {}),
-    unreadCount,
-    action: params.action,
-    actorName: params.actorName,
-    entityTitle: params.entityTitle,
-    entityType: params.entityType,
-    entityUuid: params.entityUuid,
-    projectUuid: params.projectUuid,
-    // Transport-only directed-delivery target (null for un-pinned / notify-only wakes).
-    targetConnectionUuid,
-    runtimeCwd,
-    // Transport-only offline-pin marker: true ONLY for an offline-pin wake (suppress on
-    // EVERY connection), false otherwise.
-    suppressWake,
+  publishNotification(params, notification.uuid, unreadCount, {
+    turn, sessionId, targetConnectionUuid, runtimeCwd, suppressWake, wakeContext,
   });
 
   const [formatted] = await formatNotifications([notification]);
@@ -596,6 +559,90 @@ export async function create(
 ): Promise<NotificationResponse> {
   const { notification } = await createReturningTurn(params);
   return notification;
+}
+
+type AssignmentNotification = { notification: Notification; created: boolean };
+export type AssignmentDeliveryState = { notificationUuid: string | null; mayWake: boolean };
+type CommitAssignmentDelivery = <T extends AssignmentNotification>(
+  write: (db: ExtendedTransactionClient, state: AssignmentDeliveryState) => Promise<T | null>,
+  defer?: boolean,
+) => Promise<T | null>;
+
+export async function createAssignmentNotification(
+  params: NotificationCreateParams,
+  commit: CommitAssignmentDelivery,
+  recovering: boolean,
+): Promise<void> {
+  const delivery: { storedNotification: AssignmentNotification | null; attemptedWake: boolean } = {
+    storedNotification: null, attemptedWake: false,
+  };
+  const writeNotification = async (db: ExtendedTransactionClient, { notificationUuid }: AssignmentDeliveryState) => {
+    const recipient = { type: params.recipientType, uuid: params.recipientUuid };
+    if (!await canActorAccessProject(params.companyUuid, recipient, params.projectUuid, "viewer", db)) return null;
+    const existing = notificationUuid
+      ? await db.notification.findUnique({ where: { uuid: notificationUuid } })
+      : null;
+    if (existing) return { notification: existing, created: false };
+    const notification = await db.notification.create({ data: notificationData(params) });
+    return { notification, created: true };
+  };
+
+  const wake = await createTurnAndResolveTarget(params, async (writeWake) => {
+    delivery.attemptedWake = true;
+    const stored = await commit(async (db, state) => {
+      const result = await writeNotification(db, state);
+      if (!result) return null;
+      if (!state.mayWake) return { ...result, wake: null };
+      const wakeContext = createWakeContext(result.notification);
+      if (!wakeContext) throw new Error("Missing context for assignment wake");
+      return { ...result, wake: await writeWake(db, wakeContext) };
+    });
+    if (!stored) return null;
+    delivery.storedNotification = stored;
+    if (!stored.wake) return null;
+    publishTranscriptEvent({
+      companyUuid: params.companyUuid,
+      sessionUuid: stored.wake.turn.sessionUuid,
+      trigger: "turn_created",
+      turn: stored.wake.turn,
+      messages: [],
+    });
+    return stored.wake;
+  });
+
+  // During recovery, an unpinned daemon may still be reconnecting to the restarted server.
+  const result = delivery.attemptedWake ? delivery.storedNotification
+    : await commit(writeNotification, recovering && wake.awaitingConnection);
+  if (!result || (!result.created && !wake.turn)) return;
+  const { companyUuid, recipientType, recipientUuid } = params;
+  const unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
+  publishNotification(params, result.notification.uuid, unreadCount, wake, !result.created);
+}
+
+function publishNotification(
+  params: NotificationCreateParams,
+  notificationUuid: string,
+  unreadCount: number,
+  wake: Awaited<ReturnType<typeof createTurnAndResolveTarget>>,
+  wakeRecoveryOnly = false,
+) {
+  eventBus.emit(`notification:${params.recipientType}:${params.recipientUuid}`, {
+    type: "new_notification",
+    notificationUuid,
+    ...(wake.turn ? { sessionId: wake.sessionId } : {}),
+    ...(wakeRecoveryOnly ? { wakeRecoveryOnly: true } : {}),
+    ...(wake.turn && wake.wakeContext ? { turnUuid: wake.turn.uuid, wakeContext: wake.wakeContext } : {}),
+    unreadCount,
+    action: params.action,
+    actorName: params.actorName,
+    entityTitle: params.entityTitle,
+    entityType: params.entityType,
+    entityUuid: params.entityUuid,
+    projectUuid: params.projectUuid,
+    targetConnectionUuid: wake.targetConnectionUuid,
+    runtimeCwd: wake.runtimeCwd,
+    suppressWake: wake.suppressWake,
+  });
 }
 
 /**
@@ -629,25 +676,7 @@ export async function createBatchWithTurns(
   // Create all notifications
   const created = await Promise.all(
     notifications.map((params) =>
-      prisma.notification.create({
-        data: {
-          companyUuid: params.companyUuid,
-          projectUuid: params.projectUuid,
-          recipientType: params.recipientType,
-          recipientUuid: params.recipientUuid,
-          entityType: params.entityType,
-          entityUuid: params.entityUuid,
-          entityTitle: params.entityTitle,
-          projectName: params.projectName,
-          action: params.action,
-          message: params.message,
-          actorType: params.actorType,
-          actorUuid: params.actorUuid,
-          actorName: params.actorName,
-          // Write-once denormalized copy (null for every non-instruction notification).
-          instructionText: params.instructionText ?? null,
-        },
-      })
+      prisma.notification.create({ data: notificationData(params) })
     )
   );
 
@@ -677,27 +706,7 @@ export async function createBatchWithTurns(
     if (wakeRecoveryOnly && !(wake?.turn && wake.wakeContext)) continue;
     emittedRecipients.add(recipientKey);
 
-    eventBus.emit(`notification:${recipientType}:${recipientUuid}`, {
-      type: "new_notification",
-      notificationUuid: match?.uuid,
-      ...(wake?.turn ? { sessionId: wake.sessionId } : {}),
-      ...(wakeRecoveryOnly ? { wakeRecoveryOnly: true } : {}),
-      ...(wake?.turn && wake.wakeContext ? { turnUuid: wake.turn.uuid, wakeContext: wake.wakeContext } : {}),
-      unreadCount,
-      action: matchParams?.action,
-      actorName: matchParams?.actorName,
-      entityTitle: matchParams?.entityTitle,
-      entityType: matchParams?.entityType,
-      entityUuid: matchParams?.entityUuid,
-      projectUuid: matchParams?.projectUuid,
-      // Transport-only directed-delivery target for the recipient's wake (null when
-      // un-pinned / notify-only). Resolved above by the wake-turn chokepoint.
-      targetConnectionUuid: wake?.targetConnectionUuid ?? null,
-      runtimeCwd: wake?.runtimeCwd ?? null,
-      // Transport-only offline-pin marker: true ONLY for an offline-pin wake — tells every
-      // daemon to suppress (Q2 notify-only), distinguishing it from an un-pinned wake.
-      suppressWake: wake?.suppressWake ?? false,
-    });
+    publishNotification(matchParams, match.uuid, unreadCount, wake, wakeRecoveryOnly);
   }
 
   return (await formatNotifications(created)).map((notification, index) => ({

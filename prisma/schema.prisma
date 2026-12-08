@@ -425,6 +425,7 @@ model Task {
   cwdSource               String? // project_fixed when this anchor originated from a fixed preference
   cwdHost                 String? // Host anchor for a discovered runtime cwd assignment
   runtimeCwd              String? // Runtime cwd executed through any online connection on cwdHost
+  assignmentActivityUuid  String? // Current durable assignment event
   assignedAt              DateTime? // Assignment timestamp
   assignedByType          String? // user | agent (explicit assignment provenance)
   assignedByUuid          String? // User or Agent UUID (polymorphic provenance)
@@ -630,10 +631,24 @@ model Activity {
   sessionName String?
   createdAt   DateTime @default(now())
 
+  assignmentDeliveries TaskAssignmentDelivery[]
+
   @@index([companyUuid])
   @@index([projectUuid])
   @@index([targetType, targetUuid])
   @@index([createdAt])
+}
+
+model TaskAssignmentDelivery {
+  activityUuid     String   @id
+  activity         Activity @relation(fields: [activityUuid], references: [uuid], onDelete: Cascade)
+  assigneeType     String
+  assigneeUuid     String
+  notificationUuid String?
+  nextAttemptAt    DateTime @default(now())
+  deliveredAt      DateTime?
+
+  @@index([deliveredAt, nextAttemptAt, activityUuid])
 }
 
 // Agent Session (sub-session for swarm mode observability)

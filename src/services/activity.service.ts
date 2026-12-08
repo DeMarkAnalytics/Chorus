@@ -149,7 +149,7 @@ function buildActivityWrite({
   };
 }
 
-function publishActivity(params: ActivityCreateParams, uuid: string) {
+function publishActivity(params: ActivityCreateParams, uuid: string, durableAssignment = false) {
   eventBus.emit("activity", {
     companyUuid: params.companyUuid,
     projectUuid: params.projectUuid,
@@ -162,6 +162,7 @@ function publishActivity(params: ActivityCreateParams, uuid: string) {
     sessionUuid: params.sessionUuid,
     sessionName: params.sessionName,
     uuid,
+    ...(durableAssignment ? { durableAssignment } : {}),
   });
 }
 
@@ -187,4 +188,34 @@ export async function createActivity(params: ActivityCreateParams) {
 export async function createActivityInTx(tx: ActivityDb, params: ActivityCreateParams) {
   const activity = await tx.activity.create(buildActivityWrite(params));
   return { activity, publish: () => publishActivity(params, activity.uuid) };
+}
+
+type AssignmentSnapshot = {
+  uuid: string;
+  companyUuid: string;
+  projectUuid: string;
+  assigneeType: string | null;
+  assigneeUuid: string | null;
+};
+
+export async function createTaskAssignmentActivityInTx(
+  tx: ActivityDb,
+  task: AssignmentSnapshot,
+  actor: Pick<ActivityCreateParams, "actorType" | "actorUuid" | "value">,
+) {
+  const { uuid, companyUuid, projectUuid, assigneeType, assigneeUuid } = task;
+  if (!assigneeType || !assigneeUuid) {
+    throw new Error("Task assignment is missing its assignee");
+  }
+  const params: ActivityCreateParams = {
+    ...actor, companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "assigned",
+  };
+  const activity = await tx.activity.create({
+    data: {
+      ...buildActivityWrite(params).data,
+      assignmentDeliveries: { create: { assigneeType, assigneeUuid } },
+    },
+  });
+  await tx.task.update({ where: { uuid }, data: { assignmentActivityUuid: activity.uuid } });
+  return { activity, publish: () => publishActivity(params, activity.uuid, true) };
 }

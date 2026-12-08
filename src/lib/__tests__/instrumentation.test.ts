@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const warnOnInsecureNextAuthSecret = vi.fn();
 const listenerLoaded = vi.fn();
 const startScheduler = vi.fn();
+const startTaskAssignmentRecovery = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
@@ -15,7 +16,7 @@ vi.mock("@/lib/secret-check", () => ({
 
 vi.mock("@/services/notification-listener", () => {
   listenerLoaded();
-  return {};
+  return { startTaskAssignmentRecovery };
 });
 
 vi.mock("@/services/scheduler", () => ({ startScheduler }));
@@ -45,6 +46,7 @@ describe("instrumentation.register", () => {
     const order: string[] = [];
     warnOnInsecureNextAuthSecret.mockImplementation(() => order.push("warn"));
     listenerLoaded.mockImplementation(() => order.push("listener"));
+    startTaskAssignmentRecovery.mockImplementation(() => order.push("assignment recovery"));
     startScheduler.mockImplementation(() => order.push("scheduler"));
 
     const { register } = await import("@/instrumentation");
@@ -53,7 +55,7 @@ describe("instrumentation.register", () => {
     expect(warnOnInsecureNextAuthSecret).toHaveBeenCalledTimes(1);
     expect(listenerLoaded).toHaveBeenCalledTimes(1);
     expect(startScheduler).toHaveBeenCalledTimes(1);
-    expect(order).toEqual(["warn", "listener", "scheduler"]);
+    expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler"]);
   });
 
   it("does nothing under the edge runtime", async () => {
@@ -64,6 +66,7 @@ describe("instrumentation.register", () => {
 
     expect(warnOnInsecureNextAuthSecret).not.toHaveBeenCalled();
     expect(listenerLoaded).not.toHaveBeenCalled();
+    expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
     expect(startScheduler).not.toHaveBeenCalled();
   });
 
@@ -75,6 +78,7 @@ describe("instrumentation.register", () => {
 
     expect(warnOnInsecureNextAuthSecret).not.toHaveBeenCalled();
     expect(listenerLoaded).not.toHaveBeenCalled();
+    expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
     expect(startScheduler).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../generated/prisma/client";
@@ -17,8 +18,9 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
   let runner: typeof import("../schedule-runner.service");
   let schedules: typeof import("../schedule.service");
   let scheduler: typeof import("../scheduler");
+  let listener: typeof import("../notification-listener");
   let unsubscribe: (() => void) | undefined;
-  const publishedNotifications = new Set<string>();
+  const publishedNotifications: string[] = [];
 
   beforeAll(async () => {
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
@@ -26,7 +28,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
     runner = await import("../schedule-runner.service");
     schedules = await import("../schedule.service");
     scheduler = await import("../scheduler");
-    await import("../notification-listener");
+    listener = await import("../notification-listener");
 
     companyUuid = (await db.company.create({ data: { name: "Schedule runner" } })).uuid;
     assigneeUuid = (await db.agent.create({
@@ -35,7 +37,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
     const { eventBus } = await import("@/lib/event-bus");
     const channel = `notification:agent:${assigneeUuid}`;
     const capture = (event: { notificationUuid?: string }) => {
-      if (event.notificationUuid) publishedNotifications.add(event.notificationUuid);
+      if (event.notificationUuid) publishedNotifications.push(event.notificationUuid);
     };
     eventBus.on(channel, capture);
     unsubscribe = () => eventBus.off(channel, capture);
@@ -53,6 +55,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
       await db.scheduleRun.deleteMany({ where });
       await db.schedule.deleteMany({ where });
       await db.task.deleteMany({ where });
+      await db.daemonConnection.deleteMany({ where });
       await db.project.deleteMany({ where });
       await db.agent.deleteMany({ where });
       await db.user.deleteMany({ where });
@@ -100,7 +103,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
         where: { companyUuid, entityUuid: taskUuid, recipientUuid: assigneeUuid, action: "task_assigned" },
       });
       expect(notification).not.toBeNull();
-      expect(publishedNotifications.has(notification!.uuid)).toBe(true);
+      expect(publishedNotifications).toContain(notification!.uuid);
       return notification;
     });
   }
@@ -137,12 +140,228 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
       actorName: 'Schedule "Sweep"',
       message: expect.stringContaining('Schedule "Sweep" assigned you'),
     });
+    expect(await db.taskAssignmentDelivery.findFirstOrThrow({
+      where: { activity: { targetUuid: tasks[0].uuid } },
+    })).toMatchObject({ deliveredAt: expect.any(Date) });
     expect(await db.schedule.findUnique({ where: { uuid: schedule.uuid } })).toMatchObject({
       lastRunOutcome: "created",
       lastRunAt: tick,
       lastTaskUuid: tasks[0].uuid,
       nextRunAt: nextTick,
     });
+  });
+
+  async function withoutLiveAssignment<T>(assign: () => Promise<T>): Promise<T> {
+    const { eventBus } = await import("@/lib/event-bus");
+    const emit = eventBus.emit.bind(eventBus);
+    const spy = vi.spyOn(eventBus, "emit").mockImplementation((channel, ...args) => {
+      const event = args[0] as { durableAssignment?: boolean } | undefined;
+      if (channel === "activity" && event?.durableAssignment) return false;
+      return emit(channel, ...args);
+    });
+    try {
+      return await assign();
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it.each(["scheduler", "MCP"])("recovers one notification and wake after %s commits without publishing", async (source) => {
+    const schedule = await makeSchedule({ name: `Outbox ${source}` });
+    const host = `outbox-${source}`;
+    const instance = source === "MCP" ? await db.agentInstance.create({
+      data: { companyUuid, agentUuid: assigneeUuid, host, cwd: "/workspace" },
+    }) : undefined;
+    const connection = await db.daemonConnection.create({
+      data: {
+        companyUuid, agentUuid: assigneeUuid, clientType: "codex", status: "online",
+        host, cwd: "/workspace", agentInstanceUuid: instance?.uuid,
+      },
+    });
+    const alternate = instance ? await db.daemonConnection.create({
+      data: {
+        companyUuid, agentUuid: assigneeUuid, clientType: "codex", status: "online",
+        host: "outbox-alternate", cwd: "/other-workspace",
+      },
+    }) : undefined;
+    let taskUuid: string;
+    try {
+      if (source === "scheduler") {
+        const run = await withoutLiveAssignment(() => runner.runDueSchedule(schedule, tick));
+        expect(run?.outcome).toBe("created");
+        taskUuid = run!.taskUuid!;
+      } else {
+        const assigner = await db.agent.create({ data: { companyUuid, name: "PM assigner", roles: ["pm_agent"] } });
+        const task = await db.task.create({
+          data: { companyUuid, projectUuid: schedule.projectUuid, title: "MCP outbox", createdByUuid: assigner.uuid },
+        });
+        const { registerPmTools } = await import("@/mcp/tools/pm");
+        const handlers: Record<string, (args: { taskUuid: string; agentUuid: string; instanceUuid?: string }) => Promise<{ isError?: boolean }>> = {};
+        registerPmTools({
+          registerTool(name: string, _meta: unknown, handler: typeof handlers[string]) {
+            handlers[name] = handler;
+          },
+        } as unknown as McpServer, {
+          type: "agent", companyUuid, actorUuid: assigner.uuid,
+          roles: ["pm_agent"], permissions: ["proposal:write", "task:read"], agentName: assigner.name,
+        });
+        const response = await withoutLiveAssignment(() => handlers.chorus_pm_assign_task({
+          taskUuid: task.uuid, agentUuid: assigneeUuid, instanceUuid: instance?.uuid,
+        }));
+        expect(response.isError).toBeFalsy();
+        taskUuid = task.uuid;
+      }
+
+      const activity = await db.activity.findFirstOrThrow({
+        where: { targetUuid: taskUuid, action: "assigned" },
+        include: { assignmentDeliveries: true },
+      });
+      const effectiveAssigneeUuid = instance?.uuid ?? assigneeUuid;
+      expect(activity.assignmentDeliveries).toMatchObject([{ assigneeUuid: effectiveAssigneeUuid, deliveredAt: null }]);
+      expect(await db.task.findUnique({ where: { uuid: taskUuid } })).toMatchObject({
+        status: "assigned", assigneeUuid: effectiveAssigneeUuid,
+      });
+
+      const where = { companyUuid, entityUuid: taskUuid, action: "task_assigned", recipientUuid: assigneeUuid };
+      expect(await db.notification.count({ where })).toBe(0);
+      const wakeWhere = { trigger: "task_assigned", session: { companyUuid, sessionId: taskUuid } };
+      expect(await db.daemonSessionTurn.count({ where: wakeWhere })).toBe(0);
+
+      await listener.recoverTaskAssignments();
+      const notification = await assignedNotification(taskUuid);
+      const persisted = await db.notification.findMany({ where, include: { wakeTurn: true } });
+      expect(persisted).toMatchObject([{
+        uuid: notification!.uuid,
+        wakeTurn: {
+          trigger: "task_assigned", status: "pending", wakeNotificationUuid: notification!.uuid,
+          ...(instance ? { wakeTargetConnectionUuid: connection.uuid } : {}),
+        },
+      }]);
+      expect(await db.taskAssignmentDelivery.findUnique({ where: { activityUuid: activity.uuid } })).toMatchObject({
+        deliveredAt: expect.any(Date),
+      });
+
+      await listener.recoverTaskAssignments();
+      expect(await db.notification.findMany({ where, include: { wakeTurn: true } })).toEqual(persisted);
+      expect(await db.daemonSessionTurn.count({ where: wakeWhere })).toBe(1);
+      expect(publishedNotifications.filter((uuid) => uuid === notification!.uuid)).toHaveLength(1);
+    } finally {
+      if (alternate) await db.daemonConnection.delete({ where: { uuid: alternate.uuid } });
+      await db.daemonConnection.delete({ where: { uuid: connection.uuid } });
+    }
+  });
+
+  it.each([
+    { status: "assigned", expectedWake: { trigger: "task_assigned", status: "pending" } },
+    { status: "closed", expectedWake: null },
+  ])("reuses the notification on reconnect when task status is $status", async ({ status, expectedWake }) => {
+    const schedule = await makeSchedule({ name: "Reconnect sweep" });
+    const run = await withoutLiveAssignment(() => runner.runDueSchedule(schedule, tick));
+    const taskUuid = run!.taskUuid!;
+    const { uuid: activityUuid } = await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: "assigned" } });
+    const where = { companyUuid, entityUuid: taskUuid, action: "task_assigned" };
+
+    await listener.recoverTaskAssignments();
+    const notification = await assignedNotification(taskUuid);
+    expect(await db.taskAssignmentDelivery.findUniqueOrThrow({ where: { activityUuid } })).toMatchObject({
+      notificationUuid: notification!.uuid, deliveredAt: null,
+    });
+    expect(await db.daemonSessionTurn.count({ where: { wakeNotificationUuid: notification!.uuid } })).toBe(0);
+
+    await db.task.update({ where: { uuid: taskUuid }, data: { status } });
+    const connection = await db.daemonConnection.create({
+      data: {
+        companyUuid, agentUuid: assigneeUuid, clientType: "codex", status: "online",
+        host: "outbox-reconnect", cwd: "/workspace",
+      },
+    });
+    try {
+      await db.taskAssignmentDelivery.update({ where: { activityUuid }, data: { nextAttemptAt: new Date(0) } });
+      await listener.recoverTaskAssignments();
+      await listener.recoverTaskAssignments();
+      expect(await db.notification.findMany({ where, include: { wakeTurn: true } })).toMatchObject([{
+        uuid: notification!.uuid, wakeTurn: expectedWake,
+      }]);
+      expect(await db.taskAssignmentDelivery.findUniqueOrThrow({ where: { activityUuid } })).toMatchObject({
+        deliveredAt: expect.any(Date),
+      });
+    } finally {
+      await db.daemonConnection.delete({ where: { uuid: connection.uuid } });
+    }
+  });
+
+  it("delivers a current assignment even if the task status has advanced", async () => {
+    const schedule = await makeSchedule({ name: "Started sweep" });
+    const run = await withoutLiveAssignment(() => runner.runDueSchedule(schedule, tick));
+    const taskUuid = run!.taskUuid!;
+    await db.task.update({ where: { uuid: taskUuid }, data: { status: "in_progress" } });
+
+    await listener.recoverTaskAssignments();
+    expect(await assignedNotification(taskUuid)).toMatchObject({ recipientUuid: assigneeUuid });
+  });
+
+  it("retires a pending wake when a newer assignment supersedes it", async () => {
+    const schedule = await makeSchedule({ name: "Reassigned sweep" });
+    const run = await withoutLiveAssignment(() => runner.runDueSchedule(schedule, tick));
+    const taskUuid = run!.taskUuid!;
+    const replacement = await db.agent.create({
+      data: { companyUuid, name: "Replacement agent", permissions: ["task:read", "task:write"] },
+    });
+    const tasks = await import("../task.service");
+    await withoutLiveAssignment(() => tasks.claimTaskWithAssignmentActivity({
+      companyUuid, taskUuid, assigneeType: "agent", assigneeUuid: replacement.uuid,
+      assignedByType: "agent", assignedByUuid: assigneeUuid,
+    }, { actorType: "agent", actorUuid: assigneeUuid }));
+
+    await listener.recoverTaskAssignments();
+    expect(await db.notification.findMany({ where: { companyUuid, entityUuid: taskUuid, action: "task_assigned" } }))
+      .toMatchObject([{ recipientUuid: replacement.uuid }]);
+    expect(await db.taskAssignmentDelivery.findMany({
+      where: { activity: { targetUuid: taskUuid } },
+    })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ assigneeUuid, notificationUuid: null, deliveredAt: expect.any(Date) }),
+      expect.objectContaining({ assigneeUuid: replacement.uuid, notificationUuid: expect.any(String), deliveredAt: null }),
+    ]));
+  });
+
+  it("rolls back a notification if storing the wake fails and retries the delivery", async () => {
+    const schedule = await makeSchedule({ name: "Outbox retry" });
+    const connection = await db.daemonConnection.create({
+      data: {
+        companyUuid, agentUuid: assigneeUuid, clientType: "codex", status: "online",
+        host: "outbox-retry", cwd: "/workspace",
+      },
+    });
+    const sessions = await import("../daemon-session.service");
+    const run = await withoutLiveAssignment(() => runner.runDueSchedule(schedule, tick));
+    const taskUuid = run!.taskUuid!;
+    const { uuid: activityUuid } = await db.activity.findFirstOrThrow({ where: { targetUuid: taskUuid, action: "assigned" } });
+    const where = { companyUuid, entityUuid: taskUuid, action: "task_assigned" };
+    const write = vi.spyOn(sessions, "createPendingTurn").mockRejectedValueOnce(new Error("Wake write failed"));
+    try {
+      await listener.recoverTaskAssignments();
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(await db.notification.count({ where })).toBe(0);
+      const delivery = await db.taskAssignmentDelivery.findUniqueOrThrow({ where: { activityUuid } });
+      expect(delivery.deliveredAt).toBeNull();
+      expect(delivery.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+    } finally {
+      write.mockRestore();
+    }
+    try {
+      await db.taskAssignmentDelivery.update({ where: { activityUuid }, data: { nextAttemptAt: new Date(0) } });
+      const { eventBus } = await import("@/lib/event-bus");
+      const recovered = listener.recoverTaskAssignments();
+      eventBus.emit("activity", { uuid: activityUuid, durableAssignment: true });
+      eventBus.emit("activity", { uuid: activityUuid, durableAssignment: true });
+      await recovered;
+      const notification = await assignedNotification(taskUuid);
+      expect(await db.notification.findMany({ where, include: { wakeTurn: true } })).toMatchObject([{
+        uuid: notification!.uuid, wakeTurn: { trigger: "task_assigned", status: "pending" },
+      }]);
+    } finally {
+      await db.daemonConnection.delete({ where: { uuid: connection.uuid } });
+    }
   });
 
   it.each(["open", "assigned", "in_progress", "to_verify", "done", "closed"])(
@@ -356,7 +575,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
   it("rolls back task creation when writing the assignment activity fails", async () => {
     const schedule = await makeSchedule();
     const activity = await import("../activity.service");
-    const write = vi.spyOn(activity, "createActivityInTx").mockRejectedValueOnce(new Error("Cannot write activity"));
+    const write = vi.spyOn(activity, "createTaskAssignmentActivityInTx").mockRejectedValueOnce(new Error("Cannot write activity"));
     try {
       const run = await runner.runDueSchedule(schedule, tick);
 

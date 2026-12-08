@@ -14,7 +14,7 @@ const { db, effects, scheduleService } = vi.hoisted(() => ({
     createTaskInTx: vi.fn(),
     createAcceptanceCriteria: vi.fn(),
     claimTaskInTx: vi.fn(),
-    createActivityInTx: vi.fn(),
+    createTaskAssignmentActivityInTx: vi.fn(),
     createGeneratedTaskCommentInTx: vi.fn(),
     lockProjectAccess: vi.fn(),
   },
@@ -34,7 +34,7 @@ vi.mock("../task.service", () => ({
   createAcceptanceCriteria: effects.createAcceptanceCriteria,
   claimTaskInTx: effects.claimTaskInTx,
 }));
-vi.mock("../activity.service", () => ({ createActivityInTx: effects.createActivityInTx }));
+vi.mock("../activity.service", () => ({ createTaskAssignmentActivityInTx: effects.createTaskAssignmentActivityInTx }));
 vi.mock("../comment.service", () => ({ createGeneratedTaskCommentInTx: effects.createGeneratedTaskCommentInTx }));
 vi.mock("../project-access-preview.service", () => ({ lockProjectAccess: effects.lockProjectAccess }));
 vi.mock("../schedule.service", () => scheduleService);
@@ -92,8 +92,8 @@ describe("schedule runner", () => {
     db.scheduleRun.createMany.mockResolvedValue({ count: 1 });
     db.scheduleRun.update.mockImplementation(({ data }) => Promise.resolve(data));
     effects.createTaskInTx.mockResolvedValue({ task: { uuid: taskUuid }, publish: vi.fn() });
-    effects.claimTaskInTx.mockResolvedValue({ publish: vi.fn() });
-    effects.createActivityInTx.mockResolvedValue({ publish: publishAssignment });
+    effects.claimTaskInTx.mockResolvedValue({ task: { uuid: taskUuid }, publish: vi.fn() });
+    effects.createTaskAssignmentActivityInTx.mockResolvedValue({ publish: publishAssignment });
     effects.createGeneratedTaskCommentInTx.mockResolvedValue({ publish: publishComment });
     scheduleService.withScheduleMutation.mockImplementation((_company, _actor, _uuid, callback) =>
       db.$transaction(() => callback(db, schedule)),
@@ -115,8 +115,8 @@ describe("schedule runner", () => {
     expect(effects.claimTaskInTx).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({
       taskUuid, assigneeType: "agent", assigneeUuid: actor.uuid,
     }));
-    expect(effects.createActivityInTx).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({
-      targetUuid: taskUuid, actorType: "system", actorUuid: schedule.uuid, action: "assigned",
+    expect(effects.createTaskAssignmentActivityInTx).toHaveBeenCalledExactlyOnceWith(db, { uuid: taskUuid }, expect.objectContaining({
+      actorType: "system", actorUuid: schedule.uuid,
     }));
     expect(publishAssignment).toHaveBeenCalledTimes(1);
     expect(publishStates).toEqual([false]);
