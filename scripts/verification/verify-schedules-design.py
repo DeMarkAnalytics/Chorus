@@ -5,6 +5,7 @@ import argparse
 from collections import Counter
 from itertools import combinations
 import json
+import math
 from pathlib import Path
 import subprocess
 
@@ -37,6 +38,18 @@ def unique_object(pairs):
         require(key not in result, f"duplicate JSON key {key!r}")
         result[key] = value
     return result
+
+
+def reject_constant(token):
+    raise SystemExit(f"FAIL: nonstandard JSON constant {token}")
+
+
+def parse_json(content):
+    return json.loads(content, object_pairs_hook=unique_object, parse_constant=reject_constant)
+
+
+def finite(value):
+    return type(value) is int or (type(value) is float and math.isfinite(value))
 
 
 def walk(nodes):
@@ -73,8 +86,8 @@ def overlap(left, right):
 
 
 def verify(base_bytes, design_bytes):
-    base = json.loads(base_bytes, object_pairs_hook=unique_object)
-    design = json.loads(design_bytes, object_pairs_hook=unique_object)
+    base = parse_json(base_bytes)
+    design = parse_json(design_bytes)
     print(f"JSON parses (schema {design['version']}).")
     old_frames = base["children"]
     added_frames = design["children"][len(old_frames):]
@@ -97,15 +110,24 @@ def verify(base_bytes, design_bytes):
     print(f"All {len(old_frames)} original roots and {old_count:,} original nodes are byte-identical.")
     print("fileToken and all other document metadata are byte-identical.")
 
-    ids = Counter(node["id"] for node in walk(design["children"]))
-    require(ids and all(ids) and all(count == 1 for count in ids.values()), "missing or duplicate node ID")
+    ids = Counter()
+    for node in walk(design["children"]):
+        identifier = node.get("id")
+        require(isinstance(identifier, str) and identifier and "/" not in identifier,
+                f"invalid design node ID {identifier!r}")
+        ids[identifier] += 1
+    require(ids and all(count == 1 for count in ids.values()), "duplicate node ID")
     print(f"All {len(ids):,} node IDs are unique.")
 
     expected = {(name, mode) for name in SCREEN_NAMES for mode in ("Light", "Dark")}
     actual = {(node["name"].rsplit(" — ", 1)[0], node.get("theme", {}).get("Mode")) for node in added_frames}
     require(actual == expected and len(added_frames) == len(expected), "unexpected screen or theme coverage")
-    require(all(node["type"] == "frame" and node["width"] > 0 and node["height"] > 0 and node.get("children") for node in added_frames),
-            "every new screen must be a bounded frame with editable children")
+    for node in added_frames:
+        require(node["type"] == "frame" and node.get("children"),
+                "every new screen must be a frame with editable children")
+        require(all(finite(node.get(key)) for key in ("x", "y", "width", "height"))
+                and node["width"] > 0 and node["height"] > 0,
+                f"every new screen must have finite coordinates and positive dimensions ({node['name']})")
     for node in walk(added_frames):
         fields = NODE_FIELDS.get(node["type"])
         require(fields is not None and fields <= node.keys(), f"unsupported or incomplete design node {node['id']}")
