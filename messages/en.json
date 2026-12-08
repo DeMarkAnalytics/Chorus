@@ -350,8 +350,8 @@
     "listView": "List",
     "gridView": "Grid",
     "sortBy": "Sort by",
-    "sortAscending": "Ascending",
-    "sortDescending": "Descending"
+    "sortAscending": "Sort ascending",
+    "sortDescending": "Sort descending"
   },
   "nav": {
     "agents": "Agents",

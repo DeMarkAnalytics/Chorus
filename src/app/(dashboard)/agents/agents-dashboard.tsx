@@ -8,6 +8,8 @@ import { useRelativeTime } from "@/components/agent-presence/hooks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { DashboardAgent, DashboardSession } from "@/services/agent-dashboard.service";
 import { useAgentDashboard } from "./use-agent-dashboard";
@@ -16,7 +18,14 @@ const BUSY_WINDOWS = ["24h", "7d"] as const;
 type SortColumn = "name" | "status" | "heartbeat" | (typeof BUSY_WINDOWS)[number];
 type Sort = { column: SortColumn; direction: "ascending" | "descending" };
 type ViewMode = "list" | "grid";
-const SORT_COLUMNS: SortColumn[] = ["name", "status", "heartbeat", ...BUSY_WINDOWS];
+const SORT_LABEL_KEYS = {
+  name: "name",
+  status: "status",
+  heartbeat: "heartbeat",
+  "24h": "busy24h",
+  "7d": "busy7d",
+} as const satisfies Record<SortColumn, string>;
+const SORT_COLUMNS = Object.keys(SORT_LABEL_KEYS) as SortColumn[];
 const VIEW_MODE_KEY = "chorus_agents_view_mode";
 
 function readViewMode(): ViewMode {
@@ -60,10 +69,6 @@ function compareAgents(a: DashboardAgent, b: DashboardAgent, sort: Sort, locale:
     default:
       return direction * (a.busyPct[sort.column] - b.busyPct[sort.column]) || byName();
   }
-}
-
-function busyLabelKey(window: (typeof BUSY_WINDOWS)[number]) {
-  return window === "24h" ? "busy24h" : "busy7d";
 }
 
 function Heartbeat({ agent, generatedAt }: { agent: DashboardAgent; generatedAt: Date }) {
@@ -155,7 +160,7 @@ function AgentCard({ agent, generatedAt }: { agent: DashboardAgent; generatedAt:
           </div>
           {BUSY_WINDOWS.map((window) => (
             <div key={window}>
-              <dt className="text-muted-foreground">{t(busyLabelKey(window))}</dt>
+              <dt className="text-muted-foreground">{t(SORT_LABEL_KEYS[window])}</dt>
               <dd className="tabular-nums"><BusyPercent agent={agent} window={window} /></dd>
             </div>
           ))}
@@ -196,8 +201,7 @@ export function AgentsDashboard({
     writeViewMode(mode);
   }
 
-  const sortLabel = (column: SortColumn) =>
-    t(column === "24h" || column === "7d" ? busyLabelKey(column) : column);
+  const sortLabel = (column: SortColumn) => t(SORT_LABEL_KEYS[column]);
 
   function sortHeader(column: SortColumn, label: string) {
     const active = sort.column === column;
@@ -234,7 +238,7 @@ export function AgentsDashboard({
               {t("lastRefreshed", { time: format.dateTime(generatedAt, { dateStyle: "medium", timeStyle: "medium" }) })}
             </time>
           )}
-          {!forbidden && (
+          {!checkingAccess && !forbidden && (
             <div role="group" aria-label={t("viewMode")} className="hidden self-center overflow-hidden rounded-lg border border-[#E5E2DC] dark:border-[#2a2a2e] md:flex">
               {(["list", "grid"] as const).map((mode) => {
                 const Icon = mode === "list" ? List : Grid2X2;
@@ -270,24 +274,27 @@ export function AgentsDashboard({
           {generatedAt && agents.length > 0 && viewMode === "grid" && (
             <div className="hidden space-y-4 md:block">
               <div className="flex items-center gap-2 text-sm">
-                <label htmlFor="agents-sort" className="text-muted-foreground">{t("sortBy")}</label>
-                <select
-                  id="agents-sort"
+                <Label htmlFor="agents-sort" className="font-normal text-muted-foreground">{t("sortBy")}</Label>
+                <Select
                   value={sort.column}
-                  onChange={(event) => {
-                    const column = event.target.value as SortColumn;
+                  onValueChange={(value) => {
+                    const column = value as SortColumn;
                     setSort({ column, direction: initialDirection(column) });
                   }}
-                  className="h-8 rounded-md border bg-background px-2"
                 >
-                  {SORT_COLUMNS.map((column) => <option key={column} value={column}>{sortLabel(column)}</option>)}
-                </select>
+                  <SelectTrigger id="agents-sort" size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SORT_COLUMNS.map((column) => <SelectItem key={column} value={column}>{sortLabel(column)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label={t(sort.direction === "ascending" ? "sortAscending" : "sortDescending")}
-                  title={t(sort.direction === "ascending" ? "sortAscending" : "sortDescending")}
+                  aria-label={t(sort.direction === "ascending" ? "sortDescending" : "sortAscending")}
+                  title={t(sort.direction === "ascending" ? "sortDescending" : "sortAscending")}
                   onClick={() => setSort((current) => ({
                     ...current,
                     direction: current.direction === "ascending" ? "descending" : "ascending",

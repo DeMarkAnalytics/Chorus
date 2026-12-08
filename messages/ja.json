@@ -350,8 +350,8 @@
     "listView": "リスト",
     "gridView": "グリッド",
     "sortBy": "並べ替え",
-    "sortAscending": "昇順",
-    "sortDescending": "降順"
+    "sortAscending": "昇順に並べ替え",
+    "sortDescending": "降順に並べ替え"
   },
   "nav": {
     "agents": "エージェント",

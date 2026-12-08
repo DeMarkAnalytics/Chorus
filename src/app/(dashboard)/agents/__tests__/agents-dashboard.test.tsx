@@ -344,7 +344,18 @@ describe("Agents dashboard", () => {
 describe("Agents dashboard grid view", () => {
   const VIEW_MODE_KEY = "chorus_agents_view_mode";
 
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
+  });
   afterEach(() => localStorage.clear());
+
+  async function chooseSort(label: string) {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Sort by" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: label }));
+  }
 
   function cards() {
     return screen.queryAllByTestId("agent-card");
@@ -429,19 +440,20 @@ describe("Agents dashboard grid view", () => {
     await screen.findAllByTestId("agent-card");
 
     const select = screen.getByRole("combobox", { name: "Sort by" });
-    expect(within(select).getAllByRole("option").map((option) => option.textContent))
-      .toEqual(["Name", "Status", "Last heartbeat", "Busy (24h)", "Busy (7d)"]);
-    expect(select).toHaveValue("status");
+    expect(select).toHaveTextContent("Status");
     expect(cardNames()).toEqual(["Zoe", "Abe", "Bea", "Cal"]);
-
-    fireEvent.change(select, { target: { value: "name" } });
+    fireEvent.keyDown(select, { key: "Enter" });
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent))
+      .toEqual(["Name", "Status", "Last heartbeat", "Busy (24h)", "Busy (7d)"]);
+    fireEvent.click(screen.getByRole("option", { name: "Name" }));
+    expect(select).toHaveTextContent("Name");
     expect(cardNames()).toEqual(["Abe", "Bea", "Cal", "Zoe"]);
     expect(rowNames()).toEqual(["Abe", "Bea", "Cal", "Zoe"]);
-    fireEvent.click(screen.getByRole("button", { name: "Ascending" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sort descending" }));
     expect(cardNames()).toEqual(["Zoe", "Cal", "Bea", "Abe"]);
-    expect(screen.getByRole("button", { name: "Descending" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sort ascending" })).toBeInTheDocument();
 
-    fireEvent.change(select, { target: { value: "7d" } });
+    await chooseSort("Busy (7d)");
     expect(cardNames()).toEqual(["Bea", "Zoe", "Abe", "Cal"]);
     expect(screen.getByRole("columnheader", { name: "Busy (7d)" })).toHaveAttribute("aria-sort", "descending");
   });
