@@ -9,6 +9,14 @@ import { isTurnRunning } from "@/lib/agent-busy-time";
 import { CLI_SESSION_TRIGGER } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
 import { openSessionInterval, closeSessionIntervals } from "@/services/session-interval.service";
+import {
+  isAgentActivity,
+  REPORTED_ACTIVITY_REASON_MAX,
+  REPORTED_ACTIVITY_TTL_MS,
+  type AgentActivity,
+  type ReportedActivity,
+  type WaitingOn,
+} from "@/lib/agent-activity";
 
 // ===== Type Definitions =====
 
@@ -400,17 +408,80 @@ export async function getSessionsForTask(
 
 // Heartbeat — refresh lastActiveAt unconditionally on the resolved session.
 // No status mutation; staleness is computed at read time, not stored.
+export interface ReportedActivityInput {
+  activity: AgentActivity;
+  waitingOn?: WaitingOn | null;
+  reason?: string | null;
+}
+
+// Without `reported` this only refreshes lastActiveAt, as before.
 export async function heartbeatSession(
   companyUuid: string,
-  sessionUuid: string
+  sessionUuid: string,
+  reported?: ReportedActivityInput
 ): Promise<void> {
   const session = await prisma.agentSession.findFirst({
     where: { uuid: sessionUuid, companyUuid },
-    select: { uuid: true },
+    select: { uuid: true, status: true },
   });
   if (!session) throw new Error("Session not found");
 
-  await touchLastActiveAt(sessionUuid);
+  if (!reported) {
+    await touchLastActiveAt(sessionUuid);
+    return;
+  }
+  if (session.status === "closed") return;
+
+  const at = new Date();
+  await prisma.agentSession.update({
+    where: { uuid: sessionUuid },
+    data: {
+      lastActiveAt: at,
+      reportedActivity: reported.activity,
+      reportedWaitingOn: reported.activity === "waiting" ? reported.waitingOn ?? null : null,
+      reportedActivityReason: reported.reason?.slice(0, REPORTED_ACTIVITY_REASON_MAX) || null,
+      reportedActivityAt: at,
+    },
+  });
+}
+
+// Newest fresh self-report per agent, across its active sessions.
+export async function getReportedActivitiesForAgents(
+  companyUuid: string,
+  agentUuids: string[],
+  now: Date = new Date()
+): Promise<Map<string, ReportedActivity>> {
+  const result = new Map<string, ReportedActivity>();
+  if (agentUuids.length === 0) return result;
+
+  const rows = await prisma.agentSession.findMany({
+    where: {
+      companyUuid,
+      agentUuid: { in: agentUuids },
+      status: "active",
+      reportedActivityAt: { gt: new Date(now.getTime() - REPORTED_ACTIVITY_TTL_MS) },
+    },
+    select: {
+      agentUuid: true,
+      reportedActivity: true,
+      reportedWaitingOn: true,
+      reportedActivityReason: true,
+      reportedActivityAt: true,
+    },
+    orderBy: { reportedActivityAt: "desc" },
+  });
+
+  for (const row of rows) {
+    if (result.has(row.agentUuid) || !row.reportedActivityAt) continue;
+    if (!isAgentActivity(row.reportedActivity)) continue;
+    result.set(row.agentUuid, {
+      activity: row.reportedActivity,
+      waitingOn: row.reportedWaitingOn === "human" || row.reportedWaitingOn === "machine" ? row.reportedWaitingOn : null,
+      reason: row.reportedActivityReason,
+      reportedAt: row.reportedActivityAt,
+    });
+  }
+  return result;
 }
 
 // Reopen a closed Session (closed -> active). Atomic single-statement: flips
