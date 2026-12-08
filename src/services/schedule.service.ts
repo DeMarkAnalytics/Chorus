@@ -6,8 +6,7 @@ import {
   type AcceptanceCriteriaItemInput,
 } from "@/lib/acceptance-criteria";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
-import { isValidCron, isValidTimezone, nextRuns } from "@/lib/cron";
-import { MAX_CRON_LENGTH } from "@/lib/cron-model";
+import { isValidCron, isValidTimezone, MAX_CRON_LENGTH, nextRuns } from "@/lib/cron";
 import { prisma } from "@/lib/prisma";
 import {
   accessibleProjectUuids,

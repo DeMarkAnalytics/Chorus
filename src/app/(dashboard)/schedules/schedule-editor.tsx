@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   AcceptanceCriteriaEditor,
@@ -24,7 +24,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { hasNonEmptyAcceptanceCriteria } from "@/lib/acceptance-criteria";
-import { isValidTimezone } from "@/lib/cron";
+import { isValidCron, isValidTimezone, MAX_CRON_LENGTH } from "@/lib/cron";
 import { cronError, parseCronModel, serializeCronModel, type CronModel } from "@/lib/cron-model";
 import type { CreateScheduleInput, ScheduleTemplate } from "@/services/schedule.service";
 import { cronSummary } from "./cron-summary";
@@ -75,8 +75,10 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [name, setName] = useState(schedule?.name ?? "");
   const initialCron = schedule?.cron ?? DEFAULT_BUILDER_CRON;
   const [cron, setCron] = useState(initialCron);
+  // The builder keeps its own model, so picks the cron text cannot round-trip (step 1, never-run dates) survive.
+  const [builderState, setBuilderState] = useState(() => builderModel(initialCron));
   // Builder first; a stored cron the pickers cannot show opens as cron text.
-  const [advanced, setAdvanced] = useState(() => builderModel(initialCron) === null);
+  const [advanced, setAdvanced] = useState(builderState === null);
   const [timezone, setTimezone] = useState(schedule?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
   const [title, setTitle] = useState(schedule?.template.title ?? "");
@@ -95,13 +97,17 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [previewResult, setPreviewResult] = useState<RequestResult<string[]> | null>(null);
   const previewCron = cron.trim();
   const previewTimezone = timezone.trim();
-  const model = builderModel(previewCron);
-  const cronIssue = previewCron ? cronError(previewCron) : null;
+  const { model, cronIssue } = useMemo(() => ({
+    model: builderModel(previewCron),
+    cronIssue: previewCron ? cronError(previewCron) : null,
+  }), [previewCron]);
+  const neverRuns = cronIssue !== null && previewCron.length <= MAX_CRON_LENGTH && isValidCron(previewCron);
   const timezoneValid = !previewTimezone || isValidTimezone(previewTimezone);
   const cadenceValid = Boolean(previewCron && previewTimezone && cronIssue === null && timezoneValid);
-  const summary = previewCron && cronIssue === null
-    ? cronSummary(previewCron, locale) ?? t("customSummary")
-    : null;
+  const summary = useMemo(
+    () => (previewCron && cronIssue === null ? cronSummary(previewCron, locale) ?? t("customSummary") : null),
+    [previewCron, cronIssue, locale, t],
+  );
   const previewKey = JSON.stringify([previewCron, previewTimezone]);
   const preview = previewResult?.key === previewKey ? previewResult : null;
   const previewRejected = Boolean(preview && "error" in preview &&
@@ -151,6 +157,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   }, [cadenceValid, previewCron, previewTimezone, previewKey]);
 
   function updateFromBuilder(next: CronModel) {
+    setBuilderState(next);
     const text = serializeCronModel(next);
     // Picking back the stored schedule keeps its original text, so an unedited cron is never rewritten.
     setCron(text === canonicalCron(initialCron) ? initialCron : text);
@@ -295,7 +302,10 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
                   checked={advanced}
                   disabled={advanced && !model}
                   aria-describedby={advanced && !model ? `${formId}-advanced-hint` : undefined}
-                  onCheckedChange={setAdvanced}
+                  onCheckedChange={(checked) => {
+                    if (!checked && model) setBuilderState(model);
+                    setAdvanced(checked);
+                  }}
                 />
                 <Label htmlFor={`${formId}-advanced`}>{t("advanced")}</Label>
               </div>
@@ -313,19 +323,19 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
                   aria-describedby={cronIssue !== null ? `${formId}-cron-error` : undefined}
                   required
                 />
-                {cronIssue !== null && (
-                  <p id={`${formId}-cron-error`} role="alert" className="text-sm text-destructive">
-                    {locale === "en" ? cronIssue : t("validation.cron")}
-                  </p>
-                )}
                 {!model && (
                   <p id={`${formId}-advanced-hint`} className="text-xs text-muted-foreground">
                     {t(cronIssue === null && previewCron ? "notRepresentable" : "builderNeedsValidCron")}
                   </p>
                 )}
               </div>
-            ) : model && (
-              <ScheduleBuilder idPrefix={`${formId}-builder`} model={model} onChange={updateFromBuilder} />
+            ) : builderState && (
+              <ScheduleBuilder idPrefix={`${formId}-builder`} model={builderState} onChange={updateFromBuilder} />
+            )}
+            {cronIssue !== null && (
+              <p id={`${formId}-cron-error`} role="alert" className="text-sm text-destructive">
+                {locale === "en" ? cronIssue : t(neverRuns ? "validation.noFutureRuns" : "validation.cron")}
+              </p>
             )}
           </fieldset>
           <div className="grid gap-2 sm:max-w-xs">

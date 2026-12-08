@@ -178,6 +178,36 @@ describe("ScheduleEditor builder", () => {
     expect(dialog.getByLabelText(e.cron)).toHaveValue("*/15 * 1 1,6 *");
   }, SLOW_TEST);
 
+  it("keeps the step input in 'every' mode while it is typed one key at a time", async () => {
+    const { dialog } = renderEditor();
+    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
+    for (const value of ["", "1", "15"]) {
+      fireEvent.change(builder(dialog).getByLabelText(b.stepLabel.minute), { target: { value } });
+    }
+    expect(builder(dialog).getByRole("combobox", { name: b.fields.minute })).toHaveTextContent(b.every.minute);
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByLabelText(e.cron)).toHaveValue("*/15 9 * * 1-5");
+  }, SLOW_TEST);
+
+  it("keeps the pickers and shows an inline error when the builder picks a date that never occurs", async () => {
+    const { dialog } = renderEditor();
+    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.dayOfMonth }), b.values.dayOfMonth);
+    fireEvent.click(chip(dialog, "dayOfMonth", "30"));
+    fireEvent.click(chip(dialog, "dayOfMonth", "1"));
+    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.month }), b.values.month);
+    fireEvent.click(chip(dialog, "month", "Feb"));
+    fireEvent.click(chip(dialog, "month", "Jan"));
+    await fillRequired(dialog);
+
+    expect(dialog.getByRole("alert")).toHaveTextContent(/never runs/);
+    expect(chip(dialog, "month", "Feb")).toHaveAttribute("aria-pressed", "true");
+    expect(save(dialog)).toBeDisabled();
+
+    fireEvent.click(chip(dialog, "month", "Mar"));
+    expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
+  }, SLOW_TEST);
+
   it("withField resets the other day field only when both would be restricted", () => {
     const parsed = parseCronModel("0 9 * * 1-5");
     if (!parsed.ok || !parsed.representable) throw new Error("expected a builder model");

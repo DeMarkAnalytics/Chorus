@@ -1,5 +1,7 @@
 import { Cron } from "croner";
 
+export const MAX_CRON_LENGTH = 256;
+
 function parseCron(expression: string, timezone?: string): Cron {
   const fields = expression.trim().split(/\s+/);
   if (fields.length !== 5) throw new Error("Expected a five-field cron expression");
