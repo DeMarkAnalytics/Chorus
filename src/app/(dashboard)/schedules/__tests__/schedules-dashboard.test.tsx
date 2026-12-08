@@ -243,21 +243,25 @@ describe("Schedules dashboard", () => {
     fireEvent.click(within(calendar).getByRole("button", { name: en.schedules.calendar.nextMonth }));
     expect(within(calendar).getByText("January 2027")).toBeVisible();
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "America/Phoenix" } });
-    await waitFor(() => expect(times().every((time) => time.dateTime.endsWith("T16:00:00.000Z"))).toBe(true));
+    await waitFor(() => expect(times().length > 0 && times().every((time) => time.dateTime.endsWith("T16:00:00.000Z"))).toBe(true));
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "30 9 * * *" } });
-    await waitFor(() => expect(times().every((time) => time.dateTime.endsWith("T16:30:00.000Z"))).toBe(true));
+    await waitFor(() => expect(times().length > 0 && times().every((time) => time.dateTime.endsWith("T16:30:00.000Z"))).toBe(true));
     // Paging survives edits and preview refetches.
     expect(form.getByRole("region", { name: en.schedules.calendar.label })).toHaveTextContent("January 2027");
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * *" } });
     await waitFor(() => expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument());
   });
 
-  it("hides the calendar when the server preview rejects the schedule", async () => {
+  it("hides the calendar when the server rejects the schedule, but not on a transient preview failure", async () => {
     const request = mockSchedules();
     const base = request.getMockImplementation()!;
-    request.mockImplementation(async (path, init) => path === "/api/schedules/preview"
-      ? Response.json({ success: false, error: { code: "BAD_REQUEST", message: "x", details: { reason: "noFutureRuns" } } }, { status: 400 })
-      : base(path, init));
+    request.mockImplementation(async (path, init) => {
+      if (path !== "/api/schedules/preview") return base(path, init);
+      const { cron } = JSON.parse(String(init?.body));
+      return cron === "0 0 31 2 *"
+        ? Response.json({ success: false, error: { code: "BAD_REQUEST", message: "x", details: { reason: "noFutureRuns" } } }, { status: 400 })
+        : Response.json({ success: false, error: { code: "INTERNAL_ERROR", message: "down" } }, { status: 500 });
+    });
     renderLocalized();
     await screen.findByRole("row", { name: /Daily report/ });
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
@@ -267,6 +271,10 @@ describe("Schedules dashboard", () => {
 
     expect(await form.findByText(en.schedules.editor.validation.noFutureRuns)).toBeVisible();
     expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument();
+
+    fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
+    expect(await form.findByText(en.schedules.editor.previewError)).toBeVisible();
+    expect(form.getByRole("region", { name: en.schedules.calendar.label })).toBeVisible();
   });
 
   it("sends only changed fields so a rename cannot overwrite a concurrent pause", async () => {

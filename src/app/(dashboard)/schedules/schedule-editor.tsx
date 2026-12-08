@@ -78,6 +78,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const previewTimezone = timezone.trim();
   const previewKey = JSON.stringify([previewCron, previewTimezone]);
   const preview = previewResult?.key === previewKey ? previewResult : null;
+  const previewRejected = Boolean(preview && "error" in preview &&
+    preview.error instanceof ScheduleRequestError && preview.error.reason);
   const options = assigneeResult?.key === projectUuid ? assigneeResult : null;
   const assignees = options && "data" in options ? options.data : [];
   const eligibleAssignee = assignees.some((agent) => agent.uuid === assigneeUuid);
@@ -302,7 +304,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
               </ol>
             )}
           </div>
-          {!(preview && "error" in preview) && <ScheduleCalendar cron={previewCron} timezone={previewTimezone} />}
+          {/* Stays mounted while the preview reloads or fails transiently, so the paged month survives edits. */}
+          {!previewRejected && <ScheduleCalendar cron={previewCron} timezone={previewTimezone} />}
           <div className="flex items-center gap-2">
             <Switch id={`${formId}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
             <Label htmlFor={`${formId}-enabled`}>{t("enabled")}</Label>
