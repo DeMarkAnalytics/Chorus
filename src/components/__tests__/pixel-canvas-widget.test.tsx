@@ -107,14 +107,18 @@ describe("PixelCanvasWidget scene agents", () => {
     expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["fresh"]);
   });
 
-  it("drops a response for the previous project after switching projects", async () => {
+  it("fetches the new project at once on a switch and drops the old project's response", async () => {
     ctx.open = true;
     let resolveOld: (v: unknown) => void = () => {};
     fetchAction.mockReturnValueOnce(new Promise((r) => (resolveOld = r)));
     const { rerender } = render(<PixelCanvasWidget projectUuid="p1" projectName="P1" />);
     await act(() => vi.advanceTimersByTimeAsync(30_000));
+    fetchAction.mockResolvedValueOnce({ success: true, data: [worker("new-project-agent")] });
     rerender(<PixelCanvasWidget projectUuid="p2" projectName="P2" />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(fetchAction).toHaveBeenLastCalledWith("p2");
+    expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["new-project-agent"]);
     await act(async () => resolveOld({ success: true, data: [worker("old-project-agent")] }));
-    expect(canvasProps.last!.agents).toEqual([]);
+    expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["new-project-agent"]);
   });
 });

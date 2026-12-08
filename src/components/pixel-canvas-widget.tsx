@@ -59,14 +59,7 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
   const homesRef = useRef<Map<string, number>>(new Map());
   // Only the newest fetch may update homes, so a late response cannot reseat agents.
   const fetchSeqRef = useRef(0);
-  // A new project starts from an empty scene; bumping the sequence drops the old project's in-flight fetch.
-  // Declared before useRealtimeEvent so it runs before that hook's first fetch.
-  useEffect(() => {
-    fetchSeqRef.current++;
-    homesRef.current = new Map();
-    setPlaced([]);
-    setOverflowCount(0);
-  }, [projectUuid]);
+  const shownProjectRef = useRef(projectUuid);
   const labels = useMemo(
     () => ({
       desks: t("zoneDesks"),
@@ -107,6 +100,17 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
     setPlaced(placeAgents(agents, homes));
     setOverflowCount(agents.length - homes.size);
   }, [projectUuid]);
+
+  // A project switch on the mounted widget starts from an empty scene and fetches at once;
+  // the fetch's sequence bump drops the old project's in-flight response. Mount is left to useRealtimeEvent.
+  useEffect(() => {
+    if (shownProjectRef.current === projectUuid) return;
+    shownProjectRef.current = projectUuid;
+    homesRef.current = new Map();
+    setPlaced([]);
+    setOverflowCount(0);
+    void fetchSessions();
+  }, [projectUuid, fetchSessions]);
 
   // Initial fetch + SSE-driven refresh via context
   useRealtimeEvent(fetchSessions);
