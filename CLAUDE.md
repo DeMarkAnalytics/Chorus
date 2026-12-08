@@ -219,7 +219,7 @@ MCP tool roles, agent workflows, session management, and AI-DLC lifecycle are al
 
 ### Update design.pen on Every Feature
 
-When implementing any user-facing feature or UI change, you **must** update `docs/design.pen` to reflect the new or modified screens/components. Use the Pencil MCP tools (`get_editor_state`, `open_document`, `batch_design`, `get_screenshot`, etc.) to read and write `.pen` files — never use Read/Grep directly on `.pen` files as their contents are encrypted.
+When implementing any user-facing feature or UI change, you **must** update `docs/design.pen` to reflect the new or modified screens/components. The fork stores `docs/design.pen` as plain JSON. You can edit it with a script that parses the document and writes targeted changes. For append-only changes, preserve the bytes of the existing nodes and document metadata, including `fileToken`. Validate the resulting JSON, node IDs, and placement of the new frames.
 
 ## Common Pitfalls
 
@@ -235,7 +235,7 @@ When implementing any user-facing feature or UI change, you **must** update `doc
 
 6. **Task dependencies form a DAG**: Use `TaskDependency` model. Frontend renders with @xyflow/react + dagre for layout. Circular dependency detection is handled at the service level.
 
-7. **design.pen is encrypted**: The `docs/design.pen` file can only be read/written through the Pencil MCP tools. Never use Read/Grep on `.pen` files.
+7. **Design node IDs are document-wide**: Assign unique IDs to new nodes and preserve existing IDs when updating `docs/design.pen`.
 
 8. **Server Components vs Client Components**: Default to Server Components. Only add `"use client"` when you need interactivity (useState, useEffect, event handlers). Server Actions (`"use server"`) are used for mutations called from client components.
 
