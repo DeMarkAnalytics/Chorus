@@ -1,5 +1,13 @@
 {
   "schedules": {
+    "calendar": {
+      "label": "Upcoming runs calendar",
+      "caption": "Upcoming runs in {month}, shown in {timezone}",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "more": "More runs",
+      "empty": "No upcoming runs this month."
+    },
     "title": "Schedules",
     "create": "Create schedule",
     "filterProject": "Filter by project",

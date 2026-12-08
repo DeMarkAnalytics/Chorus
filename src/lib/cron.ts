@@ -35,3 +35,9 @@ export function isValidTimezone(timezone: string): boolean {
 export function nextRuns(expression: string, timezone: string, from: Date, count: number): Date[] {
   return parseCron(expression, timezone).nextRuns(count, from);
 }
+
+/** Parses once and returns the next run strictly after each `after`, or null when none remain. */
+export function runIterator(expression: string, timezone: string): (after: Date) => Date | null {
+  const cron = parseCron(expression, timezone);
+  return (after) => cron.nextRun(after);
+}
