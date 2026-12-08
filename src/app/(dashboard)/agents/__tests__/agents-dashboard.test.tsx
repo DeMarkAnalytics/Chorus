@@ -391,6 +391,21 @@ describe("Agents dashboard grid view", () => {
     expect(localStorage.getItem(VIEW_MODE_KEY)).toBe("list");
   });
 
+  it("shows the grid only from md up and keeps the table below md", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response());
+    renderLocalized();
+    const tableWrapper = () => screen.getByRole("table").closest(".rounded-md.border")!;
+    await screen.findByRole("table");
+
+    expect(screen.getByRole("group", { name: "View" })).toHaveClass("hidden", "md:flex");
+    expect(tableWrapper()).not.toHaveClass("md:hidden");
+
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    const grid = screen.getAllByTestId("agent-card")[0].closest("ul")!.parentElement!;
+    expect(grid).toHaveClass("hidden", "md:block");
+    expect(tableWrapper()).toHaveClass("md:hidden");
+  });
+
   it("falls back to the list for an invalid stored value or unreadable storage", async () => {
     vi.mocked(authFetch).mockImplementation(async () => response());
     localStorage.setItem(VIEW_MODE_KEY, "tiles");
