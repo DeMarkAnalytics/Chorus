@@ -62,11 +62,15 @@ describe("pixel scene art", () => {
     expect(texts).toEqual(["Homer"]);
   });
 
-  it("never splits an emoji and handles names wider than one glyph", () => {
+  it("never splits an emoji or ZWJ sequence and handles names wider than one glyph", () => {
     // At 4px per emoji, a UTF-16 cut of 5 units (2.5 emoji) would fit; a code-point cut keeps 3 whole ones.
     const { ctx, texts } = recordingCtx(4);
     drawAgentLabel(ctx, placed("idle", "🤖🤖🤖🤖🤖🤖"));
     expect(texts).toEqual(["🤖🤖🤖…"]);
+    // A ZWJ sequence is three code points; at 2px each a code-point cut would land inside one.
+    const zwj = recordingCtx(2);
+    drawAgentLabel(zwj.ctx, placed("idle", "👩‍💻👩‍💻👩‍💻"));
+    expect(zwj.texts).toEqual(["👩‍💻👩‍💻…"]);
     const narrow = recordingCtx(40);
     drawAgentLabel(narrow.ctx, placed("idle", "诸葛"));
     expect(narrow.texts).toEqual(["…"]);

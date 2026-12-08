@@ -193,6 +193,8 @@ export function drawAgent(ctx: Ctx, agent: PlacedAgent, frame: number) {
   }
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 export function drawAgentLabel(ctx: Ctx, agent: PlacedAgent) {
   ctx.font = "5px monospace";
   ctx.textAlign = "center";
@@ -201,8 +203,8 @@ export function drawAgentLabel(ctx: Ctx, agent: PlacedAgent) {
   const maxW = labelRect(agent.slot, ZONES[agent.zone].labelChars).w - 2;
   let text = agent.name;
   if (ctx.measureText(text).width > maxW) {
-    // Code points, so a cut never splits a surrogate pair (emoji, CJK Extension B).
-    const chars = [...text];
+    // Grapheme clusters, so a cut never splits an emoji, ZWJ sequence, flag or combining mark.
+    const chars = Array.from(graphemes.segment(text), (g) => g.segment);
     let n = Math.min(chars.length - 1, ZONES[agent.zone].labelChars);
     while (n > 0 && ctx.measureText(chars.slice(0, n).join("") + "…").width > maxW) n--;
     text = chars.slice(0, n).join("") + "…";
