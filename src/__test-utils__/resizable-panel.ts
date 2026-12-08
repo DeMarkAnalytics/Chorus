@@ -21,12 +21,12 @@ export function mockDesktopPanelViewport(storedWidth: number): () => void {
   };
 }
 
-/** The resize handle is present and its controlled panel renders at `width`. */
+/** The resize handle is present, controls an existing element, and its panel renders at `width`. */
 export function expectResizedPanel(width: number): HTMLElement {
   const handle = screen.getByRole("separator");
   expect(handle.getAttribute("aria-valuenow")).toBe(String(width));
-  const panel = document.getElementById(handle.getAttribute("aria-controls") ?? "");
-  expect(panel).not.toBeNull();
-  expect(panel!.style.width).toBe(`${width}px`);
-  return panel!;
+  expect(document.getElementById(handle.getAttribute("aria-controls") ?? "")).not.toBeNull();
+  const panel = handle.parentElement!;
+  expect(panel.style.width).toBe(`${width}px`);
+  return panel;
 }

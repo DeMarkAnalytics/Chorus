@@ -68,29 +68,31 @@ export function DiscussionDrawer({
         </SheetTrigger>
         <SheetContent
           side="right"
-          id={panelId}
-          className={`w-full p-0 flex flex-col ${panelWidth.isResizable ? "sm:max-w-none" : "sm:w-[420px] sm:max-w-[420px]"}`}
+          className="w-full p-0 flex flex-col sm:max-w-none"
           style={resizablePanelStyle(panelWidth)}
         >
           {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}
-          <SheetHeader className="border-b border-[#F0EDE8] dark:border-[#26241f] px-6 py-4">
-            <SheetTitle className="flex items-center gap-2 text-base">
-              <MessageCircle className="h-[18px] w-[18px]" />
-              {t("proposals.discussion")}
-              {count > 0 && (
-                <span className="rounded-full bg-[#F0EDE8] dark:bg-[#1f1e1c] px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                  {count}
-                </span>
-              )}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="flex-1 overflow-y-auto p-6">
-            <UnifiedComments
-              targetType="proposal"
-              targetUuid={proposalUuid}
-              currentUserUuid={currentUserUuid}
-              onCountChange={setCount}
-            />
+          {/* Radix owns SheetContent's id (the trigger's aria-controls), so the handle points here. */}
+          <div id={panelId} className="flex min-h-0 flex-1 flex-col">
+            <SheetHeader className="border-b border-[#F0EDE8] dark:border-[#26241f] px-6 py-4">
+              <SheetTitle className="flex items-center gap-2 text-base">
+                <MessageCircle className="h-[18px] w-[18px]" />
+                {t("proposals.discussion")}
+                {count > 0 && (
+                  <span className="rounded-full bg-[#F0EDE8] dark:bg-[#1f1e1c] px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    {count}
+                  </span>
+                )}
+              </SheetTitle>
+            </SheetHeader>
+            <div className="flex-1 overflow-y-auto p-6">
+              <UnifiedComments
+                targetType="proposal"
+                targetUuid={proposalUuid}
+                currentUserUuid={currentUserUuid}
+                onCountChange={setCount}
+              />
+            </div>
           </div>
         </SheetContent>
       </Sheet>

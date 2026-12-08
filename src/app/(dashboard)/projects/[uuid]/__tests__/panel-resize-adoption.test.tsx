@@ -49,8 +49,11 @@ describe("shared resize adoption", () => {
 
   it("proposal discussion drawer applies the stored width with a handle", async () => {
     render(<DiscussionDrawer proposalUuid="p1" commentCount={0} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: /proposals\.discussion/ }));
+    const trigger = screen.getByRole("button", { name: /proposals\.discussion/ });
+    await userEvent.setup().click(trigger);
     expectResizedPanel(640);
+    // The trigger still points at the open sheet.
+    expect(screen.getByRole("dialog").id).toBe(trigger.getAttribute("aria-controls"));
   });
 
   it("panels stay full width with no handle below md", () => {
