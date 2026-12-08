@@ -132810,6 +132810,126 @@
       "theme": {
         "Mode": "Dark"
       }
+    },
+    {
+      "type": "frame",
+      "id": "pxz100",
+      "name": "Dialog - Pixel Workspace Zones — Light",
+      "x": 0,
+      "y": 37030,
+      "width": 928,
+      "height": 740,
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 16,
+      "fill": "#FFFFFF",
+      "cornerRadius": 12,
+      "stroke": "#E5E0D8",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "pxz101",
+          "name": "Title",
+          "content": "Project Alpha — Workspace",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "pxz102",
+          "name": "Pixel Scene",
+          "width": 896,
+          "height": 616,
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/pixel-workspace-zones.png",
+            "mode": "fill"
+          },
+          "children": []
+        },
+        {
+          "type": "text",
+          "id": "pxz103",
+          "name": "Scene notes",
+          "fill": "#6B6B6B",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 12,
+          "fontWeight": "normal",
+          "content": "Scene is fixed pixel art in both themes. Five zones with 20 seats each: desks (waiting mat beside each), library, whiteboards, arcade. Each agent keeps one seat index while online; agents past 20 show as “+N not shown”."
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pxz200",
+      "name": "Dialog - Pixel Workspace Zones — Dark",
+      "x": 1028,
+      "y": 37030,
+      "width": 928,
+      "height": 740,
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 16,
+      "fill": "#211E1B",
+      "cornerRadius": 12,
+      "stroke": "#49413A",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "pxz201",
+          "name": "Title",
+          "content": "Project Alpha — Workspace",
+          "fill": "#F2EDE7",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "pxz202",
+          "name": "Pixel Scene",
+          "width": 896,
+          "height": 616,
+          "cornerRadius": 8,
+          "stroke": "#49413A",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/pixel-workspace-zones.png",
+            "mode": "fill"
+          },
+          "children": []
+        },
+        {
+          "type": "text",
+          "id": "pxz203",
+          "name": "Scene notes",
+          "fill": "#A8A29A",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 12,
+          "fontWeight": "normal",
+          "content": "Scene is fixed pixel art in both themes. Five zones with 20 seats each: desks (waiting mat beside each), library, whiteboards, arcade. Each agent keeps one seat index while online; agents past 20 show as “+N not shown”."
+        }
+      ]
     }
   ],
   "themes": {
