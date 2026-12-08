@@ -21,6 +21,8 @@ const partFormatters = new Map<string, Intl.DateTimeFormat>();
 function partFormatter(timeZone: string) {
   let formatter = partFormatters.get(timeZone);
   if (!formatter) {
+    // Intl accepts any letter case, so typed variants could grow the cache; keep it small.
+    if (partFormatters.size >= 32) partFormatters.clear();
     formatter = new Intl.DateTimeFormat("en-US", {
       timeZone, hourCycle: "h23",
       year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
@@ -72,7 +74,7 @@ export function daysInMonth(year: number, month: number): number {
 
 export function addMonths({ year, month }: YearMonth, count: number): YearMonth {
   const total = year * 12 + month + count;
-  return { year: Math.floor(total / 12), month: total % 12 };
+  return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
 }
 
 /** Upcoming runs after `now` in one local month, keyed by day of month, at most `perDay` per day. */
@@ -89,7 +91,8 @@ export function monthRuns(
   const monthEnd = zonedDayStart({ year, month, day: daysInMonth(year, month) + 1 }, timeZone);
   // croner excludes `after`, so start 1 ms early to include a run at the month's first instant.
   let run = next(new Date(Math.max(now.getTime(), monthStart - 1)));
-  while (run && run < monthEnd) {
+  // Guards against a tz-data transition that would stop dayEnd from advancing.
+  for (let guard = 0; run && run < monthEnd && guard <= 31; guard += 1) {
     const { day } = zonedDate(run, timeZone);
     const dayEnd = zonedDayStart({ year, month, day: day + 1 }, timeZone);
     const runs: Date[] = [];

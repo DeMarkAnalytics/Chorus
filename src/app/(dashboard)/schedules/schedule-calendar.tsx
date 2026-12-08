@@ -1,9 +1,10 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { memo, useDeferredValue, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { isValidCron, isValidTimezone } from "@/lib/cron";
 import { addMonths, daysInMonth, monthRuns, zonedDate } from "@/lib/schedule-calendar";
 import { cn } from "@/lib/utils";
@@ -18,20 +19,20 @@ interface ScheduleCalendarProps {
   timezone: string;
 }
 
-export function ScheduleCalendar({ cron: cronProp, timezone: timezoneProp }: ScheduleCalendarProps) {
+export const ScheduleCalendar = memo(function ScheduleCalendar({ cron: cronProp, timezone: timezoneProp }: ScheduleCalendarProps) {
   const t = useTranslations("schedules.calendar");
   const format = useFormatter();
   // Recomputing a month can take tens of ms, so let keystrokes in the form render first.
   const cron = useDeferredValue(cronProp);
   const timezone = useDeferredValue(timezoneProp);
-  const [now] = useState(() => new Date());
   const [offset, setOffset] = useState(0);
   const view = useMemo(() => {
     if (!isValidCron(cron) || !isValidTimezone(timezone)) return null;
+    const now = new Date();
     const today = zonedDate(now, timezone);
     const month = addMonths(today, offset);
     return { today, month, runs: monthRuns(cron, timezone, month, now, RUNS_PER_DAY) };
-  }, [cron, timezone, now, offset]);
+  }, [cron, timezone, offset]);
 
   if (!view) return null;
   const { today, month, runs } = view;
@@ -66,30 +67,30 @@ export function ScheduleCalendar({ cron: cronProp, timezone: timezoneProp }: Sch
           </Button>
         </div>
       </div>
-      <table className="w-full table-fixed border-collapse text-xs">
-        <caption className="sr-only">{t("caption", { month: monthLabel, timezone })}</caption>
-        <thead>
-          <tr>
+      <Table className="table-fixed border-collapse text-xs">
+        <TableCaption className="sr-only">{t("caption", { month: monthLabel, timezone })}</TableCaption>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
             {WEEKDAYS.map((day) => (
-              <th key={day.getUTCDay()} scope="col" className="pb-1 font-medium text-muted-foreground">
+              <TableHead key={day.getUTCDay()} scope="col" className="h-auto px-0 pb-1 text-center text-xs text-muted-foreground">
                 {format.dateTime(day, { weekday: "short", timeZone: "UTC" })}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {weeks.map((week, index) => (
-            <tr key={index}>
+            <TableRow key={index} className="hover:bg-transparent">
               {week.map((day, column) => {
                 const entry = day ? runs.get(day) : undefined;
                 const isToday = isCurrentMonth && day === today.day;
                 return (
-                  <td
+                  <TableCell
                     key={column}
                     data-day={day ?? undefined}
                     aria-current={isToday ? "date" : undefined}
                     className={cn(
-                      "h-14 border align-top p-1",
+                      "h-14 whitespace-normal border p-1 align-top",
                       !day && "bg-muted/30",
                       entry && "bg-primary/5",
                     )}
@@ -113,14 +114,14 @@ export function ScheduleCalendar({ cron: cronProp, timezone: timezoneProp }: Sch
                         )}
                       </>
                     )}
-                  </td>
+                  </TableCell>
                 );
               })}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {runs.size === 0 && <p className="text-xs text-muted-foreground">{t("empty")}</p>}
     </section>
   );
-}
+});

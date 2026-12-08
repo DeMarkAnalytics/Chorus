@@ -6,7 +6,7 @@
       "previousMonth": "이전 달",
       "nextMonth": "다음 달",
       "more": "추가 실행 있음",
-      "empty": "이번 달에는 실행이 없습니다."
+      "empty": "이번 달에는 예정된 실행이 없습니다."
     },
     "title": "일정",
     "create": "일정 만들기",

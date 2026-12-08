@@ -25,12 +25,22 @@ describe("zonedDayStart", () => {
   });
 });
 
+describe("zonedDate", () => {
+  it("stays correct after the formatter cache rolls over", () => {
+    const instant = new Date("2026-12-08T12:00:00.000Z");
+    for (const zone of Intl.supportedValuesOf("timeZone").slice(0, 40)) zonedDate(instant, zone);
+    expect(zonedDate(instant, "Pacific/Kiritimati")).toEqual({ year: 2026, month: 11, day: 9 });
+    expect(zonedDate(instant, "Etc/GMT+12")).toEqual({ year: 2026, month: 11, day: 8 });
+  });
+});
+
 describe("month helpers", () => {
   it("counts days and steps across year ends", () => {
     expect(daysInMonth(2028, 1)).toBe(29);
     expect(daysInMonth(2026, 1)).toBe(28);
     expect(addMonths({ year: 2026, month: 11 }, 1)).toEqual({ year: 2027, month: 0 });
     expect(addMonths({ year: 2026, month: 11 }, 13)).toEqual({ year: 2028, month: 0 });
+    expect(addMonths({ year: 2026, month: 0 }, -1)).toEqual({ year: 2025, month: 11 });
   });
 });
 
@@ -61,7 +71,7 @@ describe("monthRuns", () => {
         for (const run of runs) expect(zonedDate(run, tz)).toEqual({ ...month, day });
       }
     }
-  }, 30_000);
+  });
 
   it("keeps a run on its local day across the fall-back boundary", () => {
     const days = monthRuns("0 23 * * *", NY, { year: 2026, month: 10 }, new Date(0), 3);

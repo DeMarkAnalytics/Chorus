@@ -235,15 +235,16 @@ describe("Schedules dashboard", () => {
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
 
     const calendar = await form.findByRole("region", { name: en.schedules.calendar.label });
-    const times = () => [...calendar.querySelectorAll("time")];
+    // The calendar remounts after each preview refetch, so query it fresh.
+    const times = () => [...(form.queryByRole("region", { name: en.schedules.calendar.label })?.querySelectorAll("time") ?? [])];
     expect(times()).toHaveLength(23);
     expect(times().every((time) => time.dateTime.endsWith("T00:00:00.000Z"))).toBe(true);
     expect(within(calendar).getAllByText("9:00 AM").length).toBe(times().length);
 
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "America/Phoenix" } });
-    await waitFor(() => expect(times().every((time) => time.dateTime.endsWith("T16:00:00.000Z"))).toBe(true));
+    await waitFor(() => expect(times().length && times().every((time) => time.dateTime.endsWith("T16:00:00.000Z"))).toBe(true));
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "30 9 * * *" } });
-    await waitFor(() => expect(times().every((time) => time.dateTime.endsWith("T16:30:00.000Z"))).toBe(true));
+    await waitFor(() => expect(times().length && times().every((time) => time.dateTime.endsWith("T16:30:00.000Z"))).toBe(true));
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * *" } });
     await waitFor(() => expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument());
   });

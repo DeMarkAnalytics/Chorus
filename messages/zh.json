@@ -6,7 +6,7 @@
       "previousMonth": "上个月",
       "nextMonth": "下个月",
       "more": "更多运行",
-      "empty": "本月没有运行。"
+      "empty": "本月没有即将进行的运行。"
     },
     "title": "计划任务",
     "create": "创建计划",

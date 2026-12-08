@@ -83,6 +83,15 @@ describe("ScheduleCalendar", () => {
     expect(region().querySelectorAll("time")).toHaveLength(30);
   });
 
+  it("cuts off past runs by the schedule time zone's day and clock", () => {
+    // 03:00Z is 12:00 in Tokyo: that day's 08:00 run has passed, its 20:00 run has not.
+    renderCalendar({ cron: "0 8,20 * * *", timezone: "Asia/Tokyo", now: "2026-12-08T03:00:00.000Z" });
+    expect(runsOn(7)).toEqual([]);
+    expect(runsOn(8)).toEqual(["2026-12-08T11:00:00.000Z"]);
+    expect(cell(8)).toHaveAttribute("aria-current", "date");
+    expect(runsOn(9)).toEqual(["2026-12-08T23:00:00.000Z", "2026-12-09T11:00:00.000Z"]);
+  });
+
   it("updates live when the schedule or time zone changes", () => {
     const { update } = renderCalendar({ cron: "0 9 * * 1-5", timezone: NY });
     expect(runsOn(9)).toEqual(["2026-12-09T14:00:00.000Z"]);
