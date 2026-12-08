@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { X, Pencil, CheckCircle, Play, Eye, User, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb } from "lucide-react";
@@ -327,12 +327,13 @@ export function TaskDetailPanel({
   const [editError, setEditError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Storage is read after mount so the server render and hydration agree.
+  // Storage is read after mount (before paint) so the server render and hydration agree.
   const [activeTab, setActiveTab] = useState<TaskPanelTab>(() => resolveTaskPanelTab(urlTab, null));
   const [commentCount, setCommentCount] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setActiveTab(resolveTaskPanelTab(urlTab, readStoredTaskPanelTab()));
   }, [task?.uuid, urlTab]);
+
   const handleTabChange = (value: string) => {
     if (!isTaskPanelTab(value)) return;
     setActiveTab(value);
@@ -463,13 +464,19 @@ export function TaskDetailPanel({
     }
   };
 
+  // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.
+  const showOverview = () => {
+    setActiveTab("overview");
+    onTabChange?.("overview");
+  };
+  const failSave = (message: string) => {
+    setEditError(message);
+    showOverview();
+  };
+
   const handleStartEdit = () => {
     if (!task) return;
-    // The edit form lives on Overview; this is not a tab preference, so it is not saved.
-    if (activeTab !== "overview") {
-      setActiveTab("overview");
-      onTabChange?.("overview");
-    }
+    if (activeTab !== "overview") showOverview();
     setEditTitle(task.title);
     setEditDescription(task.description || "");
     setEditPriority(task.priority);
@@ -509,7 +516,7 @@ export function TaskDetailPanel({
 
   const handleSaveEdit = async () => {
     if (!editTitle.trim()) {
-      setEditError(t("tasks.titleRequired"));
+      failSave(t("tasks.titleRequired"));
       return;
     }
 
@@ -543,7 +550,7 @@ export function TaskDetailPanel({
         onClose();
         router.refresh();
       } else {
-        setEditError(result.error || t("tasks.createFailed"));
+        failSave(result.error || t("tasks.createFailed"));
       }
     } else {
       // Compute change-detection on structured AC: only send the new items
@@ -563,7 +570,7 @@ export function TaskDetailPanel({
       // reject with a 500.
       if (acChanged && filteredEdited.length === 0) {
         setIsSaving(false);
-        setEditError(t("acceptanceCriteria.atLeastOneRequired"));
+        failSave(t("acceptanceCriteria.atLeastOneRequired"));
         return;
       }
 
@@ -596,7 +603,7 @@ export function TaskDetailPanel({
         setIsEditing(false);
         router.refresh();
       } else {
-        setEditError(result.error || t("tasks.updateFailed"));
+        failSave(result.error || t("tasks.updateFailed"));
       }
     }
   };
@@ -1393,6 +1400,7 @@ export function TaskDetailPanel({
                     </label>
                     <div className="mt-3">
                       <UnifiedComments
+                        key={task.uuid}
                         targetType="task"
                         targetUuid={task.uuid}
                         currentUserUuid={currentUserUuid}

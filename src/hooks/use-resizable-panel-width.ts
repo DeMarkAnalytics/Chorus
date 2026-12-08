@@ -21,18 +21,16 @@ export const PANEL_PERSIST_DELAY_MS = 250;
 // Tailwind's `md` breakpoint; below it panels stay full width.
 export const PANEL_RESIZABLE_QUERY = "(min-width: 768px)";
 
-export function defaultPanelMaxWidth(): number {
-  return Math.min(PANEL_MAX_VIEWPORT_RATIO * window.innerWidth, PANEL_MAX_WIDTH);
+export function panelMaxWidth(maxWidth: number = PANEL_MAX_WIDTH): number {
+  return Math.round(Math.min(PANEL_MAX_VIEWPORT_RATIO * window.innerWidth, maxWidth));
 }
 
 export interface UseResizablePanelWidthOptions {
   storageKey?: string;
   defaultWidth?: number;
   min?: number;
-  /** Viewport-dependent upper limit, re-evaluated on window resize. */
-  max?: () => number;
-  /** Stored widths above this (or below `min`) are treated as invalid and ignored. */
-  maxCap?: number;
+  /** Hard ceiling. The live max is min(80vw, maxWidth); stored values outside [min, maxWidth] are ignored. */
+  maxWidth?: number;
 }
 
 export interface ResizeHandleBindings {
@@ -63,7 +61,7 @@ function clamp(value: number, min: number, max: number): number {
 export function readStoredPanelWidth(
   storageKey: string,
   min: number,
-  maxCap: number,
+  maxWidth: number,
 ): number | null {
   let raw: string | null;
   try {
@@ -73,7 +71,7 @@ export function readStoredPanelWidth(
   }
   if (raw === null) return null;
   const value = Number(raw);
-  if (!Number.isFinite(value) || value < min || value > maxCap) return null;
+  if (!Number.isFinite(value) || value < min || value > maxWidth) return null;
   return value;
 }
 
@@ -86,15 +84,12 @@ export function useResizablePanelWidth({
   storageKey = PANEL_WIDTH_STORAGE_KEY,
   defaultWidth = PANEL_DEFAULT_WIDTH,
   min = PANEL_MIN_WIDTH,
-  max = defaultPanelMaxWidth,
-  maxCap = PANEL_MAX_WIDTH,
+  maxWidth = PANEL_MAX_WIDTH,
 }: UseResizablePanelWidthOptions = {}): ResizablePanelWidth {
   const [preferred, setPreferred] = useState(defaultWidth);
-  const [maxNow, setMaxNow] = useState(maxCap);
+  const [maxNow, setMaxNow] = useState(maxWidth);
   const [isResizable, setIsResizable] = useState(false);
 
-  const maxRef = useRef(max);
-  maxRef.current = max;
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -104,27 +99,26 @@ export function useResizablePanelWidth({
   const pendingRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const maxWidth = Math.max(min, maxNow);
-  const width = clamp(preferred, min, maxWidth);
+  const upper = Math.max(min, maxNow);
+  const width = clamp(preferred, min, upper);
 
   // Layout effect so the stored width applies before the first paint.
   useLayoutEffect(() => {
-    setMaxNow(Math.round(maxRef.current()));
-    const stored = readStoredPanelWidth(storageKey, min, maxCap);
+    setMaxNow(panelMaxWidth(maxWidth));
+    const stored = readStoredPanelWidth(storageKey, min, maxWidth);
     if (stored !== null) setPreferred(stored);
 
     const mql = window.matchMedia(PANEL_RESIZABLE_QUERY);
     setIsResizable(mql.matches);
     const onChange = (e: MediaQueryListEvent) => setIsResizable(e.matches);
     mql.addEventListener("change", onChange);
-    // Rounded so sub-pixel resizes do not re-render.
-    const onResize = () => setMaxNow(Math.round(maxRef.current()));
+    const onResize = () => setMaxNow(panelMaxWidth(maxWidth));
     window.addEventListener("resize", onResize);
     return () => {
       mql.removeEventListener("change", onChange);
       window.removeEventListener("resize", onResize);
     };
-  }, [storageKey, min, maxCap]);
+  }, [storageKey, min, maxWidth]);
 
   const flush = useCallback(() => {
     if (timerRef.current !== null) {
@@ -154,12 +148,12 @@ export function useResizablePanelWidth({
 
   const commit = useCallback(
     (next: number, save: boolean) => {
-      const value = clamp(next, min, maxRef.current());
+      const value = clamp(next, min, panelMaxWidth(maxWidth));
       setPreferred(value);
       if (save) persist(value);
       return value;
     },
-    [min, persist],
+    [min, maxWidth, persist],
   );
 
   const onKeyDown = useCallback(
@@ -178,7 +172,7 @@ export function useResizablePanelWidth({
           next = min;
           break;
         case "End":
-          next = maxRef.current();
+          next = panelMaxWidth(maxWidth);
           break;
         default:
           return;
@@ -186,7 +180,7 @@ export function useResizablePanelWidth({
       e.preventDefault();
       commit(next, true);
     },
-    [commit, min, width],
+    [commit, min, maxWidth, width],
   );
 
   const onPointerDown = useCallback(
@@ -221,7 +215,8 @@ export function useResizablePanelWidth({
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
-      persist(drag.current);
+      // A click without a move must not overwrite a larger saved width with a clamped one.
+      if (drag.current !== drag.startWidth) persist(drag.current);
     },
     [persist],
   );
@@ -234,7 +229,7 @@ export function useResizablePanelWidth({
       "aria-orientation": "vertical",
       "aria-valuenow": width,
       "aria-valuemin": min,
-      "aria-valuemax": maxWidth,
+      "aria-valuemax": upper,
       tabIndex: 0,
       onKeyDown,
       onPointerDown,

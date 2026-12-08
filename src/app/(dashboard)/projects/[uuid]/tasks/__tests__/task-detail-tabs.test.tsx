@@ -164,4 +164,15 @@ describe("TaskDetailPanel tabs", () => {
     expect(onTabChange).toHaveBeenCalledWith("overview");
     expect(window.localStorage.getItem(TASK_PANEL_TAB_STORAGE_KEY)).toBeNull();
   });
+
+  it("a failed save from Activity returns to Overview so the error is visible", async () => {
+    const user = userEvent.setup();
+    mocks.updateFields.mockResolvedValue({ success: false, error: "Save exploded" });
+    renderPanel();
+    await user.click(screen.getByRole("button", { name: en.common.edit }));
+    await user.click(tab(en.tasks.tabs.activity));
+    await user.click(screen.getByRole("button", { name: en.tasks.saveChanges }));
+    await waitFor(() => expect(tab(en.tasks.tabs.overview).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getByText("Save exploded").closest("[role=tabpanel]")?.getAttribute("data-state")).toBe("active");
+  });
 });
