@@ -142,14 +142,17 @@ describe("scheduler", () => {
     );
   });
 
-  it.each([false, true])("wraps to retry older timely rows (fresh rows: %s)", async (hasFreshRows) => {
+  it.each([0, 1, 16])("retries an expiring timely tick (fresh rows: %s)", async (freshCount) => {
     const now = new Date("2026-12-05T12:00:00Z");
     const schedules = Array.from({ length: 32 }, (_, index) => ({
       uuid: `timely-${String(index).padStart(2, "0")}`,
       nextRunAt: now,
     }));
     const retrying = schedules[0];
-    const fresh = hasFreshRows ? [{ uuid: "fresh", nextRunAt: new Date(now.getTime() + 61_000) }] : [];
+    const fresh = Array.from({ length: freshCount }, (_, index) => ({
+      uuid: `fresh-${String(index).padStart(2, "0")}`,
+      nextRunAt: new Date(now.getTime() + 61_000),
+    }));
     mockDueSchedules([...fresh, ...schedules.toReversed()]);
     runDueSchedule.mockImplementationOnce(async () => null).mockImplementation(async (schedule: DueSchedule) => {
       schedule.nextRunAt = new Date(now.getTime() + 3_600_000);
@@ -162,6 +165,58 @@ describe("scheduler", () => {
     expect(runDueSchedule.mock.calls.map(([{ uuid }]) => uuid)).toEqual(
       [...schedules, retrying, ...fresh].map(({ uuid }) => uuid),
     );
+  });
+
+  it("uses the full poll budget for ticks about to expire", async () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const schedules = Array.from({ length: 21 }, (_, index) => ({
+      uuid: String(index).padStart(2, "0"),
+      nextRunAt: new Date(now.getTime() - 89_000),
+    }));
+    mockDueSchedules(schedules);
+    runDueSchedule.mockImplementation(async (schedule: DueSchedule) => {
+      schedule.nextRunAt = new Date(now.getTime() + 3_600_000);
+    });
+
+    await pollSchedules(now);
+
+    expect(runDueSchedule.mock.calls.map(([{ uuid }]) => uuid)).toEqual(
+      schedules.slice(0, 20).map(({ uuid }) => uuid),
+    );
+    expect(findMany.mock.calls.map(([{ take }]) => take)).toEqual([16, 4]);
+  });
+
+  it("keeps scanning past retrying rows even when their ticks are about to expire", async () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const schedules = Array.from({ length: 33 }, (_, index) => ({
+      uuid: String(index).padStart(2, "0"),
+      nextRunAt: now,
+    }));
+    mockDueSchedules(schedules);
+    runDueSchedule.mockImplementation(async (schedule: DueSchedule) => {
+      if (schedule.uuid >= "20") schedule.nextRunAt = new Date(now.getTime() + 3_600_000);
+    });
+
+    await pollSchedules(new Date(now.getTime() + 1_000));
+    await pollSchedules(new Date(now.getTime() + 31_000));
+    await pollSchedules(new Date(now.getTime() + 61_000));
+
+    expect(runDueSchedule.mock.calls.filter(([{ uuid }]) => uuid === "32")).toEqual(
+      [[schedules[32], new Date(now.getTime() + 61_000)]],
+    );
+  });
+
+  it("dispatches the first timely page if the supplemental query fails", async () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const page = Array.from({ length: 16 }, (_, index) => ({
+      uuid: String(index),
+      nextRunAt: new Date(now.getTime() - 89_000),
+    }));
+    findMany.mockResolvedValueOnce(page).mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce([]);
+
+    await pollSchedules(now);
+
+    expect(runDueSchedule.mock.calls).toEqual(page.map((schedule) => [schedule, now]));
   });
 
   it("reserves overdue capacity when the timely page is full", async () => {

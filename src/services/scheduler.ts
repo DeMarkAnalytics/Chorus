@@ -55,8 +55,8 @@ function dispatchTimely() {
   }
 }
 
-function afterCursor(cursor?: ScheduleCursor) {
-  return cursor && [
+function afterCursor(cursor: ScheduleCursor) {
+  return [
     { nextRunAt: { gt: cursor.nextRunAt } },
     { nextRunAt: cursor.nextRunAt, uuid: { gt: cursor.uuid } },
   ];
@@ -74,23 +74,43 @@ async function readTimelyPage(cutoff: Date, asOf: Date, pendingUuids: string[]) 
   const where = { enabled: true, nextRunAt: { gte: cutoff, lte: asOf } };
   const cursor = timelyCursor && timelyCursor.nextRunAt >= cutoff ? timelyCursor : undefined;
   const page = await prisma.schedule.findMany({
-    where: { ...where, uuid: { notIn: pendingUuids }, OR: afterCursor(cursor) },
+    where: { ...where, uuid: { notIn: pendingUuids }, OR: cursor && afterCursor(cursor) },
     orderBy: [...DUE_ORDER],
     take: TIMELY_PAGE_SIZE,
   });
-  const remaining = TIMELY_PAGE_SIZE - page.length;
-  if (!cursor || remaining === 0) {
-    timelyCursor = nextCursor(page, TIMELY_PAGE_SIZE);
-    return page;
+  timelyCursor = nextCursor(page, TIMELY_PAGE_SIZE);
+
+  try {
+    const remaining = TIMELY_PAGE_SIZE - page.length;
+    if (cursor && remaining > 0) {
+      const wrapped = await prisma.schedule.findMany({
+        where: { ...where, uuid: { notIn: [...pendingUuids, ...page.map(({ uuid }) => uuid)] } },
+        orderBy: [...DUE_ORDER],
+        take: remaining,
+      });
+      timelyCursor = nextCursor(wrapped, remaining);
+      page.push(...wrapped);
+    }
+
+    // Keep cursor progress while giving expiring rows any spare overdue slots.
+    const expiresBeforeNextPoll = new Date(cutoff.getTime() + POLL_INTERVAL_MS);
+    if (page.length === TIMELY_PAGE_SIZE) {
+      const expiring = await prisma.schedule.findMany({
+        where: {
+          ...where,
+          uuid: { notIn: [...pendingUuids, ...page.map(({ uuid }) => uuid)] },
+          nextRunAt: { ...where.nextRunAt, lt: expiresBeforeNextPoll },
+        },
+        orderBy: [...DUE_ORDER],
+        take: TICK_PAGE_SIZE - TIMELY_PAGE_SIZE,
+      });
+      page.push(...expiring);
+    }
+  } catch (error) {
+    logger.error({ err: error }, "Additional timely schedule lookup failed");
   }
 
-  const wrapped = await prisma.schedule.findMany({
-    where: { ...where, uuid: { notIn: [...pendingUuids, ...page.map(({ uuid }) => uuid)] } },
-    orderBy: [...DUE_ORDER],
-    take: remaining,
-  });
-  timelyCursor = nextCursor(wrapped, remaining);
-  return [...page, ...wrapped].sort((a, b) =>
+  return page.sort((a, b) =>
     (a.nextRunAt?.getTime() ?? 0) - (b.nextRunAt?.getTime() ?? 0),
   );
 }
@@ -101,7 +121,7 @@ async function runOverduePage(cutoff: Date, take: number, pendingUuids: string[]
       enabled: true,
       uuid: { notIn: pendingUuids },
       nextRunAt: { lt: cutoff, gte: overdueCursor?.nextRunAt },
-      OR: afterCursor(overdueCursor),
+      OR: overdueCursor && afterCursor(overdueCursor),
     },
     orderBy: [...DUE_ORDER],
     take,
@@ -132,8 +152,9 @@ export async function pollSchedules(now?: Date): Promise<void> {
     }
     dispatchTimely();
 
-    if (!overdueWork) {
-      overdueWork = runOverduePage(cutoff, TICK_PAGE_SIZE - timely.length, pendingUuids, now)
+    const remaining = TICK_PAGE_SIZE - timely.length;
+    if (!overdueWork && remaining > 0) {
+      overdueWork = runOverduePage(cutoff, remaining, pendingUuids, now)
         .catch((error) => logger.error({ err: error }, "Overdue schedule poll failed"))
         .finally(() => { overdueWork = undefined; });
       started.push(overdueWork);
