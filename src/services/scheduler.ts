@@ -17,6 +17,7 @@ let fetching = false;
 let timelyRunning = 0;
 let overdueWork: Promise<void> | undefined;
 let timelyCursor: ScheduleCursor | undefined;
+let expiringCursor: ScheduleCursor | undefined;
 let overdueCursor: ScheduleCursor | undefined;
 
 async function runSchedule(schedule: Schedule, now?: Date) {
@@ -144,16 +145,16 @@ export async function pollSchedules(now?: Date): Promise<void> {
     // Ticks near the cutoff can use the full budget before newer ticks are read.
     const deadline = new Date(cutoff.getTime() + POLL_INTERVAL_MS);
     const cursor = timelyCursor;
-    const expiringCursor = cursor && cursor.nextRunAt >= cutoff && cursor.nextRunAt <= deadline
-      ? cursor
-      : undefined;
-    await readTimelyWindow({
+    const deadlineCursor = [expiringCursor, cursor].find(
+      (position) => position && position.nextRunAt >= cutoff && position.nextRunAt <= deadline,
+    );
+    expiringCursor = await readTimelyWindow({
       nextRunAt: { gte: cutoff, lte: deadline },
-      OR: expiringCursor && [
-        { nextRunAt: { lt: expiringCursor.nextRunAt } },
-        ...afterCursor(expiringCursor),
+      OR: deadlineCursor && [
+        { nextRunAt: { lt: deadlineCursor.nextRunAt } },
+        ...afterCursor(deadlineCursor),
       ],
-    }, TICK_PAGE_SIZE, expiringCursor, pendingUuids, admit);
+    }, TICK_PAGE_SIZE, deadlineCursor, pendingUuids, admit);
 
     if (timelyCount < TIMELY_PAGE_SIZE) {
       const regularCursor = cursor && cursor.nextRunAt > deadline ? cursor : undefined;
@@ -189,5 +190,6 @@ export function stopScheduler(): void {
   clearInterval(timer);
   timer = undefined;
   timelyCursor = undefined;
+  expiringCursor = undefined;
   overdueCursor = undefined;
 }

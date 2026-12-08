@@ -218,6 +218,25 @@ describe("scheduler", () => {
     );
   });
 
+  it("continues a full expiring page at the next poll", async () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const nextRunAt = new Date(now.getTime() - 60_000);
+    const retrying = Array.from({ length: 20 }, (_, index) => ({
+      uuid: `retry-${String(index).padStart(2, "0")}`,
+      nextRunAt,
+    }));
+    const healthy = { uuid: "z-healthy", nextRunAt };
+    mockDueSchedules([healthy, ...retrying]);
+
+    await pollSchedules(now);
+    const nextPoll = new Date(now.getTime() + 30_000);
+    await pollSchedules(nextPoll);
+
+    expect(runDueSchedule.mock.calls.filter(([{ uuid }]) => uuid === healthy.uuid)).toEqual(
+      [[healthy, nextPoll]],
+    );
+  });
+
   it("dispatches expiring ticks if the newer timely lookup fails", async () => {
     const now = new Date("2026-12-05T12:00:00Z");
     const page = Array.from({ length: 4 }, (_, index) => ({
