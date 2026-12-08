@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api-handler";
 import { nextRuns } from "@/lib/cron";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { createActivityInTx } from "@/services/activity.service";
+import { createTaskAssignmentActivityInTx } from "@/services/activity.service";
 import { createGeneratedTaskCommentInTx } from "@/services/comment.service";
 import { lockProjectAccess, tryLockProjectAccess } from "@/services/project-access-preview.service";
 import {
@@ -119,14 +119,9 @@ async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date, manua
     assignedByType: actorType,
     assignedByUuid: createdByUuid,
   });
-  const assignment = await createActivityInTx(tx, {
-    companyUuid,
-    projectUuid,
-    targetType: "task",
-    targetUuid: taskUuid,
+  const assignment = await createTaskAssignmentActivityInTx(tx, claimed.task, {
     actorType: "system",
     actorUuid: uuid,
-    action: "assigned",
     value: { assigneeType: "agent", assigneeUuid, agentUuid: assigneeUuid, assignedBy: createdByUuid, scheduleName: name },
   });
 

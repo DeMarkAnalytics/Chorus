@@ -52,7 +52,7 @@
 
 import logger from "@/lib/logger";
 import { formatSessionAnchor, parseSessionAnchor } from "@/lib/session-anchor";
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { parseWakeContext, type WakeContext } from "@/services/daemon-wake-context";
 import { canActorAccessProject } from "@/services/project-access.service";
 import {
@@ -783,6 +783,7 @@ export async function resolveIdeaSessionOriginTarget(
  * a momentarily-no-online un-pinned wake must stay byte-identical to before).
  */
 export interface WakeTurnResult {
+  awaitingConnection?: boolean;
   sessionId?: string;
   wakeContext?: WakeContext | null;
   turn: TurnView | null;
@@ -790,6 +791,17 @@ export interface WakeTurnResult {
   runtimeCwd: string | null;
   suppressWake: boolean;
 }
+
+type StoredWake = {
+  turn: TurnView;
+  wakeContext: WakeContext | null;
+  effectiveRuntimeCwd: string | null;
+};
+
+type StoreWake = (write: (
+  db?: ExtendedTransactionClient,
+  wakeContext?: WakeContext | null,
+) => Promise<StoredWake>) => Promise<StoredWake | null>;
 
 /**
  * The full wake-turn chokepoint: for a wake-triggering notification destined for a DAEMON
@@ -842,6 +854,7 @@ export interface WakeTurnResult {
  */
 export async function createTurnAndResolveTarget(
   ctx: WakeNotificationContext,
+  storeWake?: StoreWake,
 ): Promise<WakeTurnResult> {
   const empty: WakeTurnResult = {
     turn: null,
@@ -1056,7 +1069,7 @@ export async function createTurnAndResolveTarget(
       return { turn: null, targetConnectionUuid: null, runtimeCwd: pin?.runtimeCwd ?? null, suppressWake: true };
     }
     if (selection.kind === "none") {
-      return empty;
+      return storeWake ? { ...empty, awaitingConnection: true } : empty;
     }
 
     const origin = selection.connection;
@@ -1121,22 +1134,20 @@ export async function createTurnAndResolveTarget(
     // Purpose-based business key; Idea origin selection above stays Idea-keyed.
     // Keep the originating entity key when there is no idea ancestor. Delivery
     // resolves this key to its current project; null lineage is not an access exemption.
-    const sessionDirectIdeaUuid: string | null = directIdeaUuid;
-    if (directed) {
-      const existing = await prisma.daemonSession.findFirst({
-        where: {
-          companyUuid: ctx.companyUuid,
-          agentUuid: ctx.recipientUuid,
-          sessionId,
-        },
-        select: { uuid: true, originConnectionUuid: true },
-      });
+    const existing = directed ? await prisma.daemonSession.findFirst({
+      where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId },
+      select: { uuid: true, originConnectionUuid: true },
+    }) : null;
+
+    if (!await canReceive()) return { ...empty, suppressWake: true };
+
+    const writeWake = async (
+      db?: ExtendedTransactionClient,
+      initialWakeContext = ctx.wakeContext ?? null,
+    ): Promise<StoredWake> => {
+      const client = db ?? prisma;
       if (existing && existing.originConnectionUuid !== origin.uuid) {
-        // Cross-cwd directed wake: re-point the idea's canonical session to the resolved
-        // online connection (instead of forking a per-instance thread), keeping the same
-        // sessionId (=== directIdeaUuid) and non-null directIdeaUuid. companyUuid-scoped;
-        // ownership is proven by the same-agent connection resolution above.
-        await prisma.daemonSession.update({
+        await client.daemonSession.update({
           where: { uuid: existing.uuid, companyUuid: ctx.companyUuid },
           data: {
             originConnectionUuid: origin.uuid,
@@ -1144,56 +1155,44 @@ export async function createTurnAndResolveTarget(
           },
         });
       }
-    }
 
-    // Connection/pin resolution may await several queries after the notification
-    // was filtered. Recheck live inherited/local access before creating a wake.
-    if (!await canReceive()) return { ...empty, suppressWake: true };
-    // (6) Resolve-or-create the session (origin + directIdeaUuid write-once on create),
-    // then append the pending turn. For human_instruction the canonical free-text body
-    // lives on the turn's promptText; every autonomous trigger has promptText = null (the
-    // daemon rebuilds the autonomous prompt from notification context).
-    const session = await resolveOrCreateSession({
-      companyUuid: ctx.companyUuid,
-      agentUuid: ctx.recipientUuid,
-      sessionId,
-      directIdeaUuid: sessionDirectIdeaUuid,
-      ...(title ? { title } : {}),
-      originConnectionUuid: origin.uuid,
-      ...(directedRuntimeCwd ? { runtimeCwd: directedRuntimeCwd } : {}),
-    });
-    const effectiveRuntimeCwd = directedRuntimeCwd ?? session.runtimeCwd ?? null;
+      const session = await resolveOrCreateSession({
+        companyUuid: ctx.companyUuid,
+        agentUuid: ctx.recipientUuid,
+        sessionId,
+        directIdeaUuid,
+        ...(title ? { title } : {}),
+        originConnectionUuid: origin.uuid,
+        ...(directedRuntimeCwd ? { runtimeCwd: directedRuntimeCwd } : {}),
+      }, ...(db ? [db] as const : []));
+      const effectiveRuntimeCwd = directedRuntimeCwd ?? session.runtimeCwd ?? null;
+      const promptText = trigger === "human_instruction" ? ctx.instructionText ?? null : null;
 
-    const promptText =
-      trigger === "human_instruction" ? ctx.instructionText ?? null : null;
-
-    // Idempotency (fix #444 — duplicate empty turns 2/3/4): a `human_instruction` whose
-    // identical text already has an UNCONSUMED (`pending`) turn on this session is a user
-    // re-send (they saw no reply and hit send again). Reuse that turn instead of minting a
-    // duplicate — the re-issued deliver_turn ping below still nudges the daemon. Scoped to
-    // pending + human_instruction + exact text, so a distinct instruction, or a re-send
-    // after the prior turn has already started (`running`), still creates a new turn.
-    // Autonomous triggers (promptText === null) skip this entirely.
-    let turn =
-      trigger === "human_instruction" && promptText
+      // An identical human instruction can reuse a turn while it is still pending.
+      let turn = trigger === "human_instruction" && promptText
         ? await findReusablePendingInstructionTurn(session.uuid, promptText)
         : null;
-    let wakeContext = ctx.wakeContext ?? null;
-    if (turn && wakeContext) {
-      const persisted = await prisma.daemonSessionTurn.findUnique({
-        where: { uuid: turn.uuid }, select: { wakeContext: true },
-      });
-      wakeContext = parseWakeContext(persisted?.wakeContext);
-    }
-    if (!turn) {
-      turn = await createPendingTurn({
-        sessionUuid: session.uuid,
-        trigger,
-        promptText,
-        ...(wakeContext ? { wakeContext } : {}),
-        ...(pin ? { wakeTargetConnectionUuid: origin.uuid, wakeRuntimeCwd: directedRuntimeCwd } : {}),
-      });
-    }
+      let wakeContext = initialWakeContext;
+      if (turn && wakeContext) {
+        const persisted = await client.daemonSessionTurn.findUnique({
+          where: { uuid: turn.uuid }, select: { wakeContext: true },
+        });
+        wakeContext = parseWakeContext(persisted?.wakeContext);
+      }
+      if (!turn) {
+        turn = await createPendingTurn({
+          sessionUuid: session.uuid,
+          trigger,
+          promptText,
+          ...(wakeContext ? { wakeContext } : {}),
+          ...(pin ? { wakeTargetConnectionUuid: origin.uuid, wakeRuntimeCwd: directedRuntimeCwd } : {}),
+        }, ...(db ? [db] as const : []));
+      }
+      return { turn, wakeContext, effectiveRuntimeCwd };
+    };
+    const stored = storeWake ? await storeWake(writeWake) : await writeWake();
+    if (!stored) return empty;
+    const { turn, wakeContext, effectiveRuntimeCwd } = stored;
 
     // (7) DIRECTED wake: deliver to ONLY the resolved target via the human_instruction
     // keystone — a `deliver_turn` control ping on control:{connectionUuid} carrying the
@@ -1221,6 +1220,7 @@ export async function createTurnAndResolveTarget(
 
     return { turn, sessionId, wakeContext, targetConnectionUuid: null, runtimeCwd: null, suppressWake: false };
   } catch (error) {
+    if (storeWake) throw error;
     // VISIBLE failure (repo "no silent errors"): log with full context but DO NOT
     // rethrow — the notification was already created and must not be aborted by a
     // turn-creation/ping failure.

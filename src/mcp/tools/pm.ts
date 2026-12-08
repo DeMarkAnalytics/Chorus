@@ -811,13 +811,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         };
       }
 
-      // Execute assignment. When an instanceUuid is supplied, claimTask validates
-      // it belongs to this company and persists the task as an `agent_instance`
-      // assignment (assigneeUuid = the instance uuid); when omitted the task is a
-      // plain `agent` assignment, byte-identical to before this change. Pass the
-      // field only when set so an un-pinned assignment's args are unchanged.
       try {
-        await taskService.claimTask({
+        await taskService.claimTaskWithAssignmentActivity({
           taskUuid: task.uuid,
           companyUuid: auth.companyUuid,
           assigneeType: "agent",
@@ -825,18 +820,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           assignedByType: "agent",
           assignedByUuid: auth.actorUuid,
           ...(instanceUuid != null ? { instanceUuid } : {}),
-        });
-
-        // Log activity. Record the resolved assignee type and the pinned instance
-        // uuid (when any) so the timeline reflects the agent_instance assignment.
-        await activityService.createActivity({
-          companyUuid: auth.companyUuid,
-          projectUuid: task.projectUuid,
-          targetType: "task",
-          targetUuid: task.uuid,
+        }, {
           actorType: "agent",
           actorUuid: auth.actorUuid,
-          action: "assigned",
           value: {
             assigneeType: instanceUuid != null ? "agent_instance" : "agent",
             assigneeUuid: instanceUuid != null ? instanceUuid : agentUuid,

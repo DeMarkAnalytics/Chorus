@@ -8,11 +8,7 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 const mockTaskService = vi.hoisted(() => ({
   getTaskByUuid: vi.fn(),
   getTask: vi.fn(),
-  claimTask: vi.fn(),
-}));
-
-const mockActivityService = vi.hoisted(() => ({
-  createActivity: vi.fn(),
+  claimTaskWithAssignmentActivity: vi.fn(),
 }));
 
 const mockAgentService = vi.hoisted(() => ({
@@ -24,7 +20,6 @@ const mockPrisma = vi.hoisted(() => ({
 }));
 
 vi.mock("@/services/task.service", () => mockTaskService);
-vi.mock("@/services/activity.service", () => mockActivityService);
 vi.mock("@/services/agent.service", () => mockAgentService);
 vi.mock("@/lib/prisma", () => mockPrisma);
 
@@ -88,8 +83,7 @@ beforeEach(() => {
     description: null,
     status: "assigned",
   });
-  mockTaskService.claimTask.mockResolvedValue({});
-  mockActivityService.createActivity.mockResolvedValue(undefined);
+  mockTaskService.claimTaskWithAssignmentActivity.mockResolvedValue(undefined);
 });
 
 describe("chorus_pm_assign_task — assignee gate uses effective task:write", () => {
@@ -108,13 +102,14 @@ describe("chorus_pm_assign_task — assignee gate uses effective task:write", ()
     });
 
     expect(res.isError).toBeFalsy();
-    expect(mockTaskService.claimTask).toHaveBeenCalledWith(
+    expect(mockTaskService.claimTaskWithAssignmentActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         taskUuid,
         assigneeType: "agent",
         assigneeUuid: targetUuid,
         assignedByType: "agent",
       }),
+      expect.objectContaining({ actorType: "agent", actorUuid: callerUuid }),
     );
   });
 
@@ -133,7 +128,7 @@ describe("chorus_pm_assign_task — assignee gate uses effective task:write", ()
     });
 
     expect(res.isError).toBeFalsy();
-    expect(mockTaskService.claimTask).toHaveBeenCalled();
+    expect(mockTaskService.claimTaskWithAssignmentActivity).toHaveBeenCalled();
   });
 
   it("rejects an assignee that lacks task:write (read-only custom agent)", async () => {
@@ -152,7 +147,7 @@ describe("chorus_pm_assign_task — assignee gate uses effective task:write", ()
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toMatch(/task:write/);
-    expect(mockTaskService.claimTask).not.toHaveBeenCalled();
+    expect(mockTaskService.claimTaskWithAssignmentActivity).not.toHaveBeenCalled();
   });
 
   it("returns 'not found' when the target agent doesn't exist", async () => {
@@ -166,13 +161,13 @@ describe("chorus_pm_assign_task — assignee gate uses effective task:write", ()
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toMatch(/not found/i);
-    expect(mockTaskService.claimTask).not.toHaveBeenCalled();
+    expect(mockTaskService.claimTaskWithAssignmentActivity).not.toHaveBeenCalled();
   });
 });
 
 // add-agent-instance-addressing (T7): chorus_pm_assign_task accepts an optional
 // `instanceUuid` (replacing the removed targetHost/targetCwd) and forwards it
-// into claimTask so the task is persisted as an `agent_instance` assignment.
+// into claimTaskWithAssignmentActivity so the task is persisted as an `agent_instance` assignment.
 // Absent → a plain agent assignment, byte-identical to before.
 describe("chorus_pm_assign_task — optional instance pin", () => {
   const instanceUuid = "instance-1";
@@ -186,7 +181,7 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
     });
   });
 
-  it("forwards instanceUuid into claimTask when provided", async () => {
+  it("forwards instanceUuid into claimTaskWithAssignmentActivity when provided", async () => {
     registerWith(buildAuth());
 
     const res = await toolHandlers["chorus_pm_assign_task"]({
@@ -196,7 +191,7 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
     });
 
     expect(res.isError).toBeFalsy();
-    expect(mockTaskService.claimTask).toHaveBeenCalledWith(
+    expect(mockTaskService.claimTaskWithAssignmentActivity).toHaveBeenCalledWith(
       expect.objectContaining({
         taskUuid,
         assigneeType: "agent",
@@ -204,6 +199,7 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
         assignedByType: "agent",
         instanceUuid,
       }),
+      expect.objectContaining({ actorType: "agent", actorUuid: callerUuid }),
     );
   });
 
@@ -216,9 +212,9 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
       instanceUuid,
     });
 
-    expect(mockActivityService.createActivity).toHaveBeenCalledWith(
+    expect(mockTaskService.claimTaskWithAssignmentActivity).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
-        action: "assigned",
         value: expect.objectContaining({
           assigneeType: "agent_instance",
           assigneeUuid: instanceUuid,
@@ -229,7 +225,7 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
     );
   });
 
-  it("omits instanceUuid from claimTask args when not provided (backward-compatible)", async () => {
+  it("omits instanceUuid from claimTaskWithAssignmentActivity args when not provided (backward-compatible)", async () => {
     registerWith(buildAuth());
 
     await toolHandlers["chorus_pm_assign_task"]({
@@ -237,13 +233,14 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
       agentUuid: targetUuid,
     });
 
-    const claimArgs = mockTaskService.claimTask.mock.calls[0][0];
+    const claimArgs = mockTaskService.claimTaskWithAssignmentActivity.mock.calls[0][0];
     expect(claimArgs).not.toHaveProperty("instanceUuid");
     // No more legacy pin columns either.
     expect(claimArgs).not.toHaveProperty("targetHost");
     expect(claimArgs).not.toHaveProperty("targetCwd");
     // Plain agent assignment activity (no instance fields).
-    expect(mockActivityService.createActivity).toHaveBeenCalledWith(
+    expect(mockTaskService.claimTaskWithAssignmentActivity).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         value: expect.objectContaining({
           assigneeType: "agent",
@@ -251,13 +248,13 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
         }),
       }),
     );
-    const activityValue = mockActivityService.createActivity.mock.calls[0][0].value;
+    const activityValue = mockTaskService.claimTaskWithAssignmentActivity.mock.calls[0][1].value;
     expect(activityValue).not.toHaveProperty("instanceUuid");
   });
 
   it("rejects with a tool error when the service rejects an unknown / foreign-company instance", async () => {
     registerWith(buildAuth());
-    mockTaskService.claimTask.mockRejectedValueOnce(new Error("Agent instance not found"));
+    mockTaskService.claimTaskWithAssignmentActivity.mockRejectedValueOnce(new Error("Agent instance not found"));
 
     const res = await toolHandlers["chorus_pm_assign_task"]({
       taskUuid,
@@ -280,11 +277,11 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
       targetCwd: "/home/u/dev/chorus",
     });
 
-    const claimArgs = mockTaskService.claimTask.mock.calls[0][0];
+    const claimArgs = mockTaskService.claimTaskWithAssignmentActivity.mock.calls[0][0];
     expect(claimArgs).not.toHaveProperty("targetHost");
     expect(claimArgs).not.toHaveProperty("targetCwd");
     expect(claimArgs).not.toHaveProperty("instanceUuid");
-    const activityValue = mockActivityService.createActivity.mock.calls[0][0].value;
+    const activityValue = mockTaskService.claimTaskWithAssignmentActivity.mock.calls[0][1].value;
     expect(activityValue).not.toHaveProperty("targetHost");
     expect(activityValue).not.toHaveProperty("targetCwd");
   });

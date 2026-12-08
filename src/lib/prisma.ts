@@ -98,6 +98,8 @@ export const prisma = basePrisma.$extends({
   },
 });
 
+export type ExtendedTransactionClient = Omit<typeof prisma, "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends">;
+
 // Route Prisma logs through pino ($on may not exist in test mocks).
 // $on lives on the base PrismaClient, not on the extended client.
 if (!globalForPrisma.prisma && typeof basePrisma.$on === "function") {
