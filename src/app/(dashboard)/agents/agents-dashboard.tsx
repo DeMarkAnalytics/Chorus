@@ -21,15 +21,8 @@ type SortColumn = "name" | "status" | "heartbeat" | (typeof BUSY_WINDOWS)[number
 type Sort = { column: SortColumn; direction: "ascending" | "descending" };
 type ViewMode = "list" | "grid";
 
-/**
- * How list cells handle long text, chosen from the table container's width. The table uses a
- * fixed layout with percentage column widths, so it always fits its container and long text
- * never widens a column:
- * - "wrap" (>= 1024px): text wraps inside its column.
- * - "truncate" (768-1023px): one line with an ellipsis; the full text is in a hover tooltip.
- * - "scroll" (< 768px): truncated as above, and the table keeps a 768px minimum width so
- *   columns stay usable; its container scrolls horizontally.
- */
+// List cells by table-container width: wrap >= 1024px, truncate 768-1023px (full text in
+// `title`), scroll < 768px (truncated, table keeps a 768px minimum width).
 export type ListOverflow = "wrap" | "truncate" | "scroll";
 export const LIST_WRAP_MIN_WIDTH = 1024;
 export const LIST_MIN_TABLE_WIDTH = 768;
@@ -243,8 +236,8 @@ export function AgentsDashboard({
   const agents = [...(dashboard?.agents ?? [])].sort((a, b) => compareAgents(a, b, sort, locale));
   // Seeded "list" so the server render and first client paint match; the stored choice applies after mount.
   const [viewMode, setViewMode] = useState<ViewMode>("list");
-  const [tableRef, tableWidth] = useElementWidth<HTMLDivElement>();
-  const overflow = listOverflow(tableWidth);
+  const [tableRef, measuredOverflow] = useElementWidth<HTMLDivElement, ListOverflow>(listOverflow);
+  const overflow = measuredOverflow ?? listOverflow(null);
   useEffect(() => setViewMode(readViewMode()), []);
 
   function chooseViewMode(mode: ViewMode) {
@@ -372,12 +365,12 @@ export function AgentsDashboard({
             >
               <Table aria-labelledby="agents-heading" className={cn("table-fixed", overflow === "scroll" && "min-w-[768px]")}>
                 <TableHeader>
-                  <TableRow>
+                  <TableRow className="[&>th]:whitespace-normal">
                     {sortHeader("name", sortLabel("name"))}
-                    <TableHead scope="col" className={cn(COLUMN_WIDTH.owner, "whitespace-normal")}>{t("owner")}</TableHead>
+                    <TableHead scope="col" className={COLUMN_WIDTH.owner}>{t("owner")}</TableHead>
                     {sortHeader("status", sortLabel("status"))}
-                    <TableHead scope="col" className={cn(COLUMN_WIDTH.activeSessions, "whitespace-normal")}>{t("activeSessions")}</TableHead>
-                    <TableHead scope="col" className={cn(COLUMN_WIDTH.checkins, "whitespace-normal")}>{t("checkins")}</TableHead>
+                    <TableHead scope="col" className={COLUMN_WIDTH.activeSessions}>{t("activeSessions")}</TableHead>
+                    <TableHead scope="col" className={COLUMN_WIDTH.checkins}>{t("checkins")}</TableHead>
                     {sortHeader("heartbeat", sortLabel("heartbeat"))}
                     {BUSY_WINDOWS.map((window) => sortHeader(window, sortLabel(window)))}
                   </TableRow>

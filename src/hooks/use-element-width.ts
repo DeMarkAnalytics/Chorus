@@ -3,23 +3,24 @@
 import { useCallback, useEffect, useState } from "react";
 
 /**
- * Tracks an element's content-box width. Returns a callback ref and the width,
- * which stays null until the first measurement (and on the server, or where
- * ResizeObserver is unavailable), so the first client render matches SSR.
+ * Observes an element's content-box width and keeps `select(width)`, so callers re-render only
+ * when the selected value changes. Null on the server and until the first measurement.
  */
-export function useElementWidth<T extends Element>(): [(node: T | null) => void, number | null] {
+export function useElementWidth<T extends Element, R>(
+  select: (width: number) => R,
+): [(node: T | null) => void, R | null] {
   const [node, setNode] = useState<T | null>(null);
-  const [width, setWidth] = useState<number | null>(null);
+  const [selected, setSelected] = useState<R | null>(null);
   const ref = useCallback((next: T | null) => setNode(next), []);
 
   useEffect(() => {
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(Math.round(entry.contentRect.width));
+      if (entry) setSelected(select(entry.contentRect.width));
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [node]);
+  }, [node, select]);
 
-  return [ref, width];
+  return [ref, selected];
 }
