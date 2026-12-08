@@ -63,6 +63,10 @@ export function isAgentActivity(value: unknown): value is AgentActivity {
   return typeof value === "string" && (AGENT_ACTIVITIES as readonly string[]).includes(value);
 }
 
+export function isWaitingOn(value: unknown): value is WaitingOn {
+  return typeof value === "string" && (WAITING_ON as readonly string[]).includes(value);
+}
+
 export function isReportFresh(
   reported: ReportedActivity | null | undefined,
   now: Date = new Date(),
@@ -91,7 +95,6 @@ export function resolveActivity({
     if (reported.reason) result.reason = reported.reason;
     if (reported.activity === "waiting") {
       result.wait = { on: reported.waitingOn ?? "machine" };
-      if (reported.reason) result.wait.kind = reported.reason;
     }
     const entity = entityFor(reported.activity, lifecycle);
     if (entity) result.entity = entity;
@@ -114,16 +117,15 @@ export function resolveActivity({
   return { activity: "idle", source: "lifecycle" };
 }
 
+const ENTITY_SOURCE: Record<AgentActivity, keyof AgentLifecycleSignals | null> = {
+  working: "workingTasks",
+  waiting: "workingTasks",
+  researching: "researching",
+  planning: "planning",
+  idle: null,
+};
+
 function entityFor(activity: AgentActivity, lifecycle: AgentLifecycleSignals): ActivityEntityRef | undefined {
-  switch (activity) {
-    case "working":
-    case "waiting":
-      return firstOf(lifecycle.workingTasks);
-    case "researching":
-      return firstOf(lifecycle.researching);
-    case "planning":
-      return firstOf(lifecycle.planning);
-    default:
-      return undefined;
-  }
+  const key = ENTITY_SOURCE[activity];
+  return key ? (lifecycle[key] as ActivityEntityRef[] | undefined)?.[0] : undefined;
 }

@@ -3,6 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { claimTask } from "@/services/task.service";
 import { isTurnRunning } from "@/lib/agent-busy-time";
@@ -11,6 +12,7 @@ import { resolveSessionProjects } from "@/services/turn-project.service";
 import { openSessionInterval, closeSessionIntervals } from "@/services/session-interval.service";
 import {
   isAgentActivity,
+  isWaitingOn,
   REPORTED_ACTIVITY_REASON_MAX,
   REPORTED_ACTIVITY_TTL_MS,
   type AgentActivity,
@@ -70,7 +72,10 @@ function freshSessionWhereClause() {
 
 // Refreshes lastActiveAt for session-touching operations; skips closed rows.
 // closeSession writes lastActiveAt itself, inside its locked transaction.
-async function touchLastActiveAt(sessionUuid: string): Promise<void> {
+async function touchLastActiveAt(
+  sessionUuid: string,
+  extra?: Prisma.AgentSessionUpdateInput
+): Promise<void> {
   const session = await prisma.agentSession.findUnique({
     where: { uuid: sessionUuid },
     select: { status: true },
@@ -79,7 +84,7 @@ async function touchLastActiveAt(sessionUuid: string): Promise<void> {
 
   await prisma.agentSession.update({
     where: { uuid: sessionUuid },
-    data: { lastActiveAt: new Date() },
+    data: { lastActiveAt: new Date(), ...extra },
   });
 }
 
@@ -422,27 +427,19 @@ export async function heartbeatSession(
 ): Promise<void> {
   const session = await prisma.agentSession.findFirst({
     where: { uuid: sessionUuid, companyUuid },
-    select: { uuid: true, status: true },
+    select: { uuid: true },
   });
   if (!session) throw new Error("Session not found");
 
-  if (!reported) {
-    await touchLastActiveAt(sessionUuid);
-    return;
-  }
-  if (session.status === "closed") return;
-
-  const at = new Date();
-  await prisma.agentSession.update({
-    where: { uuid: sessionUuid },
-    data: {
-      lastActiveAt: at,
+  await touchLastActiveAt(
+    sessionUuid,
+    reported && {
       reportedActivity: reported.activity,
       reportedWaitingOn: reported.activity === "waiting" ? reported.waitingOn ?? null : null,
       reportedActivityReason: reported.reason?.slice(0, REPORTED_ACTIVITY_REASON_MAX) || null,
-      reportedActivityAt: at,
-    },
-  });
+      reportedActivityAt: new Date(),
+    }
+  );
 }
 
 // Newest fresh self-report per agent, across its active sessions.
@@ -476,7 +473,7 @@ export async function getReportedActivitiesForAgents(
     if (!isAgentActivity(row.reportedActivity)) continue;
     result.set(row.agentUuid, {
       activity: row.reportedActivity,
-      waitingOn: row.reportedWaitingOn === "human" || row.reportedWaitingOn === "machine" ? row.reportedWaitingOn : null,
+      waitingOn: isWaitingOn(row.reportedWaitingOn) ? row.reportedWaitingOn : null,
       reason: row.reportedActivityReason,
       reportedAt: row.reportedActivityAt,
     });

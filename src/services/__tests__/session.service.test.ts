@@ -446,6 +446,7 @@ describe("heartbeatSession", () => {
 
   it("stores a reported activity with its timestamp", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "active" });
     mockPrisma.agentSession.update.mockResolvedValue(makeSession());
 
     await heartbeatSession(companyUuid, sessionUuid, {
@@ -466,6 +467,7 @@ describe("heartbeatSession", () => {
 
   it("drops waitingOn for a non-waiting report", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "active" });
     mockPrisma.agentSession.update.mockResolvedValue(makeSession());
 
     await heartbeatSession(companyUuid, sessionUuid, { activity: "planning", waitingOn: "human" });
@@ -475,7 +477,8 @@ describe("heartbeatSession", () => {
   });
 
   it("ignores a report on a closed session", async () => {
-    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession({ status: "closed" }));
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "closed" });
 
     await heartbeatSession(companyUuid, sessionUuid, { activity: "working" });
 

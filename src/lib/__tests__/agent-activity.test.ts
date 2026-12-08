@@ -106,7 +106,7 @@ describe("resolveActivity — reported override", () => {
       reported: { activity: "waiting", waitingOn: "human", reason: "approval", reportedAt: ago(1000) },
       now,
     });
-    expect(human.wait).toEqual({ on: "human", kind: "approval" });
+    expect(human).toMatchObject({ wait: { on: "human" }, reason: "approval" });
     const machine = resolveActivity({
       lifecycle: {},
       reported: { activity: "waiting", reportedAt: ago(1000) },
