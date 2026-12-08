@@ -340,3 +340,186 @@ describe("Agents dashboard", () => {
     expect(authFetch).toHaveBeenCalledExactlyOnceWith("/api/session", expect.any(Object));
   });
 });
+
+describe("Agents dashboard grid view", () => {
+  const VIEW_MODE_KEY = "chorus_agents_view_mode";
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
+  });
+  afterEach(() => localStorage.clear());
+
+  async function chooseSort(label: string) {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Sort by" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("option", { name: label }));
+  }
+
+  function cards() {
+    return screen.queryAllByTestId("agent-card");
+  }
+
+  function cardNames() {
+    return cards().map((card) => card.querySelector("[data-slot='card-title']")?.textContent);
+  }
+
+  it("defaults to the list, switches to cards and back, and remembers the choice", async () => {
+    vi.mocked(authFetch).mockImplementation(async () => response());
+    const first = renderLocalized();
+    await screen.findByRole("table");
+
+    const list = screen.getByRole("button", { name: "List" });
+    const grid = screen.getByRole("button", { name: "Grid" });
+    expect(list).toHaveAttribute("aria-pressed", "true");
+    expect(cards()).toHaveLength(0);
+    expect(localStorage.getItem(VIEW_MODE_KEY)).toBeNull();
+
+    fireEvent.click(grid);
+    expect(grid).toHaveAttribute("aria-pressed", "true");
+    expect(cards()).toHaveLength(4);
+    expect(localStorage.getItem(VIEW_MODE_KEY)).toBe("grid");
+    first.unmount();
+
+    renderLocalized();
+    await screen.findAllByTestId("agent-card");
+    expect(screen.getByRole("button", { name: "Grid" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(cards()).toHaveLength(0);
+    expect(localStorage.getItem(VIEW_MODE_KEY)).toBe("list");
+  });
+
+  it("shows the grid only from md up and keeps the table below md", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response());
+    renderLocalized();
+    const tableWrapper = () => screen.getByRole("table").closest(".rounded-md.border")!;
+    await screen.findByRole("table");
+
+    expect(screen.getByRole("group", { name: "View" })).toHaveClass("hidden", "md:flex");
+    expect(tableWrapper()).not.toHaveClass("md:hidden");
+
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    const grid = screen.getAllByTestId("agent-card")[0].closest("ul")!.parentElement!;
+    expect(grid).toHaveClass("hidden", "md:block");
+    expect(tableWrapper()).toHaveClass("md:hidden");
+  });
+
+  it("falls back to the list for an invalid stored value or unreadable storage", async () => {
+    vi.mocked(authFetch).mockImplementation(async () => response());
+    localStorage.setItem(VIEW_MODE_KEY, "tiles");
+    const first = renderLocalized();
+    await screen.findByRole("table");
+    expect(screen.getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    expect(cards()).toHaveLength(0);
+    first.unmount();
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("denied"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("denied"); });
+    renderLocalized();
+    await screen.findByRole("table");
+    expect(cards()).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    expect(cards()).toHaveLength(4);
+  });
+
+  it("shows every list field and link on a card", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response());
+    localStorage.setItem(VIEW_MODE_KEY, "grid");
+    renderLocalized();
+    await screen.findAllByTestId("agent-card");
+
+    const zoe = cards().find((card) => card.textContent?.includes("Zoe"))!;
+    expect(zoe).toHaveTextContent("Ada");
+    expect(zoe).toHaveTextContent("Online");
+    expect(zoe).toHaveTextContent("Active sessions2");
+    expect(zoe).toHaveTextContent("Last heartbeat15m ago");
+    expect(zoe).toHaveTextContent("Busy (24h)12.5%");
+    expect(zoe).toHaveTextContent("Busy (7d)15%Partial history");
+    expect(within(zoe).getAllByText("Stale")).toHaveLength(1);
+    expect(zoe).toHaveTextContent("Private task");
+    expect(within(zoe).getByRole("link", { name: "Build report" })).toHaveAttribute("href", "/projects/project/tasks/task");
+    expect(within(zoe).getByRole("link", { name: "Reporting" })).toHaveAttribute("href", "/projects/idea-project/dashboard?panel=idea");
+
+    const cal = cards().find((card) => card.textContent?.includes("Cal"))!;
+    expect(cal).toHaveTextContent("Offline");
+    expect(cal).toHaveTextContent("Last heartbeatUnknown");
+    expect(cal).toHaveTextContent("No active sessions");
+  });
+
+  it("sorts cards with a control that shares the table's sort order", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response());
+    localStorage.setItem(VIEW_MODE_KEY, "grid");
+    renderLocalized();
+    await screen.findAllByTestId("agent-card");
+
+    const select = screen.getByRole("combobox", { name: "Sort by" });
+    expect(select).toHaveTextContent("Status");
+    expect(cardNames()).toEqual(["Zoe", "Abe", "Bea", "Cal"]);
+    fireEvent.keyDown(select, { key: "Enter" });
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent))
+      .toEqual(["Name", "Status", "Last heartbeat", "Busy (24h)", "Busy (7d)"]);
+    fireEvent.click(screen.getByRole("option", { name: "Name" }));
+    expect(select).toHaveTextContent("Name");
+    expect(cardNames()).toEqual(["Abe", "Bea", "Cal", "Zoe"]);
+    expect(rowNames()).toEqual(["Abe", "Bea", "Cal", "Zoe"]);
+    fireEvent.click(screen.getByRole("button", { name: "Sort descending" }));
+    expect(cardNames()).toEqual(["Zoe", "Cal", "Bea", "Abe"]);
+    expect(screen.getByRole("button", { name: "Sort ascending" })).toBeInTheDocument();
+
+    await chooseSort("Busy (7d)");
+    expect(cardNames()).toEqual(["Bea", "Zoe", "Abe", "Cal"]);
+    expect(screen.getByRole("columnheader", { name: "Busy (7d)" })).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("keeps the empty, error and forbidden states in grid mode", async () => {
+    localStorage.setItem(VIEW_MODE_KEY, "grid");
+    vi.mocked(authFetch).mockResolvedValueOnce(response([])).mockRejectedValueOnce(new Error("offline"));
+    const first = renderLocalized();
+    expect(await screen.findByText("No agents to display.")).toBeVisible();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    first.unmount();
+
+    const second = renderLocalized();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not refresh");
+    expect(cards()).toHaveLength(0);
+    second.unmount();
+
+    renderLocalized(<AgentsDashboard canViewAgents={false} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("not authorised");
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
+  });
+
+  it("server-renders the list and hydrates without a mismatch when grid is stored", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    vi.mocked(authFetch).mockReturnValue(new Promise(() => {}));
+    const tree = (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <AgentsDashboard canViewAgents />
+      </NextIntlClientProvider>
+    );
+    // A real server has no storage, so render before the preference exists.
+    const html = renderToString(tree);
+    const server = document.createElement("div");
+    server.innerHTML = html;
+    expect(within(server).getByRole("button", { name: "List" })).toHaveAttribute("aria-pressed", "true");
+    localStorage.setItem(VIEW_MODE_KEY, "grid");
+
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const recoverable = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, tree, { onRecoverableError: recoverable });
+    });
+    expect(recoverable).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    expect(within(container).getByRole("button", { name: "Grid" })).toHaveAttribute("aria-pressed", "true");
+    act(() => root?.unmount());
+    container.remove();
+  });
+});

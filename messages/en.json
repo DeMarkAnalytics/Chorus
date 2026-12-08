@@ -345,7 +345,13 @@
     "loading": "Loading agents…",
     "empty": "No agents to display.",
     "error": "Could not refresh the agents dashboard. It will retry while this tab is visible.",
-    "forbidden": "You are not authorised to view the agents dashboard."
+    "forbidden": "You are not authorised to view the agents dashboard.",
+    "viewMode": "View",
+    "listView": "List",
+    "gridView": "Grid",
+    "sortBy": "Sort by",
+    "sortAscending": "Sort ascending",
+    "sortDescending": "Sort descending"
   },
   "nav": {
     "agents": "Agents",

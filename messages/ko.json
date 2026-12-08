@@ -345,7 +345,13 @@
     "loading": "에이전트를 불러오는 중…",
     "empty": "표시할 에이전트가 없습니다.",
     "error": "에이전트 대시보드를 새로고침할 수 없습니다. 이 탭이 표시되는 동안 다시 시도합니다.",
-    "forbidden": "에이전트 대시보드를 볼 권한이 없습니다."
+    "forbidden": "에이전트 대시보드를 볼 권한이 없습니다.",
+    "viewMode": "보기",
+    "listView": "목록",
+    "gridView": "그리드",
+    "sortBy": "정렬 기준",
+    "sortAscending": "오름차순 정렬",
+    "sortDescending": "내림차순 정렬"
   },
   "nav": {
     "agents": "에이전트",

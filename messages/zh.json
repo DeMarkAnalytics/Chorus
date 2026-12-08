@@ -345,7 +345,13 @@
     "loading": "正在加载智能体…",
     "empty": "没有可显示的智能体。",
     "error": "无法刷新智能体仪表板。此标签页可见时将重试。",
-    "forbidden": "你无权查看智能体仪表板。"
+    "forbidden": "你无权查看智能体仪表板。",
+    "viewMode": "视图",
+    "listView": "列表",
+    "gridView": "网格",
+    "sortBy": "排序方式",
+    "sortAscending": "升序排列",
+    "sortDescending": "降序排列"
   },
   "nav": {
     "agents": "智能体",
