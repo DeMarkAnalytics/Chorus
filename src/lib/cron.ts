@@ -8,13 +8,18 @@ function parseCron(expression: string, timezone?: string): Cron {
   return cron;
 }
 
-export function isValidCron(expression: string): boolean {
+/** croner's own rejection message, or null when the expression is a valid recurring cron. */
+export function cronPatternError(expression: string): string | null {
   try {
     parseCron(expression);
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message.replace(/^CronPattern:\s*/, "") : "Invalid cron expression";
   }
+}
+
+export function isValidCron(expression: string): boolean {
+  return cronPatternError(expression) === null;
 }
 
 export function isValidTimezone(timezone: string): boolean {
