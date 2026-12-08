@@ -14,6 +14,7 @@ import {
   WHITEBOARDS,
   ZONES,
   deskCell,
+  labelRect,
   hashKey,
   type PlacedAgent,
 } from "@/lib/pixel-scene-layout";
@@ -193,11 +194,17 @@ export function drawAgent(ctx: Ctx, agent: PlacedAgent, frame: number) {
 }
 
 export function drawAgentLabel(ctx: Ctx, agent: PlacedAgent) {
-  const max = ZONES[agent.zone].labelChars;
-  const text = agent.name.length > max ? agent.name.slice(0, max - 1) + "…" : agent.name;
   ctx.font = "5px monospace";
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
+  // Fit by measured width, not character count: wide (e.g. CJK) glyphs must stay inside labelRect.
+  const maxW = labelRect(agent.slot, ZONES[agent.zone].labelChars).w - 2;
+  let text = agent.name;
+  if (ctx.measureText(text).width > maxW) {
+    let n = text.length - 1;
+    while (n > 0 && ctx.measureText(text.slice(0, n) + "…").width > maxW) n--;
+    text = text.slice(0, n) + "…";
+  }
   const tw = ctx.measureText(text).width;
   const px = agent.slot.x;
   const py = agent.slot.y - LABEL_GAP;

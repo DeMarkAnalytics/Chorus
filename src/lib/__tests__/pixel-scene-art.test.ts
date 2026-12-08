@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { drawAgent, drawAgentLabel, drawSceneBackground, drawTopBar } from "@/lib/pixel-scene-art";
-import { ACTIVITY_ZONE, ZONES, type PixelActivity, type PlacedAgent } from "@/lib/pixel-scene-layout";
+import { ACTIVITY_ZONE, ZONES, labelRect, type PixelActivity, type PlacedAgent } from "@/lib/pixel-scene-layout";
 
 // Records fill calls; enough of CanvasRenderingContext2D for the painters.
-function recordingCtx() {
+function recordingCtx(charW = 3) {
   const rects: Array<[number, number, number, number]> = [];
   const texts: string[] = [];
   const ctx = {
@@ -13,7 +13,7 @@ function recordingCtx() {
     textBaseline: "",
     fillRect: (x: number, y: number, w: number, h: number) => rects.push([x, y, w, h]),
     fillText: (t: string) => texts.push(t),
-    measureText: (t: string) => ({ width: t.length * 3 }),
+    measureText: (t: string) => ({ width: [...t].reduce((w, ch) => w + (ch === "…" ? 3 : charW), 0) }),
   };
   return { ctx: ctx as unknown as CanvasRenderingContext2D, rects, texts };
 }
@@ -54,6 +54,15 @@ describe("pixel scene art", () => {
       }
     },
   );
+
+  it("keeps wide-glyph labels inside the zone's label width", () => {
+    const { ctx, rects, texts } = recordingCtx(5);
+    const agent = placed("idle", "诸葛孔明先生");
+    drawAgentLabel(ctx, agent);
+    const [, , w] = rects[0];
+    expect(w).toBeLessThanOrEqual(labelRect(agent.slot, ZONES[agent.zone].labelChars).w);
+    expect(texts[0].endsWith("…")).toBe(true);
+  });
 
   it("truncates labels to the zone's width", () => {
     const { ctx, texts } = recordingCtx();
