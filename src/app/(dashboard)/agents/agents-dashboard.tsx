@@ -11,6 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useElementWidth } from "@/hooks/use-element-width";
+import { cn } from "@/lib/utils";
 import type { DashboardAgent, DashboardSession } from "@/services/agent-dashboard.service";
 import { useAgentDashboard } from "./use-agent-dashboard";
 
@@ -18,6 +20,53 @@ const BUSY_WINDOWS = ["24h", "7d"] as const;
 type SortColumn = "name" | "status" | "heartbeat" | (typeof BUSY_WINDOWS)[number];
 type Sort = { column: SortColumn; direction: "ascending" | "descending" };
 type ViewMode = "list" | "grid";
+
+/**
+ * How list cells handle long text, chosen from the table container's width. The table uses a
+ * fixed layout with percentage column widths, so it always fits its container and long text
+ * never widens a column:
+ * - "wrap" (>= 1024px): text wraps inside its column.
+ * - "truncate" (768-1023px): one line with an ellipsis; the full text is in a hover tooltip.
+ * - "scroll" (< 768px): truncated as above, and the table keeps a 768px minimum width so
+ *   columns stay usable; its container scrolls horizontally.
+ */
+export type ListOverflow = "wrap" | "truncate" | "scroll";
+export const LIST_WRAP_MIN_WIDTH = 1024;
+export const LIST_MIN_TABLE_WIDTH = 768;
+
+export function listOverflow(width: number | null): ListOverflow {
+  // Unmeasured (SSR, first paint): desktop behavior.
+  if (width === null || width >= LIST_WRAP_MIN_WIDTH) return "wrap";
+  return width >= LIST_MIN_TABLE_WIDTH ? "truncate" : "scroll";
+}
+
+type ListColumn = "name" | "owner" | "status" | "activeSessions" | "checkins" | "heartbeat" | "24h" | "7d";
+
+/** Shares of the table width; they sum to 100%. */
+const COLUMN_WIDTH: Record<ListColumn, string> = {
+  name: "w-[15%]",
+  owner: "w-[12%]",
+  status: "w-[11%]",
+  activeSessions: "w-[8%]",
+  checkins: "w-[23%]",
+  heartbeat: "w-[11%]",
+  "24h": "w-[10%]",
+  "7d": "w-[10%]",
+};
+
+/** Long text in a list cell: wraps in "wrap" mode, otherwise one line with the full text on hover. */
+function CellText({ text, overflow }: { text: string; overflow: ListOverflow }) {
+  const truncate = overflow !== "wrap";
+  return (
+    <span
+      className={cn("block min-w-0", truncate ? "truncate" : "whitespace-normal [overflow-wrap:anywhere]")}
+      title={truncate ? text : undefined}
+    >
+      {text}
+    </span>
+  );
+}
+
 const SORT_LABEL_KEYS = {
   name: "name",
   status: "status",
@@ -89,7 +138,7 @@ function BusyPercent({ agent, window }: { agent: DashboardAgent; window: (typeof
   );
 }
 
-function SessionList({ sessions }: { sessions: DashboardSession[] }) {
+function SessionList({ sessions, overflow = "wrap" }: { sessions: DashboardSession[]; overflow?: ListOverflow }) {
   const t = useTranslations("agentsDashboard");
 
   if (!sessions.length) return <span className="text-muted-foreground">{t("noSessions")}</span>;
@@ -109,19 +158,19 @@ function SessionList({ sessions }: { sessions: DashboardSession[] }) {
               {session.checkins.map((checkin) => {
                 const project = `/projects/${checkin.projectUuid}`;
                 const ideaProject = checkin.ideaProjectUuid ?? checkin.projectUuid;
-                const linkClassName = "break-words text-primary underline-offset-4 hover:underline";
+                const linkClassName = "max-w-full text-primary underline-offset-4 hover:underline";
                 return (
                   <li key={checkin.taskUuid} className="flex flex-col items-start">
                     {checkin.taskTitle === null ? (
                       <span className="text-muted-foreground">{t("privateTask")}</span>
                     ) : (
                       <Link className={linkClassName} href={`${project}/tasks/${checkin.taskUuid}`}>
-                        {checkin.taskTitle}
+                        <CellText text={checkin.taskTitle} overflow={overflow} />
                       </Link>
                     )}
                     {checkin.ideaUuid && checkin.ideaTitle !== null && (
                       <Link className={linkClassName} href={`/projects/${ideaProject}/dashboard?panel=${checkin.ideaUuid}`}>
-                        {checkin.ideaTitle}
+                        <CellText text={checkin.ideaTitle} overflow={overflow} />
                       </Link>
                     )}
                   </li>
@@ -194,6 +243,8 @@ export function AgentsDashboard({
   const agents = [...(dashboard?.agents ?? [])].sort((a, b) => compareAgents(a, b, sort, locale));
   // Seeded "list" so the server render and first client paint match; the stored choice applies after mount.
   const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [tableRef, tableWidth] = useElementWidth<HTMLDivElement>();
+  const overflow = listOverflow(tableWidth);
   useEffect(() => setViewMode(readViewMode()), []);
 
   function chooseViewMode(mode: ViewMode) {
@@ -207,12 +258,12 @@ export function AgentsDashboard({
     const active = sort.column === column;
     const Icon = !active ? ArrowUpDown : sort.direction === "ascending" ? ArrowUp : ArrowDown;
     return (
-      <TableHead key={column} scope="col" aria-sort={active ? sort.direction : undefined}>
+      <TableHead key={column} scope="col" aria-sort={active ? sort.direction : undefined} className={COLUMN_WIDTH[column]}>
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="-ml-2 px-2"
+          className="-ml-2 h-auto min-h-8 max-w-[calc(100%+0.5rem)] whitespace-normal px-2 py-1 text-left"
           title={column === "heartbeat" ? t("heartbeatHint") : undefined}
           onClick={() => setSort((current) => ({
             column,
@@ -314,27 +365,37 @@ export function AgentsDashboard({
           )}
           {generatedAt && agents.length > 0 && (
             // Grid mode is desktop-only, like Projects; below md the table stays.
-            <div className={viewMode === "grid" ? "overflow-hidden rounded-md border md:hidden" : "overflow-hidden rounded-md border"}>
-              <Table aria-labelledby="agents-heading">
+            <div
+              ref={tableRef}
+              data-overflow={overflow}
+              className={cn("overflow-hidden rounded-md border", viewMode === "grid" && "md:hidden")}
+            >
+              <Table aria-labelledby="agents-heading" className={cn("table-fixed", overflow === "scroll" && "min-w-[768px]")}>
                 <TableHeader>
                   <TableRow>
                     {sortHeader("name", sortLabel("name"))}
-                    <TableHead scope="col">{t("owner")}</TableHead>
+                    <TableHead scope="col" className={cn(COLUMN_WIDTH.owner, "whitespace-normal")}>{t("owner")}</TableHead>
                     {sortHeader("status", sortLabel("status"))}
-                    <TableHead scope="col">{t("activeSessions")}</TableHead>
-                    <TableHead scope="col" className="min-w-44">{t("checkins")}</TableHead>
+                    <TableHead scope="col" className={cn(COLUMN_WIDTH.activeSessions, "whitespace-normal")}>{t("activeSessions")}</TableHead>
+                    <TableHead scope="col" className={cn(COLUMN_WIDTH.checkins, "whitespace-normal")}>{t("checkins")}</TableHead>
                     {sortHeader("heartbeat", sortLabel("heartbeat"))}
                     {BUSY_WINDOWS.map((window) => sortHeader(window, sortLabel(window)))}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {agents.map((agent) => (
-                    <TableRow key={agent.uuid} className="[&>td]:align-top">
-                      <TableCell className="font-medium">{agent.name}</TableCell>
-                      <TableCell>{agent.owner?.name ?? common("unknown")}</TableCell>
+                    <TableRow key={agent.uuid} className="[&>td]:align-top [&>td]:whitespace-normal">
+                      <TableCell className="font-medium">
+                        <CellText text={agent.name} overflow={overflow} />
+                      </TableCell>
+                      <TableCell>
+                        <CellText text={agent.owner?.name ?? common("unknown")} overflow={overflow} />
+                      </TableCell>
                       <TableCell><Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge></TableCell>
                       <TableCell className="tabular-nums">{agent.activeSessions.length}</TableCell>
-                      <TableCell className="max-w-80"><SessionList sessions={agent.activeSessions} /></TableCell>
+                      <TableCell>
+                        <SessionList sessions={agent.activeSessions} overflow={overflow} />
+                      </TableCell>
                       <TableCell><Heartbeat agent={agent} generatedAt={generatedAt} /></TableCell>
                       {BUSY_WINDOWS.map((window) => (
                         <TableCell key={window} className="tabular-nums">
