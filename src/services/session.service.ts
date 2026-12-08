@@ -73,15 +73,7 @@ function freshSessionWhereClause() {
 
 // Refreshes lastActiveAt for session-touching operations; skips closed rows.
 // closeSession writes lastActiveAt itself, inside its locked transaction.
-type ReportedActivityColumns = Pick<
-  Prisma.AgentSessionUpdateInput,
-  "reportedActivity" | "reportedWaitingOn" | "reportedActivityReason" | "reportedActivityAt"
->;
-
-async function touchLastActiveAt(
-  sessionUuid: string,
-  extra?: ReportedActivityColumns
-): Promise<void> {
+async function touchLastActiveAt(sessionUuid: string): Promise<void> {
   const session = await prisma.agentSession.findUnique({
     where: { uuid: sessionUuid },
     select: { status: true },
@@ -90,7 +82,7 @@ async function touchLastActiveAt(
 
   await prisma.agentSession.update({
     where: { uuid: sessionUuid },
-    data: { lastActiveAt: new Date(), ...extra },
+    data: { lastActiveAt: new Date() },
   });
 }
 
@@ -425,6 +417,11 @@ export interface ReportedActivityInput {
   reason?: string | null;
 }
 
+type ReportedActivityColumns = Pick<
+  Prisma.AgentSessionUpdateInput,
+  "reportedActivity" | "reportedWaitingOn" | "reportedActivityReason" | "reportedActivityAt"
+>;
+
 const CLEARED_REPORT: ReportedActivityColumns = {
   reportedActivity: null,
   reportedWaitingOn: null,
@@ -444,15 +441,26 @@ export async function heartbeatSession(
   });
   if (!session) throw new Error("Session not found");
 
-  await touchLastActiveAt(
-    sessionUuid,
-    reported === null ? CLEARED_REPORT : reported && {
-      reportedActivity: reported.activity,
-      reportedWaitingOn: reported.activity === "waiting" ? reported.waitingOn ?? null : null,
-      reportedActivityReason: reported.reason?.slice(0, REPORTED_ACTIVITY_REASON_MAX) || null,
-      reportedActivityAt: new Date(),
-    }
-  );
+  if (reported === undefined) {
+    await touchLastActiveAt(sessionUuid);
+    return;
+  }
+  const now = new Date();
+  // Status-guarded so a report racing closeSession is dropped.
+  await prisma.agentSession.updateMany({
+    where: { uuid: sessionUuid, status: "active" },
+    data: {
+      lastActiveAt: now,
+      ...(reported === null
+        ? CLEARED_REPORT
+        : {
+            reportedActivity: reported.activity,
+            reportedWaitingOn: reported.activity === "waiting" ? reported.waitingOn ?? null : null,
+            reportedActivityReason: reported.reason?.slice(0, REPORTED_ACTIVITY_REASON_MAX) || null,
+            reportedActivityAt: now,
+          }),
+    },
+  });
 }
 
 // Newest fresh self-report per agent, across its active sessions.
@@ -516,7 +524,7 @@ export async function reopenSession(
     // The status guard makes a concurrent reopen that loses the race fail (P2025) instead of opening a second interval.
     const reopened = await tx.agentSession.update({
       where: { uuid: sessionUuid, status: "closed" },
-      data: { status: "active", lastActiveAt: new Date() },
+      data: { status: "active", lastActiveAt: new Date(), ...CLEARED_REPORT },
       include: {
         taskCheckins: {
           where: { checkoutAt: null },
