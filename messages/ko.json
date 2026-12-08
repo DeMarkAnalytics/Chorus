@@ -812,6 +812,10 @@
       "label": "Idea: {title}",
       "fallbackTitle": "연결된 Idea",
       "clear": "Idea 필터 지우기"
+    },
+    "tabs": {
+      "overview": "개요",
+      "activity": "활동"
     }
   },
   "proposals": {

@@ -812,6 +812,10 @@
       "label": "Idea：{title}",
       "fallbackTitle": "関連付けられた Idea",
       "clear": "Idea フィルターをクリア"
+    },
+    "tabs": {
+      "overview": "概要",
+      "activity": "アクティビティ"
     }
   },
   "proposals": {

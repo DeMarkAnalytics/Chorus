@@ -23,6 +23,7 @@ import {
   AtSign,
 } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
+import { taskNotificationPath } from "@/lib/task-panel-tab";
 import {
   DashboardEventProvider,
   useDashboardEvents,
@@ -67,10 +68,10 @@ interface NotificationProviderProps {
 // Hidden actions that should not trigger a toast
 const TOAST_HIDDEN_ACTIONS = new Set(["agent_checkin"]);
 
-function getEntityPath(entityType: string, entityUuid: string, projectUuid: string): string {
+function getEntityPath(entityType: string, entityUuid: string, projectUuid: string, action?: string): string {
   const base = `/projects/${projectUuid}`;
   switch (entityType) {
-    case "task": return `${base}/tasks/${entityUuid}`;
+    case "task": return taskNotificationPath(base, entityUuid, action);
     // Ideas open in the Dashboard side panel (the /ideas page was removed).
     case "idea": return `${base}/dashboard?panel=${entityUuid}`;
     case "proposal": return `${base}/proposals/${entityUuid}`;
@@ -149,7 +150,7 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
                 label: t("viewDetail"),
                 onClick: () =>
                   router.push(
-                    getEntityPath(data.entityType!, data.entityUuid!, data.projectUuid!)
+                    getEntityPath(data.entityType!, data.entityUuid!, data.projectUuid!, data.action)
                   ),
               }
             : undefined,

@@ -812,6 +812,10 @@
       "label": "Idea: {title}",
       "fallbackTitle": "Linked idea",
       "clear": "Clear idea filter"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "activity": "Activity"
     }
   },
   "proposals": {

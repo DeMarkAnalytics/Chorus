@@ -812,6 +812,10 @@
       "label": "Idea：{title}",
       "fallbackTitle": "关联的 Idea",
       "clear": "清除 Idea 筛选"
+    },
+    "tabs": {
+      "overview": "概览",
+      "activity": "动态"
     }
   },
   "proposals": {
