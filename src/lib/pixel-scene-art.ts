@@ -143,7 +143,7 @@ export function drawTopBar(ctx: Ctx, projectName: string, shown: number, overflo
   ctx.fillText(`${total} agent${total !== 1 ? "s" : ""}${more}`, SCENE_W - 6, TOP_BAR_H / 2);
 }
 
-export function agentColors(key: string) {
+function agentColors(key: string) {
   const h = hashKey(key);
   return {
     shirt: SHIRTS[h % SHIRTS.length],

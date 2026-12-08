@@ -35,9 +35,9 @@ export const ACTIVITY_ZONE: Record<PixelActivity, ZoneId> = {
 };
 
 // Workstation grid: 4 columns x 5 rows of 64px cells on the left half.
-export const DESK_COLS = 4;
-export const DESK_CELL = 64;
-export const DESK_ORIGIN = { x: 8, y: 24 };
+const DESK_COLS = 4;
+const DESK_CELL = 64;
+const DESK_ORIGIN = { x: 8, y: 24 };
 
 export function deskCell(i: number): { x: number; y: number } {
   return {
@@ -49,7 +49,7 @@ export function deskCell(i: number): { x: number; y: number } {
 export const LIBRARY_ROWS = [76, 108];
 export const LIBRARY_X0 = 292;
 export const WHITEBOARDS = [{ x: 288 }, { x: 400 }];
-export const WHITEBOARD_ROWS = [176, 200];
+const WHITEBOARD_ROWS = [176, 200];
 export const ARCADE_ROWS = [{ cabinetY: 228, feetY: 276 }, { cabinetY: 282, feetY: 330 }];
 export const ARCADE_X0 = 286;
 export const ARCADE_PITCH = 22;
@@ -145,7 +145,10 @@ export interface PlacedAgent extends SceneAgent {
   slot: SlotPoint;
 }
 
-/** Place agents with a home index into the slot of their activity's zone. */
+/**
+ * Place agents with a home index into the slot of their activity's zone,
+ * sorted back to front (by y, then x) for drawing.
+ */
 export function placeAgents(
   agents: readonly SceneAgent[],
   homes: ReadonlyMap<string, number>,
@@ -157,7 +160,7 @@ export function placeAgents(
     const zone = ACTIVITY_ZONE[agent.activity];
     placed.push({ ...agent, zone, home, slot: ZONES[zone].slots[home] });
   }
-  return placed;
+  return placed.sort((a, b) => a.slot.y - b.slot.y || a.slot.x - b.slot.x);
 }
 
 /** The character's bounding box for a slot. */

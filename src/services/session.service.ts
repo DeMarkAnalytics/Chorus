@@ -581,6 +581,9 @@ export async function getSessionName(sessionUuid: string): Promise<string | null
   return session?.name ?? null;
 }
 
+// Workers listed for the pixel scene; above its 20-agent capacity so per-agent dedup still fills it.
+export const ACTIVE_WORKER_LIMIT = 40;
+
 /**
  * Get all active workers for a project's PixelCanvas.
  * Returns up to 7 unique workers (for PixelCanvas slots).
@@ -595,9 +598,6 @@ export async function getSessionName(sessionUuid: string): Promise<string | null
  *    session key maps to this project; one desk per (agent, entity), skipping work
  *    already shown by 1 or 2.
  */
-// Workers listed for the pixel scene; above its 20-agent capacity so per-agent dedup still fills it.
-export const ACTIVE_WORKER_LIMIT = 40;
-
 export async function getActiveSessionsForProject(
   companyUuid: string,
   projectUuid: string

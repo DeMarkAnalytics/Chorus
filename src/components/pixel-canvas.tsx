@@ -55,7 +55,9 @@ const EFFECT_DURATIONS: Record<EffectType, number> = {
 function renderEffects(ctx: CanvasRenderingContext2D, effects: ActiveEffect[], agents: PlacedAgent[]) {
   for (const eff of effects) {
     const progress = eff.elapsed / eff.duration;
-    const agent = agents.find((a) => a.key === eff.agentKey) ?? agents[0];
+    // An effect for an agent no longer in the scene is skipped; one with no agent plays at the centre.
+    const agent = eff.agentKey === undefined ? undefined : agents.find((a) => a.key === eff.agentKey);
+    if (eff.agentKey !== undefined && !agent) continue;
     const cx = agent?.slot.x ?? SCENE_W / 2;
     const topY = (agent?.slot.y ?? SCENE_H / 2) - 18;
 
@@ -108,7 +110,7 @@ function renderEffects(ctx: CanvasRenderingContext2D, effects: ActiveEffect[], a
   }
 }
 
-/** Paint one frame of the scene. Exported for the screenshot harness. */
+/** Paint one frame. `agents` must be in draw order, as `placeAgents` returns them. */
 export function paintScene(
   ctx: CanvasRenderingContext2D,
   background: CanvasImageSource | null,
@@ -116,16 +118,16 @@ export function paintScene(
   projectName: string,
   overflowCount: number,
   frame: number,
+  effects: ActiveEffect[] = [],
 ) {
   ctx.save();
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   if (background) ctx.drawImage(background, 0, 0, SCENE_W, SCENE_H);
   else drawSceneBackground(ctx);
-  // Back to front so lower characters overlap the ones behind them.
-  const ordered = [...agents].sort((a, b) => a.slot.y - b.slot.y || a.slot.x - b.slot.x);
-  for (const agent of ordered) drawAgent(ctx, agent, frame);
-  for (const agent of ordered) drawAgentLabel(ctx, agent);
+  for (const agent of agents) drawAgent(ctx, agent, frame);
+  for (const agent of agents) drawAgentLabel(ctx, agent);
   drawTopBar(ctx, projectName, agents.length, overflowCount);
+  renderEffects(ctx, effects, agents);
   ctx.restore();
 }
 
@@ -140,6 +142,9 @@ export function PixelCanvas({
   onEffectsConsumed,
 }: PixelCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
+  // Repaint only when something visible changed.
+  const dirtyRef = useRef(true);
   const backgroundRef = useRef<HTMLCanvasElement | null>(null);
   const animFrameRef = useRef(0);
   const lastTimeRef = useRef(0);
@@ -157,6 +162,7 @@ export function PixelCanvas({
     projectNameRef.current = projectName;
     overflowRef.current = overflowCount;
     collapsedRef.current = collapsed;
+    dirtyRef.current = true;
   }, [agents, projectName, overflowCount, collapsed]);
 
   useEffect(() => {
@@ -180,11 +186,9 @@ export function PixelCanvas({
       projectNameRef.current,
       overflowRef.current,
       frameRef.current,
+      activeEffectsRef.current,
     );
-    ctx.save();
-    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    renderEffects(ctx, activeEffectsRef.current, agentsRef.current);
-    ctx.restore();
+    dirtyRef.current = false;
   }, []);
 
   const loop = useCallback(
@@ -196,14 +200,16 @@ export function PixelCanvas({
         if (frameTimerRef.current >= FRAME_MS) {
           frameTimerRef.current = 0;
           frameRef.current = (frameRef.current + 1) % 2;
+          dirtyRef.current = true;
         }
         const effs = activeEffectsRef.current;
+        if (effs.length > 0) dirtyRef.current = true;
         for (let i = effs.length - 1; i >= 0; i--) {
           effs[i].elapsed += delta;
           if (effs[i].elapsed >= effs[i].duration) effs.splice(i, 1);
         }
-        const ctx = canvasRef.current?.getContext("2d");
-        if (ctx) draw(ctx);
+        const ctx = ctxRef.current;
+        if (ctx && dirtyRef.current) draw(ctx);
       }
       animFrameRef.current = requestAnimationFrame(loop);
     },
@@ -214,6 +220,7 @@ export function PixelCanvas({
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!ctx) return;
+    ctxRef.current = ctx;
     ctx.imageSmoothingEnabled = false;
     // The static scene is drawn once into an offscreen canvas.
     const bg = document.createElement("canvas");
