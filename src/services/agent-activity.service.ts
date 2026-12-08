@@ -11,6 +11,8 @@ import {
 import { getReportedActivitiesForAgents } from "@/services/session.service";
 
 const RESEARCH_TRIGGER = "research_requested";
+// Claimed tasks count as work; in_progress first so it is the one shown.
+const WORK_STATUS_ORDER = ["in_progress", "assigned", "to_verify"];
 
 export interface AgentActivityQuery {
   // Limit lifecycle signals to one project; reports are agent-wide.
@@ -68,7 +70,7 @@ export async function getAgentActivities(
 
   const [tasks, ideas, proposals, turns, reported] = await Promise.all([
     prisma.task.findMany({
-      where: { companyUuid, ...project, status: { in: ["in_progress", "to_verify"] }, ...assignedToAgents },
+      where: { companyUuid, ...project, status: { in: WORK_STATUS_ORDER }, ...assignedToAgents },
       select: { uuid: true, title: true, status: true, assigneeType: true, assigneeUuid: true },
       orderBy: { updatedAt: "desc" },
     }),
@@ -108,7 +110,8 @@ export async function getAgentActivities(
 
   const signals = new Map<string, AgentLifecycleSignals>();
 
-  for (const t of tasks) {
+  const byStatus = (t: { status: string }) => WORK_STATUS_ORDER.indexOf(t.status);
+  for (const t of [...tasks].sort((a, b) => byStatus(a) - byStatus(b))) {
     const agentUuid = agentOf(t);
     if (!agentUuid) continue;
     const s = signalsFor(signals, agentUuid);

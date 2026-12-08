@@ -52,6 +52,34 @@ describe("getAgentActivities", () => {
     });
   });
 
+  it("counts a claimed but unstarted task as working, preferring in_progress", async () => {
+    mockPrisma.task.findMany.mockResolvedValue([
+      { uuid: "t-claimed", title: "C", status: "assigned", assigneeType: "agent", assigneeUuid: "a1" },
+      { uuid: "t-only", title: "O", status: "assigned", assigneeType: "agent", assigneeUuid: "a2" },
+      { uuid: "t-active", title: "A", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" },
+    ]);
+    const r = await getAgentActivities(company, ["a1", "a2"], { now });
+    expect(r.get("a1")).toMatchObject({ activity: "working", entity: { uuid: "t-active" } });
+    expect(r.get("a2")).toMatchObject({ activity: "working", entity: { uuid: "t-only" } });
+    expect(mockPrisma.task.findMany.mock.calls[0][0].where.status).toEqual({
+      in: ["in_progress", "assigned", "to_verify"],
+    });
+  });
+
+  it("queries only elaborating ideas and draft agent proposals", async () => {
+    await getAgentActivities(company, ["a1"], { now });
+    expect(mockPrisma.idea.findMany.mock.calls[0][0].where).toMatchObject({ status: "elaborating" });
+    expect(mockPrisma.proposal.findMany.mock.calls[0][0].where).toMatchObject({
+      status: "draft",
+      createdByType: "agent",
+      createdByUuid: { in: ["a1"] },
+    });
+    expect(mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0].where).toMatchObject({
+      status: "running",
+      trigger: "research_requested",
+    });
+  });
+
   it("resolves agent_instance assignees to their agent", async () => {
     mockPrisma.agentInstance.findMany.mockResolvedValue([{ uuid: "inst-1", agentUuid: "a1" }]);
     mockPrisma.task.findMany.mockResolvedValue([
