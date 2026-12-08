@@ -10,6 +10,13 @@ import subprocess
 
 
 DESIGN = "docs/design.pen"
+NODE_FIELDS = {
+    "frame": {"width", "height", "children"},
+    "text": {"content", "fontFamily", "fontSize", "fill"},
+    "icon": {"icon", "library", "width", "height"},
+    "rectangle": {"width", "height", "fill"},
+    "ellipse": {"width", "height", "fill"},
+}
 SCREEN_NAMES = (
     "Chorus - Schedules",
     "Modal - Create Schedule",
@@ -22,6 +29,14 @@ SCREEN_NAMES = (
 def require(condition, message):
     if not condition:
         raise SystemExit(f"FAIL: {message}")
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
 
 
 def walk(nodes):
@@ -41,7 +56,7 @@ def height(node):
     child_extents = [max(0, number(child.get("y"))) + height(child) for child in children]
     padding = node.get("padding", 0)
     padding_total = sum(map(number, padding)) if isinstance(padding, list) else 2 * number(padding)
-    gaps = max(0, len(children)-1) * number(node.get("gap"))
+    gaps = max(0, len(children) - 1) * number(node.get("gap"))
     # Sum even horizontally arranged children to bound fit-content heights conservatively.
     lines = str(node.get("content", "")).count("\n") + 1
     text_height = lines * number(node.get("fontSize", 16)) * 2 if node["type"] in {"text", "note"} else 0
@@ -58,7 +73,8 @@ def overlap(left, right):
 
 
 def verify(base_bytes, design_bytes):
-    base, design = map(json.loads, (base_bytes, design_bytes))
+    base = json.loads(base_bytes, object_pairs_hook=unique_object)
+    design = json.loads(design_bytes, object_pairs_hook=unique_object)
     print(f"JSON parses (schema {design['version']}).")
     old_frames = base["children"]
     added_frames = design["children"][len(old_frames):]
@@ -75,8 +91,10 @@ def verify(base_bytes, design_bytes):
     require(design_bytes[:start] + design_bytes[end:] == base_bytes,
             "bytes outside the appended frames changed")
     require(design["fileToken"] == base["fileToken"], "fileToken changed")
-    old_ids = list(walk(old_frames))
-    print(f"All {len(old_frames)} original roots and {len(old_ids):,} original nodes are byte-identical.")
+    require(design == {**base, "children": old_frames + added_frames},
+            "parsed design differs outside the appended frames")
+    old_count = sum(1 for _ in walk(old_frames))
+    print(f"All {len(old_frames)} original roots and {old_count:,} original nodes are byte-identical.")
     print("fileToken and all other document metadata are byte-identical.")
 
     ids = Counter(node["id"] for node in walk(design["children"]))
@@ -86,8 +104,11 @@ def verify(base_bytes, design_bytes):
     expected = {(name, mode) for name in SCREEN_NAMES for mode in ("Light", "Dark")}
     actual = {(node["name"].rsplit(" — ", 1)[0], node.get("theme", {}).get("Mode")) for node in added_frames}
     require(actual == expected and len(added_frames) == len(expected), "unexpected screen or theme coverage")
-    require(all(node["type"] == "frame" and node["width"] > 0 and node["height"] > 0 for node in added_frames),
-            "every new screen must be a bounded frame")
+    require(all(node["type"] == "frame" and node["width"] > 0 and node["height"] > 0 and node.get("children") for node in added_frames),
+            "every new screen must be a bounded frame with editable children")
+    for node in walk(added_frames):
+        fields = NODE_FIELDS.get(node["type"])
+        require(fields is not None and fields <= node.keys(), f"unsupported or incomplete design node {node['id']}")
 
     existing_bottom = max(node["y"] + height(node) for node in old_frames)
     new_top = min(node["y"] for node in added_frames)
