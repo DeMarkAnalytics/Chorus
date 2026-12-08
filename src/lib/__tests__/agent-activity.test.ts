@@ -190,6 +190,11 @@ describe("isReportFresh", () => {
     expect(isReportFresh({ activity: "working", reportedAt: new Date(now.getTime() + 5000) }, now)).toBe(true);
   });
 
+  it("accepts a report exactly at the skew limit", () => {
+    expect(isReportFresh({ activity: "working", reportedAt: new Date(now.getTime() + 60_000) }, now)).toBe(true);
+    expect(isReportFresh({ activity: "working", reportedAt: new Date(now.getTime() + 60_001) }, now)).toBe(false);
+  });
+
   it("rejects a report stamped far in the future", () => {
     expect(isReportFresh({ activity: "working", reportedAt: new Date(now.getTime() + 60 * 60 * 1000) }, now)).toBe(
       false,

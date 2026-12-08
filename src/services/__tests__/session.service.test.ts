@@ -528,7 +528,10 @@ describe("getReportedActivitiesForAgents", () => {
           companyUuid,
           agentUuid: { in: ["a1", "a2", "a3"] },
           status: "active",
-          reportedActivityAt: { gt: new Date(now.getTime() - 15 * 60 * 1000) },
+          reportedActivityAt: {
+            gt: new Date(now.getTime() - 15 * 60 * 1000),
+            lte: new Date(now.getTime() + 60 * 1000),
+          },
         }),
         orderBy: { reportedActivityAt: "desc" },
       })

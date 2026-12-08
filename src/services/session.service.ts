@@ -13,6 +13,7 @@ import { openSessionInterval, closeSessionIntervals } from "@/services/session-i
 import {
   isAgentActivity,
   isWaitingOn,
+  REPORTED_ACTIVITY_MAX_SKEW_MS,
   REPORTED_ACTIVITY_REASON_MAX,
   REPORTED_ACTIVITY_TTL_MS,
   type AgentActivity,
@@ -468,7 +469,10 @@ export async function getReportedActivitiesForAgents(
       companyUuid,
       agentUuid: { in: agentUuids },
       status: "active",
-      reportedActivityAt: { gt: new Date(now.getTime() - REPORTED_ACTIVITY_TTL_MS) },
+      reportedActivityAt: {
+        gt: new Date(now.getTime() - REPORTED_ACTIVITY_TTL_MS),
+        lte: new Date(now.getTime() + REPORTED_ACTIVITY_MAX_SKEW_MS),
+      },
     },
     select: {
       agentUuid: true,

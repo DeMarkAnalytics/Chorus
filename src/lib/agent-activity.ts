@@ -79,7 +79,7 @@ export function isReportFresh(
   const at = new Date(reported.reportedAt).getTime();
   if (Number.isNaN(at)) return false;
   const age = now.getTime() - at;
-  return age > -REPORTED_ACTIVITY_MAX_SKEW_MS && age < ttlMs;
+  return age >= -REPORTED_ACTIVITY_MAX_SKEW_MS && age < ttlMs;
 }
 
 function firstOf(list: ActivityEntityRef[] | undefined): ActivityEntityRef | undefined {
