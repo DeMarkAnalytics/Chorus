@@ -122,6 +122,7 @@ describe("schedule service", () => {
     [{ cron: "Dec 5, 2026 15:00 UTC" }, "five-field cron expression"],
     [{ cron: "61 * * * *" }, "five-field cron expression"],
     [{ cron: "0 0 31 2 *" }, "has no future run"],
+    [{ cron: `0 0 * * ${Array.from({ length: 130 }, () => "1").join(",")}` }, "five-field cron expression"],
     [{ timezone: "America/Atlantis" }, "valid IANA time zone"],
     [{ timezone: "+05:00" }, "valid IANA time zone"],
     [{ name: " " }, "Schedule name is required"],
@@ -366,9 +367,13 @@ describe("schedule service", () => {
   });
 
   it.each([
-    ["America/Phoenix", "2026-12-05T13:00:00Z", ["2026-12-05T22:00:00Z", "2026-12-06T13:00:00Z", "2026-12-06T22:00:00Z"]],
-    ["America/New_York", "2026-03-07T11:00:00Z", ["2026-03-07T20:00:00Z", "2026-03-08T10:00:00Z", "2026-03-08T19:00:00Z"]],
-  ])("previews the next three ticks in %s", (timezone, from, expected) => {
+    ["America/Phoenix", "2026-12-05T13:00:00Z", [
+      "2026-12-05T22:00:00Z", "2026-12-06T13:00:00Z", "2026-12-06T22:00:00Z", "2026-12-07T13:00:00Z", "2026-12-07T22:00:00Z",
+    ]],
+    ["America/New_York", "2026-03-07T11:00:00Z", [
+      "2026-03-07T20:00:00Z", "2026-03-08T10:00:00Z", "2026-03-08T19:00:00Z", "2026-03-09T10:00:00Z", "2026-03-09T19:00:00Z",
+    ]],
+  ])("previews the next five ticks in %s", (timezone, from, expected) => {
     expect(previewNextRuns(company, actor, input.cron, timezone, new Date(from))).toEqual(expected.map((date) => new Date(date)));
   });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   AcceptanceCriteriaEditor,
   type AcceptanceCriteriaItemDraft,
@@ -24,7 +24,11 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { hasNonEmptyAcceptanceCriteria } from "@/lib/acceptance-criteria";
+import { isValidTimezone } from "@/lib/cron";
+import { cronError, parseCronModel, serializeCronModel, type CronModel } from "@/lib/cron-model";
 import type { CreateScheduleInput, ScheduleTemplate } from "@/services/schedule.service";
+import { cronSummary } from "./cron-summary";
+import { DEFAULT_BUILDER_CRON, ScheduleBuilder } from "./schedule-builder";
 import { ScheduleCalendar } from "./schedule-calendar";
 import type { ScheduleDto, ScheduleProject } from "./schedule-types";
 import { scheduleRequest, ScheduleRequestError } from "./use-schedules";
@@ -43,6 +47,17 @@ interface ScheduleEditorProps {
   onSave: (input: CreateScheduleInput) => Promise<void>;
 }
 
+function builderModel(cron: string): CronModel | null {
+  const parsed = parseCronModel(cron);
+  return parsed.ok && parsed.representable ? parsed.model : null;
+}
+
+/** Canonical builder text for a cron, or null when the builder cannot show it. */
+function canonicalCron(cron: string): string | null {
+  const model = builderModel(cron);
+  return model ? serializeCronModel(model) : null;
+}
+
 export function ScheduleEditor({ open, ...props }: ScheduleEditorProps) {
   return open ? <EditorForm key={props.schedule?.uuid ?? "create"} {...props} /> : null;
 }
@@ -52,12 +67,16 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const tCommon = useTranslations("common");
   const tPriority = useTranslations("priority");
   const format = useFormatter();
+  const locale = useLocale();
   const formId = useId();
   const editableProjects = projects.filter((project) => project.canEdit);
   const [projectUuid, setProjectUuid] = useState(schedule?.projectUuid ?? "");
   const [assigneeUuid, setAssigneeUuid] = useState(schedule?.assigneeUuid ?? "");
   const [name, setName] = useState(schedule?.name ?? "");
-  const [cron, setCron] = useState(schedule?.cron ?? "");
+  const initialCron = schedule?.cron ?? DEFAULT_BUILDER_CRON;
+  const [cron, setCron] = useState(initialCron);
+  // Builder first; a stored cron the pickers cannot show opens as cron text.
+  const [advanced, setAdvanced] = useState(() => builderModel(initialCron) === null);
   const [timezone, setTimezone] = useState(schedule?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
   const [title, setTitle] = useState(schedule?.template.title ?? "");
@@ -76,6 +95,13 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [previewResult, setPreviewResult] = useState<RequestResult<string[]> | null>(null);
   const previewCron = cron.trim();
   const previewTimezone = timezone.trim();
+  const model = builderModel(previewCron);
+  const cronIssue = previewCron ? cronError(previewCron) : null;
+  const timezoneValid = !previewTimezone || isValidTimezone(previewTimezone);
+  const cadenceValid = Boolean(previewCron && previewTimezone && cronIssue === null && timezoneValid);
+  const summary = previewCron && cronIssue === null
+    ? cronSummary(previewCron, locale) ?? t("customSummary")
+    : null;
   const previewKey = JSON.stringify([previewCron, previewTimezone]);
   const preview = previewResult?.key === previewKey ? previewResult : null;
   const previewRejected = Boolean(preview && "error" in preview &&
@@ -84,7 +110,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const assignees = options && "data" in options ? options.data : [];
   const eligibleAssignee = assignees.some((agent) => agent.uuid === assigneeUuid);
   const canSave = !saving && projectUuid && eligibleAssignee && name.trim() && previewCron &&
-    previewTimezone && title.trim() && hasNonEmptyAcceptanceCriteria(criteria) && preview && "data" in preview;
+    previewTimezone && cadenceValid && title.trim() && hasNonEmptyAcceptanceCriteria(criteria) && preview && "data" in preview;
 
   useEffect(() => {
     if (!projectUuid) return;
@@ -103,7 +129,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   }, [projectUuid]);
 
   useEffect(() => {
-    if (!previewCron || !previewTimezone) return;
+    if (!cadenceValid) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
       void scheduleRequest<string[]>("/preview", {
@@ -122,7 +148,13 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [previewCron, previewTimezone, previewKey]);
+  }, [cadenceValid, previewCron, previewTimezone, previewKey]);
+
+  function updateFromBuilder(next: CronModel) {
+    const text = serializeCronModel(next);
+    // Picking back the stored schedule keeps its original text, so an unedited cron is never rewritten.
+    setCron(text === canonicalCron(initialCron) ? initialCron : text);
+  }
 
   function errorMessage(error: unknown, fallback: "saveError" | "previewError") {
     if (error instanceof ScheduleRequestError && error.reason) {
@@ -254,41 +286,83 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <Label htmlFor={`${formId}-cron`}>{t("cron")}</Label>
-              <Input
-                id={`${formId}-cron`}
-                className="font-mono"
-                value={cron}
-                placeholder={t("cronExample")}
-                onChange={(event) => setCron(event.target.value)}
-                required
-              />
+          <fieldset className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="text-sm font-medium">{t("when")}</legend>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id={`${formId}-advanced`}
+                  checked={advanced}
+                  disabled={advanced && !model}
+                  aria-describedby={advanced && !model ? `${formId}-advanced-hint` : undefined}
+                  onCheckedChange={setAdvanced}
+                />
+                <Label htmlFor={`${formId}-advanced`}>{t("advanced")}</Label>
+              </div>
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor={`${formId}-timezone`}>{t("timezone")}</Label>
-              <Input
-                id={`${formId}-timezone`}
-                value={timezone}
-                placeholder={t("timezoneExample")}
-                onChange={(event) => setTimezone(event.target.value)}
-                required
-              />
-            </div>
+            {advanced ? (
+              <div className="grid gap-2">
+                <Label htmlFor={`${formId}-cron`}>{t("cron")}</Label>
+                <Input
+                  id={`${formId}-cron`}
+                  className="font-mono"
+                  value={cron}
+                  placeholder={t("cronExample")}
+                  onChange={(event) => setCron(event.target.value)}
+                  aria-invalid={cronIssue !== null}
+                  aria-describedby={cronIssue !== null ? `${formId}-cron-error` : undefined}
+                  required
+                />
+                {cronIssue !== null && (
+                  <p id={`${formId}-cron-error`} role="alert" className="text-sm text-destructive">
+                    {locale === "en" ? cronIssue : t("validation.cron")}
+                  </p>
+                )}
+                {!model && (
+                  <p id={`${formId}-advanced-hint`} className="text-xs text-muted-foreground">
+                    {t(cronIssue === null && previewCron ? "notRepresentable" : "builderNeedsValidCron")}
+                  </p>
+                )}
+              </div>
+            ) : model && (
+              <ScheduleBuilder idPrefix={`${formId}-builder`} model={model} onChange={updateFromBuilder} />
+            )}
+          </fieldset>
+          <div className="grid gap-2 sm:max-w-xs">
+            <Label htmlFor={`${formId}-timezone`}>{t("timezone")}</Label>
+            <Input
+              id={`${formId}-timezone`}
+              value={timezone}
+              placeholder={t("timezoneExample")}
+              onChange={(event) => setTimezone(event.target.value)}
+              aria-invalid={!timezoneValid}
+              aria-describedby={!timezoneValid ? `${formId}-timezone-error` : undefined}
+              required
+            />
+            {!timezoneValid && (
+              <p id={`${formId}-timezone-error`} role="alert" className="text-sm text-destructive">
+                {t("validation.timezone")}
+              </p>
+            )}
           </div>
           <div className="space-y-1.5 rounded-md border bg-muted/40 p-3" aria-live="polite" aria-atomic="true">
+            {summary && (
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium">{summary}</p>
+                <p className="text-xs text-muted-foreground"><code>{previewCron}</code> · {previewTimezone}</p>
+              </div>
+            )}
             <p id={`${formId}-next-runs`} className="text-sm font-medium">{t("nextRuns")}</p>
-            {(!previewCron || !previewTimezone) && <p className="text-sm text-muted-foreground">{t("previewPrompt")}</p>}
-            {previewCron && previewTimezone && !preview && (
+            {!cadenceValid && <p className="text-sm text-muted-foreground">{t("previewPrompt")}</p>}
+            {cadenceValid && !preview && (
               <p className="text-sm text-muted-foreground">{t("previewLoading")}</p>
             )}
-            {preview && "error" in preview && (
+            {cadenceValid && preview && "error" in preview && (
               <p className="text-sm text-destructive">
                 {errorMessage(preview.error, "previewError")}
               </p>
             )}
-            {preview && "data" in preview && (
+            {cadenceValid && preview && "data" in preview && (
               <ol aria-labelledby={`${formId}-next-runs`} className="space-y-1 text-sm tabular-nums text-muted-foreground">
                 {preview.data.map((run) => (
                   <li key={run}>
@@ -305,7 +379,9 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
             )}
           </div>
           {/* Stays mounted while the preview reloads or fails transiently, so the paged month survives edits. */}
-          {!previewRejected && <ScheduleCalendar cron={previewCron} timezone={previewTimezone} />}
+          {!previewRejected && (
+            <ScheduleCalendar cron={cronIssue === null ? previewCron : ""} timezone={previewTimezone} />
+          )}
           <div className="flex items-center gap-2">
             <Switch id={`${formId}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
             <Label htmlFor={`${formId}-enabled`}>{t("enabled")}</Label>

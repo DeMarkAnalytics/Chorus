@@ -3,10 +3,6 @@
 import { useRef, useState } from "react";
 import { CalendarClock, Ellipsis, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import cronstrue from "cronstrue";
-import "cronstrue/locales/ja";
-import "cronstrue/locales/ko";
-import "cronstrue/locales/zh_CN";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +18,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { cronstrueSummary } from "./cron-summary";
 import { ScheduleEditor } from "./schedule-editor";
 import { ScheduleHistory } from "./schedule-history";
 import { formatScheduleDate, ScheduleOutcomeBadge, ScheduleTaskLink } from "./schedule-display";
@@ -44,32 +41,10 @@ function templateValues(template: ScheduleTemplate) {
   };
 }
 
-const CRON_LOCALES: Record<string, string> = { zh: "zh_CN", ja: "ja", ko: "ko" };
-
 function CronSummary({ cron, timezone }: Pick<ScheduleDto, "cron" | "timezone">) {
   const locale = useLocale();
   const t = useTranslations("schedules");
-  let summary = t("customSchedule");
-  const [, , dayOfMonth, , dayOfWeek] = cron.trim().split(/\s+/);
-  const andDays = dayOfWeek?.startsWith("+");
-  // Croner ORs the day selectors by default. The formatter can describe those
-  // expressions as AND, and can normalize selectors such as */1 differently.
-  // Standalone last/nearest/nth selectors agree across parsers. Combinations
-  // such as 5-6L and MON-FRI#2 must keep their raw expressions.
-  const ambiguousMonthDay = /[LW]/i.test(dayOfMonth) && !/^(?:LW?|[0-9]{1,2}W)$/i.test(dayOfMonth);
-  const ambiguousWeekDay = /[L#]/i.test(dayOfWeek) &&
-    !/^\+?(?:0*[0-7]|SUN|MON|TUE|WED|THU|FRI|SAT)(?:L|#[1-5])$/i.test(dayOfWeek);
-  const unambiguousDays = andDays || [dayOfMonth, dayOfWeek].some((field) => field === "*" || field === "?");
-  if (unambiguousDays && !ambiguousMonthDay && !ambiguousWeekDay) {
-    try {
-      summary = cronstrue.toString(cron.replace(/\+/g, ""), {
-        locale: CRON_LOCALES[locale] ?? "en",
-        logicalAndDayFields: andDays,
-      });
-    } catch {
-      // The raw cron expression remains visible when the formatter cannot parse it.
-    }
-  }
+  const summary = cronstrueSummary(cron, locale) ?? t("customSchedule");
 
   return (
     <>

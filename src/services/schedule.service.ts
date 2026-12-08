@@ -7,6 +7,7 @@ import {
 } from "@/lib/acceptance-criteria";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { isValidCron, isValidTimezone, nextRuns } from "@/lib/cron";
+import { MAX_CRON_LENGTH } from "@/lib/cron-model";
 import { prisma } from "@/lib/prisma";
 import {
   accessibleProjectUuids,
@@ -51,6 +52,7 @@ export type UpdateScheduleInput = Partial<Omit<CreateScheduleInput, "projectUuid
 type ScheduleTransaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 const MAX_RUNS = 500;
+const PREVIEW_RUNS = 5;
 const RUN_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const newestRuns = [{ startedAt: "desc" }, { scheduledFor: "desc" }] as const;
 
@@ -127,11 +129,12 @@ export function previewNextRuns(
   timezone: string,
   from = new Date(),
 ): Date[] {
-  return upcomingRuns(cron, timezone.trim(), from, 3);
+  return upcomingRuns(cron, timezone.trim(), from, PREVIEW_RUNS);
 }
 
+/** Same rules as the form's `cronError`: at most 256 characters, croner syntax, and a date that can occur. */
 function upcomingRuns(cron: string, timezone: string, from: Date, count: number): Date[] {
-  if (!isValidCron(cron)) throw badRequest("cron", "Schedule requires a valid five-field cron expression");
+  if (cron.length > MAX_CRON_LENGTH || !isValidCron(cron)) throw badRequest("cron", "Schedule requires a valid five-field cron expression");
   if (!isValidTimezone(timezone)) throw badRequest("timezone", "Schedule requires a valid IANA time zone");
   const runs = nextRuns(cron, timezone, from, count);
   if (!runs.length) throw badRequest("noFutureRuns", "Schedule cron expression has no future run");

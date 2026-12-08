@@ -68,6 +68,52 @@
         "assignee": "The schedule’s assignee is no longer eligible for this project"
       }
     },
+    "builder": {
+      "label": "Schedule builder",
+      "fields": {
+        "minute": "Minute",
+        "hour": "Hour",
+        "dayOfMonth": "Day of month",
+        "month": "Month",
+        "dayOfWeek": "Day of week"
+      },
+      "any": {
+        "minute": "Every minute",
+        "hour": "Every hour",
+        "dayOfMonth": "Every day",
+        "month": "Every month",
+        "dayOfWeek": "Any day of the week"
+      },
+      "every": {
+        "minute": "Every N minutes",
+        "hour": "Every N hours",
+        "dayOfMonth": "Every N days",
+        "month": "Every N months",
+        "dayOfWeek": "Every N days of the week"
+      },
+      "values": {
+        "minute": "At specific minutes",
+        "hour": "At specific hours",
+        "dayOfMonth": "On specific days",
+        "month": "In specific months",
+        "dayOfWeek": "On specific weekdays"
+      },
+      "stepLabel": {
+        "minute": "Minute interval",
+        "hour": "Hour interval",
+        "dayOfMonth": "Day interval",
+        "month": "Month interval",
+        "dayOfWeek": "Weekday interval"
+      },
+      "stepUnit": {
+        "minute": "minutes",
+        "hour": "hours",
+        "dayOfMonth": "days",
+        "month": "months",
+        "dayOfWeek": "days of the week"
+      },
+      "dayHint": "Pick days of the month or days of the week, not both. Choosing one resets the other to every day."
+    },
     "editor": {
       "editTitle": "Edit schedule",
       "createTitle": "Create schedule",
@@ -83,10 +129,15 @@
       "noAssignees": "No agents are eligible for this project.",
       "cron": "Cron expression",
       "cronExample": "0 6,15 * * *",
+      "when": "When it runs",
+      "advanced": "Edit as cron",
+      "notRepresentable": "The builder can't show this expression, so edit it as cron text.",
+      "builderNeedsValidCron": "Enter a valid cron expression to switch back to the builder.",
+      "customSummary": "Custom schedule",
       "timezone": "Time zone",
       "timezoneExample": "America/Phoenix",
-      "nextRuns": "Next 3 runs",
-      "previewPrompt": "Enter a five-field cron expression and an IANA time zone.",
+      "nextRuns": "Next 5 runs",
+      "previewPrompt": "Choose a valid schedule and IANA time zone to preview upcoming runs.",
       "previewLoading": "Calculating upcoming runs…",
       "previewError": "Could not preview upcoming runs.",
       "saveError": "Could not save the schedule.",
