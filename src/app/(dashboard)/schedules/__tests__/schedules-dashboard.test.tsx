@@ -3,7 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AuthProvider } from "@/contexts/auth-context";
 import { authFetch } from "@/lib/auth-client";
 import en from "../../../../../messages/en.json";
@@ -205,7 +205,7 @@ describe("Schedules dashboard", () => {
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: report.timezone } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: report.cron } });
 
-    const preview = await form.findByRole("list");
+    const preview = await form.findByRole("list", { name: en.schedules.editor.nextRuns });
     expect(within(preview).getAllByRole("listitem")).toHaveLength(3);
     expect([...preview.querySelectorAll("time")].map((time) => time.dateTime)).toEqual(upcoming);
     expect(within(preview).getAllByText(/6:00 AM/)).toHaveLength(2);
@@ -220,6 +220,32 @@ describe("Schedules dashboard", () => {
     fireEvent.keyDown(assignee, { key: "ArrowDown" });
     expect(await screen.findByRole("option", { name: agent.name })).toBeVisible();
     expect(screen.queryByRole("option", { name: otherAgent.name })).not.toBeInTheDocument();
+  });
+
+  it("embeds a calendar of upcoming runs that follows the entered schedule and time zone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-08T12:00:00.000Z"));
+    onTestFinished(() => { vi.useRealTimers(); });
+    mockSchedules();
+    renderLocalized();
+    await screen.findByRole("row", { name: /Daily report/ });
+    fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
+    const form = within(screen.getByRole("dialog", { name: en.schedules.editor.createTitle }));
+    fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "Asia/Tokyo" } });
+    fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
+
+    const calendar = await form.findByRole("region", { name: en.schedules.calendar.label });
+    const times = () => [...calendar.querySelectorAll("time")];
+    expect(times()).toHaveLength(23);
+    expect(times().every((time) => time.dateTime.endsWith("T00:00:00.000Z"))).toBe(true);
+    expect(within(calendar).getAllByText("9:00 AM").length).toBe(times().length);
+
+    fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "America/Phoenix" } });
+    await waitFor(() => expect(times().every((time) => time.dateTime.endsWith("T16:00:00.000Z"))).toBe(true));
+    fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "30 9 * * *" } });
+    await waitFor(() => expect(times().every((time) => time.dateTime.endsWith("T16:30:00.000Z"))).toBe(true));
+    fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * *" } });
+    await waitFor(() => expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument());
   });
 
   it("sends only changed fields so a rename cannot overwrite a concurrent pause", async () => {

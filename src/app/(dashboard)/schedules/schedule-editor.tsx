@@ -25,6 +25,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { hasNonEmptyAcceptanceCriteria } from "@/lib/acceptance-criteria";
 import type { CreateScheduleInput, ScheduleTemplate } from "@/services/schedule.service";
+import { ScheduleCalendar } from "./schedule-calendar";
 import type { ScheduleDto, ScheduleProject } from "./schedule-types";
 import { scheduleRequest, ScheduleRequestError } from "./use-schedules";
 
@@ -275,7 +276,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
             </div>
           </div>
           <div className="space-y-1.5 rounded-md border bg-muted/40 p-3" aria-live="polite" aria-atomic="true">
-            <p className="text-sm font-medium">{t("nextRuns")}</p>
+            <p id={`${formId}-next-runs`} className="text-sm font-medium">{t("nextRuns")}</p>
             {(!previewCron || !previewTimezone) && <p className="text-sm text-muted-foreground">{t("previewPrompt")}</p>}
             {previewCron && previewTimezone && !preview && (
               <p className="text-sm text-muted-foreground">{t("previewLoading")}</p>
@@ -286,7 +287,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
               </p>
             )}
             {preview && "data" in preview && (
-              <ol className="space-y-1 text-sm tabular-nums text-muted-foreground">
+              <ol aria-labelledby={`${formId}-next-runs`} className="space-y-1 text-sm tabular-nums text-muted-foreground">
                 {preview.data.map((run) => (
                   <li key={run}>
                     <time dateTime={run}>
@@ -301,6 +302,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
               </ol>
             )}
           </div>
+          <ScheduleCalendar cron={previewCron} timezone={previewTimezone} />
           <div className="flex items-center gap-2">
             <Switch id={`${formId}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
             <Label htmlFor={`${formId}-enabled`}>{t("enabled")}</Label>

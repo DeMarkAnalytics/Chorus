@@ -1,5 +1,13 @@
 {
   "schedules": {
+    "calendar": {
+      "label": "今後の実行カレンダー",
+      "caption": "{month} の今後の実行（{timezone}）",
+      "previousMonth": "前の月",
+      "nextMonth": "次の月",
+      "more": "さらに実行あり",
+      "empty": "今月の実行はありません。"
+    },
     "title": "スケジュール",
     "create": "スケジュールを作成",
     "filterProject": "プロジェクトで絞り込む",

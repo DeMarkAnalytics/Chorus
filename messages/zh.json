@@ -1,5 +1,13 @@
 {
   "schedules": {
+    "calendar": {
+      "label": "即将运行日历",
+      "caption": "{month} 的即将运行时间（{timezone}）",
+      "previousMonth": "上个月",
+      "nextMonth": "下个月",
+      "more": "更多运行",
+      "empty": "本月没有运行。"
+    },
     "title": "计划任务",
     "create": "创建计划",
     "filterProject": "按项目筛选",
