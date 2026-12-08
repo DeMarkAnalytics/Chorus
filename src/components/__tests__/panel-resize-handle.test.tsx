@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("next-intl", () => ({
   useTranslations: () => (key: string) => key,
@@ -44,10 +44,15 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
 const handle = () => screen.getByRole("separator");
+const move = (el: HTMLElement, init: { pointerId: number; clientX: number }) => {
+  fireEvent.pointerMove(el, init);
+  act(() => void vi.advanceTimersToNextFrame());
+};
 const panelWidth = () => screen.getByTestId("panel").style.width;
 
 describe("PanelResizeHandle", () => {
@@ -87,6 +92,43 @@ describe("PanelResizeHandle", () => {
     expect(handle().getAttribute("aria-valuenow")).toBe("960");
   });
 
+  it("coalesces pointer moves into one width update per frame", () => {
+    render(<Harness />);
+    const h = handle();
+    const raf = vi.spyOn(window, "requestAnimationFrame");
+    fireEvent.pointerDown(h, { pointerId: 5, button: 0, clientX: 1000 });
+    fireEvent.pointerMove(h, { pointerId: 5, clientX: 990 });
+    fireEvent.pointerMove(h, { pointerId: 5, clientX: 950 });
+    expect(raf).toHaveBeenCalledTimes(1);
+    expect(panelWidth()).toBe("480px");
+    act(() => void vi.advanceTimersToNextFrame());
+    expect(panelWidth()).toBe("530px");
+  });
+
+  it("applies a pending frame's position when the drag ends", () => {
+    render(<Harness />);
+    const h = handle();
+    fireEvent.pointerDown(h, { pointerId: 6, button: 0, clientX: 1000 });
+    fireEvent.pointerMove(h, { pointerId: 6, clientX: 900 });
+    fireEvent.pointerUp(h, { pointerId: 6, clientX: 900 });
+    expect(panelWidth()).toBe("580px");
+    vi.advanceTimersByTime(PANEL_PERSIST_DELAY_MS);
+    expect(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY)).toBe("580");
+  });
+
+  it("keeps two open panels in step", () => {
+    render(
+      <>
+        <Harness />
+        <Harness />
+      </>,
+    );
+    const [first] = screen.getAllByRole("separator");
+    fireEvent.keyDown(first, { key: "End" });
+    const panels = screen.getAllByTestId("panel");
+    expect(panels.map((p) => p.style.width)).toEqual(["960px", "960px"]);
+  });
+
   it("ignores unrelated keys", () => {
     render(<Harness />);
     fireEvent.keyDown(handle(), { key: "a" });
@@ -100,11 +142,11 @@ describe("PanelResizeHandle", () => {
     fireEvent.pointerDown(h, { pointerId: 7, button: 0, clientX: 1000 });
     expect(h.setPointerCapture).toHaveBeenCalledWith(7);
 
-    fireEvent.pointerMove(h, { pointerId: 7, clientX: 900 });
+    move(h, { pointerId: 7, clientX: 900 });
     expect(panelWidth()).toBe("580px");
-    fireEvent.pointerMove(h, { pointerId: 7, clientX: 0 });
+    move(h, { pointerId: 7, clientX: 0 });
     expect(panelWidth()).toBe("960px");
-    fireEvent.pointerMove(h, { pointerId: 7, clientX: 1050 });
+    move(h, { pointerId: 7, clientX: 1050 });
     expect(panelWidth()).toBe("430px");
 
     vi.advanceTimersByTime(PANEL_PERSIST_DELAY_MS);
@@ -115,7 +157,7 @@ describe("PanelResizeHandle", () => {
     vi.advanceTimersByTime(PANEL_PERSIST_DELAY_MS);
     expect(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY)).toBe("430");
 
-    fireEvent.pointerMove(h, { pointerId: 7, clientX: 500 });
+    move(h, { pointerId: 7, clientX: 500 });
     expect(panelWidth()).toBe("430px");
   });
 
@@ -123,13 +165,13 @@ describe("PanelResizeHandle", () => {
     render(<Harness />);
     const h = handle();
     fireEvent.pointerDown(h, { pointerId: 1, button: 2, clientX: 1000 });
-    fireEvent.pointerMove(h, { pointerId: 1, clientX: 900 });
+    move(h, { pointerId: 1, clientX: 900 });
     expect(panelWidth()).toBe("480px");
 
     fireEvent.pointerDown(h, { pointerId: 2, button: 0, clientX: 1000 });
-    fireEvent.pointerMove(h, { pointerId: 3, clientX: 900 });
+    move(h, { pointerId: 3, clientX: 900 });
     expect(panelWidth()).toBe("480px");
-    fireEvent.pointerMove(h, { pointerId: 2, clientX: 960 });
+    move(h, { pointerId: 2, clientX: 960 });
     fireEvent.pointerCancel(h, { pointerId: 2 });
     vi.advanceTimersByTime(PANEL_PERSIST_DELAY_MS);
     expect(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY)).toBe("520");
