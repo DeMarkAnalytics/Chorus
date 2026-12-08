@@ -135,4 +135,40 @@ describe("usePanelUrl", () => {
     rerender();
     expect(result.current.selectedId).toBeNull();
   });
+
+  // A path route (/tasks/<id>?tab=activity) has no ?panel=; the seed must hold.
+  it("keeps a path-route seed across re-renders until the panel closes", () => {
+    setUrl("tab=activity");
+    const { result, rerender } = renderHook(() => usePanelUrl("/base", "task-1"));
+    rerender();
+    rerender();
+    expect(result.current.selectedId).toBe("task-1");
+    expect(result.current.selectedTab).toBe("activity");
+
+    act(() => {
+      result.current.closePanel();
+    });
+    setUrl("");
+    rerender();
+    expect(result.current.selectedId).toBeNull();
+  });
+
+  it("moves a path-route seed into ?panel= on a tab switch", () => {
+    const { result } = renderHook(() => usePanelUrl("/base", "task-1"));
+    act(() => {
+      result.current.switchTab("activity");
+    });
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("panel")).toBe("task-1");
+    expect(params.get("tab")).toBe("activity");
+  });
+
+  it("follows a new path-route seed on a reused instance", () => {
+    const { result, rerender } = renderHook(({ id }) => usePanelUrl("/base", id), {
+      initialProps: { id: "task-1" },
+    });
+    expect(result.current.selectedId).toBe("task-1");
+    rerender({ id: "task-2" });
+    expect(result.current.selectedId).toBe("task-2");
+  });
 });

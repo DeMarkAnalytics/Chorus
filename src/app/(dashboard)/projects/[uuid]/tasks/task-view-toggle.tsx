@@ -92,7 +92,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
   const [view, setView] = useState<"kanban" | "dag" | "list">("kanban");
 
   const basePath = `/projects/${projectUuid}/tasks`;
-  const { selectedId: selectedTaskUuid, openPanel, closePanel } = usePanelUrl(basePath, initialSelectedTaskUuid);
+  const { selectedId: selectedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath, initialSelectedTaskUuid);
 
   const router = useRouter();
   const pathname = usePathname();
@@ -341,6 +341,8 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
               currentUserUuid={currentUserUuid}
               onClose={closePanel}
               onDependencyChange={handleDependencyChange}
+              urlTab={selectedTab}
+              onTabChange={switchTab}
             />
           )}
         </>
@@ -352,6 +354,8 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
           selectedTaskUuid={selectedTaskUuid}
           onTaskSelect={openPanel}
           onPanelClose={closePanel}
+          selectedTab={selectedTab}
+          onTabChange={switchTab}
           scopeFilter={scopeFilter}
         />
       ) : (
@@ -368,6 +372,8 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
               currentUserUuid={currentUserUuid}
               onClose={closePanel}
               onDependencyChange={handleDependencyChange}
+              urlTab={selectedTab}
+              onTabChange={switchTab}
             />
           )}
         </div>

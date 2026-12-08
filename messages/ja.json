@@ -224,7 +224,8 @@
     "genericError": "エラーが発生しました。もう一度お試しください。",
     "unknown": "不明",
     "system": "システム",
-    "confirmDelete": "削除してもよろしいですか？"
+    "confirmDelete": "削除してもよろしいですか？",
+    "resizePanel": "パネルのサイズを変更"
   },
   "theme": {
     "toggleLabel": "テーマ",
@@ -811,6 +812,10 @@
       "label": "Idea：{title}",
       "fallbackTitle": "関連付けられた Idea",
       "clear": "Idea フィルターをクリア"
+    },
+    "tabs": {
+      "overview": "概要",
+      "activity": "アクティビティ"
     }
   },
   "proposals": {

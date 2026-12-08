@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 /**
@@ -24,15 +24,11 @@ import { useSearchParams } from "next/navigation";
  * - switchTab(tab): replaceState updating only ?tab=
  * - Preserves other query params (filters, etc.)
  *
- * `initialSelectedId` is retained for API compatibility but is no longer the
- * source of truth — `useSearchParams()` supersedes it. It seeds ONLY the very
- * first render (server prerender, where `useSearchParams()` is empty), then is
- * dropped: after that, `useSearchParams()` is authoritative. The fallback must
- * not leak past first paint — otherwise closing a deep-linked panel (server
- * seeded `initialSelectedId` from `?panel=`) would resolve `null ?? seed` back
- * to the seed and re-stick the panel open, breaking the close button. A
- * `<Suspense>` boundary above this hook is required by Next.js so the rest of
- * the route can still be statically prerendered.
+ * `initialSelectedId` seeds the selection when the URL has no `?panel=` (path
+ * routes such as /tasks/<id>, and the server prerender). It is dropped once the URL
+ * carries a panel param or `closePanel` runs. A `<Suspense>` boundary above this
+ * hook is required by Next.js so the rest of the route can still be statically
+ * prerendered.
  *
  * Writes use `window.history.replaceState` (not router.replace): per the Next.js
  * App Router docs, this updates `useSearchParams()` reactively WITHOUT a soft
@@ -42,19 +38,19 @@ import { useSearchParams } from "next/navigation";
 export function usePanelUrl(basePath: string, initialSelectedId?: string | null) {
   const searchParams = useSearchParams();
 
-  // The server-provided seed applies only to the first render frame (prerender,
-  // where useSearchParams() is empty). Once the client has rendered once,
-  // useSearchParams() is the sole source of truth — so we never fall back to the
-  // seed again. Without this gate the fallback leaks into every render: after a
-  // deep-linked `?panel=X` close, `get("panel")` is null and `null ?? "X"` would
-  // re-open the panel.
-  const hasRenderedRef = useRef(false);
-  const useSeed = !hasRenderedRef.current;
-  hasRenderedRef.current = true;
-
-  // Derive selection straight from the URL (the tab has no SSR seed and simply
-  // starts unselected).
-  const selectedId = searchParams.get("panel") ?? (useSeed ? initialSelectedId ?? null : null);
+  // The seed covers path routes (/tasks/<id>) and the server prerender, which have
+  // no ?panel=. It holds until the URL carries a panel param or the panel closes,
+  // so a removed ?panel= can never resolve back to it.
+  const [seed, setSeed] = useState<string | null>(initialSelectedId ?? null);
+  const [seedSource, setSeedSource] = useState(initialSelectedId ?? null);
+  if (seedSource !== (initialSelectedId ?? null)) {
+    // A new path route (/tasks/a -> /tasks/b) on a reused instance re-seeds.
+    setSeedSource(initialSelectedId ?? null);
+    setSeed(initialSelectedId ?? null);
+  }
+  const panelParam = searchParams.get("panel");
+  if (panelParam !== null && seed !== null) setSeed(null);
+  const selectedId = panelParam ?? seed;
   const selectedTab = searchParams.get("tab");
 
   /** Build URL with query params, preserving existing non-panel/tab params */
@@ -85,6 +81,7 @@ export function usePanelUrl(basePath: string, initialSelectedId?: string | null)
   );
 
   const closePanel = useCallback(() => {
+    setSeed(null);
     window.history.replaceState(null, "", buildUrl(null));
   }, [buildUrl]);
 

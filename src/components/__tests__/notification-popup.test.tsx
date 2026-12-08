@@ -191,3 +191,23 @@ describe("NotificationPopup — report_created deep link", () => {
     expect(label).toBeTruthy();
   });
 });
+
+describe("NotificationPopup — task deep links", () => {
+  beforeEach(() => {
+    pushSpy.mockReset();
+    fixtureQueue.length = 0;
+    currentLocale = "en";
+  });
+
+  it.each([
+    ["comment_added", "?tab=activity"],
+    ["task_assigned", ""],
+  ])("%s on a task navigates to the task path%s", async (action, suffix) => {
+    const notification = { ...reportNotification(), entityType: "task", entityUuid: "task-9", action, entityTitle: "Task note" };
+    fixtureQueue.push({ notifications: [notification], unreadCount: 1 }, { notifications: [notification], unreadCount: 1 });
+    render(<NotificationPopup onClose={vi.fn()} />);
+    const row = (await screen.findByText("Task note")).closest("button");
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(row!);
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith(`/projects/${PROJECT_UUID}/tasks/task-9${suffix}`));
+  });
+});

@@ -74,6 +74,8 @@ interface KanbanBoardProps {
   selectedTaskUuid?: string | null;
   onTaskSelect: (taskUuid: string) => void;
   onPanelClose: () => void;
+  selectedTab?: string | null;
+  onTabChange?: (tab: string) => void;
   scopeFilter?: TaskScopeFilter | null;
 }
 
@@ -127,7 +129,7 @@ function getUnresolvedDeps(task: Task): { uuid: string; title: string; status: s
   );
 }
 
-export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, scopeFilter }: KanbanBoardProps) {
+export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scopeFilter }: KanbanBoardProps) {
   const t = useTranslations();
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
@@ -553,6 +555,8 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
         projectUuid={projectUuid}
         currentUserUuid={currentUserUuid}
         onClose={onPanelClose}
+        urlTab={selectedTab}
+        onTabChange={onTabChange}
       />
     )}
 

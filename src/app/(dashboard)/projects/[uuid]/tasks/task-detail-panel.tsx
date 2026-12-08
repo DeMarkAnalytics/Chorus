@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { X, Pencil, CheckCircle, Play, Eye, User, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb } from "lucide-react";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import {
   Select,
@@ -68,6 +69,13 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { PANEL_WIDTH_PX } from "@/app/(dashboard)/projects/[uuid]/dashboard/utils";
+import {
+  isTaskPanelTab,
+  readStoredTaskPanelTab,
+  resolveTaskPanelTab,
+  saveTaskPanelTab,
+  type TaskPanelTab,
+} from "@/lib/task-panel-tab";
 
 interface DependencyTask {
   uuid: string;
@@ -135,6 +143,10 @@ interface TaskDetailPanelProps {
   onCreated?: () => void;
   onDependencyChange?: () => void;
   onBack?: () => void;
+  /** The `?tab=` value from the host's panel URL, when the host owns one. */
+  urlTab?: string | null;
+  /** Called on a user tab switch so the host can sync `?tab=`. */
+  onTabChange?: (tab: TaskPanelTab) => void;
 }
 
 // Status color configuration
@@ -256,6 +268,8 @@ export function TaskDetailPanel({
   onCreated,
   onDependencyChange,
   onBack,
+  urlTab,
+  onTabChange,
 }: TaskDetailPanelProps) {
   const t = useTranslations();
   const router = useRouter();
@@ -312,6 +326,25 @@ export function TaskDetailPanel({
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Storage is read after mount (before paint) so the server render and hydration agree.
+  const [activeTab, setActiveTab] = useState<TaskPanelTab>(() => resolveTaskPanelTab(urlTab, null));
+  const [commentCount, setCommentCount] = useState(0);
+  const [countTaskUuid, setCountTaskUuid] = useState(task?.uuid);
+  if (countTaskUuid !== task?.uuid) {
+    setCountTaskUuid(task?.uuid);
+    setCommentCount(0);
+  }
+  useLayoutEffect(() => {
+    setActiveTab(resolveTaskPanelTab(urlTab, readStoredTaskPanelTab()));
+  }, [task?.uuid, urlTab]);
+
+  const handleTabChange = (value: string) => {
+    if (!isTaskPanelTab(value)) return;
+    setActiveTab(value);
+    saveTaskPanelTab(value);
+    onTabChange?.(value);
+  };
 
   // Ownership check fixed (add-agent-instance-addressing): compare BOTH type AND
   // uuid, not uuid alone. This panel is user-facing, so the current actor is the
@@ -436,8 +469,19 @@ export function TaskDetailPanel({
     }
   };
 
+  // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.
+  const showOverview = () => {
+    setActiveTab("overview");
+    onTabChange?.("overview");
+  };
+  const failSave = (message: string) => {
+    setEditError(message);
+    showOverview();
+  };
+
   const handleStartEdit = () => {
     if (!task) return;
+    if (activeTab !== "overview") showOverview();
     setEditTitle(task.title);
     setEditDescription(task.description || "");
     setEditPriority(task.priority);
@@ -477,7 +521,7 @@ export function TaskDetailPanel({
 
   const handleSaveEdit = async () => {
     if (!editTitle.trim()) {
-      setEditError(t("tasks.titleRequired"));
+      failSave(t("tasks.titleRequired"));
       return;
     }
 
@@ -511,7 +555,7 @@ export function TaskDetailPanel({
         onClose();
         router.refresh();
       } else {
-        setEditError(result.error || t("tasks.createFailed"));
+        failSave(result.error || t("tasks.createFailed"));
       }
     } else {
       // Compute change-detection on structured AC: only send the new items
@@ -531,7 +575,7 @@ export function TaskDetailPanel({
       // reject with a 500.
       if (acChanged && filteredEdited.length === 0) {
         setIsSaving(false);
-        setEditError(t("acceptanceCriteria.atLeastOneRequired"));
+        failSave(t("acceptanceCriteria.atLeastOneRequired"));
         return;
       }
 
@@ -564,7 +608,7 @@ export function TaskDetailPanel({
         setIsEditing(false);
         router.refresh();
       } else {
-        setEditError(result.error || t("tasks.updateFailed"));
+        failSave(result.error || t("tasks.updateFailed"));
       }
     }
   };
@@ -894,488 +938,521 @@ export function TaskDetailPanel({
           </div>
         </div>
 
-        {/* Panel Body - Scrollable */}
-        <ScrollArea className="flex-1 min-h-0 [&_[data-slot=scroll-area-viewport]>div]:!block">
-          <div className="flex min-h-full flex-col px-6 py-5">
-            {isEditing ? (
-              renderEditForm()
-            ) : task ? (
-              <motion.div variants={fadeIn} initial="initial" animate="animate">
-                {/* Assignee Section */}
-                <div>
-                  <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                    {t("common.assignee")}
-                  </label>
-                  <div className="mt-2 flex items-center gap-2.5 rounded-lg bg-background p-3">
-                    {task.assignee ? (
-                      <>
-                        {isAgentAssignee(task.assignee) ? (
-                          <AgentAvatar name={task.assignee.name} size={28} className="rounded-full" />
-                        ) : (
-                          <UserAvatar userUuid={task.assignee.uuid} name={task.assignee.name} avatarSeed={task.assignee.avatarSeed} size={28} decorative />
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-foreground">
-                            {task.assignee.name}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {isAgentAssignee(task.assignee)
-                              ? `${t("common.agent")} • ${task.assignee.assignedAt ? formatDateTime(task.assignee.assignedAt) : ''}`
-                              : t("common.user")}
-                          </div>
-                          {/* Pinned (host, cwd) place for an agent_instance assignee. */}
-                          {task.assignee.type === "agent_instance" && task.assignee.instance && (
-                            <div className="mt-1">
-                              <AssigneeInstanceLine
-                                cwd={task.assignee.instance.cwd}
-                                host={task.assignee.instance.host}
-                              />
-                            </div>
+        {/* Panel Body - tabbed when viewing or editing an existing task */}
+        {task ? (
+          <Tabs value={activeTab} onValueChange={handleTabChange} className="flex flex-1 min-h-0 flex-col gap-0">
+            <div className="border-b border-secondary px-6 py-2.5">
+              <TabsList className="w-full">
+                <TabsTrigger value="overview" className="flex-1">
+                  {t("tasks.tabs.overview")}
+                </TabsTrigger>
+                <TabsTrigger value="activity" className="flex-1">
+                  {t("tasks.tabs.activity")}
+                  {commentCount > 0 && (
+                    <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-semibold leading-none text-muted-foreground">
+                      {commentCount}
+                    </span>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+            </div>
+            {/* forceMount keeps both tabs mounted so edits and loaded comments survive a switch. */}
+            <TabsContent value="overview" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
+              <ScrollArea className="flex-1 min-h-0 [&_[data-slot=scroll-area-viewport]>div]:!block">
+                <div className="px-6 py-5">
+                  {isEditing ? (
+                    renderEditForm()
+                  ) : (
+                    <motion.div variants={fadeIn} initial="initial" animate="animate">
+                      {/* Assignee Section */}
+                      <div>
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                          {t("common.assignee")}
+                        </label>
+                        <div className="mt-2 flex items-center gap-2.5 rounded-lg bg-background p-3">
+                          {task.assignee ? (
+                            <>
+                              {isAgentAssignee(task.assignee) ? (
+                                <AgentAvatar name={task.assignee.name} size={28} className="rounded-full" />
+                              ) : (
+                                <UserAvatar userUuid={task.assignee.uuid} name={task.assignee.name} avatarSeed={task.assignee.avatarSeed} size={28} decorative />
+                              )}
+                              <div className="min-w-0">
+                                <div className="text-sm font-medium text-foreground">
+                                  {task.assignee.name}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {isAgentAssignee(task.assignee)
+                                    ? `${t("common.agent")} • ${task.assignee.assignedAt ? formatDateTime(task.assignee.assignedAt) : ''}`
+                                    : t("common.user")}
+                                </div>
+                                {/* Pinned (host, cwd) place for an agent_instance assignee. */}
+                                {task.assignee.type === "agent_instance" && task.assignee.instance && (
+                                  <div className="mt-1">
+                                    <AssigneeInstanceLine
+                                      cwd={task.assignee.instance.cwd}
+                                      host={task.assignee.instance.host}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="text-sm text-[#9A9A9A]">{t("common.unassigned")}</span>
                           )}
                         </div>
-                      </>
-                    ) : (
-                      <span className="text-sm text-[#9A9A9A]">{t("common.unassigned")}</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Active Workers Section */}
-                {activeWorkers.length > 0 && (
-                  <div className="mt-5">
-                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                      {t("sessions.activeWorkers")}
-                    </label>
-                    <div className="mt-2 space-y-1.5">
-                      {activeWorkers.map((worker) => (
-                        <div
-                          key={worker.sessionUuid}
-                          className="flex items-center gap-2.5 rounded-lg bg-background p-2.5"
-                        >
-                          <div className="relative flex-shrink-0">
-                            <AgentAvatar name={worker.agentName} size={28} className="rounded-full" />
-                            <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-green-500 ring-2 ring-background" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-medium text-foreground truncate">
-                              {worker.sessionName}
-                            </div>
-                            <div className="text-[10px] text-[#9A9A9A]">
-                              {worker.agentName} · {formatRelativeTime(worker.checkinAt, t)}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Description Section */}
-                <div className="mt-5">
-                  <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                    {t("common.description")}
-                  </label>
-                  <div className="mt-2">
-                    {task.description ? (
-                      <div className="prose prose-sm max-w-none text-[13px] leading-relaxed text-foreground">
-                        <MarkdownContent>{task.description}</MarkdownContent>
                       </div>
-                    ) : (
-                      <p className="text-sm italic text-[#9A9A9A]">{t("common.noDescription")}</p>
-                    )}
-                  </div>
-                </div>
 
-                {/* Acceptance Criteria Section - legacy only (structured criteria shown below dependencies) */}
-                {task.acceptanceCriteria && !(task.acceptanceCriteriaItems && task.acceptanceCriteriaItems.length > 0) && (
-                  <div className="mt-5">
-                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                      {t("tasks.acceptanceCriteria")}
-                    </label>
-                    <div className="mt-2">
-                      <div className="prose prose-sm max-w-none text-[13px] leading-relaxed text-foreground">
-                        <MarkdownContent>{task.acceptanceCriteria}</MarkdownContent>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Idea Section - Quick Task directly linked to an Idea */}
-                {ideaSource && (
-                  <div className="mt-5">
-                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                      {t("tasks.ideaLink.sourceLabel")}
-                    </label>
-                    <a
-                      href={`/projects/${projectUuid}/dashboard?panel=${ideaSource.uuid}`}
-                      className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-[#F0EDE5] dark:hover:bg-[#26241f] transition-colors"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
-                        <span className="truncate text-xs text-foreground">{ideaSource.title}</span>
-                      </div>
-                    </a>
-                  </div>
-                )}
-
-                {/* Source Section - only show if from proposal */}
-                {source && (
-                  <div className="mt-5">
-                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                      {t("common.source")}
-                    </label>
-                    <a
-                      href={`/projects/${projectUuid}/proposals/${source.uuid}`}
-                      className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-[#F0EDE5] dark:hover:bg-[#26241f] transition-colors"
-                    >
-                      <div className="flex items-center gap-2">
-                        <FileText className="h-3.5 w-3.5 text-primary" />
-                        <span className="text-xs text-foreground">{source.title}</span>
-                      </div>
-                    </a>
-                  </div>
-                )}
-
-                {/* Dependencies Section */}
-                <div className="mt-5">
-                  <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                    {t("tasks.dependencies")}
-                  </label>
-
-                  {depError && (
-                    <div className="mt-2 rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
-                      {depError}
-                    </div>
-                  )}
-
-                  {isLoadingDeps ? (
-                    <div className="mt-2 flex items-center justify-center py-4">
-                      <Loader2 className="h-4 w-4 animate-spin text-[#9A9A9A]" />
-                    </div>
-                  ) : (
-                    <>
-                      {/* Depends On */}
-                      {dependsOn.length > 0 && (
-                        <div className="mt-2">
-                          <div className="flex items-center gap-1.5 mb-1.5">
-                            <ArrowRight className="h-3 w-3 text-[#9A9A9A]" />
-                            <span className="text-[10px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                              {t("tasks.dependsOn")}
-                            </span>
-                          </div>
-                          <div className="space-y-1.5">
-                            {dependsOn.map((dep) => (
+                      {/* Active Workers Section */}
+                      {activeWorkers.length > 0 && (
+                        <div className="mt-5">
+                          <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                            {t("sessions.activeWorkers")}
+                          </label>
+                          <div className="mt-2 space-y-1.5">
+                            {activeWorkers.map((worker) => (
                               <div
-                                key={dep.uuid}
-                                className="group flex items-center justify-between rounded-lg bg-background p-3"
+                                key={worker.sessionUuid}
+                                className="flex items-center gap-2.5 rounded-lg bg-background p-2.5"
                               >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <GitBranch className="h-3.5 w-3.5 shrink-0 text-primary" />
-                                  <span className="text-xs text-foreground truncate">
-                                    {dep.title}
-                                  </span>
-                                  <Badge className={`shrink-0 text-[10px] ${statusColors[dep.status] || ""}`}>
-                                    {t(`status.${statusI18nKeys[dep.status] || dep.status}`)}
-                                  </Badge>
+                                <div className="relative flex-shrink-0">
+                                  <AgentAvatar name={worker.agentName} size={28} className="rounded-full" />
+                                  <span className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full bg-green-500 ring-2 ring-background" />
                                 </div>
-                                {canEdit && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
-                                  onClick={() => handleRemoveDependency(dep.uuid)}
-                                >
-                                  <X className="h-3.5 w-3.5 text-[#9A9A9A] hover:text-[#D32F2F]" />
-                                </Button>
-                                )}
+                                <div className="min-w-0">
+                                  <div className="text-xs font-medium text-foreground truncate">
+                                    {worker.sessionName}
+                                  </div>
+                                  <div className="text-[10px] text-[#9A9A9A]">
+                                    {worker.agentName} · {formatRelativeTime(worker.checkinAt, t)}
+                                  </div>
+                                </div>
                               </div>
                             ))}
                           </div>
                         </div>
                       )}
 
-                      {/* Depended By (blocked by this) */}
-                      {dependedBy.length > 0 && (
-                        <div className="mt-3">
-                          <div className="flex items-center gap-1.5 mb-1.5">
-                            <ArrowRight className="h-3 w-3 rotate-180 text-[#9A9A9A]" />
-                            <span className="text-[10px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                              {t("tasks.blockedByThis")}
-                            </span>
-                          </div>
-                          <div className="space-y-1.5">
-                            {dependedBy.map((dep) => (
-                              <div
-                                key={dep.uuid}
-                                className="group flex items-center justify-between rounded-lg bg-background p-3"
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                  <span className="text-xs text-foreground truncate">
-                                    {dep.title}
-                                  </span>
-                                  <Badge className={`shrink-0 text-[10px] ${statusColors[dep.status] || ""}`}>
-                                    {t(`status.${statusI18nKeys[dep.status] || dep.status}`)}
-                                  </Badge>
-                                </div>
-                                {canEdit && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
-                                  onClick={() => handleRemoveDependedBy(dep.uuid)}
-                                >
-                                  <X className="h-3.5 w-3.5 text-[#9A9A9A] hover:text-[#D32F2F]" />
-                                </Button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {dependsOn.length === 0 && dependedBy.length === 0 && (
-                        <p className="mt-2 text-sm italic text-[#9A9A9A]">{t("tasks.noDependencies")}</p>
-                      )}
-
-                      {/* Add Dependency */}
-                      {canEdit && availableDepsForAdd.length > 0 && (
-                        <div className="mt-3">
-                          <Select
-                            key={dependsOn.length}
-                            onValueChange={(uuid) => handleAddDependency(uuid)}
-                          >
-                            <SelectTrigger className="h-8 border-border text-xs text-muted-foreground focus:ring-primary">
-                              <div className="flex items-center gap-1.5">
-                                <Plus className="h-3 w-3" />
-                                <SelectValue placeholder={t("tasks.addDependency")} />
-                              </div>
-                            </SelectTrigger>
-                            <SelectContent>
-                              {availableDepsForAdd.map((t) => (
-                                <SelectItem key={t.uuid} value={t.uuid}>
-                                  <span className="truncate">{t.title}</span>
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-
-                {/* Structured Acceptance Criteria Section */}
-                {task && task.acceptanceCriteriaItems && task.acceptanceCriteriaItems.length > 0 && (() => {
-                  const items = task.acceptanceCriteriaItems!;
-                  const summary = task.acceptanceSummary;
-
-                  const criterionStatusIcon = (status: string) => {
-                    if (status === "passed") return <CircleCheck className="h-4 w-4 text-green-600 dark:text-[#6FD19A]" />;
-                    if (status === "failed") return <CircleX className="h-4 w-4 text-red-600 dark:text-[#F08078]" />;
-                    return <Timer className="h-4 w-4 text-yellow-600 dark:text-[#E0B44E]" />;
-                  };
-
-                  const criterionStatusColor = (status: string) => {
-                    if (status === "passed") return "bg-green-50 text-green-700 dark:bg-[#14281a] dark:text-[#6FD19A]";
-                    if (status === "failed") return "bg-red-50 text-red-700 dark:bg-[#331619] dark:text-[#F08078]";
-                    return "bg-yellow-50 text-yellow-700 dark:bg-[#332a12] dark:text-[#E0B44E]";
-                  };
-
-                  const handleMarkCriterion = async (criterionUuid: string, newStatus: "passed" | "failed") => {
-                    const result = await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }]);
-                    if (result.success) {
-                      router.refresh();
-                    }
-                  };
-
-                  return (
-                    <div className="mt-5">
-                      <div className="flex items-center justify-between">
+                      {/* Description Section */}
+                      <div className="mt-5">
                         <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                          {t("acceptanceCriteria.title")}
+                          {t("common.description")}
                         </label>
-                        {summary && (
-                          <Badge className={criterionStatusColor(task.acceptanceStatus || "pending")} variant="secondary">
-                            {t("acceptanceCriteria.progress", { passed: summary.passed, total: summary.total })}
-                          </Badge>
-                        )}
-                      </div>
-
-                      <div className="mt-2 space-y-2">
-                        {items.map((item) => (
-                          <Card key={item.uuid} className="p-3">
-                            <div className="flex items-start gap-2">
-                              <div className="mt-0.5 shrink-0">
-                                {criterionStatusIcon(item.status)}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="text-xs text-foreground">{item.description}</span>
-                                  <Badge variant="outline" className="text-[10px] shrink-0">
-                                    {item.required ? t("acceptanceCriteria.required") : t("acceptanceCriteria.optional")}
-                                  </Badge>
-                                </div>
-
-                                {/* Dual-track rows */}
-                                <div className="mt-2 space-y-1">
-                                  <div className="flex items-center gap-2 text-[10px]">
-                                    <span className="text-[#9A9A9A] w-20 shrink-0">{t("acceptanceCriteria.devSelfCheck")}</span>
-                                    <Badge className={`text-[10px] ${criterionStatusColor(item.devStatus)}`} variant="secondary">
-                                      {criterionStatusIcon(item.devStatus)}
-                                      <span className="ml-1">{t(`acceptanceCriteria.status.${item.devStatus}`)}</span>
-                                    </Badge>
-                                  </div>
-                                  <div className="flex items-center gap-2 text-[10px]">
-                                    <span className="text-[#9A9A9A] w-20 shrink-0">{t("acceptanceCriteria.verification")}</span>
-                                    <Badge className={`text-[10px] ${criterionStatusColor(item.status)}`} variant="secondary">
-                                      {criterionStatusIcon(item.status)}
-                                      <span className="ml-1">{t(`acceptanceCriteria.status.${item.status}`)}</span>
-                                    </Badge>
-                                  </div>
-                                </div>
-
-                                {/* Evidence — show both tracks separately */}
-                                {item.devEvidence && (
-                                  <div className="mt-2 rounded bg-background p-2">
-                                    <span className="text-[10px] font-medium text-[#9A9A9A]">{t("acceptanceCriteria.devEvidence")}</span>
-                                    <p className="text-[11px] text-foreground mt-0.5">{item.devEvidence}</p>
-                                  </div>
-                                )}
-                                {item.evidence && (
-                                  <div className="mt-2 rounded bg-background p-2">
-                                    <span className="text-[10px] font-medium text-[#9A9A9A]">{t("acceptanceCriteria.verifyEvidence")}</span>
-                                    <p className="text-[11px] text-foreground mt-0.5">{item.evidence}</p>
-                                  </div>
-                                )}
-
-                                {/* Admin action buttons (hidden for Viewers) */}
-                                {!canEdit ? null : item.status === "pending" ? (
-                                  <div className="mt-2 flex gap-2">
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      className="h-8 min-h-[44px] sm:min-h-0 flex-1 sm:flex-none text-xs text-green-700 dark:text-[#6FD19A] border-green-200 dark:border-[#2a4a34] hover:bg-green-50 dark:hover:bg-[#14281a]"
-                                      onClick={() => handleMarkCriterion(item.uuid, "passed")}
-                                    >
-                                      <CircleCheck className="h-3.5 w-3.5 mr-1" />
-                                      {t("acceptanceCriteria.pass")}
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      className="h-8 min-h-[44px] sm:min-h-0 flex-1 sm:flex-none text-xs text-red-700 dark:text-[#F08078] border-red-200 dark:border-[#5a2a2e] hover:bg-red-50 dark:hover:bg-[#331619]"
-                                      onClick={() => handleMarkCriterion(item.uuid, "failed")}
-                                    >
-                                      <CircleX className="h-3.5 w-3.5 mr-1" />
-                                      {t("acceptanceCriteria.fail")}
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  <div className="mt-2">
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      className="h-7 min-h-[44px] sm:min-h-0 text-xs text-[#9A9A9A] hover:text-foreground"
-                                      onClick={async () => {
-                                        const result = await resetCriterionAction(task.uuid, item.uuid);
-                                        if (result.success) router.refresh();
-                                      }}
-                                    >
-                                      {t("acceptanceCriteria.undoVerification")}
-                                    </Button>
-                                  </div>
-                                )}
-                              </div>
+                        <div className="mt-2">
+                          {task.description ? (
+                            <div className="prose prose-sm max-w-none text-[13px] leading-relaxed text-foreground">
+                              <MarkdownContent>{task.description}</MarkdownContent>
                             </div>
-                          </Card>
-                        ))}
-
-                        {/* Gate warning */}
-                        {summary && (summary.requiredPending > 0 || summary.requiredFailed > 0) && (
-                          <div className="flex items-center gap-2 rounded-lg bg-yellow-50 dark:bg-[#332a12] p-3 mt-2">
-                            <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-[#E0B44E] shrink-0" />
-                            <span className="text-xs text-yellow-700 dark:text-[#E0B44E]">
-                              {t("acceptanceCriteria.gateBlocked", { count: summary.requiredPending + summary.requiredFailed })}
-                            </span>
-                          </div>
-                        )}
-                        {summary && summary.requiredPending === 0 && summary.requiredFailed === 0 && summary.required > 0 && (
-                          <div className="flex items-center gap-2 rounded-lg bg-green-50 dark:bg-[#14281a] p-3 mt-2">
-                            <CircleCheck className="h-4 w-4 text-green-600 dark:text-[#6FD19A] shrink-0" />
-                            <span className="text-xs text-green-700 dark:text-[#6FD19A]">
-                              {t("acceptanceCriteria.gateReady")}
-                            </span>
-                          </div>
-                        )}
+                          ) : (
+                            <p className="text-sm italic text-[#9A9A9A]">{t("common.noDescription")}</p>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })()}
 
-                {/* Activity Section - fills remaining space */}
-                <div className="mt-5 flex-1">
-                  <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                    {t("common.activity")}
-                  </label>
-                  <div className="mt-2 space-y-3">
-                    {isLoadingActivities ? (
-                      <div className="flex items-center justify-center py-4">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#9A9A9A]" />
-                      </div>
-                    ) : activities.length === 0 ? (
-                      <p className="text-sm text-[#9A9A9A] italic">{t("common.noActivity")}</p>
-                    ) : (
-                      activities.map((activity) => (
-                        <div key={activity.uuid} className="flex items-start gap-2.5">
-                          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-secondary">
-                            <div className={`h-2 w-2 rounded-full ${getActivityDotColor(activity.action)}`} />
-                          </div>
-                          <div className="flex-1">
-                            <p className="text-xs text-foreground">
-                              {formatActivityMessage(activity, t)}
-                            </p>
-                            <p className="text-[10px] text-[#9A9A9A]">{formatRelativeTime(activity.createdAt, t)}</p>
+                      {/* Acceptance Criteria Section - legacy only (structured criteria shown below dependencies) */}
+                      {task.acceptanceCriteria && !(task.acceptanceCriteriaItems && task.acceptanceCriteriaItems.length > 0) && (
+                        <div className="mt-5">
+                          <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                            {t("tasks.acceptanceCriteria")}
+                          </label>
+                          <div className="mt-2">
+                            <div className="prose prose-sm max-w-none text-[13px] leading-relaxed text-foreground">
+                              <MarkdownContent>{task.acceptanceCriteria}</MarkdownContent>
+                            </div>
                           </div>
                         </div>
-                      ))
-                    )}
-                  </div>
-                </div>
+                      )}
 
-                {/* References Section - external evidence, before Comments */}
-                <div className="mt-5">
-                  <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                    {t("references.title")}
-                  </label>
-                  <div className="mt-2">
-                    <ReferencesSection
-                      targetType="task"
-                      targetUuid={task.uuid}
-                      canWrite
-                      compact
-                    />
-                  </div>
-                </div>
+                      {/* Idea Section - Quick Task directly linked to an Idea */}
+                      {ideaSource && (
+                        <div className="mt-5">
+                          <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                            {t("tasks.ideaLink.sourceLabel")}
+                          </label>
+                          <a
+                            href={`/projects/${projectUuid}/dashboard?panel=${ideaSource.uuid}`}
+                            className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-[#F0EDE5] dark:hover:bg-[#26241f] transition-colors"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              <span className="truncate text-xs text-foreground">{ideaSource.title}</span>
+                            </div>
+                          </a>
+                        </div>
+                      )}
 
-                {/* Comments Section - at bottom */}
-                <div className="mt-5">
-                  <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                    {t("comments.title")}
-                  </label>
-                  <div className="mt-3">
-                    <UnifiedComments
-                      targetType="task"
-                      targetUuid={task.uuid}
-                      currentUserUuid={currentUserUuid}
-                      compact
-                    />
+                      {/* Source Section - only show if from proposal */}
+                      {source && (
+                        <div className="mt-5">
+                          <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                            {t("common.source")}
+                          </label>
+                          <a
+                            href={`/projects/${projectUuid}/proposals/${source.uuid}`}
+                            className="mt-2 flex items-center justify-between rounded-lg bg-background p-3 hover:bg-[#F0EDE5] dark:hover:bg-[#26241f] transition-colors"
+                          >
+                            <div className="flex items-center gap-2">
+                              <FileText className="h-3.5 w-3.5 text-primary" />
+                              <span className="text-xs text-foreground">{source.title}</span>
+                            </div>
+                          </a>
+                        </div>
+                      )}
+
+                      {/* Dependencies Section */}
+                      <div className="mt-5">
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                          {t("tasks.dependencies")}
+                        </label>
+
+                        {depError && (
+                          <div className="mt-2 rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
+                            {depError}
+                          </div>
+                        )}
+
+                        {isLoadingDeps ? (
+                          <div className="mt-2 flex items-center justify-center py-4">
+                            <Loader2 className="h-4 w-4 animate-spin text-[#9A9A9A]" />
+                          </div>
+                        ) : (
+                          <>
+                            {/* Depends On */}
+                            {dependsOn.length > 0 && (
+                              <div className="mt-2">
+                                <div className="flex items-center gap-1.5 mb-1.5">
+                                  <ArrowRight className="h-3 w-3 text-[#9A9A9A]" />
+                                  <span className="text-[10px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                                    {t("tasks.dependsOn")}
+                                  </span>
+                                </div>
+                                <div className="space-y-1.5">
+                                  {dependsOn.map((dep) => (
+                                    <div
+                                      key={dep.uuid}
+                                      className="group flex items-center justify-between rounded-lg bg-background p-3"
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <GitBranch className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                        <span className="text-xs text-foreground truncate">
+                                          {dep.title}
+                                        </span>
+                                        <Badge className={`shrink-0 text-[10px] ${statusColors[dep.status] || ""}`}>
+                                          {t(`status.${statusI18nKeys[dep.status] || dep.status}`)}
+                                        </Badge>
+                                      </div>
+                                      {canEdit && (
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
+                                        onClick={() => handleRemoveDependency(dep.uuid)}
+                                      >
+                                        <X className="h-3.5 w-3.5 text-[#9A9A9A] hover:text-[#D32F2F]" />
+                                      </Button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Depended By (blocked by this) */}
+                            {dependedBy.length > 0 && (
+                              <div className="mt-3">
+                                <div className="flex items-center gap-1.5 mb-1.5">
+                                  <ArrowRight className="h-3 w-3 rotate-180 text-[#9A9A9A]" />
+                                  <span className="text-[10px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                                    {t("tasks.blockedByThis")}
+                                  </span>
+                                </div>
+                                <div className="space-y-1.5">
+                                  {dependedBy.map((dep) => (
+                                    <div
+                                      key={dep.uuid}
+                                      className="group flex items-center justify-between rounded-lg bg-background p-3"
+                                    >
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                        <span className="text-xs text-foreground truncate">
+                                          {dep.title}
+                                        </span>
+                                        <Badge className={`shrink-0 text-[10px] ${statusColors[dep.status] || ""}`}>
+                                          {t(`status.${statusI18nKeys[dep.status] || dep.status}`)}
+                                        </Badge>
+                                      </div>
+                                      {canEdit && (
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0"
+                                        onClick={() => handleRemoveDependedBy(dep.uuid)}
+                                      >
+                                        <X className="h-3.5 w-3.5 text-[#9A9A9A] hover:text-[#D32F2F]" />
+                                      </Button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {dependsOn.length === 0 && dependedBy.length === 0 && (
+                              <p className="mt-2 text-sm italic text-[#9A9A9A]">{t("tasks.noDependencies")}</p>
+                            )}
+
+                            {/* Add Dependency */}
+                            {canEdit && availableDepsForAdd.length > 0 && (
+                              <div className="mt-3">
+                                <Select
+                                  key={dependsOn.length}
+                                  onValueChange={(uuid) => handleAddDependency(uuid)}
+                                >
+                                  <SelectTrigger className="h-8 border-border text-xs text-muted-foreground focus:ring-primary">
+                                    <div className="flex items-center gap-1.5">
+                                      <Plus className="h-3 w-3" />
+                                      <SelectValue placeholder={t("tasks.addDependency")} />
+                                    </div>
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {availableDepsForAdd.map((t) => (
+                                      <SelectItem key={t.uuid} value={t.uuid}>
+                                        <span className="truncate">{t.title}</span>
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      {/* Structured Acceptance Criteria Section */}
+                      {task && task.acceptanceCriteriaItems && task.acceptanceCriteriaItems.length > 0 && (() => {
+                        const items = task.acceptanceCriteriaItems!;
+                        const summary = task.acceptanceSummary;
+
+                        const criterionStatusIcon = (status: string) => {
+                          if (status === "passed") return <CircleCheck className="h-4 w-4 text-green-600 dark:text-[#6FD19A]" />;
+                          if (status === "failed") return <CircleX className="h-4 w-4 text-red-600 dark:text-[#F08078]" />;
+                          return <Timer className="h-4 w-4 text-yellow-600 dark:text-[#E0B44E]" />;
+                        };
+
+                        const criterionStatusColor = (status: string) => {
+                          if (status === "passed") return "bg-green-50 text-green-700 dark:bg-[#14281a] dark:text-[#6FD19A]";
+                          if (status === "failed") return "bg-red-50 text-red-700 dark:bg-[#331619] dark:text-[#F08078]";
+                          return "bg-yellow-50 text-yellow-700 dark:bg-[#332a12] dark:text-[#E0B44E]";
+                        };
+
+                        const handleMarkCriterion = async (criterionUuid: string, newStatus: "passed" | "failed") => {
+                          const result = await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }]);
+                          if (result.success) {
+                            router.refresh();
+                          }
+                        };
+
+                        return (
+                          <div className="mt-5">
+                            <div className="flex items-center justify-between">
+                              <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                                {t("acceptanceCriteria.title")}
+                              </label>
+                              {summary && (
+                                <Badge className={criterionStatusColor(task.acceptanceStatus || "pending")} variant="secondary">
+                                  {t("acceptanceCriteria.progress", { passed: summary.passed, total: summary.total })}
+                                </Badge>
+                              )}
+                            </div>
+
+                            <div className="mt-2 space-y-2">
+                              {items.map((item) => (
+                                <Card key={item.uuid} className="p-3">
+                                  <div className="flex items-start gap-2">
+                                    <div className="mt-0.5 shrink-0">
+                                      {criterionStatusIcon(item.status)}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="text-xs text-foreground">{item.description}</span>
+                                        <Badge variant="outline" className="text-[10px] shrink-0">
+                                          {item.required ? t("acceptanceCriteria.required") : t("acceptanceCriteria.optional")}
+                                        </Badge>
+                                      </div>
+
+                                      {/* Dual-track rows */}
+                                      <div className="mt-2 space-y-1">
+                                        <div className="flex items-center gap-2 text-[10px]">
+                                          <span className="text-[#9A9A9A] w-20 shrink-0">{t("acceptanceCriteria.devSelfCheck")}</span>
+                                          <Badge className={`text-[10px] ${criterionStatusColor(item.devStatus)}`} variant="secondary">
+                                            {criterionStatusIcon(item.devStatus)}
+                                            <span className="ml-1">{t(`acceptanceCriteria.status.${item.devStatus}`)}</span>
+                                          </Badge>
+                                        </div>
+                                        <div className="flex items-center gap-2 text-[10px]">
+                                          <span className="text-[#9A9A9A] w-20 shrink-0">{t("acceptanceCriteria.verification")}</span>
+                                          <Badge className={`text-[10px] ${criterionStatusColor(item.status)}`} variant="secondary">
+                                            {criterionStatusIcon(item.status)}
+                                            <span className="ml-1">{t(`acceptanceCriteria.status.${item.status}`)}</span>
+                                          </Badge>
+                                        </div>
+                                      </div>
+
+                                      {/* Evidence — show both tracks separately */}
+                                      {item.devEvidence && (
+                                        <div className="mt-2 rounded bg-background p-2">
+                                          <span className="text-[10px] font-medium text-[#9A9A9A]">{t("acceptanceCriteria.devEvidence")}</span>
+                                          <p className="text-[11px] text-foreground mt-0.5">{item.devEvidence}</p>
+                                        </div>
+                                      )}
+                                      {item.evidence && (
+                                        <div className="mt-2 rounded bg-background p-2">
+                                          <span className="text-[10px] font-medium text-[#9A9A9A]">{t("acceptanceCriteria.verifyEvidence")}</span>
+                                          <p className="text-[11px] text-foreground mt-0.5">{item.evidence}</p>
+                                        </div>
+                                      )}
+
+                                      {/* Admin action buttons (hidden for Viewers) */}
+                                      {!canEdit ? null : item.status === "pending" ? (
+                                        <div className="mt-2 flex gap-2">
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-8 min-h-[44px] sm:min-h-0 flex-1 sm:flex-none text-xs text-green-700 dark:text-[#6FD19A] border-green-200 dark:border-[#2a4a34] hover:bg-green-50 dark:hover:bg-[#14281a]"
+                                            onClick={() => handleMarkCriterion(item.uuid, "passed")}
+                                          >
+                                            <CircleCheck className="h-3.5 w-3.5 mr-1" />
+                                            {t("acceptanceCriteria.pass")}
+                                          </Button>
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-8 min-h-[44px] sm:min-h-0 flex-1 sm:flex-none text-xs text-red-700 dark:text-[#F08078] border-red-200 dark:border-[#5a2a2e] hover:bg-red-50 dark:hover:bg-[#331619]"
+                                            onClick={() => handleMarkCriterion(item.uuid, "failed")}
+                                          >
+                                            <CircleX className="h-3.5 w-3.5 mr-1" />
+                                            {t("acceptanceCriteria.fail")}
+                                          </Button>
+                                        </div>
+                                      ) : (
+                                        <div className="mt-2">
+                                          <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="h-7 min-h-[44px] sm:min-h-0 text-xs text-[#9A9A9A] hover:text-foreground"
+                                            onClick={async () => {
+                                              const result = await resetCriterionAction(task.uuid, item.uuid);
+                                              if (result.success) router.refresh();
+                                            }}
+                                          >
+                                            {t("acceptanceCriteria.undoVerification")}
+                                          </Button>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </Card>
+                              ))}
+
+                              {/* Gate warning */}
+                              {summary && (summary.requiredPending > 0 || summary.requiredFailed > 0) && (
+                                <div className="flex items-center gap-2 rounded-lg bg-yellow-50 dark:bg-[#332a12] p-3 mt-2">
+                                  <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-[#E0B44E] shrink-0" />
+                                  <span className="text-xs text-yellow-700 dark:text-[#E0B44E]">
+                                    {t("acceptanceCriteria.gateBlocked", { count: summary.requiredPending + summary.requiredFailed })}
+                                  </span>
+                                </div>
+                              )}
+                              {summary && summary.requiredPending === 0 && summary.requiredFailed === 0 && summary.required > 0 && (
+                                <div className="flex items-center gap-2 rounded-lg bg-green-50 dark:bg-[#14281a] p-3 mt-2">
+                                  <CircleCheck className="h-4 w-4 text-green-600 dark:text-[#6FD19A] shrink-0" />
+                                  <span className="text-xs text-green-700 dark:text-[#6FD19A]">
+                                    {t("acceptanceCriteria.gateReady")}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {/* References Section - external evidence */}
+                      <div className="mt-5">
+                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                          {t("references.title")}
+                        </label>
+                        <div className="mt-2">
+                          <ReferencesSection
+                            targetType="task"
+                            targetUuid={task.uuid}
+                            canWrite
+                            compact
+                          />
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+              </ScrollArea>
+            </TabsContent>
+            <TabsContent value="activity" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
+              <ScrollArea className="flex-1 min-h-0 [&_[data-slot=scroll-area-viewport]>div]:!block">
+                <div className="px-6 py-5">
+                  {/* Comments Section */}
+                  <div>
+                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                      {t("comments.title")}
+                    </label>
+                    <div className="mt-3">
+                      <UnifiedComments
+                        key={task.uuid}
+                        targetType="task"
+                        targetUuid={task.uuid}
+                        currentUserUuid={currentUserUuid}
+                        onCountChange={setCommentCount}
+                        compact
+                      />
+                    </div>
+                  </div>
+
+                  {/* Activity Section */}
+                  <div className="mt-5">
+                    <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
+                      {t("common.activity")}
+                    </label>
+                    <div className="mt-2 space-y-3">
+                      {isLoadingActivities ? (
+                        <div className="flex items-center justify-center py-4">
+                          <Loader2 className="h-4 w-4 animate-spin text-[#9A9A9A]" />
+                        </div>
+                      ) : activities.length === 0 ? (
+                        <p className="text-sm text-[#9A9A9A] italic">{t("common.noActivity")}</p>
+                      ) : (
+                        activities.map((activity) => (
+                          <div key={activity.uuid} className="flex items-start gap-2.5">
+                            <div className="flex h-5 w-5 items-center justify-center rounded-full bg-secondary">
+                              <div className={`h-2 w-2 rounded-full ${getActivityDotColor(activity.action)}`} />
+                            </div>
+                            <div className="flex-1">
+                              <p className="text-xs text-foreground">
+                                {formatActivityMessage(activity, t)}
+                              </p>
+                              <p className="text-[10px] text-[#9A9A9A]">{formatRelativeTime(activity.createdAt, t)}</p>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
                 </div>
-              </motion.div>
-            ) : null}
-          </div>
-        </ScrollArea>
+              </ScrollArea>
+            </TabsContent>
+          </Tabs>
+        ) : (
+          <ScrollArea className="flex-1 min-h-0 [&_[data-slot=scroll-area-viewport]>div]:!block">
+            <div className="px-6 py-5">{isEditing ? renderEditForm() : null}</div>
+          </ScrollArea>
+        )}
 
         {/* Panel Footer */}
         <div className="border-t border-secondary px-6 py-4">
