@@ -16,39 +16,29 @@ const WEEKDAYS = Array.from({ length: 7 }, (_, index) => new Date(Date.UTC(2023,
 interface ScheduleCalendarProps {
   cron: string;
   timezone: string;
-  /** Overrides the current time; tests pin it. */
-  now?: Date;
 }
 
-export function ScheduleCalendar({ cron: cronProp, timezone: timezoneProp, now: nowProp }: ScheduleCalendarProps) {
+export function ScheduleCalendar({ cron: cronProp, timezone: timezoneProp }: ScheduleCalendarProps) {
   const t = useTranslations("schedules.calendar");
   const format = useFormatter();
   // Recomputing a month can take tens of ms, so let keystrokes in the form render first.
   const cron = useDeferredValue(cronProp);
   const timezone = useDeferredValue(timezoneProp);
-  const [mountedAt] = useState(() => new Date());
-  const now = nowProp ?? mountedAt;
+  const [now] = useState(() => new Date());
   const [offset, setOffset] = useState(0);
-  const valid = isValidCron(cron) && isValidTimezone(timezone);
-  const today = valid ? zonedDate(now, timezone) : null;
-  const month = today ? addMonths(today, offset) : null;
-  const year = month?.year;
-  const monthIndex = month?.month;
-  const runs = useMemo(
-    () => (year === undefined || monthIndex === undefined
-      ? null
-      : monthRuns(cron, timezone, { year, month: monthIndex, day: 1 }, now, RUNS_PER_DAY)),
-    [cron, timezone, now, year, monthIndex],
-  );
+  const view = useMemo(() => {
+    if (!isValidCron(cron) || !isValidTimezone(timezone)) return null;
+    const today = zonedDate(now, timezone);
+    const month = addMonths(today, offset);
+    return { today, month, runs: monthRuns(cron, timezone, month, now, RUNS_PER_DAY) };
+  }, [cron, timezone, now, offset]);
 
-  if (!month || !runs || !today) return null;
-
-  const monthLabel = format.dateTime(new Date(Date.UTC(month.year, month.month, 1)), {
-    month: "long", year: "numeric", timeZone: "UTC",
-  });
-  const leading = new Date(Date.UTC(month.year, month.month, 1)).getUTCDay();
+  if (!view) return null;
+  const { today, month, runs } = view;
+  const firstOfMonth = new Date(Date.UTC(month.year, month.month, 1));
+  const monthLabel = format.dateTime(firstOfMonth, { month: "long", year: "numeric", timeZone: "UTC" });
   const cells: (number | null)[] = [
-    ...Array<null>(leading).fill(null),
+    ...Array<null>(firstOfMonth.getUTCDay()).fill(null),
     ...Array.from({ length: daysInMonth(month.year, month.month) }, (_, index) => index + 1),
   ];
   while (cells.length % 7) cells.push(null);
@@ -62,7 +52,7 @@ export function ScheduleCalendar({ cron: cronProp, timezone: timezoneProp, now: 
         <div className="flex gap-1">
           <Button
             type="button" variant="ghost" size="icon" className="size-7"
-            aria-label={t("previousMonth")} disabled={offset === 0}
+            aria-label={t("previousMonth")} disabled={isCurrentMonth}
             onClick={() => setOffset((value) => Math.max(0, value - 1))}
           >
             <ChevronLeft className="size-4" />

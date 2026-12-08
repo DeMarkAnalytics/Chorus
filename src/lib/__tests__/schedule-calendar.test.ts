@@ -7,9 +7,12 @@ const hours = (a: Date, b: Date) => (b.getTime() - a.getTime()) / 3_600_000;
 
 describe("zonedDayStart", () => {
   it("returns local midnight, including on DST days", () => {
-    expect(zonedDayStart({ year: 2026, month: 10, day: 1 }, NY).toISOString()).toBe("2026-11-01T04:00:00.000Z");
-    expect(zonedDayStart({ year: 2026, month: 10, day: 2 }, NY).toISOString()).toBe("2026-11-02T05:00:00.000Z");
-    expect(hours(zonedDayStart({ year: 2026, month: 10, day: 1 }, NY), zonedDayStart({ year: 2026, month: 10, day: 2 }, NY))).toBe(25);
+    const fallBack = zonedDayStart({ year: 2026, month: 10, day: 1 }, NY);
+    const nextDay = zonedDayStart({ year: 2026, month: 10, day: 2 }, NY);
+    expect(fallBack.toISOString()).toBe("2026-11-01T04:00:00.000Z");
+    expect(nextDay.toISOString()).toBe("2026-11-02T05:00:00.000Z");
+    expect(hours(fallBack, nextDay)).toBe(25);
+    expect(zonedDayStart({ year: 2026, month: 10, day: 31 }, NY)).toEqual(zonedDayStart({ year: 2026, month: 11, day: 1 }, NY));
     expect(hours(zonedDayStart({ year: 2026, month: 2, day: 8 }, NY), zonedDayStart({ year: 2026, month: 2, day: 9 }, NY))).toBe(23);
     expect(zonedDayStart({ year: 2026, month: 0, day: 1 }, "Asia/Kolkata").toISOString()).toBe("2025-12-31T18:30:00.000Z");
   });
@@ -26,13 +29,13 @@ describe("month helpers", () => {
   it("counts days and steps across year ends", () => {
     expect(daysInMonth(2028, 1)).toBe(29);
     expect(daysInMonth(2026, 1)).toBe(28);
-    expect(addMonths({ year: 2026, month: 11, day: 8 }, 1)).toEqual({ year: 2027, month: 0, day: 1 });
-    expect(addMonths({ year: 2026, month: 11, day: 8 }, 13)).toEqual({ year: 2028, month: 0, day: 1 });
+    expect(addMonths({ year: 2026, month: 11 }, 1)).toEqual({ year: 2027, month: 0 });
+    expect(addMonths({ year: 2026, month: 11 }, 13)).toEqual({ year: 2028, month: 0 });
   });
 });
 
 function flatten(days: Map<number, { runs: Date[] }>) {
-  return [...days.entries()].sort(([a], [b]) => a - b).flatMap(([, day]) => day.runs.map((run) => run.toISOString()));
+  return [...days.values()].flatMap((day) => day.runs.map((run) => run.toISOString()));
 }
 
 describe("monthRuns", () => {
@@ -47,9 +50,9 @@ describe("monthRuns", () => {
 
   it.each(cases)("equals the shared nextRuns output bucketed by local day for %s in %s", (cron, tz) => {
     // March and November hold the New York DST changes; September holds Santiago's skipped midnight.
-    for (const month of tz === NY ? [{ year: 2026, month: 2, day: 1 }, { year: 2026, month: 10, day: 1 }] : [{ year: 2026, month: 8, day: 1 }]) {
-      const from = zonedDayStart(month, tz);
-      const end = zonedDayStart(addMonths(month, 1), tz);
+    for (const month of tz === NY ? [{ year: 2026, month: 2 }, { year: 2026, month: 10 }] : [{ year: 2026, month: 8 }]) {
+      const from = zonedDayStart({ ...month, day: 1 }, tz);
+      const end = zonedDayStart({ ...addMonths(month, 1), day: 1 }, tz);
       const expected = nextRuns(cron, tz, new Date(from.getTime() - 1), 300)
         .filter((run) => run < end).map((run) => run.toISOString());
       const days = monthRuns(cron, tz, month, new Date(0), 100);
@@ -61,7 +64,7 @@ describe("monthRuns", () => {
   }, 30_000);
 
   it("keeps a run on its local day across the fall-back boundary", () => {
-    const days = monthRuns("0 23 * * *", NY, { year: 2026, month: 10, day: 1 }, new Date(0), 3);
+    const days = monthRuns("0 23 * * *", NY, { year: 2026, month: 10 }, new Date(0), 3);
     expect(days.get(1)?.runs.map((run) => run.toISOString())).toEqual(["2026-11-02T04:00:00.000Z"]);
     expect(days.get(30)?.runs.map((run) => run.toISOString())).toEqual(["2026-12-01T04:00:00.000Z"]);
     expect(days.size).toBe(30);
@@ -69,18 +72,18 @@ describe("monthRuns", () => {
 
   it("skips past runs and caps each day, flagging the rest", () => {
     const now = new Date("2026-12-08T15:00:30.000Z");
-    const days = monthRuns("* * * * *", "UTC", { year: 2026, month: 11, day: 1 }, now, 3);
+    const days = monthRuns("* * * * *", "UTC", { year: 2026, month: 11 }, now, 3);
     expect([...days.keys()]).toEqual(Array.from({ length: 24 }, (_, index) => index + 8));
     expect(days.get(8)).toEqual({
       runs: ["15:01", "15:02", "15:03"].map((time) => new Date(`2026-12-08T${time}:00.000Z`)),
       more: true,
     });
-    expect(monthRuns("0 12 * * *", "UTC", { year: 2026, month: 11, day: 1 }, now, 3).get(8)).toBeUndefined();
+    expect(monthRuns("0 12 * * *", "UTC", { year: 2026, month: 11 }, now, 3).get(8)).toBeUndefined();
   });
 
   it("includes a run at the first instant of the month and is empty for months without runs", () => {
-    const january = monthRuns("0 0 1 1 *", NY, { year: 2027, month: 0, day: 1 }, new Date(0), 3);
+    const january = monthRuns("0 0 1 1 *", NY, { year: 2027, month: 0 }, new Date(0), 3);
     expect(january.get(1)?.runs.map((run) => run.toISOString())).toEqual(["2027-01-01T05:00:00.000Z"]);
-    expect(monthRuns("0 0 1 1 *", NY, { year: 2027, month: 1, day: 1 }, new Date(0), 3).size).toBe(0);
+    expect(monthRuns("0 0 1 1 *", NY, { year: 2027, month: 1 }, new Date(0), 3).size).toBe(0);
   });
 });

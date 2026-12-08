@@ -1,9 +1,12 @@
-import { nextRuns } from "./cron";
+import { runIterator } from "./cron";
 
-export interface ZonedDate {
+export interface YearMonth {
   year: number;
   /** 0-11, like Date#getUTCMonth. */
   month: number;
+}
+
+export interface ZonedDate extends YearMonth {
   day: number;
 }
 
@@ -46,8 +49,9 @@ function offsetAt(instant: number, timeZone: string): number {
 }
 
 /** The first instant of a local calendar day in `timeZone`; DST days are 23 or 25 hours long. */
-export function zonedDayStart({ year, month, day }: ZonedDate, timeZone: string): Date {
-  const wall = Date.UTC(year, month, day);
+export function zonedDayStart(date: ZonedDate, timeZone: string): Date {
+  const wall = Date.UTC(date.year, date.month, date.day);
+  const day = new Date(wall).getUTCDate(); // normalizes overflow such as day 32
   const guess = wall - offsetAt(wall, timeZone);
   let start = wall - offsetAt(guess, timeZone);
   if (zonedDate(new Date(start), timeZone).day !== day) {
@@ -66,34 +70,36 @@ export function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 }
 
-export function addMonths({ year, month }: ZonedDate, count: number): ZonedDate {
+export function addMonths({ year, month }: YearMonth, count: number): YearMonth {
   const total = year * 12 + month + count;
-  return { year: Math.floor(total / 12), month: total % 12, day: 1 };
+  return { year: Math.floor(total / 12), month: total % 12 };
 }
 
-/**
- * Upcoming runs after `now` in one local month, keyed by day of month. Each day holds at most `perDay`
- * runs; `nextRuns` is queried once per day that has runs, so empty stretches cost one lookup.
- */
+/** Upcoming runs after `now` in one local month, keyed by day of month, at most `perDay` per day. */
 export function monthRuns(
   cron: string,
   timeZone: string,
-  { year, month }: ZonedDate,
+  { year, month }: YearMonth,
   now: Date,
   perDay: number,
 ): Map<number, CalendarDay> {
   const days = new Map<number, CalendarDay>();
-  const monthEnd = zonedDayStart({ ...addMonths({ year, month, day: 1 }, 1), day: 1 }, timeZone).getTime();
-  // nextRuns excludes `from`, so step back 1 ms to include a run at the exact start.
-  let cursor = Math.max(now.getTime(), zonedDayStart({ year, month, day: 1 }, timeZone).getTime() - 1);
-  while (cursor < monthEnd) {
-    const runs = nextRuns(cron, timeZone, new Date(cursor), perDay + 1);
-    if (!runs.length || runs[0].getTime() >= monthEnd) break;
-    const first = zonedDate(runs[0], timeZone);
-    const sameDay = runs.filter((run) => zonedDate(run, timeZone).day === first.day && run.getTime() < monthEnd);
-    days.set(first.day, { runs: sameDay.slice(0, perDay), more: sameDay.length > perDay });
-    if (first.day >= daysInMonth(year, month)) break;
-    cursor = Math.max(cursor + 1, zonedDayStart({ year, month, day: first.day + 1 }, timeZone).getTime() - 1);
+  const next = runIterator(cron, timeZone);
+  const monthStart = zonedDayStart({ year, month, day: 1 }, timeZone).getTime();
+  const monthEnd = zonedDayStart({ year, month, day: daysInMonth(year, month) + 1 }, timeZone);
+  // croner excludes `after`, so start 1 ms early to include a run at the month's first instant.
+  let run = next(new Date(Math.max(now.getTime(), monthStart - 1)));
+  while (run && run < monthEnd) {
+    const { day } = zonedDate(run, timeZone);
+    const dayEnd = zonedDayStart({ year, month, day: day + 1 }, timeZone);
+    const runs: Date[] = [];
+    while (run && run < dayEnd && runs.length < perDay) {
+      runs.push(run);
+      run = next(run);
+    }
+    const more = run !== null && run < dayEnd;
+    days.set(day, { runs, more });
+    if (more) run = next(new Date(dayEnd.getTime() - 1));
   }
   return days;
 }
