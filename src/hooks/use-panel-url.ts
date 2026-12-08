@@ -42,6 +42,12 @@ export function usePanelUrl(basePath: string, initialSelectedId?: string | null)
   // no ?panel=. It holds until the URL carries a panel param or the panel closes,
   // so a removed ?panel= can never resolve back to it.
   const [seed, setSeed] = useState<string | null>(initialSelectedId ?? null);
+  const [seedSource, setSeedSource] = useState(initialSelectedId ?? null);
+  if (seedSource !== (initialSelectedId ?? null)) {
+    // A new path route (/tasks/a -> /tasks/b) on a reused instance re-seeds.
+    setSeedSource(initialSelectedId ?? null);
+    setSeed(initialSelectedId ?? null);
+  }
   const panelParam = searchParams.get("panel");
   if (panelParam !== null && seed !== null) setSeed(null);
   const selectedId = panelParam ?? seed;

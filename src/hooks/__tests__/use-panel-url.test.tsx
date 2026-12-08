@@ -162,4 +162,13 @@ describe("usePanelUrl", () => {
     expect(params.get("panel")).toBe("task-1");
     expect(params.get("tab")).toBe("activity");
   });
+
+  it("follows a new path-route seed on a reused instance", () => {
+    const { result, rerender } = renderHook(({ id }) => usePanelUrl("/base", id), {
+      initialProps: { id: "task-1" },
+    });
+    expect(result.current.selectedId).toBe("task-1");
+    rerender({ id: "task-2" });
+    expect(result.current.selectedId).toBe("task-2");
+  });
 });
