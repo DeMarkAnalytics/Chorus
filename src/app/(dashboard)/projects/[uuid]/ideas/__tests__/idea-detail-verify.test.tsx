@@ -10,6 +10,7 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { expectResizedPanel, mockDesktopPanelViewport } from "@/__test-utils__/resizable-panel";
 import userEvent from "@testing-library/user-event";
 
 const { refreshMock, getTasksForIdeaActionMock } = vi.hoisted(() => ({
@@ -258,5 +259,17 @@ describe("/ideas IdeaDetailPanel — Yolo gating includes directly linked Quick 
     renderPanel({ status: "open", elaborationStatus: null });
     await waitFor(() => expect(getTasksForIdeaActionMock).toHaveBeenCalled());
     expect(await screen.findByRole("button", { name: "Yolo" })).toBeTruthy();
+  });
+});
+
+describe("/ideas IdeaDetailPanel — shared resize", () => {
+  it("applies the stored width with a handle on desktop", async () => {
+    const restore = mockDesktopPanelViewport(640);
+    try {
+      renderPanel();
+      await waitFor(() => expectResizedPanel(640));
+    } finally {
+      restore();
+    }
   });
 });

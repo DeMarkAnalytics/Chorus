@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { MarkdownContent } from "@/components/markdown-content";
 import { normalizeNewlines, DOC_TYPE_I18N_KEYS } from "./utils";
-import { PANEL_WIDTH_PX } from "../utils";
+import { PanelResizeHandle } from "@/components/panel-resize-handle";
+import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
 
 interface DocumentPanelProps {
   title: string;
@@ -22,6 +23,8 @@ interface DocumentPanelProps {
 export function DocumentPanel({ title, type, content, mode = "overlay", onClose, onBack }: DocumentPanelProps) {
   const tDocs = useTranslations("documents");
 
+  const panelWidth = useResizablePanelWidth();
+  const panelId = useId();
   const [hasAnimated, setHasAnimated] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setHasAnimated(true), 300);
@@ -52,17 +55,17 @@ export function DocumentPanel({ title, type, content, mode = "overlay", onClose,
         />
       )}
 
-      {/* Panel — full-width on mobile, fixed 480px from md (768px) up. Matches
-          the idea-detail-panel sidebar's `w-full md:w-[480px]` convention so all
-          three panels share one breakpoint. */}
+      {/* Panel — full width below md; from md up the shared resizable width. */}
       <div
-        className={`fixed top-14 md:top-0 flex h-[calc(100%-3.5rem)] md:h-full w-full md:w-[480px] flex-col bg-card shadow-xl border-l border-border ${
+        id={panelId}
+        className={`fixed top-14 md:top-0 flex h-[calc(100%-3.5rem)] md:h-full w-full flex-col bg-card shadow-xl border-l border-border ${
           isSideBySide
             ? `z-40 ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`
             : `z-50 right-0 ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`
         }`}
-        style={isSideBySide ? { right: `${PANEL_WIDTH_PX}px` } : undefined}
+        style={resizablePanelStyle(panelWidth, isSideBySide)}
       >
+        {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}
         {/* Header */}
         <div className="flex items-center justify-between border-b border-secondary px-6 py-5">
           {onBack && (

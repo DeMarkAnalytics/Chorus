@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, useId } from "react";
+import { PanelResizeHandle } from "@/components/panel-resize-handle";
+import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
@@ -301,6 +303,8 @@ function IdeaDetailPanelContent({
   }, []);
 
   // Slide-in animation
+  const panelWidth = useResizablePanelWidth();
+  const panelId = useId();
   const [hasAnimated, setHasAnimated] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setHasAnimated(true), 300);
@@ -667,10 +671,13 @@ function IdeaDetailPanelContent({
 
       {/* Panel */}
       <div
-        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full md:w-[480px] flex-col border-l border-border bg-card shadow-xl ${
+        id={panelId}
+        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full flex-col border-l border-border bg-card shadow-xl ${
           hasAnimated ? "" : "animate-in slide-in-from-right duration-300"
         }`}
+        style={resizablePanelStyle(panelWidth)}
       >
+        {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}
         {/* Header — a theme reads through the leading TYPE eyebrow (see below),
             not a whole-panel tint, keeping the head calm and uncluttered. */}
         <div className="flex items-center justify-between border-b border-secondary px-6 py-5">

@@ -4,6 +4,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { expectResizedPanel, mockDesktopPanelViewport } from "@/__test-utils__/resizable-panel";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
@@ -190,5 +191,17 @@ describe("TaskDetailPanel tabs", () => {
       </NextIntlClientProvider>,
     );
     expect(tab(en.tasks.tabs.activity).textContent).not.toContain("2");
+  });
+});
+
+describe("TaskDetailPanel — shared resize", () => {
+  it("applies the stored width with a handle on desktop", async () => {
+    const restore = mockDesktopPanelViewport(640);
+    try {
+      renderPanel();
+      await waitFor(() => expectResizedPanel(640));
+    } finally {
+      restore();
+    }
   });
 });

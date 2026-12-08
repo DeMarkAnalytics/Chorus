@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
@@ -171,14 +172,15 @@ export function useResizablePanelWidth({
   // Layout effect so the viewport limits apply before the first paint.
   useLayoutEffect(() => {
     setMaxNow(panelMaxWidth(maxWidth));
-    const mql = window.matchMedia(PANEL_RESIZABLE_QUERY);
-    setIsResizable(mql.matches);
+    // Environments without matchMedia (jsdom) get the full-width, non-resizable layout.
+    const mql = typeof window.matchMedia === "function" ? window.matchMedia(PANEL_RESIZABLE_QUERY) : null;
+    setIsResizable(mql?.matches ?? false);
     const onChange = (e: MediaQueryListEvent) => setIsResizable(e.matches);
-    mql.addEventListener("change", onChange);
+    mql?.addEventListener("change", onChange);
     const onResize = () => setMaxNow(panelMaxWidth(maxWidth));
     window.addEventListener("resize", onResize);
     return () => {
-      mql.removeEventListener("change", onChange);
+      mql?.removeEventListener("change", onChange);
       window.removeEventListener("resize", onResize);
     };
   }, [maxWidth]);
@@ -323,4 +325,16 @@ export function useResizablePanelWidth({
       onLostPointerCapture: endDrag,
     },
   };
+}
+
+/**
+ * Inline style for a resizable panel: its width from md up and, for a panel docked to
+ * the left of another (side-by-side), a right offset equal to the shared width.
+ */
+export function resizablePanelStyle(
+  { width, isResizable }: Pick<ResizablePanelWidth, "width" | "isResizable">,
+  sideBySide = false,
+): CSSProperties | undefined {
+  if (!isResizable) return sideBySide ? { right: PANEL_DEFAULT_WIDTH } : undefined;
+  return sideBySide ? { width, right: width } : { width };
 }
