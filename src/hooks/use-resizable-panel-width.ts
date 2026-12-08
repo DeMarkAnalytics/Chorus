@@ -178,6 +178,8 @@ export function useResizablePanelWidth({
           return;
       }
       e.preventDefault();
+      // At a limit the key changes nothing; saving would overwrite a larger clamped preference.
+      if (clamp(next, min, panelMaxWidth(maxWidth)) === width) return;
       commit(next, true);
     },
     [commit, min, maxWidth, width],

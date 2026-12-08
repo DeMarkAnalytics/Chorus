@@ -145,4 +145,15 @@ describe("PanelResizeHandle", () => {
     vi.advanceTimersByTime(PANEL_PERSIST_DELAY_MS);
     expect(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY)).toBe("900");
   });
+
+  it("does not overwrite the saved width on a key press at the limit", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
+    window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, "900");
+    render(<Harness />);
+    fireEvent.keyDown(handle(), { key: "End" });
+    fireEvent.keyDown(handle(), { key: "ArrowLeft" });
+    vi.advanceTimersByTime(PANEL_PERSIST_DELAY_MS);
+    expect(panelWidth()).toBe("800px");
+    expect(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY)).toBe("900");
+  });
 });

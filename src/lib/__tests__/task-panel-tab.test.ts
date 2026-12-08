@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import {
   TASK_PANEL_TAB_STORAGE_KEY,
@@ -23,18 +24,11 @@ describe("resolveTaskPanelTab", () => {
 });
 
 describe("tab storage", () => {
-  const store = new Map<string, string>();
-  (globalThis as { window?: unknown }).window = {
-    localStorage: {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-    },
-  };
-  afterEach(() => store.clear());
+  afterEach(() => window.localStorage.clear());
 
   it("round-trips under chorus.panel.tab.task", () => {
     saveTaskPanelTab("activity");
-    expect(store.get(TASK_PANEL_TAB_STORAGE_KEY)).toBe("activity");
+    expect(window.localStorage.getItem(TASK_PANEL_TAB_STORAGE_KEY)).toBe("activity");
     expect(TASK_PANEL_TAB_STORAGE_KEY).toBe("chorus.panel.tab.task");
     expect(readStoredTaskPanelTab()).toBe("activity");
   });
