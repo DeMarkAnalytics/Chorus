@@ -201,9 +201,11 @@ export function drawAgentLabel(ctx: Ctx, agent: PlacedAgent) {
   const maxW = labelRect(agent.slot, ZONES[agent.zone].labelChars).w - 2;
   let text = agent.name;
   if (ctx.measureText(text).width > maxW) {
-    let n = text.length - 1;
-    while (n > 0 && ctx.measureText(text.slice(0, n) + "…").width > maxW) n--;
-    text = text.slice(0, n) + "…";
+    // Code points, so a cut never splits a surrogate pair (emoji, CJK Extension B).
+    const chars = [...text];
+    let n = Math.min(chars.length - 1, ZONES[agent.zone].labelChars);
+    while (n > 0 && ctx.measureText(chars.slice(0, n).join("") + "…").width > maxW) n--;
+    text = chars.slice(0, n).join("") + "…";
   }
   const tw = ctx.measureText(text).width;
   const px = agent.slot.x;

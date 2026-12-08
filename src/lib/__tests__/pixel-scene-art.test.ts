@@ -3,7 +3,7 @@ import { drawAgent, drawAgentLabel, drawSceneBackground, drawTopBar } from "@/li
 import { ACTIVITY_ZONE, ZONES, labelRect, type PixelActivity, type PlacedAgent } from "@/lib/pixel-scene-layout";
 
 // Records fill calls; enough of CanvasRenderingContext2D for the painters.
-function recordingCtx(charW = 3) {
+function recordingCtx(charW = 3.01) {
   const rects: Array<[number, number, number, number]> = [];
   const texts: string[] = [];
   const ctx = {
@@ -13,7 +13,8 @@ function recordingCtx(charW = 3) {
     textBaseline: "",
     fillRect: (x: number, y: number, w: number, h: number) => rects.push([x, y, w, h]),
     fillText: (t: string) => texts.push(t),
-    measureText: (t: string) => ({ width: [...t].reduce((w, ch) => w + (ch === "…" ? 3 : charW), 0) }),
+    // Per code point; "…" and Latin glyphs measure 3.01px, as in Chrome at 5px monospace.
+    measureText: (t: string) => ({ width: [...t].reduce((w, ch) => w + (/[\x00-\x7f…]/.test(ch) ? 3.01 : charW), 0) }),
   };
   return { ctx: ctx as unknown as CanvasRenderingContext2D, rects, texts };
 }
@@ -55,12 +56,29 @@ describe("pixel scene art", () => {
     },
   );
 
+  it("shows a name that just fits in full", () => {
+    const { ctx, texts } = recordingCtx();
+    drawAgentLabel(ctx, placed("idle", "Homer"));
+    expect(texts).toEqual(["Homer"]);
+  });
+
+  it("never splits an emoji and handles names wider than one glyph", () => {
+    // At 4px per emoji, a UTF-16 cut of 5 units (2.5 emoji) would fit; a code-point cut keeps 3 whole ones.
+    const { ctx, texts } = recordingCtx(4);
+    drawAgentLabel(ctx, placed("idle", "🤖🤖🤖🤖🤖🤖"));
+    expect(texts).toEqual(["🤖🤖🤖…"]);
+    const narrow = recordingCtx(40);
+    drawAgentLabel(narrow.ctx, placed("idle", "诸葛"));
+    expect(narrow.texts).toEqual(["…"]);
+  });
+
   it("keeps wide-glyph labels inside the zone's label width", () => {
     const { ctx, rects, texts } = recordingCtx(5);
     const agent = placed("idle", "诸葛孔明先生");
     drawAgentLabel(ctx, agent);
     const [, , w] = rects[0];
     expect(w).toBeLessThanOrEqual(labelRect(agent.slot, ZONES[agent.zone].labelChars).w);
+    expect(ctx.measureText(texts[0]).width).toBeLessThanOrEqual(w);
     expect(texts[0].endsWith("…")).toBe(true);
   });
 

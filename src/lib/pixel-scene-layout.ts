@@ -54,8 +54,8 @@ export const ARCADE_ROWS = [{ cabinetY: 228, feetY: 276 }, { cabinetY: 282, feet
 export const ARCADE_X0 = 286;
 export const ARCADE_PITCH = 22;
 export const ARCADE_PER_ROW = SCENE_CAPACITY / ARCADE_ROWS.length;
-// Name labels: 5px monospace, about 3px per character, drawn above the head.
-const LABEL_CHAR_W = 3;
+// Name labels: 5px monospace measures 3.01px per Latin glyph in Chrome (2026-12-08); 3.1 leaves slack.
+const LABEL_CHAR_W = 3.1;
 const LABEL_H = 7;
 export const LABEL_GAP = 19;
 
