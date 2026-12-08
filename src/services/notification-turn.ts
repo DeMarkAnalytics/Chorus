@@ -42,13 +42,8 @@
 // is now unreachable dead code kept only for the field's shape; a follow-up may drop it.)
 // An UN-PINNED wake is unaffected and still goes broadcast → online-first.
 //
-// FAILURE ISOLATION (repo "no silent errors" + the wake notification must always
-// survive): turn creation runs AFTER the notification row already exists, and any
-// throw is logged VISIBLY (never swallowed) but is NOT propagated — a lost turn must
-// never abort or block the notification that was already created. The caller invokes
-// this fire-and-forget; it returns the created turn (for tests / callers that want it)
-// or null when no turn was created (recipient is a human, the agent has no online
-// daemon, the action is not wake-triggering, or creation failed and was logged).
+// Direct callers keep their persisted notification if wake creation fails. The assignment
+// outbox passes a transaction callback so it can handle failures and retry delivery.
 
 import logger from "@/lib/logger";
 import { formatSessionAnchor, parseSessionAnchor } from "@/lib/session-anchor";
@@ -848,9 +843,8 @@ type StoreWake = (write: (
  *     `human_instruction` keystone `deliverTurnPing`). Fire-and-forget + non-fatal (the
  *     persisted turn + reconnect backfill are the durability net). Surface the target.
  *
- * FAILURE ISOLATION: any throw from steps 3-7 is caught, logged VISIBLY, and swallowed —
- * a turn-creation/ping failure MUST NOT abort or block the already-created notification.
- * Returns `{ turn, targetConnectionUuid }` (turn null + target null when no turn created).
+ * Steps 3–7 log failures and return an empty result by default. When `storeWake` is
+ * supplied, failures propagate to the caller so the outbox can retry incomplete delivery.
  */
 export async function createTurnAndResolveTarget(
   ctx: WakeNotificationContext,
@@ -1221,9 +1215,7 @@ export async function createTurnAndResolveTarget(
     return { turn, sessionId, wakeContext, targetConnectionUuid: null, runtimeCwd: null, suppressWake: false };
   } catch (error) {
     if (storeWake) throw error;
-    // VISIBLE failure (repo "no silent errors"): log with full context but DO NOT
-    // rethrow — the notification was already created and must not be aborted by a
-    // turn-creation/ping failure.
+    // The default path already persisted the notification before attempting its wake.
     turnLogger.error(
       {
         err: error,
