@@ -224,7 +224,8 @@
     "genericError": "发生错误，请重试。",
     "unknown": "未知",
     "system": "系统",
-    "confirmDelete": "确定要删除吗？"
+    "confirmDelete": "确定要删除吗？",
+    "resizePanel": "调整面板宽度"
   },
   "theme": {
     "toggleLabel": "主题",

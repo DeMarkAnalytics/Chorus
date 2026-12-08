@@ -224,7 +224,8 @@
     "genericError": "An error occurred. Please try again.",
     "unknown": "Unknown",
     "system": "System",
-    "confirmDelete": "Are you sure you want to delete?"
+    "confirmDelete": "Are you sure you want to delete?",
+    "resizePanel": "Resize panel"
   },
   "theme": {
     "toggleLabel": "Theme",
