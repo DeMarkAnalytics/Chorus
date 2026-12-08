@@ -71,6 +71,16 @@ describe('parseCronModel / serializeCronModel', () => {
     expect(summary).not.toMatch(/^Custom schedule/);
   });
 
+  it('keeps one summary phrase per repeated weekday special', () => {
+    const cron = `0 0 * * ${'0-7#1,'.repeat(30)}1#1`;
+    expect(cron.length).toBeLessThanOrEqual(256);
+    expect(describeCron(cron)).toBe(
+      'On the 1st Sunday of the month, the 1st Monday of the month, the 1st Tuesday of the month, ' +
+        'the 1st Wednesday of the month, the 1st Thursday of the month, the 1st Friday of the month and ' +
+        'the 1st Saturday of the month at 12:00 AM',
+    );
+  });
+
   it('rejects serializing a field with no values', () => {
     const model: CronModel = {
       minute: { kind: 'values', values: [] },
@@ -91,7 +101,8 @@ describe('cronError', () => {
     ['0 24 * * *', 'Hour 24 is out of range (0-23)'],
     ['0 0 0 * *', 'Day of month 0 is out of range (1-31)'],
     ['0 0 * 13 *', 'Month 13 is out of range (1-12)'],
-    ['0 0 * * 8', 'Day of week 8 is out of range (0-6)'],
+    ['0 0 * * 8', 'Day of week 8 is out of range (0-6, or 7 for Sunday)'],
+    ['0 9 * * +', 'Day of week is missing after +'],
     ['abc * * * *', 'Minute value "abc" is not a number'],
     ['not a cron at all', 'Minute value "not" is not a number'],
     ['every weekday please', 'Expected 5 fields (minute hour day-of-month month day-of-week), got 3'],
@@ -106,6 +117,16 @@ describe('cronError', () => {
     expect(isValidCron(cron)).toBe(false);
     expect(parseCronModel(cron)).toEqual({ ok: false, error: message });
     expect(describeCron(cron)).toBeNull();
+  });
+
+  it.each([
+    ['0 0 31 2 *', 'This schedule never runs: no date matches its day and month'],
+    [`0 0 * * ${'1,'.repeat(200)}2`, 'Cron expression is longer than 256 characters'],
+  ])('flags %j in the form while save validation keeps croner rules', (cron, message) => {
+    expect(cronError(cron)).toBe(message);
+    expect(parseCronModel(cron)).toEqual({ ok: false, error: message });
+    expect(describeCron(cron)).toBeNull();
+    expect(isValidCron(cron)).toBe(true);
   });
 
   it('falls back to croner for errors this parser does not catch', () => {
@@ -125,7 +146,16 @@ describe('describeCron', () => {
     ['0 * * * *', 'Every hour'],
     ['30 * * * *', 'Every hour at :30'],
     ['0 */2 * * *', 'Every 2 hours'],
-    ['*/7 * * * *', 'Every 7th minute'],
+    ['*/1 * * * *', 'Every minute'],
+    ['0-59 */1 * * *', 'Every minute'],
+    ['*/45 * * * *', 'Every hour at :00 and :45'],
+    ['0 */5 * * *', 'Every day at 12:00 AM, 5:00 AM, 10:00 AM, 3:00 PM and 8:00 PM'],
+    ['0 9 * */5 *', 'Every day in January, June and November at 9:00 AM'],
+    ['0 9 * * sun-sat', 'Every day at 9:00 AM'],
+    ['0 9 15 * */1', 'Every day at 9:00 AM'],
+    ['0 9 1-31 * 1', 'Every day at 9:00 AM'],
+    ['0 9 1-31 * +1', 'Every Monday at 9:00 AM'],
+    ['0 0 29 2 *', 'On the 29th of February at 12:00 AM'],
     ['0 0 * * *', 'Every day at 12:00 AM'],
     ['30 12 * * *', 'Every day at 12:30 PM'],
     ['0 9,17 * * *', 'Every day at 9:00 AM and 5:00 PM'],

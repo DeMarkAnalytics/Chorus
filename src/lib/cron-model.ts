@@ -1,4 +1,6 @@
-import { cronPatternError } from "./cron";
+import { cronPatternError, nextRuns } from "./cron";
+
+const MAX_CRON_LENGTH = 256;
 
 export type CronFieldName = "minute" | "hour" | "dayOfMonth" | "month" | "dayOfWeek";
 
@@ -73,8 +75,8 @@ function parseNumber(token: string, field: CronFieldName): number {
   const { min, max, label } = BOUNDS[field];
   if (!/^\d+$/.test(token)) throw new CronSyntaxError(`${label} value "${token}" is not a number`);
   const value = Number(token);
-  const shownMax = field === "dayOfWeek" ? 6 : max;
-  if (value < min || value > max) throw new CronSyntaxError(`${label} ${value} is out of range (${min}-${shownMax})`);
+  const range = field === "dayOfWeek" ? "0-6, or 7 for Sunday" : `${min}-${max}`;
+  if (value < min || value > max) throw new CronSyntaxError(`${label} ${value} is out of range (${range})`);
   return value;
 }
 
@@ -110,17 +112,23 @@ function weekdayItem(item: string, out: ParsedCronField): boolean {
   const [from, to] = parseRange(nth[1], "dayOfWeek");
   const which = nth[2] ?? "L";
   const n = which.toUpperCase() === "L" ? "last" : Number(which);
-  for (const day of rangeValues(from, to)) out.specials.push({ kind: "nthWeekday", weekday: day % 7, nth: n });
+  for (const day of rangeValues(from, to)) {
+    const special: CronSpecial = { kind: "nthWeekday", weekday: day % 7, nth: n };
+    if (!out.specials.some((s) => s.kind === "nthWeekday" && s.weekday === special.weekday && s.nth === n)) {
+      out.specials.push(special);
+    }
+  }
   return true;
 }
 
 function monthDayItem(item: string, out: ParsedCronField): boolean {
   const upper = item.toUpperCase();
-  if (upper === "L") out.specials.push({ kind: "lastDay" });
-  else if (upper === "LW") out.specials.push({ kind: "lastWeekday" });
-  else if (/^\d+W$/.test(upper)) {
-    out.specials.push({ kind: "nearestWeekday", day: parseNumber(upper.slice(0, -1), "dayOfMonth") });
-  } else return false;
+  let special: CronSpecial;
+  if (upper === "L") special = { kind: "lastDay" };
+  else if (upper === "LW") special = { kind: "lastWeekday" };
+  else if (/^\d+W$/.test(upper)) special = { kind: "nearestWeekday", day: parseNumber(upper.slice(0, -1), "dayOfMonth") };
+  else return false;
+  if (!out.specials.some((s) => JSON.stringify(s) === JSON.stringify(special))) out.specials.push(special);
   return true;
 }
 
@@ -184,6 +192,7 @@ export function parseCronFields(expression: string): { ok: true; parsed: ParsedC
   if (parts[4].startsWith("+")) {
     dayAnd = true;
     parts[4] = parts[4].slice(1);
+    if (!parts[4]) return { ok: false, error: "Day of week is missing after +" };
   }
   try {
     const fields = {} as Record<CronFieldName, ParsedCronField>;
@@ -215,9 +224,16 @@ export type CronAnalysis =
 
 /** Validates with croner and parses once; shared by the model, the summary and error display. */
 export function analyzeCron(expression: string): CronAnalysis {
+  if ((expression ?? "").length > MAX_CRON_LENGTH) {
+    return { ok: false, error: `Cron expression is longer than ${MAX_CRON_LENGTH} characters` };
+  }
   const patternError = cronPatternError(expression ?? "");
   const fields = parseCronFields(expression);
   if (patternError !== null) return { ok: false, error: fields.ok ? patternError : fields.error };
+  // croner accepts dates that never occur, e.g. February 31st.
+  if (!nextRuns(expression, "UTC", new Date(), 1).length) {
+    return { ok: false, error: "This schedule never runs: no date matches its day and month" };
+  }
   return { ok: true, parsed: fields.ok ? fields.parsed : null };
 }
 

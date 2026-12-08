@@ -5,7 +5,7 @@ const MONTH_LABELS = [
   "July", "August", "September", "October", "November", "December",
 ];
 const WEEKDAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const FIXED_TIME_LIMIT = 4;
+const FIXED_TIME_LIMIT = 6;
 
 function ordinal(n: number): string {
   const tens = n % 100;
@@ -34,8 +34,15 @@ function clock(hour: number, minute: number): string {
   return hourLabel(hour).replace(" ", `${minuteLabel(minute)} `);
 }
 
-function everyNth(step: number, unit: string, span: number): string {
-  return span % step === 0 ? `Every ${step} ${unit}s` : `Every ${ordinal(step)} ${unit}`;
+function coversAll(field: ParsedCronField, size: number): boolean {
+  return field.star || (!field.specials.length && field.values.length === size);
+}
+
+/** Reads a full-range list as `*`, and an uneven step (e.g. 45 minutes) as its values. */
+function plainField(field: ParsedCronField, size: number): ParsedCronField {
+  if (coversAll(field, size)) return { ...field, star: true, step: undefined };
+  if (field.step !== undefined && size % field.step !== 0) return { ...field, step: undefined };
+  return field;
 }
 
 type TimePart = { fixed: string[] } | { text: string };
@@ -47,12 +54,12 @@ function describeTime(minute: ParsedCronField, hour: ParsedCronField): TimePart 
   }
   if (fixedMinutes && hour.step !== undefined && minute.values.length === 1) {
     const m = minute.values[0];
-    return { text: everyNth(hour.step, "hour", 24) + (m ? ` at ${minuteLabel(m)}` : "") };
+    return { text: `Every ${hour.step} hours` + (m ? ` at ${minuteLabel(m)}` : "") };
   }
 
   let text: string;
   if (minute.star) text = "Every minute";
-  else if (minute.step !== undefined) text = everyNth(minute.step, "minute", 60);
+  else if (minute.step !== undefined) text = `Every ${minute.step} minutes`;
   else if (minute.values.length === 1 && minute.values[0] === 0) text = "Every hour";
   else text = `Every hour at ${joinAnd(minute.values.map(minuteLabel))}`;
 
@@ -106,11 +113,20 @@ function monthPhrase(month: ParsedCronField): string {
 
 /** `lead` opens a fixed-time sentence; `suffix` follows a recurring one. */
 function describeDays({ fields, dayAnd }: ParsedCron): { lead: string; suffix: string } {
-  const { dayOfMonth: dom, month, dayOfWeek: dow } = fields;
+  const { dayOfMonth, dayOfWeek } = fields;
+  const month = plainField(fields.month, 12);
   const months = month.star ? "" : monthPhrase(month);
   const inMonths = months ? ` in ${months}` : "";
 
-  if (dom.star && dow.star) return { lead: `Every day${inMonths}`, suffix: inMonths.trim() };
+  // croner ORs the day fields unless one is a literal `*` or `+` is set.
+  const orDays = !dayOfMonth.star && !dayOfWeek.star && !dayAnd;
+  const domAll = coversAll(dayOfMonth, 31);
+  const dowAll = coversAll(dayOfWeek, 7);
+  if ((orDays && (domAll || dowAll)) || (domAll && dowAll)) {
+    return { lead: `Every day${inMonths}`, suffix: inMonths.trim() };
+  }
+  const dom = domAll ? { ...dayOfMonth, star: true } : dayOfMonth;
+  const dow = dowAll ? { ...dayOfWeek, star: true } : dayOfWeek;
   const days = monthDayPhrase(dom);
   if (dow.star) return { lead: `On ${days} of ${months || "every month"}`, suffix: `on ${days} of the month${inMonths}` };
   const weekday = weekdayPhrase(dow);
@@ -135,7 +151,8 @@ export function describeCron(expression: string): string | null {
   const analysis = analyzeCron(expression);
   if (!analysis.ok) return null;
   if (!analysis.parsed) return `Custom schedule (${expression.trim()})`;
-  const time = describeTime(analysis.parsed.fields.minute, analysis.parsed.fields.hour);
+  const { minute, hour } = analysis.parsed.fields;
+  const time = describeTime(plainField(minute, 60), plainField(hour, 24));
   const days = describeDays(analysis.parsed);
   if ("fixed" in time) return `${days.lead} at ${joinAnd(time.fixed)}`;
   return days.suffix ? `${time.text}, ${days.suffix}` : time.text;
