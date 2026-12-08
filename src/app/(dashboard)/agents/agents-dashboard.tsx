@@ -62,6 +62,28 @@ function compareAgents(a: DashboardAgent, b: DashboardAgent, sort: Sort, locale:
   }
 }
 
+function busyLabelKey(window: (typeof BUSY_WINDOWS)[number]) {
+  return window === "24h" ? "busy24h" : "busy7d";
+}
+
+function Heartbeat({ agent, generatedAt }: { agent: DashboardAgent; generatedAt: Date }) {
+  const common = useTranslations("common");
+  const relativeTime = useRelativeTime();
+  if (!agent.lastHeartbeatAt) return common("unknown");
+  return <time dateTime={agent.lastHeartbeatAt}>{relativeTime(agent.lastHeartbeatAt, generatedAt.getTime())}</time>;
+}
+
+function BusyPercent({ agent, window }: { agent: DashboardAgent; window: (typeof BUSY_WINDOWS)[number] }) {
+  const t = useTranslations("agentsDashboard");
+  const format = useFormatter();
+  return (
+    <>
+      <div>{format.number(agent.busyPct[window], { style: "unit", unit: "percent" })}</div>
+      {!agent.historyComplete[window] && <div className="text-xs text-muted-foreground">{t("partialHistory")}</div>}
+    </>
+  );
+}
+
 function SessionList({ sessions }: { sessions: DashboardSession[] }) {
   const t = useTranslations("agentsDashboard");
 
@@ -111,8 +133,6 @@ function SessionList({ sessions }: { sessions: DashboardSession[] }) {
 function AgentCard({ agent, generatedAt }: { agent: DashboardAgent; generatedAt: Date }) {
   const t = useTranslations("agentsDashboard");
   const common = useTranslations("common");
-  const format = useFormatter();
-  const relativeTime = useRelativeTime();
 
   return (
     <Card className="h-full gap-4 py-4" data-testid="agent-card">
@@ -131,19 +151,12 @@ function AgentCard({ agent, generatedAt }: { agent: DashboardAgent; generatedAt:
           </div>
           <div>
             <dt className="text-muted-foreground" title={t("heartbeatHint")}>{t("heartbeat")}</dt>
-            <dd>
-              {agent.lastHeartbeatAt ? (
-                <time dateTime={agent.lastHeartbeatAt}>{relativeTime(agent.lastHeartbeatAt, generatedAt.getTime())}</time>
-              ) : common("unknown")}
-            </dd>
+            <dd><Heartbeat agent={agent} generatedAt={generatedAt} /></dd>
           </div>
           {BUSY_WINDOWS.map((window) => (
             <div key={window}>
-              <dt className="text-muted-foreground">{t(window === "24h" ? "busy24h" : "busy7d")}</dt>
-              <dd className="tabular-nums">
-                <div>{format.number(agent.busyPct[window], { style: "unit", unit: "percent" })}</div>
-                {!agent.historyComplete[window] && <div className="text-xs text-muted-foreground">{t("partialHistory")}</div>}
-              </dd>
+              <dt className="text-muted-foreground">{t(busyLabelKey(window))}</dt>
+              <dd className="tabular-nums"><BusyPercent agent={agent} window={window} /></dd>
             </div>
           ))}
         </dl>
@@ -169,7 +182,6 @@ export function AgentsDashboard({
   const common = useTranslations("common");
   const locale = useLocale();
   const format = useFormatter();
-  const relativeTime = useRelativeTime();
   const { dashboard, status } = useAgentDashboard(canViewAgents, refreshSession);
   const [sort, setSort] = useState<Sort>({ column: "status", direction: "descending" });
   const forbidden = !checkingAccess && (!canViewAgents || status === "forbidden");
@@ -185,7 +197,7 @@ export function AgentsDashboard({
   }
 
   const sortLabel = (column: SortColumn) =>
-    t(column === "24h" ? "busy24h" : column === "7d" ? "busy7d" : column);
+    t(column === "24h" || column === "7d" ? busyLabelKey(column) : column);
 
   function sortHeader(column: SortColumn, label: string) {
     const active = sort.column === column;
@@ -316,17 +328,10 @@ export function AgentsDashboard({
                       <TableCell><Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge></TableCell>
                       <TableCell className="tabular-nums">{agent.activeSessions.length}</TableCell>
                       <TableCell className="max-w-80"><SessionList sessions={agent.activeSessions} /></TableCell>
-                      <TableCell>
-                        {agent.lastHeartbeatAt ? (
-                          <time dateTime={agent.lastHeartbeatAt}>
-                            {relativeTime(agent.lastHeartbeatAt, generatedAt.getTime())}
-                          </time>
-                        ) : common("unknown")}
-                      </TableCell>
+                      <TableCell><Heartbeat agent={agent} generatedAt={generatedAt} /></TableCell>
                       {BUSY_WINDOWS.map((window) => (
                         <TableCell key={window} className="tabular-nums">
-                          <div>{format.number(agent.busyPct[window], { style: "unit", unit: "percent" })}</div>
-                          {!agent.historyComplete[window] && <div className="text-xs text-muted-foreground">{t("partialHistory")}</div>}
+                          <BusyPercent agent={agent} window={window} />
                         </TableCell>
                       ))}
                     </TableRow>
