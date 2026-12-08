@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import {
   Dialog,
@@ -8,17 +8,30 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { PixelCanvas, type PixelCanvasEffect } from "@/components/pixel-canvas";
 import {
-  PixelCanvas,
-  type SlotData,
-  type SlotState,
-  type PixelCanvasEffect,
-} from "@/components/pixel-canvas";
+  assignHomeSlots,
+  placeAgents,
+  type PlacedAgent,
+  type SceneAgent,
+} from "@/lib/pixel-scene-layout";
+import type { TaskSessionInfo } from "@/services/session.service";
 import { getProjectActiveSessionsAction } from "@/app/(dashboard)/projects/[uuid]/actions";
 import { useRealtimeEvent } from "@/contexts/realtime-context";
 import { usePixelActivity } from "@/contexts/pixel-activity-context";
 
 const PIXEL_RECHECK_MS = 30_000;
+
+/** One scene agent per online agent; every listed worker is on a task, so working. */
+export function sceneAgentsFromSessions(sessions: readonly TaskSessionInfo[]): SceneAgent[] {
+  const byAgent = new Map<string, SceneAgent>();
+  for (const s of sessions) {
+    if (!byAgent.has(s.agentUuid)) {
+      byAgent.set(s.agentUuid, { key: s.agentUuid, name: s.agentName, activity: "working" });
+    }
+  }
+  return [...byAgent.values()];
+}
 
 interface PixelCanvasWidgetProps {
   projectUuid: string;
@@ -40,10 +53,10 @@ interface PixelCanvasWidgetProps {
 export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidgetProps) {
   const t = useTranslations("pixelCanvas");
   const { open, setOpen, setAvailable } = usePixelActivity();
-  const [slots, setSlots] = useState<SlotData[]>(
-    Array.from({ length: 7 }, () => ({ state: "empty" as SlotState }))
-  );
-  const [agentCount, setAgentCount] = useState(0);
+  const [placed, setPlaced] = useState<PlacedAgent[]>([]);
+  const [overflowCount, setOverflowCount] = useState(0);
+  // Home slots persist across fetches so agents do not hop between seats.
+  const homesRef = useRef<Map<string, number>>(new Map());
   const [effects, setEffects] = useState<PixelCanvasEffect[]>([]);
 
   // Announce to the shell-level bridge that a project-scoped pixel view is
@@ -63,18 +76,11 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
     const result = await getProjectActiveSessionsAction(projectUuid);
     if (!result.success || !result.data) return;
 
-    const sessions = result.data;
-    const newSlots: SlotData[] = Array.from({ length: 7 }, (_, i) => {
-      const session = sessions[i];
-      if (!session) return { state: "empty" as SlotState };
-      return {
-        state: "typing" as SlotState,
-        sessionName: session.sessionName,
-      };
-    });
-
-    setSlots(newSlots);
-    setAgentCount(sessions.length);
+    const agents = sceneAgentsFromSessions(result.data);
+    const homes = assignHomeSlots(agents.map((a) => a.key), homesRef.current);
+    homesRef.current = homes;
+    setPlaced(placeAgents(agents, homes));
+    setOverflowCount(agents.length - homes.size);
   }, [projectUuid]);
 
   // Initial fetch + SSE-driven refresh via context
@@ -95,7 +101,7 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
   // "View activity" action (via the PixelActivityContext bridge).
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-2xl p-4">
+      <DialogContent className="sm:max-w-4xl p-4">
         <DialogTitle className="text-sm">
           {projectName} — {t("title")}
         </DialogTitle>
@@ -104,9 +110,9 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
         </DialogDescription>
         <div className="overflow-hidden rounded-lg border border-border">
           <PixelCanvas
-            slots={slots}
+            agents={placed}
             projectName={projectName}
-            agentCount={agentCount}
+            overflowCount={overflowCount}
             collapsed={!open}
             effects={effects}
             onEffectsConsumed={handleEffectsConsumed}

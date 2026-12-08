@@ -682,11 +682,10 @@ describe("getActiveSessionsForProject", () => {
     expect(result[1].sessionUuid).toBe("s2");
   });
 
-  it("should limit to 7 workers total", async () => {
-    const { getActiveSessionsForProject } = await import("@/services/session.service");
+  it("should limit to ACTIVE_WORKER_LIMIT workers total", async () => {
+    const { getActiveSessionsForProject, ACTIVE_WORKER_LIMIT } = await import("@/services/session.service");
 
-    // Create 10 unique session checkins
-    const checkins = Array.from({ length: 10 }, (_, i) => ({
+    const checkins = Array.from({ length: ACTIVE_WORKER_LIMIT + 3 }, (_, i) => ({
       taskUuid: `t${i}`,
       checkinAt: now,
       session: {
@@ -702,7 +701,7 @@ describe("getActiveSessionsForProject", () => {
 
     const result = await getActiveSessionsForProject(companyUuid, projectUuid);
 
-    expect(result).toHaveLength(7); // max 7 workers
+    expect(result).toHaveLength(ACTIVE_WORKER_LIMIT);
   });
 
   it("should include sessionless workers (agents with in_progress tasks without session)", async () => {
@@ -1269,14 +1268,15 @@ describe("getActiveSessionsForProject daemon turns", () => {
     expect(result).toHaveLength(2);
   });
 
-  it("orders turns after session and direct workers and keeps the 7-slot cap", async () => {
-    const turns = Array.from({ length: 9 }, (_, i) => turn(`b${i}`, `task:T${i}`));
+  it("orders turns after session and direct workers and keeps the worker cap", async () => {
+    const { ACTIVE_WORKER_LIMIT } = await import("@/services/session.service");
+    const turns = Array.from({ length: ACTIVE_WORKER_LIMIT + 2 }, (_, i) => turn(`b${i}`, `task:T${i}`));
     const result = await run(turns, {
       checkins: [{ taskUuid: "C", checkinAt: now, session: { uuid: "s1", name: "sub", agentUuid: "a0", agent: { name: "Agent a0" } } }],
       inProgress: [{ uuid: "D", assigneeType: "agent", assigneeUuid: "a1", updatedAt: live }],
       tasks: turns.map((_, i) => entity(`T${i}`)),
     });
-    expect(result).toHaveLength(7);
+    expect(result).toHaveLength(ACTIVE_WORKER_LIMIT);
     expect(result.map((r) => r.agentUuid).slice(0, 2)).toEqual(["a0", "a1"]); // session, then direct
   });
 });

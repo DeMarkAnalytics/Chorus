@@ -595,6 +595,9 @@ export async function getSessionName(sessionUuid: string): Promise<string | null
  *    session key maps to this project; one desk per (agent, entity), skipping work
  *    already shown by 1 or 2.
  */
+// Workers listed for the pixel scene; above its 20-agent capacity so per-agent dedup still fills it.
+export const ACTIVE_WORKER_LIMIT = 40;
+
 export async function getActiveSessionsForProject(
   companyUuid: string,
   projectUuid: string
@@ -637,7 +640,7 @@ export async function getActiveSessionsForProject(
       agentName: c.session.agent.name,
       checkinAt: c.checkinAt.toISOString(),
     });
-    if (results.length >= 7) return results;
+    if (results.length >= ACTIVE_WORKER_LIMIT) return results;
   }
 
   // 2. Sessionless workers: agents doing in_progress tasks without a session
@@ -702,7 +705,7 @@ export async function getActiveSessionsForProject(
     if (!agentUuid || seenDirectAgents.has(agentUuid)) continue;
     seenDirectAgents.add(agentUuid);
     uniqueAgentTasks.push({ agentUuid, updatedAt: task.updatedAt });
-    if (results.length + uniqueAgentTasks.length >= 7) break;
+    if (results.length + uniqueAgentTasks.length >= ACTIVE_WORKER_LIMIT) break;
   }
 
   if (uniqueAgentTasks.length > 0) {
@@ -726,7 +729,7 @@ export async function getActiveSessionsForProject(
     }
   }
 
-  if (results.length >= 7) return results;
+  if (results.length >= ACTIVE_WORKER_LIMIT) return results;
 
   // 3. Daemon turns: where almost all agent work runs; they never check in to sessions.
   const now = new Date();
@@ -782,7 +785,7 @@ export async function getActiveSessionsForProject(
       agentName: t.session.agent.name,
       checkinAt: t.startedAt!.toISOString(),
     });
-    if (results.length >= 7) break;
+    if (results.length >= ACTIVE_WORKER_LIMIT) break;
   }
   return results;
 }
