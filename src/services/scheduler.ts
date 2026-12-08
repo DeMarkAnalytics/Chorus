@@ -7,13 +7,17 @@ const POLL_INTERVAL_MS = 30_000;
 const TICK_CONCURRENCY = 4;
 const TIMELY_PAGE_SIZE = TICK_CONCURRENCY * 4;
 const TICK_PAGE_SIZE = TIMELY_PAGE_SIZE + TICK_CONCURRENCY;
+const DUE_ORDER = [{ nextRunAt: "asc" }, { uuid: "asc" }] as const;
+type ScheduleCursor = { nextRunAt: Date; uuid: string };
+
 const running = new Set<string>();
 const timelyQueue = new Map<string, { schedule: Schedule; now?: Date; complete: () => void }>();
 let timer: ReturnType<typeof setInterval> | undefined;
 let fetching = false;
 let timelyRunning = 0;
 let overdueWork: Promise<void> | undefined;
-let overdueCursor: { nextRunAt: Date; uuid: string } | undefined;
+let timelyCursor: ScheduleCursor | undefined;
+let overdueCursor: ScheduleCursor | undefined;
 
 async function runSchedule(schedule: Schedule, now?: Date) {
   if (running.has(schedule.uuid)) return;
@@ -51,25 +55,58 @@ function dispatchTimely() {
   }
 }
 
+function afterCursor(cursor?: ScheduleCursor) {
+  return cursor && [
+    { nextRunAt: { gt: cursor.nextRunAt } },
+    { nextRunAt: cursor.nextRunAt, uuid: { gt: cursor.uuid } },
+  ];
+}
+
+function nextCursor(page: Schedule[], take: number): ScheduleCursor | undefined {
+  const last = page.at(-1);
+  // Cycle back after the last page so failed ticks retry without blocking later rows.
+  return page.length === take && last?.nextRunAt
+    ? { nextRunAt: last.nextRunAt, uuid: last.uuid }
+    : undefined;
+}
+
+async function readTimelyPage(cutoff: Date, asOf: Date, pendingUuids: string[]) {
+  const where = { enabled: true, nextRunAt: { gte: cutoff, lte: asOf } };
+  const cursor = timelyCursor && timelyCursor.nextRunAt >= cutoff ? timelyCursor : undefined;
+  const page = await prisma.schedule.findMany({
+    where: { ...where, uuid: { notIn: pendingUuids }, OR: afterCursor(cursor) },
+    orderBy: [...DUE_ORDER],
+    take: TIMELY_PAGE_SIZE,
+  });
+  const remaining = TIMELY_PAGE_SIZE - page.length;
+  if (!cursor || remaining === 0) {
+    timelyCursor = nextCursor(page, TIMELY_PAGE_SIZE);
+    return page;
+  }
+
+  const wrapped = await prisma.schedule.findMany({
+    where: { ...where, uuid: { notIn: [...pendingUuids, ...page.map(({ uuid }) => uuid)] } },
+    orderBy: [...DUE_ORDER],
+    take: remaining,
+  });
+  timelyCursor = nextCursor(wrapped, remaining);
+  return [...page, ...wrapped].sort((a, b) =>
+    (a.nextRunAt?.getTime() ?? 0) - (b.nextRunAt?.getTime() ?? 0),
+  );
+}
+
 async function runOverduePage(cutoff: Date, take: number, pendingUuids: string[], now?: Date) {
   const overdue = await prisma.schedule.findMany({
     where: {
       enabled: true,
       uuid: { notIn: pendingUuids },
       nextRunAt: { lt: cutoff, gte: overdueCursor?.nextRunAt },
-      OR: overdueCursor && [
-        { nextRunAt: { gt: overdueCursor.nextRunAt } },
-        { nextRunAt: overdueCursor.nextRunAt, uuid: { gt: overdueCursor.uuid } },
-      ],
+      OR: afterCursor(overdueCursor),
     },
-    orderBy: [{ nextRunAt: "asc" }, { uuid: "asc" }],
+    orderBy: [...DUE_ORDER],
     take,
   });
-  const last = overdue.at(-1);
-  // Cycle back after the last page so failed ticks retry without blocking later rows.
-  overdueCursor = overdue.length === take && last?.nextRunAt
-    ? { nextRunAt: last.nextRunAt, uuid: last.uuid }
-    : undefined;
+  overdueCursor = nextCursor(overdue, take);
 
   for (const schedule of overdue) {
     if (!timelyQueue.has(schedule.uuid)) await runSchedule(schedule, now);
@@ -86,15 +123,7 @@ export async function pollSchedules(now?: Date): Promise<void> {
     expireTimelyQueue(asOf);
 
     const pendingUuids = [...running, ...timelyQueue.keys()];
-    const timely = await prisma.schedule.findMany({
-      where: {
-        enabled: true,
-        uuid: { notIn: pendingUuids },
-        nextRunAt: { gte: cutoff, lte: asOf },
-      },
-      orderBy: { nextRunAt: "asc" },
-      take: TIMELY_PAGE_SIZE,
-    });
+    const timely = await readTimelyPage(cutoff, asOf, pendingUuids);
 
     for (const schedule of timely) {
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -127,5 +156,6 @@ export function startScheduler(): void {
 export function stopScheduler(): void {
   clearInterval(timer);
   timer = undefined;
+  timelyCursor = undefined;
   overdueCursor = undefined;
 }

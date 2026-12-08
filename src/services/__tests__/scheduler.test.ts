@@ -142,6 +142,28 @@ describe("scheduler", () => {
     );
   });
 
+  it.each([false, true])("wraps to retry older timely rows (fresh rows: %s)", async (hasFreshRows) => {
+    const now = new Date("2026-12-05T12:00:00Z");
+    const schedules = Array.from({ length: 32 }, (_, index) => ({
+      uuid: `timely-${String(index).padStart(2, "0")}`,
+      nextRunAt: now,
+    }));
+    const retrying = schedules[0];
+    const fresh = hasFreshRows ? [{ uuid: "fresh", nextRunAt: new Date(now.getTime() + 61_000) }] : [];
+    mockDueSchedules([...fresh, ...schedules.toReversed()]);
+    runDueSchedule.mockImplementationOnce(async () => null).mockImplementation(async (schedule: DueSchedule) => {
+      schedule.nextRunAt = new Date(now.getTime() + 3_600_000);
+    });
+
+    await pollSchedules(new Date(now.getTime() + 1_000));
+    await pollSchedules(new Date(now.getTime() + 31_000));
+    await pollSchedules(new Date(now.getTime() + 61_000));
+
+    expect(runDueSchedule.mock.calls.map(([{ uuid }]) => uuid)).toEqual(
+      [...schedules, retrying, ...fresh].map(({ uuid }) => uuid),
+    );
+  });
+
   it("reserves overdue capacity when the timely page is full", async () => {
     const now = new Date("2026-12-05T12:00:00Z");
     const timely = Array.from({ length: 17 }, (_, index) => ({
