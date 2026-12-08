@@ -8,6 +8,7 @@ import json
 import math
 from pathlib import Path
 import subprocess
+import sys
 
 
 DESIGN = "docs/design.pen"
@@ -48,8 +49,17 @@ def parse_json(content):
     return json.loads(content, object_pairs_hook=unique_object, parse_constant=reject_constant)
 
 
-def finite(value):
-    return type(value) is int or (type(value) is float and math.isfinite(value))
+def bounds(node):
+    values = [node.get(key) for key in ("x", "y", "width", "height")]
+    require(all(type(value) in (int, float) and -sys.float_info.max <= value <= sys.float_info.max
+                for value in values),
+            f"screen coordinates and dimensions must be finite ({node['name']})")
+    # Match the canvas's double-precision coordinates when comparing screen edges.
+    x, y, width, height = map(float, values)
+    right, bottom = x + width, y + height
+    require(x < right and y < bottom and math.isfinite(right) and math.isfinite(bottom),
+            f"screen bounds must have a finite positive extent ({node['name']})")
+    return x, y, right, bottom
 
 
 def walk(nodes):
@@ -78,10 +88,10 @@ def height(node):
 
 def overlap(left, right):
     return (
-        left["x"] < right["x"] + right["width"]
-        and right["x"] < left["x"] + left["width"]
-        and left["y"] < right["y"] + right["height"]
-        and right["y"] < left["y"] + left["height"]
+        left[0] < right[2]
+        and right[0] < left[2]
+        and left[1] < right[3]
+        and right[1] < left[3]
     )
 
 
@@ -125,17 +135,15 @@ def verify(base_bytes, design_bytes):
     for node in added_frames:
         require(node["type"] == "frame" and node.get("children"),
                 "every new screen must be a frame with editable children")
-        require(all(finite(node.get(key)) for key in ("x", "y", "width", "height"))
-                and node["width"] > 0 and node["height"] > 0,
-                f"every new screen must have finite coordinates and positive dimensions ({node['name']})")
+    new_bounds = [bounds(node) for node in added_frames]
     for node in walk(added_frames):
         fields = NODE_FIELDS.get(node["type"])
         require(fields is not None and fields <= node.keys(), f"unsupported or incomplete design node {node['id']}")
 
     existing_bottom = max(node["y"] + height(node) for node in old_frames)
-    new_top = min(node["y"] for node in added_frames)
+    new_top = min(extents[1] for extents in new_bounds)
     require(existing_bottom < new_top, "new frames are not below the existing canvas content")
-    require(not any(overlap(a, b) for a, b in combinations(added_frames, 2)), "new frames overlap one another")
+    require(not any(overlap(a, b) for a, b in combinations(new_bounds, 2)), "new frames overlap one another")
     print(f"All {len(added_frames)} new frames are disjoint and below the original roots "
           f"(original bottom ≤ {existing_bottom:g}, first new top {new_top:g}).")
     print("Light and Dark each include the dashboard, create and edit dialogs, run history, and navigation.")
