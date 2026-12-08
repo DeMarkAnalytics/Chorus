@@ -59,6 +59,14 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
   const homesRef = useRef<Map<string, number>>(new Map());
   // Only the newest fetch may update homes, so a late response cannot reseat agents.
   const fetchSeqRef = useRef(0);
+  // A new project starts from an empty scene; bumping the sequence drops the old project's in-flight fetch.
+  // Declared before useRealtimeEvent so it runs before that hook's first fetch.
+  useEffect(() => {
+    fetchSeqRef.current++;
+    homesRef.current = new Map();
+    setPlaced([]);
+    setOverflowCount(0);
+  }, [projectUuid]);
   const labels = useMemo(
     () => ({
       desks: t("zoneDesks"),

@@ -106,4 +106,15 @@ describe("PixelCanvasWidget scene agents", () => {
     await act(async () => resolveSlow({ success: true, data: [worker("stale")] }));
     expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["fresh"]);
   });
+
+  it("drops a response for the previous project after switching projects", async () => {
+    ctx.open = true;
+    let resolveOld: (v: unknown) => void = () => {};
+    fetchAction.mockReturnValueOnce(new Promise((r) => (resolveOld = r)));
+    const { rerender } = render(<PixelCanvasWidget projectUuid="p1" projectName="P1" />);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    rerender(<PixelCanvasWidget projectUuid="p2" projectName="P2" />);
+    await act(async () => resolveOld({ success: true, data: [worker("old-project-agent")] }));
+    expect(canvasProps.last!.agents).toEqual([]);
+  });
 });
