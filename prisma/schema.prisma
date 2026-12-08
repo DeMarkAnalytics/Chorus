@@ -663,6 +663,11 @@ model AgentSession {
   description  String?
   status       String               @default("active") // active | closed
   lastActiveAt DateTime             @default(now())
+  // Optional self-reported pixel-workspace activity (src/lib/agent-activity.ts).
+  reportedActivity       String? // working | waiting | researching | planning | idle
+  reportedWaitingOn      String? // human | machine
+  reportedActivityReason String?
+  reportedActivityAt     DateTime?
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
   taskCheckins SessionTaskCheckin[]

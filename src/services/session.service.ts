@@ -3,12 +3,23 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { claimTask } from "@/services/task.service";
 import { isTurnRunning } from "@/lib/agent-busy-time";
 import { CLI_SESSION_TRIGGER } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
 import { openSessionInterval, closeSessionIntervals } from "@/services/session-interval.service";
+import {
+  isAgentActivity,
+  isWaitingOn,
+  REPORTED_ACTIVITY_MAX_SKEW_MS,
+  REPORTED_ACTIVITY_REASON_MAX,
+  REPORTED_ACTIVITY_TTL_MS,
+  type AgentActivity,
+  type ReportedActivity,
+  type WaitingOn,
+} from "@/lib/agent-activity";
 
 // ===== Type Definitions =====
 
@@ -400,9 +411,29 @@ export async function getSessionsForTask(
 
 // Heartbeat — refresh lastActiveAt unconditionally on the resolved session.
 // No status mutation; staleness is computed at read time, not stored.
+export interface ReportedActivityInput {
+  activity: AgentActivity;
+  waitingOn?: WaitingOn | null;
+  reason?: string | null;
+}
+
+type ReportedActivityColumns = Pick<
+  Prisma.AgentSessionUpdateInput,
+  "reportedActivity" | "reportedWaitingOn" | "reportedActivityReason" | "reportedActivityAt"
+>;
+
+const CLEARED_REPORT: ReportedActivityColumns = {
+  reportedActivity: null,
+  reportedWaitingOn: null,
+  reportedActivityReason: null,
+  reportedActivityAt: null,
+};
+
+// Without `reported` this only refreshes lastActiveAt, as before; `null` clears the report.
 export async function heartbeatSession(
   companyUuid: string,
-  sessionUuid: string
+  sessionUuid: string,
+  reported?: ReportedActivityInput | null
 ): Promise<void> {
   const session = await prisma.agentSession.findFirst({
     where: { uuid: sessionUuid, companyUuid },
@@ -410,7 +441,68 @@ export async function heartbeatSession(
   });
   if (!session) throw new Error("Session not found");
 
-  await touchLastActiveAt(sessionUuid);
+  if (reported === undefined) {
+    await touchLastActiveAt(sessionUuid);
+    return;
+  }
+  const now = new Date();
+  // Status-guarded so a report racing closeSession is dropped.
+  await prisma.agentSession.updateMany({
+    where: { uuid: sessionUuid, status: "active" },
+    data: {
+      lastActiveAt: now,
+      ...(reported === null
+        ? CLEARED_REPORT
+        : {
+            reportedActivity: reported.activity,
+            reportedWaitingOn: reported.activity === "waiting" ? reported.waitingOn ?? null : null,
+            reportedActivityReason: reported.reason?.slice(0, REPORTED_ACTIVITY_REASON_MAX) || null,
+            reportedActivityAt: now,
+          }),
+    },
+  });
+}
+
+// Newest fresh self-report per agent, across its active sessions.
+export async function getReportedActivitiesForAgents(
+  companyUuid: string,
+  agentUuids: string[],
+  now: Date = new Date()
+): Promise<Map<string, ReportedActivity>> {
+  const result = new Map<string, ReportedActivity>();
+  if (agentUuids.length === 0) return result;
+
+  const rows = await prisma.agentSession.findMany({
+    where: {
+      companyUuid,
+      agentUuid: { in: agentUuids },
+      status: "active",
+      reportedActivityAt: {
+        gt: new Date(now.getTime() - REPORTED_ACTIVITY_TTL_MS),
+        lte: new Date(now.getTime() + REPORTED_ACTIVITY_MAX_SKEW_MS),
+      },
+    },
+    select: {
+      agentUuid: true,
+      reportedActivity: true,
+      reportedWaitingOn: true,
+      reportedActivityReason: true,
+      reportedActivityAt: true,
+    },
+    orderBy: { reportedActivityAt: "desc" },
+  });
+
+  for (const row of rows) {
+    if (result.has(row.agentUuid) || !row.reportedActivityAt) continue;
+    if (!isAgentActivity(row.reportedActivity)) continue;
+    result.set(row.agentUuid, {
+      activity: row.reportedActivity,
+      waitingOn: isWaitingOn(row.reportedWaitingOn) ? row.reportedWaitingOn : null,
+      reason: row.reportedActivityReason,
+      reportedAt: row.reportedActivityAt,
+    });
+  }
+  return result;
 }
 
 // Reopen a closed Session (closed -> active). Atomic single-statement: flips
@@ -432,7 +524,7 @@ export async function reopenSession(
     // The status guard makes a concurrent reopen that loses the race fail (P2025) instead of opening a second interval.
     const reopened = await tx.agentSession.update({
       where: { uuid: sessionUuid, status: "closed" },
-      data: { status: "active", lastActiveAt: new Date() },
+      data: { status: "active", lastActiveAt: new Date(), ...CLEARED_REPORT },
       include: {
         taskCheckins: {
           where: { checkoutAt: null },

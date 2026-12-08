@@ -56,6 +56,7 @@ import {
   sessionCheckinToTask,
   sessionCheckoutFromTask,
   heartbeatSession,
+  getReportedActivitiesForAgents,
   batchGetWorkerCountsForTasks,
   getSessionName,
   listAgentSessions,
@@ -281,7 +282,7 @@ describe("reopenSession", () => {
     expect(result.status).toBe("active");
     expect(mockPrisma.agentSession.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: "active" }),
+        data: expect.objectContaining({ status: "active", reportedActivity: null, reportedActivityAt: null }),
       })
     );
     expect(mockPrisma.agentSessionInterval.create).toHaveBeenCalledWith({
@@ -430,6 +431,104 @@ describe("heartbeatSession", () => {
   it("should throw when session not found", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(null);
     await expect(heartbeatSession(companyUuid, "missing")).rejects.toThrow("Session not found");
+  });
+
+  it("does not touch reported-activity columns without a report", async () => {
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.agentSession.findUnique.mockResolvedValue({ status: "active" });
+    mockPrisma.agentSession.update.mockResolvedValue(makeSession());
+
+    await heartbeatSession(companyUuid, sessionUuid);
+
+    const data = mockPrisma.agentSession.update.mock.calls[0][0].data;
+    expect(Object.keys(data)).toEqual(["lastActiveAt"]);
+  });
+
+  it("stores a reported activity with its timestamp, guarded on an active session", async () => {
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.agentSession.updateMany.mockResolvedValue({ count: 1 });
+
+    await heartbeatSession(companyUuid, sessionUuid, {
+      activity: "waiting",
+      waitingOn: "machine",
+      reason: "x".repeat(500),
+    });
+
+    const { where, data } = mockPrisma.agentSession.updateMany.mock.calls[0][0];
+    expect(where).toEqual({ uuid: sessionUuid, status: "active" });
+    expect(data).toMatchObject({
+      reportedActivity: "waiting",
+      reportedWaitingOn: "machine",
+      reportedActivityAt: expect.any(Date),
+      lastActiveAt: expect.any(Date),
+    });
+    expect(data.reportedActivityReason).toHaveLength(200);
+    expect(mockPrisma.agentSession.update).not.toHaveBeenCalled();
+  });
+
+  it("drops waitingOn for a non-waiting report", async () => {
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.agentSession.updateMany.mockResolvedValue({ count: 1 });
+
+    await heartbeatSession(companyUuid, sessionUuid, { activity: "planning", waitingOn: "human" });
+
+    const { data } = mockPrisma.agentSession.updateMany.mock.calls[0][0];
+    expect(data).toMatchObject({ reportedActivity: "planning", reportedWaitingOn: null, reportedActivityReason: null });
+  });
+
+  it("clears the report when passed null", async () => {
+    mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession());
+    mockPrisma.agentSession.updateMany.mockResolvedValue({ count: 1 });
+
+    await heartbeatSession(companyUuid, sessionUuid, null);
+
+    expect(mockPrisma.agentSession.updateMany.mock.calls[0][0].data).toEqual({
+      lastActiveAt: expect.any(Date),
+      reportedActivity: null,
+      reportedWaitingOn: null,
+      reportedActivityReason: null,
+      reportedActivityAt: null,
+    });
+  });
+});
+
+// ===== getReportedActivitiesForAgents =====
+describe("getReportedActivitiesForAgents", () => {
+  it("returns an empty map without querying for no agents", async () => {
+    const result = await getReportedActivitiesForAgents(companyUuid, [], now);
+    expect(result.size).toBe(0);
+    expect(mockPrisma.agentSession.findMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps the newest valid fresh report per agent", async () => {
+    const newer = new Date(now.getTime() - 60_000);
+    const older = new Date(now.getTime() - 120_000);
+    mockPrisma.agentSession.findMany.mockResolvedValue([
+      { agentUuid: "a1", reportedActivity: "researching", reportedWaitingOn: null, reportedActivityReason: "docs", reportedActivityAt: newer },
+      { agentUuid: "a1", reportedActivity: "working", reportedWaitingOn: null, reportedActivityReason: null, reportedActivityAt: older },
+      { agentUuid: "a2", reportedActivity: "bogus", reportedWaitingOn: null, reportedActivityReason: null, reportedActivityAt: newer },
+      { agentUuid: "a3", reportedActivity: "waiting", reportedWaitingOn: "human", reportedActivityReason: null, reportedActivityAt: older },
+    ]);
+
+    const result = await getReportedActivitiesForAgents(companyUuid, ["a1", "a2", "a3"], now);
+
+    expect(mockPrisma.agentSession.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          companyUuid,
+          agentUuid: { in: ["a1", "a2", "a3"] },
+          status: "active",
+          reportedActivityAt: {
+            gt: new Date(now.getTime() - 15 * 60 * 1000),
+            lte: new Date(now.getTime() + 60 * 1000),
+          },
+        }),
+        orderBy: { reportedActivityAt: "desc" },
+      })
+    );
+    expect(result.get("a1")).toEqual({ activity: "researching", waitingOn: null, reason: "docs", reportedAt: newer });
+    expect(result.has("a2")).toBe(false);
+    expect(result.get("a3")).toMatchObject({ activity: "waiting", waitingOn: "human" });
   });
 });
 

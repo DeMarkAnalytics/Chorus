@@ -1,0 +1,141 @@
+// Pixel workspace activity model: which zone an online agent belongs in.
+
+export const AGENT_ACTIVITIES = ["working", "waiting", "researching", "planning", "idle"] as const;
+export type AgentActivity = (typeof AGENT_ACTIVITIES)[number];
+
+export const WAITING_ON = ["human", "machine"] as const;
+export type WaitingOn = (typeof WAITING_ON)[number];
+
+// A self-report older than this falls back to the lifecycle-derived activity.
+export const REPORTED_ACTIVITY_TTL_MS = 15 * 60 * 1000;
+
+export const REPORTED_ACTIVITY_REASON_MAX = 200;
+
+// Clock skew tolerated on a report stamped in the future.
+export const REPORTED_ACTIVITY_MAX_SKEW_MS = 60 * 1000;
+
+export interface ActivityEntityRef {
+  type: "task" | "idea" | "proposal";
+  uuid: string;
+  title?: string;
+}
+
+export interface ActivityWait {
+  on: WaitingOn;
+  // Free-form detail, e.g. "elaboration", "review", "ci", "rate_limit".
+  kind?: string;
+  entity?: ActivityEntityRef;
+}
+
+// Lifecycle signals for one agent, gathered by the caller from Chorus state.
+export interface AgentLifecycleSignals {
+  // Tasks the agent has in progress.
+  workingTasks?: ActivityEntityRef[];
+  // Ideas with a research turn running for this agent.
+  researching?: ActivityEntityRef[];
+  // Ideas being elaborated and proposals in draft by this agent.
+  planning?: ActivityEntityRef[];
+  // Blockers. One with an `entity` blocks that working task only; one without blocks the agent.
+  waitingOnHuman?: ActivityWait[];
+  waitingOnMachine?: ActivityWait[];
+}
+
+export interface ReportedActivity {
+  activity: AgentActivity;
+  waitingOn?: WaitingOn | null;
+  reason?: string | null;
+  reportedAt: Date | string;
+}
+
+export interface ResolvedActivity {
+  activity: AgentActivity;
+  source: "reported" | "lifecycle";
+  wait?: ActivityWait;
+  entity?: ActivityEntityRef;
+  reason?: string;
+}
+
+export interface ResolveActivityInput {
+  lifecycle: AgentLifecycleSignals;
+  reported?: ReportedActivity | null;
+  now?: Date;
+  ttlMs?: number;
+}
+
+export function isAgentActivity(value: unknown): value is AgentActivity {
+  return typeof value === "string" && (AGENT_ACTIVITIES as readonly string[]).includes(value);
+}
+
+export function isWaitingOn(value: unknown): value is WaitingOn {
+  return typeof value === "string" && (WAITING_ON as readonly string[]).includes(value);
+}
+
+export function isReportFresh(
+  reported: ReportedActivity | null | undefined,
+  now: Date = new Date(),
+  ttlMs: number = REPORTED_ACTIVITY_TTL_MS,
+): reported is ReportedActivity {
+  if (!reported || !isAgentActivity(reported.activity)) return false;
+  const at = new Date(reported.reportedAt).getTime();
+  if (Number.isNaN(at)) return false;
+  const age = now.getTime() - at;
+  return age >= -REPORTED_ACTIVITY_MAX_SKEW_MS && age < ttlMs;
+}
+
+function firstOf(list: ActivityEntityRef[] | undefined): ActivityEntityRef | undefined {
+  return list && list.length > 0 ? list[0] : undefined;
+}
+
+export function resolveActivity({
+  lifecycle,
+  reported,
+  now = new Date(),
+  ttlMs = REPORTED_ACTIVITY_TTL_MS,
+}: ResolveActivityInput): ResolvedActivity {
+  if (isReportFresh(reported, now, ttlMs)) {
+    const result: ResolvedActivity = { activity: reported.activity, source: "reported" };
+    if (reported.reason) result.reason = reported.reason;
+    if (reported.activity === "waiting") {
+      result.wait = { on: reported.waitingOn ?? "machine" };
+    }
+    const entity = entityFor(reported.activity, lifecycle);
+    if (entity) result.entity = entity;
+    return result;
+  }
+
+  const working = lifecycle.workingTasks ?? [];
+  if (working.length > 0) {
+    // Human waits first: they need someone to act.
+    const waits = [...(lifecycle.waitingOnHuman ?? []), ...(lifecycle.waitingOnMachine ?? [])];
+    const agentWait = waits.find((w) => !w.entity);
+    const taskWaits = working.map((t) => waits.find((w) => w.entity?.uuid === t.uuid));
+    // Waiting only when nothing is left to work on.
+    if (agentWait) {
+      return { activity: "waiting", source: "lifecycle", wait: agentWait, entity: working[0] };
+    }
+    if (taskWaits.every(Boolean)) {
+      const wait = taskWaits.find((w) => w!.on === "human") ?? taskWaits[0]!;
+      return { activity: "waiting", source: "lifecycle", wait, entity: wait.entity };
+    }
+    const free = working[taskWaits.findIndex((w) => !w)];
+    return { activity: "working", source: "lifecycle", entity: free };
+  }
+  const researching = firstOf(lifecycle.researching);
+  if (researching) return { activity: "researching", source: "lifecycle", entity: researching };
+  const planning = firstOf(lifecycle.planning);
+  if (planning) return { activity: "planning", source: "lifecycle", entity: planning };
+  return { activity: "idle", source: "lifecycle" };
+}
+
+const ENTITY_SOURCE: Record<AgentActivity, keyof AgentLifecycleSignals | null> = {
+  working: "workingTasks",
+  waiting: "workingTasks",
+  researching: "researching",
+  planning: "planning",
+  idle: null,
+};
+
+function entityFor(activity: AgentActivity, lifecycle: AgentLifecycleSignals): ActivityEntityRef | undefined {
+  const key = ENTITY_SOURCE[activity];
+  return key ? (lifecycle[key] as ActivityEntityRef[] | undefined)?.[0] : undefined;
+}
