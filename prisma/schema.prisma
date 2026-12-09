@@ -1220,7 +1220,7 @@ model AgentPlanLimitSample {
   turnUuid       String? // set when it came from a daemon turn
   createdAt      DateTime  @default(now())
 
-  @@unique([turnUuid, credentialKey, window])
+  @@unique([turnUuid, credentialKind, window])
   @@index([agentUuid, credentialKey, window, observedAt])
   @@index([companyUuid, observedAt])
 }

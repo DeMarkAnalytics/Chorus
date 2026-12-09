@@ -632,6 +632,9 @@ describe("deleteCompany", () => {
       where: { companyUuid },
     });
     expect(txMock.agentPlanLimitSample.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
+    expect(txMock.agentPlanLimitSample.deleteMany.mock.invocationCallOrder[0]).toBeGreaterThan(
+      txMock.agent.deleteMany.mock.invocationCallOrder[0],
+    );
     expect(txMock.company.delete).toHaveBeenCalledWith({ where: { id: 1 } });
   });
 

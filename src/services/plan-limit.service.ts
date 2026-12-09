@@ -86,35 +86,35 @@ export async function recordPlanLimitSnapshots(params: {
   }
   if (parsed.length === 0) return { ok: true, written: 0 };
 
-  const agent = await prisma.agent.findFirst({
-    where: { uuid: params.agentUuid, companyUuid: params.companyUuid },
-    select: { name: true },
-  });
-  if (!agent) return { ok: false, message: "Unknown agent" };
+  return prisma.$transaction(async (tx) => {
+    // FOR SHARE blocks deleteAgent/deleteCompany until this insert commits, so their sample cleanup sees it.
+    const [agent] = await tx.$queryRaw<{ name: string }[]>`
+      SELECT name FROM "Agent" WHERE uuid = ${params.agentUuid} AND "companyUuid" = ${params.companyUuid} FOR SHARE
+    `;
+    if (!agent) return { ok: false, message: "Unknown agent" } as const;
 
-  const data = parsed.flatMap((s) =>
-    s.windows.map((w) => ({
-      companyUuid: params.companyUuid,
-      agentUuid: params.agentUuid,
-      credentialKey: credentialKeyFor(agent.name, s.credentialKind),
-      credentialKind: s.credentialKind,
-      source: s.source,
-      window: w.window,
-      usedPercent: w.usedPercent,
-      resetsAt: w.resetsAt ? new Date(w.resetsAt) : null,
-      status: w.status ?? null,
-      observedAt: new Date(s.observedAt),
-      turnUuid: params.turnUuid ?? null,
-    }))
-  );
-  const [, created] = await prisma.$transaction([
-    prisma.agentPlanLimitSample.deleteMany({
+    const data = parsed.flatMap((s) =>
+      s.windows.map((w) => ({
+        companyUuid: params.companyUuid,
+        agentUuid: params.agentUuid,
+        credentialKey: credentialKeyFor(agent.name, s.credentialKind),
+        credentialKind: s.credentialKind,
+        source: s.source,
+        window: w.window,
+        usedPercent: w.usedPercent,
+        resetsAt: w.resetsAt ? new Date(w.resetsAt) : null,
+        status: w.status ?? null,
+        observedAt: new Date(s.observedAt),
+        turnUuid: params.turnUuid ?? null,
+      }))
+    );
+    await tx.agentPlanLimitSample.deleteMany({
       where: { companyUuid: params.companyUuid, observedAt: { lt: new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS) } },
-    }),
-    // skipDuplicates + the (turnUuid, credentialKey, window) unique index make a retried turn advance a no-op.
-    prisma.agentPlanLimitSample.createMany({ data, skipDuplicates: true }),
-  ]);
-  return { ok: true, written: created.count };
+    });
+    // skipDuplicates + the (turnUuid, credentialKind, window) unique index make a retried turn advance a no-op.
+    const created = await tx.agentPlanLimitSample.createMany({ data, skipDuplicates: true });
+    return { ok: true, written: created.count } as const;
+  });
 }
 
 /** C2: best-effort storage of a turn's rateLimits; never throws, so the turn advance never fails. */

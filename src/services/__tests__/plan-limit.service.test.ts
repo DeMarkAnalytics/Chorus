@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const mockPrisma = vi.hoisted(() => ({
-  agent: { findFirst: vi.fn() },
+const mockTx = vi.hoisted(() => ({
+  $queryRaw: vi.fn(),
   agentPlanLimitSample: { deleteMany: vi.fn(), createMany: vi.fn() },
+}));
+const mockPrisma = vi.hoisted(() => ({
   daemonConnection: { findMany: vi.fn() },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
@@ -58,10 +60,9 @@ const codexWeekly = {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mockPrisma.$transaction.mockImplementation(async (ops: unknown[]) => ops);
-  mockPrisma.agentPlanLimitSample.deleteMany.mockReturnValue("delete-op");
-  mockPrisma.agentPlanLimitSample.createMany.mockImplementation(({ data }: { data: unknown[] }) => ({ count: data.length }));
-  mockPrisma.agent.findFirst.mockResolvedValue({ name: "homer" });
+  mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockTx) => unknown) => fn(mockTx));
+  mockTx.agentPlanLimitSample.createMany.mockImplementation(({ data }: { data: unknown[] }) => ({ count: data.length }));
+  mockTx.$queryRaw.mockResolvedValue([{ name: "homer" }]);
 });
 
 describe("planLimitSnapshotSchema (C1)", () => {
@@ -94,11 +95,13 @@ describe("recordPlanLimitSnapshots", () => {
     });
 
     expect(result).toEqual({ ok: true, written: 2 });
-    expect(mockPrisma.agent.findFirst).toHaveBeenCalledWith({ where: { uuid: "agent-h", companyUuid }, select: { name: true } });
-    expect(mockPrisma.agentPlanLimitSample.deleteMany).toHaveBeenCalledWith({
+    const [sql, ...lockArgs] = mockTx.$queryRaw.mock.calls[0];
+    expect(sql.join("?")).toContain("FOR SHARE");
+    expect(lockArgs).toEqual(["agent-h", companyUuid]);
+    expect(mockTx.agentPlanLimitSample.deleteMany).toHaveBeenCalledWith({
       where: { companyUuid, observedAt: { lt: new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS) } },
     });
-    const { data, skipDuplicates } = mockPrisma.agentPlanLimitSample.createMany.mock.calls[0][0];
+    const { data, skipDuplicates } = mockTx.agentPlanLimitSample.createMany.mock.calls[0][0];
     expect(skipDuplicates).toBe(true);
     expect(data).toEqual([
       {
@@ -108,13 +111,12 @@ describe("recordPlanLimitSnapshots", () => {
       },
       expect.objectContaining({ window: "seven_day", usedPercent: 34, turnUuid: "turn-1" }),
     ]);
-    expect(mockPrisma.$transaction).toHaveBeenCalledWith(["delete-op", { count: 2 }]);
   });
 
   it("stores a single-window Codex snapshot without inventing the 5-hour window", async () => {
-    mockPrisma.agent.findFirst.mockResolvedValue({ name: "mario" });
+    mockTx.$queryRaw.mockResolvedValue([{ name: "mario" }]);
     await recordPlanLimitSnapshots({ companyUuid, agentUuid: "agent-m", snapshots: [codexWeekly], now });
-    const { data } = mockPrisma.agentPlanLimitSample.createMany.mock.calls[0][0];
+    const { data } = mockTx.agentPlanLimitSample.createMany.mock.calls[0][0];
     expect(data).toHaveLength(1);
     expect(data[0]).toMatchObject({ credentialKey: "mario:codex", window: "seven_day", usedPercent: 57, status: null, turnUuid: null });
   });
@@ -128,7 +130,7 @@ describe("recordPlanLimitSnapshots", () => {
   });
 
   it("reports only the rows actually inserted, so a retried turn advance writes 0", async () => {
-    mockPrisma.agentPlanLimitSample.createMany.mockReturnValue({ count: 0 });
+    mockTx.agentPlanLimitSample.createMany.mockReturnValue({ count: 0 });
     const result = await recordPlanLimitSnapshots({
       companyUuid, agentUuid: "agent-h", turnUuid: "turn-1", snapshots: [claudeDaemon], now,
     });
@@ -158,15 +160,15 @@ describe("recordPlanLimitSnapshots", () => {
   });
 
   it("rejects an agent outside the company", async () => {
-    mockPrisma.agent.findFirst.mockResolvedValue(null);
+    mockTx.$queryRaw.mockResolvedValue([]);
     const result = await recordPlanLimitSnapshots({ companyUuid, agentUuid: "other", snapshots: [claudeDaemon], now });
-    expect(result.ok).toBe(false);
-    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(result).toEqual({ ok: false, message: "Unknown agent" });
+    expect(mockTx.agentPlanLimitSample.createMany).not.toHaveBeenCalled();
   });
 
   it("does nothing for an empty list", async () => {
     expect(await recordPlanLimitSnapshots({ companyUuid, agentUuid: "a", snapshots: [], now })).toEqual({ ok: true, written: 0 });
-    expect(mockPrisma.agent.findFirst).not.toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 });
 
@@ -175,8 +177,8 @@ describe("recordTurnPlanLimits (C2)", () => {
 
   it("stores valid snapshots against the turn", async () => {
     await recordTurnPlanLimits({ ...turn, rateLimits: [claudeDaemon] });
-    expect(mockPrisma.agentPlanLimitSample.createMany.mock.calls[0][0].data).toHaveLength(2);
-    expect(mockPrisma.agentPlanLimitSample.createMany.mock.calls[0][0].data[0].turnUuid).toBe("turn-1");
+    expect(mockTx.agentPlanLimitSample.createMany.mock.calls[0][0].data).toHaveLength(2);
+    expect(mockTx.agentPlanLimitSample.createMany.mock.calls[0][0].data[0].turnUuid).toBe("turn-1");
   });
 
   it.each([

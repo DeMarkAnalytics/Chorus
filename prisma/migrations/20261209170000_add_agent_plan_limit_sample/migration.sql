@@ -28,4 +28,4 @@ CREATE INDEX "AgentPlanLimitSample_agentUuid_credentialKey_window_observe_idx" O
 CREATE INDEX "AgentPlanLimitSample_companyUuid_observedAt_idx" ON "AgentPlanLimitSample"("companyUuid", "observedAt");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "AgentPlanLimitSample_turnUuid_credentialKey_window_key" ON "AgentPlanLimitSample"("turnUuid", "credentialKey", "window");
+CREATE UNIQUE INDEX "AgentPlanLimitSample_turnUuid_credentialKind_window_key" ON "AgentPlanLimitSample"("turnUuid", "credentialKind", "window");
