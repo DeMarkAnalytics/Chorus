@@ -423,7 +423,7 @@
     "estHint": "Estimated at API list prices; not an invoice",
     "estUnpricedHint": "Not estimated: some usage has a model with no price",
     "estPricedPart": "{amount} for priced models",
-    "tokenInOut": "in {in} · out {out}",
+    "tokenCache": "cache read {cacheRead} · write {cacheWrite}",
     "tokenDetail": "Input {in}, output {out}, cache read {cacheRead}, cache write {cacheWrite}",
     "noTokenData": "No token usage reported in the last 7 days",
     "model": "Model",

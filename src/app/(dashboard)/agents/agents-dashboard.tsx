@@ -83,35 +83,20 @@ const SORT_COLUMNS = Object.keys(SORT_LABEL_KEYS) as SortColumn[];
 const VIEW_MODE_KEY = "chorus_agents_view_mode";
 const TAB_KEY = "chorus_agents_tab";
 
-function readViewMode(): ViewMode {
+function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
-    return localStorage.getItem(VIEW_MODE_KEY) === "grid" ? "grid" : "list";
+    const value = localStorage.getItem(key);
+    return allowed.find((v) => v === value) ?? fallback;
   } catch {
-    return "list";
+    return fallback;
   }
 }
 
-function writeViewMode(mode: ViewMode) {
+function writeStored(key: string, value: string) {
   try {
-    localStorage.setItem(VIEW_MODE_KEY, mode);
+    localStorage.setItem(key, value);
   } catch {
     // Storage can be unavailable (private mode, quota); the toggle still works for this visit.
-  }
-}
-
-function readTab(): DashboardTab {
-  try {
-    return localStorage.getItem(TAB_KEY) === "usage" ? "usage" : "presence";
-  } catch {
-    return "presence";
-  }
-}
-
-function writeTab(tab: DashboardTab) {
-  try {
-    localStorage.setItem(TAB_KEY, tab);
-  } catch {
-    // As writeViewMode.
   }
 }
 
@@ -269,19 +254,18 @@ export function AgentsDashboard({
   const overflow = measuredOverflow ?? listOverflow(null);
   const [tab, setTab] = useState<DashboardTab>("presence");
   useEffect(() => {
-    setViewMode(readViewMode());
-    setTab(readTab());
+    setViewMode(readStored<ViewMode>(VIEW_MODE_KEY, ["list", "grid"], "list"));
+    setTab(readStored<DashboardTab>(TAB_KEY, ["presence", "usage"], "presence"));
   }, []);
 
   function chooseTab(value: string) {
-    const next: DashboardTab = value === "usage" ? "usage" : "presence";
-    setTab(next);
-    writeTab(next);
+    setTab(value as DashboardTab);
+    writeStored(TAB_KEY, value);
   }
 
   function chooseViewMode(mode: ViewMode) {
     setViewMode(mode);
-    writeViewMode(mode);
+    writeStored(VIEW_MODE_KEY, mode);
   }
 
   const sortLabel = (column: SortColumn) => t(SORT_LABEL_KEYS[column]);

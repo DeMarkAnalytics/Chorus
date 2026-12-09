@@ -423,7 +423,7 @@
     "estHint": "API の定価による推定で、請求額ではありません",
     "estUnpricedHint": "推定不可：価格のないモデルの使用量があります",
     "estPricedPart": "価格のあるモデル分 {amount}",
-    "tokenInOut": "入力 {in} · 出力 {out}",
+    "tokenCache": "キャッシュ読み取り {cacheRead} · 書き込み {cacheWrite}",
     "tokenDetail": "入力 {in}、出力 {out}、キャッシュ読み取り {cacheRead}、キャッシュ書き込み {cacheWrite}",
     "noTokenData": "過去 7 日間に報告されたトークン使用量はありません",
     "model": "モデル",

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatCompactTokens, headlineTokenTotal } from "@/lib/token-usage-format";
 import { cn } from "@/lib/utils";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import type { AgentTokens, TokenCoverage, TokenTotals } from "@/services/agent-token-usage.service";
@@ -15,13 +16,13 @@ import type { PlanLimitAccount, PlanLimitEntry } from "@/services/plan-limit.ser
 const TOKEN_WINDOWS = ["h24", "d7"] as const;
 type TokenWindow = (typeof TOKEN_WINDOWS)[number];
 const LIMIT_WINDOWS = ["five_hour", "seven_day"] as const;
-const KIND_ORDER = ["daemon", "seat", "codex"];
+const KNOWN_KINDS = ["daemon", "seat", "codex"];
 // Sources the dashboard can never count (PRD FR-2 / out of scope).
 const ALWAYS_UNCOUNTED = ["unreportedSessions", "handStartedCodex"] as const;
 
 type LimitValue = Pick<PlanLimitEntry, "usedPercent" | "resetsAt" | "status" | "observedAt" | "stale">;
 
-const totalTokens = (t: TokenTotals) => t.in + t.out + t.cacheRead + t.cacheWrite;
+const headline = (t: TokenTotals) => formatCompactTokens(headlineTokenTotal(t.in, t.out));
 /** No usage reported in 7 days: unknown, not zero (an old CLI, or a backend that never reports). */
 export const hasTokenData = (tokens: AgentTokens | undefined): tokens is AgentTokens => Boolean(tokens?.coverage.length);
 
@@ -30,23 +31,25 @@ function NotAvailable({ hint }: { hint?: string }) {
   return <span className="text-muted-foreground" title={hint}>{t("notAvailable")}</span>;
 }
 
-function useTokenFormat() {
+/** An estimate that cannot be given. */
+function NoEstimate({ hint }: { hint: string }) {
+  return <span className="text-muted-foreground" title={hint}>—</span>;
+}
+
+function useUsd() {
   const format = useFormatter();
-  return {
-    tokens: (n: number) => format.number(n, { notation: "compact", maximumFractionDigits: 1 }),
-    usd: (n: number) => format.number(n, { style: "currency", currency: "USD", maximumFractionDigits: n < 1 ? 4 : 2 }),
-  };
+  return (n: number) => format.number(n, { style: "currency", currency: "USD", maximumFractionDigits: n < 1 ? 4 : 2 });
 }
 
 export function TokenSpend({ tokens, window }: { tokens: AgentTokens | undefined; window: TokenWindow }) {
   const t = useTranslations("agentsDashboard");
-  const fmt = useTokenFormat();
   if (!hasTokenData(tokens)) return <NotAvailable hint={t("noTokenData")} />;
   const w = tokens[window];
+  const n = formatCompactTokens;
   return (
-    <div className="tabular-nums" title={t("tokenDetail", { in: fmt.tokens(w.in), out: fmt.tokens(w.out), cacheRead: fmt.tokens(w.cacheRead), cacheWrite: fmt.tokens(w.cacheWrite) })}>
-      <div>{fmt.tokens(totalTokens(w))}</div>
-      <div className="text-xs text-muted-foreground">{t("tokenInOut", { in: fmt.tokens(w.in), out: fmt.tokens(w.out) })}</div>
+    <div className="tabular-nums" title={t("tokenDetail", { in: n(w.in), out: n(w.out), cacheRead: n(w.cacheRead), cacheWrite: n(w.cacheWrite) })}>
+      <div>{headline(w)}</div>
+      <div className="text-xs text-muted-foreground">{t("tokenCache", { cacheRead: n(w.cacheRead), cacheWrite: n(w.cacheWrite) })}</div>
     </div>
   );
 }
@@ -60,22 +63,22 @@ function pricedPart(tokens: AgentTokens, window: TokenWindow): number | null {
 
 export function EstCost({ tokens, window }: { tokens: AgentTokens | undefined; window: TokenWindow }) {
   const t = useTranslations("agentsDashboard");
-  const fmt = useTokenFormat();
-  if (!hasTokenData(tokens)) return <span className="text-muted-foreground" title={t("noTokenData")}>—</span>;
+  const usd = useUsd();
+  if (!hasTokenData(tokens)) return <NoEstimate hint={t("noTokenData")} />;
   const est = tokens[window].estUsd;
-  if (est !== null) return <span className="tabular-nums">{fmt.usd(est)}</span>;
+  if (est !== null) return <span className="tabular-nums">{usd(est)}</span>;
   const partial = pricedPart(tokens, window);
   return (
-    <div className="tabular-nums" title={t("estUnpricedHint")}>
-      <div className="text-muted-foreground">—</div>
-      {partial !== null && <div className="text-xs text-muted-foreground">{t("estPricedPart", { amount: fmt.usd(partial) })}</div>}
+    <div className="tabular-nums">
+      <NoEstimate hint={t("estUnpricedHint")} />
+      {partial !== null && <div className="text-xs text-muted-foreground">{t("estPricedPart", { amount: usd(partial) })}</div>}
     </div>
   );
 }
 
 export function ModelBreakdown({ tokens }: { tokens: AgentTokens }) {
   const t = useTranslations("agentsDashboard");
-  const fmt = useTokenFormat();
+  const usd = useUsd();
   return (
     <Table className="text-xs">
       <TableHeader>
@@ -90,10 +93,10 @@ export function ModelBreakdown({ tokens }: { tokens: AgentTokens }) {
         {tokens.byModel.map((m) => (
           <TableRow key={m.model ?? ""}>
             <TableCell>{m.model ?? <span className="text-muted-foreground">{t("unknownModel")}</span>}</TableCell>
-            <TableCell className="tabular-nums">{fmt.tokens(totalTokens(m.h24))}</TableCell>
-            <TableCell className="tabular-nums">{fmt.tokens(totalTokens(m.d7))}</TableCell>
+            <TableCell className="tabular-nums">{headline(m.h24)}</TableCell>
+            <TableCell className="tabular-nums">{headline(m.d7)}</TableCell>
             <TableCell className="tabular-nums">
-              {m.d7.estUsd === null ? <span className="text-muted-foreground" title={t("estUnpricedHint")}>—</span> : fmt.usd(m.d7.estUsd)}
+              {m.d7.estUsd === null ? <NoEstimate hint={t("estUnpricedHint")} /> : usd(m.d7.estUsd)}
             </TableCell>
           </TableRow>
         ))}
@@ -145,14 +148,18 @@ function windowLabel(t: ReturnType<typeof useTranslations>, window: string) {
 }
 
 function kindLabel(t: ReturnType<typeof useTranslations>, kind: string) {
-  return KIND_ORDER.includes(kind) ? t(`credential.${kind}` as "credential.daemon") : kind;
+  return KNOWN_KINDS.includes(kind) ? t(`credential.${kind}` as "credential.daemon") : kind;
 }
 
 export function PlanLimits({ planLimits, now }: { planLimits: PlanLimitEntry[] | undefined; now: Date }) {
   const t = useTranslations("agentsDashboard");
   if (!planLimits?.length) return <NotAvailable hint={t("noLimitData")} />;
   const byKey = new Map<string, PlanLimitEntry[]>();
-  for (const entry of planLimits) byKey.set(entry.credentialKey, [...(byKey.get(entry.credentialKey) ?? []), entry]);
+  for (const entry of planLimits) {
+    const list = byKey.get(entry.credentialKey);
+    if (list) list.push(entry);
+    else byKey.set(entry.credentialKey, [entry]);
+  }
   return (
     <ul className="space-y-2">
       {[...byKey].map(([key, entries]) => (

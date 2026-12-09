@@ -95,9 +95,10 @@ describe("UsageTable", () => {
     renderLocalized(<UsageTable agents={[HOMER]} now={NOW} />);
     expect(screen.getByRole("columnheader", { name: "API-equivalent est. (24h)" })).toHaveAttribute("title", "Estimated at API list prices; not an invoice");
     const cells = within(usageRow("homer")).getAllByRole("cell");
-    expect(cells[1]).toHaveTextContent("1.1M"); // 1500 + 2500 + 1M + 50K
-    expect(cells[1]).toHaveTextContent("in 1.5K · out 2.5K");
-    expect(cells[2]).toHaveTextContent("8.4M");
+    // Headline is input + output, as elsewhere in the app; cache is the second line.
+    expect(cells[1]).toHaveTextContent(/^4kcache read 1M · write 50k$/);
+    expect(cells[1].firstElementChild).toHaveAttribute("title", "Input 1.5k, output 2.5k, cache read 1M, cache write 50k");
+    expect(cells[2]).toHaveTextContent(/^42kcache read 8M · write 400k$/);
     expect(cells[3]).toHaveTextContent("$1.25");
     expect(cells[4]).toHaveTextContent("$12.50");
 
@@ -171,7 +172,7 @@ describe("UsageTable", () => {
     const cells = within(usageRow("mario")).getAllByRole("cell");
     expect(cells[3]).toHaveTextContent("—$0.50 for priced models");
     expect(cells[4]).toHaveTextContent("—$2.00 for priced models");
-    expect(cells[3].firstElementChild).toHaveAttribute("title", "Not estimated: some usage has a model with no price");
+    expect(within(cells[3]).getByText("—")).toHaveAttribute("title", "Not estimated: some usage has a model with no price");
     expect(screen.queryByTestId("model-breakdown")).not.toBeInTheDocument();
 
     const expand = screen.getByRole("button", { name: "Show models for mario" });
@@ -179,8 +180,8 @@ describe("UsageTable", () => {
     fireEvent.click(expand);
     const breakdown = screen.getByTestId("model-breakdown");
     const rows = within(breakdown).getAllByRole("row").slice(1);
-    expect(rows[0]).toHaveTextContent("claude-sonnet-5-51501.5K$2.00");
-    expect(rows[1]).toHaveTextContent("Unknown model1501.5K—");
+    expect(rows[0]).toHaveTextContent("claude-sonnet-5-51501.5k$2.00");
+    expect(rows[1]).toHaveTextContent("Unknown model1501.5k—");
     fireEvent.click(screen.getByRole("button", { name: "Hide models for mario" }));
     expect(screen.queryByTestId("model-breakdown")).not.toBeInTheDocument();
   });

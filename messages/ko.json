@@ -423,7 +423,7 @@
     "estHint": "API 정가 기준 추정치이며 청구서가 아닙니다",
     "estUnpricedHint": "추정 불가: 가격이 없는 모델의 사용량이 있습니다",
     "estPricedPart": "가격이 있는 모델 {amount}",
-    "tokenInOut": "입력 {in} · 출력 {out}",
+    "tokenCache": "캐시 읽기 {cacheRead} · 쓰기 {cacheWrite}",
     "tokenDetail": "입력 {in}, 출력 {out}, 캐시 읽기 {cacheRead}, 캐시 쓰기 {cacheWrite}",
     "noTokenData": "최근 7일간 보고된 토큰 사용량 없음",
     "model": "모델",

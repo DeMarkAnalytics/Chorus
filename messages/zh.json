@@ -423,7 +423,7 @@
     "estHint": "按 API 标价估算，并非账单",
     "estUnpricedHint": "无法估算：部分用量的模型没有价格",
     "estPricedPart": "已定价模型 {amount}",
-    "tokenInOut": "输入 {in} · 输出 {out}",
+    "tokenCache": "缓存读取 {cacheRead} · 写入 {cacheWrite}",
     "tokenDetail": "输入 {in}，输出 {out}，缓存读取 {cacheRead}，缓存写入 {cacheWrite}",
     "noTokenData": "过去 7 天未上报令牌用量",
     "model": "模型",
