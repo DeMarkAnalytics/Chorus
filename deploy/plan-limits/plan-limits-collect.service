@@ -4,4 +4,4 @@ Description=Report the stored Claude /login seat's plan usage to Chorus
 [Service]
 Type=oneshot
 # Render @NODE@ (absolute node) and @CHORUS_MJS@ (installed chorus.mjs) with sed; see docs/plan-limits-collector.md.
-ExecStart=@NODE@ @CHORUS_MJS@ plan-limits collect
+ExecStart="@NODE@" "@CHORUS_MJS@" plan-limits collect
