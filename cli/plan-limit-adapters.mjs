@@ -142,3 +142,42 @@ export function codexLimitsAdapter(snapshot, opts = {}) {
     return null;
   }
 }
+
+function isoFromString(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") malformed();
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? malformed() : date.toISOString();
+}
+
+/**
+ * Claude `GET /api/oauth/usage` body (undocumented) -> C1 for the stored `/login` seat.
+ * Reads only `five_hour` and `seven_day` ({ utilization 0-100, resets_at ISO }); other keys are ignored.
+ * @param {unknown} body
+ * @param {{ observedAt?: Date|string|number }} [opts]
+ * @returns {object|null}
+ */
+export function seatUsageAdapter(body, opts = {}) {
+  try {
+    if (!isObject(body)) return null;
+    const windows = [];
+    for (const name of CLAUDE_WINDOWS) {
+      const raw = body[name];
+      if (raw === undefined || raw === null) continue;
+      if (!isObject(raw)) malformed();
+      if (raw.utilization === null || raw.utilization === undefined) continue;
+      if (!Number.isFinite(raw.utilization)) malformed();
+      windows.push({
+        window: name,
+        usedPercent: percent(Math.min(raw.utilization, 100)),
+        resetsAt: isoFromString(raw.resets_at),
+        status: null,
+      });
+    }
+    const observedAt = observedAtIso(opts.observedAt);
+    if (windows.length === 0 || !observedAt) return null;
+    return { credentialKind: "seat", source: "claude_code", observedAt, windows };
+  } catch {
+    return null;
+  }
+}

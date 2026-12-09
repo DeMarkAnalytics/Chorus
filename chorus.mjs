@@ -24,7 +24,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // client commands that connect OUT to a remote Chorus server. Their modules are
 // lazy-imported so the server-launch path pays no startup cost.
 
-const SUBCOMMANDS = new Set(["daemon", "login", "mcp", "agents", "upgrade", "update"]);
+const SUBCOMMANDS = new Set(["daemon", "login", "mcp", "agents", "upgrade", "update", "plan-limits"]);
 
 // Client-subcommand arg parsing + help text live in cli/client-args.mjs so they
 // are pure and unit-testable (this entry module runs side effects at import).
@@ -69,6 +69,10 @@ async function runSubcommand(name, rest) {
   if (name === "agents") {
     const { runAgents } = await import("./cli/agents.mjs");
     return runAgents(rest, { version: pkgVersion() });
+  }
+  if (name === "plan-limits") {
+    const { runPlanLimits } = await import("./cli/plan-limit-collector.mjs");
+    return runPlanLimits(rest, { version: pkgVersion() });
   }
 
   const flags = parseClientFlags(rest);
@@ -187,6 +191,8 @@ USAGE
                                    Claude Code on task dispatch
   chorus mcp <call|whoami|list>    Native MCP client — call any tool, print this agent's
                                    UUID, or list callable tools (see 'chorus mcp --help')
+  chorus plan-limits collect       Report the stored Claude /login seat's plan usage
+                                   (see 'chorus plan-limits --help')
 
 SERVER OPTIONS
   -p, --port <port>        HTTP server port             (default: 8637, env: PORT)
