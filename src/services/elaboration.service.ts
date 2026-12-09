@@ -171,10 +171,7 @@ export async function answerElaboration({
 
   // Update round status if all answered; a round closed meanwhile stays closed.
   if (allRequiredAnswered && (await questionRounds.markAnswered(resolvedRoundUuid))) {
-    // R2 guard: never flip a resolved Idea back to `validating`. Appended
-    // rounds keep the Idea at `resolved` so an in-flight proposal is not
-    // re-blocked — the round still moves to `answered` above.
-    // Compare-and-set: a resolve that lands after the snapshot above still wins.
+    // R2: a resolved Idea (appended round) never returns to `validating`, even if resolved after the snapshot.
     if (idea?.elaborationStatus !== "resolved") {
       await prisma.idea.updateMany({
         where: { uuid: ideaUuid, companyUuid, ...NOT_RESOLVED },

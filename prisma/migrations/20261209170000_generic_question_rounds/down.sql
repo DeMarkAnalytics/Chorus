@@ -1,6 +1,6 @@
--- Dev rollback for migration.sql; Prisma never runs this file. Lossy: legacy
--- validated/needs_followup rounds come back as answered. Refuses if any
--- non-Idea round exists, since the old table cannot hold it.
+-- Dev rollback for migration.sql; Prisma never runs this file. Lossy: validated/needs_followup
+-- rounds come back as answered, and resolved/withdrawn ones as answered or pending_answers.
+-- Refuses if any non-Idea round exists, since the old table cannot hold it.
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "QuestionRound" WHERE "targetType" <> 'idea') THEN
@@ -10,7 +10,10 @@ END $$;
 
 ALTER TABLE "NotificationPreference" DROP COLUMN "questionsRequested", DROP COLUMN "questionsAnswered";
 
-UPDATE "QuestionRound" SET "status" = 'answered' WHERE "status" IN ('resolved', 'withdrawn');
+UPDATE "QuestionRound" r SET "status" = CASE
+    WHEN EXISTS (SELECT 1 FROM "Question" q WHERE q."roundUuid" = r."uuid" AND q."required" AND q."answeredAt" IS NULL)
+    THEN 'pending_answers' ELSE 'answered' END
+  WHERE "status" IN ('resolved', 'withdrawn');
 
 ALTER TABLE "QuestionRound"
   DROP COLUMN "addressees",

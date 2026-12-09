@@ -21,11 +21,12 @@ const IDEAS = {
   validating: "i0000000-0000-4000-8000-00000000000b",
   pending: "i0000000-0000-4000-8000-00000000000c",
   skipped: "i0000000-0000-4000-8000-00000000000d",
+  appended: "i0000000-0000-4000-8000-00000000000e",
 };
 const VALIDATED_AT = "2026-11-01 10:00:00";
 
-// [round uuid, idea, roundNumber, legacy status, validatedAt]
-const ROUNDS: Array<[string, string, number, string, string | null]> = [
+// [round uuid, idea, roundNumber, legacy status, validatedAt, isAppended]
+const ROUNDS: Array<[string, string, number, string, string | null, boolean?]> = [
   ["r-a1", IDEAS.resolved, 1, "answered", null],
   ["r-a2", IDEAS.resolved, 2, "validated", VALIDATED_AT],
   ["r-a3", IDEAS.resolved, 3, "needs_followup", null],
@@ -35,6 +36,8 @@ const ROUNDS: Array<[string, string, number, string, string | null]> = [
   ["r-b3", IDEAS.validating, 3, "needs_followup", null],
   ["r-c1", IDEAS.pending, 1, "answered", null],
   ["r-c2", IDEAS.pending, 2, "pending_answers", null],
+  ["r-e1", IDEAS.appended, 1, "answered", null],
+  ["r-e2", IDEAS.appended, 2, "pending_answers", null, true], // asked after resolve (R2)
 ];
 
 async function migrationNames(): Promise<string[]> {
@@ -81,12 +84,13 @@ describe("generic question rounds migration against isolated PostgreSQL", () => 
     await idea(IDEAS.validating, "elaborating", "validating");
     await idea(IDEAS.pending, "elaborating", "pending_answers");
     await idea(IDEAS.skipped, "elaborated", "resolved");
+    await idea(IDEAS.appended, "elaborated", "resolved");
 
-    for (const [uuid, ideaUuid, roundNumber, status, validatedAt] of ROUNDS) {
+    for (const [uuid, ideaUuid, roundNumber, status, validatedAt, isAppended = false] of ROUNDS) {
       await database.query(
-        `insert into "ElaborationRound" (uuid, "companyUuid", "ideaUuid", "roundNumber", status, "createdByType", "createdByUuid", "validatedAt", "updatedAt")
-         values ($1, $2, $3, $4, $5, 'agent', 'a-opener', $6, now())`,
-        [uuid, COMPANY, ideaUuid, roundNumber, status, validatedAt]
+        `insert into "ElaborationRound" (uuid, "companyUuid", "ideaUuid", "roundNumber", status, "createdByType", "createdByUuid", "validatedAt", "isAppended", "updatedAt")
+         values ($1, $2, $3, $4, $5, 'agent', 'a-opener', $6, $7, now())`,
+        [uuid, COMPANY, ideaUuid, roundNumber, status, validatedAt, isAppended]
       );
       const answered = status !== "pending_answers";
       await database.query(
@@ -146,7 +150,7 @@ describe("generic question rounds migration against isolated PostgreSQL", () => 
   it("maps legacy statuses per Idea resolution", async () => {
     const rows = await db.questionRound.findMany({ orderBy: { uuid: "asc" } });
     const byUuid = Object.fromEntries(rows.map((r) => [r.uuid, r]));
-    for (const uuid of ["r-a1", "r-a2", "r-a3", "r-d1"]) {
+    for (const uuid of ["r-a1", "r-a2", "r-a3", "r-d1", "r-e1"]) {
       expect(byUuid[uuid]).toMatchObject({ status: "resolved", resolvedByUuid: null });
       expect(byUuid[uuid].resolvedAt).toBeInstanceOf(Date);
     }
@@ -155,20 +159,24 @@ describe("generic question rounds migration against isolated PostgreSQL", () => 
       expect(byUuid[uuid]).toMatchObject({ status: "answered", resolvedAt: null });
     }
     expect(byUuid["r-c2"].status).toBe("pending_answers");
+    expect(byUuid["r-e2"]).toMatchObject({ status: "pending_answers", resolvedAt: null });
   });
 
-  it("hasOpenRound is false for every resolved Idea and true only for the Idea with a pending_answers round", async () => {
+  it("hasOpenRound is false for resolved Ideas and true only where a pending_answers round remains", async () => {
     const resolvedIdeas = await db.idea.findMany({ where: { elaborationStatus: "resolved" }, select: { uuid: true } });
-    expect(resolvedIdeas.map((i) => i.uuid).sort()).toEqual([IDEAS.resolved, IDEAS.skipped].sort());
-    for (const { uuid } of resolvedIdeas) {
+    expect(resolvedIdeas.map((i) => i.uuid).sort()).toEqual([IDEAS.resolved, IDEAS.skipped, IDEAS.appended].sort());
+    for (const uuid of [IDEAS.resolved, IDEAS.skipped]) {
       expect(await rounds.hasOpenRound("idea", uuid, COMPANY)).toEqual({ open: false });
     }
+    // An appended round asks new questions of a resolved Idea, so it stays open.
+    expect(await rounds.hasOpenRound("idea", IDEAS.appended, COMPANY)).toEqual({ open: true, roundUuid: "r-e2" });
     expect(await rounds.hasOpenRound("idea", IDEAS.validating, COMPANY)).toEqual({ open: false });
     expect(await rounds.hasOpenRound("idea", IDEAS.pending, COMPANY)).toEqual({ open: true, roundUuid: "r-c2" });
   });
 
-  it("serves the legacy elaboration view unchanged for migrated rounds", async () => {
+  it("keeps the legacy elaboration view's shape, reporting needs_followup rounds as answered", async () => {
     const view = await elaboration.getElaboration({ companyUuid: COMPANY, ideaUuid: IDEAS.resolved });
+    // r-a3 was needs_followup before the migration.
     expect(view.rounds.map((r) => r.status)).toEqual(["answered", "validated", "answered"]);
     expect(view.rounds[2].questions[0].issue).toEqual({ type: "ambiguity", description: "unclear" });
     expect(view.rounds[0].questions[0].answer).toMatchObject({ selectedOptionId: "a", answeredBy: { type: "user", uuid: "u-answerer" } });

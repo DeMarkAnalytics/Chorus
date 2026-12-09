@@ -674,7 +674,7 @@ export async function answerRound({
   }
 
   if (targetType === "idea") {
-    const answered = await elaborationService.answerElaboration({
+    await elaborationService.answerElaboration({
       companyUuid,
       ideaUuid: targetUuid,
       roundUuid: resolvedRoundUuid,
@@ -683,7 +683,8 @@ export async function answerRound({
       answers,
     });
     const updated = await loadRoundOrThrow(companyUuid, resolvedRoundUuid);
-    return { round: formatQuestionRound(updated), becameAnswered: answered.status === "answered" };
+    // Raw status: the legacy view also reports a resolved round as "answered".
+    return { round: formatQuestionRound(updated), becameAnswered: updated.status === "answered" };
   }
 
   if (round.status === "answered") {

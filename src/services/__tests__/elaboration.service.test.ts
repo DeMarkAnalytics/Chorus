@@ -686,7 +686,7 @@ describe("resolveElaboration", () => {
       actorType: "agent",
     });
 
-    // Idea-level resolve only — no per-round status mutation.
+    // Rounds close in bulk through resolveTargetRounds, never one by one.
     expect(mockPrisma.questionRound.update).not.toHaveBeenCalled();
     expect(mockPrisma.idea.update).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -224,6 +224,22 @@ describe("question-round.service against isolated PostgreSQL", () => {
       expect((await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).elaborationStatus).toBe("resolved");
     });
 
+    it("reports becameAnswered false when the round is resolved before the answer completes it", async () => {
+      await open("idea");
+      const realFindFirst = db.idea.findFirst.bind(db.idea);
+      const spy = vi.spyOn(db.idea, "findFirst").mockImplementation((async (args: never) => {
+        const snapshot = await realFindFirst(args);
+        await db.questionRound.updateMany({ where: { targetUuid: ideaUuid }, data: { status: "resolved" } });
+        return snapshot;
+      }) as never);
+      try {
+        const result = await svc.answerRound({ companyUuid: company, targetType: "idea", targetUuid: ideaUuid, answers: ANSWER_Q1, actor: userActor(creator) });
+        expect(result.becameAnswered).toBe(false);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     it("does not clear the status of a round opened while a withdraw syncs the Idea", async () => {
       const elaboration = await import("../elaboration.service");
       await open("idea");
