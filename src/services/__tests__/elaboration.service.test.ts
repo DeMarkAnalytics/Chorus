@@ -1255,6 +1255,25 @@ describe("getElaboration", () => {
 });
 
 describe("round closing and legacy statuses", () => {
+  it("answerElaboration leaves the Idea alone when the round was closed before the last answer landed", async () => {
+    const round = makeRound({ status: "pending_answers" });
+    const answered = round.questions.map((q: Record<string, unknown>) => ({ ...q, answeredAt: now, selectedOptionId: "o1" }));
+    mockPrisma.questionRound.findFirst.mockResolvedValue(round);
+    mockPrisma.question.update.mockResolvedValue({});
+    mockPrisma.question.findMany.mockResolvedValue(answered);
+    mockPrisma.questionRound.updateMany.mockResolvedValueOnce({ count: 0 });
+    mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
+    mockPrisma.questionRound.findUnique.mockResolvedValue(makeRound({ status: "resolved", questions: answered }));
+    await answerElaboration({
+      companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, roundUuid: ROUND_UUID, actorUuid: ACTOR_UUID, actorType: "user",
+      answers: [
+        { questionId: "q1", selectedOptionId: "o1", customText: null },
+        { questionId: "q2", selectedOptionId: "o2", customText: null },
+      ],
+    });
+    expect(mockPrisma.idea.update).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["resolveElaboration", () => resolveElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, actorUuid: ACTOR_UUID, actorType: "agent" })],
     ["verifyElaboration", () => verifyElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, actorUuid: "user-1", actorType: "user" })],
