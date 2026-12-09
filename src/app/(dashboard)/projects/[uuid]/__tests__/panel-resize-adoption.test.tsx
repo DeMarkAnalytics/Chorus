@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expectResizedPanel, mockDesktopPanelViewport } from "@/__test-utils__/resizable-panel";
+import { PANEL_WIDTH_STORAGE_KEY } from "@/hooks/use-resizable-panel-width";
 
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
@@ -35,6 +36,11 @@ afterEach(() => {
 
 describe("shared resize adoption", () => {
   it("document panel applies the stored width and offsets side-by-side by it", () => {
+    render(<DocumentPanel title="Doc" type="prd" content="Body" onClose={vi.fn()} />);
+    expectResizedPanel(640);
+    cleanup();
+    // 1600px viewport: a docked panel caps at 640 even when 700 is saved.
+    window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, "700");
     render(<DocumentPanel title="Doc" type="prd" content="Body" mode="sidebyside" onClose={vi.fn()} />);
     expect(expectResizedPanel(640).style.right).toBe("640px");
   });

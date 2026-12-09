@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useId } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
-import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
+import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -68,12 +68,12 @@ export function DiscussionDrawer({
         </SheetTrigger>
         <SheetContent
           side="right"
-          className="w-full p-0 flex flex-col sm:max-w-none"
+          className={`w-full ${PANEL_DEFAULT_WIDTH_CLASS} p-0 flex flex-col sm:max-w-none`}
           style={resizablePanelStyle(panelWidth)}
         >
           {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}
           {/* Radix owns SheetContent's id (the trigger's aria-controls), so the handle points here. */}
-          <div id={panelId} className="flex min-h-0 flex-1 flex-col">
+          <div id={panelId} className="flex min-h-0 flex-1 flex-col gap-4">
             <SheetHeader className="border-b border-[#F0EDE8] dark:border-[#26241f] px-6 py-4">
               <SheetTitle className="flex items-center gap-2 text-base">
                 <MessageCircle className="h-[18px] w-[18px]" />

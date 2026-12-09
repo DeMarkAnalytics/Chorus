@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition, useMemo, useId } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
-import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
+import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { X, Pencil, Trash2, Loader2, Check, Zap, GitBranch, Plus, ClipboardCheck } from "lucide-react";
@@ -451,7 +451,7 @@ export function TaskDraftDetailPanel({
       {/* Panel */}
       <div
         id={panelId}
-        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full flex-col bg-card shadow-xl border-l border-border ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`}
+        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full ${PANEL_DEFAULT_WIDTH_CLASS} flex-col bg-card shadow-xl border-l border-border ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`}
         style={resizablePanelStyle(panelWidth)}
       >
         {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}

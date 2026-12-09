@@ -9,7 +9,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { MarkdownContent } from "@/components/markdown-content";
 import { normalizeNewlines, DOC_TYPE_I18N_KEYS } from "./utils";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
-import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
+import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 
 interface DocumentPanelProps {
   title: string;
@@ -23,7 +23,7 @@ interface DocumentPanelProps {
 export function DocumentPanel({ title, type, content, mode = "overlay", onClose, onBack }: DocumentPanelProps) {
   const tDocs = useTranslations("documents");
 
-  const panelWidth = useResizablePanelWidth();
+  const panelWidth = useResizablePanelWidth({ pair: mode === "sidebyside" ? "inner" : undefined });
   const panelId = useId();
   const [hasAnimated, setHasAnimated] = useState(false);
   useEffect(() => {
@@ -58,7 +58,7 @@ export function DocumentPanel({ title, type, content, mode = "overlay", onClose,
       {/* Panel — full width below md; from md up the shared resizable width. */}
       <div
         id={panelId}
-        className={`fixed top-14 md:top-0 flex h-[calc(100%-3.5rem)] md:h-full w-full flex-col bg-card shadow-xl border-l border-border ${
+        className={`fixed top-14 md:top-0 flex h-[calc(100%-3.5rem)] md:h-full w-full ${PANEL_DEFAULT_WIDTH_CLASS} flex-col bg-card shadow-xl border-l border-border ${
           isSideBySide
             ? `z-40 ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`
             : `z-50 right-0 ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`
