@@ -2,7 +2,8 @@
 // `chorus plan-limits collect [--loop]`: report this box's stored Claude `/login` seat
 // (GET /api/oauth/usage) to Chorus as one C1 snapshot (C3). Spends no model tokens.
 
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { resolveMcpCredentials } from "./credentials.mjs";
@@ -79,15 +80,15 @@ function defaultDeps() {
     home: homedir(),
     fs: {
       readFile: (p) => readFile(p, "utf8"),
-      writeFile: (p, data, opts) => writeFile(p, data, opts),
-      mkdir: (p, opts) => mkdir(p, opts),
-      chmod: (p, mode) => chmod(p, mode),
+      writeFile,
+      mkdir,
+      rename,
     },
     fetch: globalThis.fetch,
     now: () => new Date(),
     log: (line) => process.stdout.write(`${line}\n`),
     resolveCreds: resolveMcpCredentials,
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    sleep,
     random: Math.random,
   };
 }
@@ -104,8 +105,9 @@ async function readState(deps, path) {
 
 async function writeState(deps, path, notBefore) {
   await deps.fs.mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  await deps.fs.writeFile(path, `${JSON.stringify({ notBefore: notBefore.toISOString() })}\n`, { mode: 0o600 });
-  await deps.fs.chmod(path, 0o600);
+  const tmp = `${path}.tmp`;
+  await deps.fs.writeFile(tmp, `${JSON.stringify({ notBefore: notBefore.toISOString() })}\n`, { mode: 0o600 });
+  await deps.fs.rename(tmp, path);
 }
 
 /** Read the stored login's access token. @returns {{token:string}|{skip:string}} */
@@ -190,7 +192,7 @@ async function collect(opts, deps, secrets, say) {
   }
   if (res.status === 429) {
     const now = deps.now();
-    const until = parseRetryAfter(res.headers?.get?.("retry-after") ?? null, now)
+    const until = parseRetryAfter(res.headers.get("retry-after"), now)
       ?? new Date(now.getTime() + DEFAULT_RETRY_AFTER_MS);
     try {
       await writeState(deps, statePath, until);
@@ -241,9 +243,9 @@ async function collect(opts, deps, secrets, say) {
 /** Collect, then sleep 15 min + 0-60 s jitter, forever (or `maxRuns` times, for tests). */
 export async function collectLoop(opts = {}, injected = {}) {
   const deps = { ...defaultDeps(), ...injected };
-  for (let run = 0; opts.maxRuns === undefined || run < opts.maxRuns; run++) {
+  for (let run = 1; ; run++) {
     await collectOnce(opts, deps);
-    if (opts.maxRuns !== undefined && run + 1 >= opts.maxRuns) break;
+    if (run === opts.maxRuns) break;
     await deps.sleep(LOOP_INTERVAL_MS + Math.floor(deps.random() * (LOOP_JITTER_MS + 1)));
   }
 }

@@ -50,7 +50,7 @@ function box({ files = { [CREDS_PATH]: JSON.stringify({ claudeAiOauth: { accessT
     }),
     writeFile: vi.fn(async (p, data, opts) => { store.set(p, data); writes.push({ path: p, data, opts }); }),
     mkdir: vi.fn(async () => {}),
-    chmod: vi.fn(async () => {}),
+    rename: vi.fn(async (from, to) => { store.set(to, store.get(from)); store.delete(from); }),
   };
   const fetch = vi.fn(async (url, init) => {
     calls.push({ url, init });
@@ -145,10 +145,11 @@ describe("collectOnce", () => {
     expect(await collectOnce({}, b.deps)).toEqual({ outcome: "throttled" });
     expect(reportCalls(b)).toEqual([]);
     expect(b.writes).toHaveLength(1);
-    expect(b.writes[0].path).toBe(STATE_PATH);
+    expect(b.writes[0].path).toBe(`${STATE_PATH}.tmp`);
     expect(b.writes[0].opts).toEqual({ mode: 0o600 });
-    expect(JSON.parse(b.writes[0].data)).toEqual({ notBefore: expected });
-    expect(b.fs.chmod).toHaveBeenCalledWith(STATE_PATH, 0o600);
+    expect(b.fs.rename).toHaveBeenCalledWith(`${STATE_PATH}.tmp`, STATE_PATH);
+    expect(b.store.has(`${STATE_PATH}.tmp`)).toBe(false);
+    expect(JSON.parse(b.store.get(STATE_PATH))).toEqual({ notBefore: expected });
 
     // A run before notBefore makes no request at all.
     b.deps.now = () => new Date(new Date(expected).getTime() - 1000);
