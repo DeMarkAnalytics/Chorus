@@ -1202,3 +1202,24 @@ model ElaborationQuestion {
   @@unique([roundUuid, questionId])
   @@index([roundUuid])
 }
+
+// One plan-limit window observation (agent dashboard v2, tech design C1). Kept 14 days.
+model AgentPlanLimitSample {
+  id             Int       @id @default(autoincrement())
+  uuid           String    @unique @default(uuid())
+  companyUuid    String
+  agentUuid      String
+  credentialKey  String // "<agentName>:daemon" | "<agentName>:seat" | "<agentName>:codex"; never a secret
+  credentialKind String // daemon | seat | codex
+  source         String // claude_code | codex
+  window         String // five_hour | seven_day
+  usedPercent    Float // 0–100, normalized
+  resetsAt       DateTime?
+  status         String? // allowed | allowed_warning | rejected | … (as reported)
+  observedAt     DateTime // when the reporter saw it
+  turnUuid       String? // set when it came from a daemon turn
+  createdAt      DateTime  @default(now())
+
+  @@index([agentUuid, credentialKey, window, observedAt])
+  @@index([companyUuid, observedAt])
+}
