@@ -26,8 +26,8 @@ type ViewMode = "list" | "grid";
 export type ListOverflow = "wrap" | "truncate" | "scroll";
 export const LIST_WRAP_MIN_WIDTH = 1024;
 export const LIST_MIN_TABLE_WIDTH = 768;
-// A mode is left only this far below its threshold, wider than a classic scrollbar even when zoomed
-// out, so a mode change that toggles the page scrollbar cannot flip the mode back.
+// A mode is left only this far below its threshold, wider than a classic scrollbar at zoom >= 50%,
+// so a mode change that toggles the page scrollbar cannot flip the mode back.
 export const LIST_MODE_HYSTERESIS = 32;
 
 export function listOverflow(width: number | null, current: ListOverflow | null = null): ListOverflow {
