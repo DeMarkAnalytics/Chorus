@@ -8,8 +8,8 @@ export interface ModelPrice {
   inputPerMTok: number;
   outputPerMTok: number;
   cacheReadPerMTok: number;
-  /** Anthropic 5-minute cache write. OpenAI has none: its cached input is part of input. */
-  cacheWritePerMTok: number | null;
+  /** Anthropic 5-minute cache write. Unused for OpenAI, whose cached input is part of input. */
+  cacheWritePerMTok: number;
 }
 
 export interface UsageTokens {
@@ -39,7 +39,7 @@ export const MODEL_PRICES: Record<string, ModelPrice> = {
   "claude-sonnet-5-5": claude(2, 10, 0.1, 2.5),
   "claude-haiku-5-5": claude(0.1, 0.5, 0.01, 0.125),
   "<synthetic>": claude(0, 0, 0, 0),
-  "gpt-6.2-sol": { provider: "openai", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: null },
+  "gpt-6.2-sol": { provider: "openai", inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.1, cacheWritePerMTok: 0 },
 };
 
 // Claude Code reports these short aliases for subagent turns.
@@ -81,7 +81,7 @@ export function estimateUsd(model: string | null | undefined, usage: UsageTokens
       input * price.inputPerMTok +
       output * price.outputPerMTok +
       cacheRead * price.cacheReadPerMTok +
-      cacheWrite * (price.cacheWritePerMTok ?? price.inputPerMTok * 1.25);
+      cacheWrite * price.cacheWritePerMTok;
   }
   return usd / 1_000_000;
 }

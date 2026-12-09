@@ -18,6 +18,7 @@ import {
   planLimitSnapshotSchema,
   recentClientTypes,
   recordPlanLimitSnapshots,
+  recordTurnPlanLimits,
   type PlanLimitSampleRow,
 } from "@/services/plan-limit.service";
 
@@ -128,7 +129,7 @@ describe("recordPlanLimitSnapshots", () => {
   it("rejects an observedAt more than 10 minutes in the future", async () => {
     const future = { ...codexWeekly, observedAt: new Date(now.getTime() + 11 * 60 * 1000).toISOString() };
     const result = await recordPlanLimitSnapshots({ companyUuid, agentUuid: "agent-h", snapshots: [future], now });
-    expect(result).toEqual({ ok: false, reason: "invalid", message: "observedAt is in the future" });
+    expect(result).toEqual({ ok: false, message: "observedAt is in the future" });
   });
 
   it("rejects an agent outside the company", async () => {
@@ -141,6 +142,30 @@ describe("recordPlanLimitSnapshots", () => {
   it("does nothing for an empty list", async () => {
     expect(await recordPlanLimitSnapshots({ companyUuid, agentUuid: "a", snapshots: [], now })).toEqual({ ok: true, written: 0 });
     expect(mockPrisma.agent.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe("recordTurnPlanLimits (C2)", () => {
+  const turn = { companyUuid, agentUuid: "agent-h", turnUuid: "turn-1" };
+
+  it("stores valid snapshots against the turn", async () => {
+    await recordTurnPlanLimits({ ...turn, rateLimits: [claudeDaemon] });
+    expect(mockPrisma.agentPlanLimitSample.createMany.mock.calls[0][0].data).toHaveLength(2);
+    expect(mockPrisma.agentPlanLimitSample.createMany.mock.calls[0][0].data[0].turnUuid).toBe("turn-1");
+  });
+
+  it.each([
+    ["a string", "bad"],
+    ["an object", claudeDaemon],
+    ["invalid snapshots", [{ nope: true }]],
+  ])("ignores %s without writing or throwing", async (_label, rateLimits) => {
+    await expect(recordTurnPlanLimits({ ...turn, rateLimits })).resolves.toBeUndefined();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("swallows a storage failure", async () => {
+    mockPrisma.$transaction.mockRejectedValue(new Error("db down"));
+    await expect(recordTurnPlanLimits({ ...turn, rateLimits: [claudeDaemon] })).resolves.toBeUndefined();
   });
 });
 

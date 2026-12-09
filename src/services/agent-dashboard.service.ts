@@ -235,36 +235,29 @@ export async function getAgentDashboard(
 
   const samplesByAgent = new Map<string, PlanLimitSampleRow[]>();
   for (const s of limitSamples) pushTo(samplesByAgent, s.agentUuid, s);
-  const planLimitsByAgent = new Map(
-    agents.map((a) => [
-      a.uuid,
-      buildPlanLimits({
-        agentName: a.name,
-        samples: samplesByAgent.get(a.uuid) ?? [],
-        clientTypes: clientTypes.get(a.uuid),
-        now,
-      }),
-    ])
-  );
+
+  const dashboardAgents: DashboardAgent[] = agents.map((a) => ({
+    uuid: a.uuid,
+    name: a.name,
+    owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
+    online: onlineByAgent.get(a.uuid) ?? false,
+    activeSessions: sessionsByAgent.get(a.uuid) ?? [],
+    lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
+    busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
+    historyComplete: { ...historyComplete },
+    tokens: tokensByAgent.get(a.uuid) ?? emptyAgentTokens(),
+    planLimits: buildPlanLimits({
+      agentName: a.name,
+      samples: samplesByAgent.get(a.uuid) ?? [],
+      clientTypes: clientTypes.get(a.uuid),
+      now,
+    }),
+  }));
 
   return {
     generatedAt: now.toISOString(),
-    accounts: buildAccounts(
-      agents.map((a) => ({ uuid: a.uuid, name: a.name, planLimits: planLimitsByAgent.get(a.uuid) ?? [] })),
-      parseAccountAliases(process.env[ACCOUNT_ALIASES_ENV])
-    ),
-    agents: agents.map((a) => ({
-      uuid: a.uuid,
-      name: a.name,
-      owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
-      online: onlineByAgent.get(a.uuid) ?? false,
-      activeSessions: sessionsByAgent.get(a.uuid) ?? [],
-      lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
-      busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
-      historyComplete: { ...historyComplete },
-      tokens: tokensByAgent.get(a.uuid) ?? emptyAgentTokens(),
-      planLimits: planLimitsByAgent.get(a.uuid) ?? [],
-    })),
+    agents: dashboardAgents,
+    accounts: buildAccounts(dashboardAgents, parseAccountAliases(process.env[ACCOUNT_ALIASES_ENV])),
   };
 }
 

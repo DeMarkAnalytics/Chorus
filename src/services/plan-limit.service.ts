@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import logger from "@/lib/logger";
 
 export const PLAN_LIMIT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 export const PLAN_LIMIT_STALE_MS = 6 * 60 * 60 * 1000;
@@ -56,18 +57,11 @@ export const planLimitSnapshotSchema = z
 
 export type PlanLimitSnapshot = z.infer<typeof planLimitSnapshotSchema>;
 
-export const IDENTITY_FIELDS = ["agentUuid", "agentName", "credentialKey"] as const;
-
 export function credentialKeyFor(agentName: string, kind: CredentialKind): string {
   return `${agentName}:${kind}`;
 }
 
-export type RecordResult = { ok: true; written: number } | { ok: false; reason: "invalid"; message: string };
-
-function futureSkewError(snapshots: PlanLimitSnapshot[], now: Date): string | null {
-  const limit = now.getTime() + MAX_FUTURE_SKEW_MS;
-  return snapshots.some((s) => Date.parse(s.observedAt) > limit) ? "observedAt is in the future" : null;
-}
+export type RecordResult = { ok: true; written: number } | { ok: false; message: string };
 
 /**
  * Validates and stores C1 snapshots for one agent, one row per window, and prunes rows past
@@ -81,23 +75,19 @@ export async function recordPlanLimitSnapshots(params: {
   now?: Date;
 }): Promise<RecordResult> {
   const now = params.now ?? new Date();
-  const parsed: PlanLimitSnapshot[] = [];
-  for (const raw of params.snapshots) {
-    const result = planLimitSnapshotSchema.safeParse(raw);
-    if (!result.success) {
-      return { ok: false, reason: "invalid", message: result.error.issues.map((i) => i.message).join("; ") };
-    }
-    parsed.push(result.data);
+  const result = planLimitSnapshotSchema.array().safeParse(params.snapshots);
+  if (!result.success) return { ok: false, message: result.error.issues.map((i) => i.message).join("; ") };
+  const parsed: PlanLimitSnapshot[] = result.data;
+  if (parsed.some((s) => Date.parse(s.observedAt) > now.getTime() + MAX_FUTURE_SKEW_MS)) {
+    return { ok: false, message: "observedAt is in the future" };
   }
-  const skew = futureSkewError(parsed, now);
-  if (skew) return { ok: false, reason: "invalid", message: skew };
   if (parsed.length === 0) return { ok: true, written: 0 };
 
   const agent = await prisma.agent.findFirst({
     where: { uuid: params.agentUuid, companyUuid: params.companyUuid },
     select: { name: true },
   });
-  if (!agent) return { ok: false, reason: "invalid", message: "Unknown agent" };
+  if (!agent) return { ok: false, message: "Unknown agent" };
 
   const data = parsed.flatMap((s) =>
     s.windows.map((w) => ({
@@ -121,6 +111,26 @@ export async function recordPlanLimitSnapshots(params: {
     prisma.agentPlanLimitSample.createMany({ data }),
   ]);
   return { ok: true, written: data.length };
+}
+
+/** C2: best-effort storage of a turn's rateLimits; never throws, so the turn advance never fails. */
+export async function recordTurnPlanLimits(params: {
+  companyUuid: string;
+  agentUuid: string;
+  turnUuid: string;
+  rateLimits: unknown;
+}): Promise<void> {
+  const { turnUuid, rateLimits } = params;
+  try {
+    if (!Array.isArray(rateLimits)) {
+      logger.warn({ turnUuid }, "plan-limits: ignoring non-array rateLimits");
+      return;
+    }
+    const result = await recordPlanLimitSnapshots({ ...params, snapshots: rateLimits });
+    if (!result.ok) logger.warn({ turnUuid, reason: result.message }, "plan-limits: ignoring invalid rateLimits");
+  } catch (err) {
+    logger.warn({ turnUuid, err }, "plan-limits: failed to store rateLimits");
+  }
 }
 
 export interface PlanLimitSampleRow {
@@ -151,7 +161,7 @@ export async function latestPlanLimitSamples(
     WHERE "companyUuid" = ${companyUuid}
       AND "agentUuid" = ANY(${agentUuids}::text[])
       AND "observedAt" >= ${since}
-    ORDER BY "agentUuid", "credentialKey", "window", "observedAt" DESC, "id" DESC`;
+    ORDER BY "agentUuid", "credentialKey", "window", "observedAt" DESC`;
 }
 
 /** Client types seen per agent in the last 14 days; drives the expected credential set (C4). */
@@ -201,16 +211,18 @@ export function expectedCredentialKinds(clientTypes: Set<string> | undefined, ha
   return kinds;
 }
 
-const KIND_ORDER: Record<string, number> = { daemon: 0, seat: 1, codex: 2 };
-const WINDOW_ORDER: Record<string, number> = { five_hour: 0, seven_day: 1 };
+// Unknown values (indexOf -1) sort first; samples are validated, so that never happens in practice.
+const rank = (list: readonly string[], value: string) => list.indexOf(value);
 
 function compareEntries(a: PlanLimitEntry, b: PlanLimitEntry): number {
   return (
-    (KIND_ORDER[a.credentialKind] ?? 9) - (KIND_ORDER[b.credentialKind] ?? 9) ||
+    rank(CREDENTIAL_KINDS, a.credentialKind) - rank(CREDENTIAL_KINDS, b.credentialKind) ||
     a.credentialKey.localeCompare(b.credentialKey) ||
-    (WINDOW_ORDER[a.window] ?? 9) - (WINDOW_ORDER[b.window] ?? 9)
+    rank(PLAN_LIMIT_WINDOWS, a.window) - rank(PLAN_LIMIT_WINDOWS, b.window)
   );
 }
+
+const NO_DATA = { usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false } as const;
 
 /** One agent's planLimits: its samples plus no_data placeholders for each unreported expected window. */
 export function buildPlanLimits(params: {
@@ -241,11 +253,7 @@ export function buildPlanLimits(params: {
         credentialKind: kind,
         source: SOURCE_BY_KIND[kind],
         window,
-        usedPercent: null,
-        resetsAt: null,
-        status: "no_data",
-        observedAt: null,
-        stale: false,
+        ...NO_DATA,
       });
     }
   }
@@ -269,15 +277,9 @@ export function parseAccountAliases(raw: string | undefined): Map<string, string
   return aliases;
 }
 
-export interface AccountWindow {
-  window: string;
+export type AccountWindow = Omit<PlanLimitEntry, "credentialKind" | "source" | "credentialKey"> & {
   credentialKey: string | null;
-  usedPercent: number | null;
-  resetsAt: string | null;
-  status: string | null;
-  observedAt: string | null;
-  stale: boolean;
-}
+};
 
 export interface PlanLimitAccount {
   account: string;
@@ -301,11 +303,14 @@ export function buildAccounts(
     for (const entry of agent.planLimits) {
       const label = aliases.get(entry.credentialKey);
       const account = label ?? entry.credentialKey;
-      const group: Group = groups.get(account) ?? { aliased: label !== undefined, keys: new Set(), agents: new Map(), entries: [] };
+      let group = groups.get(account);
+      if (!group) {
+        group = { aliased: label !== undefined, keys: new Set(), agents: new Map(), entries: [] };
+        groups.set(account, group);
+      }
       group.keys.add(entry.credentialKey);
       group.agents.set(agent.uuid, agent.name);
       group.entries.push(entry);
-      groups.set(account, group);
     }
   }
 
@@ -329,7 +334,7 @@ export function buildAccounts(
               observedAt: newest.observedAt,
               stale: newest.stale,
             }
-          : { window, credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false }
+          : { window, credentialKey: null, ...NO_DATA }
       );
     }
     accounts.push({

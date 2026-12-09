@@ -40,14 +40,17 @@ const post = (body: unknown, raw = false) =>
     emptyCtx
   );
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   mockGetAuthContext.mockResolvedValue(agentAuth);
-  mockRecord.mockResolvedValue({ ok: true, written: 2 });
+  // The real validator; it rejects before touching the database.
+  const actual = await vi.importActual<typeof import("@/services/plan-limit.service")>("@/services/plan-limit.service");
+  mockRecord.mockImplementation((p) => actual.recordPlanLimitSnapshots(p));
 });
 
 describe("POST /api/agent-report/plan-limits", () => {
   it("returns 202 and records the snapshot under the key's agent", async () => {
+    mockRecord.mockResolvedValueOnce({ ok: true, written: 2 });
     const res = await post(seatSnapshot);
 
     expect(res.status).toBe(202);
@@ -72,7 +75,6 @@ describe("POST /api/agent-report/plan-limits", () => {
 
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toContain(field);
-    expect(mockRecord).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -81,24 +83,17 @@ describe("POST /api/agent-report/plan-limits", () => {
     ["null", null, false],
   ])("returns 400 for %s", async (_label, body, raw) => {
     expect((await post(body, raw as boolean)).status).toBe(400);
-    expect(mockRecord).not.toHaveBeenCalled();
   });
 
   it("returns 400 when the snapshot fails C1 validation", async () => {
-    mockRecord.mockResolvedValue({ ok: false, reason: "invalid", message: "windows must be unique" });
+    mockRecord.mockResolvedValueOnce({ ok: false, message: "windows must be unique" });
     const res = await post(seatSnapshot);
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toBe("windows must be unique");
   });
-});
 
-describe("POST /api/agent-report/plan-limits with the real validator", () => {
-  it("returns 400 for a schema failure before any write", async () => {
-    const actual = await vi.importActual<typeof import("@/services/plan-limit.service")>("@/services/plan-limit.service");
-    mockRecord.mockImplementation((p) => actual.recordPlanLimitSnapshots(p));
-
+  it("returns 400 for a schema failure", async () => {
     const res = await post({ ...seatSnapshot, windows: [{ window: "five_hour", usedPercent: 0.18, extra: true }] });
-
     expect(res.status).toBe(400);
   });
 });

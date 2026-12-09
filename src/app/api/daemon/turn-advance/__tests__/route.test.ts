@@ -27,7 +27,7 @@ vi.mock("@/services/daemon-session.service", () => ({
 
 const mockRecordPlanLimits = vi.fn();
 vi.mock("@/services/plan-limit.service", () => ({
-  recordPlanLimitSnapshots: (...args: unknown[]) => mockRecordPlanLimits(...args),
+  recordTurnPlanLimits: (...args: unknown[]) => mockRecordPlanLimits(...args),
 }));
 
 import { POST } from "@/app/api/daemon/turn-advance/route";
@@ -476,7 +476,7 @@ describe("POST /api/daemon/turn-advance rateLimits (C2)", () => {
     mockGetAuthContext.mockResolvedValue(agentAuth);
     mockConnectionBelongsToAgent.mockResolvedValue(true);
     mockAdvanceTurnForWake.mockResolvedValue({ ok: true, turn: endedTurn });
-    mockRecordPlanLimits.mockResolvedValue({ ok: true, written: 2 });
+    mockRecordPlanLimits.mockResolvedValue(undefined);
   });
 
   it("records the snapshots against the advanced turn on the terminal edge", async () => {
@@ -487,7 +487,7 @@ describe("POST /api/daemon/turn-advance rateLimits (C2)", () => {
       companyUuid,
       agentUuid,
       turnUuid: "turn-77",
-      snapshots: [daemonSnapshot],
+      rateLimits: [daemonSnapshot],
     });
     expect(mockAdvanceTurnForWake.mock.calls[0][0]).not.toHaveProperty("rateLimits");
   });
@@ -508,28 +508,10 @@ describe("POST /api/daemon/turn-advance rateLimits (C2)", () => {
     expect(mockRecordPlanLimits).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["a string", "bad"],
-    ["an object", { credentialKind: "daemon" }],
-    ["a number", 5],
-  ])("ignores non-array rateLimits (%s) and still advances", async (_label, rateLimits) => {
-    const res = await ended({ rateLimits });
+  it("treats rateLimits: null as absent", async () => {
+    const res = await ended({ rateLimits: null });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, data: { turn: endedTurn } });
     expect(mockRecordPlanLimits).not.toHaveBeenCalled();
-  });
-
-  it("still advances when the snapshots fail validation", async () => {
-    mockRecordPlanLimits.mockResolvedValue({ ok: false, reason: "invalid", message: "bad" });
-    const res = await ended({ rateLimits: [{ nope: true }] });
-    expect(res.status).toBe(200);
-  });
-
-  it("still advances when storing the snapshots throws", async () => {
-    mockRecordPlanLimits.mockRejectedValue(new Error("db down"));
-    const res = await ended({ rateLimits: [daemonSnapshot] });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, data: { turn: endedTurn } });
   });
 
   it("ignores rateLimits on the running edge", async () => {

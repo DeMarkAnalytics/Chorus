@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withErrorHandler } from "@/lib/api-handler";
 import { errors } from "@/lib/api-response";
 import { getAuthContext, isAgent } from "@/lib/auth";
-import { IDENTITY_FIELDS, recordPlanLimitSnapshots } from "@/services/plan-limit.service";
+import { recordPlanLimitSnapshots } from "@/services/plan-limit.service";
 
 export const POST = withErrorHandler(async (request: NextRequest) => {
   const auth = await getAuthContext(request);
@@ -18,14 +18,8 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   } catch {
     return errors.badRequest("Invalid JSON body");
   }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return errors.badRequest("Body must be a single plan-limit snapshot");
-  }
-  const identity = IDENTITY_FIELDS.filter((f) => Object.hasOwn(body, f));
-  if (identity.length > 0) {
-    return errors.badRequest(`Identity fields are not accepted: ${identity.join(", ")}`);
-  }
 
+  // The strict C1 schema rejects identity fields (agentUuid, agentName, credentialKey) with a 400.
   const result = await recordPlanLimitSnapshots({
     companyUuid: auth.companyUuid,
     agentUuid: auth.actorUuid,

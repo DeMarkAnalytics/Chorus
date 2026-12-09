@@ -4,9 +4,10 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { estimateUsd, normalizeModel } from "@/lib/model-prices";
+import { BUSY_WINDOWS_MS } from "@/lib/agent-busy-time";
 
-const H24_MS = 24 * 60 * 60 * 1000;
-const D7_MS = 7 * H24_MS;
+const H24_MS = BUSY_WINDOWS_MS["24h"];
+const D7_MS = BUSY_WINDOWS_MS["7d"];
 
 export type TokenCoverage = "daemon" | "cli_session";
 
@@ -63,12 +64,11 @@ function parseUsage(raw: unknown): ParsedUsage | null {
   };
 }
 
-function add(totals: TokenTotals, usage: ParsedUsage): void {
+function add(totals: TokenTotals, usage: ParsedUsage, usd: number | null): void {
   totals.in += usage.inputTokens;
   totals.out += usage.outputTokens;
   totals.cacheRead += usage.cacheReadTokens;
   totals.cacheWrite += usage.cacheCreationTokens;
-  const usd = estimateUsd(usage.model, usage);
   totals.estUsd = totals.estUsd === null || usd === null ? null : totals.estUsd + usd;
 }
 
@@ -110,11 +110,12 @@ export function aggregateAgentTokens(rows: UsageTurnRow[], now: Date): Map<strin
       model = { model: usage.model, h24: emptyTotals(), d7: emptyTotals() };
       agg.models.set(usage.model, model);
     }
-    add(agg.tokens.d7, usage);
-    add(model.d7, usage);
+    const usd = estimateUsd(usage.model, usage);
+    add(agg.tokens.d7, usage, usd);
+    add(model.d7, usage, usd);
     if (endedAt > h24Start) {
-      add(agg.tokens.h24, usage);
-      add(model.h24, usage);
+      add(agg.tokens.h24, usage, usd);
+      add(model.h24, usage, usd);
     }
   }
 
