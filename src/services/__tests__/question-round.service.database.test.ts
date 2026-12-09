@@ -231,7 +231,10 @@ describe("question-round.service against isolated PostgreSQL", () => {
       await db.questionRound.updateMany({ where: { targetUuid: ideaUuid }, data: { status: "withdrawn" } });
       // A concurrent open bumps the Idea after the withdraw's read.
       const spy = vi.spyOn(db.idea, "findFirst").mockImplementation((async () => {
-        await db.idea.update({ where: { uuid: ideaUuid }, data: { elaborationStatus: "pending_answers" } });
+        await db.idea.update({
+          where: { uuid: ideaUuid },
+          data: { elaborationStatus: "pending_answers", updatedAt: new Date(stale.updatedAt.getTime() + 1) },
+        });
         return stale;
       }) as never);
       try {
