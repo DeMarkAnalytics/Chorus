@@ -314,7 +314,7 @@ export class CodexSpawner {
             && (activeSetup.method !== "thread/start" || id !== previousThreadId)
             && (!activeSetup.observedId || id === activeSetup.observedId)) captureThread(id);
         }
-        if (!adapter) rateLimits.accept(message);
+        rateLimits.accept(message);
         adapter?.accept(message);
       });
       unregister = registerProcessStopHook(child, ({ deadline, protocolDeadline = deadline, reason, beforeClose }) => {

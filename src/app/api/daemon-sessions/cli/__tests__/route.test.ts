@@ -95,6 +95,7 @@ describe("POST /api/daemon-sessions/cli/:uuid/release — usage", () => {
     ["a missing source", { inputTokens: 1 }],
     ["an unknown key", { ...usage, costUsd: 1 }],
     ["a non-object", "lots"],
+    ["a count above Postgres Int", { ...usage, cacheReadTokens: 2_147_483_648 }],
   ])("ignores usage with %s and still releases with 200", async (_label, bad) => {
     svc.releaseCliSession.mockResolvedValueOnce({ released: true });
     expect((await release(req({ ...body, usage: bad }), ctx)).status).toBe(200);

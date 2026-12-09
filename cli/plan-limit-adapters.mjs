@@ -3,6 +3,7 @@
 
 const CODEX_WINDOW_BY_MINUTES = new Map([[300, "five_hour"], [10080, "seven_day"]]);
 const CLAUDE_WINDOWS = ["five_hour", "seven_day"];
+const CODEX_PLAN_LIMIT_ID = "codex";
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -53,10 +54,11 @@ export function claudeStreamLimitsAdapter(frame, opts = {}) {
     for (const name of CLAUDE_WINDOWS) {
       const raw = info.unifiedWindows[name];
       if (raw === undefined || raw === null) continue;
-      if (!isObject(raw) || typeof raw.utilization !== "number" || raw.utilization > 1) malformed();
+      if (!isObject(raw) || !Number.isFinite(raw.utilization)) malformed();
       windows.push({
         window: name,
-        usedPercent: percent(raw.utilization * 100),
+        // Over the limit or in overage, utilization can exceed 1; report it as 100%.
+        usedPercent: percent(Math.min(raw.utilization, 1) * 100),
         resetsAt: isoFromEpochSeconds(raw.resetsAt),
         status: status(raw.status),
       });
@@ -91,8 +93,8 @@ export function mergeCodexRateLimitSnapshot(previous, update) {
 }
 
 /**
- * Tracks one wake's `account/rateLimits/updated` notifications (account-wide, so not
- * thread-filtered), merged and stamped with when the latest one arrived.
+ * Tracks one wake's `account/rateLimits/updated` notifications for the Codex plan bucket
+ * (`limitId` "codex" or absent); other buckets, e.g. per-model limits, are ignored.
  * @param {{ now?: () => Date }} [opts]
  */
 export function createCodexRateLimitTracker({ now = () => new Date() } = {}) {
@@ -102,7 +104,7 @@ export function createCodexRateLimitTracker({ now = () => new Date() } = {}) {
     accept(message) {
       if (message?.method !== "account/rateLimits/updated" || Object.hasOwn(message, "id")) return false;
       const update = message.params?.rateLimits;
-      if (!isObject(update)) return false;
+      if (!isObject(update) || (update.limitId != null && update.limitId !== CODEX_PLAN_LIMIT_ID)) return false;
       latest = { snapshot: mergeCodexRateLimitSnapshot(latest?.snapshot ?? null, update), observedAt: now() };
       return true;
     },

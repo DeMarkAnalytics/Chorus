@@ -632,6 +632,14 @@ describe("createClaudeUsageAccumulator", () => {
     expect(acc.total()).toEqual(DEDUPED_TOTALS);
   });
 
+  it("skips compact summaries and sidechains, like the transcript filter", () => {
+    const acc = createClaudeUsageAccumulator();
+    acc.add(HAIKU_LINE);
+    acc.add(usageLine("msg_S", "claude-opus-5-5", { input_tokens: 50_000, output_tokens: 2_000 }, [{ type: "text", text: "summary" }], { isCompactSummary: true }));
+    acc.add(SIDECHAIN_LINE);
+    expect(acc.total()).toEqual({ inputTokens: 10, outputTokens: 5, cacheCreationTokens: 0, cacheReadTokens: 400, model: "claude-haiku-5-5", source: "claude_code" });
+  });
+
   it("returns null with no assistant usage, or only synthetic messages", () => {
     const acc = createClaudeUsageAccumulator();
     expect(acc.total()).toBeNull();

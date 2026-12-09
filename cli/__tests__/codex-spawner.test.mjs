@@ -717,6 +717,19 @@ describe("App Server lifecycle", () => {
     ]);
   });
 
+  it("applies each rate-limit update once, whether it arrives before or after the event adapter exists", async () => {
+    const update = { method: "account/rateLimits/updated", params: { rateLimits: { limitId: "codex", primary: { usedPercent: 57, windowDurationMins: 10080, resetsAt: 1797279460 }, secondary: null } } };
+    const child = appServerChild({ handler(req, c) {
+      if (req.method === "thread/start") { c.send(update); c.reply(req, { thread: { id: TID } }); return true; }
+      if (req.method === "turn/start") { c.reply(req, { turn: { id: "turn-1" } }); c.send(update); c.terminal(); return true; }
+    } });
+    const now = vi.fn(() => new Date("2026-12-09T16:16:09.000Z"));
+    const messages = [];
+    expect((await wake(makeSpawner(child, { now }), { onMessage: (m) => messages.push(m) })).exitCode).toBe(0);
+    expect(now).toHaveBeenCalledTimes(2); // one tracker application per notification
+    expect(messages.find((m) => m.type === "turn.completed").rateLimitSnapshot.observedAt).toEqual(new Date("2026-12-09T16:16:09.000Z"));
+  });
+
   it.each(["missing", "spawn", "incompatible"])("fails safely for %s CLI", async (mode) => {
     const child = appServerChild({ handler: (req, c) => { if (req.method === "initialize") { c.exit(2); return true; } } });
     const spawner = makeSpawner(child, mode === "missing" ? { codexPath: null, resolveCodexPathFn: () => null } : mode === "spawn" ? { spawnImpl: () => { throw new Error("secret path"); } } : {});

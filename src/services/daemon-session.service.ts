@@ -1864,11 +1864,9 @@ export class SessionNotContinuableError extends Error {
 type CliLeaseRow = CliLeaseFields & { uuid: string };
 
 /**
- * End the session's running `cli_session` turn (`running → ended`) — the ONLY writer of a
- * CLI turn's terminal edge (advanceTurn refuses CLI turns). Guarded on `status: running` so
- * a repeat is a no-op. Publishes `turn_status_changed` + `session_ended` like advanceTurn.
+ * End the session's running `cli_session` turns (guarded on `running`, so a repeat is a no-op);
+ * the first claimed turn gets `usage`, which is also added to the session totals.
  */
-/** Ends running CLI turns; `usage` is stored on the first claimed turn and added to the session totals. */
 export async function endCliTurn(
   sessionUuid: string,
   now: Date = new Date(),
@@ -1882,20 +1880,34 @@ export async function endCliTurn(
   const ended: TurnView[] = [];
   let pendingUsage = usage;
   for (const { uuid } of running) {
-    // Claim and roll up together so a lost claim (a repeat release) adds nothing.
-    const claimed = await prisma.$transaction(async (tx) => {
-      const result = await tx.daemonSessionTurn.updateMany({
-        where: { uuid, trigger: CLI_SESSION_TRIGGER, status: "running" },
-        data: {
-          status: "ended", endedAt: now,
-          ...(pendingUsage ? { usage: pendingUsage as unknown as Prisma.InputJsonValue } : {}),
-        },
-      });
-      if (result.count > 0 && pendingUsage) {
-        await tx.daemonSession.update({ where: { uuid: sessionUuid }, data: sessionTokenIncrement(pendingUsage) });
+    const where = { uuid, trigger: CLI_SESSION_TRIGGER, status: "running" };
+    const plainClaim = async () =>
+      (await prisma.daemonSessionTurn.updateMany({ where, data: { status: "ended", endedAt: now } })).count > 0;
+    let claimed: boolean;
+    if (pendingUsage) {
+      const turnUsage = pendingUsage;
+      try {
+        // Claim and roll up together so a lost claim (a repeat release) adds nothing.
+        claimed = await prisma.$transaction(async (tx) => {
+          const result = await tx.daemonSessionTurn.updateMany({
+            where,
+            data: { status: "ended", endedAt: now, usage: turnUsage as unknown as Prisma.InputJsonValue },
+          });
+          if (result.count === 0) return false;
+          await tx.daemonSession.update({ where: { uuid: sessionUuid }, data: sessionTokenIncrement(turnUsage) });
+          return true;
+        });
+      } catch (err) {
+        // Usage must never block a release: end the turn without it.
+        const { default: logger } = await import("@/lib/logger");
+        logger.warn({ sessionUuid, error: err instanceof Error ? err.message : String(err) },
+          "endCliTurn: storing usage failed; ending the CLI turn without it");
+        pendingUsage = null;
+        claimed = await plainClaim();
       }
-      return result.count > 0;
-    });
+    } else {
+      claimed = await plainClaim();
+    }
     if (!claimed) continue;
     pendingUsage = null;
     const row = await prisma.daemonSessionTurn.findUnique({ where: { uuid } });

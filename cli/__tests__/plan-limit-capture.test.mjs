@@ -123,10 +123,11 @@ describe("Codex wake: rateLimits from merged account/rateLimits/updated", () => 
   const threadId = "thread", turnId = "turn";
   function codexTurn(notifications, { model = "gpt-6.2-sol" } = {}) {
     const frames = [];
-    const adapter = new CodexAppServerEvents({ threadId, isNew: true, model, onMessage: (m) => frames.push(m),
-      rateLimits: createCodexRateLimitTracker({ now: () => NOW }) });
+    // As in CodexSpawner: every message goes to the tracker, then to the bridge.
+    const rateLimits = createCodexRateLimitTracker({ now: () => NOW });
+    const adapter = new CodexAppServerEvents({ threadId, isNew: true, model, onMessage: (m) => frames.push(m), rateLimits });
     adapter.confirmTurn(turnId);
-    for (const n of notifications) adapter.accept(n);
+    for (const n of notifications) { rateLimits.accept(n); adapter.accept(n); }
     adapter.accept({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: { total: { inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 } } } });
     adapter.accept({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed", items: [] } } });
     return frames;

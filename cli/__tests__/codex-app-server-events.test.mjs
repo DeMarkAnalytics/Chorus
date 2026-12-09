@@ -252,13 +252,19 @@ describe("Codex App Server event bridge", () => {
     expect(completed).not.toHaveProperty("rateLimitSnapshot");
   });
 
-  it("merges account-wide rate-limit updates (no threadId) without counting them as turn progress", () => {
+  it("reads the injected rate-limit tracker on turn.completed and never feeds it itself", () => {
     const now = new Date("2026-12-09T16:16:09.000Z");
-    const { adapter, messages } = setup({ rateLimits: createCodexRateLimitTracker({ now: () => now }) });
+    const tracker = createCodexRateLimitTracker({ now: () => now });
+    const { adapter, messages } = setup({ rateLimits: tracker });
     const limits = (rateLimits) => ({ method: "account/rateLimits/updated", params: { rateLimits } });
-    expect(adapter.accept(limits({ limitId: "codex", planType: "plus", primary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: 1 }, secondary: null }))).toBe(false);
+    tracker.accept(limits({ limitId: "codex", planType: "plus", primary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: 1 }, secondary: null }));
     adapter.confirmTurn(turnId);
-    adapter.accept(limits({ limitId: "codex", primary: { usedPercent: 57, windowDurationMins: null, resetsAt: null }, secondary: null }));
+    const update = limits({ limitId: "codex", primary: { usedPercent: 57, windowDurationMins: null, resetsAt: null }, secondary: null });
+    tracker.accept(update);
+    // The bridge ignores limit updates: not turn progress, and the tracker is untouched.
+    const before = tracker.snapshot();
+    expect(adapter.accept(update)).toBe(false);
+    expect(tracker.snapshot()).toBe(before);
     adapter.accept(done());
     expect(messages.find((m) => m.type === "turn.completed").rateLimitSnapshot).toEqual({
       observedAt: now,

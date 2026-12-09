@@ -2,7 +2,6 @@
 // Transport, process lifecycle and persistence belong to the spawner.
 import { CodexAppServerError } from "./codex-app-server-client.mjs";
 import { normalizeCodexUsageEvent } from "./codex-usage-map.mjs";
-import { createCodexRateLimitTracker } from "./plan-limit-adapters.mjs";
 
 const COUNTERS = {
   inputTokens: "input_tokens",
@@ -47,7 +46,7 @@ export class CodexAppServerEvents {
   constructor({
     threadId, isNew = false, previousUsage = null,
     onMessage = () => {}, onUsageSnapshot = () => {},
-    model = null, rateLimits = createCodexRateLimitTracker(),
+    model = null, rateLimits = null,
     maxBufferedBytes = 32 * 1024 * 1024, maxItems = 100_000,
   }) {
     if (!nonempty(threadId) || !Number.isSafeInteger(maxBufferedBytes) || maxBufferedBytes <= 0
@@ -84,8 +83,6 @@ export class CodexAppServerEvents {
   /** Returns whether the frame is relevant semantic progress for this wake. */
   accept(message) {
     if (this.#finished || !message || Object.hasOwn(message, "id")) return false;
-    // Account-wide limit updates carry no threadId; they never count as turn progress.
-    if (this.#rateLimits.accept(message)) return false;
     const { method, params } = message;
     if (typeof method !== "string" || !params || params.threadId !== this.#threadId) return false;
     const turnId = method === "turn/started" || method === "turn/completed"
@@ -185,7 +182,8 @@ export class CodexAppServerEvents {
       // Shared normalization excludes cache reads/writes from input exactly once.
       usage = normalizeCodexUsageEvent({ type: "turn.completed", usage: delta }, ZERO).usage;
     }
-    const rateLimitSnapshot = this.#rateLimits.snapshot();
+    // The spawner feeds the tracker; the bridge only reads it.
+    const rateLimitSnapshot = this.#rateLimits?.snapshot() ?? null;
     this.#onMessage({
       type: "turn.completed", usage,
       ...(this.#model ? { model: this.#model } : {}),

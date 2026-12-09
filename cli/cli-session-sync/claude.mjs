@@ -132,6 +132,12 @@ export function inspectClaudeArgs({ args, userArgs = [] }) {
   return result;
 }
 
+/** A user/assistant line of the main conversation: not a sidechain or compact summary. */
+function isMainConversationEntry(entry) {
+  return !!entry && typeof entry === "object" && (entry.type === "user" || entry.type === "assistant")
+    && entry.isSidechain !== true && entry.isCompactSummary !== true;
+}
+
 /**
  * Map one on-disk Claude JSONL entry to a transcript message (or null), reusing the
  * daemon's stream-json filter.
@@ -139,9 +145,7 @@ export function inspectClaudeArgs({ args, userArgs = [] }) {
  * @returns {import("./contract.mjs").SyncMessage|null}
  */
 export function claudeDiskEntryToMessage(entry) {
-  if (!entry || typeof entry !== "object") return null;
-  if (entry.type !== "user" && entry.type !== "assistant") return null;
-  if (entry.isSidechain === true || entry.isCompactSummary === true) return null;
+  if (!isMainConversationEntry(entry)) return null;
   if (entry.type === "user") {
     if (entry.promptSource === "system") return null;
     const originKind = entry.origin && typeof entry.origin === "object" ? entry.origin.kind : undefined;
@@ -168,7 +172,7 @@ export function createClaudeUsageAccumulator() {
   const byId = new Map();
   return {
     add(entry) {
-      if (!entry || entry.type !== "assistant" || entry.isSidechain === true) return;
+      if (!isMainConversationEntry(entry) || entry.type !== "assistant") return;
       const message = entry.message;
       const id = message?.id;
       if (typeof id !== "string" || !id || !message.usage || typeof message.usage !== "object") return;

@@ -3,13 +3,16 @@
 import { z } from "zod";
 import type { TokenUsage } from "@/services/daemon-session.service";
 
+// Postgres Int, the type of the session token totals.
+const tokenCount = z.number().int().nonnegative().max(2_147_483_647);
+
 // `.strict()` rejects unknown keys so a malformed or oversized blob can't ride through.
 export const tokenUsageBodySchema = z
   .object({
-    inputTokens: z.number().int().nonnegative().nullish(),
-    outputTokens: z.number().int().nonnegative().nullish(),
-    cacheCreationTokens: z.number().int().nonnegative().nullish(),
-    cacheReadTokens: z.number().int().nonnegative().nullish(),
+    inputTokens: tokenCount.nullish(),
+    outputTokens: tokenCount.nullish(),
+    cacheCreationTokens: tokenCount.nullish(),
+    cacheReadTokens: tokenCount.nullish(),
     model: z.string().max(200).nullish(),
     source: z.string().min(1).max(60),
   })

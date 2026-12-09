@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   claudeStreamLimitsAdapter,
   codexLimitsAdapter,
+  createCodexRateLimitTracker,
   mergeCodexRateLimitSnapshot,
 } from "../plan-limit-adapters.mjs";
 import { planLimitSnapshotSchema } from "../../src/services/plan-limit.service.ts";
@@ -33,6 +34,13 @@ describe("claudeStreamLimitsAdapter", () => {
     });
   });
 
+  it("clamps utilization above 1 (over the limit) to 100% and keeps the reported status", () => {
+    const frame = clone(CLAUDE.bobDaemon);
+    Object.assign(frame.rate_limit_info.unifiedWindows.five_hour, { utilization: 1.07, status: "rejected" });
+    expect(claudeStreamLimitsAdapter(frame, { observedAt: OBSERVED }).windows[0])
+      .toEqual({ window: "five_hour", usedPercent: 100, resetsAt: "2026-12-09T21:00:00.000Z", status: "rejected" });
+  });
+
   it("accepts the bare rate_limit_info as well as the frame", () => {
     expect(claudeStreamLimitsAdapter(CLAUDE.bobDaemon.rate_limit_info, { observedAt: OBSERVED }))
       .toEqual(claudeStreamLimitsAdapter(CLAUDE.bobDaemon, { observedAt: OBSERVED }));
@@ -52,7 +60,8 @@ describe("claudeStreamLimitsAdapter", () => {
     ["no unifiedWindows", { type: "rate_limit_event", rate_limit_info: { utilization: 0.3 } }],
     ["empty unifiedWindows", { type: "rate_limit_event", rate_limit_info: { unifiedWindows: {} } }],
     ["string utilization", (() => { const f = clone(CLAUDE.bobDaemon); f.rate_limit_info.unifiedWindows.five_hour.utilization = "0.2"; return f; })()],
-    ["utilization above 1", (() => { const f = clone(CLAUDE.bobDaemon); f.rate_limit_info.unifiedWindows.seven_day.utilization = 1.4; return f; })()],
+    ["infinite utilization", (() => { const f = clone(CLAUDE.bobDaemon); f.rate_limit_info.unifiedWindows.seven_day.utilization = Infinity; return f; })()],
+    ["NaN utilization", (() => { const f = clone(CLAUDE.bobDaemon); f.rate_limit_info.unifiedWindows.seven_day.utilization = NaN; return f; })()],
     ["negative utilization", (() => { const f = clone(CLAUDE.bobDaemon); f.rate_limit_info.unifiedWindows.seven_day.utilization = -0.1; return f; })()],
     ["string resetsAt", (() => { const f = clone(CLAUDE.bobDaemon); f.rate_limit_info.unifiedWindows.five_hour.resetsAt = "soon"; return f; })()],
     ["non-string status", (() => { const f = clone(CLAUDE.bobDaemon); f.rate_limit_info.unifiedWindows.five_hour.status = 3; return f; })()],
@@ -142,5 +151,32 @@ describe("mergeCodexRateLimitSnapshot", () => {
     expect(mergeCodexRateLimitSnapshot(null, "x")).toBeNull();
     const first = CODEX.mario.params.rateLimits;
     expect(mergeCodexRateLimitSnapshot(first, null)).toBe(first);
+  });
+});
+
+describe("createCodexRateLimitTracker", () => {
+  const update = (rateLimits) => ({ method: "account/rateLimits/updated", params: { rateLimits } });
+  const weekly = (usedPercent, limitId) => update({
+    ...(limitId === undefined ? {} : { limitId }), primary: { usedPercent, windowDurationMins: 10080, resetsAt: 1797279460 }, secondary: null,
+  });
+
+  it("keeps only the codex plan bucket when other limitIds interleave", () => {
+    const tracker = createCodexRateLimitTracker({ now: () => new Date(OBSERVED) });
+    expect(tracker.accept(weekly(57, "codex"))).toBe(true);
+    expect(tracker.accept(weekly(3, "gpt-6.2-sol-pro"))).toBe(false);
+    expect(tracker.accept(weekly(58, null))).toBe(true);
+    expect(tracker.accept(weekly(4, "other-model"))).toBe(false);
+    const { snapshot } = tracker.snapshot();
+    expect(snapshot.limitId).toBe("codex");
+    expect(codexLimitsAdapter(snapshot, { observedAt: OBSERVED }).windows).toEqual([
+      { window: "seven_day", usedPercent: 58, resetsAt: "2026-12-14T20:17:40.000Z", status: null },
+    ]);
+  });
+
+  it("ignores responses and other methods", () => {
+    const tracker = createCodexRateLimitTracker();
+    expect(tracker.accept({ ...weekly(1, "codex"), id: 7 })).toBe(false);
+    expect(tracker.accept({ method: "thread/started", params: {} })).toBe(false);
+    expect(tracker.snapshot()).toBeNull();
   });
 });
