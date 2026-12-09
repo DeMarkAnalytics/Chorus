@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useId } from "react";
+import { PanelResizeHandle } from "@/components/panel-resize-handle";
+import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { X, User, CheckCircle2, Loader2, Pencil, Check, Trash2, ArrowRightLeft } from "lucide-react";
@@ -285,6 +287,8 @@ export function IdeaDetailPanel({
 
   // Track whether the initial slide-in animation has completed
   // so that server re-renders don't replay the entrance animation
+  const panelWidth = useResizablePanelWidth();
+  const panelId = useId();
   const [hasAnimated, setHasAnimated] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setHasAnimated(true), 300);
@@ -437,7 +441,12 @@ export function IdeaDetailPanel({
       />
 
       {/* Panel */}
-      <div className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full md:w-[480px] flex-col bg-card shadow-xl border-l border-border ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`}>
+      <div
+        id={panelId}
+        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full flex-col bg-card shadow-xl border-l border-border ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`}
+        style={resizablePanelStyle(panelWidth)}
+      >
+        {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}
         {/* Panel Header */}
         <div className="flex items-center justify-between border-b border-secondary px-6 py-5">
           <div className="flex-1 min-w-0">

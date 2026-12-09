@@ -143,4 +143,11 @@ describe("useResizablePanelWidth", () => {
     act(() => setMedia(false));
     expect(result.current.isResizable).toBe(false);
   });
+
+  it("follows a width saved by another tab", () => {
+    const { result } = renderHook(() => useResizablePanelWidth());
+    window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, "640");
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: PANEL_WIDTH_STORAGE_KEY })));
+    expect(result.current.width).toBe(640);
+  });
 });

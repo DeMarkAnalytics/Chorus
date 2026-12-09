@@ -35,12 +35,12 @@ describe("tab storage", () => {
 });
 
 describe("taskNotificationPath", () => {
-  it("opens comment notifications on the Activity tab", () => {
+  it("opens comment and mention notifications on the Activity tab", () => {
     expect(taskNotificationPath("/projects/p", "t1", "comment_added")).toBe("/projects/p/tasks/t1?tab=activity");
+    expect(taskNotificationPath("/projects/p", "t1", "mentioned")).toBe("/projects/p/tasks/t1?tab=activity");
   });
   it("leaves other task notifications on the default tab", () => {
     expect(taskNotificationPath("/projects/p", "t1", "task_assigned")).toBe("/projects/p/tasks/t1");
-    expect(taskNotificationPath("/projects/p", "t1", "mentioned")).toBe("/projects/p/tasks/t1");
     expect(taskNotificationPath("/projects/p", "t1", undefined)).toBe("/projects/p/tasks/t1");
   });
 });

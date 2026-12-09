@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useId } from "react";
+import { PanelResizeHandle } from "@/components/panel-resize-handle";
+import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,8 @@ export function DiscussionDrawer({
 }: DiscussionDrawerProps) {
   const t = useTranslations();
   const [count, setCount] = useState(initialCount);
+  const panelWidth = useResizablePanelWidth();
+  const panelId = useId();
 
   // Listen for SSE events to update badge count even when drawer is closed
   const refreshCount = useCallback(async () => {
@@ -64,26 +68,31 @@ export function DiscussionDrawer({
         </SheetTrigger>
         <SheetContent
           side="right"
-          className="w-full sm:w-[420px] sm:max-w-[420px] p-0 flex flex-col"
+          className="w-full p-0 flex flex-col sm:max-w-none"
+          style={resizablePanelStyle(panelWidth)}
         >
-          <SheetHeader className="border-b border-[#F0EDE8] dark:border-[#26241f] px-6 py-4">
-            <SheetTitle className="flex items-center gap-2 text-base">
-              <MessageCircle className="h-[18px] w-[18px]" />
-              {t("proposals.discussion")}
-              {count > 0 && (
-                <span className="rounded-full bg-[#F0EDE8] dark:bg-[#1f1e1c] px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                  {count}
-                </span>
-              )}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="flex-1 overflow-y-auto p-6">
-            <UnifiedComments
-              targetType="proposal"
-              targetUuid={proposalUuid}
-              currentUserUuid={currentUserUuid}
-              onCountChange={setCount}
-            />
+          {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}
+          {/* Radix owns SheetContent's id (the trigger's aria-controls), so the handle points here. */}
+          <div id={panelId} className="flex min-h-0 flex-1 flex-col">
+            <SheetHeader className="border-b border-[#F0EDE8] dark:border-[#26241f] px-6 py-4">
+              <SheetTitle className="flex items-center gap-2 text-base">
+                <MessageCircle className="h-[18px] w-[18px]" />
+                {t("proposals.discussion")}
+                {count > 0 && (
+                  <span className="rounded-full bg-[#F0EDE8] dark:bg-[#1f1e1c] px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                    {count}
+                  </span>
+                )}
+              </SheetTitle>
+            </SheetHeader>
+            <div className="flex-1 overflow-y-auto p-6">
+              <UnifiedComments
+                targetType="proposal"
+                targetUuid={proposalUuid}
+                currentUserUuid={currentUserUuid}
+                onCountChange={setCount}
+              />
+            </div>
           </div>
         </SheetContent>
       </Sheet>
