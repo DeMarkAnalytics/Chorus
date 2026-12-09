@@ -18,7 +18,7 @@ ALTER TABLE "QuestionRound"
   DROP COLUMN "resolvedByUuid",
   DROP COLUMN "withdrawnAt";
 
-DROP INDEX "QuestionRound_targetType_targetUuid_idx";
+DROP INDEX "QuestionRound_targetType_targetUuid_roundNumber_key";
 ALTER TABLE "QuestionRound" DROP COLUMN "targetType";
 ALTER TABLE "QuestionRound" RENAME COLUMN "targetUuid" TO "ideaUuid";
 CREATE INDEX "ElaborationRound_ideaUuid_idx" ON "QuestionRound"("ideaUuid");

@@ -20,7 +20,7 @@ ALTER TABLE "QuestionRound" RENAME COLUMN "ideaUuid" TO "targetUuid";
 ALTER TABLE "QuestionRound" ADD COLUMN "targetType" TEXT NOT NULL DEFAULT 'idea';
 ALTER TABLE "QuestionRound" ALTER COLUMN "targetType" DROP DEFAULT;
 DROP INDEX "ElaborationRound_ideaUuid_idx";
-CREATE INDEX "QuestionRound_targetType_targetUuid_idx" ON "QuestionRound"("targetType", "targetUuid");
+CREATE UNIQUE INDEX "QuestionRound_targetType_targetUuid_roundNumber_key" ON "QuestionRound"("targetType", "targetUuid", "roundNumber");
 
 -- New round lifecycle columns.
 ALTER TABLE "QuestionRound"
@@ -29,14 +29,16 @@ ALTER TABLE "QuestionRound"
   ADD COLUMN "resolvedByUuid" TEXT,
   ADD COLUMN "withdrawnAt" TIMESTAMP(3);
 
--- Status mapping (tech design "Migration status mapping for Idea rows").
+-- Status mapping (tech design "Migration status mapping for Idea rows"). A
+-- non-appended pending round on a resolved Idea was abandoned by a skip.
 UPDATE "QuestionRound" AS r
 SET "status" = 'resolved', "resolvedAt" = CURRENT_TIMESTAMP
 FROM "Idea" AS i
 WHERE r."targetType" = 'idea'
   AND i."uuid" = r."targetUuid"
   AND i."elaborationStatus" = 'resolved'
-  AND r."status" IN ('answered', 'validated', 'needs_followup');
+  AND (r."status" IN ('answered', 'validated', 'needs_followup')
+       OR (r."status" = 'pending_answers' AND NOT r."isAppended"));
 
 UPDATE "QuestionRound"
 SET "status" = 'answered'

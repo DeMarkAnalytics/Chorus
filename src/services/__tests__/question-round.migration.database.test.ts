@@ -29,6 +29,7 @@ const ROUNDS: Array<[string, string, number, string, string | null]> = [
   ["r-a1", IDEAS.resolved, 1, "answered", null],
   ["r-a2", IDEAS.resolved, 2, "validated", VALIDATED_AT],
   ["r-a3", IDEAS.resolved, 3, "needs_followup", null],
+  ["r-d1", IDEAS.skipped, 1, "pending_answers", null], // abandoned by a skip
   ["r-b1", IDEAS.validating, 1, "answered", null],
   ["r-b2", IDEAS.validating, 2, "validated", VALIDATED_AT],
   ["r-b3", IDEAS.validating, 3, "needs_followup", null],
@@ -145,7 +146,7 @@ describe("generic question rounds migration against isolated PostgreSQL", () => 
   it("maps legacy statuses per Idea resolution", async () => {
     const rows = await db.questionRound.findMany({ orderBy: { uuid: "asc" } });
     const byUuid = Object.fromEntries(rows.map((r) => [r.uuid, r]));
-    for (const uuid of ["r-a1", "r-a2", "r-a3"]) {
+    for (const uuid of ["r-a1", "r-a2", "r-a3", "r-d1"]) {
       expect(byUuid[uuid]).toMatchObject({ status: "resolved", resolvedByUuid: null });
       expect(byUuid[uuid].resolvedAt).toBeInstanceOf(Date);
     }

@@ -1182,7 +1182,7 @@ model QuestionRound {
 
   questions Question[]
 
-  @@index([targetType, targetUuid])
+  @@unique([targetType, targetUuid, roundNumber])
   @@index([companyUuid])
 }
 

@@ -287,7 +287,7 @@ describe("question-round.service against isolated PostgreSQL", () => {
     it("rejects an unknown target type and a missing target", async () => {
       await expectCode(svc.openRound({ companyUuid: company, targetType: "comment" as never, targetUuid: "x", questions: QUESTIONS, actor: agentActor(opener) }), "INVALID_PARAM");
       await expectCode(svc.openRound({ companyUuid: company, targetType: "task", targetUuid: "missing", questions: QUESTIONS, actor: agentActor(opener) }), "INVALID_PARAM");
-      await expectCode(svc.hasOpenRound("comment" as never, "x"), "INVALID_PARAM");
+      await expectCode(svc.hasOpenRound("comment" as never, "x", company), "INVALID_PARAM");
       await expectCode(svc.getRounds({ companyUuid: company, targetType: "nope" as never, targetUuid: "x" }), "INVALID_PARAM");
     });
 
@@ -295,6 +295,43 @@ describe("question-round.service against isolated PostgreSQL", () => {
       await expectCode(svc.openRound({ companyUuid: company, targetType: "task", targetUuid: taskUuid, questions: [], actor: agentActor(opener) }), "INVALID_QUESTIONS");
       await expectCode(svc.openRound({ companyUuid: company, targetType: "task", targetUuid: taskUuid, actor: agentActor(opener),
         questions: [{ ...QUESTIONS[0], options: [{ id: "a", label: "A" }] }] }), "INVALID_QUESTIONS");
+    });
+
+    it("rejects duplicate or missing question ids", async () => {
+      await expectCode(open("task", agentActor(opener), { questions: [QUESTIONS[0], QUESTIONS[0]] }), "INVALID_QUESTIONS");
+      await expectCode(open("task", agentActor(opener), { questions: [{ ...QUESTIONS[0], id: "" }] }), "INVALID_QUESTIONS");
+    });
+
+    it("rejects addressees outside the company, of the wrong type, or too many", async () => {
+      await expectCode(open("task", agentActor(opener), { addressees: [{ type: "user", uuid: "nobody" }] }), "INVALID_PARAM");
+      await expectCode(open("task", agentActor(opener), { addressees: [{ type: "agent", uuid: creator }] }), "INVALID_PARAM");
+      const many = Array.from({ length: svc.MAX_ADDRESSEES + 1 }, () => ({ type: "user", uuid: creator }));
+      await expectCode(open("task", agentActor(opener), { addressees: many }), "INVALID_PARAM");
+      const round = await open("task", agentActor(opener), { addressees: [{ type: "agent", uuid: other }] });
+      expect(round.addressees).toEqual([{ type: "agent", uuid: other }]);
+    });
+
+    it("refuses to overwrite an answer once the round is answered", async () => {
+      const round = await open("task");
+      await svc.answerRound({ companyUuid: company, targetType: "task", targetUuid: taskUuid, answers: ANSWER_Q1, actor: userActor(creator) });
+      await expectCode(svc.answerRound({
+        companyUuid: company, targetType: "task", targetUuid: taskUuid, roundUuid: round.uuid, answers: [{ questionId: "q1", selectedOptionId: "b", customText: null }], actor: agentActor(other),
+      }), "INVALID_PARAM");
+    });
+
+    it("refuses an Idea round on an unclaimed Idea, and past the cap, with INVALID_PARAM", async () => {
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { status: "open" } });
+      await expectCode(open("idea"), "INVALID_PARAM");
+      await db.idea.update({ where: { uuid: ideaUuid }, data: { status: "elaborating" } });
+      for (let n = 1; n <= svc.MAX_ROUNDS_PER_TARGET; n++) {
+        await db.questionRound.create({ data: { companyUuid: company, targetType: "idea", targetUuid: ideaUuid, roundNumber: n, status: "answered", createdByType: "agent", createdByUuid: opener } });
+      }
+      await expectCode(open("idea"), "INVALID_PARAM");
+    });
+
+    it("reports a round-number collision from a concurrent open as INVALID_PARAM", async () => {
+      await db.questionRound.create({ data: { companyUuid: company, targetType: "task", targetUuid: taskUuid, roundNumber: 2, createdByType: "agent", createdByUuid: opener } });
+      await expectCode(open("task"), "INVALID_PARAM");
     });
 
     it("rejects depth on a non-Idea target", async () => {
