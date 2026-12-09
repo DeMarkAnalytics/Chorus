@@ -93,6 +93,10 @@ describe.skipIf(!url)("agent dashboard v2 against a real database", () => {
     expect(
       await planLimits.recordPlanLimitSnapshots({ companyUuid, agentUuid: homer, turnUuid: "turn-x", snapshots: [snapshot(at(30 * 60 * 1000), 18)], now })
     ).toEqual({ ok: true, written: 2 });
+    // A retried terminal advance for the same turn inserts nothing.
+    expect(
+      await planLimits.recordPlanLimitSnapshots({ companyUuid, agentUuid: homer, turnUuid: "turn-x", snapshots: [snapshot(at(30 * 60 * 1000), 18)], now })
+    ).toEqual({ ok: true, written: 0 });
     await planLimits.recordPlanLimitSnapshots({
       companyUuid, agentUuid: mario, now,
       snapshots: [{ credentialKind: "codex", source: "codex", observedAt: at(H).toISOString(), windows: [{ window: "seven_day", usedPercent: 57, resetsAt: "2026-12-14T20:17:39Z" }] }],

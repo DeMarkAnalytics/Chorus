@@ -60,7 +60,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockPrisma.$transaction.mockImplementation(async (ops: unknown[]) => ops);
   mockPrisma.agentPlanLimitSample.deleteMany.mockReturnValue("delete-op");
-  mockPrisma.agentPlanLimitSample.createMany.mockReturnValue("create-op");
+  mockPrisma.agentPlanLimitSample.createMany.mockImplementation(({ data }: { data: unknown[] }) => ({ count: data.length }));
   mockPrisma.agent.findFirst.mockResolvedValue({ name: "homer" });
 });
 
@@ -98,7 +98,8 @@ describe("recordPlanLimitSnapshots", () => {
     expect(mockPrisma.agentPlanLimitSample.deleteMany).toHaveBeenCalledWith({
       where: { companyUuid, observedAt: { lt: new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS) } },
     });
-    const { data } = mockPrisma.agentPlanLimitSample.createMany.mock.calls[0][0];
+    const { data, skipDuplicates } = mockPrisma.agentPlanLimitSample.createMany.mock.calls[0][0];
+    expect(skipDuplicates).toBe(true);
     expect(data).toEqual([
       {
         companyUuid, agentUuid: "agent-h", credentialKey: "homer:daemon", credentialKind: "daemon", source: "claude_code",
@@ -107,7 +108,7 @@ describe("recordPlanLimitSnapshots", () => {
       },
       expect.objectContaining({ window: "seven_day", usedPercent: 34, turnUuid: "turn-1" }),
     ]);
-    expect(mockPrisma.$transaction).toHaveBeenCalledWith(["delete-op", "create-op"]);
+    expect(mockPrisma.$transaction).toHaveBeenCalledWith(["delete-op", { count: 2 }]);
   });
 
   it("stores a single-window Codex snapshot without inventing the 5-hour window", async () => {
@@ -123,6 +124,22 @@ describe("recordPlanLimitSnapshots", () => {
       companyUuid, agentUuid: "agent-h", snapshots: [claudeDaemon, { ...codexWeekly, windows: [] }], now,
     });
     expect(result.ok).toBe(false);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("reports only the rows actually inserted, so a retried turn advance writes 0", async () => {
+    mockPrisma.agentPlanLimitSample.createMany.mockReturnValue({ count: 0 });
+    const result = await recordPlanLimitSnapshots({
+      companyUuid, agentUuid: "agent-h", turnUuid: "turn-1", snapshots: [claudeDaemon], now,
+    });
+    expect(result).toEqual({ ok: true, written: 0 });
+  });
+
+  it("rejects a repeated credential kind", async () => {
+    const result = await recordPlanLimitSnapshots({
+      companyUuid, agentUuid: "agent-h", snapshots: [claudeDaemon, { ...claudeDaemon, windows: [claudeDaemon.windows[0]] }], now,
+    });
+    expect(result).toEqual({ ok: false, message: "credentialKind must be unique" });
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 

@@ -186,6 +186,7 @@ export async function deleteAgent(companyUuid: string, agentUuid: string, actorU
     if (!agent) return null;
 
     const release = await releaseAgentAssignments(companyUuid, agent.uuid, actorUuid, tx);
+    await tx.agentPlanLimitSample.deleteMany({ where: { companyUuid, agentUuid: agent.uuid } });
     const deleted = await tx.agent.delete({ where: { uuid: agent.uuid } });
     return { deleted, release };
   });

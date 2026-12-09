@@ -75,8 +75,10 @@ export async function recordPlanLimitSnapshots(params: {
   now?: Date;
 }): Promise<RecordResult> {
   const now = params.now ?? new Date();
-  // One snapshot per credential kind at most; bounds the rows one request can insert.
-  const result = planLimitSnapshotSchema.array().max(CREDENTIAL_KINDS.length).safeParse(params.snapshots);
+  const result = planLimitSnapshotSchema
+    .array()
+    .refine((a) => new Set(a.map((s) => s.credentialKind)).size === a.length, "credentialKind must be unique")
+    .safeParse(params.snapshots);
   if (!result.success) return { ok: false, message: result.error.issues.map((i) => i.message).join("; ") };
   const parsed: PlanLimitSnapshot[] = result.data;
   if (parsed.some((s) => Date.parse(s.observedAt) > now.getTime() + MAX_FUTURE_SKEW_MS)) {
@@ -105,13 +107,14 @@ export async function recordPlanLimitSnapshots(params: {
       turnUuid: params.turnUuid ?? null,
     }))
   );
-  await prisma.$transaction([
+  const [, created] = await prisma.$transaction([
     prisma.agentPlanLimitSample.deleteMany({
       where: { companyUuid: params.companyUuid, observedAt: { lt: new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS) } },
     }),
-    prisma.agentPlanLimitSample.createMany({ data }),
+    // skipDuplicates + the (turnUuid, credentialKey, window) unique index make a retried turn advance a no-op.
+    prisma.agentPlanLimitSample.createMany({ data, skipDuplicates: true }),
   ]);
-  return { ok: true, written: data.length };
+  return { ok: true, written: created.count };
 }
 
 /** C2: best-effort storage of a turn's rateLimits; never throws, so the turn advance never fails. */

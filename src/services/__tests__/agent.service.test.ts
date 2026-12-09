@@ -21,6 +21,7 @@ const mockPrisma = vi.hoisted(() => ({
   user: {
     findMany: vi.fn(),
   },
+  agentPlanLimitSample: { deleteMany: vi.fn() },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
 }));
@@ -341,6 +342,7 @@ describe("deleteAgent", () => {
       expect.arrayContaining([expect.stringContaining("FOR UPDATE")]), agentUuid, companyUuid,
     );
     expect(mockReleaseAgentAssignments).toHaveBeenCalledWith(companyUuid, agentUuid, actorUuid, mockPrisma);
+    expect(mockPrisma.agentPlanLimitSample.deleteMany).toHaveBeenCalledWith({ where: { companyUuid, agentUuid } });
     expect(mockPrisma.agent.delete).toHaveBeenCalledWith({ where: { uuid: agentUuid } });
     expect(order).toEqual(["release", "delete", "publish"]);
   });
