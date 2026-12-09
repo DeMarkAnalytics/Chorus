@@ -30,6 +30,8 @@ import {
   DAEMON_REPORTABLE_INTERRUPT_REASONS,
   advanceTurnForWake,
 } from "@/services/daemon-session.service";
+import { recordPlanLimitSnapshots } from "@/services/plan-limit.service";
+import logger from "@/lib/logger";
 
 // Body: the connection reporting the advance, the session business key, the target
 // status, and the OPTIONAL wake-triggering entity (for the weak executionUuid link).
@@ -84,6 +86,8 @@ const bodySchema = z
       })
       .strict()
       .nullish(),
+    // C2 plan-limit snapshots; validated after the advance so a bad value never fails the turn.
+    rateLimits: z.unknown().optional(),
   })
   .refine((b) => b.status === "interrupted" || b.interruptedReason == null, {
     message: "interruptedReason is only valid with status=interrupted",
@@ -141,6 +145,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     transcriptRelayError,
     wakeError,
     usage,
+    rateLimits,
   } = parsed.data;
 
   // Ownership fence: the connection must belong to the authenticated agent within its
@@ -204,5 +209,27 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return errors.notFound("Turn");
   }
 
+  if ((status === "ended" || status === "interrupted") && rateLimits !== undefined && rateLimits !== null) {
+    await recordTurnRateLimits(auth.companyUuid, auth.actorUuid, result.turn.uuid, rateLimits);
+  }
+
   return success({ turn: result.turn });
 });
+
+async function recordTurnRateLimits(
+  companyUuid: string,
+  agentUuid: string,
+  turnUuid: string,
+  rateLimits: unknown
+): Promise<void> {
+  try {
+    if (!Array.isArray(rateLimits)) {
+      logger.warn({ turnUuid }, "turn-advance: ignoring non-array rateLimits");
+      return;
+    }
+    const result = await recordPlanLimitSnapshots({ companyUuid, agentUuid, turnUuid, snapshots: rateLimits });
+    if (!result.ok) logger.warn({ turnUuid, reason: result.message }, "turn-advance: ignoring invalid rateLimits");
+  } catch (err) {
+    logger.warn({ turnUuid, err }, "turn-advance: failed to store rateLimits");
+  }
+}
