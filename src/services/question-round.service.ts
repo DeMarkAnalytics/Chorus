@@ -1,0 +1,791 @@
+// src/services/question-round.service.ts
+// Generic question rounds keyed by (targetType, targetUuid): the single owner of
+// QuestionRound/Question rows. Idea rounds keep their elaboration semantics.
+
+import { prisma } from "@/lib/prisma";
+import { eventBus } from "@/lib/event-bus";
+import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
+import { isIdeaTeamProductDelegate } from "./idea-team.service";
+import { normalizeUuidArray } from "./lineage.service";
+import * as elaborationService from "./elaboration.service";
+import type {
+  AnswerInput,
+  ElaborationDepth,
+  QuestionInput,
+  QuestionOption,
+} from "@/types/elaboration";
+import {
+  QUESTION_TARGET_TYPES,
+  type Addressee,
+  type OpenRoundState,
+  type QuestionActor,
+  type QuestionResponse,
+  type QuestionRoundResponse,
+  type QuestionRoundStatus,
+  type QuestionTargetType,
+} from "@/types/question-round";
+
+export type QuestionRoundErrorCode =
+  | "NOT_OWNER"
+  | "ROUND_NOT_FOUND"
+  | "ROUND_CLOSED"
+  | "INVALID_QUESTIONS"
+  | "INVALID_PARAM";
+
+export class QuestionRoundError extends Error {
+  constructor(public readonly code: QuestionRoundErrorCode, message: string) {
+    super(message);
+    this.name = "QuestionRoundError";
+  }
+}
+
+export const MAX_ROUNDS_PER_TARGET = 10;
+export const MAX_ADDRESSEES = 20;
+
+const CLOSED_STATUSES: readonly string[] = ["resolved", "withdrawn"];
+
+// Idea rounds are open only while unanswered; other targets until resolved or withdrawn.
+export function openStatusesFor(targetType: QuestionTargetType): string[] {
+  return targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"];
+}
+
+export function isQuestionTargetType(value: unknown): value is QuestionTargetType {
+  return typeof value === "string" && (QUESTION_TARGET_TYPES as readonly string[]).includes(value);
+}
+
+function assertTargetType(value: unknown): asserts value is QuestionTargetType {
+  if (!isQuestionTargetType(value)) {
+    throw new QuestionRoundError(
+      "INVALID_PARAM",
+      `Invalid targetType '${String(value)}'; expected one of ${QUESTION_TARGET_TYPES.join(", ")}`
+    );
+  }
+}
+
+// ===== Targets and ownership =====
+
+interface LoadedTarget {
+  targetType: QuestionTargetType;
+  uuid: string;
+  projectUuid: string;
+  creator: Addressee;
+  assigneeType: string | null;
+  assigneeUuid: string | null;
+  linkedIdeaUuids: string[];
+}
+
+async function actorTypeOf(companyUuid: string, uuid: string): Promise<Addressee["type"]> {
+  const agent = await prisma.agent.findFirst({ where: { uuid, companyUuid }, select: { uuid: true } });
+  return agent ? "agent" : "user";
+}
+
+function ideaUuidsOf(proposal: { inputType: string; inputUuids: unknown } | null): string[] {
+  return proposal?.inputType === "idea" ? normalizeUuidArray(proposal.inputUuids) : [];
+}
+
+export async function loadTarget(
+  companyUuid: string,
+  targetType: QuestionTargetType,
+  targetUuid: string
+): Promise<LoadedTarget> {
+  const notFound = () =>
+    new QuestionRoundError("INVALID_PARAM", `${targetType} '${targetUuid}' not found`);
+  switch (targetType) {
+    case "idea": {
+      const idea = await prisma.idea.findFirst({ where: { uuid: targetUuid, companyUuid } });
+      if (!idea) throw notFound();
+      return {
+        targetType,
+        uuid: idea.uuid,
+        projectUuid: idea.projectUuid,
+        creator: { type: await actorTypeOf(companyUuid, idea.createdByUuid), uuid: idea.createdByUuid },
+        assigneeType: idea.assigneeType,
+        assigneeUuid: idea.assigneeUuid,
+        linkedIdeaUuids: [],
+      };
+    }
+    case "task": {
+      const task = await prisma.task.findFirst({ where: { uuid: targetUuid, companyUuid } });
+      if (!task) throw notFound();
+      return {
+        targetType,
+        uuid: task.uuid,
+        projectUuid: task.projectUuid,
+        creator: { type: await actorTypeOf(companyUuid, task.createdByUuid), uuid: task.createdByUuid },
+        assigneeType: task.assigneeType,
+        assigneeUuid: task.assigneeUuid,
+        linkedIdeaUuids: task.ideaUuid ? [task.ideaUuid] : [],
+      };
+    }
+    case "proposal": {
+      const proposal = await prisma.proposal.findFirst({ where: { uuid: targetUuid, companyUuid } });
+      if (!proposal) throw notFound();
+      return {
+        targetType,
+        uuid: proposal.uuid,
+        projectUuid: proposal.projectUuid,
+        creator: { type: proposal.createdByType === "user" ? "user" : "agent", uuid: proposal.createdByUuid },
+        assigneeType: null,
+        assigneeUuid: null,
+        linkedIdeaUuids: ideaUuidsOf(proposal),
+      };
+    }
+    case "document": {
+      const document = await prisma.document.findFirst({ where: { uuid: targetUuid, companyUuid } });
+      if (!document) throw notFound();
+      const proposal = document.proposalUuid
+        ? await prisma.proposal.findFirst({
+            where: { uuid: document.proposalUuid, companyUuid },
+            select: { inputType: true, inputUuids: true },
+          })
+        : null;
+      return {
+        targetType,
+        uuid: document.uuid,
+        projectUuid: document.projectUuid,
+        creator: { type: await actorTypeOf(companyUuid, document.createdByUuid), uuid: document.createdByUuid },
+        assigneeType: null,
+        assigneeUuid: null,
+        linkedIdeaUuids: ideaUuidsOf(proposal),
+      };
+    }
+  }
+}
+
+// An agent_instance assignee resolves to its owning agent before comparing.
+export async function isAssignedToActor(
+  companyUuid: string,
+  target: { assigneeType: string | null; assigneeUuid: string | null },
+  actorUuid: string
+): Promise<boolean> {
+  if (target.assigneeUuid === actorUuid) return true;
+  if (target.assigneeType === "agent_instance") {
+    const ownerAgentUuid = await resolveAssigneeAgentUuid(companyUuid, target.assigneeType, target.assigneeUuid);
+    return ownerAgentUuid !== null && ownerAgentUuid === actorUuid;
+  }
+  return false;
+}
+
+/**
+ * Who may open a round (and, on Ideas, close one): the Idea assignee or Team
+ * product delegate (plus the `idea:admin` gateway when closing); the Task
+ * assignee or the human owner of the assigned agent; the Proposal or Document creator.
+ */
+export async function canOpenRound(
+  target: { companyUuid: string; targetType: QuestionTargetType; targetUuid: string },
+  actor: QuestionActor,
+  options: CanOpenOptions = {}
+): Promise<boolean> {
+  const loaded = await loadTarget(target.companyUuid, target.targetType, target.targetUuid);
+  return canOpenLoaded(target.companyUuid, loaded, actor, options);
+}
+
+type CanOpenOptions = { action?: "open" | "close"; actorIsIdeaAdmin?: boolean };
+
+async function canOpenLoaded(
+  companyUuid: string,
+  loaded: LoadedTarget,
+  actor: QuestionActor,
+  options: CanOpenOptions = {}
+): Promise<boolean> {
+  switch (loaded.targetType) {
+    case "idea":
+      if (await isAssignedToActor(companyUuid, loaded, actor.uuid)) return true;
+      if (actor.type === "agent" && (await isIdeaTeamProductDelegate(companyUuid, loaded.uuid, actor.uuid))) return true;
+      return options.action === "close" && options.actorIsIdeaAdmin === true;
+    case "task": {
+      if (await isAssignedToActor(companyUuid, loaded, actor.uuid)) return true;
+      if (actor.type !== "user") return false;
+      const agentUuid = await resolveAssigneeAgentUuid(companyUuid, loaded.assigneeType, loaded.assigneeUuid);
+      if (!agentUuid) return false;
+      const agent = await prisma.agent.findFirst({ where: { uuid: agentUuid, companyUuid }, select: { ownerUuid: true } });
+      return agent?.ownerUuid === actor.uuid;
+    }
+    case "proposal":
+    case "document":
+      return loaded.creator.uuid === actor.uuid;
+  }
+}
+
+// ===== Validation =====
+
+export function validateQuestionsFormat(questions: QuestionInput[]): void {
+  const invalid = (message: string) => new QuestionRoundError("INVALID_QUESTIONS", message);
+  if (!Array.isArray(questions) || questions.length === 0) {
+    throw invalid("At least 1 question is required");
+  }
+  if (questions.length > 15) {
+    throw invalid("Maximum 15 questions per round");
+  }
+  const ids = new Set<string>();
+  for (const q of questions) {
+    if (typeof q.id !== "string" || !q.id || ids.has(q.id)) {
+      throw invalid(`Question id '${String(q.id)}' is missing or duplicated`);
+    }
+    ids.add(q.id);
+    if (!q.text || q.text.trim().length === 0) {
+      throw invalid(`Question '${q.id}' has empty text`);
+    }
+    if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 5) {
+      throw invalid(`Question '${q.id}' must have 2-5 options, got ${q.options?.length || 0}`);
+    }
+    for (const opt of q.options) {
+      if (!opt.id || !opt.label) {
+        throw invalid(`Question '${q.id}' has an option with missing id or label`);
+      }
+    }
+  }
+}
+
+function validateAddressees(addressees: unknown): Addressee[] | undefined {
+  if (addressees === undefined || addressees === null) return undefined;
+  if (!Array.isArray(addressees)) {
+    throw new QuestionRoundError("INVALID_PARAM", "addressees must be an array of {type, uuid}");
+  }
+  if (addressees.length > MAX_ADDRESSEES) {
+    throw new QuestionRoundError("INVALID_PARAM", `At most ${MAX_ADDRESSEES} addressees`);
+  }
+  return addressees.map((a) => {
+    if (!a || (a.type !== "user" && a.type !== "agent") || typeof a.uuid !== "string" || !a.uuid) {
+      throw new QuestionRoundError("INVALID_PARAM", "Each addressee needs type 'user' or 'agent' and a uuid");
+    }
+    return { type: a.type, uuid: a.uuid };
+  });
+}
+
+/** Every named addressee must exist in the company under the stated type. */
+async function assertAddresseesExist(companyUuid: string, addressees: Addressee[]): Promise<void> {
+  const of = (type: Addressee["type"]) => addressees.filter((a) => a.type === type).map((a) => a.uuid);
+  const [agents, users] = await Promise.all([
+    prisma.agent.findMany({ where: { companyUuid, uuid: { in: of("agent") } }, select: { uuid: true } }),
+    prisma.user.findMany({ where: { companyUuid, uuid: { in: of("user") } }, select: { uuid: true } }),
+  ]);
+  const known = new Set([...agents.map((a) => `agent:${a.uuid}`), ...users.map((u) => `user:${u.uuid}`)]);
+  const unknown = addressees.find((a) => !known.has(`${a.type}:${a.uuid}`));
+  if (unknown) {
+    throw new QuestionRoundError("INVALID_PARAM", `Addressee ${unknown.type} '${unknown.uuid}' not found`);
+  }
+}
+
+function dedupeAddressees(list: Addressee[], openerUuid: string): Addressee[] {
+  const seen = new Set<string>();
+  return list.filter((a) => {
+    const key = `${a.type}:${a.uuid}`;
+    if (a.uuid === openerUuid || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Default addressees when the opener names none (tech design "Addressees and notifications"). */
+export async function defaultAddressees(
+  companyUuid: string,
+  target: LoadedTarget,
+  actor: QuestionActor
+): Promise<Addressee[]> {
+  const list: Addressee[] = [];
+  if (target.targetType === "idea" || target.targetType === "task") {
+    list.push(target.creator);
+  }
+  if (actor.type === "agent") {
+    const agent = await prisma.agent.findFirst({ where: { uuid: actor.uuid, companyUuid }, select: { ownerUuid: true } });
+    if (agent?.ownerUuid) list.push({ type: "user", uuid: agent.ownerUuid });
+  }
+  if (target.targetType === "proposal" || target.targetType === "document") {
+    for (const ideaUuid of target.linkedIdeaUuids) {
+      const idea = await prisma.idea.findFirst({ where: { uuid: ideaUuid, companyUuid }, select: { createdByUuid: true } });
+      if (idea) list.push({ type: await actorTypeOf(companyUuid, idea.createdByUuid), uuid: idea.createdByUuid });
+    }
+  }
+  return dedupeAddressees(list, actor.uuid);
+}
+
+// ===== Storage primitives (shared with elaboration.service) =====
+
+type RoundRow = NonNullable<Awaited<ReturnType<typeof findRoundWithQuestions>>>;
+
+export function findRoundWithQuestions(roundUuid: string) {
+  return prisma.questionRound.findUnique({ where: { uuid: roundUuid }, include: { questions: true } });
+}
+
+/** A round on the given target, or null. */
+export function findTargetRound(
+  companyUuid: string,
+  targetType: QuestionTargetType,
+  targetUuid: string,
+  roundUuid: string
+) {
+  return prisma.questionRound.findFirst({
+    where: { uuid: roundUuid, companyUuid, targetType, targetUuid },
+    include: { questions: true },
+  });
+}
+
+export function countRounds(companyUuid: string, targetType: QuestionTargetType, targetUuid: string) {
+  return prisma.questionRound.count({ where: { companyUuid, targetType, targetUuid } });
+}
+
+export function listRounds(companyUuid: string, targetType: QuestionTargetType, targetUuid: string) {
+  return prisma.questionRound.findMany({
+    where: { companyUuid, targetType, targetUuid },
+    include: { questions: true },
+    orderBy: { roundNumber: "asc" },
+  });
+}
+
+/** Statuses of the target's rounds, without their questions. */
+export function listRoundStatuses(companyUuid: string, targetType: QuestionTargetType, targetUuid: string) {
+  return prisma.questionRound.findMany({
+    where: { companyUuid, targetType, targetUuid },
+    select: { status: true },
+  });
+}
+
+export async function createRound({
+  companyUuid,
+  targetType,
+  targetUuid,
+  roundNumber,
+  questions,
+  isAppended = false,
+  actor,
+  addressees,
+}: {
+  companyUuid: string;
+  targetType: QuestionTargetType;
+  targetUuid: string;
+  roundNumber: number;
+  questions: QuestionInput[];
+  isAppended?: boolean;
+  actor: QuestionActor;
+  addressees?: Addressee[];
+}): Promise<RoundRow> {
+  const created = await prisma.questionRound.create({
+    data: {
+      companyUuid,
+      targetType,
+      targetUuid,
+      roundNumber,
+      status: "pending_answers",
+      isAppended,
+      createdByType: actor.type,
+      createdByUuid: actor.uuid,
+      ...(addressees ? { addressees: JSON.parse(JSON.stringify(addressees)) } : {}),
+      questions: {
+        create: questions.map((q) => ({
+          questionId: q.id,
+          text: q.text,
+          category: q.category,
+          options: JSON.parse(JSON.stringify(q.options)),
+          required: q.required ?? true,
+        })),
+      },
+    },
+  }).catch((error: unknown) => {
+    if ((error as { code?: string })?.code === "P2002") {
+      throw new QuestionRoundError("INVALID_PARAM", `Round ${roundNumber} was opened concurrently on this ${targetType}; retry`);
+    }
+    throw error;
+  });
+  return prisma.questionRound.findUniqueOrThrow({ where: { uuid: created.uuid }, include: { questions: true } });
+}
+
+/** The target's single `pending_answers` round, for answers that omit roundUuid. */
+export async function findActiveRoundUuid(
+  companyUuid: string,
+  targetType: QuestionTargetType,
+  targetUuid: string
+): Promise<string> {
+  const active = await prisma.questionRound.findMany({
+    where: { companyUuid, targetType, targetUuid, status: "pending_answers" },
+    select: { uuid: true },
+  });
+  if (active.length === 0) throw new QuestionRoundError("ROUND_NOT_FOUND", "no active round to answer");
+  if (active.length > 1) throw new QuestionRoundError("INVALID_PARAM", "multiple active rounds; specify roundUuid");
+  return active[0].uuid;
+}
+
+/** Validates every answer, then writes them together; returns whether every required question now has one. */
+export async function applyAnswers(
+  round: RoundRow,
+  answers: AnswerInput[],
+  actor: QuestionActor
+): Promise<boolean> {
+  const now = new Date();
+  const writes = answers.map((answer) => {
+    const question = round.questions.find((q) => q.questionId === answer.questionId);
+    if (!question) {
+      throw new QuestionRoundError("INVALID_PARAM", `Question '${answer.questionId}' not found in round`);
+    }
+    if (answer.selectedOptionId !== null) {
+      const options = question.options as unknown as QuestionOption[];
+      if (!options.find((o) => o.id === answer.selectedOptionId)) {
+        throw new QuestionRoundError(
+          "INVALID_PARAM",
+          `Invalid option '${answer.selectedOptionId}' for question '${answer.questionId}'`
+        );
+      }
+    } else if (!answer.customText?.trim()) {
+      throw new QuestionRoundError(
+        "INVALID_PARAM",
+        `Question '${answer.questionId}': custom text is required when no option is selected`
+      );
+    }
+    return { uuid: question.uuid, answer };
+  });
+  await prisma.$transaction(
+    writes.map(({ uuid, answer }) =>
+      prisma.question.update({
+        where: { uuid },
+        data: {
+          selectedOptionId: answer.selectedOptionId,
+          customText: answer.customText,
+          answeredAt: now,
+          answeredByType: actor.type,
+          answeredByUuid: actor.uuid,
+        },
+      })
+    )
+  );
+  const questions = await prisma.question.findMany({ where: { roundUuid: round.uuid } });
+  return questions.filter((q) => q.required).every((q) => q.answeredAt !== null);
+}
+
+/** pending_answers → answered; false when the round had already left pending_answers. */
+export function markAnswered(roundUuid: string): Promise<boolean> {
+  return transitionRound(roundUuid, ["pending_answers"], { status: "answered" });
+}
+
+/** Moves the round from one of `from` to the new state; false when it was no longer in `from`. */
+async function transitionRound(
+  roundUuid: string,
+  from: string[],
+  data: { status: QuestionRoundStatus; resolvedAt?: Date; resolvedByUuid?: string; withdrawnAt?: Date }
+): Promise<boolean> {
+  const { count } = await prisma.questionRound.updateMany({ where: { uuid: roundUuid, status: { in: from } }, data });
+  return count === 1;
+}
+
+/** Idea resolve/verify/skip: every round that is not already closed becomes `resolved`. */
+export function resolveTargetRounds(
+  companyUuid: string,
+  targetType: QuestionTargetType,
+  targetUuid: string,
+  actorUuid: string
+) {
+  return prisma.questionRound.updateMany({
+    where: { companyUuid, targetType, targetUuid, status: { notIn: [...CLOSED_STATUSES] } },
+    data: { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actorUuid },
+  });
+}
+
+// ===== Formatting =====
+
+export interface QuestionRow {
+  uuid: string;
+  questionId: string;
+  text: string;
+  category: string;
+  options: unknown;
+  required: boolean;
+  selectedOptionId: string | null;
+  customText: string | null;
+  answeredAt: Date | null;
+  answeredByType: string | null;
+  answeredByUuid: string | null;
+  issueType: string | null;
+  issueDescription: string | null;
+}
+
+export function formatQuestionResponse(q: QuestionRow): QuestionResponse {
+  return {
+    uuid: q.uuid,
+    questionId: q.questionId,
+    text: q.text,
+    category: q.category,
+    options: q.options as unknown as QuestionOption[],
+    required: q.required,
+    answer: q.answeredAt
+      ? {
+          selectedOptionId: q.selectedOptionId,
+          customText: q.customText,
+          answeredAt: q.answeredAt.toISOString(),
+          answeredBy: { type: q.answeredByType!, uuid: q.answeredByUuid! },
+        }
+      : null,
+    issue: q.issueType ? { type: q.issueType, description: q.issueDescription || "" } : null,
+  };
+}
+
+export function formatQuestionRound(round: RoundRow): QuestionRoundResponse {
+  return {
+    uuid: round.uuid,
+    targetType: round.targetType as QuestionTargetType,
+    targetUuid: round.targetUuid,
+    roundNumber: round.roundNumber,
+    status: round.status as QuestionRoundStatus,
+    isAppended: round.isAppended,
+    createdBy: { type: round.createdByType, uuid: round.createdByUuid },
+    addressees: Array.isArray(round.addressees) ? (round.addressees as unknown as Addressee[]) : [],
+    validatedAt: round.validatedAt?.toISOString() ?? null,
+    resolvedAt: round.resolvedAt?.toISOString() ?? null,
+    resolvedByUuid: round.resolvedByUuid ?? null,
+    withdrawnAt: round.withdrawnAt?.toISOString() ?? null,
+    createdAt: round.createdAt.toISOString(),
+    questions: round.questions.map(formatQuestionResponse),
+  };
+}
+
+// ===== Public contract =====
+
+async function loadRoundOrThrow(companyUuid: string, roundUuid: string): Promise<RoundRow> {
+  const round = await findRoundWithQuestions(roundUuid);
+  if (!round || round.companyUuid !== companyUuid) {
+    throw new QuestionRoundError("ROUND_NOT_FOUND", `Question round '${roundUuid}' not found`);
+  }
+  return round;
+}
+
+async function projectUuidOf(companyUuid: string, targetType: QuestionTargetType, targetUuid: string): Promise<string> {
+  const where = { uuid: targetUuid, companyUuid };
+  const select = { projectUuid: true } as const;
+  const row =
+    targetType === "idea" ? await prisma.idea.findFirst({ where, select })
+    : targetType === "task" ? await prisma.task.findFirst({ where, select })
+    : targetType === "proposal" ? await prisma.proposal.findFirst({ where, select })
+    : await prisma.document.findFirst({ where, select });
+  return row?.projectUuid ?? "";
+}
+
+async function emitTargetChange(
+  companyUuid: string,
+  targetType: QuestionTargetType,
+  targetUuid: string,
+  actorUuid: string,
+  projectUuid?: string
+) {
+  eventBus.emitChange({
+    companyUuid,
+    projectUuid: projectUuid ?? (await projectUuidOf(companyUuid, targetType, targetUuid)),
+    entityType: targetType,
+    entityUuid: targetUuid,
+    action: "updated",
+    actorUuid,
+  });
+}
+
+export async function openRound({
+  companyUuid,
+  targetType,
+  targetUuid,
+  questions,
+  addressees,
+  actor,
+  depth,
+}: {
+  companyUuid: string;
+  targetType: QuestionTargetType;
+  targetUuid: string;
+  questions: QuestionInput[];
+  addressees?: Addressee[];
+  actor: QuestionActor;
+  depth?: ElaborationDepth;
+}): Promise<QuestionRoundResponse> {
+  assertTargetType(targetType);
+  validateQuestionsFormat(questions);
+  const named = validateAddressees(addressees);
+  if (depth !== undefined && targetType !== "idea") {
+    throw new QuestionRoundError("INVALID_PARAM", "depth applies to Idea rounds only");
+  }
+  if (actor.type === "user" && (!named || named.length === 0)) {
+    throw new QuestionRoundError("INVALID_PARAM", "A human opener must name addressees");
+  }
+
+  const target = await loadTarget(companyUuid, targetType, targetUuid);
+  if (!(await canOpenLoaded(companyUuid, target, actor))) {
+    throw new QuestionRoundError("NOT_OWNER", `Only the owner of this ${targetType} can open a question round`);
+  }
+  if (named) await assertAddresseesExist(companyUuid, named);
+  const effectiveAddressees = named
+    ? dedupeAddressees(named, actor.uuid)
+    : await defaultAddressees(companyUuid, target, actor);
+
+  const existing = await countRounds(companyUuid, targetType, targetUuid);
+  if (existing >= MAX_ROUNDS_PER_TARGET) {
+    throw new QuestionRoundError("INVALID_PARAM", `Maximum ${MAX_ROUNDS_PER_TARGET} question rounds per ${targetType}`);
+  }
+
+  if (targetType === "idea") {
+    const idea = await prisma.idea.findFirst({ where: { uuid: targetUuid, companyUuid }, select: { status: true, elaborationDepth: true } });
+    if (idea?.status !== "elaborating" && idea?.status !== "elaborated") {
+      throw new QuestionRoundError("INVALID_PARAM", `Cannot open a round on an Idea in status '${idea?.status}'; claim it first`);
+    }
+    const started = await elaborationService.startElaboration({
+      companyUuid,
+      ideaUuid: targetUuid,
+      actorUuid: actor.uuid,
+      actorType: actor.type,
+      depth: depth ?? ((idea?.elaborationDepth as ElaborationDepth | null) || "standard"),
+      questions,
+      addressees: effectiveAddressees,
+    });
+    return formatQuestionRound(await loadRoundOrThrow(companyUuid, started.uuid));
+  }
+
+  const round = await createRound({
+    companyUuid,
+    targetType,
+    targetUuid,
+    roundNumber: existing + 1,
+    questions,
+    actor,
+    addressees: effectiveAddressees,
+  });
+  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, target.projectUuid);
+  return formatQuestionRound(round);
+}
+
+export async function answerRound({
+  companyUuid,
+  roundUuid,
+  targetType,
+  targetUuid,
+  answers,
+  actor,
+}: {
+  companyUuid: string;
+  roundUuid?: string;
+  targetType: QuestionTargetType;
+  targetUuid: string;
+  answers: AnswerInput[];
+  actor: QuestionActor;
+}): Promise<{ round: QuestionRoundResponse; becameAnswered: boolean }> {
+  assertTargetType(targetType);
+  if (!Array.isArray(answers) || answers.length === 0) {
+    throw new QuestionRoundError("INVALID_PARAM", "At least 1 answer is required");
+  }
+  const resolvedRoundUuid = roundUuid ?? (await findActiveRoundUuid(companyUuid, targetType, targetUuid));
+  const round = await loadRoundOrThrow(companyUuid, resolvedRoundUuid);
+  if (round.targetType !== targetType || round.targetUuid !== targetUuid) {
+    throw new QuestionRoundError("ROUND_NOT_FOUND", `Question round '${resolvedRoundUuid}' not found on this ${targetType}`);
+  }
+  if (!openStatusesFor(targetType).includes(round.status)) {
+    throw new QuestionRoundError("ROUND_CLOSED", `Round is '${round.status}' and no longer accepts answers`);
+  }
+
+  if (targetType === "idea") {
+    const { becameAnswered } = await elaborationService.answerIdeaRound({
+      companyUuid,
+      ideaUuid: targetUuid,
+      roundUuid: resolvedRoundUuid,
+      actorUuid: actor.uuid,
+      actorType: actor.type,
+      answers,
+    });
+    return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, resolvedRoundUuid)), becameAnswered };
+  }
+
+  if (round.status === "answered") {
+    const taken = answers.find((a) => round.questions.find((q) => q.questionId === a.questionId)?.answeredAt);
+    if (taken) {
+      throw new QuestionRoundError("INVALID_PARAM", `Question '${taken.questionId}' is already answered`);
+    }
+  }
+  const allRequiredAnswered = await applyAnswers(round, answers, actor);
+  const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
+  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid);
+  return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
+}
+
+export async function resolveRound({
+  companyUuid,
+  roundUuid,
+  actor,
+}: {
+  companyUuid: string;
+  roundUuid: string;
+  actor: QuestionActor;
+}): Promise<QuestionRoundResponse> {
+  const round = await loadRoundOrThrow(companyUuid, roundUuid);
+  if (round.targetType === "idea") {
+    throw new QuestionRoundError("INVALID_PARAM", "Idea rounds are resolved by resolving the Idea's elaboration");
+  }
+  if (CLOSED_STATUSES.includes(round.status)) {
+    throw new QuestionRoundError("ROUND_CLOSED", `Round is already '${round.status}'`);
+  }
+  if (round.createdByUuid !== actor.uuid) {
+    throw new QuestionRoundError("NOT_OWNER", "Only the opener can resolve this question round");
+  }
+  if (round.status !== "answered") {
+    throw new QuestionRoundError("INVALID_PARAM", "Round still has unanswered required questions; withdraw it instead");
+  }
+  if (!(await transitionRound(roundUuid, ["answered"], { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actor.uuid }))) {
+    throw new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
+  }
+  await emitTargetChange(companyUuid, round.targetType as QuestionTargetType, round.targetUuid, actor.uuid);
+  return formatQuestionRound(await loadRoundOrThrow(companyUuid, roundUuid));
+}
+
+export async function withdrawRound({
+  companyUuid,
+  roundUuid,
+  actor,
+  actorIsIdeaAdmin = false,
+}: {
+  companyUuid: string;
+  roundUuid: string;
+  actor: QuestionActor;
+  actorIsIdeaAdmin?: boolean;
+}): Promise<QuestionRoundResponse> {
+  const round = await loadRoundOrThrow(companyUuid, roundUuid);
+  const targetType = round.targetType as QuestionTargetType;
+  const isIdea = targetType === "idea";
+  if (!openStatusesFor(targetType).includes(round.status)) {
+    throw new QuestionRoundError("ROUND_CLOSED", `Round is '${round.status}' and can no longer be withdrawn`);
+  }
+  const permitted = isIdea
+    ? await canOpenRound({ companyUuid, targetType, targetUuid: round.targetUuid }, actor, { action: "close", actorIsIdeaAdmin })
+    : round.createdByUuid === actor.uuid;
+  if (!permitted) {
+    throw new QuestionRoundError("NOT_OWNER", "Only the opener can withdraw this question round");
+  }
+  if (!(await transitionRound(roundUuid, openStatusesFor(targetType), { status: "withdrawn", withdrawnAt: new Date() }))) {
+    throw new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
+  }
+  if (isIdea) await elaborationService.syncIdeaAfterWithdraw(companyUuid, round.targetUuid);
+  await emitTargetChange(companyUuid, targetType, round.targetUuid, actor.uuid);
+  return formatQuestionRound(await loadRoundOrThrow(companyUuid, roundUuid));
+}
+
+export async function getRounds({
+  companyUuid,
+  targetType,
+  targetUuid,
+}: {
+  companyUuid: string;
+  targetType: QuestionTargetType;
+  targetUuid: string;
+}): Promise<QuestionRoundResponse[]> {
+  assertTargetType(targetType);
+  const rounds = await listRounds(companyUuid, targetType, targetUuid);
+  return rounds.map(formatQuestionRound);
+}
+
+export async function hasOpenRound(
+  targetType: QuestionTargetType,
+  targetUuid: string,
+  companyUuid: string
+): Promise<OpenRoundState> {
+  assertTargetType(targetType);
+  const round = await prisma.questionRound.findFirst({
+    where: {
+      targetType,
+      targetUuid,
+      companyUuid,
+      status: { in: openStatusesFor(targetType) },
+    },
+    orderBy: { roundNumber: "asc" },
+    select: { uuid: true },
+  });
+  return round ? { open: true, roundUuid: round.uuid } : { open: false };
+}

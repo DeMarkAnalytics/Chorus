@@ -90,8 +90,8 @@ describe.skipIf(!url)("Research real database integration", () => {
     await db.acceptanceCriterion.deleteMany({ where: { task: tenant } });
     await db.task.deleteMany({ where: tenant });
     await db.proposal.deleteMany({ where: tenant });
-    await db.elaborationQuestion.deleteMany({ where: { round: tenant } });
-    await db.elaborationRound.deleteMany({ where: tenant });
+    await db.question.deleteMany({ where: { round: tenant } });
+    await db.questionRound.deleteMany({ where: tenant });
     await db.idea.updateMany({ where: tenant, data: { parentUuid: null } });
     await db.idea.deleteMany({ where: tenant });
     await db.daemonConnection.deleteMany({ where: tenant });
@@ -701,8 +701,8 @@ describe.skipIf(!url)("Research real database integration", () => {
     await db.idea.update({ where: { uuid: idea }, data: {
       status, assigneeType: null, assigneeUuid: null, elaborationStatus: "pending_answers",
     } });
-    const round = await db.elaborationRound.create({ data: {
-      companyUuid: state.company, ideaUuid: idea, roundNumber: 1, createdByType: "agent", createdByUuid: agent,
+    const round = await db.questionRound.create({ data: {
+      companyUuid: state.company, targetType: "idea", targetUuid: idea, roundNumber: 1, createdByType: "agent", createdByUuid: agent,
       questions: { create: {
         questionId: "q1", text: "Preserve this question", category: "scope",
         options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], selectedOptionId: "a",
@@ -714,7 +714,7 @@ describe.skipIf(!url)("Research real database integration", () => {
       status, elaborationStatus: "pending_answers", content: "Preserve this text.",
       assigneeType: "agent_instance", assigneeUuid: instance,
     });
-    expect(await db.elaborationRound.findUnique({ where: { uuid: round.uuid }, include: { questions: true } })).toEqual(round);
+    expect(await db.questionRound.findUnique({ where: { uuid: round.uuid }, include: { questions: true } })).toEqual(round);
     expect(await db.activity.count({ where: { companyUuid: state.company, targetUuid: idea } })).toBe(0);
     const session = await db.daemonSession.findFirstOrThrow({ where: { companyUuid: state.company, directIdeaUuid: idea } });
     expect((await db.daemonSessionTurn.findMany({ where: { sessionUuid: session.uuid } })).map((turn) => turn.trigger)).toEqual(["research_requested"]);

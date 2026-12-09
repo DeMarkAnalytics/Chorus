@@ -338,7 +338,7 @@ async function walkToRoot(
 }
 
 /** Coerce a Prisma Json value into a string[] (proposal.inputUuids). */
-function normalizeUuidArray(value: unknown): string[] {
+export function normalizeUuidArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === "string");
 }

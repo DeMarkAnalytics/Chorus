@@ -130,7 +130,7 @@ Redis is used for SSE event propagation across multiple instances. If `REDIS_URL
 
 ## Database Notes
 
-- **21 Prisma models**: Company, User, Agent, ApiKey, ProjectGroup, Project, Idea, Document, Task, TaskDependency, AcceptanceCriterion, Proposal, Comment, Activity, AgentSession, SessionTaskCheckin, Notification, NotificationPreference, Mention, ElaborationRound, ElaborationQuestion
+- **21 Prisma models**: Company, User, Agent, ApiKey, ProjectGroup, Project, Idea, Document, Task, TaskDependency, AcceptanceCriterion, Proposal, Comment, Activity, AgentSession, SessionTaskCheckin, Notification, NotificationPreference, Mention, QuestionRound, Question
 - **relationMode = "prisma"**: Prisma handles relations in application code, not DB foreign keys
 - **Cascade deletes**: Configured at Prisma level (onDelete: Cascade)
 - **After schema changes**: Must run `npx prisma generate` to regenerate client, then restart the dev server to pick up new models. Forgetting this causes `prisma.newModel` to be `undefined` at runtime.

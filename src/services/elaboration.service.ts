@@ -5,42 +5,25 @@ import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { eventBus } from "@/lib/event-bus";
 import { activityService } from "@/services";
-import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
+import * as questionRounds from "./question-round.service";
 import {
   executeStageAdvance,
   StageAdvanceError,
   type StageAdvanceDefinition,
 } from "@/services/stage-advance.service";
+import type { Addressee } from "@/types/question-round";
 import {
   type QuestionInput,
   type AnswerInput,
   type ElaborationDepth,
   type ElaborationResponse,
   type ElaborationRoundResponse,
-  type ElaborationQuestionResponse,
-  type QuestionOption,
 } from "@/types/elaboration";
 
-// Ownership gate: is `actorUuid` the assigned agent of this idea?
-// Handles the `agent_instance` assignee type — its assigneeUuid is an
-// AgentInstance.uuid, so a flat `assigneeUuid === actorUuid` comparison would
-// never match an instance-pinned idea. Resolve instance → owning agent first.
-async function isIdeaAssignedToActor(
-  companyUuid: string,
-  idea: { assigneeType: string | null; assigneeUuid: string | null },
-  actorUuid: string
-): Promise<boolean> {
-  if (idea.assigneeUuid === actorUuid) return true;
-  if (idea.assigneeType === "agent_instance") {
-    const ownerAgentUuid = await resolveAssigneeAgentUuid(
-      companyUuid,
-      idea.assigneeType,
-      idea.assigneeUuid
-    );
-    return ownerAgentUuid !== null && ownerAgentUuid === actorUuid;
-  }
-  return false;
-}
+// Idea-specific layer over question-round.service: owns Idea.elaborationStatus,
+// depth, verify and skip. Round rows belong to question-round.service.
+
+export { validateQuestionsFormat, formatQuestionResponse } from "./question-round.service";
 
 // ===== Start Elaboration =====
 
@@ -52,6 +35,7 @@ export async function startElaboration({
   depth,
   questions,
   projectUuid,
+  addressees,
 }: {
   companyUuid: string;
   ideaUuid: string;
@@ -60,16 +44,17 @@ export async function startElaboration({
   depth: ElaborationDepth;
   questions: QuestionInput[];
   projectUuid?: string;
+  addressees?: Addressee[];
 }): Promise<ElaborationRoundResponse> {
   // Validate questions format
-  validateQuestionsFormat(questions);
+  questionRounds.validateQuestionsFormat(questions);
 
   // Load idea and verify ownership + status
   const idea = await prisma.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
   });
   if (!idea) throw new Error("Idea not found");
-  if (!(await isIdeaAssignedToActor(companyUuid, idea, actorUuid)) && !(actorType === "agent" && await isIdeaTeamProductDelegate(companyUuid, ideaUuid, actorUuid))) {
+  if (!(await questionRounds.isAssignedToActor(companyUuid, idea, actorUuid)) && !(actorType === "agent" && await isIdeaTeamProductDelegate(companyUuid, ideaUuid, actorUuid))) {
     throw new Error("Only the assigned agent can start elaboration");
   }
   if (idea.status !== "elaborating" && idea.status !== "elaborated") {
@@ -85,41 +70,28 @@ export async function startElaboration({
   const isAppended = idea.status === "elaborated";
 
   // Determine round number
-  const existingRounds = await prisma.elaborationRound.count({
-    where: { ideaUuid, companyUuid },
-  });
+  const existingRounds = await questionRounds.countRounds(companyUuid, "idea", ideaUuid);
   const roundNumber = existingRounds + 1;
 
-  if (roundNumber > 10) {
+  if (roundNumber > questionRounds.MAX_ROUNDS_PER_TARGET) {
     throw new Error("Maximum 10 elaboration rounds per Idea");
   }
 
-  // Create round + questions
-  const created = await prisma.elaborationRound.create({
-    data: {
-      companyUuid,
-      ideaUuid,
-      roundNumber,
-      status: "pending_answers",
-      isAppended,
-      createdByType: actorType,
-      createdByUuid: actorUuid,
-      questions: {
-        create: questions.map((q) => ({
-          questionId: q.id,
-          text: q.text,
-          category: q.category,
-          options: JSON.parse(JSON.stringify(q.options)),
-          required: q.required ?? true,
-        })),
-      },
-    },
-  });
-
-  // Reload with questions for response formatting
-  const round = await prisma.elaborationRound.findUniqueOrThrow({
-    where: { uuid: created.uuid },
-    include: { questions: true },
+  const round = await questionRounds.createRound({
+    companyUuid,
+    targetType: "idea",
+    targetUuid: ideaUuid,
+    roundNumber,
+    questions,
+    isAppended,
+    actor: { type: actorType, uuid: actorUuid },
+    addressees:
+      addressees ??
+      (await questionRounds.defaultAddressees(
+        companyUuid,
+        await questionRounds.loadTarget(companyUuid, "idea", ideaUuid),
+        { type: actorType, uuid: actorUuid }
+      )),
   });
 
   // Update idea status + elaboration fields.
@@ -161,113 +133,56 @@ export async function startElaboration({
 
 // ===== Answer Elaboration =====
 
-export async function answerElaboration({
-  companyUuid,
-  ideaUuid,
-  roundUuid,
-  actorUuid,
-  actorType,
-  answers,
-}: {
+type AnswerElaborationInput = {
   companyUuid: string;
   ideaUuid: string;
   roundUuid?: string;
   actorUuid: string;
   actorType: string;
   answers: AnswerInput[];
-}): Promise<ElaborationRoundResponse> {
+};
+
+export async function answerElaboration(input: AnswerElaborationInput): Promise<ElaborationRoundResponse> {
+  return (await answerIdeaRound(input)).round;
+}
+
+/** Like answerElaboration; `becameAnswered` is true only when this call moved the round to `answered`. */
+export async function answerIdeaRound({
+  companyUuid,
+  ideaUuid,
+  roundUuid,
+  actorUuid,
+  actorType,
+  answers,
+}: AnswerElaborationInput): Promise<{ round: ElaborationRoundResponse; becameAnswered: boolean }> {
   // Resolve the target round. When roundUuid is omitted, auto-locate the
   // Idea's single active (pending_answers) round.
-  let resolvedRoundUuid = roundUuid;
-  if (!resolvedRoundUuid) {
-    const activeRounds = await prisma.elaborationRound.findMany({
-      where: { ideaUuid, companyUuid, status: "pending_answers" },
-      select: { uuid: true },
-    });
-    if (activeRounds.length === 0) {
-      throw new Error("no active round to answer");
-    }
-    if (activeRounds.length > 1) {
-      throw new Error("multiple active rounds; specify roundUuid");
-    }
-    resolvedRoundUuid = activeRounds[0].uuid;
-  }
+  const resolvedRoundUuid =
+    roundUuid ?? (await questionRounds.findActiveRoundUuid(companyUuid, "idea", ideaUuid));
 
-  // Load round with questions
-  const round = await prisma.elaborationRound.findFirst({
-    where: { uuid: resolvedRoundUuid, ideaUuid, companyUuid },
-    include: { questions: true },
-  });
+  const round = await questionRounds.findTargetRound(companyUuid, "idea", ideaUuid, resolvedRoundUuid);
   if (!round) throw new Error("Elaboration round not found");
   if (round.status !== "pending_answers") {
     throw new Error(`Round is '${round.status}', expected 'pending_answers'`);
   }
 
-  // Apply answers to questions
-  const now = new Date();
-  for (const answer of answers) {
-    const question = round.questions.find(
-      (q) => q.questionId === answer.questionId
-    );
-    if (!question) {
-      throw new Error(`Question '${answer.questionId}' not found in round`);
-    }
-
-    // Validate answer: either a valid option or custom text ("Other")
-    if (answer.selectedOptionId !== null) {
-      const options = question.options as unknown as QuestionOption[];
-      const validOption = options.find(
-        (o) => o.id === answer.selectedOptionId
-      );
-      if (!validOption) {
-        throw new Error(
-          `Invalid option '${answer.selectedOptionId}' for question '${answer.questionId}'`
-        );
-      }
-    } else if (!answer.customText?.trim()) {
-      // selectedOptionId is null → this is an "Other" answer, customText is required
-      throw new Error(
-        `Question '${answer.questionId}': custom text is required when no option is selected`
-      );
-    }
-
-    await prisma.elaborationQuestion.update({
-      where: { uuid: question.uuid },
-      data: {
-        selectedOptionId: answer.selectedOptionId,
-        customText: answer.customText,
-        answeredAt: now,
-        answeredByType: actorType,
-        answeredByUuid: actorUuid,
-      },
-    });
-  }
-
-  // Check if all required questions are answered
-  const updatedQuestions = await prisma.elaborationQuestion.findMany({
-    where: { roundUuid: resolvedRoundUuid },
+  const allRequiredAnswered = await questionRounds.applyAnswers(round, answers, {
+    type: actorType,
+    uuid: actorUuid,
   });
-  const allRequiredAnswered = updatedQuestions
-    .filter((q) => q.required)
-    .every((q) => q.answeredAt !== null);
 
   // Load idea (needed for project UUID and the resolved-state guard below)
   const idea = await prisma.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
   });
 
-  // Update round status if all answered
-  if (allRequiredAnswered) {
-    await prisma.elaborationRound.update({
-      where: { uuid: resolvedRoundUuid },
-      data: { status: "answered" },
-    });
-    // R2 guard: never flip a resolved Idea back to `validating`. Appended
-    // rounds keep the Idea at `resolved` so an in-flight proposal is not
-    // re-blocked — the round still moves to `answered` above.
+  // Update round status if all answered; a round closed meanwhile stays closed.
+  const becameAnswered = allRequiredAnswered && (await questionRounds.markAnswered(resolvedRoundUuid));
+  if (becameAnswered) {
+    // R2: a resolved Idea (appended round) never returns to `validating`, even if resolved after the snapshot.
     if (idea?.elaborationStatus !== "resolved") {
-      await prisma.idea.update({
-        where: { uuid: ideaUuid },
+      await prisma.idea.updateMany({
+        where: { uuid: ideaUuid, companyUuid, ...NOT_RESOLVED },
         data: { elaborationStatus: "validating" },
       });
     }
@@ -291,11 +206,8 @@ export async function answerElaboration({
   eventBus.emitChange({ companyUuid, projectUuid: idea!.projectUuid, entityType: "idea", entityUuid: ideaUuid, action: "updated" });
 
   // Return updated round
-  const updatedRound = await prisma.elaborationRound.findUnique({
-    where: { uuid: resolvedRoundUuid },
-    include: { questions: true },
-  });
-  return formatRoundResponse(updatedRound!);
+  const updatedRound = await questionRounds.findRoundWithQuestions(resolvedRoundUuid);
+  return { round: formatRoundResponse(updatedRound!), becameAnswered };
 }
 
 // ===== Resolve Elaboration =====
@@ -324,20 +236,15 @@ export async function resolveElaboration({
     where: { uuid: ideaUuid, companyUuid },
   });
   if (!idea) throw new Error("Idea not found");
-  const isAssignee = await isIdeaAssignedToActor(companyUuid, idea, actorUuid);
+  const isAssignee = await questionRounds.isAssignedToActor(companyUuid, idea, actorUuid);
   if (!isAssignee && !actorIsIdeaAdmin) {
     throw new Error(
       "Only the assigned agent or an idea:admin gateway can resolve elaboration"
     );
   }
 
-  // Resolve operates on the whole Idea (not a single round). Precondition:
-  // there is at least one round and every round has been answered. A round
-  // counts as answered once it leaves `pending_answers` (legacy `validated`
-  // rounds are treated the same as `answered`).
-  const rounds = await prisma.elaborationRound.findMany({
-    where: { ideaUuid, companyUuid },
-  });
+  // Precondition: at least one live round, none still pending_answers.
+  const rounds = await liveIdeaRounds(companyUuid, ideaUuid);
   if (rounds.length === 0) {
     throw new Error("Cannot resolve: the Idea has no elaboration rounds");
   }
@@ -348,11 +255,11 @@ export async function resolveElaboration({
     );
   }
 
-  // Mark the whole elaboration resolved (Idea-level; round statuses untouched).
   await prisma.idea.update({
     where: { uuid: ideaUuid },
     data: { status: "elaborated", elaborationStatus: "resolved" },
   });
+  await questionRounds.resolveTargetRounds(companyUuid, "idea", ideaUuid, actorUuid);
 
   // Branch the emitted activity on WHO resolved (not on actor type):
   // - Assignee self-validates → `elaboration_resolved`, no cross-wake (the
@@ -404,9 +311,7 @@ const ELABORATION_VERIFIED_STAGE: StageAdvanceDefinition = {
   // every round answered (a round counts as answered once it leaves
   // `pending_answers`; legacy `validated` rounds count the same as `answered`).
   precondition: async ({ companyUuid, ideaUuid }) => {
-    const rounds = await prisma.elaborationRound.findMany({
-      where: { ideaUuid, companyUuid },
-    });
+    const rounds = await liveIdeaRounds(companyUuid, ideaUuid);
     if (rounds.length === 0) {
       throw new StageAdvanceError(
         "PRECONDITION_FAILED",
@@ -424,13 +329,13 @@ const ELABORATION_VERIFIED_STAGE: StageAdvanceDefinition = {
     }
     return { totalRounds: rounds.length };
   },
-  // Same state transition as resolveElaboration (Idea-level; round statuses
-  // untouched).
-  transition: async ({ ideaUuid }) => {
+  // Same state transition as resolveElaboration.
+  transition: async ({ companyUuid, ideaUuid, actorUuid }) => {
     await prisma.idea.update({
       where: { uuid: ideaUuid },
       data: { status: "elaborated", elaborationStatus: "resolved" },
     });
+    await questionRounds.resolveTargetRounds(companyUuid, "idea", ideaUuid, actorUuid);
   },
   // Resolution is never blocked by daemon liveness: an offline agent's wake is
   // recovered by the reconnect notification-backfill.
@@ -483,7 +388,7 @@ export async function skipElaboration({
     where: { uuid: ideaUuid, companyUuid },
   });
   if (!idea) throw new Error("Idea not found");
-  const isAssignee = await isIdeaAssignedToActor(companyUuid, idea, actorUuid);
+  const isAssignee = await questionRounds.isAssignedToActor(companyUuid, idea, actorUuid);
   if (!isAssignee && !actorIsIdeaAdmin) {
     throw new Error(
       "Only the assigned agent or an idea:admin gateway can skip elaboration"
@@ -503,6 +408,7 @@ export async function skipElaboration({
       elaborationStatus: "resolved",
     },
   });
+  await questionRounds.resolveTargetRounds(companyUuid, "idea", ideaUuid, actorUuid);
 
   // Assignee self-skip → `elaboration_skipped`, no cross-wake. Non-assignee
   // `idea:admin` gateway → `elaboration_verified` (carrying the skip reason) so
@@ -535,11 +441,8 @@ export async function getElaboration({
   });
   if (!idea) throw new Error("Idea not found");
 
-  const rounds = await prisma.elaborationRound.findMany({
-    where: { ideaUuid, companyUuid },
-    include: { questions: true },
-    orderBy: { roundNumber: "asc" },
-  });
+  // Withdrawn rounds have no legacy status, so the elaboration view omits them.
+  const rounds = (await questionRounds.listRounds(companyUuid, "idea", ideaUuid)).filter(isLive);
 
   const allQuestions = rounds.flatMap((r) => r.questions);
   const answeredQuestions = allQuestions.filter((q) => q.answeredAt !== null);
@@ -565,30 +468,32 @@ export async function getElaboration({
 
 // ===== Helpers =====
 
-export function validateQuestionsFormat(questions: QuestionInput[]): void {
-  if (questions.length === 0) {
-    throw new Error("At least 1 question is required");
-  }
-  if (questions.length > 15) {
-    throw new Error("Maximum 15 questions per round");
-  }
-  for (const q of questions) {
-    if (!q.text || q.text.trim().length === 0) {
-      throw new Error(`Question '${q.id}' has empty text`);
-    }
-    if (!q.options || q.options.length < 2 || q.options.length > 5) {
-      throw new Error(
-        `Question '${q.id}' must have 2-5 options, got ${q.options?.length || 0}`
-      );
-    }
-    for (const opt of q.options) {
-      if (!opt.id || !opt.label) {
-        throw new Error(
-          `Question '${q.id}' has an option with missing id or label`
-        );
-      }
-    }
-  }
+const isLive = (round: { status: string }) => round.status !== "withdrawn";
+
+async function liveIdeaRounds(companyUuid: string, ideaUuid: string) {
+  return (await questionRounds.listRoundStatuses(companyUuid, "idea", ideaUuid)).filter(isLive);
+}
+
+/** After an Idea round is withdrawn, re-derive the unresolved Idea's elaborationStatus. */
+export async function syncIdeaAfterWithdraw(companyUuid: string, ideaUuid: string): Promise<void> {
+  const idea = await prisma.idea.findFirst({ where: { uuid: ideaUuid, companyUuid } });
+  if (!idea || idea.elaborationStatus === "resolved") return;
+  const rounds = await liveIdeaRounds(companyUuid, ideaUuid);
+  if (rounds.some((r) => r.status === "pending_answers")) return;
+  // Compare-and-set on updatedAt: a round opened since the read keeps its pending_answers.
+  await prisma.idea.updateMany({
+    where: { uuid: ideaUuid, companyUuid, updatedAt: idea.updatedAt, ...NOT_RESOLVED },
+    data: { elaborationStatus: rounds.length > 0 ? "validating" : null },
+  });
+}
+
+// NULL-safe "elaborationStatus is not resolved" (SQL `<>` drops NULL rows).
+const NOT_RESOLVED = { OR: [{ elaborationStatus: null }, { elaborationStatus: { not: "resolved" } }] };
+
+/** Generic round status as the legacy elaboration status (`resolved` → validated/answered). */
+export function legacyRoundStatus(status: string, validatedAt: Date | null): string {
+  if (status === "resolved") return validatedAt ? "validated" : "answered";
+  return status;
 }
 
 export function formatRoundResponse(
@@ -601,27 +506,13 @@ export function formatRoundResponse(
     createdByUuid: string;
     validatedAt: Date | null;
     createdAt: Date;
-    questions: Array<{
-      uuid: string;
-      questionId: string;
-      text: string;
-      category: string;
-      options: unknown;
-      required: boolean;
-      selectedOptionId: string | null;
-      customText: string | null;
-      answeredAt: Date | null;
-      answeredByType: string | null;
-      answeredByUuid: string | null;
-      issueType: string | null;
-      issueDescription: string | null;
-    }>;
+    questions: questionRounds.QuestionRow[];
   },
 ): ElaborationRoundResponse {
   return {
     uuid: round.uuid,
     roundNumber: round.roundNumber,
-    status: round.status,
+    status: legacyRoundStatus(round.status, round.validatedAt),
     isAppended: round.isAppended,
     createdBy: {
       type: round.createdByType,
@@ -629,50 +520,6 @@ export function formatRoundResponse(
     },
     validatedAt: round.validatedAt?.toISOString() || null,
     createdAt: round.createdAt.toISOString(),
-    questions: round.questions.map(formatQuestionResponse),
-  };
-}
-
-export function formatQuestionResponse(
-  q: {
-    uuid: string;
-    questionId: string;
-    text: string;
-    category: string;
-    options: unknown;
-    required: boolean;
-    selectedOptionId: string | null;
-    customText: string | null;
-    answeredAt: Date | null;
-    answeredByType: string | null;
-    answeredByUuid: string | null;
-    issueType: string | null;
-    issueDescription: string | null;
-  },
-): ElaborationQuestionResponse {
-  return {
-    uuid: q.uuid,
-    questionId: q.questionId,
-    text: q.text,
-    category: q.category,
-    options: q.options as QuestionOption[],
-    required: q.required,
-    answer: q.answeredAt
-      ? {
-          selectedOptionId: q.selectedOptionId,
-          customText: q.customText,
-          answeredAt: q.answeredAt.toISOString(),
-          answeredBy: {
-            type: q.answeredByType!,
-            uuid: q.answeredByUuid!,
-          },
-        }
-      : null,
-    issue: q.issueType
-      ? {
-          type: q.issueType,
-          description: q.issueDescription || "",
-        }
-      : null,
+    questions: round.questions.map(questionRounds.formatQuestionResponse),
   };
 }
