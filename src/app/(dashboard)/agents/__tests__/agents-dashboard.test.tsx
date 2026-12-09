@@ -528,6 +528,7 @@ describe("Agents list cell overflow", () => {
   const LONG_NAME = "Orchestrator-of-the-extremely-long-running-integration-pipeline-agent";
   const LONG_OWNER = "Maximiliana Alexandra Featherstonehaugh-Worthington";
   const LONG_TASK = "Quarterly infrastructure reliability review and remediation follow-up for the payments platform";
+  const LONG_IDEA = "Consolidate every regional settlement ledger into a single reconciled reporting pipeline";
   const longAgent: DashboardAgent = {
     ...agent(LONG_NAME, true, "2026-12-03T11:45:00.000Z", 10, 10),
     owner: { uuid: "long-owner", name: LONG_OWNER },
@@ -536,7 +537,7 @@ describe("Agents list cell overflow", () => {
       instance: null,
       lastActiveAt: GENERATED_AT,
       stale: false,
-      checkins: [{ taskUuid: "long-task", taskTitle: LONG_TASK, ideaUuid: null, ideaTitle: null, projectUuid: "project" }],
+      checkins: [{ taskUuid: "long-task", taskTitle: LONG_TASK, ideaUuid: "long-idea", ideaTitle: LONG_IDEA, ideaProjectUuid: "project", projectUuid: "project" }],
     }],
   };
 
@@ -597,7 +598,7 @@ describe("Agents list cell overflow", () => {
     // Fixed layout with percentage widths: content can never widen the table past its container.
     expect(table).toHaveClass("table-fixed", "w-full");
     expect(table).not.toHaveClass("min-w-[768px]");
-    for (const text of [LONG_NAME, LONG_OWNER, LONG_TASK]) {
+    for (const text of [LONG_NAME, LONG_OWNER, LONG_TASK, LONG_IDEA]) {
       expect(cellText(row, text)).toHaveClass("whitespace-normal");
       expect(cellText(row, text)).not.toHaveClass("truncate");
       expect(cellText(row, text)).not.toHaveAttribute("title");
@@ -610,7 +611,7 @@ describe("Agents list cell overflow", () => {
     expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
     expect(table).toHaveClass("table-fixed", "w-full");
     expect(table).not.toHaveClass("min-w-[768px]");
-    for (const text of [LONG_NAME, LONG_OWNER, LONG_TASK]) {
+    for (const text of [LONG_NAME, LONG_OWNER, LONG_TASK, LONG_IDEA]) {
       expect(cellText(row, text)).toHaveClass("truncate");
       expect(cellText(row, text)).toHaveAttribute("title", text);
     }

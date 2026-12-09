@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Observes an element's content-box width and keeps `select(width)`, so callers re-render only
@@ -12,15 +12,18 @@ export function useElementWidth<T extends Element, R>(
   const [node, setNode] = useState<T | null>(null);
   const [selected, setSelected] = useState<R | null>(null);
   const ref = useCallback((next: T | null) => setNode(next), []);
+  // Read through a ref so an inline `select` does not reconnect the observer each render.
+  const selectRef = useRef(select);
+  selectRef.current = select;
 
   useEffect(() => {
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setSelected(select(entry.contentRect.width));
+      if (entry) setSelected(selectRef.current(entry.contentRect.width));
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [node, select]);
+  }, [node]);
 
   return [ref, selected];
 }
