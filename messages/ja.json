@@ -68,6 +68,52 @@
         "assignee": "スケジュールの担当者はこのプロジェクトで割り当て対象外になりました"
       }
     },
+    "builder": {
+      "label": "スケジュールビルダー",
+      "fields": {
+        "minute": "分",
+        "hour": "時",
+        "dayOfMonth": "日",
+        "month": "月",
+        "dayOfWeek": "曜日"
+      },
+      "any": {
+        "minute": "毎分",
+        "hour": "毎時",
+        "dayOfMonth": "毎日",
+        "month": "毎月",
+        "dayOfWeek": "すべての曜日"
+      },
+      "every": {
+        "minute": "N 分ごと",
+        "hour": "N 時間ごと",
+        "dayOfMonth": "N 日ごと",
+        "month": "N か月ごと",
+        "dayOfWeek": "N 曜日ごと"
+      },
+      "values": {
+        "minute": "指定した分",
+        "hour": "指定した時",
+        "dayOfMonth": "指定した日",
+        "month": "指定した月",
+        "dayOfWeek": "指定した曜日"
+      },
+      "stepLabel": {
+        "minute": "分の間隔",
+        "hour": "時間の間隔",
+        "dayOfMonth": "日の間隔",
+        "month": "月の間隔",
+        "dayOfWeek": "曜日の間隔"
+      },
+      "stepUnit": {
+        "minute": "分",
+        "hour": "時間",
+        "dayOfMonth": "日",
+        "month": "か月",
+        "dayOfWeek": "曜日"
+      },
+      "dayHint": "日付か曜日のどちらか一方を選んでください。片方を選ぶと、もう片方は毎日に戻ります。"
+    },
     "editor": {
       "editTitle": "スケジュールを編集",
       "createTitle": "スケジュールを作成",
@@ -83,10 +129,15 @@
       "noAssignees": "このプロジェクトに割り当て可能なエージェントがいません。",
       "cron": "Cron 式",
       "cronExample": "0 6,15 * * *",
+      "when": "実行タイミング",
+      "advanced": "cron で編集",
+      "notRepresentable": "この式はビルダーで表示できないため、cron テキストで編集してください。",
+      "builderNeedsValidCron": "ビルダーに戻すには有効な cron 式を入力してください。",
+      "customSummary": "カスタムスケジュール",
       "timezone": "タイムゾーン",
       "timezoneExample": "America/Phoenix",
-      "nextRuns": "次回の実行（3 件）",
-      "previewPrompt": "5 フィールドの Cron 式と IANA タイムゾーンを入力してください。",
+      "nextRuns": "次回の実行（5 件）",
+      "previewPrompt": "有効なスケジュールと IANA タイムゾーンを選ぶと、今後の実行をプレビューできます。",
       "previewLoading": "次回の実行時刻を計算中…",
       "previewError": "次回の実行時刻を表示できませんでした。",
       "saveError": "スケジュールを保存できませんでした。",

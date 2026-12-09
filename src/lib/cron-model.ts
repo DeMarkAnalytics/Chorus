@@ -1,6 +1,4 @@
-import { cronPatternError, nextRuns } from "./cron";
-
-const MAX_CRON_LENGTH = 256;
+import { cronPatternError, MAX_CRON_LENGTH, nextRuns } from "./cron";
 
 export type CronFieldName = "minute" | "hour" | "dayOfMonth" | "month" | "dayOfWeek";
 

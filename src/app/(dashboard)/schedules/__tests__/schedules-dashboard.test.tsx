@@ -26,7 +26,10 @@ const project = { uuid: "reports", name: "Reporting", canEdit: true };
 const otherProject = { uuid: "operations", name: "Operations", canEdit: true };
 const agent = { uuid: "ada", name: "Ada" };
 const otherAgent = { uuid: "bea", name: "Bea" };
-const upcoming = ["2026-12-06T13:00:00.000Z", "2026-12-06T22:00:00.000Z", "2026-12-07T13:00:00.000Z"];
+const upcoming = [
+  "2026-12-06T13:00:00.000Z", "2026-12-06T22:00:00.000Z", "2026-12-07T13:00:00.000Z",
+  "2026-12-07T22:00:00.000Z", "2026-12-08T13:00:00.000Z",
+];
 const report: ScheduleDto = {
   uuid: "daily-report",
   projectUuid: project.uuid,
@@ -92,6 +95,11 @@ function mockSchedules(auditSchedule = audit) {
 async function selectOption(combobox: HTMLElement, option: string) {
   fireEvent.keyDown(combobox, { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+
+/** New schedules open in the builder; switch to typed cron. */
+function switchToCron(form: ReturnType<typeof within>) {
+  fireEvent.click(form.getByRole("switch", { name: en.schedules.editor.advanced }));
 }
 
 async function startDelete() {
@@ -194,7 +202,7 @@ describe("Schedules dashboard", () => {
     expect(screen.queryByText("Could not create scheduled task")).not.toBeInTheDocument();
   });
 
-  it("previews the next three fire times in the entered time zone and filters the assignee picker", async () => {
+  it("previews the next five fire times in the entered time zone and filters the assignee picker", async () => {
     const request = mockSchedules();
     renderLocalized();
 
@@ -202,13 +210,14 @@ describe("Schedules dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const dialog = screen.getByRole("dialog", { name: en.schedules.editor.createTitle });
     const form = within(dialog);
+    switchToCron(form);
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: report.timezone } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: report.cron } });
 
     const preview = await form.findByRole("list", { name: en.schedules.editor.nextRuns });
-    expect(within(preview).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(preview).getAllByRole("listitem")).toHaveLength(5);
     expect([...preview.querySelectorAll("time")].map((time) => time.dateTime)).toEqual(upcoming);
-    expect(within(preview).getAllByText(/6:00 AM/)).toHaveLength(2);
+    expect(within(preview).getAllByText(/6:00 AM/)).toHaveLength(3);
     expect(request).toHaveBeenCalledWith("/api/schedules/preview", expect.objectContaining({
       method: "POST",
       body: JSON.stringify({ cron: report.cron, timezone: report.timezone }),
@@ -231,6 +240,7 @@ describe("Schedules dashboard", () => {
     await screen.findByRole("row", { name: /Daily report/ });
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const form = within(screen.getByRole("dialog", { name: en.schedules.editor.createTitle }));
+    switchToCron(form);
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "Asia/Tokyo" } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
 
@@ -252,7 +262,7 @@ describe("Schedules dashboard", () => {
     await waitFor(() => expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument());
   });
 
-  it("hides the calendar when the server rejects the schedule, but not on a transient preview failure", async () => {
+  it("hides the calendar when the schedule never runs, but not on a transient preview failure", async () => {
     const request = mockSchedules();
     const base = request.getMockImplementation()!;
     request.mockImplementation(async (path, init) => {
@@ -266,11 +276,14 @@ describe("Schedules dashboard", () => {
     await screen.findByRole("row", { name: /Daily report/ });
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const form = within(screen.getByRole("dialog", { name: en.schedules.editor.createTitle }));
+    switchToCron(form);
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "UTC" } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 0 31 2 *" } });
 
-    expect(await form.findByText(en.schedules.editor.validation.noFutureRuns)).toBeVisible();
+    // The form rejects it before asking the server, with the same rule save uses.
+    expect(await form.findByRole("alert")).toHaveTextContent(/never runs/);
     expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument();
+    expect(request).not.toHaveBeenCalledWith("/api/schedules/preview", expect.anything());
 
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
     expect(await form.findByText(en.schedules.editor.previewError)).toBeVisible();
