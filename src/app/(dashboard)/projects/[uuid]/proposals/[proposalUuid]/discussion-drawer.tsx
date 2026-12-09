@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useId } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
-import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
+import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -68,7 +68,7 @@ export function DiscussionDrawer({
         </SheetTrigger>
         <SheetContent
           side="right"
-          className="w-full md:w-[480px] p-0 flex flex-col sm:max-w-none"
+          className={`w-full ${PANEL_DEFAULT_WIDTH_CLASS} p-0 flex flex-col sm:max-w-none`}
           style={resizablePanelStyle(panelWidth)}
         >
           {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}

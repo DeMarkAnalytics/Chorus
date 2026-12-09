@@ -14,6 +14,8 @@ import {
 
 export const PANEL_WIDTH_STORAGE_KEY = "chorus.panel.width";
 export const PANEL_DEFAULT_WIDTH = 480;
+// PANEL_DEFAULT_WIDTH as a literal Tailwind class: the width before the hook's layout effect runs.
+export const PANEL_DEFAULT_WIDTH_CLASS = "md:w-[480px]";
 export const PANEL_MIN_WIDTH = 360;
 export const PANEL_MAX_WIDTH = 960;
 export const PANEL_MAX_VIEWPORT_RATIO = 0.8;
@@ -225,14 +227,19 @@ export function useResizablePanelWidth({
     [],
   );
 
+  const clampWidth = useCallback(
+    (next: number) => clamp(next, min, panelMaxWidth(maxWidth, pair)),
+    [min, maxWidth, pair],
+  );
+
   const commit = useCallback(
     (next: number, save: boolean) => {
-      const value = clamp(next, min, panelMaxWidth(maxWidth, pair));
+      const value = clampWidth(next);
       writeSharedWidth(storageKey, value);
       if (save) persist(value);
       return value;
     },
-    [storageKey, min, maxWidth, pair, persist],
+    [storageKey, clampWidth, persist],
   );
 
   const onKeyDown = useCallback(
@@ -258,10 +265,10 @@ export function useResizablePanelWidth({
       }
       e.preventDefault();
       // At a limit the key changes nothing; saving would overwrite a larger clamped preference.
-      if (clamp(next, min, panelMaxWidth(maxWidth, pair)) === width) return;
+      if (clampWidth(next) === width) return;
       commit(next, true);
     },
-    [commit, min, maxWidth, pair, width],
+    [commit, clampWidth, min, maxWidth, pair, width],
   );
 
   const onPointerDown = useCallback(
@@ -286,10 +293,10 @@ export function useResizablePanelWidth({
       const delta = d.startX - d.lastX;
       const next = d.startWidth + (pair === "inner" ? delta / 2 : delta);
       // A no-op move must not write the clamped width over a larger shared preference.
-      if (clamp(next, min, panelMaxWidth(maxWidth, pair)) === d.current) return;
+      if (clampWidth(next) === d.current) return;
       d.current = commit(next, false);
     },
-    [commit, min, maxWidth, pair],
+    [commit, clampWidth, pair],
   );
 
   const onPointerMove = useCallback(

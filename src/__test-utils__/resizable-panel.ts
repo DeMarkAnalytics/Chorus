@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { screen } from "@testing-library/react";
-import { PANEL_WIDTH_STORAGE_KEY } from "@/hooks/use-resizable-panel-width";
+import { PANEL_DEFAULT_WIDTH_CLASS, PANEL_WIDTH_STORAGE_KEY } from "@/hooks/use-resizable-panel-width";
 
 /** Desktop viewport (resizable) with a saved panel width; returns a restore function. */
 export function mockDesktopPanelViewport(storedWidth: number): () => void {
@@ -29,6 +29,6 @@ export function expectResizedPanel(width: number): HTMLElement {
   const panel = handle.parentElement!;
   expect(panel.style.width).toBe(`${width}px`);
   // Server render and first paint use the class width until the hook's layout effect runs.
-  expect(panel.className).toContain("md:w-[480px]");
+  expect(panel.className).toContain(PANEL_DEFAULT_WIDTH_CLASS);
   return panel;
 }

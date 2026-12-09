@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from "react";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
-import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
+import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
@@ -674,7 +674,7 @@ function IdeaDetailPanelContent({
       {/* Panel */}
       <div
         id={panelId}
-        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full md:w-[480px] flex-col border-l border-border bg-card shadow-xl ${
+        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full ${PANEL_DEFAULT_WIDTH_CLASS} flex-col border-l border-border bg-card shadow-xl ${
           hasAnimated ? "" : "animate-in slide-in-from-right duration-300"
         }`}
         style={resizablePanelStyle(panelWidth)}
