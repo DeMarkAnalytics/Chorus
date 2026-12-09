@@ -11,6 +11,10 @@ const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
     agentInstance: {
       findFirst: vi.fn(),
     },
+    agent: {
+      findFirst: vi.fn(),
+    },
+    $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
     daemonConnection: {
       findMany: vi.fn(),
     },
@@ -155,6 +159,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockPrisma.projectAgentCwdPreference.findFirst.mockResolvedValue(null);
   mockPrisma.daemonConnection.findMany.mockResolvedValue([]);
+  mockPrisma.questionRound.updateMany.mockResolvedValue({ count: 1 });
 });
 
 describe("startElaboration", () => {
@@ -434,12 +439,10 @@ describe("answerElaboration", () => {
 
     expect(mockPrisma.question.update).toHaveBeenCalledTimes(2);
 
-    expect(mockPrisma.questionRound.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { uuid: ROUND_UUID },
-        data: { status: "answered" },
-      })
-    );
+    expect(mockPrisma.questionRound.updateMany).toHaveBeenCalledWith({
+      where: { uuid: ROUND_UUID, status: { in: ["pending_answers"] } },
+      data: { status: "answered" },
+    });
 
     expect(mockPrisma.idea.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -570,12 +573,10 @@ describe("answerElaboration", () => {
     });
 
     // Round advances to answered.
-    expect(mockPrisma.questionRound.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { uuid: ROUND_UUID },
-        data: { status: "answered" },
-      })
-    );
+    expect(mockPrisma.questionRound.updateMany).toHaveBeenCalledWith({
+      where: { uuid: ROUND_UUID, status: { in: ["pending_answers"] } },
+      data: { status: "answered" },
+    });
 
     // R2 guard: the Idea's elaborationStatus must NOT be downgraded to validating.
     // The only idea.update calls (if any) must not write elaborationStatus.

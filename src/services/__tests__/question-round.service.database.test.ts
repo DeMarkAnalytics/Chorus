@@ -334,6 +334,33 @@ describe("question-round.service against isolated PostgreSQL", () => {
       await expectCode(open("task"), "INVALID_PARAM");
     });
 
+    it("writes no answer when any answer in the request is invalid", async () => {
+      const round = await open("task");
+      await expectCode(svc.answerRound({
+        companyUuid: company, targetType: "task", targetUuid: taskUuid,
+        answers: [...ANSWER_Q1, { questionId: "q2", selectedOptionId: "zz", customText: null }], actor: userActor(creator),
+      }), "INVALID_PARAM");
+      const [stored] = await svc.getRounds({ companyUuid: company, targetType: "task", targetUuid: taskUuid });
+      expect(stored.uuid).toBe(round.uuid);
+      expect(stored.questions.map((q) => q.answer)).toEqual([null, null]);
+    });
+
+    it("never moves a closed round back to answered", async () => {
+      const round = await open("task");
+      await svc.withdrawRound({ companyUuid: company, roundUuid: round.uuid, actor: agentActor(opener) });
+      expect(await svc.markAnswered(round.uuid)).toBe(false);
+      expect((await db.questionRound.findUniqueOrThrow({ where: { uuid: round.uuid } })).status).toBe("withdrawn");
+    });
+
+    it("gives rounds opened through the legacy startElaboration path the default addressees", async () => {
+      const elaboration = await import("../elaboration.service");
+      const started = await elaboration.startElaboration({
+        companyUuid: company, ideaUuid, actorUuid: opener, actorType: "agent", depth: "minimal", questions: QUESTIONS,
+      });
+      const row = await db.questionRound.findUniqueOrThrow({ where: { uuid: started.uuid } });
+      expect(row.addressees).toEqual([{ type: "user", uuid: creator }, { type: "user", uuid: owner }]);
+    });
+
     it("rejects depth on a non-Idea target", async () => {
       await expectCode(open("task", agentActor(opener), { depth: "minimal" }), "INVALID_PARAM");
     });

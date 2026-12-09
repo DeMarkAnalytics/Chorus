@@ -405,14 +405,14 @@ export async function findActiveRoundUuid(
   return active[0].uuid;
 }
 
-/** Writes the answers; returns whether every required question now has one. */
+/** Validates every answer, then writes them together; returns whether every required question now has one. */
 export async function applyAnswers(
   round: RoundRow,
   answers: AnswerInput[],
   actor: QuestionActor
 ): Promise<boolean> {
   const now = new Date();
-  for (const answer of answers) {
+  const writes = answers.map((answer) => {
     const question = round.questions.find((q) => q.questionId === answer.questionId);
     if (!question) {
       throw new QuestionRoundError("INVALID_PARAM", `Question '${answer.questionId}' not found in round`);
@@ -431,23 +431,29 @@ export async function applyAnswers(
         `Question '${answer.questionId}': custom text is required when no option is selected`
       );
     }
-    await prisma.question.update({
-      where: { uuid: question.uuid },
-      data: {
-        selectedOptionId: answer.selectedOptionId,
-        customText: answer.customText,
-        answeredAt: now,
-        answeredByType: actor.type,
-        answeredByUuid: actor.uuid,
-      },
-    });
-  }
+    return { uuid: question.uuid, answer };
+  });
+  await prisma.$transaction(
+    writes.map(({ uuid, answer }) =>
+      prisma.question.update({
+        where: { uuid },
+        data: {
+          selectedOptionId: answer.selectedOptionId,
+          customText: answer.customText,
+          answeredAt: now,
+          answeredByType: actor.type,
+          answeredByUuid: actor.uuid,
+        },
+      })
+    )
+  );
   const questions = await prisma.question.findMany({ where: { roundUuid: round.uuid } });
   return questions.filter((q) => q.required).every((q) => q.answeredAt !== null);
 }
 
-export function setRoundStatus(roundUuid: string, status: QuestionRoundStatus) {
-  return prisma.questionRound.update({ where: { uuid: roundUuid }, data: { status } });
+/** pending_answers → answered; false when the round had already left pending_answers. */
+export function markAnswered(roundUuid: string): Promise<boolean> {
+  return transitionRound(roundUuid, ["pending_answers"], { status: "answered" });
 }
 
 /** Moves the round from one of `from` to the new state; false when it was no longer in `from`. */
@@ -687,8 +693,7 @@ export async function answerRound({
     }
   }
   const allRequiredAnswered = await applyAnswers(round, answers, actor);
-  const becameAnswered =
-    allRequiredAnswered && (await transitionRound(round.uuid, ["pending_answers"], { status: "answered" }));
+  const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
   await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid);
   return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
 }

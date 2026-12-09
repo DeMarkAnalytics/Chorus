@@ -85,7 +85,13 @@ export async function startElaboration({
     questions,
     isAppended,
     actor: { type: actorType, uuid: actorUuid },
-    addressees,
+    addressees:
+      addressees ??
+      (await questionRounds.defaultAddressees(
+        companyUuid,
+        await questionRounds.loadTarget(companyUuid, "idea", ideaUuid),
+        { type: actorType, uuid: actorUuid }
+      )),
   });
 
   // Update idea status + elaboration fields.
@@ -163,9 +169,8 @@ export async function answerElaboration({
     where: { uuid: ideaUuid, companyUuid },
   });
 
-  // Update round status if all answered
-  if (allRequiredAnswered) {
-    await questionRounds.setRoundStatus(resolvedRoundUuid, "answered");
+  // Update round status if all answered; a round closed meanwhile stays closed.
+  if (allRequiredAnswered && (await questionRounds.markAnswered(resolvedRoundUuid))) {
     // R2 guard: never flip a resolved Idea back to `validating`. Appended
     // rounds keep the Idea at `resolved` so an in-flight proposal is not
     // re-blocked — the round still moves to `answered` above.
