@@ -2,6 +2,7 @@
 // `chorus plan-limits collect [--loop]`: report this box's stored Claude `/login` seat
 // (GET /api/oauth/usage) to Chorus as one C1 snapshot (C3). Spends no model tokens.
 
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { homedir } from "node:os";
@@ -15,6 +16,8 @@ export const LOOP_INTERVAL_MS = 15 * 60 * 1000;
 export const LOOP_JITTER_MS = 60 * 1000;
 // A 429 with no usable retry-after waits an hour: the observed throttle on this endpoint.
 export const DEFAULT_RETRY_AFTER_MS = 60 * 60 * 1000;
+// No retry-after (or stored notBefore) may silence the collector for longer than this.
+export const MAX_DEFERRAL_MS = 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const EXIT_OK = 0;
 const EXIT_USAGE = 2;
@@ -58,20 +61,32 @@ export function claudeCredentialsPath(env, home) {
   return join(dir, ".credentials.json");
 }
 
-export function stateFilePath(home) {
-  return join(home, ".chorus", "plan-limits-state.json");
+/** State follows the credentials: a CLAUDE_CONFIG_DIR gets its own file, keyed by a short hash of the dir. */
+export function stateFilePath(home, env = {}) {
+  const dir = env.CLAUDE_CONFIG_DIR?.trim();
+  const name = dir
+    ? `plan-limits-state-${createHash("sha256").update(dir).digest("hex").slice(0, 8)}.json`
+    : "plan-limits-state.json";
+  return join(home, ".chorus", name);
 }
 
 /**
  * `retry-after` (delta seconds or HTTP date) -> the Date before which no call may be made.
- * @returns {Date|null} null when absent or unparseable.
+ * @returns {Date|null} null when absent, unparseable or out of Date range.
  */
 export function parseRetryAfter(value, now) {
   if (typeof value !== "string" || value.trim() === "") return null;
   const text = value.trim();
-  if (/^\d+$/.test(text)) return new Date(now.getTime() + Number(text) * 1000);
-  const at = Date.parse(text);
-  return Number.isNaN(at) ? null : new Date(at);
+  const at = /^\d+$/.test(text) ? now.getTime() + Number(text) * 1000 : Date.parse(text);
+  const date = new Date(at);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+/** Past or missing -> the default wait; anything later is capped at MAX_DEFERRAL_MS. */
+function clampNotBefore(parsed, now) {
+  const cap = now.getTime() + MAX_DEFERRAL_MS;
+  if (!parsed || parsed.getTime() <= now.getTime()) return new Date(now.getTime() + DEFAULT_RETRY_AFTER_MS);
+  return new Date(Math.min(parsed.getTime(), cap));
 }
 
 function defaultDeps() {
@@ -97,7 +112,12 @@ async function readState(deps, path) {
   try {
     const state = JSON.parse(await deps.fs.readFile(path));
     const notBefore = new Date(state?.notBefore);
-    return Number.isNaN(notBefore.getTime()) ? null : notBefore;
+    if (Number.isNaN(notBefore.getTime())) return null;
+    const cap = new Date(deps.now().getTime() + MAX_DEFERRAL_MS);
+    if (notBefore <= cap) return notBefore;
+    // Persist the cap so the window is fixed, not rolling with each run's clock.
+    await writeState(deps, path, cap).catch(() => {});
+    return cap;
   } catch {
     return null;
   }
@@ -151,7 +171,7 @@ export async function collectOnce(opts = {}, injected = {}) {
 }
 
 async function collect(opts, deps, secrets, say) {
-  const statePath = stateFilePath(deps.home);
+  const statePath = stateFilePath(deps.home, deps.env);
   const notBefore = await readState(deps, statePath);
   if (notBefore && notBefore > deps.now()) {
     say(`skipped: usage endpoint throttled until ${notBefore.toISOString()}`);
@@ -174,6 +194,17 @@ async function collect(opts, deps, secrets, say) {
   }
   secrets.push(creds.apiKey);
 
+  let chorusUrl;
+  try {
+    chorusUrl = new URL(creds.url);
+  } catch {
+    chorusUrl = null;
+  }
+  if (!chorusUrl || chorusUrl.username || chorusUrl.password) {
+    say("skipped: Chorus URL is invalid or embeds credentials (userinfo)");
+    return { outcome: "bad-chorus-url" };
+  }
+
   let res;
   try {
     res = await deps.fetch(USAGE_URL, {
@@ -192,13 +223,13 @@ async function collect(opts, deps, secrets, say) {
   }
   if (res.status === 429) {
     const now = deps.now();
-    const until = parseRetryAfter(res.headers.get("retry-after"), now)
-      ?? new Date(now.getTime() + DEFAULT_RETRY_AFTER_MS);
+    const until = clampNotBefore(parseRetryAfter(res.headers.get("retry-after"), now), now);
+    const untilIso = until.toISOString();
     try {
       await writeState(deps, statePath, until);
-      say(`throttled (429): next call after ${until.toISOString()}`);
+      say(`throttled (429): next call after ${untilIso}`);
     } catch (err) {
-      say(`throttled (429) until ${until.toISOString()}, but state write failed: ${err?.code ?? err?.message ?? err}`);
+      say(`throttled (429) until ${untilIso}, but state write failed: ${err?.code ?? err?.message ?? err}`);
     }
     return { outcome: "throttled" };
   }
@@ -240,13 +271,15 @@ async function collect(opts, deps, secrets, say) {
   return { outcome: "posted" };
 }
 
-/** Collect, then sleep 15 min + 0-60 s jitter, forever (or `maxRuns` times, for tests). */
+/** Jitter, collect, then sleep 15 min + 0-60 s jitter, forever (or `maxRuns` times, for tests). */
 export async function collectLoop(opts = {}, injected = {}) {
   const deps = { ...defaultDeps(), ...injected };
+  const jitter = () => Math.floor(deps.random() * (LOOP_JITTER_MS + 1));
+  await deps.sleep(jitter());
   for (let run = 1; ; run++) {
     await collectOnce(opts, deps);
     if (run === opts.maxRuns) break;
-    await deps.sleep(LOOP_INTERVAL_MS + Math.floor(deps.random() * (LOOP_JITTER_MS + 1)));
+    await deps.sleep(LOOP_INTERVAL_MS + jitter());
   }
 }
 

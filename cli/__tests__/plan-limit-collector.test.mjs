@@ -14,8 +14,10 @@ import {
   collectLoop,
   collectOnce,
   parsePlanLimitsArgs,
+  MAX_DEFERRAL_MS,
   parseRetryAfter,
   runPlanLimits,
+  stateFilePath,
 } from "../plan-limit-collector.mjs";
 import { planLimitSnapshotSchema } from "../../src/services/plan-limit.service.ts";
 
@@ -166,6 +168,67 @@ describe("collectOnce", () => {
     expect(usageCalls(b)).toHaveLength(2);
   });
 
+  it.each([
+    ["an unparseable huge delta", "99999999999999", NOW.getTime() + DEFAULT_RETRY_AFTER_MS],
+    ["a digit string beyond Number range", "9".repeat(400), NOW.getTime() + DEFAULT_RETRY_AFTER_MS],
+    ["a far-future HTTP date", "Wed, 09 Dec 2099 17:00:00 GMT", NOW.getTime() + MAX_DEFERRAL_MS],
+    ["a delta beyond the cap", "999999", NOW.getTime() + MAX_DEFERRAL_MS],
+    ["a past HTTP date", "Wed, 09 Dec 2020 17:00:00 GMT", NOW.getTime() + DEFAULT_RETRY_AFTER_MS],
+  ])("on 429 with %s saves a valid, capped notBefore", async (_l, header, expectedMs) => {
+    const b = box({ usage: response(429, "", { "retry-after": header }) });
+    expect(await collectOnce({}, b.deps)).toEqual({ outcome: "throttled" });
+    expect(JSON.parse(b.store.get(STATE_PATH))).toEqual({ notBefore: new Date(expectedMs).toISOString() });
+    expect(b.logs).toHaveLength(1);
+    expect(b.logs[0]).toContain("throttled (429)");
+  });
+
+  it("keeps the 429 state for a CLAUDE_CONFIG_DIR separate from the default", async () => {
+    const b = box({
+      files: { "/cfg/.credentials.json": JSON.stringify({ claudeAiOauth: { accessToken: TOKEN } }) },
+      env: { CLAUDE_CONFIG_DIR: "/cfg" },
+      usage: response(429, "", { "retry-after": "60" }),
+    });
+    await collectOnce({}, b.deps);
+    expect(b.store.has(STATE_PATH)).toBe(false);
+    expect(b.store.has(stateFilePath(HOME, { CLAUDE_CONFIG_DIR: "/cfg" }))).toBe(true);
+  });
+
+  it("logs without throwing when the state write fails", async () => {
+    const b = box({ usage: response(429, "", { "retry-after": "99999999999999" }) });
+    b.fs.writeFile.mockRejectedValue(Object.assign(new Error("denied"), { code: "EACCES" }));
+    expect(await collectOnce({}, b.deps)).toEqual({ outcome: "throttled" });
+    expect(b.logs).toEqual([expect.stringContaining("state write failed: EACCES")]);
+  });
+
+  it("caps a far-future notBefore read from the state file", async () => {
+    const b = box({
+      files: {
+        [CREDS_PATH]: JSON.stringify({ claudeAiOauth: { accessToken: TOKEN } }),
+        [STATE_PATH]: JSON.stringify({ notBefore: "2099-01-01T00:00:00.000Z" }),
+      },
+    });
+    expect(await collectOnce({}, b.deps)).toEqual({ outcome: "deferred" });
+    const capped = new Date(NOW.getTime() + MAX_DEFERRAL_MS).toISOString();
+    expect(JSON.parse(b.store.get(STATE_PATH))).toEqual({ notBefore: capped });
+    expect(usageCalls(b)).toHaveLength(0);
+
+    // The cap is persisted, so the window ends 24 h after the first read and does not roll forward.
+    b.deps.now = () => new Date(NOW.getTime() + MAX_DEFERRAL_MS + 1000);
+    expect(await collectOnce({}, b.deps)).toEqual({ outcome: "posted" });
+  });
+
+  it.each([
+    ["user:pa55-SENTINEL@chorus.test:8637", "http://user:pa55-SENTINEL@chorus.test:8637/"],
+    ["password only", "http://:pa55-SENTINEL@chorus.test/"],
+  ])("skips a Chorus URL with userinfo (%s) without logging the password", async (_l, url) => {
+    const b = box();
+    b.deps.resolveCreds.mockImplementation(() => ({ url, apiKey: CHORUS_KEY }));
+    expect(await collectOnce({}, b.deps)).toEqual({ outcome: "bad-chorus-url" });
+    expect(b.calls).toEqual([]);
+    expect(b.logs).toHaveLength(1);
+    expect(b.logs.join("\n")).not.toContain("pa55-SENTINEL");
+  });
+
   it("posts nothing on a network error", async () => {
     const b = box({ usage: () => { throw new TypeError("fetch failed"); } });
     expect(await collectOnce({}, b.deps)).toEqual({ outcome: "network-error" });
@@ -236,17 +299,27 @@ describe("collectOnce", () => {
 });
 
 describe("collectLoop", () => {
-  it("sleeps 15 minutes plus 0-60 s of jitter between runs", async () => {
+  it("sleeps 0-60 s of jitter before the first run, then 15 minutes plus jitter between runs", async () => {
     const b = box();
-    const draws = [0, 0.999999, 0.5];
+    const draws = [0.25, 0, 0.999999, 0.5];
     b.deps.random = () => draws.shift();
     await collectLoop({ maxRuns: 4 }, b.deps);
     expect(usageCalls(b)).toHaveLength(4);
     expect(b.deps.sleep.mock.calls.map(([ms]) => ms)).toEqual([
+      15_000,
       LOOP_INTERVAL_MS,
       LOOP_INTERVAL_MS + LOOP_JITTER_MS,
       LOOP_INTERVAL_MS + 30_000,
     ]);
+  });
+
+  it("makes no request before the initial jitter sleep has finished", async () => {
+    const b = box();
+    let callsAtFirstSleep = -1;
+    b.deps.sleep.mockImplementationOnce(async () => { callsAtFirstSleep = b.calls.length; });
+    await collectLoop({ maxRuns: 1 }, b.deps);
+    expect(callsAtFirstSleep).toBe(0);
+    expect(usageCalls(b)).toHaveLength(1);
   });
 
   it("keeps looping after a failed run", async () => {
@@ -277,6 +350,15 @@ describe("arguments and helpers", () => {
   it("parseRetryAfter returns null for garbage", () => {
     expect(parseRetryAfter("soon", NOW)).toBeNull();
     expect(parseRetryAfter(null, NOW)).toBeNull();
+  });
+
+  it("stateFilePath keys the file by a short hash of CLAUDE_CONFIG_DIR, else keeps the default name", () => {
+    expect(stateFilePath(HOME, {})).toBe(STATE_PATH);
+    expect(stateFilePath(HOME, { CLAUDE_CONFIG_DIR: "  " })).toBe(STATE_PATH);
+    const a = stateFilePath(HOME, { CLAUDE_CONFIG_DIR: "/cfg/a" });
+    expect(a).toMatch(/\/\.chorus\/plan-limits-state-[0-9a-f]{8}\.json$/);
+    expect(stateFilePath(HOME, { CLAUDE_CONFIG_DIR: "/cfg/a" })).toBe(a);
+    expect(stateFilePath(HOME, { CLAUDE_CONFIG_DIR: "/cfg/b" })).not.toBe(a);
   });
 
   it("claudeCredentialsPath defaults to ~/.claude", () => {

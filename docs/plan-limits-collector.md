@@ -7,7 +7,8 @@ Hand-started sessions use that seat, and it never passes through the daemon.
 ## What one run does
 
 1. Skips the run if an earlier `429` asked it to wait (`~/.chorus/plan-limits-state.json`,
-   mode 600, holds only `{"notBefore": "<ISO>"}`).
+   mode 600, holds only `{"notBefore": "<ISO>"}`; capped at 24 h ahead). When `CLAUDE_CONFIG_DIR`
+   is set the file is `plan-limits-state-<8 hex of sha256(dir)>.json`, so each seat has its own.
 2. Reads `claudeAiOauth.accessToken` from `$CLAUDE_CONFIG_DIR/.credentials.json`
    (default `~/.claude/.credentials.json`) into memory. No file or no `claudeAiOauth` means
    no stored login: it logs one line and exits 0. It never reads `CLAUDE_CODE_OAUTH_TOKEN`
@@ -21,13 +22,18 @@ Hand-started sessions use that seat, and it never passes through the daemon.
    to `POST /api/agent-report/plan-limits`.
 
 It posts nothing and exits 0 on a `401` (expired login; it never refreshes), a `429`
-(it waits for `retry-after`, or one hour without it), a network error, any other non-2xx,
+(it waits for `retry-after` up to 24 h, or one hour without a usable one), a network error, any other non-2xx,
 or a body it cannot parse. Each run logs exactly one line, never containing a token or key.
 Exit 2 means bad command-line arguments. It spends no model tokens.
 
 `--loop` repeats the run every 15 minutes plus 0–60 s of jitter, for supervisord.
 
-The unit files live in `deploy/plan-limits/`.
+The unit files ship in the package under `deploy/plan-limits/`. The snippets below set
+`PKG` to the installed package directory:
+
+```bash
+PKG="$(dirname "$(readlink -f "$(command -v chorus)")")"
+```
 
 ## Devboxes (supervisord, no systemd)
 
@@ -40,8 +46,9 @@ registers it.
 
 1. Install a Chorus CLI that has the `plan-limits` subcommand, on `PATH` as
    `/home/dev/.local/bin/chorus`.
-2. In `devbox_services()` of the workspace's `devbox.config.sh`, next to `chorus-daemon` and
-   under the same `daemon.json` guard, add:
+2. The registration lives in symbolik-dev's `devbox.config.sh` (opt-in: it registers only when
+   the installed CLI has `cli/plan-limit-collector.mjs`). To do it by hand, in `devbox_services()`
+   next to `chorus-daemon` and under the same `daemon.json` guard, add:
 
    ```bash
    register_service chorus-plan-limits \
@@ -51,11 +58,12 @@ registers it.
 
    Do not source `~/.bashrc.chorus` here: the collector does not need the daemon's token.
 3. To start it now without a reboot, append the same block
-   (`deploy/plan-limits/supervisord-chorus-plan-limits.conf`) and load it:
+   (`$PKG/deploy/plan-limits/supervisord-chorus-plan-limits.conf`) and load it:
 
    ```bash
+   PKG="$(dirname "$(readlink -f "$(command -v chorus)")")"
    sudo tee -a /etc/supervisor/conf.d/devbox-dynamic.conf \
-     < deploy/plan-limits/supervisord-chorus-plan-limits.conf
+     < "$PKG/deploy/plan-limits/supervisord-chorus-plan-limits.conf"
    sudo supervisorctl reread && sudo supervisorctl update chorus-plan-limits
    sudo supervisorctl status chorus-plan-limits
    tail -n 5 /var/log/supervisor/chorus-plan-limits.stdout.log
@@ -67,7 +75,7 @@ registers it.
 sudo supervisorctl stop chorus-plan-limits
 # Remove the [program:chorus-plan-limits] block from devbox-dynamic.conf, then:
 sudo supervisorctl reread && sudo supervisorctl update
-rm -f ~/.chorus/plan-limits-state.json
+rm -f ~/.chorus/plan-limits-state*.json
 ```
 
 Remove the `register_service chorus-plan-limits` call from `devbox.config.sh` too, or the
@@ -78,15 +86,20 @@ next boot registers it again.
 ### Install
 
 ```bash
+PKG="$(dirname "$(readlink -f "$(command -v chorus)")")"
 mkdir -p ~/.config/systemd/user
-cp deploy/plan-limits/plan-limits-collect.service \
-   deploy/plan-limits/plan-limits-collect.timer ~/.config/systemd/user/
+sed -e "s|@NODE@|$(command -v node)|" \
+    -e "s|@CHORUS_MJS@|$(readlink -f "$(command -v chorus)")|" \
+    "$PKG/deploy/plan-limits/plan-limits-collect.service" \
+    > ~/.config/systemd/user/plan-limits-collect.service
+cp "$PKG/deploy/plan-limits/plan-limits-collect.timer" ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now plan-limits-collect.timer
 systemctl --user list-timers plan-limits-collect.timer
 journalctl --user -u plan-limits-collect.service -n 5
 ```
 
-`ExecStart` assumes the npm-global install at `~/.local/bin/chorus`; edit it if yours differs.
+The `sed` pins the absolute `node` and `chorus.mjs` paths into `ExecStart`; re-run it after
+upgrading node or moving the install.
 The timer fires on every quarter hour with up to 60 s of random delay, and `Persistent=true`
 runs a missed collection after the host wakes. Run `loginctl enable-linger "$USER"` if the
 timer must run while you are logged out.
@@ -97,7 +110,7 @@ timer must run while you are logged out.
 systemctl --user disable --now plan-limits-collect.timer
 rm ~/.config/systemd/user/plan-limits-collect.{service,timer}
 systemctl --user daemon-reload
-rm -f ~/.chorus/plan-limits-state.json
+rm -f ~/.chorus/plan-limits-state*.json
 ```
 
 ## Run once by hand
