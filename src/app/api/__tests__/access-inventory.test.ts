@@ -63,6 +63,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/admin/login/route.ts": "SuperAdmin auth",
   "src/app/api/admin/session/route.ts": "SuperAdmin auth",
   "src/app/api/agent-connections/route.ts": "agent/daemon connection registry (owner-scoped)",
+  "src/app/api/agent-report/plan-limits/route.ts": "agent API key only; writes the calling agent's own plan-limit samples, identity never read from the body",
   "src/app/api/agent-teams/route.ts": "human-only personal templates; company and owner scoped in agent-team service, no project authority granted",
   "src/app/api/agent-teams/[uuid]/route.ts": "human-only personal template CRUD; company and creator revalidated in service",
   "src/app/api/agent-teams/candidates/route.ts": "human-only own-agent candidates scoped by company and owner in service",

@@ -30,6 +30,7 @@ import {
   DAEMON_REPORTABLE_INTERRUPT_REASONS,
   advanceTurnForWake,
 } from "@/services/daemon-session.service";
+import { recordTurnPlanLimits } from "@/services/plan-limit.service";
 
 // Body: the connection reporting the advance, the session business key, the target
 // status, and the OPTIONAL wake-triggering entity (for the weak executionUuid link).
@@ -84,6 +85,8 @@ const bodySchema = z
       })
       .strict()
       .nullish(),
+    // C2 plan-limit snapshots; validated after the advance so a bad value never fails the turn.
+    rateLimits: z.unknown().optional(),
   })
   .refine((b) => b.status === "interrupted" || b.interruptedReason == null, {
     message: "interruptedReason is only valid with status=interrupted",
@@ -141,6 +144,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     transcriptRelayError,
     wakeError,
     usage,
+    rateLimits,
   } = parsed.data;
 
   // Ownership fence: the connection must belong to the authenticated agent within its
@@ -202,6 +206,10 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     }
     // 404 (not 403) — non-disclosure, indistinguishable from a non-existent session/turn.
     return errors.notFound("Turn");
+  }
+
+  if ((status === "ended" || status === "interrupted") && rateLimits != null) {
+    await recordTurnPlanLimits({ companyUuid: auth.companyUuid, agentUuid: auth.actorUuid, turnUuid: result.turn.uuid, rateLimits });
   }
 
   return success({ turn: result.turn });

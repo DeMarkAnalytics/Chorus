@@ -39,6 +39,43 @@ const dashboard = {
       lastHeartbeatAt: "2026-12-03T11:59:50.000Z",
       busyPct: { "24h": 12.5, "7d": 30.1 },
       historyComplete: { "24h": true, "7d": false },
+      tokens: {
+        h24: { in: 1000, out: 200, cacheRead: 5000, cacheWrite: 300, estUsd: 0.0105 },
+        d7: { in: 9000, out: 900, cacheRead: 40000, cacheWrite: 1200, estUsd: 0.068 },
+        byModel: [
+          {
+            model: "claude-opus-5-5",
+            h24: { in: 1000, out: 200, cacheRead: 5000, cacheWrite: 300, estUsd: 0.0105 },
+            d7: { in: 9000, out: 900, cacheRead: 40000, cacheWrite: 1200, estUsd: 0.068 },
+          },
+        ],
+        coverage: ["daemon"],
+      },
+      planLimits: [
+        {
+          credentialKey: "Bob:daemon", credentialKind: "daemon", source: "claude_code", window: "five_hour",
+          usedPercent: 18, resetsAt: "2026-12-03T15:00:00.000Z", status: "allowed", observedAt: "2026-12-03T11:50:00.000Z", stale: false,
+        },
+        {
+          credentialKey: "Bob:daemon", credentialKind: "daemon", source: "claude_code", window: "seven_day",
+          usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false,
+        },
+      ],
+    },
+  ],
+  accounts: [
+    {
+      account: "Bob:daemon",
+      aliased: false,
+      credentialKeys: ["Bob:daemon"],
+      agents: [{ uuid: "agent-1", name: "Bob" }],
+      windows: [
+        {
+          window: "five_hour", credentialKey: "Bob:daemon", usedPercent: 18, resetsAt: "2026-12-03T15:00:00.000Z",
+          status: "allowed", observedAt: "2026-12-03T11:50:00.000Z", stale: false,
+        },
+        { window: "seven_day", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
+      ],
     },
   ],
 };

@@ -1,5 +1,5 @@
 // src/services/agent-dashboard.service.ts
-// Company-wide agent dashboard: presence, active sessions, heartbeat and busy time.
+// Company-wide agent dashboard: presence, sessions, busy time, token spend and plan limits.
 
 import { prisma } from "@/lib/prisma";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
@@ -7,6 +7,18 @@ import { SESSION_STALE_THRESHOLD_MS } from "@/services/session.service";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
+import { emptyAgentTokens, getAgentTokenUsage, type AgentTokens } from "@/services/agent-token-usage.service";
+import {
+  ACCOUNT_ALIASES_ENV,
+  buildAccounts,
+  buildPlanLimits,
+  latestPlanLimitSamples,
+  parseAccountAliases,
+  recentClientTypes,
+  type PlanLimitAccount,
+  type PlanLimitEntry,
+  type PlanLimitSampleRow,
+} from "@/services/plan-limit.service";
 import {
   BUSY_WINDOWS_MS,
   busyPctByWindow,
@@ -44,11 +56,14 @@ export interface DashboardAgent {
   lastHeartbeatAt: string | null;
   busyPct: Record<BusyWindow, number>;
   historyComplete: Record<BusyWindow, boolean>;
+  tokens: AgentTokens;
+  planLimits: PlanLimitEntry[];
 }
 
 export interface AgentDashboard {
   generatedAt: string;
   agents: DashboardAgent[];
+  accounts: PlanLimitAccount[];
 }
 
 const HISTORY_MIGRATION_PATTERN = "%_add_agent_session_interval";
@@ -90,13 +105,13 @@ export async function getAgentDashboard(
     select: { uuid: true, name: true, owner: { select: { uuid: true, name: true } } },
     orderBy: { name: "asc" },
   });
-  if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [] };
+  if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [], accounts: [] };
   const agentUuids = agents.map((a) => a.uuid);
   const windowStart = new Date(now.getTime() - BUSY_WINDOWS_MS["7d"]);
 
   const mentionables: Mentionable[] = agents.map((a) => ({ type: "agent", uuid: a.uuid, name: a.name }));
 
-  const [, sessions, connectionMax, sessionMax, intervals, turns, historyStart] = await Promise.all([
+  const [, sessions, connectionMax, sessionMax, intervals, turns, historyStart, tokensByAgent, limitSamples, clientTypes] = await Promise.all([
     enrichAgentLiveness(companyUuid, mentionables),
     prisma.agentSession.findMany({
       where: { companyUuid, agentUuid: { in: agentUuids }, status: "active" },
@@ -156,6 +171,9 @@ export async function getAgentDashboard(
       },
     }),
     getSessionIntervalHistoryStart(),
+    getAgentTokenUsage(companyUuid, agentUuids, now),
+    latestPlanLimitSamples(companyUuid, agentUuids, now),
+    recentClientTypes(companyUuid, agentUuids, now),
   ]);
 
   const checkinTasks = sessions.flatMap((s) => s.taskCheckins.map((c) => c.task));
@@ -215,18 +233,31 @@ export async function getAgentDashboard(
 
   const historyComplete = historyCompleteByWindow(historyStart, now);
 
+  const samplesByAgent = new Map<string, PlanLimitSampleRow[]>();
+  for (const s of limitSamples) pushTo(samplesByAgent, s.agentUuid, s);
+
+  const dashboardAgents: DashboardAgent[] = agents.map((a) => ({
+    uuid: a.uuid,
+    name: a.name,
+    owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
+    online: onlineByAgent.get(a.uuid) ?? false,
+    activeSessions: sessionsByAgent.get(a.uuid) ?? [],
+    lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
+    busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
+    historyComplete: { ...historyComplete },
+    tokens: tokensByAgent.get(a.uuid) ?? emptyAgentTokens(),
+    planLimits: buildPlanLimits({
+      agentName: a.name,
+      samples: samplesByAgent.get(a.uuid) ?? [],
+      clientTypes: clientTypes.get(a.uuid),
+      now,
+    }),
+  }));
+
   return {
     generatedAt: now.toISOString(),
-    agents: agents.map((a) => ({
-      uuid: a.uuid,
-      name: a.name,
-      owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
-      online: onlineByAgent.get(a.uuid) ?? false,
-      activeSessions: sessionsByAgent.get(a.uuid) ?? [],
-      lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
-      busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
-      historyComplete: { ...historyComplete },
-    })),
+    agents: dashboardAgents,
+    accounts: buildAccounts(dashboardAgents, parseAccountAliases(process.env[ACCOUNT_ALIASES_ENV])),
   };
 }
 

@@ -14,10 +14,23 @@ const mockPrisma = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 const mockAccessibleProjectUuids = vi.hoisted(() => vi.fn());
 vi.mock("@/services/project-access.service", () => ({ accessibleProjectUuids: mockAccessibleProjectUuids }));
+const mockTokenUsage = vi.hoisted(() => vi.fn());
+vi.mock("@/services/agent-token-usage.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/agent-token-usage.service")>()),
+  getAgentTokenUsage: mockTokenUsage,
+}));
+const mockLatestSamples = vi.hoisted(() => vi.fn());
+const mockClientTypes = vi.hoisted(() => vi.fn());
+vi.mock("@/services/plan-limit.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/plan-limit.service")>()),
+  latestPlanLimitSamples: mockLatestSamples,
+  recentClientTypes: mockClientTypes,
+}));
 
 import { getAgentDashboard, getSessionIntervalHistoryStart } from "@/services/agent-dashboard.service";
 import { enrichAgentLiveness, searchMentionables, type Mentionable } from "@/services/mention.service";
 import type { AuthContext } from "@/types/auth";
+import { emptyAgentTokens } from "@/services/agent-token-usage.service";
 
 const companyUuid = "company-1";
 const auth = { type: "user", companyUuid, actorUuid: "user-1" } as AuthContext;
@@ -138,7 +151,14 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
+  seedV2Defaults();
 });
+
+function seedV2Defaults() {
+  mockTokenUsage.mockResolvedValue(new Map());
+  mockLatestSamples.mockResolvedValue([]);
+  mockClientTypes.mockResolvedValue(new Map());
+}
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -181,6 +201,8 @@ describe("getAgentDashboard", () => {
           // 7d:  2h + 30m + 3h = 5.5h
           busyPct: { "24h": 14.6, "7d": 3.3 },
           historyComplete: { "24h": true, "7d": false },
+          tokens: emptyAgentTokens(),
+          planLimits: [],
         },
         {
           uuid: "agent-b",
@@ -192,8 +214,11 @@ describe("getAgentDashboard", () => {
           // open interval [12h, 10h+1h stale cutoff) = 3h
           busyPct: { "24h": 12.5, "7d": 1.8 },
           historyComplete: { "24h": true, "7d": false },
+          tokens: emptyAgentTokens(),
+          planLimits: [],
         },
       ],
+      accounts: [],
     });
   });
 
@@ -266,6 +291,7 @@ describe("getAgentDashboard", () => {
     const one = totalPrismaCalls();
 
     vi.resetAllMocks();
+    seedV2Defaults();
     seedAgents(50);
     const result = await getAgentDashboard(auth, now);
     const fifty = totalPrismaCalls();
@@ -277,7 +303,7 @@ describe("getAgentDashboard", () => {
 
   it("returns an empty list without further queries when the company has no agents", async () => {
     mockPrisma.agent.findMany.mockResolvedValue([]);
-    expect(await getAgentDashboard(auth, now)).toEqual({ generatedAt: now.toISOString(), agents: [] });
+    expect(await getAgentDashboard(auth, now)).toEqual({ generatedAt: now.toISOString(), agents: [], accounts: [] });
     expect(totalPrismaCalls()).toBe(1);
   });
 
@@ -390,6 +416,71 @@ describe("presence parity with the @mention picker", () => {
     expect(onlineOf(dashboard.agents)).toEqual({ "agent-a": true, "agent-b": false });
     expect(onlineOf(dashboard.agents)).toEqual(onlineOf(direct));
     expect(onlineOf(dashboard.agents)).toEqual(onlineOf(picker));
+  });
+});
+
+describe("getAgentDashboard v2: tokens and plan limits", () => {
+  const tokens = {
+    h24: { in: 10, out: 5, cacheRead: 0, cacheWrite: 0, estUsd: 0.00014 },
+    d7: { in: 10, out: 5, cacheRead: 0, cacheWrite: 0, estUsd: 0.00014 },
+    byModel: [],
+    coverage: ["daemon" as const],
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("attaches each agent's tokens and plan limits and groups accounts by alias", async () => {
+    seedTwoAgents();
+    vi.stubEnv("CHORUS_PLAN_LIMIT_ACCOUNT_ALIASES", JSON.stringify({ "Alpha:daemon": "team", "Bob:daemon": "team" }));
+    mockTokenUsage.mockResolvedValue(new Map([["agent-a", tokens]]));
+    mockClientTypes.mockResolvedValue(new Map([["agent-a", new Set(["claude_code"])], ["agent-b", new Set(["claude_code"])]]));
+    mockLatestSamples.mockResolvedValue([
+      {
+        agentUuid: "agent-a", credentialKey: "Alpha:daemon", credentialKind: "daemon", source: "claude_code",
+        window: "five_hour", usedPercent: 18, resetsAt: new Date("2026-12-03T15:00:00Z"), status: "allowed", observedAt: at(10 * M),
+      },
+    ]);
+
+    const result = await getAgentDashboard(auth, now);
+
+    expect(mockTokenUsage).toHaveBeenCalledWith(companyUuid, ["agent-a", "agent-b"], now);
+    expect(mockLatestSamples).toHaveBeenCalledWith(companyUuid, ["agent-a", "agent-b"], now);
+    expect(result.agents[0].tokens).toEqual(tokens);
+    expect(result.agents[1].tokens).toEqual(emptyAgentTokens());
+    expect(result.agents[0].planLimits.map((p) => [p.window, p.status])).toEqual([
+      ["five_hour", "allowed"],
+      ["seven_day", "no_data"],
+    ]);
+    expect(result.agents[1].planLimits.map((p) => p.status)).toEqual(["no_data", "no_data"]);
+    expect(result.accounts).toEqual([
+      {
+        account: "team",
+        aliased: true,
+        credentialKeys: ["Alpha:daemon", "Bob:daemon"],
+        agents: [{ uuid: "agent-a", name: "Alpha" }, { uuid: "agent-b", name: "Bob" }],
+        windows: [
+          {
+            window: "five_hour", credentialKey: "Alpha:daemon", usedPercent: 18, resetsAt: "2026-12-03T15:00:00.000Z",
+            status: "allowed", observedAt: at(10 * M).toISOString(), stale: false,
+          },
+          { window: "seven_day", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
+        ],
+      },
+    ]);
+  });
+
+  it("keeps each credential its own account when no aliases are set", async () => {
+    seedTwoAgents();
+    mockClientTypes.mockResolvedValue(new Map([["agent-a", new Set(["claude_code"])], ["agent-b", new Set(["codex"])]]));
+
+    const result = await getAgentDashboard(auth, now);
+
+    expect(result.accounts.map((a) => [a.account, a.aliased])).toEqual([
+      ["Alpha:daemon", false],
+      ["Bob:codex", false],
+    ]);
   });
 });
 

@@ -45,6 +45,13 @@ function agent(name: string, online: boolean, lastHeartbeatAt: string | null, bu
     lastHeartbeatAt,
     busyPct: { "24h": busy24h, "7d": busy7d },
     historyComplete: { "24h": true, "7d": true },
+    tokens: {
+      h24: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0, estUsd: 0 },
+      d7: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0, estUsd: 0 },
+      byModel: [],
+      coverage: [],
+    },
+    planLimits: [],
   };
 }
 
