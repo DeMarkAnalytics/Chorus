@@ -11,30 +11,19 @@ import {
   StageAdvanceError,
   type StageAdvanceDefinition,
 } from "@/services/stage-advance.service";
+import type { Addressee } from "@/types/question-round";
 import {
   type QuestionInput,
   type AnswerInput,
   type ElaborationDepth,
   type ElaborationResponse,
   type ElaborationRoundResponse,
-  type ElaborationQuestionResponse,
 } from "@/types/elaboration";
 
 // Idea-specific layer over question-round.service: owns Idea.elaborationStatus,
 // depth, verify and skip. Round rows belong to question-round.service.
 
-// Call-time wrappers: the two services import each other.
-function isIdeaAssignedToActor(
-  companyUuid: string,
-  idea: { assigneeType: string | null; assigneeUuid: string | null },
-  actorUuid: string
-): Promise<boolean> {
-  return questionRounds.isAssignedToActor(companyUuid, idea, actorUuid);
-}
-
-export function validateQuestionsFormat(questions: QuestionInput[]): void {
-  questionRounds.validateQuestionsFormat(questions);
-}
+export { validateQuestionsFormat, formatQuestionResponse } from "./question-round.service";
 
 // ===== Start Elaboration =====
 
@@ -46,6 +35,7 @@ export async function startElaboration({
   depth,
   questions,
   projectUuid,
+  addressees,
 }: {
   companyUuid: string;
   ideaUuid: string;
@@ -54,16 +44,17 @@ export async function startElaboration({
   depth: ElaborationDepth;
   questions: QuestionInput[];
   projectUuid?: string;
+  addressees?: Addressee[];
 }): Promise<ElaborationRoundResponse> {
   // Validate questions format
-  validateQuestionsFormat(questions);
+  questionRounds.validateQuestionsFormat(questions);
 
   // Load idea and verify ownership + status
   const idea = await prisma.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
   });
   if (!idea) throw new Error("Idea not found");
-  if (!(await isIdeaAssignedToActor(companyUuid, idea, actorUuid)) && !(actorType === "agent" && await isIdeaTeamProductDelegate(companyUuid, ideaUuid, actorUuid))) {
+  if (!(await questionRounds.isAssignedToActor(companyUuid, idea, actorUuid)) && !(actorType === "agent" && await isIdeaTeamProductDelegate(companyUuid, ideaUuid, actorUuid))) {
     throw new Error("Only the assigned agent can start elaboration");
   }
   if (idea.status !== "elaborating" && idea.status !== "elaborated") {
@@ -82,7 +73,7 @@ export async function startElaboration({
   const existingRounds = await questionRounds.countRounds(companyUuid, "idea", ideaUuid);
   const roundNumber = existingRounds + 1;
 
-  if (roundNumber > 10) {
+  if (roundNumber > questionRounds.MAX_ROUNDS_PER_TARGET) {
     throw new Error("Maximum 10 elaboration rounds per Idea");
   }
 
@@ -94,6 +85,7 @@ export async function startElaboration({
     questions,
     isAppended,
     actor: { type: actorType, uuid: actorUuid },
+    addressees,
   });
 
   // Update idea status + elaboration fields.
@@ -233,7 +225,7 @@ export async function resolveElaboration({
     where: { uuid: ideaUuid, companyUuid },
   });
   if (!idea) throw new Error("Idea not found");
-  const isAssignee = await isIdeaAssignedToActor(companyUuid, idea, actorUuid);
+  const isAssignee = await questionRounds.isAssignedToActor(companyUuid, idea, actorUuid);
   if (!isAssignee && !actorIsIdeaAdmin) {
     throw new Error(
       "Only the assigned agent or an idea:admin gateway can resolve elaboration"
@@ -385,7 +377,7 @@ export async function skipElaboration({
     where: { uuid: ideaUuid, companyUuid },
   });
   if (!idea) throw new Error("Idea not found");
-  const isAssignee = await isIdeaAssignedToActor(companyUuid, idea, actorUuid);
+  const isAssignee = await questionRounds.isAssignedToActor(companyUuid, idea, actorUuid);
   if (!isAssignee && !actorIsIdeaAdmin) {
     throw new Error(
       "Only the assigned agent or an idea:admin gateway can skip elaboration"
@@ -439,9 +431,7 @@ export async function getElaboration({
   if (!idea) throw new Error("Idea not found");
 
   // Withdrawn rounds have no legacy status, so the elaboration view omits them.
-  const rounds = (await questionRounds.listRounds(companyUuid, "idea", ideaUuid)).filter(
-    (r) => r.status !== "withdrawn"
-  );
+  const rounds = (await questionRounds.listRounds(companyUuid, "idea", ideaUuid)).filter(isLive);
 
   const allQuestions = rounds.flatMap((r) => r.questions);
   const answeredQuestions = allQuestions.filter((q) => q.answeredAt !== null);
@@ -467,9 +457,10 @@ export async function getElaboration({
 
 // ===== Helpers =====
 
+const isLive = (round: { status: string }) => round.status !== "withdrawn";
+
 async function liveIdeaRounds(companyUuid: string, ideaUuid: string) {
-  const rounds = await questionRounds.listRounds(companyUuid, "idea", ideaUuid);
-  return rounds.filter((r) => r.status !== "withdrawn");
+  return (await questionRounds.listRoundStatuses(companyUuid, "idea", ideaUuid)).filter(isLive);
 }
 
 /** After an Idea round is withdrawn, re-derive the unresolved Idea's elaborationStatus. */
@@ -514,10 +505,6 @@ export function formatRoundResponse(
     },
     validatedAt: round.validatedAt?.toISOString() || null,
     createdAt: round.createdAt.toISOString(),
-    questions: round.questions.map(formatQuestionResponse),
+    questions: round.questions.map(questionRounds.formatQuestionResponse),
   };
-}
-
-export function formatQuestionResponse(q: questionRounds.QuestionRow): ElaborationQuestionResponse {
-  return questionRounds.formatQuestionResponse(q);
 }

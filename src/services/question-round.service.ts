@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { isIdeaTeamProductDelegate } from "./idea-team.service";
+import { normalizeUuidArray } from "./lineage.service";
 import * as elaborationService from "./elaboration.service";
 import type {
   AnswerInput,
@@ -78,8 +79,7 @@ async function actorTypeOf(companyUuid: string, uuid: string): Promise<Addressee
 }
 
 function ideaUuidsOf(proposal: { inputType: string; inputUuids: unknown } | null): string[] {
-  if (!proposal || proposal.inputType !== "idea" || !Array.isArray(proposal.inputUuids)) return [];
-  return proposal.inputUuids.filter((u): u is string => typeof u === "string");
+  return proposal?.inputType === "idea" ? normalizeUuidArray(proposal.inputUuids) : [];
 }
 
 export async function loadTarget(
@@ -173,14 +173,24 @@ export async function isAssignedToActor(
 export async function canOpenRound(
   target: { companyUuid: string; targetType: QuestionTargetType; targetUuid: string },
   actor: QuestionActor,
-  options: { action?: "open" | "close"; actorIsIdeaAdmin?: boolean } = {}
+  options: CanOpenOptions = {}
 ): Promise<boolean> {
-  const { companyUuid, targetType, targetUuid } = target;
-  const loaded = await loadTarget(companyUuid, targetType, targetUuid);
-  switch (targetType) {
+  const loaded = await loadTarget(target.companyUuid, target.targetType, target.targetUuid);
+  return canOpenLoaded(target.companyUuid, loaded, actor, options);
+}
+
+type CanOpenOptions = { action?: "open" | "close"; actorIsIdeaAdmin?: boolean };
+
+async function canOpenLoaded(
+  companyUuid: string,
+  loaded: LoadedTarget,
+  actor: QuestionActor,
+  options: CanOpenOptions = {}
+): Promise<boolean> {
+  switch (loaded.targetType) {
     case "idea":
       if (await isAssignedToActor(companyUuid, loaded, actor.uuid)) return true;
-      if (actor.type === "agent" && (await isIdeaTeamProductDelegate(companyUuid, targetUuid, actor.uuid))) return true;
+      if (actor.type === "agent" && (await isIdeaTeamProductDelegate(companyUuid, loaded.uuid, actor.uuid))) return true;
       return options.action === "close" && options.actorIsIdeaAdmin === true;
     case "task": {
       if (await isAssignedToActor(companyUuid, loaded, actor.uuid)) return true;
@@ -297,6 +307,14 @@ export function listRounds(companyUuid: string, targetType: QuestionTargetType, 
     where: { companyUuid, targetType, targetUuid },
     include: { questions: true },
     orderBy: { roundNumber: "asc" },
+  });
+}
+
+/** Statuses of the target's rounds, without their questions. */
+export function listRoundStatuses(companyUuid: string, targetType: QuestionTargetType, targetUuid: string) {
+  return prisma.questionRound.findMany({
+    where: { companyUuid, targetType, targetUuid },
+    select: { status: true },
   });
 }
 
@@ -484,12 +502,29 @@ async function loadRoundOrThrow(companyUuid: string, roundUuid: string): Promise
   return round;
 }
 
-function emitTargetChange(companyUuid: string, target: { targetType: QuestionTargetType; projectUuid: string; uuid: string }, actorUuid: string) {
+async function projectUuidOf(companyUuid: string, targetType: QuestionTargetType, targetUuid: string): Promise<string> {
+  const where = { uuid: targetUuid, companyUuid };
+  const select = { projectUuid: true } as const;
+  const row =
+    targetType === "idea" ? await prisma.idea.findFirst({ where, select })
+    : targetType === "task" ? await prisma.task.findFirst({ where, select })
+    : targetType === "proposal" ? await prisma.proposal.findFirst({ where, select })
+    : await prisma.document.findFirst({ where, select });
+  return row?.projectUuid ?? "";
+}
+
+async function emitTargetChange(
+  companyUuid: string,
+  targetType: QuestionTargetType,
+  targetUuid: string,
+  actorUuid: string,
+  projectUuid?: string
+) {
   eventBus.emitChange({
     companyUuid,
-    projectUuid: target.projectUuid,
-    entityType: target.targetType,
-    entityUuid: target.uuid,
+    projectUuid: projectUuid ?? (await projectUuidOf(companyUuid, targetType, targetUuid)),
+    entityType: targetType,
+    entityUuid: targetUuid,
     action: "updated",
     actorUuid,
   });
@@ -523,7 +558,7 @@ export async function openRound({
   }
 
   const target = await loadTarget(companyUuid, targetType, targetUuid);
-  if (!(await canOpenRound({ companyUuid, targetType, targetUuid }, actor))) {
+  if (!(await canOpenLoaded(companyUuid, target, actor))) {
     throw new QuestionRoundError("NOT_OWNER", `Only the owner of this ${targetType} can open a question round`);
   }
   const effectiveAddressees = named
@@ -539,13 +574,9 @@ export async function openRound({
       actorType: actor.type,
       depth: depth ?? ((idea?.elaborationDepth as ElaborationDepth | null) || "standard"),
       questions,
+      addressees: effectiveAddressees,
     });
-    const round = await prisma.questionRound.update({
-      where: { uuid: started.uuid },
-      data: { addressees: JSON.parse(JSON.stringify(effectiveAddressees)) },
-      include: { questions: true },
-    });
-    return formatQuestionRound(round);
+    return formatQuestionRound(await loadRoundOrThrow(companyUuid, started.uuid));
   }
 
   const existing = await countRounds(companyUuid, targetType, targetUuid);
@@ -561,7 +592,7 @@ export async function openRound({
     actor,
     addressees: effectiveAddressees,
   });
-  emitTargetChange(companyUuid, target, actor.uuid);
+  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, target.projectUuid);
   return formatQuestionRound(round);
 }
 
@@ -589,8 +620,7 @@ export async function answerRound({
   if (round.targetType !== targetType || round.targetUuid !== targetUuid) {
     throw new QuestionRoundError("ROUND_NOT_FOUND", `Question round '${resolvedRoundUuid}' not found on this ${targetType}`);
   }
-  const allowed = targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"];
-  if (!allowed.includes(round.status)) {
+  if (!openStatusesFor(targetType).includes(round.status)) {
     throw new QuestionRoundError("ROUND_CLOSED", `Round is '${round.status}' and no longer accepts answers`);
   }
 
@@ -610,8 +640,7 @@ export async function answerRound({
   const allRequiredAnswered = await applyAnswers(round, answers, actor);
   const becameAnswered = allRequiredAnswered && round.status === "pending_answers";
   if (becameAnswered) await setRoundStatus(round.uuid, "answered");
-  const target = await loadTarget(companyUuid, targetType, targetUuid);
-  emitTargetChange(companyUuid, target, actor.uuid);
+  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid);
   return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
 }
 
@@ -637,13 +666,13 @@ export async function resolveRound({
   if (round.status !== "answered") {
     throw new QuestionRoundError("INVALID_PARAM", "Round still has unanswered required questions; withdraw it instead");
   }
-  await prisma.questionRound.update({
+  const resolved = await prisma.questionRound.update({
     where: { uuid: roundUuid },
     data: { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actor.uuid },
+    include: { questions: true },
   });
-  const target = await loadTarget(companyUuid, round.targetType as QuestionTargetType, round.targetUuid);
-  emitTargetChange(companyUuid, target, actor.uuid);
-  return formatQuestionRound(await loadRoundOrThrow(companyUuid, roundUuid));
+  await emitTargetChange(companyUuid, round.targetType as QuestionTargetType, round.targetUuid, actor.uuid);
+  return formatQuestionRound(resolved);
 }
 
 export async function withdrawRound({
@@ -660,7 +689,7 @@ export async function withdrawRound({
   const round = await loadRoundOrThrow(companyUuid, roundUuid);
   const targetType = round.targetType as QuestionTargetType;
   const isIdea = targetType === "idea";
-  if (CLOSED_STATUSES.includes(round.status) || (isIdea && round.status !== "pending_answers")) {
+  if (!openStatusesFor(targetType).includes(round.status)) {
     throw new QuestionRoundError("ROUND_CLOSED", `Round is '${round.status}' and can no longer be withdrawn`);
   }
   const permitted = isIdea
@@ -669,14 +698,14 @@ export async function withdrawRound({
   if (!permitted) {
     throw new QuestionRoundError("NOT_OWNER", "Only the opener can withdraw this question round");
   }
-  await prisma.questionRound.update({
+  const withdrawn = await prisma.questionRound.update({
     where: { uuid: roundUuid },
     data: { status: "withdrawn", withdrawnAt: new Date() },
+    include: { questions: true },
   });
   if (isIdea) await elaborationService.syncIdeaAfterWithdraw(companyUuid, round.targetUuid);
-  const target = await loadTarget(companyUuid, targetType, round.targetUuid);
-  emitTargetChange(companyUuid, target, actor.uuid);
-  return formatQuestionRound(await loadRoundOrThrow(companyUuid, roundUuid));
+  await emitTargetChange(companyUuid, targetType, round.targetUuid, actor.uuid);
+  return formatQuestionRound(withdrawn);
 }
 
 export async function getRounds({
