@@ -26,11 +26,17 @@ type ViewMode = "list" | "grid";
 export type ListOverflow = "wrap" | "truncate" | "scroll";
 export const LIST_WRAP_MIN_WIDTH = 1024;
 export const LIST_MIN_TABLE_WIDTH = 768;
+// A mode is left only this far below its threshold, more than a classic scrollbar (~17px), so a
+// mode change that toggles the page scrollbar cannot flip the mode back.
+export const LIST_MODE_HYSTERESIS = 24;
 
-export function listOverflow(width: number | null): ListOverflow {
+export function listOverflow(width: number | null, current: ListOverflow | null = null): ListOverflow {
   // Unmeasured (SSR, first paint): desktop behavior.
-  if (width === null || width >= LIST_WRAP_MIN_WIDTH) return "wrap";
-  return width >= LIST_MIN_TABLE_WIDTH ? "truncate" : "scroll";
+  if (width === null) return "wrap";
+  const wrapMin = LIST_WRAP_MIN_WIDTH - (current === "wrap" ? LIST_MODE_HYSTERESIS : 0);
+  const truncateMin = LIST_MIN_TABLE_WIDTH - (current === "wrap" || current === "truncate" ? LIST_MODE_HYSTERESIS : 0);
+  if (width >= wrapMin) return "wrap";
+  return width >= truncateMin ? "truncate" : "scroll";
 }
 
 type ListColumn = "name" | "owner" | "status" | "activeSessions" | "checkins" | "heartbeat" | "24h" | "7d";

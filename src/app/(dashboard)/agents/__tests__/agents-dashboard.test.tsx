@@ -10,7 +10,7 @@ import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import en from "../../../../../messages/en.json";
 import AgentsPage from "../page";
-import { AgentsDashboard, LIST_MIN_TABLE_WIDTH, LIST_WRAP_MIN_WIDTH, listOverflow } from "../agents-dashboard";
+import { AgentsDashboard, LIST_MIN_TABLE_WIDTH, LIST_MODE_HYSTERESIS, LIST_WRAP_MIN_WIDTH, listOverflow } from "../agents-dashboard";
 
 vi.mock("@/lib/auth-client", () => ({
   authFetch: vi.fn(),
@@ -592,6 +592,21 @@ describe("Agents list cell overflow", () => {
     expect(LIST_MIN_TABLE_WIDTH).toBe(768);
   });
 
+  it.each([
+    ["wrap", 1010, "wrap"],
+    ["wrap", 999, "truncate"],
+    ["truncate", 1010, "truncate"],
+    ["truncate", 1024, "wrap"],
+    ["truncate", 750, "truncate"],
+    ["truncate", 743, "scroll"],
+    ["scroll", 760, "scroll"],
+    ["scroll", 768, "truncate"],
+    ["wrap", 750, "truncate"],
+  ] as const)("from %s, a %s px container gives %s (24px hysteresis below each threshold)", (current, width, mode) => {
+    expect(LIST_MODE_HYSTERESIS).toBe(24);
+    expect(listOverflow(width, current)).toBe(mode);
+  });
+
   it("wraps long text inside fixed columns at a wide container, with no truncation", async () => {
     const { table, row, wrapper } = await renderList(1280);
     expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
@@ -641,5 +656,18 @@ describe("Agents list cell overflow", () => {
     resize(1100);
     expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
     expect(cellText(row, LONG_OWNER)).not.toHaveAttribute("title");
+  });
+
+  it("does not flip modes when a mode change toggles a ~17px page scrollbar at the 1024px edge", async () => {
+    const { wrapper, resize } = await renderList(1030);
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+    resize(1013); // wrapped rows add a scrollbar
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+    resize(1030);
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+    resize(990);
+    expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
+    resize(1013); // truncated rows drop the scrollbar, still below 1024
+    expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
   });
 });
