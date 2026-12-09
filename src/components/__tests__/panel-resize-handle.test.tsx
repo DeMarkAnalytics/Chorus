@@ -213,6 +213,26 @@ describe("PanelResizeHandle", () => {
     expect(panelWidth()).toBe("900px");
   });
 
+  it("restores the shared preference after a drag that leaves and returns to its start", () => {
+    window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, "900");
+    render(
+      <>
+        <Harness pair="outer" id="outer" />
+        <Harness pair="inner" id="inner" />
+        <Harness id="solo" />
+      </>,
+    );
+    // Paired panels cap at 640 on the 1600px viewport; an unpaired one shows the 900 preference.
+    expect(screen.getByTestId("solo").style.width).toBe("900px");
+    const h = screen.getAllByRole("separator")[0];
+    fireEvent.pointerDown(h, { pointerId: 8, button: 0, clientX: 900 });
+    move(h, { pointerId: 8, clientX: 920 });
+    expect(screen.getByTestId("solo").style.width).toBe("620px");
+    move(h, { pointerId: 8, clientX: 900 });
+    fireEvent.pointerUp(h, { pointerId: 8, clientX: 900 });
+    expect(screen.getByTestId("solo").style.width).toBe("900px");
+  });
+
   it("caps two side-by-side panels at half the 80vw budget each", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
     window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, "700");

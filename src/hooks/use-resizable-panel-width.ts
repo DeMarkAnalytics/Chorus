@@ -38,7 +38,7 @@ export interface UseResizablePanelWidthOptions {
   storageKey?: string;
   defaultWidth?: number;
   min?: number;
-  /** Hard ceiling. The live max is min(80vw, maxWidth); stored values outside [min, maxWidth] are ignored. */
+  /** Hard ceiling. The live max is min(80vw, or 40vw when paired, maxWidth); stored values outside [min, maxWidth] are ignored. */
   maxWidth?: number;
   /** Set while two panels are side by side; both share one width. */
   pair?: PanelPair;
@@ -169,6 +169,7 @@ export function useResizablePanelWidth({
     pointerId: number;
     startX: number;
     startWidth: number;
+    startPreferred: number;
     lastX: number;
     current: number;
   } | null>(null);
@@ -280,11 +281,12 @@ export function useResizablePanelWidth({
         pointerId: e.pointerId,
         startX: e.clientX,
         startWidth: width,
+        startPreferred: preferred,
         lastX: e.clientX,
         current: width,
       };
     },
-    [width],
+    [width, preferred],
   );
 
   // The inner panel's left edge sits at 2x the shared width, so it moves half as much.
@@ -328,10 +330,11 @@ export function useResizablePanelWidth({
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
-      // A click without a move must not overwrite a larger saved width with a clamped one.
+      // A drag that ends where it started must not leave a clamped width over a larger preference.
       if (drag.current !== drag.startWidth) persist(drag.current);
+      else if (drag.startPreferred !== drag.startWidth) writeSharedWidth(storageKey, drag.startPreferred);
     },
-    [applyDrag, persist],
+    [applyDrag, persist, storageKey],
   );
 
   return {

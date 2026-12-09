@@ -9,7 +9,7 @@
 
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expectResizedPanel, mockDesktopPanelViewport } from "@/__test-utils__/resizable-panel";
 import userEvent from "@testing-library/user-event";
 
@@ -66,7 +66,11 @@ vi.mock("../elaboration-view", () => ({
 }));
 vi.mock("../proposal-view", () => ({ ProposalView: () => <div /> }));
 vi.mock("../overview-timeline", () => ({ OverviewTimeline: () => <div /> }));
-vi.mock("../reports-list", () => ({ ReportsList: () => <div /> }));
+vi.mock("../reports-list", () => ({
+  ReportsList: ({ onDocClick }: { onDocClick?: (doc: { title: string; type: string; content: string }) => void }) => (
+    <button type="button" data-testid="open-report" onClick={() => onDocClick?.({ title: "Doc", type: "prd", content: "x" })} />
+  ),
+}));
 vi.mock("@/components/references-section", () => ({ ReferencesSection: () => <div /> }));
 vi.mock("../task-list-view", () => ({ TaskListView: () => <div /> }));
 vi.mock("../activity-comments-view", () => ({ ActivityCommentsView: () => <div /> }));
@@ -306,6 +310,19 @@ describe("dashboard IdeaDetailPanel — shared resize", () => {
     const restore = mockDesktopPanelViewport(640);
     try {
       renderPanel();
+      await waitFor(() => expectResizedPanel(640));
+    } finally {
+      restore();
+    }
+  });
+
+  it("caps its width to the side-by-side budget while a docked panel is open", async () => {
+    // 1600px viewport: 700 alone, 640 (40vw) while paired with the docked document panel.
+    const restore = mockDesktopPanelViewport(700);
+    try {
+      renderPanel();
+      await waitFor(() => expectResizedPanel(700));
+      fireEvent.click(await screen.findByTestId("open-report"));
       await waitFor(() => expectResizedPanel(640));
     } finally {
       restore();

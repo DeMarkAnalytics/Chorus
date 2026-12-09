@@ -304,7 +304,8 @@ function IdeaDetailPanelContent({
 
   // Slide-in animation
   const panelWidth = useResizablePanelWidth({
-    pair: isWideScreen && (selectedTask !== null || selectedDoc !== null) ? "outer" : undefined,
+    // Same conditions that render the docked TaskDetailPanel / DocumentPanel below.
+    pair: isWideScreen && ((selectedTaskUuid && selectedTask) || selectedDoc) ? "outer" : undefined,
   });
   const panelId = useId();
   const [hasAnimated, setHasAnimated] = useState(false);
