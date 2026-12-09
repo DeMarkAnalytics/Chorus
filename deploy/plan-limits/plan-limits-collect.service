@@ -1,0 +1,8 @@
+[Unit]
+Description=Report the stored Claude /login seat's plan usage to Chorus
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Adjust if chorus is not the npm-global install under ~/.local.
+ExecStart=%h/.local/bin/chorus plan-limits collect
