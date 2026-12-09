@@ -63,7 +63,7 @@ export function withField(model: CronModel, name: CronFieldName, field: CronFiel
   return next;
 }
 
-/** Keeps the typed text while editing; commits in-range steps as typed and clamps the rest on blur. */
+/** Keeps the typed text while editing and commits in-range steps; required/min/max block submitting any other draft. */
 function StepInput({ id, field, step, onCommit }: {
   id: string;
   field: CronFieldName;
@@ -77,6 +77,7 @@ function StepInput({ id, field, step, onCommit }: {
       type="number"
       min={1}
       max={MAX_STEP[field]}
+      required
       className="h-8 w-20"
       value={draft ?? step}
       onChange={(event) => {

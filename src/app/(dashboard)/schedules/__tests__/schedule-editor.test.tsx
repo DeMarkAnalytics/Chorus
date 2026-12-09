@@ -192,6 +192,21 @@ describe("ScheduleEditor builder", () => {
     expect(dialog.getByLabelText(e.cron)).toHaveValue("*/15 9 * * 1-5");
   }, SLOW_TEST);
 
+  it.each([["115"], ["0"], [""]])("does not submit while the step input shows %j", async (typed) => {
+    const { dialog, onSave } = renderEditor();
+    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
+    await fillRequired(dialog);
+    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
+    const step = builder(dialog).getByLabelText(b.stepLabel.minute);
+    for (const value of ["1", "11", typed]) fireEvent.change(step, { target: { value } });
+    expect(dialog.getByText("*/11 9 * * 1-5")).toBeVisible();
+    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
+    // Enter submits without a blur; the browser's constraint validation is what blocks it.
+    (step.closest("form") as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onSave).not.toHaveBeenCalled();
+  }, SLOW_TEST);
+
   it("clamps an out-of-range step only when the step input loses focus", async () => {
     const { dialog } = renderEditor();
     await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
