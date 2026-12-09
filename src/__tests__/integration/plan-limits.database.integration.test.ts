@@ -9,7 +9,7 @@ import { PrismaClient } from "../../generated/prisma/client";
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/event-bus", () => ({ eventBus: { emitChange: vi.fn() } }));
-// The stub client has no DbNull; the real query needs Prisma's sentinel.
+// The stub's DbNull is a string; the real query needs Prisma's sentinel.
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
 
 const url = process.env.AGENT_DASHBOARD_DATABASE_URL;

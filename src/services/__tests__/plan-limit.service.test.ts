@@ -126,6 +126,14 @@ describe("recordPlanLimitSnapshots", () => {
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it("rejects more than one snapshot per credential kind", async () => {
+    const result = await recordPlanLimitSnapshots({
+      companyUuid, agentUuid: "agent-h", snapshots: [claudeDaemon, claudeSeat, codexWeekly, claudeDaemon], now,
+    });
+    expect(result.ok).toBe(false);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it("rejects an observedAt more than 10 minutes in the future", async () => {
     const future = { ...codexWeekly, observedAt: new Date(now.getTime() + 11 * 60 * 1000).toISOString() };
     const result = await recordPlanLimitSnapshots({ companyUuid, agentUuid: "agent-h", snapshots: [future], now });
@@ -260,6 +268,19 @@ describe("buildPlanLimits (C4)", () => {
     ]);
   });
 
+  it("keeps the newest sample per kind and window across a rename, under the current name", () => {
+    const limits = buildPlanLimits({
+      agentName: "robert",
+      samples: [sample({ usedPercent: 10, observedAt: at(5 * H) }), sample({ credentialKey: "robert:daemon", usedPercent: 20, observedAt: at(H) })],
+      clientTypes: new Set(["claude_code"]),
+      now,
+    });
+    expect(limits.map((l) => [l.credentialKey, l.window, l.usedPercent])).toEqual([
+      ["robert:daemon", "five_hour", 20],
+      ["robert:daemon", "seven_day", null],
+    ]);
+  });
+
   it("marks samples older than 6 hours stale", () => {
     const limits = buildPlanLimits({
       agentName: "bob",
@@ -326,6 +347,20 @@ describe("buildAccounts", () => {
     ]);
     expect(accounts[1]).toMatchObject({ account: "mario:codex", aliased: false, credentialKeys: ["mario:codex"] });
     expect(accounts[1].windows.map((w) => w.window)).toEqual(["seven_day"]);
+  });
+
+  it("never merges two unaliased agents that share a name", () => {
+    const accounts = buildAccounts(
+      [
+        { uuid: "c1", name: "Claude", planLimits: [entry("Claude:daemon", "five_hour", at(H), 10)] },
+        { uuid: "c2", name: "Claude", planLimits: [entry("Claude:daemon", "five_hour", at(2 * H), 90)] },
+      ],
+      new Map()
+    );
+    expect(accounts.map((a) => [a.account, a.agents.map((g) => g.uuid), a.windows[0].usedPercent])).toEqual([
+      ["Claude:daemon", ["c1"], 10],
+      ["Claude:daemon", ["c2"], 90],
+    ]);
   });
 
   it("shows no_data for a window none of the group's credentials reported", () => {

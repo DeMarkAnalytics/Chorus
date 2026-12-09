@@ -75,7 +75,8 @@ export async function recordPlanLimitSnapshots(params: {
   now?: Date;
 }): Promise<RecordResult> {
   const now = params.now ?? new Date();
-  const result = planLimitSnapshotSchema.array().safeParse(params.snapshots);
+  // One snapshot per credential kind at most; bounds the rows one request can insert.
+  const result = planLimitSnapshotSchema.array().max(CREDENTIAL_KINDS.length).safeParse(params.snapshots);
   if (!result.success) return { ok: false, message: result.error.issues.map((i) => i.message).join("; ") };
   const parsed: PlanLimitSnapshot[] = result.data;
   if (parsed.some((s) => Date.parse(s.observedAt) > now.getTime() + MAX_FUTURE_SKEW_MS)) {
@@ -154,6 +155,7 @@ export async function latestPlanLimitSamples(
   if (agentUuids.length === 0) return [];
   const since = new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS);
   return prisma.$queryRaw<PlanLimitSampleRow[]>`
+    -- All-DESC order lets a backward scan of the (agentUuid, credentialKey, window, observedAt) index serve it.
     SELECT DISTINCT ON ("agentUuid", "credentialKey", "window")
       "agentUuid", "credentialKey", "credentialKind", "source", "window",
       "usedPercent", "resetsAt", "status", "observedAt"
@@ -161,7 +163,7 @@ export async function latestPlanLimitSamples(
     WHERE "companyUuid" = ${companyUuid}
       AND "agentUuid" = ANY(${agentUuids}::text[])
       AND "observedAt" >= ${since}
-    ORDER BY "agentUuid", "credentialKey", "window", "observedAt" DESC`;
+    ORDER BY "agentUuid" DESC, "credentialKey" DESC, "window" DESC, "observedAt" DESC`;
 }
 
 /** Client types seen per agent in the last 14 days; drives the expected credential set (C4). */
@@ -232,8 +234,15 @@ export function buildPlanLimits(params: {
   now: Date;
 }): PlanLimitEntry[] {
   const { agentName, samples, now } = params;
-  const entries: PlanLimitEntry[] = samples.map((s) => ({
-    credentialKey: s.credentialKey,
+  // Keys embed the agent name, so a rename leaves older keys behind: keep the newest per kind and window.
+  const newest = new Map<string, PlanLimitSampleRow>();
+  for (const s of samples) {
+    const slot = `${s.credentialKind}|${s.window}`;
+    const current = newest.get(slot);
+    if (!current || new Date(s.observedAt).getTime() > new Date(current.observedAt).getTime()) newest.set(slot, s);
+  }
+  const entries: PlanLimitEntry[] = [...newest.values()].map((s) => ({
+    credentialKey: credentialKeyFor(agentName, s.credentialKind as CredentialKind),
     credentialKind: s.credentialKind,
     source: s.source,
     window: s.window,
@@ -290,23 +299,23 @@ export interface PlanLimitAccount {
 }
 
 /**
- * Groups planLimits by alias label, else by credentialKey. Each window shows the group's newest
- * reported sample, or no_data when none of its credentials reported it.
+ * Groups planLimits by alias label, else per agent credential (names are not unique, so an
+ * unaliased group is keyed by agent uuid). Each window shows the group's newest sample, or no_data.
  */
 export function buildAccounts(
   agents: Array<{ uuid: string; name: string; planLimits: PlanLimitEntry[] }>,
   aliases: Map<string, string>
 ): PlanLimitAccount[] {
-  type Group = { aliased: boolean; keys: Set<string>; agents: Map<string, string>; entries: PlanLimitEntry[] };
+  type Group = { account: string; aliased: boolean; keys: Set<string>; agents: Map<string, string>; entries: PlanLimitEntry[] };
   const groups = new Map<string, Group>();
   for (const agent of agents) {
     for (const entry of agent.planLimits) {
       const label = aliases.get(entry.credentialKey);
-      const account = label ?? entry.credentialKey;
-      let group = groups.get(account);
+      const groupKey = label !== undefined ? `alias|${label}` : `agent|${agent.uuid}|${entry.credentialKey}`;
+      let group = groups.get(groupKey);
       if (!group) {
-        group = { aliased: label !== undefined, keys: new Set(), agents: new Map(), entries: [] };
-        groups.set(account, group);
+        group = { account: label ?? entry.credentialKey, aliased: label !== undefined, keys: new Set(), agents: new Map(), entries: [] };
+        groups.set(groupKey, group);
       }
       group.keys.add(entry.credentialKey);
       group.agents.set(agent.uuid, agent.name);
@@ -315,7 +324,7 @@ export function buildAccounts(
   }
 
   const accounts: PlanLimitAccount[] = [];
-  for (const [account, group] of groups) {
+  for (const group of groups.values()) {
     const windows: AccountWindow[] = [];
     for (const window of PLAN_LIMIT_WINDOWS) {
       const candidates = group.entries.filter((e) => e.window === window);
@@ -338,7 +347,7 @@ export function buildAccounts(
       );
     }
     accounts.push({
-      account,
+      account: group.account,
       aliased: group.aliased,
       credentialKeys: [...group.keys].sort(),
       agents: [...group.agents].map(([uuid, name]) => ({ uuid, name })).sort((a, b) => a.name.localeCompare(b.name)),

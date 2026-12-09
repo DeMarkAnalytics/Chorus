@@ -34,6 +34,8 @@ describe("aggregateAgentTokens", () => {
 
     // Codex: 400k×$2 + 600k×$0.10 + 100k×$10 = 0.8 + 0.06 + 1
     expect(result.get("b")!.d7.estUsd).toBeCloseTo(1.86, 10);
+    // Codex input_tokens includes the cached part; `in` is uncached for every backend.
+    expect(result.get("b")!.d7).toMatchObject({ in: 400_000, cacheRead: 600_000 });
     expect(result.get("b")!.coverage).toEqual(["daemon"]);
   });
 
@@ -50,7 +52,15 @@ describe("aggregateAgentTokens", () => {
     expect(a.d7.estUsd).toBeNull();
     const unknown = a.byModel.find((m) => m.model === null)!;
     expect(unknown.d7).toEqual({ in: 500, out: 10, cacheRead: 0, cacheWrite: 0, estUsd: null });
-    expect(unknown.h24).toEqual({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0, estUsd: 0 });
+    expect(unknown.h24).toEqual({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0, estUsd: null });
+  });
+
+  it("removes cached input from a model-less Codex-family turn", () => {
+    const result = aggregateAgentTokens(
+      [{ agentUuid: "t", trigger: "x", endedAt: at(H), usage: { inputTokens: 100, cacheReadTokens: 30, outputTokens: 1, model: null, source: "trae" } }],
+      now
+    );
+    expect(result.get("t")!.d7).toEqual({ in: 70, out: 1, cacheRead: 30, cacheWrite: 0, estUsd: null });
   });
 
   it("skips zero-token, malformed, open and out-of-window turns", () => {

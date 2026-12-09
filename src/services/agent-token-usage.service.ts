@@ -3,7 +3,7 @@
 
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { estimateUsd, normalizeModel } from "@/lib/model-prices";
+import { estimateUsd, normalizeModel, priceFor } from "@/lib/model-prices";
 import { BUSY_WINDOWS_MS } from "@/lib/agent-busy-time";
 
 const H24_MS = BUSY_WINDOWS_MS["24h"];
@@ -12,6 +12,7 @@ const D7_MS = BUSY_WINDOWS_MS["7d"];
 export type TokenCoverage = "daemon" | "cli_session";
 
 export interface TokenTotals {
+  /** Uncached input for every backend; Codex-family input_tokens has its cached part removed. */
   in: number;
   out: number;
   cacheRead: number;
@@ -34,7 +35,10 @@ export interface AgentTokens {
   coverage: TokenCoverage[];
 }
 
-const emptyTotals = (): TokenTotals => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0, estUsd: 0 });
+const emptyTotals = (estUsd: number | null = 0): TokenTotals => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0, estUsd });
+
+// Backends whose inputTokens (OpenAI input_tokens) already include cacheReadTokens.
+const CACHED_INPUT_INCLUSIVE_SOURCES = new Set(["codex", "trae"]);
 
 export function emptyAgentTokens(): AgentTokens {
   return { h24: emptyTotals(), d7: emptyTotals(), byModel: [], coverage: [] };
@@ -45,7 +49,9 @@ function tokenCount(value: unknown): number {
 }
 
 interface ParsedUsage {
+  /** As reported; the price math needs the raw form. */
   inputTokens: number;
+  uncachedInputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
   cacheCreationTokens: number;
@@ -55,17 +61,24 @@ interface ParsedUsage {
 function parseUsage(raw: unknown): ParsedUsage | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const u = raw as Record<string, unknown>;
+  const model = normalizeModel(typeof u.model === "string" ? u.model : null);
+  const inputTokens = tokenCount(u.inputTokens);
+  const cacheReadTokens = tokenCount(u.cacheReadTokens);
+  const inclusive =
+    priceFor(model)?.provider === "openai" ||
+    (typeof u.source === "string" && CACHED_INPUT_INCLUSIVE_SOURCES.has(u.source));
   return {
-    inputTokens: tokenCount(u.inputTokens),
+    inputTokens,
+    uncachedInputTokens: inclusive ? Math.max(0, inputTokens - cacheReadTokens) : inputTokens,
     outputTokens: tokenCount(u.outputTokens),
-    cacheReadTokens: tokenCount(u.cacheReadTokens),
+    cacheReadTokens,
     cacheCreationTokens: tokenCount(u.cacheCreationTokens),
-    model: normalizeModel(typeof u.model === "string" ? u.model : null),
+    model,
   };
 }
 
 function add(totals: TokenTotals, usage: ParsedUsage, usd: number | null): void {
-  totals.in += usage.inputTokens;
+  totals.in += usage.uncachedInputTokens;
   totals.out += usage.outputTokens;
   totals.cacheRead += usage.cacheReadTokens;
   totals.cacheWrite += usage.cacheCreationTokens;
@@ -107,7 +120,8 @@ export function aggregateAgentTokens(rows: UsageTurnRow[], now: Date): Map<strin
     agg.coverage.add(row.trigger === "cli_session" ? "cli_session" : "daemon");
     let model = agg.models.get(usage.model);
     if (!model) {
-      model = { model: usage.model, h24: emptyTotals(), d7: emptyTotals() };
+      const unpriced = priceFor(usage.model) ? 0 : null;
+      model = { model: usage.model, h24: emptyTotals(unpriced), d7: emptyTotals(unpriced) };
       agg.models.set(usage.model, model);
     }
     const usd = estimateUsd(usage.model, usage);
