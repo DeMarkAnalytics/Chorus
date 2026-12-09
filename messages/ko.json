@@ -1314,6 +1314,7 @@
     "zoneArcade": "오락실",
     "agentCount": "에이전트 {count}명",
     "agentCountHidden": "에이전트 {count}명 ({hidden}명 숨김)",
+    "refreshFailed": "작업 공간 활동을 새로 고칠 수 없습니다.",
     "inspectAgent": "에이전트 살펴보기",
     "relatedWork": "현재 작업",
     "agentActivity": "에이전트 활동",
@@ -1329,7 +1330,7 @@
       "reported": "에이전트 보고"
     },
     "reason": {
-      "working": "할당된 작업을 진행 중입니다",
+      "working": "작업이 진행 중입니다",
       "researching": "조사가 진행 중입니다",
       "planning": "아이디어를 구체화하거나 제안을 작성 중입니다",
       "idle": "이 프로젝트에서 진행 중인 할당 항목이 없습니다",

@@ -125,7 +125,8 @@ describe("getProjectWorkspaceAgentsAction", () => {
     mocks.auth.mockResolvedValue(auth);
     vi.mocked(denyUnlessProjectAccess).mockResolvedValueOnce(denial);
 
-    await expect(getProjectWorkspaceAgentsAction("private-project")).resolves.toEqual(denial);
+    await expect(getProjectWorkspaceAgentsAction("private-project"))
+      .resolves.toEqual({ ...denial, accessDenied: true });
     expect(denyUnlessProjectAccess).toHaveBeenCalledWith(auth, "private-project", "viewer");
     expect(getProjectWorkspaceAgents).not.toHaveBeenCalled();
   });

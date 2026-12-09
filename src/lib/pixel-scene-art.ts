@@ -106,14 +106,14 @@ function drawLibrary(ctx: Ctx, label: string) {
 
 function drawWhiteboards(ctx: Ctx, label: string) {
   for (const board of WHITEBOARDS) {
-    rect(ctx, board.x, 128, 104, 26, "#8c8c8c");
-    rect(ctx, board.x + 2, 130, 100, 22, "#fbfbf8");
-    rect(ctx, board.x + 8, 135, 30, 1, "#2e6eb0");
-    rect(ctx, board.x + 8, 139, 22, 1, "#2e6eb0");
-    rect(ctx, board.x + 50, 134, 14, 10, "#b03a2e");
-    rect(ctx, board.x + 51, 135, 12, 8, "#fbfbf8");
-    rect(ctx, board.x + 70, 140, 24, 1, "#2eb05a");
-    rect(ctx, board.x + 30, 154, 44, 2, "#6d6d6d");
+    rect(ctx, board.x, 133, 104, 26, "#8c8c8c");
+    rect(ctx, board.x + 2, 135, 100, 22, "#fbfbf8");
+    rect(ctx, board.x + 8, 140, 30, 1, "#2e6eb0");
+    rect(ctx, board.x + 8, 144, 22, 1, "#2e6eb0");
+    rect(ctx, board.x + 50, 139, 14, 10, "#b03a2e");
+    rect(ctx, board.x + 51, 140, 12, 8, "#fbfbf8");
+    rect(ctx, board.x + 70, 145, 24, 1, "#2eb05a");
+    rect(ctx, board.x + 30, 159, 44, 2, "#6d6d6d");
   }
   caption(ctx, label, 278, 121);
 }
@@ -258,8 +258,10 @@ export function drawAgentLabel(ctx: Ctx, agent: PlacedAgent) {
   const tw = ctx.measureText(text).width;
   const px = agent.slot.x;
   const py = agent.slot.y - LABEL_GAP;
+  const bounds = { x: px - tw / 2 - 1, y: py - 6, w: tw + 2, h: 7 };
   ctx.fillStyle = "rgba(0,0,0,0.55)";
-  ctx.fillRect(px - tw / 2 - 1, py - 6, tw + 2, 7);
+  ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
   ctx.fillStyle = "#fff";
   ctx.fillText(text, px, py);
+  return bounds;
 }

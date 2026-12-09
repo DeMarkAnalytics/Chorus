@@ -5,8 +5,6 @@ import {
   SCENE_H,
   SCENE_W,
   TOP_BAR_H,
-  ZONES,
-  labelRect,
   slotRect,
   type PlacedAgent,
 } from "@/lib/pixel-scene-layout";
@@ -140,10 +138,11 @@ export function paintScene(
     if (agent.key === selectedKey) drawAgentSelection(ctx, agent);
     drawAgent(ctx, agent, frame);
   }
-  for (const agent of agents) drawAgentLabel(ctx, agent);
+  const labelsByAgent = agents.map((agent) => drawAgentLabel(ctx, agent));
   drawTopBar(ctx, projectName, countText);
   renderEffects(ctx, effects, agents);
   ctx.restore();
+  return labelsByAgent;
 }
 
 // ────────────────────────── Component ──────────────────────────
@@ -171,6 +170,7 @@ export function PixelCanvas({
 
   const motionRef = useRef(new SceneMotion());
   const paintedRef = useRef<SceneSprite[]>([]);
+  const labelsByAgentRef = useRef<ReturnType<typeof paintScene>>([]);
   const projectNameRef = useRef(projectName);
   const countTextRef = useRef(countText);
   const labelsRef = useRef(labels);
@@ -221,7 +221,7 @@ export function PixelCanvas({
 
   const draw = useCallback((ctx: CanvasRenderingContext2D, now: number) => {
     paintedRef.current = motionRef.current.frame(now);
-    paintScene(
+    labelsByAgentRef.current = paintScene(
       ctx,
       backgroundRef.current,
       labelsRef.current,
@@ -281,8 +281,8 @@ export function PixelCanvas({
       x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
     const sprites = paintedRef.current;
     // Labels are painted above every sprite. Within each layer, the last drawn wins.
-    return sprites.findLast((sprite) => contains(labelRect(sprite.slot, ZONES[sprite.zone].labelChars)))
-      ?? sprites.findLast((sprite) => contains(slotRect(sprite.slot)));
+    const labelIndex = labelsByAgentRef.current.findLastIndex((bounds) => bounds && contains(bounds));
+    return sprites[labelIndex] ?? sprites.findLast((sprite) => contains(slotRect(sprite.slot)));
   }
 
   return (

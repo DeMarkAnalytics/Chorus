@@ -98,13 +98,14 @@ export async function getProjectWorkspaceAgentsAction(projectUuid: string): Prom
   success: boolean;
   data?: WorkspaceAgent[];
   error?: string;
+  accessDenied?: boolean;
 }> {
   const auth = await getServerAuthContext();
   if (!auth) {
-    return { success: false, error: "Unauthorized" };
+    return { success: false, error: "Unauthorized", accessDenied: true };
   }
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
-  if (denied) return denied;
+  if (denied) return { ...denied, accessDenied: true };
 
   try {
     const agents = await getProjectWorkspaceAgents(auth.companyUuid, projectUuid, { viewerUuid: auth.actorUuid });

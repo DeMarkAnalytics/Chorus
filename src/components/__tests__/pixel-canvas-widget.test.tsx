@@ -81,6 +81,26 @@ describe("PixelCanvasWidget scene agents", () => {
     for (const a of second) expect(a.slot).toBe(first.get(a.key));
   });
 
+  it("keeps the last roster on a refresh failure but clears it when project access is denied", async () => {
+    ctx.open = true;
+    fetchAction
+      .mockResolvedValueOnce({ success: true, data: [worker("online")] })
+      .mockRejectedValueOnce(new Error("Temporary network error"))
+      .mockResolvedValueOnce({ success: false, accessDenied: true });
+    render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => canvasProps.last!.onAgentSelect("online"));
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(canvasProps.last!.agents.map((agent) => agent.key)).toEqual(["online"]);
+    expect(screen.getByRole("status").textContent).toBe("refreshFailed");
+    expect(screen.getByRole("region", { name: "agentActivity" })).toBeTruthy();
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(canvasProps.last!.agents).toEqual([]);
+    expect(screen.queryByRole("region", { name: "agentActivity" })).toBeNull();
+  });
+
   it("counts agents beyond capacity as overflow", async () => {
     ctx.open = true;
     fetchAction.mockResolvedValueOnce({ success: true, data: Array.from({ length: 23 }, (_, i) => worker(`x${i}`)) });

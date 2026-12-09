@@ -9,7 +9,8 @@ import { SceneMotion } from "@/lib/pixel-scene-motion";
 const { drawAgent } = vi.hoisted(() => ({ drawAgent: vi.fn() }));
 vi.mock("@/lib/pixel-scene-art", () => ({
   drawAgent,
-  drawAgentLabel: vi.fn(),
+  drawAgentLabel: (_ctx: CanvasRenderingContext2D, { slot }: { slot: { x: number; y: number } }) =>
+    ({ x: slot.x - 2.5, y: slot.y - 25, w: 5, h: 7 }),
   drawAgentSelection: vi.fn(),
   drawSceneBackground: vi.fn(),
   drawTopBar: vi.fn(),
@@ -148,6 +149,45 @@ describe("PixelCanvas motion", () => {
           expect(body.y < y + 3 && body.y + body.h > y).toBe(false);
         }
       }
+    }
+  });
+
+  it("does not let the unused width of a stationary label intercept a click on a walking sprite", () => {
+    const homes = new Map([["one", 0], ["two", 5]]);
+    const person = { key: "one", name: "One" };
+    const neighbor = { key: "two", name: "B", activity: "planning" as const };
+    const onAgentSelect = vi.fn();
+    const props = { projectName: "Project", countText: "2 agents", labels, onAgentSelect };
+    const before = placeAgents([{ ...person, activity: "working" }, neighbor], homes);
+    const after = placeAgents([{ ...person, activity: "planning" }, neighbor], homes);
+    const { rerender } = render(<PixelCanvas {...props} agents={before} />);
+    const canvas = screen.getByTestId("pixel-canvas");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: SCENE_W, height: SCENE_H } as DOMRect);
+    rerender(<PixelCanvas {...props} agents={after} />);
+    advance(1696);
+    fireEvent.click(canvas, { clientX: 290, clientY: 184 });
+    expect(onAgentSelect).toHaveBeenLastCalledWith("one");
+    fireEvent.click(canvas, { clientX: 298, clientY: 184 });
+    expect(onAgentSelect).toHaveBeenLastCalledWith("two");
+  });
+
+  it.each([
+    { activity: "planning", first: 0, second: 5 },
+    { activity: "researching", first: 9, second: 10 },
+  ] as const)("passes clear of an occupied second row while $activity", ({ activity, first, second }) => {
+    const homes = new Map([["one", first], ["two", second]]);
+    const motion = new SceneMotion();
+    const person = { key: "one", name: "One" };
+    const neighbor = { key: "two", name: "B", activity };
+    motion.update(placeAgents([{ ...person, activity: "working" }, neighbor], homes), 0, true);
+    motion.frame(0);
+    motion.update(placeAgents([{ ...person, activity }, neighbor], homes), 0, false);
+    for (let time = 16; time < 4000; time += 16) {
+      const sprites = motion.frame(time);
+      const mover = slotRect(sprites.find((sprite) => sprite.key === person.key)!.slot);
+      const occupant = slotRect(sprites.find((sprite) => sprite.key === neighbor.key)!.slot);
+      expect(mover.x < occupant.x + occupant.w && mover.x + mover.w > occupant.x &&
+        mover.y < occupant.y + occupant.h && mover.y + mover.h > occupant.y).toBe(false);
     }
   });
 

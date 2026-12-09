@@ -134,6 +134,16 @@ describe("resolveActivity — reported override", () => {
     expect(r).toEqual({ activity: "researching", source: "reported", reason: "reading docs", relatedEntity: task });
   });
 
+  it("keeps a reported working pose linked to its live turn ahead of unrelated research", () => {
+    const activeWork = { type: "task", uuid: "review-target" } as const;
+    const resolved = resolveActivity({
+      lifecycle: { activeWork: [activeWork], researching: [idea] },
+      reported: { activity: "working", reportedAt: now },
+      now,
+    });
+    expect(resolved).toEqual({ activity: "working", source: "reported", entity: activeWork });
+  });
+
   it("links the matching lifecycle entity to a reported activity", () => {
     const r = resolveActivity({
       lifecycle: { workingTasks: [task] },

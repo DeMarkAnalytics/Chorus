@@ -54,6 +54,7 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
     ? `${base}/dashboard?panel=${entity.uuid}`
     : `${base}/${entity.type}s/${entity.uuid}`);
   const [overflowCount, setOverflowCount] = useState(0);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   // Home slots persist across fetches so agents do not hop between seats.
   const homesRef = useRef<Map<string, number>>(new Map());
   // Only the newest fetch may update homes, so a late response cannot reseat agents.
@@ -96,11 +97,15 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
     const result = await getProjectWorkspaceAgentsAction(projectUuid).catch(() => null);
     if (seq !== fetchSeqRef.current) return;
     if (!result?.success || !result.data) {
-      setPlaced([]);
-      setSelectedKey("");
-      setOverflowCount(0);
+      if (result?.accessDenied) {
+        setPlaced([]);
+        setSelectedKey("");
+        setOverflowCount(0);
+      }
+      setRefreshFailed(true);
       return;
     }
+    setRefreshFailed(false);
 
     const agents = result.data;
     const homes = assignHomeSlots(agents.map((a) => a.key), homesRef.current);
@@ -115,6 +120,7 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
     if (shownProjectRef.current === projectUuid) return;
     shownProjectRef.current = projectUuid;
     homesRef.current = new Map();
+    setRefreshFailed(false);
     setPlaced([]);
     setSelectedKey("");
     setOverflowCount(0);
@@ -125,6 +131,7 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
   useEffect(() => {
     openRef.current = open;
     if (!open) {
+      setRefreshFailed(false);
       setPlaced([]);
       setSelectedKey("");
       setOverflowCount(0);
@@ -168,6 +175,7 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
             selectedKey={selectedKey}
           />
         </div>
+        {refreshFailed && <p role="status" className="text-sm text-muted-foreground">{t("refreshFailed")}</p>}
         {placed.length > 0 && (
           <div className="flex flex-wrap items-start gap-3">
             <Select value={selectedKey} onValueChange={setSelectedKey}>

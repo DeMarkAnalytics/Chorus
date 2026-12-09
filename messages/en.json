@@ -1314,6 +1314,7 @@
     "zoneArcade": "ARCADE",
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "agentCountHidden": "{count, plural, one {# agent} other {# agents}} (+{hidden} not shown)",
+    "refreshFailed": "Could not refresh workspace activity.",
     "inspectAgent": "Inspect agent",
     "relatedWork": "Current work",
     "agentActivity": "Agent activity",
@@ -1329,7 +1330,7 @@
       "reported": "Agent-reported"
     },
     "reason": {
-      "working": "Working on an assigned task",
+      "working": "Work is in progress",
       "researching": "Research is in progress",
       "planning": "Developing an idea or drafting a proposal",
       "idle": "No active assignment in this project",

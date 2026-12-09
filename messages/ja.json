@@ -1314,6 +1314,7 @@
     "zoneArcade": "ゲームコーナー",
     "agentCount": "{count} エージェント",
     "agentCountHidden": "{count} エージェント（{hidden} 件は非表示）",
+    "refreshFailed": "ワークスペースの活動を更新できませんでした。",
     "inspectAgent": "エージェントを確認",
     "relatedWork": "現在の作業",
     "agentActivity": "エージェントの活動",
@@ -1329,7 +1330,7 @@
       "reported": "エージェントの報告"
     },
     "reason": {
-      "working": "割り当てられたタスクに取り組んでいます",
+      "working": "作業が進行中です",
       "researching": "調査が進行中です",
       "planning": "アイデアを検討中、または提案を作成中です",
       "idle": "このプロジェクトに進行中の割り当てはありません",

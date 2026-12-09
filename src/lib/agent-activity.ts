@@ -149,5 +149,6 @@ const ENTITY_SOURCE: Record<AgentActivity, keyof AgentLifecycleSignals | null> =
 
 function entityFor(activity: AgentActivity, lifecycle: AgentLifecycleSignals): ActivityEntityRef | undefined {
   const key = ENTITY_SOURCE[activity];
-  return key ? (lifecycle[key] as ActivityEntityRef[] | undefined)?.[0] : undefined;
+  const matching = key ? (lifecycle[key] as ActivityEntityRef[] | undefined)?.[0] : undefined;
+  return matching ?? (activity === "working" ? firstOf(lifecycle.activeWork) : undefined);
 }

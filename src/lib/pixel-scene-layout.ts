@@ -22,7 +22,7 @@ export const SCENE_W = 512;
 export const SCENE_H = 352;
 export const TOP_BAR_H = 16;
 export const AISLE_X = 275;
-export const ROOM_DIVIDERS = [127, 226];
+export const ROOM_DIVIDERS = [131, 227];
 export const CHAR_W = 12;
 export const CHAR_H = 18;
 // Every zone has this many slots, so any split of this many agents fits.
@@ -48,10 +48,10 @@ export function deskCell(i: number): { x: number; y: number } {
   };
 }
 
-export const LIBRARY_ROWS = [76, 108];
+export const LIBRARY_ROWS = [76, 112];
 export const LIBRARY_X0 = 292;
 export const WHITEBOARDS = [{ x: 288 }, { x: 400 }];
-const WHITEBOARD_ROWS = [172, 204];
+const WHITEBOARD_ROWS = [172, 208];
 export const ARCADE_ROWS = [{ cabinetY: 228, feetY: 276 }, { cabinetY: 296, feetY: 330 }];
 export const ARCADE_X0 = 286;
 export const ARCADE_PITCH = 22;
