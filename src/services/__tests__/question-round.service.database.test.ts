@@ -206,6 +206,42 @@ describe("question-round.service against isolated PostgreSQL", () => {
       expect((await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).elaborationStatus).toBe("validating");
     });
 
+    it("leaves a resolved Idea resolved when a late answer completes a round", async () => {
+      const elaboration = await import("../elaboration.service");
+      await open("idea");
+      // The Idea resolves after answerElaboration reads it but before its write.
+      const realFindFirst = db.idea.findFirst.bind(db.idea);
+      const spy = vi.spyOn(db.idea, "findFirst").mockImplementation((async (args: never) => {
+        const snapshot = await realFindFirst(args);
+        await db.idea.update({ where: { uuid: ideaUuid }, data: { elaborationStatus: "resolved" } });
+        return snapshot;
+      }) as never);
+      try {
+        await elaboration.answerElaboration({ companyUuid: company, ideaUuid, actorUuid: creator, actorType: "user", answers: ANSWER_Q1 });
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).elaborationStatus).toBe("resolved");
+    });
+
+    it("does not clear the status of a round opened while a withdraw syncs the Idea", async () => {
+      const elaboration = await import("../elaboration.service");
+      await open("idea");
+      const stale = await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } });
+      await db.questionRound.updateMany({ where: { targetUuid: ideaUuid }, data: { status: "withdrawn" } });
+      // A concurrent open bumps the Idea after the withdraw's read.
+      const spy = vi.spyOn(db.idea, "findFirst").mockImplementation((async () => {
+        await db.idea.update({ where: { uuid: ideaUuid }, data: { elaborationStatus: "pending_answers" } });
+        return stale;
+      }) as never);
+      try {
+        await elaboration.syncIdeaAfterWithdraw(company, ideaUuid);
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).elaborationStatus).toBe("pending_answers");
+    });
+
     it("let an idea:admin gateway withdraw, but not open", async () => {
       const round = await open("idea");
       await expectCode(open("idea", agentActor(other)), "NOT_OWNER");

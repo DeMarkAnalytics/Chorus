@@ -7,6 +7,7 @@ const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
     idea: {
       findFirst: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     agentInstance: {
       findFirst: vi.fn(),
@@ -444,12 +445,14 @@ describe("answerElaboration", () => {
       data: { status: "answered" },
     });
 
-    expect(mockPrisma.idea.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { uuid: IDEA_UUID },
-        data: { elaborationStatus: "validating" },
-      })
-    );
+    expect(mockPrisma.idea.updateMany).toHaveBeenCalledWith({
+      where: {
+        uuid: IDEA_UUID,
+        companyUuid: COMPANY_UUID,
+        OR: [{ elaborationStatus: null }, { elaborationStatus: { not: "resolved" } }],
+      },
+      data: { elaborationStatus: "validating" },
+    });
 
     expect(mockCreateActivity).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -580,7 +583,7 @@ describe("answerElaboration", () => {
 
     // R2 guard: the Idea's elaborationStatus must NOT be downgraded to validating.
     // The only idea.update calls (if any) must not write elaborationStatus.
-    const wroteValidating = mockPrisma.idea.update.mock.calls.some(
+    const wroteValidating = [...mockPrisma.idea.update.mock.calls, ...mockPrisma.idea.updateMany.mock.calls].some(
       (call) => call[0]?.data?.elaborationStatus === "validating"
     );
     expect(wroteValidating).toBe(false);
@@ -1264,6 +1267,7 @@ describe("round closing and legacy statuses", () => {
     mockPrisma.questionRound.updateMany.mockResolvedValueOnce({ count: 0 });
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
     mockPrisma.questionRound.findUnique.mockResolvedValue(makeRound({ status: "resolved", questions: answered }));
+    mockPrisma.idea.updateMany.mockClear();
     await answerElaboration({
       companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, roundUuid: ROUND_UUID, actorUuid: ACTOR_UUID, actorType: "user",
       answers: [
@@ -1272,6 +1276,7 @@ describe("round closing and legacy statuses", () => {
       ],
     });
     expect(mockPrisma.idea.update).not.toHaveBeenCalled();
+    expect(mockPrisma.idea.updateMany).not.toHaveBeenCalled();
   });
 
   it.each([

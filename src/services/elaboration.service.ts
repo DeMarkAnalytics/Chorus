@@ -174,9 +174,10 @@ export async function answerElaboration({
     // R2 guard: never flip a resolved Idea back to `validating`. Appended
     // rounds keep the Idea at `resolved` so an in-flight proposal is not
     // re-blocked — the round still moves to `answered` above.
+    // Compare-and-set: a resolve that lands after the snapshot above still wins.
     if (idea?.elaborationStatus !== "resolved") {
-      await prisma.idea.update({
-        where: { uuid: ideaUuid },
+      await prisma.idea.updateMany({
+        where: { uuid: ideaUuid, companyUuid, ...NOT_RESOLVED },
         data: { elaborationStatus: "validating" },
       });
     }
@@ -474,11 +475,15 @@ export async function syncIdeaAfterWithdraw(companyUuid: string, ideaUuid: strin
   if (!idea || idea.elaborationStatus === "resolved") return;
   const rounds = await liveIdeaRounds(companyUuid, ideaUuid);
   if (rounds.some((r) => r.status === "pending_answers")) return;
-  await prisma.idea.update({
-    where: { uuid: ideaUuid },
+  // Compare-and-set on updatedAt: a round opened since the read keeps its pending_answers.
+  await prisma.idea.updateMany({
+    where: { uuid: ideaUuid, companyUuid, updatedAt: idea.updatedAt, ...NOT_RESOLVED },
     data: { elaborationStatus: rounds.length > 0 ? "validating" : null },
   });
 }
+
+// NULL-safe "elaborationStatus is not resolved" (SQL `<>` drops NULL rows).
+const NOT_RESOLVED = { OR: [{ elaborationStatus: null }, { elaborationStatus: { not: "resolved" } }] };
 
 /** Generic round status as the legacy elaboration status (`resolved` → validated/answered). */
 export function legacyRoundStatus(status: string, validatedAt: Date | null): string {
