@@ -5,12 +5,14 @@ import {
   codexLimitsAdapter,
   createCodexRateLimitTracker,
   mergeCodexRateLimitSnapshot,
+  seatUsageAdapter,
 } from "../plan-limit-adapters.mjs";
 import { planLimitSnapshotSchema } from "../../src/services/plan-limit.service.ts";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/plan-limits/${name}`, import.meta.url), "utf8"));
 const CLAUDE = fixture("claude-rate-limit-events.json").frames;
 const CODEX = fixture("codex-rate-limits-updated.json").notifications;
+const USAGE = fixture("claude-oauth-usage.json").body;
 const OBSERVED = "2026-12-09T16:18:15.000Z";
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -178,5 +180,53 @@ describe("createCodexRateLimitTracker", () => {
     expect(tracker.accept({ ...weekly(1, "codex"), id: 7 })).toBe(false);
     expect(tracker.accept({ method: "thread/started", params: {} })).toBe(false);
     expect(tracker.snapshot()).toBeNull();
+  });
+});
+
+describe("seatUsageAdapter", () => {
+  it("converts the recorded /api/oauth/usage body to a seat C1, ignoring every other key", () => {
+    const c1 = seatUsageAdapter(USAGE, { observedAt: OBSERVED });
+    expect(planLimitSnapshotSchema.safeParse(c1).success).toBe(true);
+    expect(c1).toEqual({
+      credentialKind: "seat",
+      source: "claude_code",
+      observedAt: OBSERVED,
+      windows: [
+        { window: "five_hour", usedPercent: 18, resetsAt: "2026-12-09T20:59:59.513Z", status: null },
+        { window: "seven_day", usedPercent: 35, resetsAt: "2026-12-15T17:59:59.513Z", status: null },
+      ],
+    });
+  });
+
+  it("ignores unknown keys such as limits[]", () => {
+    const body = { ...clone(USAGE), limits: [{ utilization: 999 }], five_hour_extra: "x" };
+    expect(seatUsageAdapter(body, { observedAt: OBSERVED })).toEqual(seatUsageAdapter(USAGE, { observedAt: OBSERVED }));
+  });
+
+  it("clamps utilization above 100 to 100", () => {
+    const body = clone(USAGE);
+    body.seven_day.utilization = 104.5;
+    expect(seatUsageAdapter(body, { observedAt: OBSERVED }).windows[1].usedPercent).toBe(100);
+  });
+
+  it("keeps the present window only, and a null resets_at stays null", () => {
+    const body = { five_hour: null, seven_day: { utilization: 35, resets_at: null } };
+    expect(seatUsageAdapter(body, { observedAt: OBSERVED }).windows)
+      .toEqual([{ window: "seven_day", usedPercent: 35, resetsAt: null, status: null }]);
+  });
+
+  it.each([
+    ["a non-object", "body"],
+    ["an array", []],
+    ["no windows", { extra_usage: USAGE.extra_usage }],
+    ["only null utilizations", { five_hour: { utilization: null, resets_at: null } }],
+    ["a string utilization", { five_hour: { utilization: "18", resets_at: null } }],
+    ["a negative utilization", { five_hour: { utilization: -1, resets_at: null } }],
+    ["a non-object window", { five_hour: 18 }],
+    ["an unparseable resets_at", { five_hour: { utilization: 18, resets_at: "soon" } }],
+    ["a numeric resets_at", { five_hour: { utilization: 18, resets_at: 1796850000 } }],
+    ["an invalid observedAt", USAGE, "not a date"],
+  ])("returns null for %s", (_label, input, observedAt = OBSERVED) => {
+    expect(seatUsageAdapter(input, { observedAt })).toBeNull();
   });
 });

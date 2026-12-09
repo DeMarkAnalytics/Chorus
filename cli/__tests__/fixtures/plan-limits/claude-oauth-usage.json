@@ -1,0 +1,7 @@
+{
+  "provenance": "live-capture",
+  "capturedAt": "2026-12-09",
+  "description": "Claude GET /api/oauth/usage 200 body for bob's stored /login seat at 16:18:19Z (Chorus task 995b697c comment 3cd7c10b). The only usage body available on the fleet.",
+  "sanitization": "Holds no ids or account data; only utilization and resets_at values, verbatim.",
+  "body": {"five_hour":{"utilization":18.0,"resets_at":"2026-12-09T20:59:59.513072+00:00"},"seven_day":{"utilization":35.0,"resets_at":"2026-12-15T17:59:59.513092+00:00"},"extra_usage":{"utilization":null,"resets_at":null},"spend":{"utilization":null,"resets_at":null},"seven_day_breakdown":{"utilization":null,"resets_at":null}}
+}
