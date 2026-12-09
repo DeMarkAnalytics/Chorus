@@ -24,6 +24,7 @@
     "chorus.mjs",
     "cli/**/*.mjs",
     "!cli/**/__tests__/**",
+    "deploy/plan-limits/",
     ".next/standalone/",
     "prisma/schema.prisma",
     "prisma/migrations/",

@@ -41,34 +41,46 @@ function assignDefined(base, next) {
 }
 
 /**
+ * Shared Claude envelope: walk `CLAUDE_WINDOWS` over `rawWindows`, skipping absent ones.
+ * `readWindow(raw)` returns { usedPercent, resetsAt, status } (throwing on malformed input),
+ * or null to skip that window.
+ */
+function claudeSnapshot(rawWindows, readWindow, { credentialKind, observedAt: observedAtOpt }) {
+  try {
+    const windows = [];
+    for (const name of CLAUDE_WINDOWS) {
+      const raw = rawWindows[name];
+      if (raw == null) continue;
+      if (!isObject(raw)) malformed();
+      const read = readWindow(raw);
+      if (read) windows.push({ window: name, ...read });
+    }
+    const observedAt = observedAtIso(observedAtOpt);
+    if (windows.length === 0 || !observedAt) return null;
+    return { credentialKind, source: "claude_code", observedAt, windows };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Claude Code stream `rate_limit_event` (or its `rate_limit_info`) -> C1 for a daemon wake.
  * @param {unknown} frame
  * @param {{ observedAt?: Date|string|number, credentialKind?: "daemon"|"seat" }} [opts]
  * @returns {object|null}
  */
 export function claudeStreamLimitsAdapter(frame, opts = {}) {
-  try {
-    const info = isObject(frame) && frame.type === "rate_limit_event" ? frame.rate_limit_info : frame;
-    if (!isObject(info) || !isObject(info.unifiedWindows)) return null;
-    const windows = [];
-    for (const name of CLAUDE_WINDOWS) {
-      const raw = info.unifiedWindows[name];
-      if (raw === undefined || raw === null) continue;
-      if (!isObject(raw) || !Number.isFinite(raw.utilization)) malformed();
-      windows.push({
-        window: name,
-        // Over the limit or in overage, utilization can exceed 1; report it as 100%.
-        usedPercent: percent(Math.min(raw.utilization, 1) * 100),
-        resetsAt: isoFromEpochSeconds(raw.resetsAt),
-        status: status(raw.status),
-      });
-    }
-    const observedAt = observedAtIso(opts.observedAt);
-    if (windows.length === 0 || !observedAt) return null;
-    return { credentialKind: opts.credentialKind ?? "daemon", source: "claude_code", observedAt, windows };
-  } catch {
-    return null;
-  }
+  const info = isObject(frame) && frame.type === "rate_limit_event" ? frame.rate_limit_info : frame;
+  if (!isObject(info) || !isObject(info.unifiedWindows)) return null;
+  return claudeSnapshot(info.unifiedWindows, (raw) => {
+    if (!Number.isFinite(raw.utilization)) malformed();
+    return {
+      // Over the limit or in overage, utilization can exceed 1; report it as 100%.
+      usedPercent: percent(Math.min(raw.utilization, 1) * 100),
+      resetsAt: isoFromEpochSeconds(raw.resetsAt),
+      status: status(raw.status),
+    };
+  }, { credentialKind: opts.credentialKind ?? "daemon", observedAt: opts.observedAt });
 }
 
 /**
@@ -128,7 +140,7 @@ export function codexLimitsAdapter(snapshot, opts = {}) {
     const windows = [];
     for (const slot of ["primary", "secondary"]) {
       const raw = snapshot[slot];
-      if (raw === undefined || raw === null) continue;
+      if (raw == null) continue;
       if (!isObject(raw)) malformed();
       const name = CODEX_WINDOW_BY_MINUTES.get(raw.windowDurationMins);
       if (!name) continue;
@@ -141,4 +153,27 @@ export function codexLimitsAdapter(snapshot, opts = {}) {
   } catch {
     return null;
   }
+}
+
+function isoFromString(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string") malformed();
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? malformed() : date.toISOString();
+}
+
+/**
+ * Claude `GET /api/oauth/usage` body (undocumented) -> C1 for the stored `/login` seat.
+ * Reads only `five_hour` and `seven_day` ({ utilization 0-100, resets_at ISO }); other keys are ignored.
+ * @param {unknown} body
+ * @param {{ observedAt?: Date|string|number }} [opts]
+ * @returns {object|null}
+ */
+export function seatUsageAdapter(body, opts = {}) {
+  if (!isObject(body)) return null;
+  return claudeSnapshot(body, (raw) => {
+    if (raw.utilization === null || raw.utilization === undefined) return null;
+    if (!Number.isFinite(raw.utilization)) malformed();
+    return { usedPercent: percent(Math.min(raw.utilization, 100)), resetsAt: isoFromString(raw.resets_at), status: null };
+  }, { credentialKind: "seat", observedAt: opts.observedAt });
 }
