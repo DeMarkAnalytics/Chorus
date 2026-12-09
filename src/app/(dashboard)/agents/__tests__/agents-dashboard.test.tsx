@@ -593,18 +593,21 @@ describe("Agents list cell overflow", () => {
   });
 
   it.each([
-    ["wrap", 1010, "wrap"],
-    ["wrap", 999, "truncate"],
+    ["wrap", 992, "wrap"],
+    ["wrap", 991, "truncate"],
     ["truncate", 1010, "truncate"],
     ["truncate", 1024, "wrap"],
-    ["truncate", 750, "truncate"],
-    ["truncate", 743, "scroll"],
+    ["truncate", 736, "truncate"],
+    ["truncate", 735, "scroll"],
     ["scroll", 760, "scroll"],
     ["scroll", 768, "truncate"],
     ["wrap", 750, "truncate"],
-  ] as const)("from %s, a %s px container gives %s (24px hysteresis below each threshold)", (current, width, mode) => {
-    expect(LIST_MODE_HYSTERESIS).toBe(24);
+  ] as const)("from %s, a %s px container gives %s (hysteresis below each threshold)", (current, width, mode) => {
     expect(listOverflow(width, current)).toBe(mode);
+  });
+
+  it("holds a mode 32px below its threshold", () => {
+    expect(LIST_MODE_HYSTERESIS).toBe(32);
   });
 
   it("wraps long text inside fixed columns at a wide container, with no truncation", async () => {
@@ -669,5 +672,10 @@ describe("Agents list cell overflow", () => {
     expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
     resize(1013); // truncated rows drop the scrollbar, still below 1024
     expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
+  });
+
+  it("starts the first measurement from the painted wrap mode, so a load just under 1024px does not flip", async () => {
+    const { wrapper } = await renderList(1010);
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
   });
 });
