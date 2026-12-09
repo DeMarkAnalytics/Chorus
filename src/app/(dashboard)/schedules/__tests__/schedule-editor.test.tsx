@@ -182,12 +182,24 @@ describe("ScheduleEditor builder", () => {
   it("keeps the step input in 'every' mode while it is typed one key at a time", async () => {
     const { dialog } = renderEditor();
     await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
-    for (const value of ["", "1", "15"]) {
-      fireEvent.change(builder(dialog).getByLabelText(b.stepLabel.minute), { target: { value } });
-    }
+    const step = builder(dialog).getByLabelText(b.stepLabel.minute);
+    fireEvent.change(step, { target: { value: "" } });
+    // A cleared field stays empty, so the next key is not appended to a forced "1".
+    expect(step).toHaveValue(null);
+    for (const value of ["1", "15"]) fireEvent.change(step, { target: { value } });
     expect(builder(dialog).getByRole("combobox", { name: b.fields.minute })).toHaveTextContent(b.every.minute);
     fireEvent.click(advancedSwitch(dialog));
     expect(dialog.getByLabelText(e.cron)).toHaveValue("*/15 9 * * 1-5");
+  }, SLOW_TEST);
+
+  it("clamps an out-of-range step only when the step input loses focus", async () => {
+    const { dialog } = renderEditor();
+    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
+    const step = builder(dialog).getByLabelText(b.stepLabel.minute);
+    fireEvent.change(step, { target: { value: "115" } });
+    expect(step).toHaveValue(115);
+    fireEvent.blur(step);
+    expect(step).toHaveValue(60);
   }, SLOW_TEST);
 
   it("keeps the pickers and shows an inline error when the builder picks a date that never occurs", async () => {

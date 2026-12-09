@@ -75,7 +75,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [name, setName] = useState(schedule?.name ?? "");
   const initialCron = schedule?.cron ?? DEFAULT_BUILDER_CRON;
   const [cron, setCron] = useState(initialCron);
-  // The builder keeps its own model, so picks the cron text cannot round-trip (step 1, never-run dates) survive.
+  // Builder picks the cron text cannot round-trip (step 1, never-run dates) live in their own state.
   const [builderState, setBuilderState] = useState(() => builderModel(initialCron));
   // Builder first; a stored cron the pickers cannot show opens as cron text.
   const [advanced, setAdvanced] = useState(builderState === null);

@@ -6,13 +6,7 @@ import { describeCron } from "@/lib/cron-describe";
 
 const CRON_LOCALES: Record<string, string> = { zh: "zh_CN", ja: "ja", ko: "ko" };
 
-/**
- * cronstrue's reading of a cron, or null when it could misdescribe it.
- * Croner ORs the day selectors by default. The formatter can describe those
- * expressions as AND, and can normalize selectors such as *\/1 differently.
- * Standalone last/nearest/nth selectors agree across parsers. Combinations
- * such as 5-6L and MON-FRI#2 must keep their raw expressions.
- */
+/** cronstrue's reading, or null where croner's OR day semantics or L/W/# combinations could be misdescribed. */
 export function cronstrueSummary(cron: string, locale: string): string | null {
   const [, , dayOfMonth = "", , dayOfWeek = ""] = cron.trim().split(/\s+/);
   const andDays = dayOfWeek.startsWith("+");

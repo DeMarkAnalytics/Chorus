@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,6 +61,36 @@ export function withField(model: CronModel, name: CronFieldName, field: CronFiel
   const other = OTHER_DAY_FIELD[name];
   if (other && field.kind !== "any" && next[other].kind !== "any") next[other] = { kind: "any" };
   return next;
+}
+
+/** Keeps the typed text while editing; commits in-range steps as typed and clamps the rest on blur. */
+function StepInput({ id, field, step, onCommit }: {
+  id: string;
+  field: CronFieldName;
+  step: number;
+  onCommit: (step: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Input
+      id={id}
+      type="number"
+      min={1}
+      max={MAX_STEP[field]}
+      className="h-8 w-20"
+      value={draft ?? step}
+      onChange={(event) => {
+        const text = event.target.value;
+        setDraft(text);
+        const value = Number(text);
+        if (text !== "" && Number.isInteger(value) && value >= 1 && value <= MAX_STEP[field]) onCommit(value);
+      }}
+      onBlur={() => {
+        if (draft !== null) onCommit(clampStep(draft, field));
+        setDraft(null);
+      }}
+    />
+  );
 }
 
 interface ScheduleBuilderProps {
@@ -130,15 +161,11 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
               {field.kind === "every" && (
                 <div className="flex items-center gap-2">
                   <Label htmlFor={stepId} className="sr-only">{t(`stepLabel.${name}`)}</Label>
-                  <Input
+                  <StepInput
                     id={stepId}
-                    type="number"
-                    min={1}
-                    max={MAX_STEP[name]}
-                    className="h-8 w-20"
-                    value={field.step}
-                    onChange={(event) =>
-                      onChange(withField(model, name, { kind: "every", step: clampStep(event.target.value, name) }))}
+                    field={name}
+                    step={field.step}
+                    onCommit={(step) => onChange(withField(model, name, { kind: "every", step }))}
                   />
                   <span className="text-sm text-muted-foreground">{t(`stepUnit.${name}`)}</span>
                 </div>
