@@ -382,4 +382,9 @@ describe("schedule service", () => {
     expect(expected[0]).toEqual(schedule.nextRunAt);
     expect(previewNextRuns(company, actor, input.cron, " America/Phoenix ")).toEqual(expected);
   });
+
+  it("trims the cron before the length check, as save does", () => {
+    const padded = `${input.cron}${" ".repeat(257 - input.cron.length)}`;
+    expect(previewNextRuns(company, actor, padded, input.timezone)).toEqual(previewNextRuns(company, actor, input.cron, input.timezone));
+  });
 });

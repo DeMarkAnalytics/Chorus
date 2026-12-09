@@ -142,6 +142,7 @@ describe("ScheduleEditor builder", () => {
     const { dialog, onSave } = renderEditor();
     expect(advancedSwitch(dialog)).not.toBeChecked();
     expect(dialog.queryByLabelText(e.cron)).not.toBeInTheDocument();
+    expect(within(dialog.getByRole("group", { name: e.when })).getByRole("group", { name: b.label })).toBeVisible();
     expect(chip(dialog, "hour", "9 AM")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(chip(dialog, "hour", "2 PM"));

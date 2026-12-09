@@ -293,9 +293,9 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
             </div>
           </div>
 
-          <fieldset className="space-y-3">
+          <fieldset className="space-y-3" aria-labelledby={`${formId}-when`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="text-sm font-medium">{t("when")}</legend>
+              <span id={`${formId}-when`} className="text-sm font-medium">{t("when")}</span>
               <div className="flex items-center gap-2">
                 <Switch
                   id={`${formId}-advanced`}

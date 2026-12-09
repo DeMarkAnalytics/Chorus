@@ -128,7 +128,7 @@ export function previewNextRuns(
   timezone: string,
   from = new Date(),
 ): Date[] {
-  return upcomingRuns(cron, timezone.trim(), from, PREVIEW_RUNS);
+  return upcomingRuns(cron.trim(), timezone.trim(), from, PREVIEW_RUNS);
 }
 
 /** Same rules as the form's `cronError`: at most 256 characters, croner syntax, and a date that can occur. */
