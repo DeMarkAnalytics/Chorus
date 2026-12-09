@@ -1364,7 +1364,39 @@
     "zoneWhiteboards": "WHITEBOARDS",
     "zoneArcade": "ARCADE",
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
-    "agentCountHidden": "{count, plural, one {# agent} other {# agents}} (+{hidden} not shown)"
+    "agentCountHidden": "{count, plural, one {# agent} other {# agents}} (+{hidden} not shown)",
+    "refreshFailed": "Could not refresh workspace activity.",
+    "inspectAgent": "Inspect agent",
+    "relatedWork": "Current work",
+    "agentActivity": "Agent activity",
+    "state": {
+      "working": "Working",
+      "waiting": "Waiting",
+      "researching": "Researching",
+      "planning": "Planning",
+      "idle": "Idle"
+    },
+    "source": {
+      "lifecycle": "Derived from Chorus",
+      "reported": "Agent-reported"
+    },
+    "reason": {
+      "working": "Work is in progress",
+      "researching": "Research is in progress",
+      "planning": "Developing an idea or drafting a proposal",
+      "idle": "No active assignment in this project",
+      "reported": "Activity reported by the agent"
+    },
+    "waitingOn": {
+      "human": "Waiting on a person",
+      "machine": "Waiting on a machine"
+    },
+    "waitingForReview": "Waiting for task review",
+    "entity": {
+      "task": "Open task",
+      "idea": "Open idea",
+      "proposal": "Open proposal"
+    }
   },
   "notifications": {
     "title": "Notifications",

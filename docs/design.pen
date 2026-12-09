@@ -143657,6 +143657,380 @@
     },
     {
       "type": "frame",
+      "id": "pxa101",
+      "name": "Dialog - Pixel Workspace Agent Details — Light",
+      "x": 5456,
+      "y": 39018,
+      "width": 896,
+      "height": 800,
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 16,
+      "fill": "#FAF8F4",
+      "cornerRadius": 12,
+      "stroke": "#E5E0D8",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "pxa102",
+          "name": "Title",
+          "content": "Project Alpha — Workspace",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "pxa103",
+          "name": "Pixel Scene and Activity Poses",
+          "width": 864,
+          "height": 594,
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/pixel-workspace-agent-poses.png",
+            "mode": "fill"
+          },
+          "children": []
+        },
+        {
+          "type": "frame",
+          "id": "pxa115",
+          "name": "Agent Details",
+          "width": 864,
+          "height": 120,
+          "layout": "horizontal",
+          "gap": 12,
+          "children": [
+            {
+              "type": "frame",
+              "id": "pxa105",
+              "name": "Agent Picker",
+              "width": 84,
+              "height": 32,
+              "layout": "horizontal",
+              "padding": 8,
+              "cornerRadius": 6,
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pxa104",
+                  "name": "Selected Agent",
+                  "content": "Atlas  ⌄",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pxa114",
+              "name": "Selected Agent Activity",
+              "width": 768,
+              "height": 120,
+              "layout": "vertical",
+              "gap": 6,
+              "padding": 12,
+              "cornerRadius": 6,
+              "fill": "#FFFFFF",
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "pxa110",
+                  "name": "Name, State and Source",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pxa106",
+                      "name": "Agent Name",
+                      "content": "Atlas",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pxa108",
+                      "name": "State Badge",
+                      "layout": "horizontal",
+                      "cornerRadius": 8,
+                      "fill": "#F5F2EC",
+                      "padding": [
+                        1,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pxa107",
+                          "name": "State",
+                          "content": "Waiting",
+                          "fill": "#2C2C2C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pxa109",
+                      "name": "Activity Source",
+                      "content": "Agent-reported",
+                      "fill": "#6B6B6B",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "pxa111",
+                  "name": "Wait Type",
+                  "content": "Waiting on a machine",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "pxa112",
+                  "name": "Reported Reason",
+                  "content": "CI checks are still running.",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "pxa113",
+                  "name": "Linked Task",
+                  "content": "Release the workspace update",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "underline": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pxa201",
+      "name": "Dialog - Pixel Workspace Agent Details — Dark",
+      "x": 6452,
+      "y": 39018,
+      "width": 896,
+      "height": 800,
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 16,
+      "fill": "#211E1B",
+      "cornerRadius": 12,
+      "stroke": "#49413A",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "pxa202",
+          "name": "Title",
+          "content": "Project Alpha — Workspace",
+          "fill": "#F2EDE7",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "pxa203",
+          "name": "Pixel Scene and Activity Poses",
+          "width": 864,
+          "height": 594,
+          "cornerRadius": 8,
+          "stroke": "#49413A",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/pixel-workspace-agent-poses.png",
+            "mode": "fill"
+          },
+          "children": []
+        },
+        {
+          "type": "frame",
+          "id": "pxa215",
+          "name": "Agent Details",
+          "width": 864,
+          "height": 120,
+          "layout": "horizontal",
+          "gap": 12,
+          "children": [
+            {
+              "type": "frame",
+              "id": "pxa205",
+              "name": "Agent Picker",
+              "width": 84,
+              "height": 32,
+              "layout": "horizontal",
+              "padding": 8,
+              "cornerRadius": 6,
+              "stroke": "#49413A",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pxa204",
+                  "name": "Selected Agent",
+                  "content": "Atlas  ⌄",
+                  "fill": "#F2EDE7",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pxa214",
+              "name": "Selected Agent Activity",
+              "width": 768,
+              "height": 120,
+              "layout": "vertical",
+              "gap": 6,
+              "padding": 12,
+              "cornerRadius": 6,
+              "fill": "#27231F",
+              "stroke": "#49413A",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "pxa210",
+                  "name": "Name, State and Source",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pxa206",
+                      "name": "Agent Name",
+                      "content": "Atlas",
+                      "fill": "#F2EDE7",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pxa208",
+                      "name": "State Badge",
+                      "layout": "horizontal",
+                      "cornerRadius": 8,
+                      "fill": "#38312C",
+                      "padding": [
+                        1,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pxa207",
+                          "name": "State",
+                          "content": "Waiting",
+                          "fill": "#F2EDE7",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pxa209",
+                      "name": "Activity Source",
+                      "content": "Agent-reported",
+                      "fill": "#A8A29A",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "pxa211",
+                  "name": "Wait Type",
+                  "content": "Waiting on a machine",
+                  "fill": "#A8A29A",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "pxa212",
+                  "name": "Reported Reason",
+                  "content": "CI checks are still running.",
+                  "fill": "#A8A29A",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "pxa213",
+                  "name": "Linked Task",
+                  "content": "Release the workspace update",
+                  "fill": "#F2EDE7",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "underline": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
       "id": "pxz100",
       "name": "Dialog - Pixel Workspace Zones — Light",
       "x": 0,

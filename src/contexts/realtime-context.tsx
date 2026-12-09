@@ -307,7 +307,7 @@ export function RealtimeProvider({ projectUuid, children }: RealtimeProviderProp
  * and on every subsequent SSE event from the project stream.
  * No-ops gracefully if called outside RealtimeProvider (e.g. during initial layout render).
  */
-export function useRealtimeEvent(callback: () => void) {
+export function useRealtimeEvent(callback: () => void, { onMount = true } = {}) {
   const context = useContext(RealtimeContext);
 
   const callbackRef = useRef(callback);
@@ -316,10 +316,9 @@ export function useRealtimeEvent(callback: () => void) {
   useEffect(() => {
     if (!context) return;
     const handler = () => callbackRef.current();
-    // Fire on mount for initial data fetch
-    handler();
+    if (onMount) handler();
     return context.subscribe(handler);
-  }, [context]);
+  }, [context, onMount]);
 }
 
 /**

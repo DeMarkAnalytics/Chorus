@@ -35,6 +35,8 @@ export interface AgentLifecycleSignals {
   researching?: ActivityEntityRef[];
   // Ideas being elaborated and proposals in draft by this agent.
   planning?: ActivityEntityRef[];
+  // Other live, project-anchored daemon work (such as reviewing a task).
+  activeWork?: ActivityEntityRef[];
   // Blockers. One with an `entity` blocks that working task only; one without blocks the agent.
   waitingOnHuman?: ActivityWait[];
   waitingOnMachine?: ActivityWait[];
@@ -52,6 +54,7 @@ export interface ResolvedActivity {
   source: "reported" | "lifecycle";
   wait?: ActivityWait;
   entity?: ActivityEntityRef;
+  relatedEntity?: ActivityEntityRef;
   reason?: string;
 }
 
@@ -100,9 +103,16 @@ export function resolveActivity({
     }
     const entity = entityFor(reported.activity, lifecycle);
     if (entity) result.entity = entity;
+    else if (reported.activity !== "idle") {
+      const related = resolveLifecycle(lifecycle).entity;
+      if (related) result.relatedEntity = related;
+    }
     return result;
   }
+  return resolveLifecycle(lifecycle);
+}
 
+function resolveLifecycle(lifecycle: AgentLifecycleSignals): ResolvedActivity {
   const working = lifecycle.workingTasks ?? [];
   if (working.length > 0) {
     // Human waits first: they need someone to act.
@@ -122,6 +132,8 @@ export function resolveActivity({
   }
   const researching = firstOf(lifecycle.researching);
   if (researching) return { activity: "researching", source: "lifecycle", entity: researching };
+  const activeWork = firstOf(lifecycle.activeWork);
+  if (activeWork) return { activity: "working", source: "lifecycle", entity: activeWork };
   const planning = firstOf(lifecycle.planning);
   if (planning) return { activity: "planning", source: "lifecycle", entity: planning };
   return { activity: "idle", source: "lifecycle" };
@@ -137,5 +149,6 @@ const ENTITY_SOURCE: Record<AgentActivity, keyof AgentLifecycleSignals | null> =
 
 function entityFor(activity: AgentActivity, lifecycle: AgentLifecycleSignals): ActivityEntityRef | undefined {
   const key = ENTITY_SOURCE[activity];
-  return key ? (lifecycle[key] as ActivityEntityRef[] | undefined)?.[0] : undefined;
+  const matching = key ? (lifecycle[key] as ActivityEntityRef[] | undefined)?.[0] : undefined;
+  return matching ?? (activity === "working" ? firstOf(lifecycle.activeWork) : undefined);
 }

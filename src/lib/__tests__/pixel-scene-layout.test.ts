@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import type { AgentActivity } from "@/lib/agent-activity";
 import {
   ACTIVITY_ZONE,
   CHAR_H,
@@ -11,11 +12,10 @@ import {
   labelRect,
   placeAgents,
   slotRect,
-  type PixelActivity,
   type SceneAgent,
 } from "@/lib/pixel-scene-layout";
 
-const ACTIVITIES: PixelActivity[] = ["working", "waiting", "researching", "planning", "idle"];
+const ACTIVITIES: AgentActivity[] = ["working", "waiting", "researching", "planning", "idle"];
 const keys = (n: number, prefix = "agent") => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 
 function overlaps(a: ReturnType<typeof slotRect>, b: ReturnType<typeof slotRect>) {
@@ -143,7 +143,7 @@ describe("placeAgents", () => {
 
   it("gives 20 agents distinct, non-overlapping spots in any state mix", () => {
     const rand = mulberry32(42);
-    const mixes: PixelActivity[][] = [
+    const mixes: AgentActivity[][] = [
       ...ACTIVITIES.map((a) => Array(20).fill(a)),
       ...Array.from({ length: 200 }, () => Array.from({ length: 20 }, () => ACTIVITIES[Math.floor(rand() * 5)])),
     ];

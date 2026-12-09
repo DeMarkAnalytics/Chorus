@@ -1,19 +1,23 @@
 "use client";
 
-import { useRef, useEffect, useCallback } from "react";
+import { useRef, useEffect, useCallback, type MouseEvent } from "react";
 import {
   SCENE_H,
   SCENE_W,
   TOP_BAR_H,
+  slotRect,
   type PlacedAgent,
 } from "@/lib/pixel-scene-layout";
 import {
   drawAgent,
   drawAgentLabel,
+  drawAgentSelection,
   drawSceneBackground,
   drawTopBar,
   type SceneLabels,
 } from "@/lib/pixel-scene-art";
+
+import { SceneMotion, type SceneSprite } from "@/lib/pixel-scene-motion";
 
 // ────────────────────────── Types ──────────────────────────
 
@@ -33,6 +37,8 @@ export interface PixelCanvasProps {
   collapsed?: boolean;
   effects?: PixelCanvasEffect[];
   onEffectsConsumed?: () => void;
+  onAgentSelect?: (key: string) => void;
+  selectedKey?: string;
 }
 
 // ────────────────────────── Constants ──────────────────────────
@@ -117,21 +123,26 @@ export function paintScene(
   ctx: CanvasRenderingContext2D,
   background: CanvasImageSource | null,
   labels: SceneLabels,
-  agents: PlacedAgent[],
+  agents: SceneSprite[],
   projectName: string,
   countText: string,
   frame: number,
   effects: ActiveEffect[] = [],
+  selectedKey?: string,
 ) {
   ctx.save();
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   if (background) ctx.drawImage(background, 0, 0, SCENE_W, SCENE_H);
   else drawSceneBackground(ctx, labels);
-  for (const agent of agents) drawAgent(ctx, agent, frame);
-  for (const agent of agents) drawAgentLabel(ctx, agent);
+  for (const agent of agents) {
+    if (agent.key === selectedKey) drawAgentSelection(ctx, agent);
+    drawAgent(ctx, agent, frame);
+  }
+  const labelsByAgent = agents.map((agent) => drawAgentLabel(ctx, agent));
   drawTopBar(ctx, projectName, countText);
   renderEffects(ctx, effects, agents);
   ctx.restore();
+  return labelsByAgent;
 }
 
 // ────────────────────────── Component ──────────────────────────
@@ -144,6 +155,8 @@ export function PixelCanvas({
   collapsed = false,
   effects,
   onEffectsConsumed,
+  onAgentSelect,
+  selectedKey,
 }: PixelCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
@@ -155,21 +168,31 @@ export function PixelCanvas({
   const frameTimerRef = useRef(0);
   const frameRef = useRef(0);
 
-  const agentsRef = useRef(agents);
+  const motionRef = useRef(new SceneMotion());
+  const paintedRef = useRef<SceneSprite[]>([]);
+  const labelsByAgentRef = useRef<ReturnType<typeof paintScene>>([]);
   const projectNameRef = useRef(projectName);
   const countTextRef = useRef(countText);
   const labelsRef = useRef(labels);
+  const selectedKeyRef = useRef(selectedKey);
   const collapsedRef = useRef(collapsed);
   const activeEffectsRef = useRef<ActiveEffect[]>([]);
 
   useEffect(() => {
-    agentsRef.current = agents;
+    const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    function syncMotion() {
+      motionRef.current.update(agents, performance.now(), prefersReducedMotion?.matches ?? false);
+      dirtyRef.current = true;
+    }
+    syncMotion();
+    prefersReducedMotion?.addEventListener("change", syncMotion);
     projectNameRef.current = projectName;
     countTextRef.current = countText;
     labelsRef.current = labels;
+    selectedKeyRef.current = selectedKey;
     collapsedRef.current = collapsed;
-    dirtyRef.current = true;
-  }, [agents, projectName, countText, labels, collapsed]);
+    return () => prefersReducedMotion?.removeEventListener("change", syncMotion);
+  }, [agents, projectName, countText, labels, collapsed, selectedKey]);
 
   useEffect(() => {
     if (!effects || effects.length === 0) return;
@@ -196,16 +219,18 @@ export function PixelCanvas({
     dirtyRef.current = true;
   }, [labels]);
 
-  const draw = useCallback((ctx: CanvasRenderingContext2D) => {
-    paintScene(
+  const draw = useCallback((ctx: CanvasRenderingContext2D, now: number) => {
+    paintedRef.current = motionRef.current.frame(now);
+    labelsByAgentRef.current = paintScene(
       ctx,
       backgroundRef.current,
       labelsRef.current,
-      agentsRef.current,
+      paintedRef.current,
       projectNameRef.current,
       countTextRef.current,
       frameRef.current,
       activeEffectsRef.current,
+      selectedKeyRef.current,
     );
     dirtyRef.current = false;
   }, []);
@@ -227,8 +252,9 @@ export function PixelCanvas({
           effs[i].elapsed += delta;
           if (effs[i].elapsed >= effs[i].duration) effs.splice(i, 1);
         }
+        if (motionRef.current.walking) dirtyRef.current = true;
         const ctx = ctxRef.current;
-        if (ctx && dirtyRef.current) draw(ctx);
+        if (ctx && dirtyRef.current) draw(ctx, now);
       }
       animFrameRef.current = requestAnimationFrame(loop);
     },
@@ -241,11 +267,23 @@ export function PixelCanvas({
     if (!ctx) return;
     ctxRef.current = ctx;
     ctx.imageSmoothingEnabled = false;
-    draw(ctx);
     lastTimeRef.current = performance.now();
+    draw(ctx, lastTimeRef.current);
     animFrameRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(animFrameRef.current);
   }, [draw, loop]);
+
+  function hitAgent(event: MouseEvent<HTMLCanvasElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) * SCENE_W / bounds.width;
+    const y = (event.clientY - bounds.top) * SCENE_H / bounds.height;
+    const contains = (rect: ReturnType<typeof slotRect>) =>
+      x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+    const sprites = paintedRef.current;
+    // Labels are painted above every sprite. Within each layer, the last drawn wins.
+    const labelIndex = labelsByAgentRef.current.findLastIndex((bounds) => bounds && contains(bounds));
+    return sprites[labelIndex] ?? sprites.findLast((sprite) => contains(slotRect(sprite.slot)));
+  }
 
   return (
     <canvas
@@ -253,6 +291,14 @@ export function PixelCanvas({
       width={SCENE_W * SCALE}
       height={SCENE_H * SCALE}
       className="w-full"
+      aria-hidden="true"
+      onClick={(event) => {
+        const sprite = hitAgent(event);
+        if (sprite) onAgentSelect?.(sprite.key);
+      }}
+      onMouseMove={(event) => {
+        event.currentTarget.style.cursor = onAgentSelect && hitAgent(event) ? "pointer" : "";
+      }}
       data-testid="pixel-canvas"
       style={{ imageRendering: "pixelated", aspectRatio: `${SCENE_W} / ${SCENE_H}` }}
     />

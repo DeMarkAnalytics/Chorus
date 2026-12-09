@@ -9,7 +9,7 @@ import {
   updateProjectWithAgentCwds,
 } from "@/services/project-agent-cwd.service";
 import { revalidatePath } from "next/cache";
-import { getActiveSessionsForProject, type TaskSessionInfo } from "@/services/session.service";
+import { getProjectWorkspaceAgents, type WorkspaceAgent } from "@/services/agent-activity.service";
 import logger from "@/lib/logger";
 import {
   denyUnlessProjectAccess,
@@ -94,23 +94,24 @@ export async function updateProjectAction(
   }
 }
 
-export async function getProjectActiveSessionsAction(projectUuid: string): Promise<{
+export async function getProjectWorkspaceAgentsAction(projectUuid: string): Promise<{
   success: boolean;
-  data?: TaskSessionInfo[];
+  data?: WorkspaceAgent[];
   error?: string;
+  accessDenied?: boolean;
 }> {
   const auth = await getServerAuthContext();
   if (!auth) {
-    return { success: false, error: "Unauthorized" };
+    return { success: false, error: "Unauthorized", accessDenied: true };
   }
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
-  if (denied) return denied;
+  if (denied) return { ...denied, accessDenied: true };
 
   try {
-    const sessions = await getActiveSessionsForProject(auth.companyUuid, projectUuid);
-    return { success: true, data: sessions };
+    const agents = await getProjectWorkspaceAgents(auth.companyUuid, projectUuid, { viewerUuid: auth.actorUuid });
+    return { success: true, data: agents };
   } catch (error) {
-    logger.error({ err: error }, "Failed to fetch active sessions");
-    return { success: false, error: "Failed to fetch active sessions" };
+    logger.error({ err: error }, "Failed to fetch workspace agents");
+    return { success: false, error: "Failed to fetch workspace agents" };
   }
 }

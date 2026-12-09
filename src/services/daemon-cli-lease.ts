@@ -60,6 +60,11 @@ export function hasExpiredCliLease(session: CliLeaseFields, now: Date = new Date
   return session.cliLeaseHolder != null && !isCliLeased(session, now);
 }
 
+/** Prisma `DaemonSessionWhereInput` fragment equivalent to {@link isCliLeased}. */
+export function cliLeasedWhere(now: Date = new Date()) {
+  return { cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } };
+}
+
 /** Prisma `DaemonSessionWhereInput` fragment: sessions with no live CLI lease at `now`. */
 export function notCliLeasedWhere(now: Date = new Date()) {
   return {

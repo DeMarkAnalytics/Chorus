@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockPrisma = vi.hoisted(() => ({
+  agent: { findMany: vi.fn() },
   agentInstance: { findMany: vi.fn() },
   task: { findMany: vi.fn() },
   idea: { findMany: vi.fn() },
@@ -10,9 +11,17 @@ const mockPrisma = vi.hoisted(() => ({
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
 const getReported = vi.hoisted(() => vi.fn());
-vi.mock("@/services/session.service", () => ({ getReportedActivitiesForAgents: getReported }));
+vi.mock("@/services/session.service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/services/session.service")>(),
+  getReportedActivitiesForAgents: getReported,
+}));
+const getMembers = vi.hoisted(() => vi.fn());
+vi.mock("@/services/project-access.service", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/services/project-access.service")>(),
+  privateProjectMemberUuids: getMembers,
+}));
 
-import { getAgentActivities } from "@/services/agent-activity.service";
+import { getAgentActivities, getProjectWorkspaceAgents } from "@/services/agent-activity.service";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const company = "company-1";
@@ -40,8 +49,8 @@ describe("getAgentActivities", () => {
 
   it("derives working, and waiting on review for a task in to_verify", async () => {
     mockPrisma.task.findMany.mockResolvedValue([
-      { uuid: "t1", title: "T1", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" },
-      { uuid: "t2", title: "T2", status: "to_verify", assigneeType: "agent", assigneeUuid: "a2" },
+      { uuid: "t1", title: "T1", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] },
+      { uuid: "t2", title: "T2", status: "to_verify", assigneeType: "agent", assigneeUuid: "a2", sessionCheckins: [] },
     ]);
     const r = await getAgentActivities(company, ["a1", "a2"], { now });
     expect(r.get("a1")).toMatchObject({ activity: "working", entity: { uuid: "t1" } });
@@ -52,11 +61,28 @@ describe("getAgentActivities", () => {
     });
   });
 
+  it("links current task check-ins even when the task is assigned to someone else", async () => {
+    mockPrisma.task.findMany.mockResolvedValue([{
+      uuid: "t1", title: "Task", status: "in_progress", assigneeType: "user", assigneeUuid: "person",
+      sessionCheckins: [{ session: { agentUuid: "a1" } }],
+    }]);
+    const result = await getAgentActivities(company, ["a1"], { now, projectUuid: "p1" });
+    expect(result.get("a1")).toMatchObject({ activity: "working", entity: { uuid: "t1" } });
+    expect(result.has("person")).toBe(false);
+    expect(mockPrisma.task.findMany.mock.calls[0][0].where.OR).toContainEqual({
+      sessionCheckins: { some: {
+        checkoutAt: null,
+        session: { companyUuid: company, agentUuid: { in: ["a1"] }, status: "active",
+          lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } },
+      } },
+    });
+  });
+
   it("counts a claimed but unstarted task as working, preferring in_progress", async () => {
     mockPrisma.task.findMany.mockResolvedValue([
-      { uuid: "t-claimed", title: "C", status: "assigned", assigneeType: "agent", assigneeUuid: "a1" },
-      { uuid: "t-only", title: "O", status: "assigned", assigneeType: "agent", assigneeUuid: "a2" },
-      { uuid: "t-active", title: "A", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" },
+      { uuid: "t-claimed", title: "C", status: "assigned", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] },
+      { uuid: "t-only", title: "O", status: "assigned", assigneeType: "agent", assigneeUuid: "a2", sessionCheckins: [] },
+      { uuid: "t-active", title: "A", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] },
     ]);
     const r = await getAgentActivities(company, ["a1", "a2"], { now });
     expect(r.get("a1")).toMatchObject({ activity: "working", entity: { uuid: "t-active" } });
@@ -76,14 +102,17 @@ describe("getAgentActivities", () => {
     });
     expect(mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0].where).toMatchObject({
       status: "running",
-      trigger: "research_requested",
+      OR: [
+        { trigger: { not: "cli_session" } },
+        { session: { cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } },
+      ],
     });
   });
 
   it("resolves agent_instance assignees to their agent", async () => {
     mockPrisma.agentInstance.findMany.mockResolvedValue([{ uuid: "inst-1", agentUuid: "a1" }]);
     mockPrisma.task.findMany.mockResolvedValue([
-      { uuid: "t1", title: "T1", status: "in_progress", assigneeType: "agent_instance", assigneeUuid: "inst-1" },
+      { uuid: "t1", title: "T1", status: "in_progress", assigneeType: "agent_instance", assigneeUuid: "inst-1", sessionCheckins: [] },
     ]);
     const r = await getAgentActivities(company, ["a1"], { now, projectUuid: "p1" });
     expect(r.get("a1")?.activity).toBe("working");
@@ -108,20 +137,54 @@ describe("getAgentActivities", () => {
       trigger: "research_requested",
       startedAt: new Date(now.getTime() - 1000),
       endedAt: null,
-      session: { agentUuid, directIdeaUuid: ideaUuid },
+      session: { sessionId: ideaUuid, agentUuid, directIdeaUuid: ideaUuid, cliLeaseExpiresAt: null },
     });
     mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([turn("a1", "i1"), turn("a2", "i-other-project")]);
     mockPrisma.idea.findMany.mockImplementation(async ({ where }) =>
-      where.uuid ? [{ uuid: "i1", title: "Idea" }] : [],
+      where.uuid ? [
+        { uuid: "i1", title: "Idea", projectUuid: "p1" },
+        { uuid: "i-other-project", title: "Other idea", projectUuid: "p2" },
+      ] : [],
     );
     const r = await getAgentActivities(company, ["a1", "a2"], { now, projectUuid: "p1" });
     expect(r.get("a1")).toMatchObject({ activity: "researching", entity: { uuid: "i1" } });
     expect(r.get("a2")?.activity).toBe("idle");
   });
 
+  it("keeps live project review and CLI work linked without counting an expired CLI lease", async () => {
+    function turn(agentUuid: string, trigger: string, cliLeaseExpiresAt: Date | null, cliLeaseHolder: string | null = "lease") {
+      return {
+        status: "running", trigger, startedAt: new Date(now.getTime() - 1000), endedAt: null,
+        session: { sessionId: `review:task:${agentUuid}`, agentUuid, directIdeaUuid: null, cliLeaseHolder, cliLeaseExpiresAt },
+      };
+    }
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
+      turn("a1", "review_requested", null),
+      turn("a2", "cli_session", new Date(now.getTime() + 1000)),
+      turn("a3", "cli_session", now),
+      turn("a4", "review_requested", null),
+      turn("a5", "cli_session", new Date(now.getTime() + 1000), null),
+    ]);
+    mockPrisma.task.findMany.mockImplementation(async ({ where }) => where.uuid ? [
+      { uuid: "a1", title: "Review task", projectUuid: "p1" },
+      { uuid: "a2", title: "CLI work", projectUuid: "p1" },
+      { uuid: "a3", title: "Expired work", projectUuid: "p1" },
+      { uuid: "a4", title: "Other project", projectUuid: "p2" },
+      { uuid: "a5", title: "Incomplete lease", projectUuid: "p1" },
+    ] : []);
+
+    const result = await getAgentActivities(company, ["a1", "a2", "a3", "a4", "a5"], { now, projectUuid: "p1" });
+    expect(result.get("a1")).toEqual({ activity: "working", source: "lifecycle",
+      entity: { type: "task", uuid: "a1", title: "Review task" } });
+    expect(result.get("a2")).toMatchObject({ activity: "working", entity: { uuid: "a2" } });
+    expect(result.get("a3")).toEqual({ activity: "idle", source: "lifecycle" });
+    expect(result.get("a4")).toEqual({ activity: "idle", source: "lifecycle" });
+    expect(result.get("a5")).toEqual({ activity: "idle", source: "lifecycle" });
+  });
+
   it("lets a fresh report override the lifecycle", async () => {
     mockPrisma.task.findMany.mockResolvedValue([
-      { uuid: "t1", title: "T1", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" },
+      { uuid: "t1", title: "T1", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] },
     ]);
     getReported.mockResolvedValue(
       new Map([["a1", { activity: "waiting", waitingOn: "machine", reason: "ci", reportedAt: now }]]),
@@ -129,5 +192,52 @@ describe("getAgentActivities", () => {
     const r = await getAgentActivities(company, ["a1"], { now });
     expect(r.get("a1")).toMatchObject({ activity: "waiting", source: "reported", wait: { on: "machine" } });
     expect(getReported).toHaveBeenCalledWith(company, ["a1"], now);
+  });
+});
+
+describe("getProjectWorkspaceAgents", () => {
+  it("includes online agents without assignments and scopes presence and work to the viewer's project", async () => {
+    getMembers.mockResolvedValue(["owner-1"]);
+    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "One" }, { uuid: "a2", name: "Two" }]);
+    mockPrisma.task.findMany.mockResolvedValue([
+      { uuid: "t1", title: "Task", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] },
+    ]);
+
+    const agents = await getProjectWorkspaceAgents(company, "p1", { now });
+    expect(agents).toEqual([
+      { key: "a1", name: "One", activity: "working", source: "lifecycle", entity: { type: "task", uuid: "t1", title: "Task" } },
+      { key: "a2", name: "Two", activity: "idle", source: "lifecycle" },
+    ]);
+    expect(getMembers).toHaveBeenCalledWith(company, "p1");
+    expect(mockPrisma.agent.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        companyUuid: company,
+        ownerUuid: { in: ["owner-1"] },
+        OR: [
+          { sessions: { some: { companyUuid: company, status: "active", lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } } } },
+          { daemonConnections: { some: { companyUuid: company, status: "online", lastSeenAt: { gte: new Date("2026-12-08T11:58:30Z") } } } },
+          { daemonSessions: { some: { companyUuid: company, cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } } },
+        ],
+      },
+    }));
+    expect(mockPrisma.task.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ companyUuid: company, projectUuid: "p1" }),
+    }));
+  });
+});
+
+describe("workspace report visibility", () => {
+  it("shares the wait category and keeps unscoped reason text with the agent owner", async () => {
+    getMembers.mockResolvedValue(null);
+    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "One", ownerUuid: "owner" }]);
+    getReported.mockResolvedValue(new Map([
+      ["a1", { activity: "waiting", waitingOn: "human", reason: "Private review details", reportedAt: now }],
+    ]));
+    const options = { now, viewerUuid: "viewer" };
+    const [shared] = await getProjectWorkspaceAgents(company, "project", options);
+    expect(shared).toMatchObject({ activity: "waiting", source: "reported", wait: { on: "human" } });
+    expect(shared).not.toHaveProperty("reason");
+    const [owned] = await getProjectWorkspaceAgents(company, "project", { ...options, viewerUuid: "owner" });
+    expect(owned.reason).toBe("Private review details");
   });
 });

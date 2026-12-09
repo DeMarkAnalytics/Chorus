@@ -1364,7 +1364,39 @@
     "zoneWhiteboards": "ホワイトボード",
     "zoneArcade": "ゲームコーナー",
     "agentCount": "{count} エージェント",
-    "agentCountHidden": "{count} エージェント（{hidden} 件は非表示）"
+    "agentCountHidden": "{count} エージェント（{hidden} 件は非表示）",
+    "refreshFailed": "ワークスペースの活動を更新できませんでした。",
+    "inspectAgent": "エージェントを確認",
+    "relatedWork": "現在の作業",
+    "agentActivity": "エージェントの活動",
+    "state": {
+      "working": "作業中",
+      "waiting": "待機中",
+      "researching": "調査中",
+      "planning": "計画中",
+      "idle": "アイドル"
+    },
+    "source": {
+      "lifecycle": "Chorus の状態から判定",
+      "reported": "エージェントの報告"
+    },
+    "reason": {
+      "working": "作業が進行中です",
+      "researching": "調査が進行中です",
+      "planning": "アイデアを検討中、または提案を作成中です",
+      "idle": "このプロジェクトに進行中の割り当てはありません",
+      "reported": "エージェントが報告した活動です"
+    },
+    "waitingOn": {
+      "human": "人の対応を待っています",
+      "machine": "システムの処理を待っています"
+    },
+    "waitingForReview": "タスクのレビューを待っています",
+    "entity": {
+      "task": "タスクを開く",
+      "idea": "アイデアを開く",
+      "proposal": "提案を開く"
+    }
   },
   "notifications": {
     "title": "通知",

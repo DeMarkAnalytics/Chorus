@@ -111,6 +111,19 @@ describe("resolveActivity — waiting", () => {
   });
 });
 
+describe("resolveActivity — live work precedence", () => {
+  it("keeps live project work ahead of planning, after assigned tasks and research", () => {
+    const activeWork = { type: "task", uuid: "review-target" } as const;
+    const research = { type: "idea", uuid: "research-target" } as const;
+    const lifecycle = { activeWork: [activeWork], planning: [idea] };
+    expect(resolveActivity({ lifecycle, now })).toMatchObject({ activity: "working", entity: activeWork });
+    expect(resolveActivity({ lifecycle: { ...lifecycle, researching: [research] }, now }))
+      .toMatchObject({ activity: "researching", entity: research });
+    expect(resolveActivity({ lifecycle: { ...lifecycle, researching: [research], workingTasks: [task] }, now }))
+      .toMatchObject({ activity: "working", entity: task });
+  });
+});
+
 describe("resolveActivity — reported override", () => {
   it("overrides the lifecycle with a fresh report", () => {
     const r = resolveActivity({
@@ -118,7 +131,17 @@ describe("resolveActivity — reported override", () => {
       reported: { activity: "researching", reason: "reading docs", reportedAt: ago(60_000) },
       now,
     });
-    expect(r).toEqual({ activity: "researching", source: "reported", reason: "reading docs" });
+    expect(r).toEqual({ activity: "researching", source: "reported", reason: "reading docs", relatedEntity: task });
+  });
+
+  it("keeps a reported working pose linked to its live turn ahead of unrelated research", () => {
+    const activeWork = { type: "task", uuid: "review-target" } as const;
+    const resolved = resolveActivity({
+      lifecycle: { activeWork: [activeWork], researching: [idea] },
+      reported: { activity: "working", reportedAt: now },
+      now,
+    });
+    expect(resolved).toEqual({ activity: "working", source: "reported", entity: activeWork });
   });
 
   it("links the matching lifecycle entity to a reported activity", () => {

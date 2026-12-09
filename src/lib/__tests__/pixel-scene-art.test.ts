@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
+import type { AgentActivity } from "@/lib/agent-activity";
 import { drawAgent, drawAgentLabel, drawSceneBackground, drawTopBar } from "@/lib/pixel-scene-art";
-import { ACTIVITY_ZONE, ZONES, labelRect, type PixelActivity, type PlacedAgent } from "@/lib/pixel-scene-layout";
+import { ACTIVITY_ZONE, ZONES, labelRect, type PlacedAgent } from "@/lib/pixel-scene-layout";
 
 // Records fill calls; enough of CanvasRenderingContext2D for the painters.
 function recordingCtx(charW = 3.01) {
@@ -21,7 +22,7 @@ function recordingCtx(charW = 3.01) {
 
 const labels = { desks: "D", library: "L", whiteboards: "W", arcade: "A" };
 
-function placed(activity: PixelActivity, name = "Homer"): PlacedAgent {
+function placed(activity: AgentActivity, name = "Homer"): PlacedAgent {
   const zone = ACTIVITY_ZONE[activity];
   return { key: `k-${activity}`, name, activity, zone, home: 3, slot: ZONES[zone].slots[3] };
 }
@@ -41,7 +42,7 @@ describe("pixel scene art", () => {
     expect(texts[1]).toBe("3 agents");
   });
 
-  it.each(["working", "waiting", "researching", "planning", "idle"] as PixelActivity[])(
+  it.each(["working", "waiting", "researching", "planning", "idle"] as AgentActivity[])(
     "draws a %s agent within a few pixels of its slot",
     (activity) => {
       for (const frame of [0, 1]) {
