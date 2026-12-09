@@ -68,12 +68,12 @@ export function DiscussionDrawer({
         </SheetTrigger>
         <SheetContent
           side="right"
-          className="w-full p-0 flex flex-col sm:max-w-none"
+          className="w-full md:w-[480px] p-0 flex flex-col sm:max-w-none"
           style={resizablePanelStyle(panelWidth)}
         >
           {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}
           {/* Radix owns SheetContent's id (the trigger's aria-controls), so the handle points here. */}
-          <div id={panelId} className="flex min-h-0 flex-1 flex-col">
+          <div id={panelId} className="flex min-h-0 flex-1 flex-col gap-4">
             <SheetHeader className="border-b border-[#F0EDE8] dark:border-[#26241f] px-6 py-4">
               <SheetTitle className="flex items-center gap-2 text-base">
                 <MessageCircle className="h-[18px] w-[18px]" />

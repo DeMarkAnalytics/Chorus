@@ -28,5 +28,7 @@ export function expectResizedPanel(width: number): HTMLElement {
   expect(document.getElementById(handle.getAttribute("aria-controls") ?? "")).not.toBeNull();
   const panel = handle.parentElement!;
   expect(panel.style.width).toBe(`${width}px`);
+  // Server render and first paint use the class width until the hook's layout effect runs.
+  expect(panel.className).toContain("md:w-[480px]");
   return panel;
 }

@@ -443,7 +443,7 @@ export function IdeaDetailPanel({
       {/* Panel */}
       <div
         id={panelId}
-        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full flex-col bg-card shadow-xl border-l border-border ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`}
+        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full md:w-[480px] flex-col bg-card shadow-xl border-l border-border ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`}
         style={resizablePanelStyle(panelWidth)}
       >
         {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}

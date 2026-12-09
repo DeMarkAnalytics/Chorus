@@ -206,14 +206,15 @@ describe("TaskDetailPanel — shared resize", () => {
   });
 
   it("offsets a side-by-side panel by the shared width", async () => {
-    const restore = mockDesktopPanelViewport(600);
+    // 1600px viewport: two docked panels cap at 640 each.
+    const restore = mockDesktopPanelViewport(700);
     try {
       render(
         <NextIntlClientProvider locale="en" messages={en}>
           <TaskDetailPanel task={task} projectUuid="project-1" currentUserUuid="user-1" onClose={vi.fn()} mode="sidebyside" />
         </NextIntlClientProvider>,
       );
-      await waitFor(() => expect(expectResizedPanel(600).style.right).toBe("600px"));
+      await waitFor(() => expect(expectResizedPanel(640).style.right).toBe("640px"));
     } finally {
       restore();
     }

@@ -303,7 +303,9 @@ function IdeaDetailPanelContent({
   }, []);
 
   // Slide-in animation
-  const panelWidth = useResizablePanelWidth();
+  const panelWidth = useResizablePanelWidth({
+    pair: isWideScreen && (selectedTask !== null || selectedDoc !== null) ? "outer" : undefined,
+  });
   const panelId = useId();
   const [hasAnimated, setHasAnimated] = useState(false);
   useEffect(() => {
@@ -672,7 +674,7 @@ function IdeaDetailPanelContent({
       {/* Panel */}
       <div
         id={panelId}
-        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full flex-col border-l border-border bg-card shadow-xl ${
+        className={`fixed right-0 top-14 md:top-0 z-50 flex h-[calc(100%-3.5rem)] md:h-full w-full md:w-[480px] flex-col border-l border-border bg-card shadow-xl ${
           hasAnimated ? "" : "animate-in slide-in-from-right duration-300"
         }`}
         style={resizablePanelStyle(panelWidth)}

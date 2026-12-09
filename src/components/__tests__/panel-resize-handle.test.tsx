@@ -11,13 +11,14 @@ import {
   PANEL_PERSIST_DELAY_MS,
   PANEL_WIDTH_STORAGE_KEY,
   useResizablePanelWidth,
+  type PanelPair,
 } from "@/hooks/use-resizable-panel-width";
 
-function Harness() {
-  const { width, handleProps, isResizable } = useResizablePanelWidth();
+function Harness({ pair, id = "panel" }: { pair?: PanelPair; id?: string }) {
+  const { width, handleProps, isResizable } = useResizablePanelWidth({ pair });
   return (
-    <div id="panel" data-testid="panel" style={isResizable ? { width } : undefined}>
-      {isResizable && <PanelResizeHandle {...handleProps} aria-controls="panel" />}
+    <div id={id} data-testid={id} style={isResizable ? { width } : undefined}>
+      {isResizable && <PanelResizeHandle {...handleProps} aria-controls={id} />}
     </div>
   );
 }
@@ -197,5 +198,42 @@ describe("PanelResizeHandle", () => {
     vi.advanceTimersByTime(PANEL_PERSIST_DELAY_MS);
     expect(panelWidth()).toBe("800px");
     expect(window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY)).toBe("900");
+  });
+
+  it("does not lower the shared width for open panels on a drag that ends where it started", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
+    window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, "900");
+    render(<Harness />);
+    const h = handle();
+    fireEvent.pointerDown(h, { pointerId: 5, button: 0, clientX: 500 });
+    move(h, { pointerId: 5, clientX: 500 });
+    fireEvent.pointerUp(h, { pointerId: 5, clientX: 500 });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1600 });
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect(panelWidth()).toBe("900px");
+  });
+
+  it("caps two side-by-side panels at half the 80vw budget each", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
+    window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, "700");
+    render(
+      <>
+        <Harness pair="outer" id="outer" />
+        <Harness pair="inner" id="inner" />
+      </>,
+    );
+    expect(screen.getByTestId("outer").style.width).toBe("400px");
+    expect(screen.getByTestId("inner").style.width).toBe("400px");
+    fireEvent.keyDown(screen.getAllByRole("separator")[0], { key: "End" });
+    expect(screen.getByTestId("inner").style.width).toBe("400px");
+  });
+
+  it("moves the docked inner panel's edge with the pointer, not twice as far", () => {
+    render(<Harness pair="inner" id="inner" />);
+    const h = handle();
+    // The inner panel's left edge is at innerWidth - 2 * width.
+    fireEvent.pointerDown(h, { pointerId: 6, button: 0, clientX: 1000 });
+    move(h, { pointerId: 6, clientX: 900 });
+    expect(screen.getByTestId("inner").style.width).toBe("530px");
   });
 });
