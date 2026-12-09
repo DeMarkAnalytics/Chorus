@@ -184,8 +184,8 @@ export function drawAgent(ctx: Ctx, agent: SceneSprite, frame: number) {
     rect(ctx, x - 3, top + 13, 6, 2, pants);
   } else {
     const stride = walking ? (agent.step === 0 ? 1 : -1) : 0;
-    rect(ctx, x - 3 - stride, top + 13, 2, 5 - stride, pants);
-    rect(ctx, x + 1 + stride, top + 13, 2, 5 + stride, pants);
+    rect(ctx, x - 3 - stride, top + 13, 2, 5 - Math.max(0, stride), pants);
+    rect(ctx, x + 1 + stride, top + 13, 2, 5 - Math.max(0, -stride), pants);
   }
 
   if (walking) {

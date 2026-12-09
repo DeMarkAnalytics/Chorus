@@ -57,6 +57,16 @@ describe("pixel scene art", () => {
     },
   );
 
+  it.each([0, 1])("keeps the painted stride inside the slot on walking frame %i", (step) => {
+    const { ctx, rects } = recordingCtx();
+    const agent = placed("planning");
+    drawAgent(ctx, { ...agent, step }, step);
+    // The first rectangle is a translucent ground shadow, beneath the sprite.
+    for (const [, y, , height] of rects.slice(1)) {
+      expect(y + height).toBeLessThanOrEqual(agent.slot.y);
+    }
+  });
+
   it("shows a name that just fits in full", () => {
     const { ctx, texts } = recordingCtx();
     drawAgentLabel(ctx, placed("idle", "Homer"));
