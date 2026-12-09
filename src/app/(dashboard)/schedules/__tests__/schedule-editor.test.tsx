@@ -365,6 +365,18 @@ describe("ScheduleEditor existing schedules", () => {
     expect(onSave.mock.calls[0][0].cron).toBe("0 9 * * MON-FRI");
   }, SLOW_TEST);
 
+  it("shows and re-enters steps up to croner's field bounds", () => {
+    const { dialog } = renderEditor({ ...existing, cron: "0 0 */31 */12 *" });
+    expect(advancedSwitch(dialog)).not.toBeChecked();
+    const dayStep = builder(dialog).getByLabelText(b.stepLabel.dayOfMonth);
+    expect(dayStep).toHaveValue(31);
+    expect(dayStep).toHaveAttribute("max", "31");
+    fireEvent.change(dayStep, { target: { value: "31" } });
+    fireEvent.change(builder(dialog).getByLabelText(b.stepLabel.month), { target: { value: "12" } });
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByLabelText(e.cron)).toHaveValue("0 0 */31 */12 *");
+  }, SLOW_TEST);
+
   it("saves the canonical builder text once the schedule is edited", async () => {
     const { dialog, onSave } = renderEditor(existing);
     fireEvent.click(chip(dialog, "dayOfWeek", "Sat"));

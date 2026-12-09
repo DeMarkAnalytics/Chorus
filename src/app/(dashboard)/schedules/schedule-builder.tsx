@@ -37,14 +37,13 @@ const GRID: Record<CronFieldName, string> = {
 /** Builder default for a new schedule: every weekday at 9:00 AM. */
 export const DEFAULT_BUILDER_CRON = "0 9 * * 1-5";
 
-function maxStep(field: CronFieldName) {
-  return FIELD_VALUES[field].length - 1;
-}
+/** croner's largest accepted step per field, so any stored step the parser models can be shown and re-entered. */
+const MAX_STEP: Record<CronFieldName, number> = { minute: 60, hour: 24, dayOfMonth: 31, month: 12, dayOfWeek: 7 };
 
 function clampStep(text: string, field: CronFieldName): number {
   const step = Math.trunc(Number(text));
   if (!Number.isFinite(step) || step < 1) return 1;
-  return Math.min(step, maxStep(field));
+  return Math.min(step, MAX_STEP[field]);
 }
 
 const OTHER_DAY_FIELD: Partial<Record<CronFieldName, CronFieldName>> = {
@@ -93,7 +92,7 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
     const current = model[name];
     if (current.kind === kind) return;
     if (kind === "any") onChange(withField(model, name, { kind: "any" }));
-    else if (kind === "every") onChange(withField(model, name, { kind: "every", step: Math.min(2, maxStep(name)) }));
+    else if (kind === "every") onChange(withField(model, name, { kind: "every", step: 2 }));
     else onChange(withField(model, name, { kind: "values", values: [FIELD_VALUES[name][0]] }));
   }
 
@@ -135,7 +134,7 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
                     id={stepId}
                     type="number"
                     min={1}
-                    max={maxStep(name)}
+                    max={MAX_STEP[name]}
                     className="h-8 w-20"
                     value={field.step}
                     onChange={(event) =>
