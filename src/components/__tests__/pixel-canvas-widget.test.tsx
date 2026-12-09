@@ -129,6 +129,10 @@ describe("PixelCanvasWidget details", () => {
     }).mockResolvedValueOnce({
       success: true,
       data: [{ ...worker("a"), activity: "planning", entity: { type: "idea", uuid: "idea-1", title: "Plan build" } }],
+    }).mockResolvedValueOnce({
+      success: true,
+      data: [{ ...worker("a"), activity: "researching", source: "reported",
+        relatedEntity: { type: "task", uuid: "task-1", title: "Verify build" } }],
     });
     render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -145,5 +149,10 @@ describe("PixelCanvasWidget details", () => {
     expect(screen.getByText("reason.planning")).toBeTruthy();
     const link = screen.getByRole("link", { name: "Plan build" });
     expect(link.getAttribute("href")).toBe("/projects/p/dashboard?panel=idea-1");
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(canvasProps.last!.agents[0].zone).toBe("library");
+    expect(screen.getByText("relatedWork")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Verify build" }).getAttribute("href")).toBe("/projects/p/tasks/task-1");
   });
 });

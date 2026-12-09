@@ -1315,6 +1315,7 @@
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "agentCountHidden": "{count, plural, one {# agent} other {# agents}} (+{hidden} not shown)",
     "inspectAgent": "Inspect agent",
+    "relatedWork": "Current work",
     "agentActivity": "Agent activity",
     "state": {
       "working": "Working",

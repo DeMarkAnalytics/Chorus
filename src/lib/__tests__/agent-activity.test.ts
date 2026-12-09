@@ -118,7 +118,7 @@ describe("resolveActivity — reported override", () => {
       reported: { activity: "researching", reason: "reading docs", reportedAt: ago(60_000) },
       now,
     });
-    expect(r).toEqual({ activity: "researching", source: "reported", reason: "reading docs" });
+    expect(r).toEqual({ activity: "researching", source: "reported", reason: "reading docs", relatedEntity: task });
   });
 
   it("links the matching lifecycle entity to a reported activity", () => {

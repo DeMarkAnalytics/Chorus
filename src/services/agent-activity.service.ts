@@ -11,6 +11,8 @@ import {
 import { freshSessionWhereClause, getReportedActivitiesForAgents } from "@/services/session.service";
 import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
 import { privateProjectMemberUuids } from "@/services/project-access.service";
+import { CLI_SESSION_TRIGGER } from "@/services/daemon-cli-lease";
+import { resolveSessionProjects } from "@/services/turn-project.service";
 
 export interface WorkspaceAgent extends ResolvedActivity {
   key: string;
@@ -155,16 +157,23 @@ export async function getAgentActivities(
       where: {
         status: "running",
         endedAt: null,
-        trigger: RESEARCH_TRIGGER,
-        session: { companyUuid, agentUuid: { in: agentUuids }, directIdeaUuid: { not: null } },
+        startedAt: { not: null, lt: now },
+        session: { companyUuid, agentUuid: { in: agentUuids } },
+        OR: [
+          { trigger: { not: CLI_SESSION_TRIGGER } },
+          { session: { cliLeaseExpiresAt: { gt: now } } },
+        ],
       },
       select: {
         status: true,
         trigger: true,
         startedAt: true,
         endedAt: true,
-        session: { select: { agentUuid: true, directIdeaUuid: true } },
+        session: {
+          select: { sessionId: true, agentUuid: true, directIdeaUuid: true, cliLeaseExpiresAt: true },
+        },
       },
+      orderBy: { startedAt: "desc" },
     }),
     getReportedActivitiesForAgents(companyUuid, agentUuids, now),
   ]);
@@ -191,26 +200,20 @@ export async function getAgentActivities(
     push(signalsFor(signals, p.createdByUuid), "planning", { type: "proposal", uuid: p.uuid, title: p.title });
   }
 
-  const liveResearch = turns.filter((t) => isTurnRunning({ ...t, cliLeaseExpiresAt: null }, now));
-  if (liveResearch.length > 0) {
-    const researchIdeas = await prisma.idea.findMany({
-      where: {
-        companyUuid,
-        ...project,
-        uuid: { in: liveResearch.map((t) => t.session.directIdeaUuid!) },
-      },
-      select: { uuid: true, title: true },
-    });
-    const ideaByUuid = new Map(researchIdeas.map((i) => [i.uuid, i]));
-    for (const t of liveResearch) {
-      const idea = ideaByUuid.get(t.session.directIdeaUuid!);
-      if (idea) {
-        push(signalsFor(signals, t.session.agentUuid), "researching", {
-          type: "idea",
-          uuid: idea.uuid,
-          title: idea.title,
-        });
-      }
+  const liveTurns = turns.filter((turn) =>
+    isTurnRunning({ ...turn, cliLeaseExpiresAt: turn.session.cliLeaseExpiresAt }, now),
+  );
+  if (liveTurns.length > 0) {
+    const targets = await resolveSessionProjects(companyUuid, liveTurns.map((turn) => turn.session));
+    for (const turn of liveTurns) {
+      const target = targets.get(turn.session.sessionId);
+      if (!target || (projectUuid && target.projectUuid !== projectUuid)) continue;
+      const kind = turn.trigger === RESEARCH_TRIGGER && target.entityType === "idea" ? "researching" : "activeWork";
+      push(signalsFor(signals, turn.session.agentUuid), kind, {
+        type: target.entityType,
+        uuid: target.entityUuid,
+        title: target.title,
+      });
     }
   }
 

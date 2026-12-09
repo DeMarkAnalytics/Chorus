@@ -1315,6 +1315,7 @@
     "agentCount": "{count} 个智能体",
     "agentCountHidden": "{count} 个智能体（{hidden} 个未显示）",
     "inspectAgent": "查看智能体",
+    "relatedWork": "当前工作",
     "agentActivity": "智能体活动",
     "state": {
       "working": "工作中",

@@ -22,6 +22,7 @@ export const SCENE_W = 512;
 export const SCENE_H = 352;
 export const TOP_BAR_H = 16;
 export const AISLE_X = 275;
+export const ROOM_DIVIDERS = [127, 226];
 export const CHAR_W = 12;
 export const CHAR_H = 18;
 // Every zone has this many slots, so any split of this many agents fits.

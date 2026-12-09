@@ -102,7 +102,10 @@ describe("getAgentActivities", () => {
     });
     expect(mockPrisma.daemonSessionTurn.findMany.mock.calls[0][0].where).toMatchObject({
       status: "running",
-      trigger: "research_requested",
+      OR: [
+        { trigger: { not: "cli_session" } },
+        { session: { cliLeaseExpiresAt: { gt: now } } },
+      ],
     });
   });
 
@@ -134,15 +137,46 @@ describe("getAgentActivities", () => {
       trigger: "research_requested",
       startedAt: new Date(now.getTime() - 1000),
       endedAt: null,
-      session: { agentUuid, directIdeaUuid: ideaUuid },
+      session: { sessionId: ideaUuid, agentUuid, directIdeaUuid: ideaUuid, cliLeaseExpiresAt: null },
     });
     mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([turn("a1", "i1"), turn("a2", "i-other-project")]);
     mockPrisma.idea.findMany.mockImplementation(async ({ where }) =>
-      where.uuid ? [{ uuid: "i1", title: "Idea" }] : [],
+      where.uuid ? [
+        { uuid: "i1", title: "Idea", projectUuid: "p1" },
+        { uuid: "i-other-project", title: "Other idea", projectUuid: "p2" },
+      ] : [],
     );
     const r = await getAgentActivities(company, ["a1", "a2"], { now, projectUuid: "p1" });
     expect(r.get("a1")).toMatchObject({ activity: "researching", entity: { uuid: "i1" } });
     expect(r.get("a2")?.activity).toBe("idle");
+  });
+
+  it("keeps live project review and CLI work linked without counting an expired CLI lease", async () => {
+    function turn(agentUuid: string, trigger: string, cliLeaseExpiresAt: Date | null) {
+      return {
+        status: "running", trigger, startedAt: new Date(now.getTime() - 1000), endedAt: null,
+        session: { sessionId: `review:task:${agentUuid}`, agentUuid, directIdeaUuid: null, cliLeaseExpiresAt },
+      };
+    }
+    mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
+      turn("a1", "review_requested", null),
+      turn("a2", "cli_session", new Date(now.getTime() + 1000)),
+      turn("a3", "cli_session", now),
+      turn("a4", "review_requested", null),
+    ]);
+    mockPrisma.task.findMany.mockImplementation(async ({ where }) => where.uuid ? [
+      { uuid: "a1", title: "Review task", projectUuid: "p1" },
+      { uuid: "a2", title: "CLI work", projectUuid: "p1" },
+      { uuid: "a3", title: "Expired work", projectUuid: "p1" },
+      { uuid: "a4", title: "Other project", projectUuid: "p2" },
+    ] : []);
+
+    const result = await getAgentActivities(company, ["a1", "a2", "a3", "a4"], { now, projectUuid: "p1" });
+    expect(result.get("a1")).toEqual({ activity: "working", source: "lifecycle",
+      entity: { type: "task", uuid: "a1", title: "Review task" } });
+    expect(result.get("a2")).toMatchObject({ activity: "working", entity: { uuid: "a2" } });
+    expect(result.get("a3")).toEqual({ activity: "idle", source: "lifecycle" });
+    expect(result.get("a4")).toEqual({ activity: "idle", source: "lifecycle" });
   });
 
   it("lets a fresh report override the lifecycle", async () => {

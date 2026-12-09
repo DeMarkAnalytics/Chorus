@@ -47,7 +47,8 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
   const [placed, setPlaced] = useState<Array<PlacedAgent & WorkspaceAgent>>([]);
   const [selectedKey, setSelectedKey] = useState("");
   const selected = placed.find((agent) => agent.key === selectedKey);
-  const entity = selected?.entity ?? selected?.wait?.entity;
+  const activityEntity = selected?.entity ?? selected?.wait?.entity;
+  const entity = activityEntity ?? selected?.relatedEntity;
   const base = `/projects/${projectUuid}`;
   const entityHref = entity && (entity.type === "idea"
     ? `${base}/dashboard?panel=${entity.uuid}`
@@ -90,7 +91,8 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
 
   const fetchAgents = useCallback(async () => {
     if (!openRef.current) return;
-    const seq = ++fetchSeqRef.current;
+    const seq = fetchSeqRef.current + 1;
+    fetchSeqRef.current = seq;
     const result = await getProjectWorkspaceAgentsAction(projectUuid).catch(() => null);
     if (seq !== fetchSeqRef.current) return;
     if (!result?.success || !result.data) {
@@ -192,13 +194,16 @@ export function PixelCanvasWidget({ projectUuid, projectName }: PixelCanvasWidge
                   <p className="mt-1 wrap-anywhere text-muted-foreground">{selected.reason}</p>
                 )}
                 {entity && entityHref && (
-                  <Link
-                    href={entityHref}
-                    onClick={() => setOpen(false)}
-                    className="mt-1 inline-block wrap-anywhere font-medium text-foreground underline underline-offset-4"
-                  >
-                    {entity.title || t(`entity.${entity.type}`)}
-                  </Link>
+                  <p className="mt-1 wrap-anywhere">
+                    {!activityEntity && <span className="me-1 text-muted-foreground">{t("relatedWork")}</span>}
+                    <Link
+                      href={entityHref}
+                      onClick={() => setOpen(false)}
+                      className="font-medium text-foreground underline underline-offset-4"
+                    >
+                      {entity.title || t(`entity.${entity.type}`)}
+                    </Link>
+                  </p>
                 )}
               </section>
             )}

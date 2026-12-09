@@ -1315,6 +1315,7 @@
     "agentCount": "{count} エージェント",
     "agentCountHidden": "{count} エージェント（{hidden} 件は非表示）",
     "inspectAgent": "エージェントを確認",
+    "relatedWork": "現在の作業",
     "agentActivity": "エージェントの活動",
     "state": {
       "working": "作業中",

@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PixelCanvas } from "@/components/pixel-canvas";
 import { resolveActivity, type AgentLifecycleSignals } from "@/lib/agent-activity";
-import { SCENE_H, SCENE_W, ZONES, placeAgents, slotRect } from "@/lib/pixel-scene-layout";
+import { AISLE_X, ROOM_DIVIDERS, SCENE_H, SCENE_W, ZONES, placeAgents, slotRect } from "@/lib/pixel-scene-layout";
+import { SceneMotion } from "@/lib/pixel-scene-motion";
 
 const { drawAgent } = vi.hoisted(() => ({ drawAgent: vi.fn() }));
 vi.mock("@/lib/pixel-scene-art", () => ({
@@ -127,6 +128,25 @@ describe("PixelCanvas motion", () => {
         const seat = slotRect(occupant.slot);
         expect(mover.x < seat.x + seat.w && mover.x + mover.w > seat.x &&
           mover.y < seat.y + seat.h && mover.y + mover.h > seat.y).toBe(false);
+      }
+    }
+  });
+
+  it("keeps second-row departures indoors until the sprite reaches the aisle", () => {
+    const homes = new Map([["one", 15]]);
+    const motion = new SceneMotion();
+    const person = { key: "one", name: "One" };
+    for (const activity of ["researching", "planning"] as const) {
+      motion.update(placeAgents([{ ...person, activity }], homes), 0, true);
+      motion.frame(0);
+      motion.update(placeAgents([{ ...person, activity: "working" }], homes), 0, false);
+      for (let ms = 0; ms < 3200; ms += 16) {
+        const [sprite] = motion.frame(ms);
+        const body = slotRect(sprite.slot);
+        if (body.x + body.w <= AISLE_X + 11) continue;
+        for (const y of ROOM_DIVIDERS) {
+          expect(body.y < y + 3 && body.y + body.h > y).toBe(false);
+        }
       }
     }
   });

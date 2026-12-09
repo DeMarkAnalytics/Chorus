@@ -8,6 +8,7 @@ import {
   LABEL_GAP,
   LIBRARY_ROWS,
   LIBRARY_X0,
+  ROOM_DIVIDERS,
   SCENE_CAPACITY,
   SCENE_H,
   SCENE_W,
@@ -61,7 +62,7 @@ function drawFloor(ctx: Ctx) {
   for (let y = TOP_BAR_H; y < SCENE_H; y += 8) rect(ctx, 272, y, SCENE_W - 272, 1, "#b8a785");
   // Mark the shared aisle and leave it open through both room dividers.
   rect(ctx, AISLE_X - 8, TOP_BAR_H, 17, SCENE_H - TOP_BAR_H, "#bbb097");
-  for (const y of [118, 218]) {
+  for (const y of ROOM_DIVIDERS) {
     rect(ctx, AISLE_X + 11, y, SCENE_W - AISLE_X - 11, 3, "#6d6458");
   }
 }

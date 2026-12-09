@@ -1315,6 +1315,7 @@
     "agentCount": "에이전트 {count}명",
     "agentCountHidden": "에이전트 {count}명 ({hidden}명 숨김)",
     "inspectAgent": "에이전트 살펴보기",
+    "relatedWork": "현재 작업",
     "agentActivity": "에이전트 활동",
     "state": {
       "working": "작업 중",
