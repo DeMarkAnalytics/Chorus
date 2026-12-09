@@ -4,7 +4,7 @@ description: Chorus AI Agent collaboration platform for Hermes Agent — overvie
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.24.1"
+  version: "0.24.1-demark.1"
   category: project-management
   mcp_server: chorus
 ---

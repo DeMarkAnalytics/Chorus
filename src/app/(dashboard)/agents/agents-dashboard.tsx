@@ -11,15 +11,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { cn } from "@/lib/utils";
 import type { DashboardAgent, DashboardSession } from "@/services/agent-dashboard.service";
+import { AccountsSection, UsageTable } from "./agent-usage";
 import { useAgentDashboard } from "./use-agent-dashboard";
 
 const BUSY_WINDOWS = ["24h", "7d"] as const;
 type SortColumn = "name" | "status" | "heartbeat" | (typeof BUSY_WINDOWS)[number];
 type Sort = { column: SortColumn; direction: "ascending" | "descending" };
 type ViewMode = "list" | "grid";
+type DashboardTab = "presence" | "usage";
 
 // List cells by table-container width: wrap >= 1024px, truncate 768-1023px (full text in
 // `title`), scroll < 768px (truncated, table keeps a 768px minimum width).
@@ -78,18 +81,20 @@ const SORT_LABEL_KEYS = {
 } as const satisfies Record<SortColumn, string>;
 const SORT_COLUMNS = Object.keys(SORT_LABEL_KEYS) as SortColumn[];
 const VIEW_MODE_KEY = "chorus_agents_view_mode";
+const TAB_KEY = "chorus_agents_tab";
 
-function readViewMode(): ViewMode {
+function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
-    return localStorage.getItem(VIEW_MODE_KEY) === "grid" ? "grid" : "list";
+    const value = localStorage.getItem(key);
+    return allowed.find((v) => v === value) ?? fallback;
   } catch {
-    return "list";
+    return fallback;
   }
 }
 
-function writeViewMode(mode: ViewMode) {
+function writeStored(key: string, value: string) {
   try {
-    localStorage.setItem(VIEW_MODE_KEY, mode);
+    localStorage.setItem(key, value);
   } catch {
     // Storage can be unavailable (private mode, quota); the toggle still works for this visit.
   }
@@ -247,11 +252,21 @@ export function AgentsDashboard({
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [tableRef, measuredOverflow] = useElementWidth<HTMLDivElement, ListOverflow>(measureOverflow);
   const overflow = measuredOverflow ?? listOverflow(null);
-  useEffect(() => setViewMode(readViewMode()), []);
+  const [tab, setTab] = useState<DashboardTab>("presence");
+  useEffect(() => {
+    setViewMode(readStored<ViewMode>(VIEW_MODE_KEY, ["list", "grid"], "list"));
+    setTab(readStored<DashboardTab>(TAB_KEY, ["presence", "usage"], "presence"));
+  }, []);
+
+  function chooseTab(value: string) {
+    const next: DashboardTab = value === "usage" ? "usage" : "presence";
+    setTab(next);
+    writeStored(TAB_KEY, next);
+  }
 
   function chooseViewMode(mode: ViewMode) {
     setViewMode(mode);
-    writeViewMode(mode);
+    writeStored(VIEW_MODE_KEY, mode);
   }
 
   const sortLabel = (column: SortColumn) => t(SORT_LABEL_KEYS[column]);
@@ -291,7 +306,7 @@ export function AgentsDashboard({
               {t("lastRefreshed", { time: format.dateTime(generatedAt, { dateStyle: "medium", timeStyle: "medium" }) })}
             </time>
           )}
-          {!checkingAccess && !forbidden && (
+          {!checkingAccess && !forbidden && tab === "presence" && (
             <div role="group" aria-label={t("viewMode")} className="hidden self-center overflow-hidden rounded-lg border border-[#E5E2DC] dark:border-[#2a2a2e] md:flex">
               {(["list", "grid"] as const).map((mode) => {
                 const Icon = mode === "list" ? List : Grid2X2;
@@ -324,91 +339,103 @@ export function AgentsDashboard({
           {status === "loading" && <p role="status" className="text-sm text-muted-foreground">{t("loading")}</p>}
           {status === "error" && <p role="alert" className="rounded-md border p-4 text-sm">{t("error")}</p>}
           {status === "ready" && !agents.length && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
-          {generatedAt && agents.length > 0 && viewMode === "grid" && (
-            <div className="hidden space-y-4 md:block">
-              <div className="flex items-center gap-2 text-sm">
-                <Label htmlFor="agents-sort" className="font-normal text-muted-foreground">{t("sortBy")}</Label>
-                <Select
-                  value={sort.column}
-                  onValueChange={(value) => {
-                    const column = value as SortColumn;
-                    setSort({ column, direction: initialDirection(column) });
-                  }}
-                >
-                  <SelectTrigger id="agents-sort" size="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {SORT_COLUMNS.map((column) => <SelectItem key={column} value={column}>{sortLabel(column)}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={t(sort.direction === "ascending" ? "sortDescending" : "sortAscending")}
-                  title={t(sort.direction === "ascending" ? "sortDescending" : "sortAscending")}
-                  onClick={() => setSort((current) => ({
-                    ...current,
-                    direction: current.direction === "ascending" ? "descending" : "ascending",
-                  }))}
-                >
-                  {sort.direction === "ascending" ? <ArrowUp aria-hidden="true" className="size-4" /> : <ArrowDown aria-hidden="true" className="size-4" />}
-                </Button>
-              </div>
-              <ul aria-labelledby="agents-heading" className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {agents.map((agent) => (
-                  <li key={agent.uuid} className="min-w-0">
-                    <AgentCard agent={agent} generatedAt={generatedAt} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           {generatedAt && agents.length > 0 && (
-            // Grid mode is desktop-only, like Projects; below md the table stays.
-            <div
-              ref={tableRef}
-              data-overflow={overflow}
-              className={cn("overflow-hidden rounded-md border", viewMode === "grid" && "md:hidden")}
-            >
-              <Table aria-labelledby="agents-heading" className={cn("table-fixed", overflow === "scroll" && "min-w-[768px]")}>
-                <TableHeader>
-                  <TableRow className="[&>th]:whitespace-normal">
-                    {sortHeader("name", sortLabel("name"))}
-                    <TableHead scope="col" className={COLUMN_WIDTH.owner}>{t("owner")}</TableHead>
-                    {sortHeader("status", sortLabel("status"))}
-                    <TableHead scope="col" className={COLUMN_WIDTH.activeSessions}>{t("activeSessions")}</TableHead>
-                    <TableHead scope="col" className={COLUMN_WIDTH.checkins}>{t("checkins")}</TableHead>
-                    {sortHeader("heartbeat", sortLabel("heartbeat"))}
-                    {BUSY_WINDOWS.map((window) => sortHeader(window, sortLabel(window)))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {agents.map((agent) => (
-                    <TableRow key={agent.uuid} className="[&>td]:align-top [&>td]:whitespace-normal">
-                      <TableCell className="font-medium">
-                        <CellText text={agent.name} overflow={overflow} />
-                      </TableCell>
-                      <TableCell>
-                        <CellText text={agent.owner?.name ?? common("unknown")} overflow={overflow} />
-                      </TableCell>
-                      <TableCell><Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge></TableCell>
-                      <TableCell className="tabular-nums">{agent.activeSessions.length}</TableCell>
-                      <TableCell>
-                        <SessionList sessions={agent.activeSessions} overflow={overflow} />
-                      </TableCell>
-                      <TableCell><Heartbeat agent={agent} generatedAt={generatedAt} /></TableCell>
-                      {BUSY_WINDOWS.map((window) => (
-                        <TableCell key={window} className="tabular-nums">
-                          <BusyPercent agent={agent} window={window} />
-                        </TableCell>
-                      ))}
+            <Tabs value={tab} onValueChange={chooseTab} className="gap-4">
+              <TabsList aria-label={t("tabsLabel")}>
+                <TabsTrigger value="presence">{t("presenceTab")}</TabsTrigger>
+                <TabsTrigger value="usage">{t("usageTab")}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="presence" className="space-y-4">
+              {viewMode === "grid" && (
+                <div className="hidden space-y-4 md:block">
+                  <div className="flex items-center gap-2 text-sm">
+                    <Label htmlFor="agents-sort" className="font-normal text-muted-foreground">{t("sortBy")}</Label>
+                    <Select
+                      value={sort.column}
+                      onValueChange={(value) => {
+                        const column = value as SortColumn;
+                        setSort({ column, direction: initialDirection(column) });
+                      }}
+                    >
+                      <SelectTrigger id="agents-sort" size="sm">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SORT_COLUMNS.map((column) => <SelectItem key={column} value={column}>{sortLabel(column)}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t(sort.direction === "ascending" ? "sortDescending" : "sortAscending")}
+                      title={t(sort.direction === "ascending" ? "sortDescending" : "sortAscending")}
+                      onClick={() => setSort((current) => ({
+                        ...current,
+                        direction: current.direction === "ascending" ? "descending" : "ascending",
+                      }))}
+                    >
+                      {sort.direction === "ascending" ? <ArrowUp aria-hidden="true" className="size-4" /> : <ArrowDown aria-hidden="true" className="size-4" />}
+                    </Button>
+                  </div>
+                  <ul aria-labelledby="agents-heading" className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {agents.map((agent) => (
+                      <li key={agent.uuid} className="min-w-0">
+                        <AgentCard agent={agent} generatedAt={generatedAt} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {/* Grid mode is desktop-only, like Projects; below md the table stays. */}
+              <div
+                ref={tableRef}
+                data-overflow={overflow}
+                className={cn("overflow-hidden rounded-md border", viewMode === "grid" && "md:hidden")}
+              >
+                <Table aria-labelledby="agents-heading" className={cn("table-fixed", overflow === "scroll" && "min-w-[768px]")}>
+                  <TableHeader>
+                    <TableRow className="[&>th]:whitespace-normal">
+                      {sortHeader("name", sortLabel("name"))}
+                      <TableHead scope="col" className={COLUMN_WIDTH.owner}>{t("owner")}</TableHead>
+                      {sortHeader("status", sortLabel("status"))}
+                      <TableHead scope="col" className={COLUMN_WIDTH.activeSessions}>{t("activeSessions")}</TableHead>
+                      <TableHead scope="col" className={COLUMN_WIDTH.checkins}>{t("checkins")}</TableHead>
+                      {sortHeader("heartbeat", sortLabel("heartbeat"))}
+                      {BUSY_WINDOWS.map((window) => sortHeader(window, sortLabel(window)))}
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {agents.map((agent) => (
+                      <TableRow key={agent.uuid} className="[&>td]:align-top [&>td]:whitespace-normal">
+                        <TableCell className="font-medium">
+                          <CellText text={agent.name} overflow={overflow} />
+                        </TableCell>
+                        <TableCell>
+                          <CellText text={agent.owner?.name ?? common("unknown")} overflow={overflow} />
+                        </TableCell>
+                        <TableCell><Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge></TableCell>
+                        <TableCell className="tabular-nums">{agent.activeSessions.length}</TableCell>
+                        <TableCell>
+                          <SessionList sessions={agent.activeSessions} overflow={overflow} />
+                        </TableCell>
+                        <TableCell><Heartbeat agent={agent} generatedAt={generatedAt} /></TableCell>
+                        {BUSY_WINDOWS.map((window) => (
+                          <TableCell key={window} className="tabular-nums">
+                            <BusyPercent agent={agent} window={window} />
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              </TabsContent>
+              <TabsContent value="usage" className="space-y-6">
+                <UsageTable agents={agents} now={generatedAt} />
+                <AccountsSection accounts={dashboard?.accounts ?? []} now={generatedAt} />
+              </TabsContent>
+            </Tabs>
           )}
         </>
       )}
