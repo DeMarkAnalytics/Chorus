@@ -11,7 +11,7 @@ import {
 import { freshSessionWhereClause, getReportedActivitiesForAgents } from "@/services/session.service";
 import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
 import { privateProjectMemberUuids } from "@/services/project-access.service";
-import { CLI_SESSION_TRIGGER } from "@/services/daemon-cli-lease";
+import { CLI_SESSION_TRIGGER, DAEMON_OWNED_TURN, cliLeasedWhere, isCliLeased } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
 
 export interface WorkspaceAgent extends ResolvedActivity {
@@ -37,7 +37,7 @@ export async function getProjectWorkspaceAgents(
           status: "online",
           lastSeenAt: { gte: new Date(now.getTime() - STALE_THRESHOLD_MS) },
         } } },
-        { daemonSessions: { some: { companyUuid, cliLeaseExpiresAt: { gt: now } } } },
+        { daemonSessions: { some: { companyUuid, ...cliLeasedWhere(now) } } },
       ],
     },
     select: { uuid: true, name: true, ownerUuid: true },
@@ -160,8 +160,8 @@ export async function getAgentActivities(
         startedAt: { not: null, lt: now },
         session: { companyUuid, agentUuid: { in: agentUuids } },
         OR: [
-          { trigger: { not: CLI_SESSION_TRIGGER } },
-          { session: { cliLeaseExpiresAt: { gt: now } } },
+          DAEMON_OWNED_TURN,
+          { session: cliLeasedWhere(now) },
         ],
       },
       select: {
@@ -170,7 +170,9 @@ export async function getAgentActivities(
         startedAt: true,
         endedAt: true,
         session: {
-          select: { sessionId: true, agentUuid: true, directIdeaUuid: true, cliLeaseExpiresAt: true },
+          select: {
+            sessionId: true, agentUuid: true, directIdeaUuid: true, cliLeaseHolder: true, cliLeaseExpiresAt: true,
+          },
         },
       },
       orderBy: { startedAt: "desc" },
@@ -201,7 +203,8 @@ export async function getAgentActivities(
   }
 
   const liveTurns = turns.filter((turn) =>
-    isTurnRunning({ ...turn, cliLeaseExpiresAt: turn.session.cliLeaseExpiresAt }, now),
+    isTurnRunning({ ...turn, cliLeaseExpiresAt: turn.session.cliLeaseExpiresAt }, now)
+      && (turn.trigger !== CLI_SESSION_TRIGGER || isCliLeased(turn.session, now)),
   );
   if (liveTurns.length > 0) {
     const targets = await resolveSessionProjects(companyUuid, liveTurns.map((turn) => turn.session));

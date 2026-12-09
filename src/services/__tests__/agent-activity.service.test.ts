@@ -104,7 +104,7 @@ describe("getAgentActivities", () => {
       status: "running",
       OR: [
         { trigger: { not: "cli_session" } },
-        { session: { cliLeaseExpiresAt: { gt: now } } },
+        { session: { cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } },
       ],
     });
   });
@@ -152,10 +152,10 @@ describe("getAgentActivities", () => {
   });
 
   it("keeps live project review and CLI work linked without counting an expired CLI lease", async () => {
-    function turn(agentUuid: string, trigger: string, cliLeaseExpiresAt: Date | null) {
+    function turn(agentUuid: string, trigger: string, cliLeaseExpiresAt: Date | null, cliLeaseHolder: string | null = "lease") {
       return {
         status: "running", trigger, startedAt: new Date(now.getTime() - 1000), endedAt: null,
-        session: { sessionId: `review:task:${agentUuid}`, agentUuid, directIdeaUuid: null, cliLeaseExpiresAt },
+        session: { sessionId: `review:task:${agentUuid}`, agentUuid, directIdeaUuid: null, cliLeaseHolder, cliLeaseExpiresAt },
       };
     }
     mockPrisma.daemonSessionTurn.findMany.mockResolvedValue([
@@ -163,20 +163,23 @@ describe("getAgentActivities", () => {
       turn("a2", "cli_session", new Date(now.getTime() + 1000)),
       turn("a3", "cli_session", now),
       turn("a4", "review_requested", null),
+      turn("a5", "cli_session", new Date(now.getTime() + 1000), null),
     ]);
     mockPrisma.task.findMany.mockImplementation(async ({ where }) => where.uuid ? [
       { uuid: "a1", title: "Review task", projectUuid: "p1" },
       { uuid: "a2", title: "CLI work", projectUuid: "p1" },
       { uuid: "a3", title: "Expired work", projectUuid: "p1" },
       { uuid: "a4", title: "Other project", projectUuid: "p2" },
+      { uuid: "a5", title: "Incomplete lease", projectUuid: "p1" },
     ] : []);
 
-    const result = await getAgentActivities(company, ["a1", "a2", "a3", "a4"], { now, projectUuid: "p1" });
+    const result = await getAgentActivities(company, ["a1", "a2", "a3", "a4", "a5"], { now, projectUuid: "p1" });
     expect(result.get("a1")).toEqual({ activity: "working", source: "lifecycle",
       entity: { type: "task", uuid: "a1", title: "Review task" } });
     expect(result.get("a2")).toMatchObject({ activity: "working", entity: { uuid: "a2" } });
     expect(result.get("a3")).toEqual({ activity: "idle", source: "lifecycle" });
     expect(result.get("a4")).toEqual({ activity: "idle", source: "lifecycle" });
+    expect(result.get("a5")).toEqual({ activity: "idle", source: "lifecycle" });
   });
 
   it("lets a fresh report override the lifecycle", async () => {
@@ -213,7 +216,7 @@ describe("getProjectWorkspaceAgents", () => {
         OR: [
           { sessions: { some: { companyUuid: company, status: "active", lastActiveAt: { gt: new Date("2026-12-08T11:00:00Z") } } } },
           { daemonConnections: { some: { companyUuid: company, status: "online", lastSeenAt: { gte: new Date("2026-12-08T11:58:30Z") } } } },
-          { daemonSessions: { some: { companyUuid: company, cliLeaseExpiresAt: { gt: now } } } },
+          { daemonSessions: { some: { companyUuid: company, cliLeaseHolder: { not: null }, cliLeaseExpiresAt: { gt: now } } } },
         ],
       },
     }));
