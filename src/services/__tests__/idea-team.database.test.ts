@@ -344,6 +344,6 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
     await expect(service.delegateIdeaTeamProduct(lead, managed.uuid, recommendation.agentUuid!)).rejects.toThrow("does product work itself");
     await elaboration.startElaboration({ companyUuid: owner.companyUuid, ideaUuid: managed.uuid, actorUuid: lead.actorUuid, actorType: "agent", depth: "minimal",
       questions: [{ id: "q1", text: "Scope?", category: "scope", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }] });
-    expect((await db.elaborationRound.count({ where: { ideaUuid: managed.uuid } }))).toBe(1);
+    expect((await db.questionRound.count({ where: { targetType: "idea", targetUuid: managed.uuid } }))).toBe(1);
   });
 });

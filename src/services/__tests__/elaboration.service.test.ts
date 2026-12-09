@@ -17,7 +17,7 @@ const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
     projectAgentCwdPreference: {
       findFirst: vi.fn(),
     },
-    elaborationRound: {
+    questionRound: {
       count: vi.fn(),
       create: vi.fn(),
       findFirst: vi.fn(),
@@ -25,8 +25,9 @@ const { mockPrisma, mockEventBus, mockCreateActivity } = vi.hoisted(() => ({
       findUniqueOrThrow: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
-    elaborationQuestion: {
+    question: {
       update: vi.fn(),
       findMany: vi.fn(),
     },
@@ -103,7 +104,8 @@ function makeRound(overrides: Record<string, unknown> = {}) {
   return {
     uuid: ROUND_UUID,
     companyUuid: COMPANY_UUID,
-    ideaUuid: IDEA_UUID,
+    targetType: "idea",
+    targetUuid: IDEA_UUID,
     roundNumber: 1,
     status: "pending_answers",
     isAppended: false,
@@ -162,9 +164,9 @@ describe("startElaboration", () => {
     const round = makeRound();
 
     mockPrisma.idea.findFirst.mockResolvedValue(idea);
-    mockPrisma.elaborationRound.count.mockResolvedValue(0);
-    mockPrisma.elaborationRound.create.mockResolvedValue(created);
-    mockPrisma.elaborationRound.findUniqueOrThrow.mockResolvedValue(round);
+    mockPrisma.questionRound.count.mockResolvedValue(0);
+    mockPrisma.questionRound.create.mockResolvedValue(created);
+    mockPrisma.questionRound.findUniqueOrThrow.mockResolvedValue(round);
     mockPrisma.idea.update.mockResolvedValue(idea);
 
     const result = await startElaboration({
@@ -176,11 +178,12 @@ describe("startElaboration", () => {
       questions: validQuestions,
     });
 
-    expect(mockPrisma.elaborationRound.create).toHaveBeenCalledWith(
+    expect(mockPrisma.questionRound.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           companyUuid: COMPANY_UUID,
-          ideaUuid: IDEA_UUID,
+          targetType: "idea",
+          targetUuid: IDEA_UUID,
           roundNumber: 1,
           status: "pending_answers",
           questions: expect.objectContaining({
@@ -270,9 +273,9 @@ describe("startElaboration", () => {
 
     mockPrisma.idea.findFirst.mockResolvedValue(idea);
     // 9 existing rounds → this is round 10, which is allowed.
-    mockPrisma.elaborationRound.count.mockResolvedValue(9);
-    mockPrisma.elaborationRound.create.mockResolvedValue(created);
-    mockPrisma.elaborationRound.findUniqueOrThrow.mockResolvedValue(round);
+    mockPrisma.questionRound.count.mockResolvedValue(9);
+    mockPrisma.questionRound.create.mockResolvedValue(created);
+    mockPrisma.questionRound.findUniqueOrThrow.mockResolvedValue(round);
     mockPrisma.idea.update.mockResolvedValue(idea);
 
     const result = await startElaboration({
@@ -284,7 +287,7 @@ describe("startElaboration", () => {
       questions: validQuestions,
     });
 
-    expect(mockPrisma.elaborationRound.create).toHaveBeenCalledWith(
+    expect(mockPrisma.questionRound.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ roundNumber: 10 }),
       })
@@ -295,7 +298,7 @@ describe("startElaboration", () => {
   it("should throw if max 10 rounds exceeded (round 11)", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
     // 10 existing rounds → this would be round 11, which exceeds the cap.
-    mockPrisma.elaborationRound.count.mockResolvedValue(10);
+    mockPrisma.questionRound.count.mockResolvedValue(10);
 
     await expect(
       startElaboration({
@@ -319,9 +322,9 @@ describe("startElaboration", () => {
     });
 
     mockPrisma.idea.findFirst.mockResolvedValue(idea);
-    mockPrisma.elaborationRound.count.mockResolvedValue(1);
-    mockPrisma.elaborationRound.create.mockResolvedValue(created);
-    mockPrisma.elaborationRound.findUniqueOrThrow.mockResolvedValue(appendedRound);
+    mockPrisma.questionRound.count.mockResolvedValue(1);
+    mockPrisma.questionRound.create.mockResolvedValue(created);
+    mockPrisma.questionRound.findUniqueOrThrow.mockResolvedValue(appendedRound);
     mockPrisma.idea.update.mockResolvedValue(idea);
 
     const result = await startElaboration({
@@ -334,7 +337,7 @@ describe("startElaboration", () => {
     });
 
     // Round is created with isAppended=true and status pending_answers.
-    expect(mockPrisma.elaborationRound.create).toHaveBeenCalledWith(
+    expect(mockPrisma.questionRound.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           isAppended: true,
@@ -365,9 +368,9 @@ describe("startElaboration", () => {
     const round = makeRound({ isAppended: false });
 
     mockPrisma.idea.findFirst.mockResolvedValue(idea);
-    mockPrisma.elaborationRound.count.mockResolvedValue(0);
-    mockPrisma.elaborationRound.create.mockResolvedValue(created);
-    mockPrisma.elaborationRound.findUniqueOrThrow.mockResolvedValue(round);
+    mockPrisma.questionRound.count.mockResolvedValue(0);
+    mockPrisma.questionRound.create.mockResolvedValue(created);
+    mockPrisma.questionRound.findUniqueOrThrow.mockResolvedValue(round);
     mockPrisma.idea.update.mockResolvedValue(idea);
 
     const result = await startElaboration({
@@ -379,7 +382,7 @@ describe("startElaboration", () => {
       questions: validQuestions,
     });
 
-    expect(mockPrisma.elaborationRound.create).toHaveBeenCalledWith(
+    expect(mockPrisma.questionRound.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ isAppended: false }),
       })
@@ -407,13 +410,13 @@ describe("answerElaboration", () => {
       selectedOptionId: "o1",
     }));
 
-    mockPrisma.elaborationRound.findFirst.mockResolvedValue(round);
-    mockPrisma.elaborationQuestion.update.mockResolvedValue({});
-    mockPrisma.elaborationQuestion.findMany.mockResolvedValue(answeredQuestions);
-    mockPrisma.elaborationRound.update.mockResolvedValue({});
+    mockPrisma.questionRound.findFirst.mockResolvedValue(round);
+    mockPrisma.question.update.mockResolvedValue({});
+    mockPrisma.question.findMany.mockResolvedValue(answeredQuestions);
+    mockPrisma.questionRound.update.mockResolvedValue({});
     mockPrisma.idea.update.mockResolvedValue({});
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findUnique.mockResolvedValue(
+    mockPrisma.questionRound.findUnique.mockResolvedValue(
       makeRound({ status: "answered", questions: answeredQuestions })
     );
 
@@ -429,9 +432,9 @@ describe("answerElaboration", () => {
       ],
     });
 
-    expect(mockPrisma.elaborationQuestion.update).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.question.update).toHaveBeenCalledTimes(2);
 
-    expect(mockPrisma.elaborationRound.update).toHaveBeenCalledWith(
+    expect(mockPrisma.questionRound.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { uuid: ROUND_UUID },
         data: { status: "answered" },
@@ -463,14 +466,14 @@ describe("answerElaboration", () => {
     }));
 
     // Auto-location: exactly one pending_answers round.
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([{ uuid: ROUND_UUID }]);
-    mockPrisma.elaborationRound.findFirst.mockResolvedValue(round);
-    mockPrisma.elaborationQuestion.update.mockResolvedValue({});
-    mockPrisma.elaborationQuestion.findMany.mockResolvedValue(answeredQuestions);
-    mockPrisma.elaborationRound.update.mockResolvedValue({});
+    mockPrisma.questionRound.findMany.mockResolvedValue([{ uuid: ROUND_UUID }]);
+    mockPrisma.questionRound.findFirst.mockResolvedValue(round);
+    mockPrisma.question.update.mockResolvedValue({});
+    mockPrisma.question.findMany.mockResolvedValue(answeredQuestions);
+    mockPrisma.questionRound.update.mockResolvedValue({});
     mockPrisma.idea.update.mockResolvedValue({});
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findUnique.mockResolvedValue(
+    mockPrisma.questionRound.findUnique.mockResolvedValue(
       makeRound({ status: "answered", questions: answeredQuestions })
     );
 
@@ -486,13 +489,13 @@ describe("answerElaboration", () => {
     });
 
     // It must have looked up the active round by status.
-    expect(mockPrisma.elaborationRound.findMany).toHaveBeenCalledWith(
+    expect(mockPrisma.questionRound.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ status: "pending_answers" }),
       })
     );
     // And applied answers to that auto-located round.
-    expect(mockPrisma.elaborationRound.findFirst).toHaveBeenCalledWith(
+    expect(mockPrisma.questionRound.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ uuid: ROUND_UUID }),
       })
@@ -501,7 +504,7 @@ describe("answerElaboration", () => {
   });
 
   it("should throw 'no active round' when roundUuid omitted and zero active rounds", async () => {
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([]);
+    mockPrisma.questionRound.findMany.mockResolvedValue([]);
 
     await expect(
       answerElaboration({
@@ -515,7 +518,7 @@ describe("answerElaboration", () => {
   });
 
   it("should throw 'specify roundUuid' when roundUuid omitted and multiple active rounds", async () => {
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([
+    mockPrisma.questionRound.findMany.mockResolvedValue([
       { uuid: "round-a" },
       { uuid: "round-b" },
     ]);
@@ -542,16 +545,16 @@ describe("answerElaboration", () => {
       })
     );
 
-    mockPrisma.elaborationRound.findFirst.mockResolvedValue(appendedRound);
-    mockPrisma.elaborationQuestion.update.mockResolvedValue({});
-    mockPrisma.elaborationQuestion.findMany.mockResolvedValue(answeredQuestions);
-    mockPrisma.elaborationRound.update.mockResolvedValue({});
+    mockPrisma.questionRound.findFirst.mockResolvedValue(appendedRound);
+    mockPrisma.question.update.mockResolvedValue({});
+    mockPrisma.question.findMany.mockResolvedValue(answeredQuestions);
+    mockPrisma.questionRound.update.mockResolvedValue({});
     mockPrisma.idea.update.mockResolvedValue({});
     // The Idea is resolved — the R2 guard must prevent flipping to validating.
     mockPrisma.idea.findFirst.mockResolvedValue(
       makeIdea({ status: "elaborated", elaborationStatus: "resolved" })
     );
-    mockPrisma.elaborationRound.findUnique.mockResolvedValue(
+    mockPrisma.questionRound.findUnique.mockResolvedValue(
       makeRound({ status: "answered", isAppended: true, questions: answeredQuestions })
     );
 
@@ -567,7 +570,7 @@ describe("answerElaboration", () => {
     });
 
     // Round advances to answered.
-    expect(mockPrisma.elaborationRound.update).toHaveBeenCalledWith(
+    expect(mockPrisma.questionRound.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { uuid: ROUND_UUID },
         data: { status: "answered" },
@@ -585,7 +588,7 @@ describe("answerElaboration", () => {
   });
 
   it("should throw if round not found", async () => {
-    mockPrisma.elaborationRound.findFirst.mockResolvedValue(null);
+    mockPrisma.questionRound.findFirst.mockResolvedValue(null);
 
     await expect(
       answerElaboration({
@@ -600,7 +603,7 @@ describe("answerElaboration", () => {
   });
 
   it("should throw if round status is not pending_answers", async () => {
-    mockPrisma.elaborationRound.findFirst.mockResolvedValue(
+    mockPrisma.questionRound.findFirst.mockResolvedValue(
       makeRound({ status: "answered" })
     );
 
@@ -617,7 +620,7 @@ describe("answerElaboration", () => {
   });
 
   it("should throw for unknown questionId", async () => {
-    mockPrisma.elaborationRound.findFirst.mockResolvedValue(makeRound());
+    mockPrisma.questionRound.findFirst.mockResolvedValue(makeRound());
 
     await expect(
       answerElaboration({
@@ -632,7 +635,7 @@ describe("answerElaboration", () => {
   });
 
   it("should throw for invalid option selection", async () => {
-    mockPrisma.elaborationRound.findFirst.mockResolvedValue(makeRound());
+    mockPrisma.questionRound.findFirst.mockResolvedValue(makeRound());
 
     await expect(
       answerElaboration({
@@ -647,7 +650,7 @@ describe("answerElaboration", () => {
   });
 
   it("should throw if custom text is empty when no option selected", async () => {
-    mockPrisma.elaborationRound.findFirst.mockResolvedValue(makeRound());
+    mockPrisma.questionRound.findFirst.mockResolvedValue(makeRound());
 
     await expect(
       answerElaboration({
@@ -669,7 +672,7 @@ describe("resolveElaboration", () => {
   it("should resolve the whole Idea when every round is answered (takes only ideaUuid)", async () => {
     const answeredRound = makeRound({ status: "answered", validatedAt: now });
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea({ elaborationStatus: "validating" }));
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([answeredRound]);
+    mockPrisma.questionRound.findMany.mockResolvedValue([answeredRound]);
     mockPrisma.idea.update.mockResolvedValue({});
 
     const result = await resolveElaboration({
@@ -680,7 +683,7 @@ describe("resolveElaboration", () => {
     });
 
     // Idea-level resolve only — no per-round status mutation.
-    expect(mockPrisma.elaborationRound.update).not.toHaveBeenCalled();
+    expect(mockPrisma.questionRound.update).not.toHaveBeenCalled();
     expect(mockPrisma.idea.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { uuid: IDEA_UUID },
@@ -698,7 +701,7 @@ describe("resolveElaboration", () => {
 
   it("should treat a legacy `validated` round as answered (resolves fine)", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([
+    mockPrisma.questionRound.findMany.mockResolvedValue([
       makeRound({ status: "validated", validatedAt: now }),
     ]);
     mockPrisma.idea.update.mockResolvedValue({});
@@ -716,7 +719,7 @@ describe("resolveElaboration", () => {
 
   it("should throw when the Idea has no elaboration rounds", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([]);
+    mockPrisma.questionRound.findMany.mockResolvedValue([]);
 
     await expect(
       resolveElaboration({
@@ -731,7 +734,7 @@ describe("resolveElaboration", () => {
 
   it("should throw when any round still has unanswered questions", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([
+    mockPrisma.questionRound.findMany.mockResolvedValue([
       makeRound({ status: "answered" }),
       makeRound({ uuid: "round-2", status: "pending_answers" }),
     ]);
@@ -770,7 +773,7 @@ describe("resolveElaboration", () => {
     mockPrisma.idea.findFirst.mockResolvedValue(
       makeIdea({ assigneeUuid: "other-agent", elaborationStatus: "validating" })
     );
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([
+    mockPrisma.questionRound.findMany.mockResolvedValue([
       makeRound({ status: "answered", validatedAt: now }),
     ]);
     mockPrisma.idea.update.mockResolvedValue({});
@@ -820,7 +823,7 @@ describe("verifyElaboration", () => {
   const USER_ACTOR = "user-9999-9999-9999-999999999999";
 
   // verifyElaboration ends by calling getElaboration, which reads
-  // idea.findFirst + elaborationRound.findMany. The mocks below cover both the
+  // idea.findFirst + questionRound.findMany. The mocks below cover both the
   // verify precondition reads and that final reload.
   it("resolves the Idea for a user actor who is NOT the assignee (status=elaborated, elaborationStatus=resolved)", async () => {
     const answeredRound = makeRound({ status: "answered", validatedAt: now });
@@ -829,7 +832,7 @@ describe("verifyElaboration", () => {
     mockPrisma.idea.findFirst.mockResolvedValue(
       makeIdea({ assigneeUuid: ACTOR_UUID, elaborationStatus: "validating" })
     );
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([answeredRound]);
+    mockPrisma.questionRound.findMany.mockResolvedValue([answeredRound]);
     mockPrisma.idea.update.mockResolvedValue({});
 
     const result = await verifyElaboration({
@@ -839,8 +842,8 @@ describe("verifyElaboration", () => {
       actorType: "user",
     });
 
-    // Same Idea-level state transition as resolveElaboration; no per-round mutation.
-    expect(mockPrisma.elaborationRound.update).not.toHaveBeenCalled();
+    // Same Idea-level state transition as resolveElaboration; rounds close in one updateMany.
+    expect(mockPrisma.questionRound.update).not.toHaveBeenCalled();
     expect(mockPrisma.idea.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { uuid: IDEA_UUID },
@@ -855,7 +858,7 @@ describe("verifyElaboration", () => {
   it("logs an `elaboration_verified` activity (distinct from `elaboration_resolved`)", async () => {
     const answeredRound = makeRound({ status: "answered", validatedAt: now });
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([answeredRound]);
+    mockPrisma.questionRound.findMany.mockResolvedValue([answeredRound]);
     mockPrisma.idea.update.mockResolvedValue({});
 
     await verifyElaboration({
@@ -880,7 +883,7 @@ describe("verifyElaboration", () => {
 
   it("treats a legacy `validated` round as answered (resolves fine)", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([
+    mockPrisma.questionRound.findMany.mockResolvedValue([
       makeRound({ status: "validated", validatedAt: now }),
     ]);
     mockPrisma.idea.update.mockResolvedValue({});
@@ -898,7 +901,7 @@ describe("verifyElaboration", () => {
 
   it("rejects when a round is still `pending_answers` and leaves the Idea unchanged", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([
+    mockPrisma.questionRound.findMany.mockResolvedValue([
       makeRound({ status: "answered" }),
       makeRound({ uuid: "round-2", status: "pending_answers" }),
     ]);
@@ -917,7 +920,7 @@ describe("verifyElaboration", () => {
 
   it("rejects when the Idea has zero rounds and leaves the Idea unchanged", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([]);
+    mockPrisma.questionRound.findMany.mockResolvedValue([]);
 
     await expect(
       verifyElaboration({
@@ -1082,9 +1085,9 @@ describe("ownership gate — agent_instance assignment (add-agent-instance-addre
   it("startElaboration: permits the owning agent of an instance-pinned idea", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(instanceIdea());
     mockPrisma.agentInstance.findFirst.mockResolvedValue({ agentUuid: ACTOR_UUID });
-    mockPrisma.elaborationRound.count.mockResolvedValue(0);
-    mockPrisma.elaborationRound.create.mockResolvedValue(makeRound());
-    mockPrisma.elaborationRound.findUniqueOrThrow.mockResolvedValue(makeRound());
+    mockPrisma.questionRound.count.mockResolvedValue(0);
+    mockPrisma.questionRound.create.mockResolvedValue(makeRound());
+    mockPrisma.questionRound.findUniqueOrThrow.mockResolvedValue(makeRound());
     mockPrisma.idea.update.mockResolvedValue({});
 
     await expect(
@@ -1124,7 +1127,7 @@ describe("ownership gate — agent_instance assignment (add-agent-instance-addre
       instanceIdea({ elaborationStatus: "validating" })
     );
     mockPrisma.agentInstance.findFirst.mockResolvedValue({ agentUuid: ACTOR_UUID });
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([
+    mockPrisma.questionRound.findMany.mockResolvedValue([
       makeRound({ status: "answered", validatedAt: now }),
     ]);
     mockPrisma.idea.update.mockResolvedValue({});
@@ -1182,7 +1185,7 @@ describe("getElaboration", () => {
     const rounds = [makeRound()];
 
     mockPrisma.idea.findFirst.mockResolvedValue(idea);
-    mockPrisma.elaborationRound.findMany.mockResolvedValue(rounds);
+    mockPrisma.questionRound.findMany.mockResolvedValue(rounds);
 
     const result = await getElaboration({
       companyUuid: COMPANY_UUID,
@@ -1236,7 +1239,7 @@ describe("getElaboration", () => {
     });
 
     mockPrisma.idea.findFirst.mockResolvedValue(idea);
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([answeredRound]);
+    mockPrisma.questionRound.findMany.mockResolvedValue([answeredRound]);
 
     const result = await getElaboration({
       companyUuid: COMPANY_UUID,
@@ -1247,5 +1250,42 @@ describe("getElaboration", () => {
     expect(result.summary.answeredQuestions).toBe(1);
     expect(result.summary.validatedRounds).toBe(1);
     expect(result.summary.pendingRound).toBeNull();
+  });
+});
+
+describe("round closing and legacy statuses", () => {
+  it.each([
+    ["resolveElaboration", () => resolveElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, actorUuid: ACTOR_UUID, actorType: "agent" })],
+    ["verifyElaboration", () => verifyElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, actorUuid: "user-1", actorType: "user" })],
+    ["skipElaboration", () => skipElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, actorUuid: ACTOR_UUID, actorType: "agent", reason: "clear" })],
+  ])("%s marks every open Idea round resolved", async (_name, run) => {
+    mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
+    mockPrisma.questionRound.findMany.mockResolvedValue([makeRound({ status: "answered" })]);
+    mockPrisma.idea.update.mockResolvedValue({});
+    await run();
+    expect(mockPrisma.questionRound.updateMany).toHaveBeenCalledWith({
+      where: { companyUuid: COMPANY_UUID, targetType: "idea", targetUuid: IDEA_UUID, status: { notIn: ["resolved", "withdrawn"] } },
+      data: { status: "resolved", resolvedAt: expect.any(Date), resolvedByUuid: expect.any(String) },
+    });
+  });
+
+  it("getElaboration maps resolved rounds to their legacy status and omits withdrawn rounds", async () => {
+    mockPrisma.idea.findFirst.mockResolvedValue(makeIdea({ elaborationStatus: "resolved" }));
+    mockPrisma.questionRound.findMany.mockResolvedValue([
+      makeRound({ uuid: "r1", roundNumber: 1, status: "resolved", validatedAt: null }),
+      makeRound({ uuid: "r2", roundNumber: 2, status: "resolved", validatedAt: now }),
+      makeRound({ uuid: "r3", roundNumber: 3, status: "withdrawn" }),
+    ]);
+    const result = await getElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID });
+    expect(result.rounds.map((r) => [r.uuid, r.status])).toEqual([["r1", "answered"], ["r2", "validated"]]);
+    expect(result.summary.validatedRounds).toBe(2);
+  });
+
+  it("resolveElaboration ignores withdrawn rounds when checking for at least one round", async () => {
+    mockPrisma.idea.findFirst.mockResolvedValue(makeIdea());
+    mockPrisma.questionRound.findMany.mockResolvedValue([makeRound({ status: "withdrawn" })]);
+    await expect(
+      resolveElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID, actorUuid: ACTOR_UUID, actorType: "agent" })
+    ).rejects.toThrow("Cannot resolve: the Idea has no elaboration rounds");
   });
 });

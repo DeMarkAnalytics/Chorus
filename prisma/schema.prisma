@@ -1106,6 +1106,8 @@ model NotificationPreference {
   commentAdded         Boolean  @default(true)
   elaborationRequested Boolean  @default(true)
   elaborationAnswered  Boolean  @default(true)
+  questionsRequested   Boolean  @default(true)
+  questionsAnswered    Boolean  @default(true)
   mentioned            Boolean  @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
@@ -1157,38 +1159,44 @@ model Mention {
   @@index([sourceType, sourceUuid])
 }
 
-// Elaboration Round (AI-DLC Stage 3 — structured requirements clarification)
-model ElaborationRound {
-  id            Int       @id @default(autoincrement())
-  uuid          String    @unique @default(uuid())
-  companyUuid   String
-  ideaUuid      String
-  roundNumber   Int
-  status        String    @default("pending_answers") // pending_answers | answered | validated (needs_followup retained for legacy rows only — no longer written)
-  isAppended    Boolean   @default(false) // true when created after the Idea was first resolved
-  createdByType String // agent | user
-  createdByUuid String
-  validatedAt   DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+// Question round: a structured interview on an Idea, Proposal, Task or Document.
+// Idea rounds are the elaboration rounds (AI-DLC Stage 3).
+model QuestionRound {
+  id             Int       @id @default(autoincrement())
+  uuid           String    @unique @default(uuid())
+  companyUuid    String
+  targetType     String // idea | proposal | task | document
+  targetUuid     String
+  roundNumber    Int // numbered per target
+  status         String    @default("pending_answers") // pending_answers | answered | resolved | withdrawn
+  isAppended     Boolean   @default(false) // Idea only: created after the Idea was first resolved
+  createdByType  String // agent | user
+  createdByUuid  String
+  addressees     Json? // [{type, uuid}]
+  validatedAt    DateTime?
+  resolvedAt     DateTime?
+  resolvedByUuid String?
+  withdrawnAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  questions ElaborationQuestion[]
+  questions Question[]
 
-  @@index([ideaUuid])
+  @@index([targetType, targetUuid])
   @@index([companyUuid])
 }
 
-// Elaboration Question (individual Q&A item within a round)
-model ElaborationQuestion {
-  id               Int              @id @default(autoincrement())
-  uuid             String           @unique @default(uuid())
+// One question in a QuestionRound, with its answer.
+model Question {
+  id               Int           @id @default(autoincrement())
+  uuid             String        @unique @default(uuid())
   roundUuid        String
-  round            ElaborationRound @relation(fields: [roundUuid], references: [uuid], onDelete: Cascade)
+  round            QuestionRound @relation(fields: [roundUuid], references: [uuid], onDelete: Cascade)
   questionId       String // Round-scoped ID: "q1", "q2", etc.
   text             String
   category         String // functional | non_functional | business_context | technical_context | user_scenario | scope
   options          Json // [{id, label, description?}] — 2-5 options
-  required         Boolean          @default(true)
+  required         Boolean       @default(true)
   // Answer (null = unanswered)
   selectedOptionId String?
   customText       String?
