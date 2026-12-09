@@ -75,7 +75,7 @@ const bodySchema = z
     // bounded string; `source` names the producing backend. Meaningful only on a terminal
     // edge — the service persists it on → ended/interrupted and ignores it on → running.
     usage: tokenUsageBodySchema.nullish(),
-    // C2 plan-limit snapshots; validated after the advance so a bad value never fails the turn.
+    // Plan-limit snapshots (Agents page v2); validated after the advance so a bad value never fails the turn.
     rateLimits: z.unknown().optional(),
   })
   .refine((b) => b.status === "interrupted" || b.interruptedReason == null, {

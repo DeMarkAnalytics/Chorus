@@ -5,29 +5,38 @@ const CODEX_WINDOW_BY_MINUTES = new Map([[300, "five_hour"], [10080, "seven_day"
 const CLAUDE_WINDOWS = ["five_hour", "seven_day"];
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const MALFORMED = Symbol("malformed");
+
+function malformed() {
+  throw new TypeError("malformed rate-limit value");
+}
 
 function isoFromEpochSeconds(value) {
   if (value === undefined || value === null) return null;
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return MALFORMED;
-  const date = new Date(value * 1000);
-  return Number.isNaN(date.getTime()) ? MALFORMED : date.toISOString();
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) malformed();
+  return new Date(value * 1000).toISOString();
 }
 
 function percent(value) {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) return MALFORMED;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) malformed();
   // 0.35 * 100 is 35.00000000000001; keep two decimals.
   return Math.round(value * 100) / 100;
 }
 
 function status(value) {
   if (value === undefined || value === null) return null;
-  return typeof value === "string" && value.length > 0 && value.length <= 60 ? value : MALFORMED;
+  return typeof value === "string" && value.length > 0 && value.length <= 60 ? value : malformed();
 }
 
 function observedAtIso(observedAt) {
   const date = observedAt instanceof Date ? observedAt : new Date(observedAt ?? Date.now());
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Copy `next`'s keys onto `base`, skipping null/undefined values (they never clear a value). */
+function assignDefined(base, next) {
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(next)) if (value !== null && value !== undefined) merged[key] = value;
+  return merged;
 }
 
 /**
@@ -44,12 +53,13 @@ export function claudeStreamLimitsAdapter(frame, opts = {}) {
     for (const name of CLAUDE_WINDOWS) {
       const raw = info.unifiedWindows[name];
       if (raw === undefined || raw === null) continue;
-      if (!isObject(raw) || typeof raw.utilization !== "number" || raw.utilization > 1) return null;
-      const usedPercent = percent(raw.utilization * 100);
-      const resetsAt = isoFromEpochSeconds(raw.resetsAt);
-      const windowStatus = status(raw.status);
-      if ([usedPercent, resetsAt, windowStatus].includes(MALFORMED)) return null;
-      windows.push({ window: name, usedPercent, resetsAt, status: windowStatus });
+      if (!isObject(raw) || typeof raw.utilization !== "number" || raw.utilization > 1) malformed();
+      windows.push({
+        window: name,
+        usedPercent: percent(raw.utilization * 100),
+        resetsAt: isoFromEpochSeconds(raw.resetsAt),
+        status: status(raw.status),
+      });
     }
     const observedAt = observedAtIso(opts.observedAt);
     if (windows.length === 0 || !observedAt) return null;
@@ -57,14 +67,6 @@ export function claudeStreamLimitsAdapter(frame, opts = {}) {
   } catch {
     return null;
   }
-}
-
-function mergeCodexWindow(previous, next) {
-  if (!isObject(next)) return isObject(previous) ? previous : null;
-  if (!isObject(previous)) return { ...next };
-  const merged = { ...previous };
-  for (const [key, value] of Object.entries(next)) if (value !== null && value !== undefined) merged[key] = value;
-  return merged;
 }
 
 /**
@@ -79,12 +81,36 @@ export function mergeCodexRateLimitSnapshot(previous, update) {
   if (!isObject(update)) return previous ?? null;
   const base = isObject(previous) && (update.limitId == null || previous.limitId == null || update.limitId === previous.limitId)
     ? previous : {};
-  const merged = { ...base };
-  for (const [key, value] of Object.entries(update)) {
-    if (key === "primary" || key === "secondary") merged[key] = mergeCodexWindow(base[key], value);
-    else if (value !== null && value !== undefined) merged[key] = value;
+  const merged = assignDefined(base, update);
+  for (const slot of ["primary", "secondary"]) {
+    const next = update[slot];
+    if (isObject(next)) merged[slot] = isObject(base[slot]) ? assignDefined(base[slot], next) : { ...next };
+    else if (slot in base || slot in update) merged[slot] = isObject(base[slot]) ? base[slot] : null;
   }
   return merged;
+}
+
+/**
+ * Tracks one wake's `account/rateLimits/updated` notifications (account-wide, so not
+ * thread-filtered), merged and stamped with when the latest one arrived.
+ * @param {{ now?: () => Date }} [opts]
+ */
+export function createCodexRateLimitTracker({ now = () => new Date() } = {}) {
+  let latest = null;
+  return {
+    /** @returns {boolean} whether the message was a rate-limit update */
+    accept(message) {
+      if (message?.method !== "account/rateLimits/updated" || Object.hasOwn(message, "id")) return false;
+      const update = message.params?.rateLimits;
+      if (!isObject(update)) return false;
+      latest = { snapshot: mergeCodexRateLimitSnapshot(latest?.snapshot ?? null, update), observedAt: now() };
+      return true;
+    },
+    /** @returns {{ snapshot: object, observedAt: Date }|null} */
+    snapshot() {
+      return latest;
+    },
+  };
 }
 
 /**
@@ -101,14 +127,11 @@ export function codexLimitsAdapter(snapshot, opts = {}) {
     for (const slot of ["primary", "secondary"]) {
       const raw = snapshot[slot];
       if (raw === undefined || raw === null) continue;
-      if (!isObject(raw)) return null;
+      if (!isObject(raw)) malformed();
       const name = CODEX_WINDOW_BY_MINUTES.get(raw.windowDurationMins);
       if (!name) continue;
-      if (windows.some((w) => w.window === name)) return null;
-      const usedPercent = percent(raw.usedPercent);
-      const resetsAt = isoFromEpochSeconds(raw.resetsAt);
-      if (usedPercent === MALFORMED || resetsAt === MALFORMED) return null;
-      windows.push({ window: name, usedPercent, resetsAt, status: null });
+      if (windows.some((w) => w.window === name)) malformed();
+      windows.push({ window: name, usedPercent: percent(raw.usedPercent), resetsAt: isoFromEpochSeconds(raw.resetsAt), status: null });
     }
     const observedAt = observedAtIso(opts.observedAt);
     if (windows.length === 0 || !observedAt) return null;

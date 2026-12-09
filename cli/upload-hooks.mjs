@@ -261,9 +261,20 @@ export function codexUsageSourceFor(agentType) {
  * @param {unknown} v
  * @returns {number|null}
  */
-function toTokenInt(v) {
+export function toTokenInt(v) {
   if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return null;
   return Math.round(v);
+}
+
+/** Claude's snake_case `usage` counters as TokenUsage fields (no model), tagged claude_code. */
+export function claudeUsageFields(usage) {
+  return {
+    inputTokens: toTokenInt(usage.input_tokens),
+    outputTokens: toTokenInt(usage.output_tokens),
+    cacheCreationTokens: toTokenInt(usage.cache_creation_input_tokens),
+    cacheReadTokens: toTokenInt(usage.cache_read_input_tokens),
+    source: CLAUDE_CODE_USAGE_SOURCE,
+  };
 }
 
 /**
@@ -314,14 +325,7 @@ export function extractTurnUsage(obj) {
     }
   }
 
-  return {
-    inputTokens: toTokenInt(usage.input_tokens),
-    outputTokens: toTokenInt(usage.output_tokens),
-    cacheCreationTokens: toTokenInt(usage.cache_creation_input_tokens),
-    cacheReadTokens: toTokenInt(usage.cache_read_input_tokens),
-    model,
-    source: CLAUDE_CODE_USAGE_SOURCE,
-  };
+  return { ...claudeUsageFields(usage), model };
 }
 
 /**
@@ -387,12 +391,8 @@ export function extractCodexTurnUsage(obj, opts) {
   };
 }
 
-/**
- * C1 plan-limit snapshot from a Claude `rate_limit_event` frame or from the
- * `rateLimitSnapshot` the Codex App Server adapter puts on its `turn.completed` frame.
- * Codex-family forks (TRAE) report their own vendor's limits, so only Codex frames count.
- * @returns {object|null}
- */
+/** C1 from a Claude `rate_limit_event` or a Codex `turn.completed` rateLimitSnapshot, else null.
+ * Codex-family forks (TRAE) report their own vendor's limits, so only Codex frames count. */
 export function extractTurnRateLimits(obj, { codexUsageSource = CODEX_USAGE_SOURCE, now = () => new Date() } = {}) {
   if (!obj || typeof obj !== "object") return null;
   if (obj.type === "rate_limit_event") {

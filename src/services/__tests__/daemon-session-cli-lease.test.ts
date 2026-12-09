@@ -236,7 +236,7 @@ describe("endCliTurn", () => {
 describe("endCliTurn with usage", () => {
   const usage = { inputTokens: 13, outputTokens: 93, cacheCreationTokens: 1200, cacheReadTokens: 15400, model: "claude-opus-5-5", source: "claude_code" };
 
-  it("stores usage on the claimed turn and increments the session totals in one transaction", async () => {
+  it("stores usage on the claimed turn and increments the session totals in its claim transaction", async () => {
     mockPrisma.daemonSessionTurn.findMany.mockResolvedValueOnce([{ uuid: "turn-cli" }, { uuid: "turn-cli-2" }]);
     mockPrisma.daemonSessionTurn.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.daemonSessionTurn.findUnique.mockResolvedValue(turnRow({ usage }));
@@ -246,7 +246,7 @@ describe("endCliTurn with usage", () => {
     const ended = await endCliTurn(sessionUuid, now, usage);
     expect(ended).toHaveLength(2);
     expect(ended[0].usage).toEqual(usage);
-    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2); // one claim per candidate turn
     expect(mockPrisma.daemonSessionTurn.updateMany).toHaveBeenNthCalledWith(1, {
       where: { uuid: "turn-cli", trigger: "cli_session", status: "running" },
       data: { status: "ended", endedAt: now, usage },

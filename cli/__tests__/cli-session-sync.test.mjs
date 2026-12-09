@@ -640,11 +640,11 @@ describe("createClaudeUsageAccumulator", () => {
     expect(acc.total()).toBeNull();
   });
 
-  it("treats malformed counts as 0 instead of throwing", () => {
+  it("treats malformed counts as 0 and rounds fractional ones, like the daemon path", () => {
     const acc = createClaudeUsageAccumulator();
     acc.add(usageLine("msg_X", "claude-sonnet-5-5", { input_tokens: "7", output_tokens: -1, cache_read_input_tokens: 2.5 }, []));
     acc.add(usageLine("msg_Y", "claude-sonnet-5-5", { input_tokens: 4, output_tokens: 6 }, []));
-    expect(acc.total()).toEqual({ inputTokens: 4, outputTokens: 6, cacheCreationTokens: 0, cacheReadTokens: 0, model: "claude-sonnet-5-5", source: "claude_code" });
+    expect(acc.total()).toEqual({ inputTokens: 4, outputTokens: 6, cacheCreationTokens: 0, cacheReadTokens: 3, model: "claude-sonnet-5-5", source: "claude_code" });
   });
 });
 

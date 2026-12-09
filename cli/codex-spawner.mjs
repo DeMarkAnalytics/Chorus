@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { CODEX_FAMILY, CHORUS_MCP_APPROVAL_CONFIG, resolveFamilyPath } from "./codex-family.mjs";
 import { CodexAppServerClient, CodexAppServerError, isHistoryUnavailableError, isThreadWriterConflictError } from "./codex-app-server-client.mjs";
 import { CodexAppServerEvents } from "./codex-app-server-events.mjs";
-import { mergeCodexRateLimitSnapshot } from "./plan-limit-adapters.mjs";
+import { createCodexRateLimitTracker } from "./plan-limit-adapters.mjs";
 import { registerProcessStopHook } from "./process-stop-hooks.mjs";
 import { killProcessTree } from "./process-killer.mjs";
 import { awaitChildSettled } from "./child-exit.mjs";
@@ -156,6 +156,7 @@ export class CodexSpawner {
     this.rpcLimits = opts.rpcLimits;
     this.cleanupTimeoutMs = opts.cleanupTimeoutMs ?? 10_000;
     this.stdioGraceMs = opts.stdioGraceMs ?? 2_000;
+    this.now = opts.now ?? (() => new Date());
     this.maxBufferedBytes = opts.maxBufferedBytes;
     this.killProcessTreeFn = opts.killProcessTreeFn ?? killProcessTree;
     this.killOptions = opts.killOptions ?? {};
@@ -216,8 +217,8 @@ export class CodexSpawner {
       const previousUsage = threadId ? this.getUsageSnapshotFn(sessionKey, threadId) : null;
       let activeSetup = null;
       let threadModel = null;
-      // Limits can arrive before the event adapter exists; seed it with them.
-      let earlyRateLimits = null;
+      // Created before setup: limit updates can arrive before the event adapter exists.
+      const rateLimits = createCodexRateLimitTracker({ now: this.now });
       const captureThread = (id) => {
         activeSetup.observedId = id;
         isNew = activeSetup.method === "thread/start";
@@ -313,12 +314,7 @@ export class CodexSpawner {
             && (activeSetup.method !== "thread/start" || id !== previousThreadId)
             && (!activeSetup.observedId || id === activeSetup.observedId)) captureThread(id);
         }
-        if (!adapter && message?.method === "account/rateLimits/updated" && !Object.hasOwn(message, "id")) {
-          const update = message.params?.rateLimits;
-          if (update && typeof update === "object") {
-            earlyRateLimits = { snapshot: mergeCodexRateLimitSnapshot(earlyRateLimits?.snapshot ?? null, update), observedAt: new Date() };
-          }
-        }
+        if (!adapter) rateLimits.accept(message);
         adapter?.accept(message);
       });
       unregister = registerProcessStopHook(child, ({ deadline, protocolDeadline = deadline, reason, beforeClose }) => {
@@ -404,7 +400,7 @@ export class CodexSpawner {
       adapter = new CodexAppServerEvents({
         threadId, isNew, previousUsage: threadId === previousThreadId ? previousUsage : null,
         maxBufferedBytes: this.maxBufferedBytes,
-        model: threadModel, rateLimits: earlyRateLimits,
+        model: threadModel, rateLimits,
         onMessage: (message) => {
           try { onMessage?.(message); } catch { log("warn", `[Chorus] ${name} onMessage callback failed`); }
         },

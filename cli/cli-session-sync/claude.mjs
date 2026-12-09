@@ -31,7 +31,7 @@
 import { existsSync } from "node:fs";
 import { backendSessionKey } from "../backend-session-identity.mjs";
 import { transcriptPath, isValidSessionId } from "../claude-spawner.mjs";
-import { extractTranscriptText, CLAUDE_CODE_USAGE_SOURCE } from "../upload-hooks.mjs";
+import { extractTranscriptText, claudeUsageFields, CLAUDE_CODE_USAGE_SOURCE } from "../upload-hooks.mjs";
 import { createJsonlTail } from "./jsonl-tail.mjs";
 import { defaultInspection } from "./contract.mjs";
 
@@ -159,13 +159,12 @@ export function claudeDiskEntryToMessage(entry) {
   return msg;
 }
 
-const tokenCount = (v) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0);
-
 /**
  * Per-message token usage from transcript lines. Streaming writes several lines per
  * message id, so each id keeps only its last usage.
  */
 export function createClaudeUsageAccumulator() {
+  const COUNTERS = ["inputTokens", "outputTokens", "cacheCreationTokens", "cacheReadTokens"];
   const byId = new Map();
   return {
     add(entry) {
@@ -173,30 +172,21 @@ export function createClaudeUsageAccumulator() {
       const message = entry.message;
       const id = message?.id;
       if (typeof id !== "string" || !id || !message.usage || typeof message.usage !== "object") return;
-      byId.set(id, { model: typeof message.model === "string" ? message.model : null, usage: message.usage });
+      const fields = claudeUsageFields(message.usage);
+      const row = Object.fromEntries(COUNTERS.map((key) => [key, fields[key] ?? 0]));
+      row.model = typeof message.model === "string" && message.model !== "<synthetic>" ? message.model : null;
+      row.weight = COUNTERS.reduce((sum, key) => sum + row[key], 0);
+      byId.set(id, row);
     },
     /** @returns {import("../upload-hooks.mjs").TokenUsage|null} */
     total() {
-      if (byId.size === 0) return null;
-      const totals = { inputTokens: 0, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0 };
-      const weightByModel = new Map();
-      for (const { model, usage } of byId.values()) {
-        const row = {
-          inputTokens: tokenCount(usage.input_tokens),
-          outputTokens: tokenCount(usage.output_tokens),
-          cacheCreationTokens: tokenCount(usage.cache_creation_input_tokens),
-          cacheReadTokens: tokenCount(usage.cache_read_input_tokens),
-        };
-        for (const key of Object.keys(totals)) totals[key] += row[key];
-        if (model && model !== "<synthetic>") {
-          const weight = row.inputTokens + row.outputTokens + row.cacheCreationTokens + row.cacheReadTokens;
-          weightByModel.set(model, (weightByModel.get(model) ?? 0) + weight);
-        }
-      }
+      const { totals, weights } = [...byId.values()].reduce((acc, row) => {
+        for (const key of COUNTERS) acc.totals[key] += row[key];
+        if (row.model) acc.weights.set(row.model, (acc.weights.get(row.model) ?? 0) + row.weight);
+        return acc;
+      }, { totals: Object.fromEntries(COUNTERS.map((key) => [key, 0])), weights: new Map() });
       // TokenUsage holds one model: attribute the run to the model that used the most tokens.
-      let model = null;
-      let best = -1;
-      for (const [name, weight] of weightByModel) if (weight > best) { model = name; best = weight; }
+      const [model] = [...weights].reduce((best, entry) => (entry[1] > best[1] ? entry : best), [null, -1]);
       if (!model) return null;
       return { ...totals, model, source: CLAUDE_CODE_USAGE_SOURCE };
     },

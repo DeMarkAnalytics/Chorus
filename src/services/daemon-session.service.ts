@@ -387,6 +387,16 @@ function toTokenUsageView(raw: unknown): TokenUsage | null {
 
 // ===== Helpers =====
 
+/** Atomic increments that add one turn's usage to its session's token totals. */
+function sessionTokenIncrement(usage: TokenUsage | null | undefined) {
+  return {
+    totalInputTokens: { increment: usage?.inputTokens ?? 0 },
+    totalOutputTokens: { increment: usage?.outputTokens ?? 0 },
+    totalCacheReadTokens: { increment: usage?.cacheReadTokens ?? 0 },
+    totalCacheCreationTokens: { increment: usage?.cacheCreationTokens ?? 0 },
+  };
+}
+
 function executionSessionId(sessionId: string): string {
   const anchor = parseSessionAnchor(sessionId);
   return anchor.kind === "task" || anchor.kind === "review" ? sessionId : "";
@@ -909,12 +919,7 @@ export async function advanceTurn(
     if (usageToWrite) {
       await tx.daemonSession.update({
         where: { uuid: turnSessionUuid },
-        data: {
-          totalInputTokens: { increment: opts.usage?.inputTokens ?? 0 },
-          totalOutputTokens: { increment: opts.usage?.outputTokens ?? 0 },
-          totalCacheReadTokens: { increment: opts.usage?.cacheReadTokens ?? 0 },
-          totalCacheCreationTokens: { increment: opts.usage?.cacheCreationTokens ?? 0 },
-        },
+        data: sessionTokenIncrement(opts.usage),
       });
     }
     return tx.daemonSessionTurn.findUnique({ where: { uuid: turnUuid } });
@@ -983,12 +988,7 @@ export async function advanceTurn(
       prisma.daemonSessionTurn.update({ where: { uuid: turnUuid }, data }),
       prisma.daemonSession.update({
         where: { uuid: turn.sessionUuid },
-        data: {
-          totalInputTokens: { increment: opts.usage?.inputTokens ?? 0 },
-          totalOutputTokens: { increment: opts.usage?.outputTokens ?? 0 },
-          totalCacheReadTokens: { increment: opts.usage?.cacheReadTokens ?? 0 },
-          totalCacheCreationTokens: { increment: opts.usage?.cacheCreationTokens ?? 0 },
-        },
+        data: sessionTokenIncrement(opts.usage),
       }),
     ]);
     updated = turnRow;
@@ -1882,33 +1882,22 @@ export async function endCliTurn(
   const ended: TurnView[] = [];
   let pendingUsage = usage;
   for (const { uuid } of running) {
-    const where = { uuid, trigger: CLI_SESSION_TRIGGER, status: "running" };
-    let claimedCount: number;
-    if (pendingUsage) {
-      const turnUsage = pendingUsage;
-      // Claim and roll up together so a lost claim (a repeat release) adds nothing.
-      claimedCount = await prisma.$transaction(async (tx) => {
-        const claimed = await tx.daemonSessionTurn.updateMany({
-          where,
-          data: { status: "ended", endedAt: now, usage: turnUsage as unknown as Prisma.InputJsonValue },
-        });
-        if (claimed.count === 0) return 0;
-        await tx.daemonSession.update({
-          where: { uuid: sessionUuid },
-          data: {
-            totalInputTokens: { increment: turnUsage.inputTokens ?? 0 },
-            totalOutputTokens: { increment: turnUsage.outputTokens ?? 0 },
-            totalCacheReadTokens: { increment: turnUsage.cacheReadTokens ?? 0 },
-            totalCacheCreationTokens: { increment: turnUsage.cacheCreationTokens ?? 0 },
-          },
-        });
-        return claimed.count;
+    // Claim and roll up together so a lost claim (a repeat release) adds nothing.
+    const claimed = await prisma.$transaction(async (tx) => {
+      const result = await tx.daemonSessionTurn.updateMany({
+        where: { uuid, trigger: CLI_SESSION_TRIGGER, status: "running" },
+        data: {
+          status: "ended", endedAt: now,
+          ...(pendingUsage ? { usage: pendingUsage as unknown as Prisma.InputJsonValue } : {}),
+        },
       });
-      if (claimedCount > 0) pendingUsage = null;
-    } else {
-      claimedCount = (await prisma.daemonSessionTurn.updateMany({ where, data: { status: "ended", endedAt: now } })).count;
-    }
-    if (claimedCount === 0) continue;
+      if (result.count > 0 && pendingUsage) {
+        await tx.daemonSession.update({ where: { uuid: sessionUuid }, data: sessionTokenIncrement(pendingUsage) });
+      }
+      return result.count > 0;
+    });
+    if (!claimed) continue;
+    pendingUsage = null;
     const row = await prisma.daemonSessionTurn.findUnique({ where: { uuid } });
     if (row) ended.push(toTurnView(row));
   }
@@ -3134,10 +3123,7 @@ async function advanceExactWake(params: Parameters<typeof advanceTurnForWake>[0]
           changed.push(...rows.filter((row) => secondary.includes(row.uuid)).map((row) => toTurnView({ ...row, status: MERGED_TURN_STATUS })));
         }
       } else if (params.usage) {
-        await tx.daemonSession.update({ where: { uuid: session.uuid }, data: {
-          totalInputTokens: { increment: params.usage.inputTokens ?? 0 }, totalOutputTokens: { increment: params.usage.outputTokens ?? 0 },
-          totalCacheReadTokens: { increment: params.usage.cacheReadTokens ?? 0 }, totalCacheCreationTokens: { increment: params.usage.cacheCreationTokens ?? 0 },
-        } });
+        await tx.daemonSession.update({ where: { uuid: session.uuid }, data: sessionTokenIncrement(params.usage) });
       }
       if (params.backendSessionId) await tx.daemonSession.updateMany({
         where: {

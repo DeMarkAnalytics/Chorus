@@ -2,7 +2,7 @@
 // Transport, process lifecycle and persistence belong to the spawner.
 import { CodexAppServerError } from "./codex-app-server-client.mjs";
 import { normalizeCodexUsageEvent } from "./codex-usage-map.mjs";
-import { mergeCodexRateLimitSnapshot } from "./plan-limit-adapters.mjs";
+import { createCodexRateLimitTracker } from "./plan-limit-adapters.mjs";
 
 const COUNTERS = {
   inputTokens: "input_tokens",
@@ -17,6 +17,8 @@ const COUNTER_ALIASES = { cacheWriteInputTokens: ["cacheCreationInputTokens"] };
 const validCount = (v) => Number.isSafeInteger(v) && v >= 0;
 const nonempty = (v) => typeof v === "string" && v.trim().length > 0;
 const fail = (code) => new CodexAppServerError(code, `Codex App Server: ${code}`);
+// Non-item methods the bridge reads; also what it buffers before turn/start confirms the turn.
+const BUFFERED_METHODS = new Set(["turn/started", "turn/completed", "item/completed", "thread/tokenUsage/updated", "model/rerouted"]);
 const ZERO = Object.fromEntries(Object.values(COUNTERS).map((k) => [k, 0]));
 
 export class CodexAppServerEvents {
@@ -41,13 +43,11 @@ export class CodexAppServerEvents {
   #resolveCompletion;
   #model;
   #rateLimits;
-  #rateLimitsObservedAt;
-  #now;
 
   constructor({
     threadId, isNew = false, previousUsage = null,
     onMessage = () => {}, onUsageSnapshot = () => {},
-    model = null, rateLimits = null, now = () => new Date(),
+    model = null, rateLimits = createCodexRateLimitTracker(),
     maxBufferedBytes = 32 * 1024 * 1024, maxItems = 100_000,
   }) {
     if (!nonempty(threadId) || !Number.isSafeInteger(maxBufferedBytes) || maxBufferedBytes <= 0
@@ -61,9 +61,7 @@ export class CodexAppServerEvents {
     this.#maxBufferedBytes = maxBufferedBytes;
     this.#maxItems = maxItems;
     this.#model = nonempty(model) ? model : null;
-    this.#now = now;
-    this.#rateLimits = rateLimits?.snapshot ?? null;
-    this.#rateLimitsObservedAt = rateLimits?.observedAt ?? null;
+    this.#rateLimits = rateLimits;
     this.completion = new Promise((resolve) => { this.#resolveCompletion = resolve; });
   }
 
@@ -71,17 +69,6 @@ export class CodexAppServerEvents {
   get observedTurnId() { return this.#observedTurnId; }
   get outcome() { return this.#outcome; }
   get usageSnapshot() { return this.#snapshot ? { ...this.#snapshot } : null; }
-  get model() { return this.#model; }
-
-  /** Merge a sparse `account/rateLimits/updated` snapshot; account-wide, so no thread filter. */
-  acceptRateLimits(message) {
-    if (this.#finished || message?.method !== "account/rateLimits/updated" || Object.hasOwn(message, "id")) return false;
-    const update = message.params?.rateLimits;
-    if (!update || typeof update !== "object") return false;
-    this.#rateLimits = mergeCodexRateLimitSnapshot(this.#rateLimits, update);
-    this.#rateLimitsObservedAt = this.#now();
-    return true;
-  }
 
   /** Authoritative turn/start response; buffered events cannot settle before it. */
   confirmTurn(turnId) {
@@ -97,21 +84,18 @@ export class CodexAppServerEvents {
   /** Returns whether the frame is relevant semantic progress for this wake. */
   accept(message) {
     if (this.#finished || !message || Object.hasOwn(message, "id")) return false;
-    if (this.acceptRateLimits(message)) return false;
+    // Account-wide limit updates carry no threadId; they never count as turn progress.
+    if (this.#rateLimits.accept(message)) return false;
     const { method, params } = message;
     if (typeof method !== "string" || !params || params.threadId !== this.#threadId) return false;
     const turnId = method === "turn/started" || method === "turn/completed"
       ? params.turn?.id : params.turnId;
     if (!nonempty(turnId)) return false;
-    if (!(method.startsWith("item/") || method === "turn/started"
-      || method === "turn/completed" || method === "thread/tokenUsage/updated"
-      || method === "model/rerouted")) return false;
+    if (!(method.startsWith("item/") || BUFFERED_METHODS.has(method))) return false;
     if (!this.#turnId) {
       if (method === "turn/started") this.#observedTurnId = turnId;
       // Only completed snapshots and totals are needed after confirmation.
-      if (method !== "turn/started" && method !== "turn/completed"
-        && method !== "item/completed" && method !== "thread/tokenUsage/updated"
-        && method !== "model/rerouted") return true;
+      if (!BUFFERED_METHODS.has(method)) return true;
       const bytes = Buffer.byteLength(JSON.stringify(message));
       if (this.#bufferBytes + bytes > this.#maxBufferedBytes || this.#buffer.length >= this.#maxItems) {
         throw fail("EVENT_BUFFER_LIMIT");
@@ -201,11 +185,11 @@ export class CodexAppServerEvents {
       // Shared normalization excludes cache reads/writes from input exactly once.
       usage = normalizeCodexUsageEvent({ type: "turn.completed", usage: delta }, ZERO).usage;
     }
+    const rateLimitSnapshot = this.#rateLimits.snapshot();
     this.#onMessage({
       type: "turn.completed", usage,
       ...(this.#model ? { model: this.#model } : {}),
-      ...(this.#rateLimits
-        ? { rateLimitSnapshot: { snapshot: this.#rateLimits, observedAt: this.#rateLimitsObservedAt } } : {}),
+      ...(rateLimitSnapshot ? { rateLimitSnapshot } : {}),
     });
     this.#seen.clear();
     return this.usageSnapshot;

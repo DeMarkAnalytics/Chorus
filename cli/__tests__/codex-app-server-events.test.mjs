@@ -3,6 +3,7 @@ import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CodexAppServerEvents } from "../codex-app-server-events.mjs";
+import { createCodexRateLimitTracker } from "../plan-limit-adapters.mjs";
 import { getCodexUsageSnapshot, setCodexUsageSnapshot } from "../codex-usage-map.mjs";
 import { extractCodexTurnUsage, extractTranscriptText } from "../upload-hooks.mjs";
 
@@ -253,7 +254,7 @@ describe("Codex App Server event bridge", () => {
 
   it("merges account-wide rate-limit updates (no threadId) without counting them as turn progress", () => {
     const now = new Date("2026-12-09T16:16:09.000Z");
-    const { adapter, messages } = setup({ now: () => now });
+    const { adapter, messages } = setup({ rateLimits: createCodexRateLimitTracker({ now: () => now }) });
     const limits = (rateLimits) => ({ method: "account/rateLimits/updated", params: { rateLimits } });
     expect(adapter.accept(limits({ limitId: "codex", planType: "plus", primary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: 1 }, secondary: null }))).toBe(false);
     adapter.confirmTurn(turnId);

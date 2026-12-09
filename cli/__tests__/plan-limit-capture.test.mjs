@@ -6,6 +6,7 @@ import { Waker } from "../waker.mjs";
 import { createTranscriptUploadHooks, extractTurnRateLimits } from "../upload-hooks.mjs";
 import { createTurnReporter } from "../turn-reporter.mjs";
 import { CodexAppServerEvents } from "../codex-app-server-events.mjs";
+import { createCodexRateLimitTracker } from "../plan-limit-adapters.mjs";
 import { planLimitSnapshotSchema } from "../../src/services/plan-limit.service.ts";
 
 const silent = { info() {}, warn() {}, error() {} };
@@ -122,7 +123,8 @@ describe("Codex wake: rateLimits from merged account/rateLimits/updated", () => 
   const threadId = "thread", turnId = "turn";
   function codexTurn(notifications, { model = "gpt-6.2-sol" } = {}) {
     const frames = [];
-    const adapter = new CodexAppServerEvents({ threadId, isNew: true, model, onMessage: (m) => frames.push(m), now: () => NOW });
+    const adapter = new CodexAppServerEvents({ threadId, isNew: true, model, onMessage: (m) => frames.push(m),
+      rateLimits: createCodexRateLimitTracker({ now: () => NOW }) });
     adapter.confirmTurn(turnId);
     for (const n of notifications) adapter.accept(n);
     adapter.accept({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: { total: { inputTokens: 100, cachedInputTokens: 40, outputTokens: 7 } } } });

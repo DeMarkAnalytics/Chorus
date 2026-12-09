@@ -1113,7 +1113,7 @@ export class Waker {
    * @param {string|null} [turnUuid] Exact server turn correlation returned by → running.
    * @param {ReturnType<typeof createWakeError>|null} [wakeError] Independent failure diagnostic.
    * @param {object|null} [admission]
-   * @param {object[]|null} [rateLimits] C1 plan-limit snapshots; sent only on a terminal edge.
+   * @param {object[]|null} [rateLimits] Plan-limit snapshots (Agents page v2); the client sends them only on a terminal edge.
    * @returns {Promise<string|null>} The resolved turn UUID on → running, else null.
    */
   async #advanceTurn(sessionId, status, entity, interruptedReason = null, transcriptRelayError = null, usage = null, backendSessionId = null, coalescedCount = 1, turnUuid = null, wakeError = null, admission = null, rateLimits = null) {
@@ -1130,7 +1130,7 @@ export class Waker {
           ? { wakeError } : {}),
         ...(transcriptRelayError ? { transcriptRelayError } : {}),
         ...(usage ? { usage } : {}),
-        ...(rateLimits && status !== "running" ? { rateLimits } : {}),
+        ...(rateLimits ? { rateLimits } : {}),
         ...(backendSessionId ? { backendSessionId } : {}),
         ...(status === "running" && coalescedCount > 1 ? { coalescedCount } : {}),
       });

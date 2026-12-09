@@ -259,8 +259,8 @@ export function createDaemonRestClient(opts) {
         ...(transcriptRelayError ? { transcriptRelayError } : {}),
         // The whole normalized TokenUsage object, nested under `usage`, only on a terminal edge.
         ...(usage && isTerminal ? { usage } : {}),
-        // C2 plan-limit snapshots, terminal edge only like usage.
-        ...(Array.isArray(rateLimits) && rateLimits.length && isTerminal ? { rateLimits } : {}),
+        // Plan-limit snapshots (Agents page v2), an array, terminal edge only like usage.
+        ...(rateLimits && isTerminal ? { rateLimits } : {}),
         ...(backendSessionId && isTerminal ? { backendSessionId } : {}),
         // Coalesced-wake count (add-daemon-wake-coalescing): meaningful ONLY on the → running
         // edge, where the server settles the next (count − 1) same-session pending turns to
