@@ -434,6 +434,7 @@
     "window5h": "5時間",
     "windowWeekly": "週間",
     "resets": "{time}にリセット",
+    "resetSinceReading": "この測定以降にリセット済み",
     "asOf": "{time} 時点",
     "noLimitData": "未報告",
     "staleValue": "古いデータ",
@@ -447,7 +448,7 @@
     "uncounted": {
       "unreportedSessions": "Chorus に報告しないセッション",
       "handStartedCodex": "手動で開始した Codex セッション",
-      "handStartedClaude": "手動で開始した Claude セッション（まだ報告なし）"
+      "handStartedClaude": "手動で開始した Claude セッション（まだどのエージェントも報告していません）"
     },
     "listSeparator": "、",
     "accountsTitle": "アカウント",

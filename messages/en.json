@@ -434,6 +434,7 @@
     "window5h": "5-hour",
     "windowWeekly": "Weekly",
     "resets": "Resets {time}",
+    "resetSinceReading": "Reset since this reading",
     "asOf": "As of {time}",
     "noLimitData": "Not reported",
     "staleValue": "Stale",
@@ -447,7 +448,7 @@
     "uncounted": {
       "unreportedSessions": "sessions that never report to Chorus",
       "handStartedCodex": "hand-started Codex sessions",
-      "handStartedClaude": "hand-started Claude sessions (none reported yet)"
+      "handStartedClaude": "hand-started Claude sessions (no agent has reported one yet)"
     },
     "listSeparator": ", ",
     "accountsTitle": "Accounts",

@@ -434,6 +434,7 @@
     "window5h": "5시간",
     "windowWeekly": "주간",
     "resets": "{time} 초기화",
+    "resetSinceReading": "이 측정 이후 초기화됨",
     "asOf": "{time} 기준",
     "noLimitData": "보고되지 않음",
     "staleValue": "오래됨",
@@ -447,7 +448,7 @@
     "uncounted": {
       "unreportedSessions": "Chorus에 보고하지 않는 세션",
       "handStartedCodex": "수동으로 시작한 Codex 세션",
-      "handStartedClaude": "수동으로 시작한 Claude 세션(아직 보고 없음)"
+      "handStartedClaude": "수동으로 시작한 Claude 세션(아직 보고한 에이전트 없음)"
     },
     "listSeparator": ", ",
     "accountsTitle": "계정",

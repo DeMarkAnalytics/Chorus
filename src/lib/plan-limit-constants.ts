@@ -1,0 +1,7 @@
+// src/lib/plan-limit-constants.ts
+// Plan-limit enums shared by the server service and the Agents page (no server imports).
+
+export const CREDENTIAL_KINDS = ["daemon", "seat", "codex"] as const;
+export const PLAN_LIMIT_WINDOWS = ["five_hour", "seven_day"] as const;
+export type CredentialKind = (typeof CREDENTIAL_KINDS)[number];
+export type PlanLimitWindow = (typeof PLAN_LIMIT_WINDOWS)[number];

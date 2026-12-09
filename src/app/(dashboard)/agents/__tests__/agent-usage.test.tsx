@@ -124,6 +124,18 @@ describe("UsageTable", () => {
     expect(within(bars[1]).queryByText("Stale")).not.toBeInTheDocument();
   });
 
+  it("says a stale reading's reset has passed instead of a reset in the past", () => {
+    const old = agent("bob", HOMER.tokens, [
+      limit("daemon", "five_hour", { stale: true, observedAt: "2026-12-09T02:00:00.000Z", resetsAt: "2026-12-09T05:00:00.000Z" }),
+      limit("daemon", "seven_day"),
+    ]);
+    renderLocalized(<UsageTable agents={[old]} now={NOW} />);
+    const bars = within(usageRow("bob")).getAllByTestId("limit-bar");
+    expect(bars[0]).toHaveTextContent("Reset since this reading");
+    expect(bars[0]).not.toHaveTextContent(/ago/);
+    expect(bars[1]).toHaveTextContent("Resets in 3 hours");
+  });
+
   it("shows n/a, never 0, for no_data placeholders, a missing window, missing tokens and a null estimate", () => {
     const codexOnly = agent("bender", NO_TOKENS, [
       limit("daemon", "five_hour", { ...NO_DATA }),
@@ -190,7 +202,7 @@ describe("UsageTable", () => {
     const daemonOnly = agent("bob", { ...HOMER.tokens, coverage: ["daemon"] }, []);
     renderLocalized(<UsageTable agents={[daemonOnly]} now={NOW} />);
     expect(screen.getByTestId("coverage-note")).toHaveTextContent(
-      "Not counted: sessions that never report to Chorus, hand-started Codex sessions, hand-started Claude sessions (none reported yet).",
+      "Not counted: sessions that never report to Chorus, hand-started Codex sessions, hand-started Claude sessions (no agent has reported one yet).",
     );
     cleanup();
 
@@ -239,6 +251,24 @@ describe("AccountsSection", () => {
     expect(codex[0]).toHaveTextContent(/^mario:codex$/);
     expect(codex[2]).toHaveTextContent(/n\/a/);
     expect(codex[3]).toHaveTextContent(/n\/a/);
+  });
+
+  it("keeps two same-named agents' unaliased accounts as separate rows", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const row = (uuid: string, usedPercent: number): PlanLimitAccount => ({
+      account: "homer:daemon",
+      aliased: false,
+      credentialKeys: ["homer:daemon"],
+      agents: [{ uuid, name: "homer" }],
+      windows: [window("five_hour", { usedPercent })],
+    });
+    renderLocalized(<AccountsSection accounts={[row("homer-1", 10), row("homer-2", 80)]} now={NOW} />);
+    const rows = within(screen.getByRole("table", { name: "Accounts" })).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[2].textContent)).toEqual([
+      expect.stringContaining("10%"),
+      expect.stringContaining("80%"),
+    ]);
+    expect(error.mock.calls.map((args) => args.join(" ")).filter((m) => m.includes("same key"))).toEqual([]);
   });
 
   it("says so when no account has reported", () => {

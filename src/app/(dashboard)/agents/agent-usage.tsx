@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind } from "@/lib/plan-limit-constants";
 import { formatCompactTokens, headlineTokenTotal } from "@/lib/token-usage-format";
 import { cn } from "@/lib/utils";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
@@ -15,10 +16,9 @@ import type { PlanLimitAccount, PlanLimitEntry } from "@/services/plan-limit.ser
 
 const TOKEN_WINDOWS = ["h24", "d7"] as const;
 type TokenWindow = (typeof TOKEN_WINDOWS)[number];
-const LIMIT_WINDOWS = ["five_hour", "seven_day"] as const;
-const KNOWN_KINDS = ["daemon", "seat", "codex"];
 // Sources the dashboard can never count (PRD FR-2 / out of scope).
 const ALWAYS_UNCOUNTED = ["unreportedSessions", "handStartedCodex"] as const;
+type UncountedSource = (typeof ALWAYS_UNCOUNTED)[number] | "handStartedClaude";
 
 type LimitValue = Pick<PlanLimitEntry, "usedPercent" | "resetsAt" | "status" | "observedAt" | "stale">;
 
@@ -136,19 +136,23 @@ export function LimitBar({ label, value, now }: { label: string; value: LimitVal
       )}
       {percent !== null && value?.resetsAt && (
         <div className="text-[11px] text-muted-foreground">
-          {t("resets", { time: format.relativeTime(new Date(value.resetsAt), now) })}
+          {new Date(value.resetsAt) <= now
+            ? t("resetSinceReading")
+            : t("resets", { time: format.relativeTime(new Date(value.resetsAt), now) })}
         </div>
       )}
     </div>
   );
 }
 
-function windowLabel(t: ReturnType<typeof useTranslations>, window: string) {
+function windowLabel(t: ReturnType<typeof useTranslations<"agentsDashboard">>, window: string) {
   return window === "five_hour" ? t("window5h") : t("windowWeekly");
 }
 
-function kindLabel(t: ReturnType<typeof useTranslations>, kind: string) {
-  return KNOWN_KINDS.includes(kind) ? t(`credential.${kind}` as "credential.daemon") : kind;
+const isCredentialKind = (kind: string): kind is CredentialKind => (CREDENTIAL_KINDS as readonly string[]).includes(kind);
+
+function kindLabel(t: ReturnType<typeof useTranslations<"agentsDashboard">>, kind: string) {
+  return isCredentialKind(kind) ? t(`credential.${kind}`) : kind;
 }
 
 export function PlanLimits({ planLimits, now }: { planLimits: PlanLimitEntry[] | undefined; now: Date }) {
@@ -166,7 +170,7 @@ export function PlanLimits({ planLimits, now }: { planLimits: PlanLimitEntry[] |
         <li key={key} className="space-y-1">
           <div className="text-xs font-medium" title={key}>{kindLabel(t, entries[0].credentialKind)}</div>
           <div className="grid grid-cols-2 gap-2">
-            {LIMIT_WINDOWS.map((window) => (
+            {PLAN_LIMIT_WINDOWS.map((window) => (
               <LimitBar key={window} label={windowLabel(t, window)} value={entries.find((e) => e.window === window)} now={now} />
             ))}
           </div>
@@ -222,9 +226,9 @@ function UsageRow({ agent, now }: { agent: DashboardAgent; now: Date }) {
 }
 
 /** Uncounted sources for the coverage note, derived from each agent's coverage field. */
-export function uncountedSources(agents: DashboardAgent[]): string[] {
+export function uncountedSources(agents: DashboardAgent[]): UncountedSource[] {
   const counted = new Set<TokenCoverage>(agents.flatMap((a) => a.tokens?.coverage ?? []));
-  return [...ALWAYS_UNCOUNTED, ...(counted.has("cli_session") ? [] : ["handStartedClaude"])];
+  return [...ALWAYS_UNCOUNTED, ...(counted.has("cli_session") ? [] : ["handStartedClaude" as const])];
 }
 
 export function UsageTable({ agents, now }: { agents: DashboardAgent[]; now: Date }) {
@@ -251,7 +255,7 @@ export function UsageTable({ agents, now }: { agents: DashboardAgent[]; now: Dat
         </Table>
       </div>
       <p className="text-xs text-muted-foreground" data-testid="coverage-note">
-        {t("coverageNote", { sources: missing.map((s) => t(`uncounted.${s}` as "uncounted.unreportedSessions")).join(t("listSeparator")) })}
+        {t("coverageNote", { sources: missing.map((s) => t(`uncounted.${s}`)).join(t("listSeparator")) })}
       </p>
     </section>
   );
@@ -271,14 +275,14 @@ export function AccountsSection({ accounts, now }: { accounts: PlanLimitAccount[
               <TableRow className="[&>th]:whitespace-normal">
                 <TableHead scope="col" className="w-[25%]">{t("account")}</TableHead>
                 <TableHead scope="col" className="w-[25%]">{t("accountAgents")}</TableHead>
-                {LIMIT_WINDOWS.map((window) => (
+                {PLAN_LIMIT_WINDOWS.map((window) => (
                   <TableHead key={window} scope="col" className="w-[25%]">{windowLabel(t, window)}</TableHead>
                 ))}
               </TableRow>
             </TableHeader>
             <TableBody>
               {accounts.map((account) => (
-                <TableRow key={`${account.aliased}|${account.account}|${account.credentialKeys.join(",")}`} className="[&>td]:align-top [&>td]:whitespace-normal">
+                <TableRow key={`${account.account}|${account.agents.map((a) => a.uuid).join(",")}`} className="[&>td]:align-top [&>td]:whitespace-normal">
                   <TableCell className="font-medium">
                     <div className="[overflow-wrap:anywhere]">{account.account}</div>
                     {account.aliased && (
@@ -286,7 +290,7 @@ export function AccountsSection({ accounts, now }: { accounts: PlanLimitAccount[
                     )}
                   </TableCell>
                   <TableCell className="[overflow-wrap:anywhere]">{account.agents.map((a) => a.name).join(t("listSeparator"))}</TableCell>
-                  {LIMIT_WINDOWS.map((window) => (
+                  {PLAN_LIMIT_WINDOWS.map((window) => (
                     <TableCell key={window}>
                       <LimitBar label={windowLabel(t, window)} value={account.windows.find((w) => w.window === window)} now={now} />
                     </TableCell>

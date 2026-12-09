@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
+import { CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow } from "@/lib/plan-limit-constants";
 
 export const PLAN_LIMIT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 export const PLAN_LIMIT_STALE_MS = 6 * 60 * 60 * 1000;
@@ -11,10 +12,7 @@ export const PLAN_LIMIT_STALE_MS = 6 * 60 * 60 * 1000;
 const MAX_FUTURE_SKEW_MS = 10 * 60 * 1000;
 export const ACCOUNT_ALIASES_ENV = "CHORUS_PLAN_LIMIT_ACCOUNT_ALIASES";
 
-export const CREDENTIAL_KINDS = ["daemon", "seat", "codex"] as const;
-export const PLAN_LIMIT_WINDOWS = ["five_hour", "seven_day"] as const;
-export type CredentialKind = (typeof CREDENTIAL_KINDS)[number];
-export type PlanLimitWindow = (typeof PLAN_LIMIT_WINDOWS)[number];
+export { CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow };
 export type PlanLimitSource = "claude_code" | "codex";
 
 const SOURCE_BY_KIND: Record<CredentialKind, PlanLimitSource> = {

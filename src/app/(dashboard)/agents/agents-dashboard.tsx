@@ -259,8 +259,9 @@ export function AgentsDashboard({
   }, []);
 
   function chooseTab(value: string) {
-    setTab(value as DashboardTab);
-    writeStored(TAB_KEY, value);
+    const next: DashboardTab = value === "usage" ? "usage" : "presence";
+    setTab(next);
+    writeStored(TAB_KEY, next);
   }
 
   function chooseViewMode(mode: ViewMode) {

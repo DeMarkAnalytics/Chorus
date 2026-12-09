@@ -434,6 +434,7 @@
     "window5h": "5 小时",
     "windowWeekly": "每周",
     "resets": "{time}重置",
+    "resetSinceReading": "此读数之后已重置",
     "asOf": "截至 {time}",
     "noLimitData": "未上报",
     "staleValue": "已过时",
@@ -447,7 +448,7 @@
     "uncounted": {
       "unreportedSessions": "从不向 Chorus 上报的会话",
       "handStartedCodex": "手动启动的 Codex 会话",
-      "handStartedClaude": "手动启动的 Claude 会话（尚未上报）"
+      "handStartedClaude": "手动启动的 Claude 会话（尚无智能体上报）"
     },
     "listSeparator": "、",
     "accountsTitle": "账户",
