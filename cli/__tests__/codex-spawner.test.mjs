@@ -12,6 +12,7 @@ import { backendSessionKey } from "../backend-session-identity.mjs";
 import { getProcessStopHook } from "../process-stop-hooks.mjs";
 import { getThreadId, setThreadId } from "../codex-session-map.mjs";
 import { appServerChild } from "./fixtures/codex-app-server-child.mjs";
+import { extractCodexTurnUsage, extractTurnRateLimits } from "../upload-hooks.mjs";
 
 const ANCHOR = "11111111-1111-4111-8111-111111111111";
 const TID = "thread-1";
@@ -687,6 +688,33 @@ describe("App Server lifecycle", () => {
     expect((await wake(spawner, { onMessage: (m) => messages.push(m) })).exitCode).toBe(0);
     expect(spawner.setUsageSnapshotFn).toHaveBeenCalledExactlyOnceWith(ANCHOR, TID, { input_tokens: 100, cached_input_tokens: 40, output_tokens: 7 });
     expect(messages.find((m) => m.type === "turn.completed").usage.input_tokens).toBe(60);
+  });
+
+  it("stamps the thread's model and merged rate limits on turn.completed, including limits sent before the turn", async () => {
+    const limits = (rateLimits) => ({ method: "account/rateLimits/updated", params: { rateLimits } });
+    const child = appServerChild({ handler(req, c) {
+      if (req.method === "thread/start") {
+        c.send(limits({ limitId: "codex", planType: "plus", primary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: 1797279459 }, secondary: null }));
+        c.reply(req, { thread: { id: TID }, model: "gpt-6.2-sol", modelProvider: "openai" });
+        return true;
+      }
+      if (req.method === "turn/start") {
+        c.reply(req, { turn: { id: "turn-1" } });
+        c.send(limits({ limitId: "codex", primary: { usedPercent: 57, windowDurationMins: 10080, resetsAt: 1797279460 }, secondary: null }));
+        c.send({ method: "thread/tokenUsage/updated", params: { threadId: TID, turnId: "turn-1", tokenUsage: { total: { inputTokens: 10, outputTokens: 2 } } } });
+        c.terminal(); return true;
+      }
+    } });
+    const messages = [];
+    expect((await wake(makeSpawner(child), { onMessage: (m) => messages.push(m) })).exitCode).toBe(0);
+    const completed = messages.find((m) => m.type === "turn.completed");
+    expect(extractCodexTurnUsage(completed).model).toBe("gpt-6.2-sol");
+    expect(completed.rateLimitSnapshot.snapshot).toMatchObject({
+      planType: "plus", primary: { usedPercent: 57, windowDurationMins: 10080, resetsAt: 1797279460 },
+    });
+    expect(extractTurnRateLimits(completed).windows).toEqual([
+      { window: "seven_day", usedPercent: 57, resetsAt: "2026-12-14T20:17:40.000Z", status: null },
+    ]);
   });
 
   it.each(["missing", "spawn", "incompatible"])("fails safely for %s CLI", async (mode) => {

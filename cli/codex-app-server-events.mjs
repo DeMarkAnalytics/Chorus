@@ -2,6 +2,7 @@
 // Transport, process lifecycle and persistence belong to the spawner.
 import { CodexAppServerError } from "./codex-app-server-client.mjs";
 import { normalizeCodexUsageEvent } from "./codex-usage-map.mjs";
+import { mergeCodexRateLimitSnapshot } from "./plan-limit-adapters.mjs";
 
 const COUNTERS = {
   inputTokens: "input_tokens",
@@ -38,10 +39,15 @@ export class CodexAppServerEvents {
   #finished = false;
   #noticeSent = false;
   #resolveCompletion;
+  #model;
+  #rateLimits;
+  #rateLimitsObservedAt;
+  #now;
 
   constructor({
     threadId, isNew = false, previousUsage = null,
     onMessage = () => {}, onUsageSnapshot = () => {},
+    model = null, rateLimits = null, now = () => new Date(),
     maxBufferedBytes = 32 * 1024 * 1024, maxItems = 100_000,
   }) {
     if (!nonempty(threadId) || !Number.isSafeInteger(maxBufferedBytes) || maxBufferedBytes <= 0
@@ -54,6 +60,10 @@ export class CodexAppServerEvents {
     this.#onUsageSnapshot = onUsageSnapshot;
     this.#maxBufferedBytes = maxBufferedBytes;
     this.#maxItems = maxItems;
+    this.#model = nonempty(model) ? model : null;
+    this.#now = now;
+    this.#rateLimits = rateLimits?.snapshot ?? null;
+    this.#rateLimitsObservedAt = rateLimits?.observedAt ?? null;
     this.completion = new Promise((resolve) => { this.#resolveCompletion = resolve; });
   }
 
@@ -61,6 +71,17 @@ export class CodexAppServerEvents {
   get observedTurnId() { return this.#observedTurnId; }
   get outcome() { return this.#outcome; }
   get usageSnapshot() { return this.#snapshot ? { ...this.#snapshot } : null; }
+  get model() { return this.#model; }
+
+  /** Merge a sparse `account/rateLimits/updated` snapshot; account-wide, so no thread filter. */
+  acceptRateLimits(message) {
+    if (this.#finished || message?.method !== "account/rateLimits/updated" || Object.hasOwn(message, "id")) return false;
+    const update = message.params?.rateLimits;
+    if (!update || typeof update !== "object") return false;
+    this.#rateLimits = mergeCodexRateLimitSnapshot(this.#rateLimits, update);
+    this.#rateLimitsObservedAt = this.#now();
+    return true;
+  }
 
   /** Authoritative turn/start response; buffered events cannot settle before it. */
   confirmTurn(turnId) {
@@ -76,18 +97,21 @@ export class CodexAppServerEvents {
   /** Returns whether the frame is relevant semantic progress for this wake. */
   accept(message) {
     if (this.#finished || !message || Object.hasOwn(message, "id")) return false;
+    if (this.acceptRateLimits(message)) return false;
     const { method, params } = message;
     if (typeof method !== "string" || !params || params.threadId !== this.#threadId) return false;
     const turnId = method === "turn/started" || method === "turn/completed"
       ? params.turn?.id : params.turnId;
     if (!nonempty(turnId)) return false;
     if (!(method.startsWith("item/") || method === "turn/started"
-      || method === "turn/completed" || method === "thread/tokenUsage/updated")) return false;
+      || method === "turn/completed" || method === "thread/tokenUsage/updated"
+      || method === "model/rerouted")) return false;
     if (!this.#turnId) {
       if (method === "turn/started") this.#observedTurnId = turnId;
       // Only completed snapshots and totals are needed after confirmation.
       if (method !== "turn/started" && method !== "turn/completed"
-        && method !== "item/completed" && method !== "thread/tokenUsage/updated") return true;
+        && method !== "item/completed" && method !== "thread/tokenUsage/updated"
+        && method !== "model/rerouted") return true;
       const bytes = Buffer.byteLength(JSON.stringify(message));
       if (this.#bufferBytes + bytes > this.#maxBufferedBytes || this.#buffer.length >= this.#maxItems) {
         throw fail("EVENT_BUFFER_LIMIT");
@@ -99,6 +123,7 @@ export class CodexAppServerEvents {
     if (turnId !== this.#turnId) return false;
     if (method === "item/completed") this.#item(params.item);
     if (method === "thread/tokenUsage/updated") this.#usage(params.tokenUsage?.total);
+    if (method === "model/rerouted" && nonempty(params.toModel)) this.#model = params.toModel;
     if (method === "turn/completed") {
       if (!["completed", "failed", "interrupted"].includes(params.turn?.status)) throw fail("INVALID_TURN_OUTCOME");
       // Some transports deliver the terminal snapshot without every item event.
@@ -176,7 +201,12 @@ export class CodexAppServerEvents {
       // Shared normalization excludes cache reads/writes from input exactly once.
       usage = normalizeCodexUsageEvent({ type: "turn.completed", usage: delta }, ZERO).usage;
     }
-    this.#onMessage({ type: "turn.completed", usage });
+    this.#onMessage({
+      type: "turn.completed", usage,
+      ...(this.#model ? { model: this.#model } : {}),
+      ...(this.#rateLimits
+        ? { rateLimitSnapshot: { snapshot: this.#rateLimits, observedAt: this.#rateLimitsObservedAt } } : {}),
+    });
     this.#seen.clear();
     return this.usageSnapshot;
   }

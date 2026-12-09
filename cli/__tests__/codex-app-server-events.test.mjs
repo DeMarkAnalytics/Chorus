@@ -231,4 +231,37 @@ describe("Codex App Server event bridge", () => {
     });
     expect(snapshots.at(-1)).toMatchObject({ input_tokens: 1300, cache_write_input_tokens: 150 });
   });
+
+  it("fills the turn's model from thread setup, and a model/rerouted notification overrides it", () => {
+    const { adapter, messages } = setup({ model: "gpt-6.2-sol" });
+    adapter.accept(frame("model/rerouted", { fromModel: "gpt-6.2-sol", toModel: "gpt-6.2-mini", reason: "highRiskCyberActivity" }));
+    adapter.confirmTurn(turnId);
+    adapter.accept(usage(50));
+    adapter.accept(done());
+    expect(extractCodexTurnUsage(messages.find((m) => m.type === "turn.completed")).model).toBe("gpt-6.2-mini");
+  });
+
+  it("leaves model null when setup reported none", () => {
+    const { adapter, messages } = setup();
+    adapter.confirmTurn(turnId);
+    adapter.accept(usage(50));
+    adapter.accept(done());
+    const completed = messages.find((m) => m.type === "turn.completed");
+    expect(extractCodexTurnUsage(completed).model).toBeNull();
+    expect(completed).not.toHaveProperty("rateLimitSnapshot");
+  });
+
+  it("merges account-wide rate-limit updates (no threadId) without counting them as turn progress", () => {
+    const now = new Date("2026-12-09T16:16:09.000Z");
+    const { adapter, messages } = setup({ now: () => now });
+    const limits = (rateLimits) => ({ method: "account/rateLimits/updated", params: { rateLimits } });
+    expect(adapter.accept(limits({ limitId: "codex", planType: "plus", primary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: 1 }, secondary: null }))).toBe(false);
+    adapter.confirmTurn(turnId);
+    adapter.accept(limits({ limitId: "codex", primary: { usedPercent: 57, windowDurationMins: null, resetsAt: null }, secondary: null }));
+    adapter.accept(done());
+    expect(messages.find((m) => m.type === "turn.completed").rateLimitSnapshot).toEqual({
+      observedAt: now,
+      snapshot: { limitId: "codex", planType: "plus", primary: { usedPercent: 57, windowDurationMins: 10080, resetsAt: 1 }, secondary: null },
+    });
+  });
 });

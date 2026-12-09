@@ -820,6 +820,7 @@ export class Waker {
       const flushOutcome = await flushSession();
       const transcriptRelayError = flushOutcome.relayError ?? null;
       const turnUsage = flushOutcome.usage ?? null;
+      const turnRateLimits = flushOutcome.rateLimits ?? null;
       const runningTurnUuid = await runningTurnUuidPromise;
       // Cancellation may arrive during the transcript flush or admission response.
       const wasInterrupting = entity && execKey ? this.interrupting.has(execKey) : false;
@@ -832,6 +833,7 @@ export class Waker {
           ...(reason === "crash" && wakeError ? { wakeError } : {}),
           ...(transcriptRelayError ? { transcriptRelayError } : {}),
           ...(turnUsage ? { usage: turnUsage } : {}),
+          ...(turnRateLimits ? { rateLimits: turnRateLimits } : {}),
         });
         return;
       }
@@ -864,6 +866,7 @@ export class Waker {
             runningTurnUuid,
             null,
             admission,
+            turnRateLimits,
           );
         } else {
           const reason = wasInterrupting ? "user" : this.shuttingDown ? "shutdown" : "crash";
@@ -879,6 +882,7 @@ export class Waker {
             runningTurnUuid,
             wakeError,
             admission,
+            turnRateLimits,
           );
         }
       }
@@ -944,6 +948,7 @@ export class Waker {
           ...(wakeError ? { wakeError } : {}),
           ...(flushOutcome.relayError ? { transcriptRelayError: flushOutcome.relayError } : {}),
           ...(flushOutcome.usage ? { usage: flushOutcome.usage } : {}),
+          ...(flushOutcome.rateLimits ? { rateLimits: flushOutcome.rateLimits } : {}),
         });
       } else if (sessionId && runningTurnUuid) {
         await this.#advanceTurn(
@@ -958,6 +963,7 @@ export class Waker {
           runningTurnUuid,
           wakeError,
           admission,
+          flushOutcome.rateLimits,
         );
       } else if (sessionId) {
         this.logger.warn(`[Chorus] terminal report skipped for session ${sessionId}: running admission returned no turn UUID`);
@@ -1106,9 +1112,11 @@ export class Waker {
    *   so a single wake (default 1) leaves the field absent — byte-identical to before.
    * @param {string|null} [turnUuid] Exact server turn correlation returned by → running.
    * @param {ReturnType<typeof createWakeError>|null} [wakeError] Independent failure diagnostic.
+   * @param {object|null} [admission]
+   * @param {object[]|null} [rateLimits] C1 plan-limit snapshots; sent only on a terminal edge.
    * @returns {Promise<string|null>} The resolved turn UUID on → running, else null.
    */
-  async #advanceTurn(sessionId, status, entity, interruptedReason = null, transcriptRelayError = null, usage = null, backendSessionId = null, coalescedCount = 1, turnUuid = null, wakeError = null, admission = null) {
+  async #advanceTurn(sessionId, status, entity, interruptedReason = null, transcriptRelayError = null, usage = null, backendSessionId = null, coalescedCount = 1, turnUuid = null, wakeError = null, admission = null, rateLimits = null) {
     try {
       const outcome = await this.advanceTurn({
         sessionId,
@@ -1122,6 +1130,7 @@ export class Waker {
           ? { wakeError } : {}),
         ...(transcriptRelayError ? { transcriptRelayError } : {}),
         ...(usage ? { usage } : {}),
+        ...(rateLimits && status !== "running" ? { rateLimits } : {}),
         ...(backendSessionId ? { backendSessionId } : {}),
         ...(status === "running" && coalescedCount > 1 ? { coalescedCount } : {}),
       });

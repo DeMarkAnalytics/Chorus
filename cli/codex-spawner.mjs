@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { CODEX_FAMILY, CHORUS_MCP_APPROVAL_CONFIG, resolveFamilyPath } from "./codex-family.mjs";
 import { CodexAppServerClient, CodexAppServerError, isHistoryUnavailableError, isThreadWriterConflictError } from "./codex-app-server-client.mjs";
 import { CodexAppServerEvents } from "./codex-app-server-events.mjs";
+import { mergeCodexRateLimitSnapshot } from "./plan-limit-adapters.mjs";
 import { registerProcessStopHook } from "./process-stop-hooks.mjs";
 import { killProcessTree } from "./process-killer.mjs";
 import { awaitChildSettled } from "./child-exit.mjs";
@@ -214,6 +215,9 @@ export class CodexSpawner {
       const previousThreadId = threadId;
       const previousUsage = threadId ? this.getUsageSnapshotFn(sessionKey, threadId) : null;
       let activeSetup = null;
+      let threadModel = null;
+      // Limits can arrive before the event adapter exists; seed it with them.
+      let earlyRateLimits = null;
       const captureThread = (id) => {
         activeSetup.observedId = id;
         isNew = activeSetup.method === "thread/start";
@@ -238,6 +242,7 @@ export class CodexSpawner {
           if (activeSetup.observedId && activeSetup.observedId !== id) throw fault("MISMATCHED_THREAD_ID");
           // Keep a response already received even if cancellation won this await.
           captureThread(id);
+          if (typeof established?.model === "string" && established.model.trim()) threadModel = established.model;
         } finally { activeSetup = null; }
       };
       const codexPath = this.codexPath ?? this.resolveCodexPathFn({ env: this.env, platform: this.platform });
@@ -307,6 +312,12 @@ export class CodexSpawner {
             && (!activeSetup.expectedId || id === activeSetup.expectedId)
             && (activeSetup.method !== "thread/start" || id !== previousThreadId)
             && (!activeSetup.observedId || id === activeSetup.observedId)) captureThread(id);
+        }
+        if (!adapter && message?.method === "account/rateLimits/updated" && !Object.hasOwn(message, "id")) {
+          const update = message.params?.rateLimits;
+          if (update && typeof update === "object") {
+            earlyRateLimits = { snapshot: mergeCodexRateLimitSnapshot(earlyRateLimits?.snapshot ?? null, update), observedAt: new Date() };
+          }
         }
         adapter?.accept(message);
       });
@@ -393,6 +404,7 @@ export class CodexSpawner {
       adapter = new CodexAppServerEvents({
         threadId, isNew, previousUsage: threadId === previousThreadId ? previousUsage : null,
         maxBufferedBytes: this.maxBufferedBytes,
+        model: threadModel, rateLimits: earlyRateLimits,
         onMessage: (message) => {
           try { onMessage?.(message); } catch { log("warn", `[Chorus] ${name} onMessage callback failed`); }
         },
