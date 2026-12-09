@@ -111,6 +111,19 @@ describe("UsageTable", () => {
     expect(within(cells[5]).queryByText("Stale")).not.toBeInTheDocument();
   });
 
+  it.each([
+    [74, "allowed", null],
+    [75, "allowed", "[--progress-indicator:#D4A017]"],
+    [89, "allowed_warning", "[--progress-indicator:#D4A017]"],
+    [90, "allowed_warning", "[--progress-indicator:var(--color-destructive)]"],
+    [20, "rejected", "[--progress-indicator:var(--color-destructive)]"],
+  ] as const)("colours a %s%% %s bar by threshold and status", (usedPercent, status, colour) => {
+    renderLocalized(<UsageTable agents={[agent("bob", HOMER.tokens, [limit("daemon", "five_hour", { usedPercent, status })])]} now={NOW} />);
+    const bar = within(usageRow("bob")).getAllByRole("progressbar")[0];
+    if (colour) expect(bar).toHaveClass(colour);
+    else expect(bar.className).not.toContain("--progress-indicator");
+  });
+
   it("marks values older than the stale threshold", () => {
     const stale = agent("bob", HOMER.tokens, [
       limit("seat", "five_hour", { stale: true, observedAt: "2026-12-09T03:00:00.000Z" }),
