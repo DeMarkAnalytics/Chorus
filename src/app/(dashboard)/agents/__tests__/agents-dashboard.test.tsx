@@ -10,7 +10,7 @@ import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import en from "../../../../../messages/en.json";
 import AgentsPage from "../page";
-import { AgentsDashboard } from "../agents-dashboard";
+import { AgentsDashboard, LIST_MIN_TABLE_WIDTH, LIST_MODE_HYSTERESIS, LIST_WRAP_MIN_WIDTH, listOverflow } from "../agents-dashboard";
 
 vi.mock("@/lib/auth-client", () => ({
   authFetch: vi.fn(),
@@ -521,5 +521,161 @@ describe("Agents dashboard grid view", () => {
     expect(within(container).getByRole("button", { name: "Grid" })).toHaveAttribute("aria-pressed", "true");
     act(() => root?.unmount());
     container.remove();
+  });
+});
+
+describe("Agents list cell overflow", () => {
+  const LONG_NAME = "Orchestrator-of-the-extremely-long-running-integration-pipeline-agent";
+  const LONG_OWNER = "Maximiliana Alexandra Featherstonehaugh-Worthington";
+  const LONG_TASK = "Quarterly infrastructure reliability review and remediation follow-up for the payments platform";
+  const LONG_IDEA = "Consolidate every regional settlement ledger into a single reconciled reporting pipeline";
+  const longAgent: DashboardAgent = {
+    ...agent(LONG_NAME, true, "2026-12-03T11:45:00.000Z", 10, 10),
+    owner: { uuid: "long-owner", name: LONG_OWNER },
+    activeSessions: [{
+      sessionUuid: "long-session",
+      instance: null,
+      lastActiveAt: GENERATED_AT,
+      stale: false,
+      checkins: [{ taskUuid: "long-task", taskTitle: LONG_TASK, ideaUuid: "long-idea", ideaTitle: LONG_IDEA, ideaProjectUuid: "project", projectUuid: "project" }],
+    }],
+  };
+
+  /** Reports `width` for the table container, and lets a test resize it. */
+  function stubContainerWidth(width: number) {
+    const observers: ResizeObserverCallback[] = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private readonly callback: ResizeObserverCallback) {
+        observers.push(callback);
+      }
+      observe() {
+        this.callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    });
+    return (next: number) => act(() => {
+      for (const callback of observers) callback([{ contentRect: { width: next } } as ResizeObserverEntry], {} as ResizeObserver);
+    });
+  }
+
+  async function renderList(width: number) {
+    const resize = stubContainerWidth(width);
+    vi.mocked(authFetch).mockResolvedValueOnce(response([longAgent, ...AGENTS]));
+    renderLocalized();
+    const table = await screen.findByRole("table");
+    const row = screen.getByRole("row", { name: new RegExp(LONG_NAME) });
+    return { table, row, wrapper: () => table.closest("[data-overflow]")!, resize };
+  }
+
+  function cellText(row: HTMLElement, text: string) {
+    return within(row).getByText(text);
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [null, "wrap"],
+    [1440, "wrap"],
+    [LIST_WRAP_MIN_WIDTH, "wrap"],
+    [1023, "truncate"],
+    [900, "truncate"],
+    [LIST_MIN_TABLE_WIDTH, "truncate"],
+    [767, "scroll"],
+    [360, "scroll"],
+  ] as const)("picks the overflow mode for a %s px container", (width, mode) => {
+    expect(listOverflow(width)).toBe(mode);
+  });
+
+  it("documents the breakpoints the PR states: wrap from 1024px, truncate from 768px, scroll below", () => {
+    expect(LIST_WRAP_MIN_WIDTH).toBe(1024);
+    expect(LIST_MIN_TABLE_WIDTH).toBe(768);
+  });
+
+  it.each([
+    ["wrap", 992, "wrap"],
+    ["wrap", 991, "truncate"],
+    ["truncate", 1010, "truncate"],
+    ["truncate", 1024, "wrap"],
+    ["truncate", 736, "truncate"],
+    ["truncate", 735, "scroll"],
+    ["scroll", 760, "scroll"],
+    ["scroll", 768, "truncate"],
+    ["wrap", 750, "truncate"],
+  ] as const)("from %s, a %s px container gives %s (hysteresis below each threshold)", (current, width, mode) => {
+    expect(listOverflow(width, current)).toBe(mode);
+  });
+
+  it("holds a mode 32px below its threshold", () => {
+    expect(LIST_MODE_HYSTERESIS).toBe(32);
+  });
+
+  it("wraps long text inside fixed columns at a wide container, with no truncation", async () => {
+    const { table, row, wrapper } = await renderList(1280);
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+    // Fixed layout with percentage widths: content can never widen the table past its container.
+    expect(table).toHaveClass("table-fixed", "w-full");
+    expect(table).not.toHaveClass("min-w-[768px]");
+    for (const text of [LONG_NAME, LONG_OWNER, LONG_TASK, LONG_IDEA]) {
+      expect(cellText(row, text)).toHaveClass("whitespace-normal");
+      expect(cellText(row, text)).not.toHaveClass("truncate");
+      expect(cellText(row, text)).not.toHaveAttribute("title");
+    }
+    expect(within(row).getByRole("link", { name: LONG_TASK })).toHaveAttribute("href", "/projects/project/tasks/long-task");
+  });
+
+  it("truncates long text with the full text on hover at a medium container, still without scrolling", async () => {
+    const { table, row, wrapper } = await renderList(900);
+    expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
+    expect(table).toHaveClass("table-fixed", "w-full");
+    expect(table).not.toHaveClass("min-w-[768px]");
+    for (const text of [LONG_NAME, LONG_OWNER, LONG_TASK, LONG_IDEA]) {
+      expect(cellText(row, text)).toHaveClass("truncate");
+      expect(cellText(row, text)).toHaveAttribute("title", text);
+    }
+    expect(within(row).getByRole("link", { name: LONG_TASK })).toBeVisible();
+  });
+
+  it("keeps a usable 768px table and scrolls horizontally at a narrow container", async () => {
+    const { table, row, wrapper } = await renderList(480);
+    expect(wrapper()).toHaveAttribute("data-overflow", "scroll");
+    expect(table).toHaveClass("table-fixed", "min-w-[768px]");
+    // The shadcn table container is the horizontal scroller.
+    expect(table.parentElement).toHaveClass("overflow-x-auto");
+    expect(cellText(row, LONG_NAME)).toHaveAttribute("title", LONG_NAME);
+  });
+
+  it("applies one rule to the whole list, with column shares summing to 100%, and follows container resizes", async () => {
+    const { table, row, wrapper, resize } = await renderList(1280);
+    const widths = [...table.querySelectorAll("th")].map((th) => th.className.match(/w-\[(\d+)%\]/)?.[1]);
+    expect(widths.every(Boolean)).toBe(true);
+    expect(widths.reduce((sum, width) => sum + Number(width), 0)).toBe(100);
+
+    resize(800);
+    expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
+    expect(cellText(row, LONG_OWNER)).toHaveAttribute("title", LONG_OWNER);
+    resize(500);
+    expect(wrapper()).toHaveAttribute("data-overflow", "scroll");
+    resize(1100);
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+    expect(cellText(row, LONG_OWNER)).not.toHaveAttribute("title");
+  });
+
+  it("does not flip modes when a mode change toggles a ~17px page scrollbar at the 1024px edge", async () => {
+    const { wrapper, resize } = await renderList(1030);
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+    resize(1013); // wrapped rows add a scrollbar
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+    resize(1030);
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+    resize(990);
+    expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
+    resize(1013); // truncated rows drop the scrollbar, still below 1024
+    expect(wrapper()).toHaveAttribute("data-overflow", "truncate");
+  });
+
+  it("starts the first measurement from the painted wrap mode, so a load just under 1024px does not flip", async () => {
+    const { wrapper } = await renderList(1010);
+    expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
   });
 });
