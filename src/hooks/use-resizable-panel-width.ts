@@ -6,6 +6,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
@@ -75,6 +77,63 @@ export function readStoredPanelWidth(
   return value;
 }
 
+// One live preferred width per storage key, shared by every mounted panel so panels open
+// side by side resize together. Dropped when the last panel unmounts.
+interface WidthStore {
+  value: number | null;
+  loaded: boolean;
+  listeners: Set<() => void>;
+  onStorage: (e: StorageEvent) => void;
+}
+const widthStores = new Map<string, WidthStore>();
+
+function widthStore(storageKey: string): WidthStore {
+  let store = widthStores.get(storageKey);
+  if (!store) {
+    const created: WidthStore = {
+      value: null,
+      loaded: false,
+      listeners: new Set(),
+      onStorage: (e) => {
+        if (e.key !== storageKey) return;
+        created.loaded = false;
+        created.listeners.forEach((l) => l());
+      },
+    };
+    store = created;
+    widthStores.set(storageKey, store);
+  }
+  return store;
+}
+
+function subscribeWidth(storageKey: string, listener: () => void): () => void {
+  const store = widthStore(storageKey);
+  if (store.listeners.size === 0) window.addEventListener("storage", store.onStorage);
+  store.listeners.add(listener);
+  return () => {
+    store.listeners.delete(listener);
+    if (store.listeners.size > 0) return;
+    window.removeEventListener("storage", store.onStorage);
+    widthStores.delete(storageKey);
+  };
+}
+
+function readSharedWidth(storageKey: string, min: number, maxWidth: number): number | null {
+  const store = widthStore(storageKey);
+  if (!store.loaded) {
+    store.value = readStoredPanelWidth(storageKey, min, maxWidth);
+    store.loaded = true;
+  }
+  return store.value;
+}
+
+function writeSharedWidth(storageKey: string, value: number): void {
+  const store = widthStore(storageKey);
+  store.value = value;
+  store.loaded = true;
+  store.listeners.forEach((l) => l());
+}
+
 /**
  * Width state for a right-anchored side panel with a draggable left edge.
  * The returned `width` is always clamped to [min, max()]; `isResizable` is
@@ -86,7 +145,13 @@ export function useResizablePanelWidth({
   min = PANEL_MIN_WIDTH,
   maxWidth = PANEL_MAX_WIDTH,
 }: UseResizablePanelWidthOptions = {}): ResizablePanelWidth {
-  const [preferred, setPreferred] = useState(defaultWidth);
+  const subscribe = useCallback((l: () => void) => subscribeWidth(storageKey, l), [storageKey]);
+  const shared = useSyncExternalStore(
+    subscribe,
+    () => readSharedWidth(storageKey, min, maxWidth),
+    () => null,
+  );
+  const preferred = shared ?? defaultWidth;
   const [maxNow, setMaxNow] = useState(maxWidth);
   const [isResizable, setIsResizable] = useState(false);
 
@@ -94,31 +159,31 @@ export function useResizablePanelWidth({
     pointerId: number;
     startX: number;
     startWidth: number;
+    lastX: number;
     current: number;
   } | null>(null);
+  const frameRef = useRef<number | null>(null);
   const pendingRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const upper = Math.max(min, maxNow);
   const width = clamp(preferred, min, upper);
 
-  // Layout effect so the stored width applies before the first paint.
+  // Layout effect so the viewport limits apply before the first paint.
   useLayoutEffect(() => {
     setMaxNow(panelMaxWidth(maxWidth));
-    const stored = readStoredPanelWidth(storageKey, min, maxWidth);
-    if (stored !== null) setPreferred(stored);
-
-    const mql = window.matchMedia(PANEL_RESIZABLE_QUERY);
-    setIsResizable(mql.matches);
+    // Environments without matchMedia (jsdom) get the full-width, non-resizable layout.
+    const mql = typeof window.matchMedia === "function" ? window.matchMedia(PANEL_RESIZABLE_QUERY) : null;
+    setIsResizable(mql?.matches ?? false);
     const onChange = (e: MediaQueryListEvent) => setIsResizable(e.matches);
-    mql.addEventListener("change", onChange);
+    mql?.addEventListener("change", onChange);
     const onResize = () => setMaxNow(panelMaxWidth(maxWidth));
     window.addEventListener("resize", onResize);
     return () => {
-      mql.removeEventListener("change", onChange);
+      mql?.removeEventListener("change", onChange);
       window.removeEventListener("resize", onResize);
     };
-  }, [storageKey, min, maxWidth]);
+  }, [maxWidth]);
 
   const flush = useCallback(() => {
     if (timerRef.current !== null) {
@@ -145,15 +210,21 @@ export function useResizablePanelWidth({
   );
 
   useEffect(() => flush, [flush]);
+  useEffect(
+    () => () => {
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
+    },
+    [],
+  );
 
   const commit = useCallback(
     (next: number, save: boolean) => {
       const value = clamp(next, min, panelMaxWidth(maxWidth));
-      setPreferred(value);
+      writeSharedWidth(storageKey, value);
       if (save) persist(value);
       return value;
     },
-    [min, maxWidth, persist],
+    [storageKey, min, maxWidth, persist],
   );
 
   const onKeyDown = useCallback(
@@ -194,6 +265,7 @@ export function useResizablePanelWidth({
         pointerId: e.pointerId,
         startX: e.clientX,
         startWidth: width,
+        lastX: e.clientX,
         current: width,
       };
     },
@@ -204,7 +276,14 @@ export function useResizablePanelWidth({
     (e: PointerEvent<HTMLElement>) => {
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
-      drag.current = commit(drag.startWidth + (drag.startX - e.clientX), false);
+      drag.lastX = e.clientX;
+      if (frameRef.current !== null) return;
+      // At most one width update per frame, however fast the pointer reports.
+      frameRef.current = requestAnimationFrame(() => {
+        frameRef.current = null;
+        const d = dragRef.current;
+        if (d) d.current = commit(d.startWidth + (d.startX - d.lastX), false);
+      });
     },
     [commit],
   );
@@ -214,13 +293,18 @@ export function useResizablePanelWidth({
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
       dragRef.current = null;
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+        drag.current = commit(drag.startWidth + (drag.startX - drag.lastX), false);
+      }
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
       // A click without a move must not overwrite a larger saved width with a clamped one.
       if (drag.current !== drag.startWidth) persist(drag.current);
     },
-    [persist],
+    [commit, persist],
   );
 
   return {
@@ -241,4 +325,16 @@ export function useResizablePanelWidth({
       onLostPointerCapture: endDrag,
     },
   };
+}
+
+/**
+ * Inline style for a resizable panel: its width from md up and, for a panel docked to
+ * the left of another (side-by-side), a right offset equal to the shared width.
+ */
+export function resizablePanelStyle(
+  { width, isResizable }: Pick<ResizablePanelWidth, "width" | "isResizable">,
+  sideBySide = false,
+): CSSProperties | undefined {
+  if (!isResizable) return sideBySide ? { right: PANEL_DEFAULT_WIDTH } : undefined;
+  return sideBySide ? { width, right: width } : { width };
 }

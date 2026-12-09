@@ -201,6 +201,7 @@ describe("NotificationPopup — task deep links", () => {
 
   it.each([
     ["comment_added", "?tab=activity"],
+    ["mentioned", "?tab=activity"],
     ["task_assigned", ""],
   ])("%s on a task navigates to the task path%s", async (action, suffix) => {
     const notification = { ...reportNotification(), entityType: "task", entityUuid: "task-9", action, entityTitle: "Task note" };

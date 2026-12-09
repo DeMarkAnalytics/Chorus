@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useId } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { X, Pencil, CheckCircle, Play, Eye, User, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb } from "lucide-react";
@@ -68,7 +68,8 @@ import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
-import { PANEL_WIDTH_PX } from "@/app/(dashboard)/projects/[uuid]/dashboard/utils";
+import { PanelResizeHandle } from "@/components/panel-resize-handle";
+import { resizablePanelStyle, useResizablePanelWidth } from "@/hooks/use-resizable-panel-width";
 import {
   isTaskPanelTab,
   readStoredTaskPanelTab,
@@ -278,6 +279,8 @@ export function TaskDetailPanel({
   const canEdit = useCanEditProject();
 
   // Track whether the initial slide-in animation has completed
+  const panelWidth = useResizablePanelWidth();
+  const panelId = useId();
   const [hasAnimated, setHasAnimated] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setHasAnimated(true), 300);
@@ -865,17 +868,17 @@ export function TaskDetailPanel({
         />
       )}
 
-      {/* Panel — full-width on mobile, fixed 480px from md (768px) up. Matches
-          the idea-detail-panel sidebar's `w-full md:w-[480px]` convention so all
-          three panels share one breakpoint. */}
+      {/* Panel — full width below md; from md up the shared resizable width. */}
       <div
-        className={`fixed top-14 md:top-0 flex h-[calc(100%-3.5rem)] md:h-full w-full md:w-[480px] flex-col bg-card shadow-xl border-l border-border ${
+        id={panelId}
+        className={`fixed top-14 md:top-0 flex h-[calc(100%-3.5rem)] md:h-full w-full flex-col bg-card shadow-xl border-l border-border ${
           isSideBySide
             ? `z-40 ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`
             : `z-50 right-0 ${hasAnimated ? "" : "animate-in slide-in-from-right duration-300"}`
         }`}
-        style={isSideBySide ? { right: `${PANEL_WIDTH_PX}px` } : undefined}
+        style={resizablePanelStyle(panelWidth, isSideBySide)}
       >
+        {panelWidth.isResizable && <PanelResizeHandle {...panelWidth.handleProps} aria-controls={panelId} />}
         {/* Panel Header */}
         <div className="flex items-center justify-between border-b border-secondary px-6 py-5">
           {onBack && (

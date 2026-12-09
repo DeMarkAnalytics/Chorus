@@ -10,6 +10,7 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { expectResizedPanel, mockDesktopPanelViewport } from "@/__test-utils__/resizable-panel";
 import userEvent from "@testing-library/user-event";
 
 const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
@@ -297,5 +298,17 @@ describe("dashboard IdeaDetailPanel — Verify Elaborate menu action", () => {
       return el;
     });
     expect(toggle.hasAttribute("disabled")).toBe(false);
+  });
+});
+
+describe("dashboard IdeaDetailPanel — shared resize", () => {
+  it("applies the stored width with a handle on desktop", async () => {
+    const restore = mockDesktopPanelViewport(640);
+    try {
+      renderPanel();
+      await waitFor(() => expectResizedPanel(640));
+    } finally {
+      restore();
+    }
   });
 });

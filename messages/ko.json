@@ -68,6 +68,52 @@
         "assignee": "일정의 담당자는 더 이상 이 프로젝트에 할당할 수 없습니다"
       }
     },
+    "builder": {
+      "label": "일정 빌더",
+      "fields": {
+        "minute": "분",
+        "hour": "시",
+        "dayOfMonth": "일",
+        "month": "월",
+        "dayOfWeek": "요일"
+      },
+      "any": {
+        "minute": "매분",
+        "hour": "매시간",
+        "dayOfMonth": "매일",
+        "month": "매월",
+        "dayOfWeek": "모든 요일"
+      },
+      "every": {
+        "minute": "N분마다",
+        "hour": "N시간마다",
+        "dayOfMonth": "N일마다",
+        "month": "N개월마다",
+        "dayOfWeek": "N요일마다"
+      },
+      "values": {
+        "minute": "지정한 분",
+        "hour": "지정한 시",
+        "dayOfMonth": "지정한 날짜",
+        "month": "지정한 월",
+        "dayOfWeek": "지정한 요일"
+      },
+      "stepLabel": {
+        "minute": "분 간격",
+        "hour": "시간 간격",
+        "dayOfMonth": "일 간격",
+        "month": "월 간격",
+        "dayOfWeek": "요일 간격"
+      },
+      "stepUnit": {
+        "minute": "분",
+        "hour": "시간",
+        "dayOfMonth": "일",
+        "month": "개월",
+        "dayOfWeek": "요일"
+      },
+      "dayHint": "날짜와 요일 중 하나만 선택하세요. 하나를 선택하면 다른 하나는 매일로 바뀝니다."
+    },
     "editor": {
       "editTitle": "일정 수정",
       "createTitle": "일정 만들기",
@@ -83,10 +129,15 @@
       "noAssignees": "이 프로젝트에 할당할 수 있는 에이전트가 없습니다.",
       "cron": "Cron 표현식",
       "cronExample": "0 6,15 * * *",
+      "when": "실행 시점",
+      "advanced": "cron으로 편집",
+      "notRepresentable": "빌더로 표시할 수 없는 식이므로 cron 텍스트로 편집하세요.",
+      "builderNeedsValidCron": "빌더로 돌아가려면 올바른 cron 식을 입력하세요.",
+      "customSummary": "사용자 지정 일정",
       "timezone": "시간대",
       "timezoneExample": "America/Phoenix",
-      "nextRuns": "다음 실행 3회",
-      "previewPrompt": "5개 필드의 Cron 표현식과 IANA 시간대를 입력하세요.",
+      "nextRuns": "다음 실행 5회",
+      "previewPrompt": "올바른 일정과 IANA 시간대를 선택하면 예정된 실행을 미리 볼 수 있습니다.",
       "previewLoading": "다음 실행 시간을 계산하는 중…",
       "previewError": "다음 실행 시간을 표시하지 못했습니다.",
       "saveError": "일정을 저장하지 못했습니다.",
