@@ -111,6 +111,19 @@ describe("resolveActivity — waiting", () => {
   });
 });
 
+describe("resolveActivity — live work precedence", () => {
+  it("keeps live project work ahead of planning, after assigned tasks and research", () => {
+    const activeWork = { type: "task", uuid: "review-target" } as const;
+    const research = { type: "idea", uuid: "research-target" } as const;
+    const lifecycle = { activeWork: [activeWork], planning: [idea] };
+    expect(resolveActivity({ lifecycle, now })).toMatchObject({ activity: "working", entity: activeWork });
+    expect(resolveActivity({ lifecycle: { ...lifecycle, researching: [research] }, now }))
+      .toMatchObject({ activity: "researching", entity: research });
+    expect(resolveActivity({ lifecycle: { ...lifecycle, researching: [research], workingTasks: [task] }, now }))
+      .toMatchObject({ activity: "working", entity: task });
+  });
+});
+
 describe("resolveActivity — reported override", () => {
   it("overrides the lifecycle with a fresh report", () => {
     const r = resolveActivity({

@@ -132,10 +132,10 @@ function resolveLifecycle(lifecycle: AgentLifecycleSignals): ResolvedActivity {
   }
   const researching = firstOf(lifecycle.researching);
   if (researching) return { activity: "researching", source: "lifecycle", entity: researching };
-  const planning = firstOf(lifecycle.planning);
-  if (planning) return { activity: "planning", source: "lifecycle", entity: planning };
   const activeWork = firstOf(lifecycle.activeWork);
   if (activeWork) return { activity: "working", source: "lifecycle", entity: activeWork };
+  const planning = firstOf(lifecycle.planning);
+  if (planning) return { activity: "planning", source: "lifecycle", entity: planning };
   return { activity: "idle", source: "lifecycle" };
 }
 
