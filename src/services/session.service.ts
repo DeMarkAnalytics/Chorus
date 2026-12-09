@@ -64,10 +64,10 @@ export interface TaskSessionInfo {
 export const SESSION_STALE_THRESHOLD_MS = 60 * 60 * 1000;
 
 // Where-clause fragment matching active+fresh sessions.
-function freshSessionWhereClause() {
+export function freshSessionWhereClause(now = new Date()) {
   return {
     status: "active",
-    lastActiveAt: { gt: new Date(Date.now() - SESSION_STALE_THRESHOLD_MS) },
+    lastActiveAt: { gt: new Date(now.getTime() - SESSION_STALE_THRESHOLD_MS) },
   };
 }
 

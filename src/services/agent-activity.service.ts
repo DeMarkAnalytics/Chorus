@@ -8,7 +8,52 @@ import {
   type AgentLifecycleSignals,
   type ResolvedActivity,
 } from "@/lib/agent-activity";
-import { getReportedActivitiesForAgents } from "@/services/session.service";
+import { freshSessionWhereClause, getReportedActivitiesForAgents } from "@/services/session.service";
+import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
+import { privateProjectMemberUuids } from "@/services/project-access.service";
+
+export interface WorkspaceAgent extends ResolvedActivity {
+  key: string;
+  name: string;
+}
+
+/** Presence is independent of work. An assignment by itself cannot keep a sprite online. */
+export async function getProjectWorkspaceAgents(
+  companyUuid: string,
+  projectUuid: string,
+  { now = new Date(), viewerUuid }: { now?: Date; viewerUuid?: string } = {},
+): Promise<WorkspaceAgent[]> {
+  const members = await privateProjectMemberUuids(companyUuid, projectUuid);
+  const online = await prisma.agent.findMany({
+    where: {
+      companyUuid,
+      ...(members === null ? {} : { ownerUuid: { in: members } }),
+      OR: [
+        { sessions: { some: { companyUuid, ...freshSessionWhereClause(now) } } },
+        { daemonConnections: { some: {
+          companyUuid,
+          status: "online",
+          lastSeenAt: { gte: new Date(now.getTime() - STALE_THRESHOLD_MS) },
+        } } },
+        { daemonSessions: { some: { companyUuid, cliLeaseExpiresAt: { gt: now } } } },
+      ],
+    },
+    select: { uuid: true, name: true, ownerUuid: true },
+    orderBy: { uuid: "asc" },
+  });
+  const activities = await getAgentActivities(companyUuid, online.map((agent) => agent.uuid), { projectUuid, now });
+  return online.map(({ uuid, name, ownerUuid }) => {
+    const { reason, ...activity } = activities.get(uuid)!;
+    // A heartbeat is agent-wide and carries no verified project context.
+    // Only the owner can see its free text. State and wait category remain shared.
+    return {
+      key: uuid,
+      name,
+      ...activity,
+      ...(reason && viewerUuid && ownerUuid === viewerUuid ? { reason } : {}),
+    };
+  });
+}
 
 const RESEARCH_TRIGGER = "research_requested";
 // Claimed tasks count as work; in_progress first so it is the one shown.
@@ -68,10 +113,26 @@ export async function getAgentActivities(
         : a.assigneeUuid;
   const project = projectUuid ? { projectUuid } : {};
 
+  const liveCheckin = {
+    checkoutAt: null,
+    session: { companyUuid, agentUuid: { in: agentUuids }, ...freshSessionWhereClause(now) },
+  };
+  const online = new Set(agentUuids);
   const [tasks, ideas, proposals, turns, reported] = await Promise.all([
     prisma.task.findMany({
-      where: { companyUuid, ...project, status: { in: WORK_STATUS_ORDER }, ...assignedToAgents },
-      select: { uuid: true, title: true, status: true, assigneeType: true, assigneeUuid: true },
+      where: {
+        companyUuid,
+        ...project,
+        status: { in: WORK_STATUS_ORDER },
+        OR: [...assignedToAgents.OR, { sessionCheckins: { some: liveCheckin } }],
+      },
+      select: {
+        uuid: true, title: true, status: true, assigneeType: true, assigneeUuid: true,
+        sessionCheckins: {
+          where: liveCheckin,
+          select: { session: { select: { agentUuid: true } } },
+        },
+      },
       orderBy: { updatedAt: "desc" },
     }),
     prisma.idea.findMany({
@@ -112,12 +173,15 @@ export async function getAgentActivities(
 
   const byStatus = (t: { status: string }) => WORK_STATUS_ORDER.indexOf(t.status);
   for (const t of [...tasks].sort((a, b) => byStatus(a) - byStatus(b))) {
-    const agentUuid = agentOf(t);
-    if (!agentUuid) continue;
-    const s = signalsFor(signals, agentUuid);
+    const assignee = agentOf(t);
+    const workers = new Set(t.sessionCheckins.map((checkin) => checkin.session.agentUuid));
+    if (assignee && online.has(assignee) && t.assigneeType !== "user") workers.add(assignee);
     const ref: ActivityEntityRef = { type: "task", uuid: t.uuid, title: t.title };
-    push(s, "workingTasks", ref);
-    if (t.status === "to_verify") push(s, "waitingOnHuman", { on: "human", kind: "review", entity: ref });
+    for (const worker of workers) {
+      const signalsForWorker = signalsFor(signals, worker);
+      push(signalsForWorker, "workingTasks", ref);
+      if (t.status === "to_verify") push(signalsForWorker, "waitingOnHuman", { on: "human", kind: "review", entity: ref });
+    }
   }
   for (const i of ideas) {
     const agentUuid = agentOf(i);

@@ -6,7 +6,7 @@
 // (mounted inside the per-<main> RealtimeProvider, which the entry lives above).
 //
 // WHY a separate context: the pixel view reads the CURRENT project's active
-// sessions via `getProjectActiveSessionsAction(projectUuid)` + `useRealtimeEvent`,
+// activity via `getProjectWorkspaceAgentsAction(projectUuid)` + `useRealtimeEvent`,
 // so it can only render inside the project branch of the dashboard layout (there
 // is no project context / RealtimeProvider on /projects, /project-groups,
 // /settings). The entry, by contrast, is company-wide. This context carries only

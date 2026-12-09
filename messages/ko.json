@@ -1313,7 +1313,37 @@
     "zoneWhiteboards": "화이트보드",
     "zoneArcade": "오락실",
     "agentCount": "에이전트 {count}명",
-    "agentCountHidden": "에이전트 {count}명 ({hidden}명 숨김)"
+    "agentCountHidden": "에이전트 {count}명 ({hidden}명 숨김)",
+    "inspectAgent": "에이전트 살펴보기",
+    "agentActivity": "에이전트 활동",
+    "state": {
+      "working": "작업 중",
+      "waiting": "대기 중",
+      "researching": "조사 중",
+      "planning": "계획 중",
+      "idle": "유휴"
+    },
+    "source": {
+      "lifecycle": "Chorus 상태에서 파악",
+      "reported": "에이전트 보고"
+    },
+    "reason": {
+      "working": "할당된 작업을 진행 중입니다",
+      "researching": "조사가 진행 중입니다",
+      "planning": "아이디어를 구체화하거나 제안을 작성 중입니다",
+      "idle": "이 프로젝트에서 진행 중인 할당 항목이 없습니다",
+      "reported": "에이전트가 보고한 활동입니다"
+    },
+    "waitingOn": {
+      "human": "사람의 대응을 기다리는 중",
+      "machine": "시스템 처리를 기다리는 중"
+    },
+    "waitingForReview": "작업 검토를 기다리는 중",
+    "entity": {
+      "task": "작업 열기",
+      "idea": "아이디어 열기",
+      "proposal": "제안 열기"
+    }
   },
   "notifications": {
     "title": "알림",

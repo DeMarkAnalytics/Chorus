@@ -1,7 +1,7 @@
 // Pure layout for the pixel workspace scene: zones, slot coordinates and
 // stable per-agent slot assignment. Coordinates are logical scene pixels.
 
-export type PixelActivity = "working" | "waiting" | "researching" | "planning" | "idle";
+import type { AgentActivity } from "@/lib/agent-activity";
 
 export type ZoneId = "workstation" | "waiting" | "library" | "whiteboard" | "arcade";
 
@@ -21,12 +21,13 @@ export interface Zone {
 export const SCENE_W = 512;
 export const SCENE_H = 352;
 export const TOP_BAR_H = 16;
+export const AISLE_X = 275;
 export const CHAR_W = 12;
 export const CHAR_H = 18;
 // Every zone has this many slots, so any split of this many agents fits.
 export const SCENE_CAPACITY = 20;
 
-export const ACTIVITY_ZONE: Record<PixelActivity, ZoneId> = {
+export const ACTIVITY_ZONE: Record<AgentActivity, ZoneId> = {
   working: "workstation",
   waiting: "waiting",
   researching: "library",
@@ -50,7 +51,7 @@ export const LIBRARY_ROWS = [76, 108];
 export const LIBRARY_X0 = 292;
 export const WHITEBOARDS = [{ x: 288 }, { x: 400 }];
 const WHITEBOARD_ROWS = [172, 204];
-export const ARCADE_ROWS = [{ cabinetY: 228, feetY: 276 }, { cabinetY: 282, feetY: 330 }];
+export const ARCADE_ROWS = [{ cabinetY: 228, feetY: 276 }, { cabinetY: 296, feetY: 330 }];
 export const ARCADE_X0 = 286;
 export const ARCADE_PITCH = 22;
 export const ARCADE_PER_ROW = SCENE_CAPACITY / ARCADE_ROWS.length;
@@ -141,7 +142,7 @@ export function assignHomeSlots(
 export interface SceneAgent {
   key: string;
   name: string;
-  activity: PixelActivity;
+  activity: AgentActivity;
 }
 
 export interface PlacedAgent extends SceneAgent {
@@ -154,11 +155,11 @@ export interface PlacedAgent extends SceneAgent {
  * Place agents with a home index into the slot of their activity's zone,
  * sorted back to front (by y, then x) for drawing.
  */
-export function placeAgents(
-  agents: readonly SceneAgent[],
+export function placeAgents<T extends SceneAgent>(
+  agents: readonly T[],
   homes: ReadonlyMap<string, number>,
-): PlacedAgent[] {
-  const placed: PlacedAgent[] = [];
+): (T & PlacedAgent)[] {
+  const placed: (T & PlacedAgent)[] = [];
   for (const agent of agents) {
     const home = homes.get(agent.key);
     if (home === undefined) continue;

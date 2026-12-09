@@ -1,5 +1,6 @@
 // Procedural pixel art for the workspace scene, drawn in logical scene pixels.
 import {
+  AISLE_X,
   ARCADE_PER_ROW,
   ARCADE_PITCH,
   ARCADE_ROWS,
@@ -15,9 +16,12 @@ import {
   ZONES,
   deskCell,
   labelRect,
+  slotRect,
   hashKey,
   type PlacedAgent,
 } from "@/lib/pixel-scene-layout";
+
+import type { SceneSprite } from "@/lib/pixel-scene-motion";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -55,10 +59,11 @@ function drawFloor(ctx: Ctx) {
     }
   }
   for (let y = TOP_BAR_H; y < SCENE_H; y += 8) rect(ctx, 272, y, SCENE_W - 272, 1, "#b8a785");
-  rect(ctx, 270, TOP_BAR_H, 4, SCENE_H - TOP_BAR_H, "#6d6458");
-  // Right-side room dividers.
-  rect(ctx, 274, 118, SCENE_W - 274, 3, "#6d6458");
-  rect(ctx, 274, 218, SCENE_W - 274, 3, "#6d6458");
+  // Mark the shared aisle and leave it open through both room dividers.
+  rect(ctx, AISLE_X - 8, TOP_BAR_H, 17, SCENE_H - TOP_BAR_H, "#bbb097");
+  for (const y of [118, 218]) {
+    rect(ctx, AISLE_X + 11, y, SCENE_W - AISLE_X - 11, 3, "#6d6458");
+  }
 }
 
 function drawDesks(ctx: Ctx, label: string) {
@@ -91,8 +96,9 @@ function drawLibrary(ctx: Ctx, label: string) {
     }
   }
   for (const feetY of LIBRARY_ROWS) {
-    rect(ctx, LIBRARY_X0 - 10, feetY - 26, 200, 8, "#8a5a32");
-    rect(ctx, LIBRARY_X0 - 10, feetY - 19, 200, 1, "#5e3d22");
+    const tableY = feetY === LIBRARY_ROWS[0] ? feetY - 26 : feetY - 12;
+    rect(ctx, LIBRARY_X0 - 10, tableY, 200, 8, "#8a5a32");
+    rect(ctx, LIBRARY_X0 - 10, tableY + 7, 200, 1, "#5e3d22");
   }
   caption(ctx, label, 278, TOP_BAR_H + 1);
 }
@@ -116,7 +122,7 @@ function drawArcade(ctx: Ctx, label: string) {
   for (const row of ARCADE_ROWS) {
     for (let i = 0; i < ARCADE_PER_ROW; i++) {
       const x = ARCADE_X0 + i * ARCADE_PITCH;
-      rect(ctx, x, row.cabinetY, 14, 24, "#3a2a5c");
+      rect(ctx, x, row.cabinetY, 14, 19, "#3a2a5c");
       rect(ctx, x + 1, row.cabinetY + 1, 12, 3, screens[(i + 1) % screens.length]);
       rect(ctx, x + 2, row.cabinetY + 6, 10, 8, "#101018");
       rect(ctx, x + 3, row.cabinetY + 7, 8, 6, screens[i % screens.length]);
@@ -162,35 +168,74 @@ function agentColors(key: string) {
 }
 
 /** A 12x18 character with its feet at the slot point; `frame` toggles 0/1. */
-export function drawAgent(ctx: Ctx, agent: PlacedAgent, frame: number) {
+export function drawAgent(ctx: Ctx, agent: SceneSprite, frame: number) {
   const { x, y, seated } = agent.slot;
   const { shirt, skin, hair } = agentColors(agent.key);
-  const left = x - 6;
+  const walking = agent.step !== undefined;
   const top = y - 18 + (seated ? 3 : 0);
-  // Shadow.
-  rect(ctx, left + 1, y - 1, 10, 2, "rgba(0,0,0,0.25)");
-  // Head (back view, hair covers most of it).
-  rect(ctx, left + 3, top, 6, 6, skin);
-  rect(ctx, left + 3, top, 6, 4, hair);
-  // Body.
-  rect(ctx, left + 2, top + 6, 8, 7, shirt);
+  const pants = "#2d3550";
+
+  rect(ctx, x - 5, y - 1, 10, 2, "rgba(0,0,0,0.25)");
+  rect(ctx, x - 3, top, 6, 6, skin);
+  rect(ctx, x - 3, top, 6, 4, hair);
+  rect(ctx, x - 4, top + 6, 8, 7, shirt);
   if (seated) {
-    rect(ctx, left + 3, top + 13, 6, 2, "#2d3550");
+    rect(ctx, x - 3, top + 13, 6, 2, pants);
   } else {
-    rect(ctx, left + 3, top + 13, 2, 5, "#2d3550");
-    rect(ctx, left + 7, top + 13, 2, 5, "#2d3550");
+    const stride = walking ? (agent.step === 0 ? 1 : -1) : 0;
+    rect(ctx, x - 3 - stride, top + 13, 2, 5 - stride, pants);
+    rect(ctx, x + 1 + stride, top + 13, 2, 5 + stride, pants);
   }
-  // Arms: zone-specific hint, refined by the poses task.
-  const armY = top + 7 + (agent.zone === "workstation" && frame === 1 ? -1 : 0);
-  rect(ctx, left, armY, 2, 5, skin);
-  rect(ctx, left + 10, agent.zone === "whiteboard" && frame === 1 ? top + 2 : armY, 2, 5, skin);
-  if (agent.zone === "library") rect(ctx, left + 2, top + 8, 8, 4, "#b03a2e");
-  if (agent.zone === "waiting") {
-    rect(ctx, left + 11, top - 1, 11, 6, "#ffffff");
-    for (let d = 0; d < 3; d++) {
-      rect(ctx, left + 13 + d * 3, top + 1, 1, 1, d <= frame + 1 ? "#333" : "#bbb");
-    }
+
+  if (walking) {
+    const swing = agent.step === 0 ? 2 : 0;
+    rect(ctx, x - 6, top + 6 + swing, 2, 5, skin);
+    rect(ctx, x + 4, top + 8 - swing, 2, 5, skin);
+    return;
   }
+  switch (agent.activity) {
+    case "working":
+      rect(ctx, x - 6, top + 6 + frame, 2, 5, skin);
+      rect(ctx, x + 4, top + 7 - frame, 2, 5, skin);
+      rect(ctx, x - 3, top + 10, 6, 2, "#dde5ee");
+      rect(ctx, x - 2 + frame * 3, top + 10, 2, 1, "#2d3550");
+      break;
+    case "waiting":
+      rect(ctx, x - 5, top + 8, 10, 2, skin);
+      rect(ctx, x - 4, top + 10, 8, 1, skin);
+      rect(ctx, x + 3, top - 2, 7, 6, "#fff4cb");
+      for (let dot = 0; dot < 3; dot++) {
+        rect(ctx, x + 4 + dot * 2, top, 1, 1, dot <= frame + 1 ? "#543e24" : "#c7b28c");
+      }
+      break;
+    case "researching":
+      rect(ctx, x - 6, top + 7, 2, 5, skin);
+      rect(ctx, x + 4, top + 7, 2, 5, skin);
+      rect(ctx, x - 4, top + 8, 8, 5, "#9d4935");
+      rect(ctx, x - 3, top + 8, 6, 3, "#fff4cb");
+      rect(ctx, x, top + 8, 1, 3, "#9d4935");
+      break;
+    case "planning":
+      rect(ctx, x - 6, top + 8, 2, 5, skin);
+      rect(ctx, x + 4, top + 2 + frame, 2, 7, skin);
+      rect(ctx, x + 4, top + 1 + frame, 4, 1, "#134e82");
+      break;
+    case "idle":
+      rect(ctx, x - 6, top + 7, 2, 4, skin);
+      rect(ctx, x + 4, top + 7 - frame, 2, 4, skin);
+      rect(ctx, x - 4, top + 9, 8, 4, "#403052");
+      rect(ctx, x - 3, top + 10, 2, 1, "#9dff4f");
+      rect(ctx, x + 1, top + 10, 2, 1, "#4fd1ff");
+      break;
+  }
+}
+
+export function drawAgentSelection(ctx: Ctx, agent: PlacedAgent) {
+  const { x, y, w, h } = slotRect(agent.slot);
+  ctx.strokeStyle = "#272439";
+  ctx.strokeRect(x - 1.5, y - 0.5, w + 3, h + 2);
+  ctx.strokeStyle = "#ffec9d";
+  ctx.strokeRect(x - 0.5, y + 0.5, w + 1, h);
 }
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });

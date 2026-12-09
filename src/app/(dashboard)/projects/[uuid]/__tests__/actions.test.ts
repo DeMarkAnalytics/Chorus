@@ -27,7 +27,7 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: mocks.auth }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/services/project.service", () => ({ deleteProject: vi.fn() }));
-vi.mock("@/services/session.service", () => ({ getActiveSessionsForProject: vi.fn() }));
+vi.mock("@/services/agent-activity.service", () => ({ getProjectWorkspaceAgents: vi.fn() }));
 vi.mock("@/services/project-agent-cwd.service", () => ({
   CwdServiceError: mocks.CwdServiceError,
   updateProjectWithAgentCwds: mocks.update,
@@ -37,8 +37,9 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { CwdServiceError } from "@/services/project-agent-cwd.service";
-import { denyUnlessProjectOperation } from "@/lib/project-access-action";
-import { updateProjectAction } from "../actions";
+import { getProjectWorkspaceAgents } from "@/services/agent-activity.service";
+import { denyUnlessProjectAccess, denyUnlessProjectOperation } from "@/lib/project-access-action";
+import { getProjectWorkspaceAgentsAction, updateProjectAction } from "../actions";
 
 describe("updateProjectAction", () => {
   beforeEach(() => {
@@ -114,5 +115,18 @@ describe("updateProjectAction", () => {
       error: { code: "NOT_FOUND", message: "Project not found" },
     });
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("getProjectWorkspaceAgentsAction", () => {
+  it("does not read agents when the caller lacks project viewer access", async () => {
+    const auth = { type: "user", companyUuid: "company-1", actorUuid: "user-1" };
+    const denial = { success: false as const, error: "Project not found" };
+    mocks.auth.mockResolvedValue(auth);
+    vi.mocked(denyUnlessProjectAccess).mockResolvedValueOnce(denial);
+
+    await expect(getProjectWorkspaceAgentsAction("private-project")).resolves.toEqual(denial);
+    expect(denyUnlessProjectAccess).toHaveBeenCalledWith(auth, "private-project", "viewer");
+    expect(getProjectWorkspaceAgents).not.toHaveBeenCalled();
   });
 });
