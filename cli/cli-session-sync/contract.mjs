@@ -56,6 +56,8 @@
  * @property {(ctx: SyncContext) => TranscriptSource|null} [transcriptSource]
  * @property {(ctx: SyncContext) => Promise<{ continuable: boolean, reason?: string|null }>} [finalize]
  *   Exit-time verdict (e.g. Claude: no transcript was written → nothing to continue).
+ * @property {(ctx: SyncContext) => (import("../upload-hooks.mjs").TokenUsage|null)} [turnUsage]
+ *   The run's token usage, with `model` set, read from the synced transcript; sent on release.
  */
 
 /** @returns {ArgInspection} */
@@ -79,6 +81,7 @@ export function normalizeAdapter(adapter) {
     discoverSessionId: adapter.discoverSessionId ?? (async (ctx) => ctx.backendSessionId ?? null),
     transcriptSource: adapter.transcriptSource ?? (() => null),
     finalize: adapter.finalize ?? (async () => ({ continuable: true, reason: null })),
+    turnUsage: adapter.turnUsage ?? (() => null),
   };
 }
 
