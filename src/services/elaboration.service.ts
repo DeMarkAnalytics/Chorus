@@ -133,21 +133,28 @@ export async function startElaboration({
 
 // ===== Answer Elaboration =====
 
-export async function answerElaboration({
-  companyUuid,
-  ideaUuid,
-  roundUuid,
-  actorUuid,
-  actorType,
-  answers,
-}: {
+type AnswerElaborationInput = {
   companyUuid: string;
   ideaUuid: string;
   roundUuid?: string;
   actorUuid: string;
   actorType: string;
   answers: AnswerInput[];
-}): Promise<ElaborationRoundResponse> {
+};
+
+export async function answerElaboration(input: AnswerElaborationInput): Promise<ElaborationRoundResponse> {
+  return (await answerIdeaRound(input)).round;
+}
+
+/** Like answerElaboration; `becameAnswered` is true only when this call moved the round to `answered`. */
+export async function answerIdeaRound({
+  companyUuid,
+  ideaUuid,
+  roundUuid,
+  actorUuid,
+  actorType,
+  answers,
+}: AnswerElaborationInput): Promise<{ round: ElaborationRoundResponse; becameAnswered: boolean }> {
   // Resolve the target round. When roundUuid is omitted, auto-locate the
   // Idea's single active (pending_answers) round.
   const resolvedRoundUuid =
@@ -170,7 +177,8 @@ export async function answerElaboration({
   });
 
   // Update round status if all answered; a round closed meanwhile stays closed.
-  if (allRequiredAnswered && (await questionRounds.markAnswered(resolvedRoundUuid))) {
+  const becameAnswered = allRequiredAnswered && (await questionRounds.markAnswered(resolvedRoundUuid));
+  if (becameAnswered) {
     // R2: a resolved Idea (appended round) never returns to `validating`, even if resolved after the snapshot.
     if (idea?.elaborationStatus !== "resolved") {
       await prisma.idea.updateMany({
@@ -199,7 +207,7 @@ export async function answerElaboration({
 
   // Return updated round
   const updatedRound = await questionRounds.findRoundWithQuestions(resolvedRoundUuid);
-  return formatRoundResponse(updatedRound!);
+  return { round: formatRoundResponse(updatedRound!), becameAnswered };
 }
 
 // ===== Resolve Elaboration =====
