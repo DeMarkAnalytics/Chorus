@@ -390,6 +390,8 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_admin_update_project_group: "non-collection",
   chorus_admin_verify_task: "non-collection",
   chorus_answer_elaboration: "non-collection",
+  chorus_answer_questions: "non-collection",
+  chorus_ask_questions: "non-collection",
   chorus_checkin: "collection",
   chorus_claim_idea: "non-collection",
   chorus_claim_task: "non-collection",
@@ -406,6 +408,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_get_document: "non-collection",
   chorus_get_documents: "collection",
   chorus_get_elaboration: "non-collection",
+  chorus_get_questions: "non-collection",
   chorus_get_group_dashboard: "collection",
   chorus_get_idea: "non-collection",
   chorus_get_idea_team_context: "non-collection",
@@ -453,6 +456,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_reopen_session: "non-collection",
   chorus_report_criteria_self_check: "non-collection",
   chorus_report_work: "non-collection",
+  chorus_resolve_question_round: "non-collection",
   chorus_search: "collection",
   chorus_search_mentionables: "collection",
   chorus_session_checkin_task: "non-collection",
@@ -461,6 +465,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_submit_for_verify: "non-collection",
   chorus_update_reference: "non-collection",
   chorus_update_task: "non-collection",
+  chorus_withdraw_question_round: "non-collection",
 } as const satisfies Record<string, ToolCollectionClassification>;
 
 export function assertToolClassificationPolicy(

@@ -1,0 +1,584 @@
+{
+  "i-resolved": {
+    "ideaUuid": "i-resolved",
+    "depth": "standard",
+    "status": "resolved",
+    "rounds": [
+      {
+        "uuid": "r-a1",
+        "roundNumber": 1,
+        "status": "answered",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": null,
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-a1-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": {
+              "selectedOptionId": "a",
+              "customText": "because",
+              "answeredAt": "2026-11-02T09:00:00.000Z",
+              "answeredBy": {
+                "type": "user",
+                "uuid": "u-answerer"
+              }
+            },
+            "issue": null
+          },
+          {
+            "uuid": "r-a1-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      },
+      {
+        "uuid": "r-a2",
+        "roundNumber": 2,
+        "status": "validated",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": "2026-11-01T10:00:00.000Z",
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-a2-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": {
+              "selectedOptionId": "a",
+              "customText": "because",
+              "answeredAt": "2026-11-02T09:00:00.000Z",
+              "answeredBy": {
+                "type": "user",
+                "uuid": "u-answerer"
+              }
+            },
+            "issue": null
+          },
+          {
+            "uuid": "r-a2-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      },
+      {
+        "uuid": "r-a3",
+        "roundNumber": 3,
+        "status": "needs_followup",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": null,
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-a3-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": {
+              "selectedOptionId": "a",
+              "customText": "because",
+              "answeredAt": "2026-11-02T09:00:00.000Z",
+              "answeredBy": {
+                "type": "user",
+                "uuid": "u-answerer"
+              }
+            },
+            "issue": {
+              "type": "ambiguity",
+              "description": "unclear"
+            }
+          },
+          {
+            "uuid": "r-a3-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "totalQuestions": 6,
+      "answeredQuestions": 3,
+      "validatedRounds": 3,
+      "pendingRound": null
+    }
+  },
+  "i-validating": {
+    "ideaUuid": "i-validating",
+    "depth": "standard",
+    "status": "validating",
+    "rounds": [
+      {
+        "uuid": "r-b1",
+        "roundNumber": 1,
+        "status": "answered",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": null,
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-b1-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": {
+              "selectedOptionId": "a",
+              "customText": "because",
+              "answeredAt": "2026-11-02T09:00:00.000Z",
+              "answeredBy": {
+                "type": "user",
+                "uuid": "u-answerer"
+              }
+            },
+            "issue": null
+          },
+          {
+            "uuid": "r-b1-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      },
+      {
+        "uuid": "r-b2",
+        "roundNumber": 2,
+        "status": "validated",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": "2026-11-01T10:00:00.000Z",
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-b2-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": {
+              "selectedOptionId": "a",
+              "customText": "because",
+              "answeredAt": "2026-11-02T09:00:00.000Z",
+              "answeredBy": {
+                "type": "user",
+                "uuid": "u-answerer"
+              }
+            },
+            "issue": null
+          },
+          {
+            "uuid": "r-b2-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      },
+      {
+        "uuid": "r-b3",
+        "roundNumber": 3,
+        "status": "needs_followup",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": null,
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-b3-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": {
+              "selectedOptionId": "a",
+              "customText": "because",
+              "answeredAt": "2026-11-02T09:00:00.000Z",
+              "answeredBy": {
+                "type": "user",
+                "uuid": "u-answerer"
+              }
+            },
+            "issue": {
+              "type": "ambiguity",
+              "description": "unclear"
+            }
+          },
+          {
+            "uuid": "r-b3-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "totalQuestions": 6,
+      "answeredQuestions": 3,
+      "validatedRounds": 3,
+      "pendingRound": null
+    }
+  },
+  "i-pending": {
+    "ideaUuid": "i-pending",
+    "depth": "standard",
+    "status": "pending_answers",
+    "rounds": [
+      {
+        "uuid": "r-c1",
+        "roundNumber": 1,
+        "status": "answered",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": null,
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-c1-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": {
+              "selectedOptionId": "a",
+              "customText": "because",
+              "answeredAt": "2026-11-02T09:00:00.000Z",
+              "answeredBy": {
+                "type": "user",
+                "uuid": "u-answerer"
+              }
+            },
+            "issue": null
+          },
+          {
+            "uuid": "r-c1-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      },
+      {
+        "uuid": "r-c2",
+        "roundNumber": 2,
+        "status": "pending_answers",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": null,
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-c2-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": null,
+            "issue": null
+          },
+          {
+            "uuid": "r-c2-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "totalQuestions": 4,
+      "answeredQuestions": 1,
+      "validatedRounds": 1,
+      "pendingRound": 2
+    }
+  },
+  "i-skipped": {
+    "ideaUuid": "i-skipped",
+    "depth": "standard",
+    "status": "resolved",
+    "rounds": [
+      {
+        "uuid": "r-d1",
+        "roundNumber": 1,
+        "status": "pending_answers",
+        "isAppended": false,
+        "createdBy": {
+          "type": "agent",
+          "uuid": "a-opener"
+        },
+        "validatedAt": null,
+        "createdAt": "2026-11-01T09:00:00.000Z",
+        "questions": [
+          {
+            "uuid": "r-d1-q1",
+            "questionId": "q1",
+            "text": "Scope?",
+            "category": "scope",
+            "options": [
+              {
+                "id": "a",
+                "label": "A"
+              },
+              {
+                "id": "b",
+                "label": "B"
+              }
+            ],
+            "required": true,
+            "answer": null,
+            "issue": null
+          },
+          {
+            "uuid": "r-d1-q2",
+            "questionId": "q2",
+            "text": "Notes?",
+            "category": "functional",
+            "options": [
+              {
+                "id": "x",
+                "label": "X"
+              },
+              {
+                "id": "y",
+                "label": "Y"
+              }
+            ],
+            "required": false,
+            "answer": null,
+            "issue": null
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "totalQuestions": 2,
+      "answeredQuestions": 0,
+      "validatedRounds": 0,
+      "pendingRound": 1
+    }
+  }
+}

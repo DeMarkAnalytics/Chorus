@@ -32,6 +32,8 @@ import * as assignmentService from "@/services/assignment.service";
 import { zArray } from "./schema-utils";
 import * as notificationService from "@/services/notification.service";
 import * as elaborationService from "@/services/elaboration.service";
+import * as questionRoundService from "@/services/question-round.service";
+import { QUESTION_TARGET_TYPES } from "@/types/question-round";
 import * as projectGroupService from "@/services/project-group.service";
 import { listGroupMembers } from "@/services/project-group-member.service";
 import * as mentionService from "@/services/mention.service";
@@ -88,6 +90,11 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       pageSize,
       extra,
     });
+
+  const questionRoundSummary = async (targetType: "task" | "proposal" | "document", targetUuid: string) => {
+    const state = await questionRoundService.hasOpenRound(targetType, targetUuid, auth.companyUuid);
+    return { open: state.open, pendingRoundUuid: state.roundUuid ?? null };
+  };
 
   const compactTracker = (
     tracker: Record<string, { name: string; ideas?: unknown[]; tasks?: unknown[] }>,
@@ -321,8 +328,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       if (!document) {
         return { content: [{ type: "text", text: "Document not found" }], isError: true };
       }
+      const questionRounds = await questionRoundSummary("document", document.uuid);
       return {
-        content: [{ type: "text", text: JSON.stringify(document, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...document, questionRounds }, null, 2) }],
       };
     }
   );
@@ -388,13 +396,16 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // Inline reference read path (q6=a): surface the task's linked reference
       // artifacts so an authoring/review agent sees the evidence on the same
       // call. Additive + backward-compatible; no separate reference-read tool.
-      const references = await referenceArtifactService.listReferences({
-        companyUuid: auth.companyUuid,
-        targetType: "task",
-        targetUuid: task.uuid,
-      });
+      const [references, questionRounds] = await Promise.all([
+        referenceArtifactService.listReferences({
+          companyUuid: auth.companyUuid,
+          targetType: "task",
+          targetUuid: task.uuid,
+        }),
+        questionRoundSummary("task", task.uuid),
+      ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...task, references }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...task, references, questionRounds }, null, 2) }],
       };
     }
   );
@@ -752,13 +763,16 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // Inline reference read path (q6=a): surface the proposal's linked
       // reference artifacts alongside every section view. Additive +
       // backward-compatible; no separate reference-read tool.
-      const references = await referenceArtifactService.listReferences({
-        companyUuid: auth.companyUuid,
-        targetType: "proposal",
-        targetUuid: proposal.uuid,
-      });
+      const [references, questionRounds] = await Promise.all([
+        referenceArtifactService.listReferences({
+          companyUuid: auth.companyUuid,
+          targetType: "proposal",
+          targetUuid: proposal.uuid,
+        }),
+        questionRoundSummary("proposal", proposal.uuid),
+      ]);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...proposal, references }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...proposal, references, questionRounds }, null, 2) }],
       };
     }
   );
@@ -986,6 +1000,163 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           content: [{ type: "text", text: `Failed to get elaboration: ${error instanceof Error ? error.message : "Unknown error"}` }],
           isError: true,
         };
+      }
+    }
+  );
+
+  // ===== Generic Question Round Tools =====
+
+  const questionTargetSchema = z.enum(QUESTION_TARGET_TYPES).describe("Target type: idea, proposal, task or document");
+  const questionActor = { type: "agent", uuid: auth.actorUuid };
+  const questionResult = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
+  // Coded service errors come back as {error: {code, message}} so callers can branch on the code.
+  const questionError = (action: string, error: unknown) => ({
+    content: [{
+      type: "text" as const,
+      text: error instanceof questionRoundService.QuestionRoundError
+        ? JSON.stringify({ error: { code: error.code, message: error.message } })
+        : `Failed to ${action}: ${error instanceof Error ? error.message : "Unknown error"}`,
+    }],
+    isError: true,
+  });
+  const answerItemSchema = z.object({
+    questionId: z.string().describe("Question ID to answer"),
+    selectedOptionId: z.string().nullable().describe("Selected option ID. Set to null for a free-text 'Other' answer."),
+    customText: z.string().nullable().describe("Optional note with an option, or REQUIRED free text when selectedOptionId is null."),
+  });
+
+  // chorus_ask_questions - Open a question round on any target
+  server.registerTool(
+    "chorus_ask_questions",
+    {
+      description: "Open a round of structured questions on an Idea, Proposal, Task or Document. Only the target's owner may ask: the Idea assignee or Team product delegate, the Task assignee, or the Proposal/Document creator. Addressees default to the target's creator and your owner. On an Idea this is the same as chorus_pm_start_elaboration.",
+      inputSchema: z.object({
+        targetType: questionTargetSchema,
+        targetUuid: z.string().describe("Target UUID"),
+        questions: zArray(z.object({
+          id: z.string().describe("Unique question identifier"),
+          text: z.string().describe("Question text"),
+          category: z.enum(["functional", "non_functional", "business_context", "technical_context", "user_scenario", "scope"]).describe("Question category"),
+          options: zArray(z.object({
+            id: z.string().describe("Option identifier"),
+            label: z.string().describe("Option label"),
+            description: z.string().optional().describe("Option description"),
+          })).describe("Answer options (2-5). Do NOT add an 'Other' option; the UI adds free text."),
+          required: z.boolean().optional().describe("Whether the question is required (default: true)"),
+        })).describe("Questions to ask (1-15 per round)"),
+        addressees: zArray(z.object({
+          type: z.enum(["user", "agent"]).describe("Addressee type"),
+          uuid: z.string().describe("User or agent UUID"),
+        })).optional().describe("Who should answer (max 20). Omit to use the defaults."),
+        depth: z.enum(["minimal", "standard", "comprehensive"]).optional().describe("Elaboration depth; Idea targets only"),
+      }),
+    },
+    async ({ targetType, targetUuid, questions, addressees, depth }) => {
+      try {
+        return questionResult(await questionRoundService.openRound({
+          companyUuid: auth.companyUuid,
+          targetType,
+          targetUuid,
+          questions,
+          addressees,
+          depth,
+          actor: questionActor,
+        }));
+      } catch (error) {
+        return questionError("ask questions", error);
+      }
+    }
+  );
+
+  // chorus_answer_questions - Answer an open question round
+  server.registerTool(
+    "chorus_answer_questions",
+    {
+      description: "Answer questions in an open question round on an Idea, Proposal, Task or Document. When roundUuid is omitted, the target's open round is used. Any project member who can read the target may answer.",
+      inputSchema: z.object({
+        targetType: questionTargetSchema,
+        targetUuid: z.string().describe("Target UUID"),
+        roundUuid: z.string().optional().describe("Question round UUID (optional)"),
+        answers: zArray(answerItemSchema).describe("Answers to submit"),
+      }),
+    },
+    async ({ targetType, targetUuid, roundUuid, answers }) => {
+      try {
+        const { round } = await questionRoundService.answerRound({
+          companyUuid: auth.companyUuid,
+          targetType,
+          targetUuid,
+          roundUuid,
+          answers,
+          actor: questionActor,
+        });
+        return questionResult(round);
+      } catch (error) {
+        return questionError("answer questions", error);
+      }
+    }
+  );
+
+  // chorus_get_questions - Read every question round on a target
+  server.registerTool(
+    "chorus_get_questions",
+    {
+      description: "Get every question round on an Idea, Proposal, Task or Document, with questions, answers and statuses, plus whether a round is open.",
+      inputSchema: z.object({
+        targetType: questionTargetSchema,
+        targetUuid: z.string().describe("Target UUID"),
+      }),
+    },
+    async ({ targetType, targetUuid }) => {
+      try {
+        const [rounds, open] = await Promise.all([
+          questionRoundService.getRounds({ companyUuid: auth.companyUuid, targetType, targetUuid }),
+          questionRoundService.hasOpenRound(targetType, targetUuid, auth.companyUuid),
+        ]);
+        return questionResult({ targetType, targetUuid, open: open.open, pendingRoundUuid: open.roundUuid ?? null, rounds });
+      } catch (error) {
+        return questionError("get questions", error);
+      }
+    }
+  );
+
+  // chorus_resolve_question_round - Close an answered round (opener only)
+  server.registerTool(
+    "chorus_resolve_question_round",
+    {
+      description: "Resolve an answered question round on a Proposal, Task or Document once you have used the answers. Only the round's opener may resolve. Idea rounds close when the Idea's elaboration is resolved.",
+      inputSchema: z.object({
+        roundUuid: z.string().describe("Question round UUID"),
+      }),
+    },
+    async ({ roundUuid }) => {
+      try {
+        return questionResult(await questionRoundService.resolveRound({ companyUuid: auth.companyUuid, roundUuid, actor: questionActor }));
+      } catch (error) {
+        return questionError("resolve question round", error);
+      }
+    }
+  );
+
+  // chorus_withdraw_question_round - Withdraw an open round (opener only)
+  server.registerTool(
+    "chorus_withdraw_question_round",
+    {
+      description: "Withdraw an open question round that is no longer needed. Only the round's opener may withdraw (on an Idea, its owner or an idea:admin gateway).",
+      inputSchema: z.object({
+        roundUuid: z.string().describe("Question round UUID"),
+      }),
+    },
+    async ({ roundUuid }) => {
+      try {
+        return questionResult(await questionRoundService.withdrawRound({
+          companyUuid: auth.companyUuid,
+          roundUuid,
+          actor: questionActor,
+          actorIsIdeaAdmin: auth.permissions.includes("idea:admin"),
+        }));
+      } catch (error) {
+        return questionError("withdraw question round", error);
       }
     }
   );

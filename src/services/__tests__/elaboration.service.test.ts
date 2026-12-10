@@ -1296,14 +1296,28 @@ describe("round closing and legacy statuses", () => {
 
   it("getElaboration maps resolved rounds to their legacy status and omits withdrawn rounds", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdea({ elaborationStatus: "resolved" }));
+    const answered = (overrides: Record<string, unknown>) => {
+      const round = makeRound(overrides);
+      return { ...round, questions: [{ ...round.questions[0], selectedOptionId: "o1", answeredAt: now, answeredByType: "user", answeredByUuid: "u1" }, round.questions[1]] };
+    };
     mockPrisma.questionRound.findMany.mockResolvedValue([
-      makeRound({ uuid: "r1", roundNumber: 1, status: "resolved", validatedAt: null }),
-      makeRound({ uuid: "r2", roundNumber: 2, status: "resolved", validatedAt: now }),
+      answered({ uuid: "r1", roundNumber: 1, status: "resolved", validatedAt: null }),
+      answered({ uuid: "r2", roundNumber: 2, status: "resolved", validatedAt: now }),
       makeRound({ uuid: "r3", roundNumber: 3, status: "withdrawn" }),
     ]);
     const result = await getElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID });
     expect(result.rounds.map((r) => [r.uuid, r.status])).toEqual([["r1", "answered"], ["r2", "validated"]]);
     expect(result.summary.validatedRounds).toBe(2);
+  });
+
+  it("getElaboration reports a resolved round with an unanswered required question as pending_answers", async () => {
+    mockPrisma.idea.findFirst.mockResolvedValue(makeIdea({ elaborationStatus: "resolved" }));
+    mockPrisma.questionRound.findMany.mockResolvedValue([
+      makeRound({ uuid: "r1", roundNumber: 1, status: "resolved", validatedAt: now }),
+    ]);
+    const result = await getElaboration({ companyUuid: COMPANY_UUID, ideaUuid: IDEA_UUID });
+    expect(result.rounds.map((r) => r.status)).toEqual(["pending_answers"]);
+    expect(result.summary).toMatchObject({ validatedRounds: 0, pendingRound: 1 });
   });
 
   it("resolveElaboration ignores withdrawn rounds when checking for at least one round", async () => {
