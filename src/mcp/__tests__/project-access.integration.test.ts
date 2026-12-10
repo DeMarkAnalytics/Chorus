@@ -500,6 +500,17 @@ describe("MCP central project access", () => {
       });
     });
 
+    it("chorus_answer_elaboration keeps other coded errors in the legacy text", async () => {
+      fixture.services.elaboration.answerElaboration.mockRejectedValueOnce(
+        new fixture.services.question.QuestionRoundError("ROUND_NOT_FOUND", "no active round to answer"),
+      );
+      const { handlers } = register(auth("editor"));
+      expect(await handlers.chorus_answer_elaboration({ ideaUuid: "idea-private", answers })).toEqual({
+        content: [{ type: "text", text: "Failed to answer elaboration: no active round to answer" }],
+        isError: true,
+      });
+    });
+
     it("returns coded service errors as {error: {code, message}}", async () => {
       fixture.services.question.openRound.mockRejectedValueOnce(
         new fixture.services.question.QuestionRoundError("INVALID_PARAM", "depth applies to Idea rounds only"),

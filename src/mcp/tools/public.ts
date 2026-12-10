@@ -965,7 +965,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         };
       } catch (error) {
         return {
-          content: [{ type: "text", text: error instanceof questionRoundService.QuestionRoundError
+          content: [{ type: "text", text: error instanceof questionRoundService.QuestionRoundError && error.code === "ROUND_CLOSED"
             ? `Failed to answer elaboration: ${error.code}: ${error.message}`
             : `Failed to answer elaboration: ${error instanceof Error ? error.message : "Unknown error"}` }],
           isError: true,
