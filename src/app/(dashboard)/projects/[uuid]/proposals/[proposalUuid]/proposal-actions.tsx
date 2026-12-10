@@ -57,6 +57,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
   const [revokeReason, setRevokeReason] = useState("");
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleSubmit = () => {
     startTransition(async () => {
@@ -138,7 +139,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
@@ -172,7 +173,8 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
                     <span id={submitBlockedId} className="sr-only">{submitBlockedReason}</span>
                   </DropdownMenuItem>
                 </TooltipTrigger>
-                <TooltipContent side="left" className="z-[120] max-w-64">
+                {/* The tooltip takes the first Escape; close the menu with it. */}
+                <TooltipContent side="left" className="z-[120] max-w-64" onEscapeKeyDown={() => setMenuOpen(false)}>
                   {submitBlockedReason}
                 </TooltipContent>
               </Tooltip>
