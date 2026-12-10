@@ -123,6 +123,34 @@ describe("question-round.service against isolated PostgreSQL", () => {
 
       const listed = await svc.getRounds({ companyUuid: company, targetType, targetUuid: targets[targetType] });
       expect(listed.map((r) => r.uuid)).toEqual([round.uuid]);
+      const state = await svc.getQuestionState({ companyUuid: company, targetType, targetUuid: targets[targetType] });
+      const summary = await svc.hasOpenRound(targetType, targets[targetType], company);
+      expect({ open: state.open, roundUuid: state.pendingRoundUuid ?? undefined }).toEqual(summary);
+      expect(state.rounds).toEqual(listed);
+    });
+
+    it("finds an answered round without roundUuid only where answered rounds stay open", async () => {
+      await open(targetType);
+      const target = { companyUuid: company, targetType, targetUuid: targets[targetType], actor: userActor(creator) };
+      await svc.answerRound({ ...target, answers: ANSWER_Q1 });
+      const optional = svc.answerRound({ ...target, answers: [{ questionId: "q2", selectedOptionId: "y", customText: null }] });
+      if (targetType === "idea") {
+        await expectCode(optional, "ROUND_NOT_FOUND");
+      } else {
+        expect((await optional).round.questions[1].answer).toMatchObject({ selectedOptionId: "y" });
+      }
+    });
+
+    it.skipIf(targetType === "idea")("prefers a pending follow-up round over an answered one when roundUuid is omitted", async () => {
+      const target = { companyUuid: company, targetType, targetUuid: targets[targetType], actor: userActor(creator) };
+      await open(targetType);
+      await svc.answerRound({ ...target, answers: ANSWER_Q1 });
+      const followUp = await open(targetType);
+      expect(await svc.hasOpenRound(targetType, targets[targetType], company)).toEqual({ open: true, roundUuid: followUp.uuid });
+      const state = await svc.getQuestionState({ companyUuid: company, targetType, targetUuid: targets[targetType] });
+      expect(state.pendingRoundUuid).toBe(followUp.uuid);
+      const { round } = await svc.answerRound({ ...target, answers: ANSWER_Q1 });
+      expect(round.uuid).toBe(followUp.uuid);
     });
 
     it("refuses a non-owner opener with NOT_OWNER", async () => {

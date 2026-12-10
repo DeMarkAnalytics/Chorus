@@ -59,6 +59,7 @@ const fixture = vi.hoisted(() => {
     },
     document: model("document"),
     comment: model("comment"),
+    questionRound: model("questionRound"),
     referenceArtifact: model("reference"),
     agentSession: model("session"),
     projectGroup: model("group"),
@@ -106,6 +107,19 @@ const fixture = vi.hoisted(() => {
     activity: { createActivity: vi.fn(async () => undefined) },
     comment: { createComment: vi.fn(async () => ({ uuid: "new-comment" })), resolveProjectUuid: vi.fn(async () => "private") },
     elaboration: { answerElaboration: vi.fn(async () => ({ uuid: "round", status: "answered" })) },
+    question: {
+      QuestionRoundError: class QuestionRoundError extends Error {
+        constructor(public code: string, message: string) { super(message); }
+      },
+      hasOpenRound: vi.fn(async (): Promise<{ open: boolean; roundUuid?: string }> => ({ open: false })),
+      openStatusesFor: (targetType: string) => (targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"]),
+      openRound: vi.fn(async () => ({ uuid: "round-new", status: "pending_answers" })),
+      answerRound: vi.fn(async () => ({ round: { uuid: "round-private", status: "answered" }, becameAnswered: true })),
+      getRounds: vi.fn(async () => []),
+      getQuestionState: vi.fn(async () => ({ open: false, pendingRoundUuid: null, rounds: [] })),
+      resolveRound: vi.fn(async () => ({ uuid: "round-private", status: "resolved" })),
+      withdrawRound: vi.fn(async () => ({ uuid: "round-private", status: "withdrawn" })),
+    },
     reference: {
       REFERENCE_TYPES: ["docs", "repo", "issue_pr", "paper_blog"],
       REFERENCE_TARGET_TYPES: ["idea", "task", "proposal"],
@@ -165,6 +179,7 @@ vi.mock("@/services/project-agent-team.service", () => fixture.services.projectT
 vi.mock("@/services/search.service", () => fixture.services.search);
 vi.mock("@/services/notification.service", () => ({}));
 vi.mock("@/services/elaboration.service", () => fixture.services.elaboration);
+vi.mock("@/services/question-round.service", () => fixture.services.question);
 vi.mock("@/services/mention.service", () => ({}));
 vi.mock("@/services/agent.service", () => ({}));
 vi.mock("@/lib/logger", () => ({ default: { child: () => ({ warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) } }));
@@ -260,6 +275,10 @@ beforeEach(() => {
     { uuid: "private-session", companyUuid: "company", agentUuid: "agent", taskCheckins: [{ taskUuid: "task-private" }] },
   ];
   fixture.rows.group = [{ uuid: "group", companyUuid: "company", visibility: "public" }];
+  fixture.rows.questionRound = [
+    { uuid: "round-private", companyUuid: "company", targetType: "task", targetUuid: "task-private" },
+    { uuid: "round-foreign", companyUuid: "other-company", targetType: "task", targetUuid: "task-foreign" },
+  ];
 });
 
 const entityCalls: [string, Record<string, unknown>, string][] = [
@@ -351,6 +370,170 @@ describe("MCP central project access", () => {
     expect(originals.chorus_answer_elaboration).not.toHaveBeenCalled();
     expect(fixture.services.elaboration.answerElaboration).not.toHaveBeenCalled();
     expect(eventBus.emitPresence).not.toHaveBeenCalled();
+  });
+
+  describe("generic question round tools", () => {
+    const targets = ["idea", "task", "proposal", "document"] as const;
+    const answers = [{ questionId: "q", selectedOptionId: null, customText: "Clarified" }];
+    const questions = [{ id: "q", text: "Scope?", category: "scope", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }];
+
+    it.each(targets)("an Editor-owned agent can ask, answer and read on a private %s", async (targetType) => {
+      const { handlers } = register(auth("editor"));
+      const target = { targetType, targetUuid: `${targetType}-private` };
+      for (const [name, params] of [
+        ["chorus_ask_questions", { ...target, questions }],
+        ["chorus_answer_questions", { ...target, answers }],
+        ["chorus_get_questions", target],
+      ] as const) {
+        expect((await handlers[name](params)).isError, name).not.toBe(true);
+      }
+      expect(fixture.services.question.openRound).toHaveBeenCalledWith(expect.objectContaining({ ...target, actor: { type: "agent", uuid: "agent" } }));
+      expect(fixture.services.question.answerRound).toHaveBeenCalledWith(expect.objectContaining(target));
+      expect(fixture.services.question.getQuestionState).toHaveBeenCalledWith({ companyUuid: "company", ...target });
+    });
+
+    it.each(targets)("hides a private %s from nonmembers on every target-keyed question tool", async (targetType) => {
+      const { handlers, originals } = register(auth("nonmember"));
+      const target = { targetType, targetUuid: `${targetType}-private` };
+      for (const [name, params] of [
+        ["chorus_ask_questions", { ...target, questions }],
+        ["chorus_answer_questions", { ...target, answers }],
+        ["chorus_get_questions", target],
+      ] as const) {
+        const result = await handlers[name](params);
+        expect(result.isError, name).toBe(true);
+        expect(originals[name]).not.toHaveBeenCalled();
+      }
+    });
+
+    it("lets a Viewer read questions but not ask or answer", async () => {
+      const { handlers } = register(auth("viewer"));
+      const target = { targetType: "task", targetUuid: "task-private" };
+      expect((await handlers.chorus_get_questions(target)).isError).not.toBe(true);
+      expect((await handlers.chorus_ask_questions({ ...target, questions })).isError).toBe(true);
+      expect((await handlers.chorus_answer_questions({ ...target, answers })).isError).toBe(true);
+      expect(fixture.services.question.openRound).not.toHaveBeenCalled();
+      expect(fixture.services.question.answerRound).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["chorus_ask_questions", "task:write", { questions }],
+      ["chorus_answer_questions", "task:read", { answers }],
+      ["chorus_get_questions", "task:read", {}],
+    ] as const)("%s requires the target's %s capability", async (name, capability, extra) => {
+      const permissions = [...ROLE_PRESETS.admin_agent].filter((p) => p !== capability);
+      const { handlers, originals } = register(auth("editor", permissions));
+      const result = await handlers[name]({ targetType: "task", targetUuid: "task-private", ...extra });
+      expect(result).toEqual({ content: [{ type: "text", text: `Missing agent capability: ${capability}` }], isError: true });
+      expect(originals[name]).not.toHaveBeenCalled();
+    });
+
+    it("a developer_agent can answer but not ask on an Idea", async () => {
+      const { handlers } = register(auth("editor", [...ROLE_PRESETS.developer_agent]));
+      const target = { targetType: "idea", targetUuid: "idea-private" };
+      expect((await handlers.chorus_answer_questions({ ...target, answers })).isError).not.toBe(true);
+      expect(await handlers.chorus_ask_questions({ ...target, questions })).toEqual({
+        content: [{ type: "text", text: "Missing agent capability: idea:write" }], isError: true,
+      });
+    });
+
+    it.each(["chorus_resolve_question_round", "chorus_withdraw_question_round"] as const)(
+      "%s authorizes through the round's stored target",
+      async (name) => {
+        const editor = register(auth("editor"));
+        expect((await editor.handlers[name]({ roundUuid: "round-private" })).isError).not.toBe(true);
+        expect(editor.originals[name]).toHaveBeenCalledOnce();
+
+        const outsider = register(auth("nonmember"));
+        expect((await outsider.handlers[name]({ roundUuid: "round-private" })).isError).toBe(true);
+        expect(outsider.originals[name]).not.toHaveBeenCalled();
+
+        const viewer = register(auth("viewer"));
+        expect((await viewer.handlers[name]({ roundUuid: "round-private" })).isError).toBe(true);
+        expect(viewer.originals[name]).not.toHaveBeenCalled();
+
+        const noWrite = register(auth("editor", [...ROLE_PRESETS.admin_agent].filter((p) => p !== "task:write")));
+        expect(await noWrite.handlers[name]({ roundUuid: "round-private" })).toEqual({
+          content: [{ type: "text", text: "Missing agent capability: task:write" }], isError: true,
+        });
+      },
+    );
+
+    it.each(["chorus_resolve_question_round", "chorus_withdraw_question_round"] as const)(
+      "%s reports another company's round exactly like a missing one",
+      async (name) => {
+        const { handlers, originals } = register(auth("editor"));
+        const foreign = await handlers[name]({ roundUuid: "round-foreign" });
+        const missing = await handlers[name]({ roundUuid: "round-missing" });
+        expect(foreign).toEqual(missing);
+        expect(foreign.isError).toBe(true);
+        expect(originals[name]).not.toHaveBeenCalled();
+      },
+    );
+
+    it("answering through a visible target cannot reach a round on a hidden one", async () => {
+      fixture.rows.questionRound.push({ uuid: "round-hidden", companyUuid: "company", targetType: "task", targetUuid: "task-private" });
+      const { handlers, originals } = register(auth("nonmember"));
+      const result = await handlers.chorus_answer_questions({ targetType: "task", targetUuid: "task-public", roundUuid: "round-hidden", answers });
+      expect(result.isError).toBe(true);
+      expect(originals.chorus_answer_questions).not.toHaveBeenCalled();
+    });
+
+    it("a round named with a different target reads like a missing round, before any capability check", async () => {
+      fixture.rows.questionRound.push({ uuid: "round-idea", companyUuid: "company", targetType: "idea", targetUuid: "idea-private" });
+      const { handlers, originals } = register(auth("editor", [...ROLE_PRESETS.admin_agent].filter((p) => p !== "idea:read")));
+      const mismatched = await handlers.chorus_answer_questions({ targetType: "task", targetUuid: "task-private", roundUuid: "round-idea", answers });
+      const missing = await handlers.chorus_answer_questions({ targetType: "task", targetUuid: "task-private", roundUuid: "round-missing", answers });
+      expect(mismatched).toEqual(missing);
+      expect(mismatched.isError).toBe(true);
+      expect(originals.chorus_answer_questions).not.toHaveBeenCalled();
+    });
+
+    it("chorus_answer_elaboration keeps its text error but names a closed round's code", async () => {
+      fixture.services.elaboration.answerElaboration.mockRejectedValueOnce(
+        new fixture.services.question.QuestionRoundError("ROUND_CLOSED", "Round is 'resolved': the Idea's elaboration is already resolved, and no longer accepts answers"),
+      );
+      const { handlers } = register(auth("editor"));
+      expect(await handlers.chorus_answer_elaboration({ ideaUuid: "idea-private", roundUuid: "round", answers })).toEqual({
+        content: [{ type: "text", text: "Failed to answer elaboration: ROUND_CLOSED: Round is 'resolved': the Idea's elaboration is already resolved, and no longer accepts answers" }],
+        isError: true,
+      });
+    });
+
+    it("chorus_answer_elaboration keeps other coded errors in the legacy text", async () => {
+      fixture.services.elaboration.answerElaboration.mockRejectedValueOnce(
+        new fixture.services.question.QuestionRoundError("ROUND_NOT_FOUND", "no active round to answer"),
+      );
+      const { handlers } = register(auth("editor"));
+      expect(await handlers.chorus_answer_elaboration({ ideaUuid: "idea-private", answers })).toEqual({
+        content: [{ type: "text", text: "Failed to answer elaboration: no active round to answer" }],
+        isError: true,
+      });
+    });
+
+    it("returns coded service errors as {error: {code, message}}", async () => {
+      fixture.services.question.openRound.mockRejectedValueOnce(
+        new fixture.services.question.QuestionRoundError("INVALID_PARAM", "depth applies to Idea rounds only"),
+      );
+      const { handlers } = register(auth("editor"));
+      const result = await handlers.chorus_ask_questions({ targetType: "task", targetUuid: "task-private", questions, depth: "standard" });
+      expect(result.isError).toBe(true);
+      expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual({
+        error: { code: "INVALID_PARAM", message: "depth applies to Idea rounds only" },
+      });
+    });
+
+    it.each([
+      ["chorus_get_task", { taskUuid: "task-private" }, "task"],
+      ["chorus_get_proposal", { proposalUuid: "proposal-private" }, "proposal"],
+      ["chorus_get_document", { documentUuid: "document-private" }, "document"],
+    ] as const)("%s includes the questionRounds summary", async (name, params, targetType) => {
+      fixture.services.question.hasOpenRound.mockResolvedValueOnce({ open: true, roundUuid: "round-private" });
+      const { handlers } = register(auth("viewer"));
+      const result = await handlers[name](params);
+      expect(fixture.services.question.hasOpenRound).toHaveBeenCalledWith(targetType, `${targetType}-private`, "company");
+      expect(JSON.parse((result.content[0] as { text: string }).text).questionRounds).toEqual({ open: true, pendingRoundUuid: "round-private" });
+    });
   });
 
   it.each(["idea", "proposal", "document"] as const)(

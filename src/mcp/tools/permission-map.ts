@@ -138,6 +138,15 @@ export const TOOL_READ_PERMISSIONS: Record<string, Permission> = {
   chorus_get_documents: "document:read",
 };
 
+// Question tools take their capability from the target: `<targetType>:<action>`. Answering needs only read.
+export const TOOL_TARGET_ACTIONS: Record<string, "read" | "write"> = {
+  chorus_ask_questions: "write",
+  chorus_answer_questions: "read",
+  chorus_get_questions: "read",
+  chorus_resolve_question_round: "write",
+  chorus_withdraw_question_round: "write",
+};
+
 export type ToolProjectAccessPolicy =
   | { scope: "resource"; required: "viewer" | "editor" | "manage_project" }
   | { scope: "group" }
@@ -169,6 +178,11 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_add_comment: { scope: "resource", required: "editor" },
   chorus_request_review: { scope: "resource", required: "editor" },
   chorus_answer_elaboration: { scope: "resource", required: "editor" },
+  chorus_get_questions: { scope: "resource", required: "viewer" },
+  chorus_ask_questions: { scope: "resource", required: "editor" },
+  chorus_answer_questions: { scope: "resource", required: "editor" },
+  chorus_resolve_question_round: { scope: "resource", required: "editor" },
+  chorus_withdraw_question_round: { scope: "resource", required: "editor" },
   chorus_create_tasks: { scope: "resource", required: "editor" },
   chorus_update_task: { scope: "resource", required: "editor" },
   chorus_get_session: { scope: "resource", required: "viewer" },

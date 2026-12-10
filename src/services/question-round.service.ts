@@ -16,6 +16,7 @@ import type {
 } from "@/types/elaboration";
 import {
   QUESTION_TARGET_TYPES,
+  isQuestionTargetType,
   type Addressee,
   type OpenRoundState,
   type QuestionActor,
@@ -44,14 +45,18 @@ export const MAX_ADDRESSEES = 20;
 
 const CLOSED_STATUSES: readonly string[] = ["resolved", "withdrawn"];
 
+/** The refusal for answering a closed round; on an Idea it names the resolved elaboration. */
+export function closedRoundError(targetType: QuestionTargetType, status: string): QuestionRoundError {
+  const why = targetType === "idea" && status === "resolved" ? ": the Idea's elaboration is already resolved," : "";
+  return new QuestionRoundError("ROUND_CLOSED", `Round is '${status}'${why} and no longer accepts answers`);
+}
+
 // Idea rounds are open only while unanswered; other targets until resolved or withdrawn.
 export function openStatusesFor(targetType: QuestionTargetType): string[] {
   return targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"];
 }
 
-export function isQuestionTargetType(value: unknown): value is QuestionTargetType {
-  return typeof value === "string" && (QUESTION_TARGET_TYPES as readonly string[]).includes(value);
-}
+export { isQuestionTargetType };
 
 function assertTargetType(value: unknown): asserts value is QuestionTargetType {
   if (!isQuestionTargetType(value)) {
@@ -390,19 +395,21 @@ export async function createRound({
   return prisma.questionRound.findUniqueOrThrow({ where: { uuid: created.uuid }, include: { questions: true } });
 }
 
-/** The target's single `pending_answers` round, for answers that omit roundUuid. */
+/** The target's open round for answers that omit roundUuid: a pending round first, else an answered one. */
 export async function findActiveRoundUuid(
   companyUuid: string,
   targetType: QuestionTargetType,
   targetUuid: string
 ): Promise<string> {
-  const active = await prisma.questionRound.findMany({
-    where: { companyUuid, targetType, targetUuid, status: "pending_answers" },
-    select: { uuid: true },
-  });
-  if (active.length === 0) throw new QuestionRoundError("ROUND_NOT_FOUND", "no active round to answer");
-  if (active.length > 1) throw new QuestionRoundError("INVALID_PARAM", "multiple active rounds; specify roundUuid");
-  return active[0].uuid;
+  for (const status of openStatusesFor(targetType)) {
+    const active = await prisma.questionRound.findMany({
+      where: { companyUuid, targetType, targetUuid, status },
+      select: { uuid: true },
+    });
+    if (active.length > 1) throw new QuestionRoundError("INVALID_PARAM", "multiple active rounds; specify roundUuid");
+    if (active.length === 1) return active[0].uuid;
+  }
+  throw new QuestionRoundError("ROUND_NOT_FOUND", "no active round to answer");
 }
 
 /** Validates every answer, then writes them together; returns whether every required question now has one. */
@@ -670,7 +677,7 @@ export async function answerRound({
     throw new QuestionRoundError("ROUND_NOT_FOUND", `Question round '${resolvedRoundUuid}' not found on this ${targetType}`);
   }
   if (!openStatusesFor(targetType).includes(round.status)) {
-    throw new QuestionRoundError("ROUND_CLOSED", `Round is '${round.status}' and no longer accepts answers`);
+    throw closedRoundError(targetType, round.status);
   }
 
   if (targetType === "idea") {
@@ -771,21 +778,33 @@ export async function getRounds({
   return rounds.map(formatQuestionRound);
 }
 
+/** Every round on a target plus its open round (pending first, as findActiveRoundUuid picks), from one read. */
+export async function getQuestionState(params: {
+  companyUuid: string;
+  targetType: QuestionTargetType;
+  targetUuid: string;
+}): Promise<{ open: boolean; pendingRoundUuid: string | null; rounds: QuestionRoundResponse[] }> {
+  const rounds = await getRounds(params);
+  const pending = openStatusesFor(params.targetType)
+    .map((status) => rounds.find((r) => r.status === status))
+    .find(Boolean);
+  return { open: Boolean(pending), pendingRoundUuid: pending?.uuid ?? null, rounds };
+}
+
 export async function hasOpenRound(
   targetType: QuestionTargetType,
   targetUuid: string,
   companyUuid: string
 ): Promise<OpenRoundState> {
   assertTargetType(targetType);
-  const round = await prisma.questionRound.findFirst({
-    where: {
-      targetType,
-      targetUuid,
-      companyUuid,
-      status: { in: openStatusesFor(targetType) },
-    },
-    orderBy: { roundNumber: "asc" },
-    select: { uuid: true },
-  });
-  return round ? { open: true, roundUuid: round.uuid } : { open: false };
+  // Pending rounds win over answered ones so the reported round is the one awaiting answers.
+  for (const status of openStatusesFor(targetType)) {
+    const round = await prisma.questionRound.findFirst({
+      where: { targetType, targetUuid, companyUuid, status },
+      orderBy: { roundNumber: "asc" },
+      select: { uuid: true },
+    });
+    if (round) return { open: true, roundUuid: round.uuid };
+  }
+  return { open: false };
 }

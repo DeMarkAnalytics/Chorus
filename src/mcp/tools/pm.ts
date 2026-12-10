@@ -30,7 +30,7 @@ import {
   isAssignmentOwnedByActor,
   resolveAssigneeAgentUuid,
 } from "@/lib/uuid-resolver";
-import { zArray } from "./schema-utils";
+import { questionItemSchema, zArray } from "./schema-utils";
 import { registerPermissionedTool } from "./register-helpers";
 import { hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
@@ -1096,17 +1096,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID"),
         depth: z.enum(["minimal", "standard", "comprehensive"]).describe("Elaboration depth level"),
-        questions: zArray(z.object({
-          id: z.string().describe("Unique question identifier"),
-          text: z.string().describe("Question text"),
-          category: z.enum(["functional", "non_functional", "business_context", "technical_context", "user_scenario", "scope"]).describe("Question category"),
-          options: zArray(z.object({
-            id: z.string().describe("Option identifier"),
-            label: z.string().describe("Option label"),
-            description: z.string().optional().describe("Option description"),
-          })).describe("Answer options (2-5). Do NOT include an 'Other' option — the UI adds a free-text 'Other' to every question automatically."),
-          required: z.boolean().optional().describe("Whether the question is required (default: true)"),
-        })).describe("Questions to ask (1-15 per round). Present these to the user via an interactive prompt (not plain text), then submit their answers with chorus_answer_elaboration."),
+        questions: zArray(questionItemSchema).describe("Questions to ask (1-15 per round). Present these to the user via an interactive prompt (not plain text), then submit their answers with chorus_answer_elaboration."),
       }),
     },
     async ({ ideaUuid, depth, questions }) => {

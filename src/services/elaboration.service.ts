@@ -162,6 +162,7 @@ export async function answerIdeaRound({
 
   const round = await questionRounds.findTargetRound(companyUuid, "idea", ideaUuid, resolvedRoundUuid);
   if (!round) throw new Error("Elaboration round not found");
+  if (round.status === "resolved" || round.status === "withdrawn") throw questionRounds.closedRoundError("idea", round.status);
   if (round.status !== "pending_answers") {
     throw new Error(`Round is '${round.status}', expected 'pending_answers'`);
   }
@@ -449,14 +450,15 @@ export async function getElaboration({
   // "done" rounds = anything past pending_answers. `validated` is legacy but
   // counts the same as `answered` (see RoundStatus). Field name kept for
   // response-shape stability.
-  const validatedRounds = rounds.filter((r) => r.status !== "pending_answers");
-  const pendingRound = rounds.find((r) => r.status === "pending_answers");
+  const formatted = rounds.map(formatRoundResponse);
+  const validatedRounds = formatted.filter((r) => r.status !== "pending_answers");
+  const pendingRound = formatted.find((r) => r.status === "pending_answers");
 
   return {
     ideaUuid,
     depth: idea.elaborationDepth,
     status: idea.elaborationStatus,
-    rounds: rounds.map(formatRoundResponse),
+    rounds: formatted,
     summary: {
       totalQuestions: allQuestions.length,
       answeredQuestions: answeredQuestions.length,
@@ -490,10 +492,15 @@ export async function syncIdeaAfterWithdraw(companyUuid: string, ideaUuid: strin
 // NULL-safe "elaborationStatus is not resolved" (SQL `<>` drops NULL rows).
 const NOT_RESOLVED = { OR: [{ elaborationStatus: null }, { elaborationStatus: { not: "resolved" } }] };
 
-/** Generic round status as the legacy elaboration status (`resolved` → validated/answered). */
-export function legacyRoundStatus(status: string, validatedAt: Date | null): string {
-  if (status === "resolved") return validatedAt ? "validated" : "answered";
-  return status;
+/** Generic round status as the legacy elaboration status; a round resolved with required questions unanswered stays pending_answers. */
+export function legacyRoundStatus(round: {
+  status: string;
+  validatedAt: Date | null;
+  questions: Pick<questionRounds.QuestionRow, "required" | "answeredAt">[];
+}): string {
+  if (round.status !== "resolved") return round.status;
+  if (round.questions.some((q) => q.required && !q.answeredAt)) return "pending_answers";
+  return round.validatedAt ? "validated" : "answered";
 }
 
 export function formatRoundResponse(
@@ -512,7 +519,7 @@ export function formatRoundResponse(
   return {
     uuid: round.uuid,
     roundNumber: round.roundNumber,
-    status: legacyRoundStatus(round.status, round.validatedAt),
+    status: legacyRoundStatus(round),
     isAppended: round.isAppended,
     createdBy: {
       type: round.createdByType,
