@@ -404,7 +404,8 @@ function makePinnedTarget(
  *     (`ctx.pinnedHost`/`ctx.pinnedCwd`) by mention.service. No DB lookup: the registry
  *     match is on `(host, cwd)` directly.
  *  2. task override (HARD, `soft:false`) — the wake's TASK row is itself pinned
- *     (`assigneeType === "agent_instance"`): resolve that AgentInstance to its place.
+ *     (`assigneeType === "agent_instance"`) and that instance belongs to the wake's
+ *     target agent (same-agent guard): resolve it to its place.
  *     The explicit per-task override beats the inherited idea instance. HARD since the
  *     owner-choice-B unification: an offline task pin is notify-only, never re-routed.
  *  2.5 own-idea pin (HARD, `soft:false`) — when the wake's entity IS an idea, its OWN
@@ -482,7 +483,8 @@ async function resolvePinnedTarget(
     });
     if (task?.assigneeType === "agent_instance" && task.assigneeUuid) {
       const place = await resolveInstancePlace(ctx.companyUuid, task.assigneeUuid);
-      if (place) {
+      // SAME-AGENT GUARD: a task wake for a non-assignee (e.g. a round's opener) is not pinned here.
+      if (place && place.agentUuid === ctx.recipientUuid) {
         // HARD (owner choice B): an assignment pin is never re-routed. An offline
         // task-override pin is notify-only, identical to a mention pin.
         const pin = task.runtimeCwd

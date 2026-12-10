@@ -240,6 +240,26 @@ describe("question-round lifecycle notifications and wakes", () => {
     expect(state.controls).toHaveLength(1);
   });
 
+  it("wakes the opener, not the task's new assignee, when the task was reassigned after opening", async () => {
+    const assigneeB = (await db.agent.create({ data: { companyUuid: company, ownerUuid: owner, name: "B" } })).uuid;
+    const instanceB = (await db.agentInstance.create({ data: { companyUuid: company, agentUuid: assigneeB, host: "hb", cwd: "/wb" } })).uuid;
+    await db.daemonConnection.create({ data: {
+      companyUuid: company, agentUuid: assigneeB, clientType: "claude_code", status: "online", host: "hb", cwd: "/wb",
+    } });
+    const openerConnection = await db.daemonConnection.findFirstOrThrow({ where: { companyUuid: company, agentUuid: opener } });
+
+    // Only the assignee can open a Task round, so B takes the task after the opener opened it.
+    await open("task");
+    await db.task.update({ where: { uuid: targets.task }, data: { assigneeType: "agent_instance", assigneeUuid: instanceB } });
+    await answerAs("task", [...answer("q1", "a"), ...answer("q3", "s")]);
+
+    expect(await notified("questions_answered")).toEqual([`agent:${opener}`]);
+    const woken = await turns();
+    expect(woken.map((t) => [t.trigger, t.session.agentUuid, t.wakeTargetConnectionUuid ?? t.session.originConnectionUuid]))
+      .toEqual([["questions_answered", opener, openerConnection.uuid]]);
+    expect(state.controls).toEqual([`control:${openerConnection.uuid}`]);
+  });
+
   describe("human opener", () => {
     it("notifies the opener once when answered and wakes no agent; partial answers send nothing", async () => {
       await open("task", user(owner), [{ type: "user", uuid: creator }]);

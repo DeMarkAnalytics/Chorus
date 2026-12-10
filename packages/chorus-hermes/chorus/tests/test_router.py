@@ -210,6 +210,17 @@ def test_pending_autonomous_rebuilds_from_notification_and_dedups_broadcast(setu
     assert len(dispatched) == 1
 
 
+def test_pending_questions_answered_turn_is_rebuilt_from_its_notification(setup):
+    fake, router, dispatched, _ = setup
+    fake.notifications = [notif("n-qa", action="questions_answered", entityType="idea", entityUuid="i-3")]
+    fake.pending = [{"turnUuid": "tu-qa", "sessionId": "i-3", "directIdeaUuid": "i-3",
+                     "trigger": "questions_answered", "promptText": None}]
+    run(router.sweep_pending_turns())
+    (wake,) = dispatched
+    assert wake.turn_uuid == "tu-qa" and wake.notification["uuid"] == "n-qa"
+    assert wake.action == "questions_answered"
+
+
 def test_pending_autonomous_searches_read_notifications(setup):
     # The connect-time chorus_checkin may already have marked the backing notification read;
     # the pending turn must still be rebuilt from it.

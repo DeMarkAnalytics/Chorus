@@ -108,6 +108,22 @@ def test_direct_review_wake_loads_protocol_before_reviewing(entity_type):
     assert not any(line.startswith("VERDICT:") for line in prompt.splitlines())
 
 
+def test_questions_answered_names_the_target_and_round():
+    assert "questions_answered" in prompts.WAKE_ACTIONS
+    assert "questions_requested" not in prompts.WAKE_ACTIONS
+    prompt = prompts.build_prompt({
+        "action": "questions_answered", "entityType": "proposal", "entityUuid": "prop-7",
+        "entityTitle": "Widget plan", "projectUuid": "proj-1",
+        "actorName": "Alice", "actorType": "user", "actorUuid": "user-1",
+        "message": 'Alice answered your questions on proposal "Widget plan" (round 1, roundUuid round-3)',
+    })
+    assert "targetType: proposal, targetUuid: prop-7" in prompt
+    assert 'chorus_get_questions (targetType: "proposal", targetUuid: "prop-7")' in prompt
+    assert "chorus_resolve_question_round" in prompt
+    assert "round-3" in prompt
+    assert "@[Alice](user:user-1)" in prompt
+
+
 def test_batch_prompts_byte_identical(fixtures, node_output):
     for fixture, expected in zip(fixtures["batch"], node_output["batch"]):
         got = {"name": fixture["name"], **_render(lambda: prompts.build_batch_prompt(fixture["notifications"]))}

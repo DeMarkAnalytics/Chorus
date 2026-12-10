@@ -135,9 +135,8 @@ const instanceUuid = "instance-0000-0000-0000-000000000001";
 /**
  * Pin the wake's TASK row to an `agent_instance` at `(host, cwd)`. Sets the Task's
  * `assigneeType`/`assigneeUuid` to point at an instance, and stubs the AgentInstance
- * lookup to resolve that instance to its place (owned by `agentUuid` by default — the
- * task-override resolution does NOT apply the same-agent guard, but supplying the owner
- * keeps fixtures realistic).
+ * lookup to resolve that instance to its place (owned by `agentUuid` by default; a different
+ * `instanceAgentUuid` fails the same-agent guard, so the task override is skipped).
  */
 function pinTaskToInstance(
   host: string,
@@ -1689,6 +1688,18 @@ describe("createTurnAndResolveTarget — instance-based pin lineage (T11)", () =
       expect.objectContaining({ originConnectionUuid: taskConnUuid }),
     );
     expect(targetConnectionUuid).toBe(taskConnUuid);
+  });
+
+  it("skips the task override when the task's instance belongs to another agent (opener wake)", async () => {
+    pinTaskToInstance(taskHost, taskCwd, { instanceAgentUuid: "agent-assignee-B" });
+    mockListConnectionsForAgent.mockResolvedValue([onlineConn({ uuid: "conn-online-first", host: "x", cwd: "/x" })]);
+
+    const { targetConnectionUuid } = await createTurnAndResolveTarget(
+      ctx({ action: "questions_answered" }),
+    );
+
+    // Without the guard this was an offline pin to B's place (notify-only, null target).
+    expect(targetConnectionUuid).toBe("conn-online-first");
   });
 
   it("falls back from a blank task cwd host to the resolved instance host without rerouting", async () => {
