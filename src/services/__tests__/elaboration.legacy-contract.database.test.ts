@@ -179,4 +179,13 @@ describe("elaboration legacy response contract", () => {
     expect(view.rounds.map((r) => r.status)).toEqual(["pending_answers"]);
     expect(view.summary).toMatchObject({ validatedRounds: 0, pendingRound: 1 });
   });
+
+  it.skipIf(CAPTURE)("refuses answers on a skipped Idea's round with ROUND_CLOSED naming the resolved Idea", async () => {
+    await expect(elaboration.answerElaboration({
+      companyUuid: COMPANY, ideaUuid: "i-skipped", roundUuid: "r-d1", actorUuid: "u-answerer", actorType: "user",
+      answers: [{ questionId: "q1", selectedOptionId: "a", customText: null }],
+    })).rejects.toMatchObject({ code: "ROUND_CLOSED", message: expect.stringContaining("elaboration is already resolved") });
+    const stored = await db.question.findFirst({ where: { uuid: "r-d1-q1" }, select: { answeredAt: true } });
+    expect(stored?.answeredAt).toBeNull();
+  });
 });

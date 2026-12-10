@@ -489,6 +489,17 @@ describe("MCP central project access", () => {
       expect(originals.chorus_answer_questions).not.toHaveBeenCalled();
     });
 
+    it("chorus_answer_elaboration keeps its text error but names a closed round's code", async () => {
+      fixture.services.elaboration.answerElaboration.mockRejectedValueOnce(
+        new fixture.services.question.QuestionRoundError("ROUND_CLOSED", "Round is 'resolved': the Idea's elaboration is already resolved, and no longer accepts answers"),
+      );
+      const { handlers } = register(auth("editor"));
+      expect(await handlers.chorus_answer_elaboration({ ideaUuid: "idea-private", roundUuid: "round", answers })).toEqual({
+        content: [{ type: "text", text: "Failed to answer elaboration: ROUND_CLOSED: Round is 'resolved': the Idea's elaboration is already resolved, and no longer accepts answers" }],
+        isError: true,
+      });
+    });
+
     it("returns coded service errors as {error: {code, message}}", async () => {
       fixture.services.question.openRound.mockRejectedValueOnce(
         new fixture.services.question.QuestionRoundError("INVALID_PARAM", "depth applies to Idea rounds only"),

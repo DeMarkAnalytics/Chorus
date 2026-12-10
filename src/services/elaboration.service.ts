@@ -162,6 +162,7 @@ export async function answerIdeaRound({
 
   const round = await questionRounds.findTargetRound(companyUuid, "idea", ideaUuid, resolvedRoundUuid);
   if (!round) throw new Error("Elaboration round not found");
+  if (round.status === "resolved" || round.status === "withdrawn") throw questionRounds.closedRoundError("idea", round.status);
   if (round.status !== "pending_answers") {
     throw new Error(`Round is '${round.status}', expected 'pending_answers'`);
   }

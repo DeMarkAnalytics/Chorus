@@ -45,6 +45,12 @@ export const MAX_ADDRESSEES = 20;
 
 const CLOSED_STATUSES: readonly string[] = ["resolved", "withdrawn"];
 
+/** The refusal for answering a closed round; on an Idea it names the resolved elaboration. */
+export function closedRoundError(targetType: QuestionTargetType, status: string): QuestionRoundError {
+  const why = targetType === "idea" && status === "resolved" ? ": the Idea's elaboration is already resolved," : "";
+  return new QuestionRoundError("ROUND_CLOSED", `Round is '${status}'${why} and no longer accepts answers`);
+}
+
 // Idea rounds are open only while unanswered; other targets until resolved or withdrawn.
 export function openStatusesFor(targetType: QuestionTargetType): string[] {
   return targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"];
@@ -671,7 +677,7 @@ export async function answerRound({
     throw new QuestionRoundError("ROUND_NOT_FOUND", `Question round '${resolvedRoundUuid}' not found on this ${targetType}`);
   }
   if (!openStatusesFor(targetType).includes(round.status)) {
-    throw new QuestionRoundError("ROUND_CLOSED", `Round is '${round.status}' and no longer accepts answers`);
+    throw closedRoundError(targetType, round.status);
   }
 
   if (targetType === "idea") {

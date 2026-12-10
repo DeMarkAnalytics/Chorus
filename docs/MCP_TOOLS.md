@@ -697,7 +697,8 @@ Structured question rounds work on Ideas, Proposals, Tasks and Documents. A roun
 `chorus_get_task`, `chorus_get_proposal` and `chorus_get_document` include
 `questionRounds: { open, pendingRoundUuid }`. On Ideas the elaboration tools above keep their legacy
 statuses (`pending_answers`, `answered`, `validated`). A round resolved while required questions were
-still unanswered (a skipped Idea) reads `pending_answers`.
+still unanswered (a skipped Idea) reads `pending_answers`, but it stays closed. Answering it fails with
+`ROUND_CLOSED` and a message saying the Idea's elaboration is already resolved.
 
 Service refusals come back with `isError: true` and the text
 `{"error": {"code", "message"}}`. The code is one of `NOT_OWNER`, `ROUND_NOT_FOUND`, `ROUND_CLOSED`,

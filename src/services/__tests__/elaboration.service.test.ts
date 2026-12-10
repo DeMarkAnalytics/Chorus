@@ -606,6 +606,20 @@ describe("answerElaboration", () => {
     ).rejects.toThrow("Elaboration round not found");
   });
 
+  it("refuses a resolved round with ROUND_CLOSED naming the resolved elaboration", async () => {
+    mockPrisma.questionRound.findFirst.mockResolvedValue(makeRound({ status: "resolved" }));
+    await expect(
+      answerElaboration({
+        companyUuid: COMPANY_UUID,
+        ideaUuid: IDEA_UUID,
+        roundUuid: ROUND_UUID,
+        actorUuid: ACTOR_UUID,
+        actorType: "user",
+        answers: [{ questionId: "q1", selectedOptionId: "o1", customText: null }],
+      })
+    ).rejects.toMatchObject({ code: "ROUND_CLOSED", message: "Round is 'resolved': the Idea's elaboration is already resolved, and no longer accepts answers" });
+  });
+
   it("should throw if round status is not pending_answers", async () => {
     mockPrisma.questionRound.findFirst.mockResolvedValue(
       makeRound({ status: "answered" })
