@@ -131,6 +131,33 @@ describe("open question rounds gate Task to_verify and Proposal submit", () => {
     });
   });
 
+  it("refuses a Proposal submit when a round opens while the proposal is being validated", async () => {
+    const findFirst = db.proposal.findFirst.bind(db.proposal);
+    let calls = 0;
+    let opened: { uuid: string } | null = null;
+    const spy = vi.spyOn(db.proposal, "findFirst").mockImplementation(((args: Parameters<typeof findFirst>[0]) => {
+      calls += 1;
+      if (calls === 2 && !opened) {
+        // The second read is validateProposal's, after the early open-round check has passed.
+        return open("proposal", proposalUuid).then((round) => { opened = round; return findFirst(args); });
+      }
+      return findFirst(args);
+    }) as typeof db.proposal.findFirst);
+    try {
+      const error = await submit().then(() => null, (e: unknown) => e);
+      expect(opened).not.toBeNull();
+      expect(error).toMatchObject({ code: "OPEN_QUESTION_ROUND", roundUuid: opened!.uuid });
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await db.proposal.findUnique({ where: { uuid: proposalUuid } }))!.status).toBe("draft");
+  });
+
+  it("refuses a second submit of an already-pending proposal", async () => {
+    await submit();
+    await expect(submit()).rejects.toThrow("Only draft proposals can be submitted for review");
+  });
+
   it("never blocks on a Document round", async () => {
     await open("document", documentUuid);
     await submit();

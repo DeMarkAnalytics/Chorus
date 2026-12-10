@@ -978,7 +978,7 @@ model DaemonSessionTurn {
   // immutable first-wake compatibility anchor.
   backendSessionId  String?
   seq               Int // monotonic per session
-  trigger           String // task_assigned | mentioned | elaboration | elaboration_verified | start_development | yolo_requested | resume | human_instruction | idea_creation_requested | research_requested | cli_session (foreground CLI run; never daemon-owned)
+  trigger           String // task_assigned | mentioned | elaboration | elaboration_verified | start_development | yolo_requested | questions_answered | resume | human_instruction | idea_creation_requested | research_requested | cli_session (foreground CLI run; never daemon-owned)
   promptText        String? // human instruction body or server-composed operation compatibility snapshot
   operationPayload  Json? // versioned dedicated operation; historical rows remain null
   wakeContext       Json?

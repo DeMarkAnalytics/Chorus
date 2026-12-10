@@ -755,9 +755,11 @@ async function prepareActivityNotifications(
     return true;
   });
 
-  // Don't notify the actor about their own action
+  // Don't notify the actor about their own action. An agent opener is kept for questions_answered:
+  // another instance of the same agent may have answered, and agent auth carries no instance.
   const filteredRecipients = uniqueRecipients.filter(
     (r) => !(r.type === event.actorType && r.uuid === event.actorUuid)
+      || (notificationType === "questions_answered" && r.type === "agent")
   );
 
   if (filteredRecipients.length === 0) return [];
