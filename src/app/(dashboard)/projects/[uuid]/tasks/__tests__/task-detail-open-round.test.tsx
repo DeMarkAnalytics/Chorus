@@ -3,7 +3,7 @@
 // Task detail: the Questions section mounts, and Submit for verify is disabled with a tooltip while a round is open.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../../../../../messages/en.json";
 
@@ -109,12 +109,22 @@ describe("TaskDetailPanel with question rounds", () => {
     expect(screen.getByTestId("open-round-submit-tooltip").getAttribute("aria-label")).toBe(message);
   });
 
+  it("keeps Submit for verify disabled until the first round lookup returns", async () => {
+    let finish: (v: unknown) => void = () => {};
+    rounds.get.mockReturnValue(new Promise((r) => { finish = r; }));
+    renderPanel();
+    await waitFor(() => expect(rounds.get).toHaveBeenCalled());
+    expect((submitButton() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => finish(state(false)));
+    await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+  });
+
   it("keeps Submit for verify enabled, with no Questions section, when no round exists", async () => {
     rounds.get.mockResolvedValue(state(false));
     renderPanel();
-    await waitFor(() => expect(rounds.get).toHaveBeenCalled());
+    await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+    expect(rounds.get).toHaveBeenCalled();
     expect(screen.queryByTestId("question-rounds-section")).toBeNull();
-    expect((submitButton() as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByTestId("open-round-submit-tooltip")).toBeNull();
   });
 });

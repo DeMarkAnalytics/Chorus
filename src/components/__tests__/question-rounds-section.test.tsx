@@ -77,9 +77,9 @@ describe("QuestionRoundsSection on a Task", () => {
   it("renders nothing and reports no open round when the task has no rounds", async () => {
     mocks.getRounds.mockResolvedValue(loaded([]));
     const onState = renderSection();
-    await waitFor(() => expect(mocks.getRounds).toHaveBeenCalledWith("task", "task-1"));
+    await waitFor(() => expect(onState).toHaveBeenLastCalledWith(null));
+    expect(mocks.getRounds).toHaveBeenCalledWith("task", "task-1");
     expect(screen.queryByTestId("question-rounds-section")).toBeNull();
-    expect(onState).toHaveBeenLastCalledWith(null);
   });
 
   it("shows the Questions title and answers through the generic action, not the Idea one", async () => {

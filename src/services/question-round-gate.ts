@@ -3,6 +3,7 @@
 
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
+import { Prisma } from "@/generated/prisma/client";
 import { openStatusesFor, type QuestionTargetType } from "@/types/question-round";
 
 export class OpenQuestionRoundError extends ApiError {
@@ -52,24 +53,25 @@ export async function assertNoOpenRound(
   if (round) throw new OpenQuestionRoundError(round.uuid, targetType, targetUuid, round.roundNumber);
 }
 
+const TARGET_TABLES: Record<QuestionTargetType, string> = {
+  idea: '"Idea"',
+  task: '"Task"',
+  proposal: '"Proposal"',
+  document: '"Document"',
+};
+
 /** UUIDs of a project's targets of one type that have an open round, for the board and list badges. */
 export async function listOpenRoundTargetUuids(
   companyUuid: string,
   projectUuid: string,
   targetType: QuestionTargetType
 ): Promise<string[]> {
-  const rows = await prisma.questionRound.findMany({
-    where: { companyUuid, targetType, status: { in: openStatusesFor(targetType) } },
-    select: { targetUuid: true },
-    distinct: ["targetUuid"],
-  });
-  if (rows.length === 0) return [];
-  const where = { companyUuid, projectUuid, uuid: { in: rows.map((r) => r.targetUuid) } };
-  const select = { uuid: true } as const;
-  const inProject =
-    targetType === "task" ? await prisma.task.findMany({ where, select })
-    : targetType === "proposal" ? await prisma.proposal.findMany({ where, select })
-    : targetType === "document" ? await prisma.document.findMany({ where, select })
-    : await prisma.idea.findMany({ where, select });
-  return inProject.map((t) => t.uuid);
+  const rows = await prisma.$queryRaw<{ targetUuid: string }[]>`
+    SELECT DISTINCT qr."targetUuid"
+    FROM "QuestionRound" qr
+    JOIN ${Prisma.raw(TARGET_TABLES[targetType])} t ON t."uuid" = qr."targetUuid"
+    WHERE qr."companyUuid" = ${companyUuid} AND qr."targetType" = ${targetType}
+      AND qr."status" IN (${Prisma.join(openStatusesFor(targetType))})
+      AND t."companyUuid" = ${companyUuid} AND t."projectUuid" = ${projectUuid}`;
+  return rows.map((r) => r.targetUuid);
 }

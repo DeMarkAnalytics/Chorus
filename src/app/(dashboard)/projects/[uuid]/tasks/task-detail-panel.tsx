@@ -291,7 +291,9 @@ export function TaskDetailPanel({
   }, []);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [openRound, setOpenRound] = useState<number | null>(null);
+  // undefined until the first round lookup, so Submit starts disabled.
+  const [openRound, setOpenRound] = useState<number | null | undefined>(undefined);
+  useEffect(() => setOpenRound(undefined), [task?.uuid]);
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
   const [source, setSource] = useState<ProposalSource | null>(null);
@@ -1530,7 +1532,7 @@ export function TaskDetailPanel({
                 )}
                 {canMarkToVerify && (
                   <OpenRoundSubmitTooltip
-                    roundNumber={openRound}
+                    roundNumber={openRound ?? null}
                     className="flex-1"
                   >
                     <Button

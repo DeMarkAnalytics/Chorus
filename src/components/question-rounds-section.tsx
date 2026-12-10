@@ -25,7 +25,7 @@ interface QuestionRoundsSectionProps {
   targetType: PanelTargetType;
   targetUuid: string;
   className?: string;
-  // Lets the host disable its submit control while a round is open.
+  // Reports the open round's number (null when none) after each load, so the host can disable its submit control.
   onOpenRoundChange?: (roundNumber: number | null) => void;
 }
 
@@ -36,7 +36,9 @@ export function QuestionRoundsSection({ targetType, targetUuid, className, onOpe
   const load = useCallback(async () => {
     const result = await getQuestionRoundsAction(targetType, targetUuid);
     if (result.success) setData(result.data);
-  }, [targetType, targetUuid]);
+    // A failed lookup unblocks the host; the server gate still refuses an open round.
+    else onOpenRoundChange?.(null);
+  }, [targetType, targetUuid, onOpenRoundChange]);
 
   useEffect(() => {
     setData(null);
@@ -48,7 +50,7 @@ export function QuestionRoundsSection({ targetType, targetUuid, className, onOpe
   });
 
   useEffect(() => {
-    onOpenRoundChange?.(data ? openRoundNumber(data) : null);
+    if (data) onOpenRoundChange?.(openRoundNumber(data));
   }, [data, onOpenRoundChange]);
 
   if (!data || data.rounds.length === 0) return null;
