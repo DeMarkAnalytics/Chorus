@@ -3,18 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { ElaborationPanel, type QuestionPanelData } from "@/components/elaboration-panel";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
+import { openRoundNumber } from "@/types/question-round";
 import {
   getQuestionRoundsAction,
   type PanelTargetType,
   type QuestionRoundsData,
 } from "@/app/(dashboard)/projects/[uuid]/questions/question-round-actions";
-
-export interface OpenQuestionState {
-  open: boolean;
-  pendingRoundNumber: number | null;
-}
-
-export const NO_OPEN_QUESTIONS: OpenQuestionState = { open: false, pendingRoundNumber: null };
 
 function toPanelData(data: QuestionRoundsData): QuestionPanelData {
   const questions = data.rounds.flatMap((r) => r.questions);
@@ -32,11 +26,11 @@ interface QuestionRoundsSectionProps {
   targetUuid: string;
   className?: string;
   // Lets the host disable its submit control while a round is open.
-  onStateChange?: (state: OpenQuestionState) => void;
+  onOpenRoundChange?: (roundNumber: number | null) => void;
 }
 
 /** The "Questions" section on Task, Proposal and Document detail views; renders nothing until a round exists. */
-export function QuestionRoundsSection({ targetType, targetUuid, className, onStateChange }: QuestionRoundsSectionProps) {
+export function QuestionRoundsSection({ targetType, targetUuid, className, onOpenRoundChange }: QuestionRoundsSectionProps) {
   const [data, setData] = useState<QuestionRoundsData | null>(null);
 
   const load = useCallback(async () => {
@@ -54,14 +48,8 @@ export function QuestionRoundsSection({ targetType, targetUuid, className, onSta
   });
 
   useEffect(() => {
-    if (!onStateChange) return;
-    if (!data) {
-      onStateChange({ open: false, pendingRoundNumber: null });
-      return;
-    }
-    const pending = data.rounds.find((r) => r.uuid === data.pendingRoundUuid);
-    onStateChange({ open: data.open, pendingRoundNumber: pending?.roundNumber ?? null });
-  }, [data, onStateChange]);
+    onOpenRoundChange?.(data ? openRoundNumber(data) : null);
+  }, [data, onOpenRoundChange]);
 
   if (!data || data.rounds.length === 0) return null;
 

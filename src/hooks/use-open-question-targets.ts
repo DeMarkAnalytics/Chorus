@@ -11,7 +11,10 @@ export function useOpenQuestionTargets(projectUuid: string, targetType: Question
 
   const load = useCallback(async () => {
     const result = await getOpenQuestionTargetsAction(projectUuid, targetType);
-    if (result.success) setUuids(new Set(result.data));
+    if (!result.success) return;
+    const next = new Set(result.data);
+    // Keeps the Set's identity when nothing changed, so card consumers don't re-render.
+    setUuids((prev) => (prev.size === next.size && [...next].every((u) => prev.has(u)) ? prev : next));
   }, [projectUuid, targetType]);
 
   useEffect(() => {

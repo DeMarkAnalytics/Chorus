@@ -6,6 +6,7 @@ import {
   getQuestionRoundsAction,
   type PanelTargetType,
 } from "@/app/(dashboard)/projects/[uuid]/questions/question-round-actions";
+import { openRoundNumber } from "@/types/question-round";
 
 /** The number of the target's open question round, or null; seeded by the server and refreshed on the target's realtime events. */
 export function useOpenQuestionRound(targetType: PanelTargetType, targetUuid: string, initial: number | null): number | null {
@@ -14,8 +15,7 @@ export function useOpenQuestionRound(targetType: PanelTargetType, targetUuid: st
   const load = useCallback(async () => {
     const result = await getQuestionRoundsAction(targetType, targetUuid);
     if (!result.success) return;
-    const { open, pendingRoundUuid, rounds } = result.data;
-    setRoundNumber(open ? (rounds.find((r) => r.uuid === pendingRoundUuid)?.roundNumber ?? null) : null);
+    setRoundNumber(openRoundNumber(result.data));
   }, [targetType, targetUuid]);
 
   useRealtimeEntityEvent(targetType, targetUuid, () => {

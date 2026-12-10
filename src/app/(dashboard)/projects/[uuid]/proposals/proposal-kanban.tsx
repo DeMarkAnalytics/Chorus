@@ -137,7 +137,6 @@ function ProposalCard({
 
         {/* Bottom row: Creator */}
         <div className="flex items-center justify-between text-xs text-[#9A9A9A]">
-          {questionsPending && <QuestionsPendingBadge className="order-last" />}
           {proposal.createdBy && (
             <span className="flex items-center gap-1">
               {proposal.createdByType === "agent" ? (
@@ -148,6 +147,7 @@ function ProposalCard({
               {proposal.createdBy.name}
             </span>
           )}
+          {questionsPending && <QuestionsPendingBadge />}
         </div>
       </Card>
       </PresenceIndicator>

@@ -40,7 +40,7 @@ import { updateTaskStatusAction, createTaskAction, updateTaskFieldsAction, delet
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
 import { ReferencesSection } from "@/components/references-section";
-import { QuestionRoundsSection, NO_OPEN_QUESTIONS, type OpenQuestionState } from "@/components/question-rounds-section";
+import { QuestionRoundsSection } from "@/components/question-rounds-section";
 import { OpenRoundSubmitTooltip } from "@/components/open-round-submit-tooltip";
 import { getTaskActivitiesAction } from "./[taskUuid]/activity-actions";
 import type { ActivityResponse } from "@/services/activity.service";
@@ -291,7 +291,7 @@ export function TaskDetailPanel({
   }, []);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [questionState, setQuestionState] = useState<OpenQuestionState>(NO_OPEN_QUESTIONS);
+  const [openRound, setOpenRound] = useState<number | null>(null);
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
   const [source, setSource] = useState<ProposalSource | null>(null);
@@ -1048,7 +1048,7 @@ export function TaskDetailPanel({
                           targetType="task"
                           targetUuid={task.uuid}
                           className="mt-5"
-                          onStateChange={setQuestionState}
+                          onOpenRoundChange={setOpenRound}
                         />
                       )}
 
@@ -1530,13 +1530,13 @@ export function TaskDetailPanel({
                 )}
                 {canMarkToVerify && (
                   <OpenRoundSubmitTooltip
-                    roundNumber={questionState.open ? questionState.pendingRoundNumber : null}
+                    roundNumber={openRound}
                     className="flex-1"
                   >
                     <Button
                       className="flex-1 bg-[#7B1FA2] hover:bg-[#6A1B9A] text-white"
                       onClick={() => handleStatusChange("to_verify")}
-                      disabled={isLoading || questionState.open}
+                      disabled={isLoading || openRound !== null}
                     >
                       <Eye className="mr-2 h-4 w-4" />
                       {t("tasks.submitForReview")}

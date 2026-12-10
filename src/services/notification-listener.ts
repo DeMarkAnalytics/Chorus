@@ -755,11 +755,13 @@ async function prepareActivityNotifications(
     return true;
   });
 
-  // Don't notify the actor about their own action. An agent opener is kept for questions_answered:
-  // another instance of the same agent may have answered, and agent auth carries no instance.
+  // Another instance of the opener agent may have answered; agent auth carries no instance id.
+  const wakesOpenerAgent = (r: Recipient) => notificationType === "questions_answered" && r.type === "agent";
+
+  // Don't notify the actor about their own action.
   const filteredRecipients = uniqueRecipients.filter(
     (r) => !(r.type === event.actorType && r.uuid === event.actorUuid)
-      || (notificationType === "questions_answered" && r.type === "agent")
+      || wakesOpenerAgent(r)
   );
 
   if (filteredRecipients.length === 0) return [];
@@ -770,7 +772,7 @@ async function prepareActivityNotifications(
 
   for (const recipient of filteredRecipients) {
     // The opener agent's wake must not depend on its notification preferences.
-    if (prefField && !(recipient.type === "agent" && notificationType === "questions_answered")) {
+    if (prefField && !wakesOpenerAgent(recipient)) {
       const prefs = await notificationService.getPreferences(
         event.companyUuid,
         recipient.type,

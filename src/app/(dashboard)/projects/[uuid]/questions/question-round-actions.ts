@@ -103,7 +103,8 @@ export async function answerQuestionRoundAction(
 }
 
 async function closeRound(
-  kind: "resolve" | "withdraw",
+  close: typeof resolveRound | typeof withdrawRound,
+  fallback: string,
   auth: { companyUuid: string; type: string; actorUuid: string },
   targetType: PanelTargetType,
   targetUuid: string,
@@ -114,11 +115,11 @@ async function closeRound(
       return { success: false, error: "Question round not found" };
     }
     const params = { companyUuid: auth.companyUuid, roundUuid, actor: { type: auth.type, uuid: auth.actorUuid } };
-    const round = kind === "resolve" ? await resolveRound(params) : await withdrawRound(params);
+    const round = await close(params);
     await revalidateTarget(auth.companyUuid, targetType, targetUuid);
     return { success: true, data: round };
   } catch (error) {
-    return failure(error, kind === "resolve" ? "Failed to resolve question round" : "Failed to withdraw question round");
+    return failure(error, fallback);
   }
 }
 
@@ -132,7 +133,7 @@ export async function resolveQuestionRoundAction(
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
   if (denied) return denied;
-  return closeRound("resolve", auth, targetType, targetUuid, roundUuid);
+  return closeRound(resolveRound, "Failed to resolve question round", auth, targetType, targetUuid, roundUuid);
 }
 
 export async function withdrawQuestionRoundAction(
@@ -145,7 +146,7 @@ export async function withdrawQuestionRoundAction(
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
   if (denied) return denied;
-  return closeRound("withdraw", auth, targetType, targetUuid, roundUuid);
+  return closeRound(withdrawRound, "Failed to withdraw question round", auth, targetType, targetUuid, roundUuid);
 }
 
 /** Target UUIDs in a project with an open round, for the "questions pending" badge. */

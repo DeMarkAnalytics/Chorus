@@ -28,6 +28,7 @@ import { requireProjectPageAccess, requireEntityInProject } from "../../access-g
 import { ProposalActions } from "./proposal-actions";
 import { QuestionRoundsSection } from "@/components/question-rounds-section";
 import { getQuestionState } from "@/services/question-round.service";
+import { openRoundNumber } from "@/types/question-round";
 import { ProposalEditor } from "./proposal-editor";
 import { SourceIdeasCard } from "./source-ideas-card";
 import { ProposalValidationChecklist } from "./proposal-validation-checklist";
@@ -119,9 +120,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
     : null;
 
   const questionState = await getQuestionState({ companyUuid: auth.companyUuid, targetType: "proposal", targetUuid: proposalUuid });
-  const openQuestionRoundNumber = questionState.open
-    ? (questionState.rounds.find((r) => r.uuid === questionState.pendingRoundUuid)?.roundNumber ?? null)
-    : null;
+  const openQuestionRoundNumber = openRoundNumber(questionState);
 
   // Fetch comment count for the discussion drawer badge
   const commentCounts = await batchCommentCounts(auth.companyUuid, "proposal", [proposalUuid]);

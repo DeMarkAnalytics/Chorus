@@ -46,6 +46,11 @@ export interface QuestionRoundResponse {
   questions: QuestionResponse[];
 }
 
+/** The open round's number, or null when no round is open. */
+export function openRoundNumber(state: { pendingRoundUuid: string | null; rounds: { uuid: string; roundNumber: number }[] }): number | null {
+  return state.rounds.find((r) => r.uuid === state.pendingRoundUuid)?.roundNumber ?? null;
+}
+
 export interface OpenRoundState {
   open: boolean;
   roundUuid?: string;

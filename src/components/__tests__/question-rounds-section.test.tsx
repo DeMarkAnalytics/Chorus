@@ -59,15 +59,15 @@ function loaded(rounds: ReturnType<typeof round>[], viewer = "user-1") {
   return { success: true, data: { rounds, open: !!open, pendingRoundUuid: open?.uuid ?? null, viewer: { type: "user", uuid: viewer } } };
 }
 
-function renderSection(onStateChange = vi.fn(), level: "editor" | "viewer" = "editor") {
+function renderSection(onOpenRoundChange = vi.fn(), level: "editor" | "viewer" = "editor") {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <ProjectAccessProvider accessLevel={level}>
-        <QuestionRoundsSection targetType="task" targetUuid="task-1" onStateChange={onStateChange} />
+        <QuestionRoundsSection targetType="task" targetUuid="task-1" onOpenRoundChange={onOpenRoundChange} />
       </ProjectAccessProvider>
     </NextIntlClientProvider>,
   );
-  return onStateChange;
+  return onOpenRoundChange;
 }
 
 describe("QuestionRoundsSection on a Task", () => {
@@ -79,7 +79,7 @@ describe("QuestionRoundsSection on a Task", () => {
     const onState = renderSection();
     await waitFor(() => expect(mocks.getRounds).toHaveBeenCalledWith("task", "task-1"));
     expect(screen.queryByTestId("question-rounds-section")).toBeNull();
-    expect(onState).toHaveBeenLastCalledWith({ open: false, pendingRoundNumber: null });
+    expect(onState).toHaveBeenLastCalledWith(null);
   });
 
   it("shows the Questions title and answers through the generic action, not the Idea one", async () => {
@@ -89,7 +89,7 @@ describe("QuestionRoundsSection on a Task", () => {
 
     expect(await screen.findByText(messages.questions.title)).toBeTruthy();
     expect(screen.queryByText(messages.elaboration.title)).toBeNull();
-    expect(onState).toHaveBeenLastCalledWith({ open: true, pendingRoundNumber: 2 });
+    expect(onState).toHaveBeenLastCalledWith(2);
 
     await userEvent.click(screen.getByText("Three"));
     await userEvent.click(screen.getByRole("button", { name: messages.elaboration.submitAnswers }));
@@ -156,7 +156,7 @@ describe("QuestionRoundsSection on a Task", () => {
     expect(await screen.findByText(messages.questions.statusResolved)).toBeTruthy();
     expect(screen.getByText(messages.questions.statusWithdrawn)).toBeTruthy();
     expect(screen.queryByRole("button", { name: messages.questions.withdraw })).toBeNull();
-    expect(onState).toHaveBeenLastCalledWith({ open: false, pendingRoundNumber: null });
+    expect(onState).toHaveBeenLastCalledWith(null);
   });
 
   it("reloads when the task changes in realtime", async () => {
