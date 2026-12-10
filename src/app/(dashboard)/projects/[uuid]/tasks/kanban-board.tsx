@@ -35,6 +35,8 @@ import { getBatchWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { taskMatchesScope, type TaskScopeFilter } from "./task-scope-filter";
+import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
+import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 
 interface Task {
   uuid: string;
@@ -135,6 +137,7 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
   const [workerCounts, setWorkerCounts] = useState<Record<string, number>>({});
   const [forceDialogOpen, setForceDialogOpen] = useState(false);
   const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
@@ -503,6 +506,7 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
                                     <span>{t("common.unassigned")}</span>
                                   )}
                                   <span className="flex items-center gap-1">
+                                    {openQuestionTasks.has(task.uuid) && <QuestionsPendingBadge className="h-4" />}
                                     {workerCounts[task.uuid] > 0 && (
                                       <Badge variant="outline" className="h-4 gap-1 border-green-300 dark:border-[#2a4a34] px-1.5 text-[10px] text-green-700 dark:text-[#6FD19A]">
                                         <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-500" />

@@ -1545,6 +1545,20 @@
       "scope": "Scope"
     }
   },
+  "questions": {
+    "title": "Questions",
+    "statusResolved": "Resolved",
+    "statusWithdrawn": "Withdrawn",
+    "resolve": "Resolve",
+    "withdraw": "Withdraw",
+    "cancel": "Cancel",
+    "withdrawConfirmTitle": "Withdraw round {number}?",
+    "withdrawConfirmDescription": "Unanswered questions in this round will be closed, and it will stop blocking submission. Answers already given are kept.",
+    "resolveFailed": "Failed to resolve the question round",
+    "withdrawFailed": "Failed to withdraw the question round",
+    "pendingBadge": "Questions pending",
+    "submitBlocked": "Question round {number} is still open. Its opener must resolve or withdraw it before this can be submitted."
+  },
   "startDevelopment": {
     "button": "Start Development",
     "starting": "Starting...",

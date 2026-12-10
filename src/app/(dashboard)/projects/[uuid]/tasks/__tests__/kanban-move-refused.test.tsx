@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
 }));
 
+vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({
+  getOpenQuestionTargetsAction: vi.fn(async () => ({ success: true, data: [] })),
+  getQuestionRoundsAction: vi.fn(async () => ({ success: true, data: { rounds: [], open: false, pendingRoundUuid: null, viewer: { type: "user", uuid: "u" } } })),
+}));
 vi.mock("@hello-pangea/dnd", () => ({
   DragDropContext: ({ children, onDragEnd }: { children: React.ReactNode; onDragEnd: (r: DropResult) => Promise<void> }) => {
     mocks.onDragEnd = onDragEnd;

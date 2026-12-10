@@ -25,7 +25,7 @@ function renderAs(level: "viewer" | "editor") {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <ProjectAccessProvider accessLevel={level}>
-        <ElaborationPanel ideaUuid="i1" elaboration={elaboration} />
+        <ElaborationPanel targetType="idea" targetUuid="i1" elaboration={elaboration} />
       </ProjectAccessProvider>
     </NextIntlClientProvider>,
   );

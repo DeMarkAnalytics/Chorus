@@ -19,6 +19,10 @@ import type { TrackerGroupsResult, TrackerIdeaItem } from "@/services/idea.servi
 // Controllable URL query string standing in for the live address bar that
 // useSearchParams() reflects. Tests mutate it, then re-render the tree.
 let mockParams = new URLSearchParams();
+vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({
+  getOpenQuestionTargetsAction: vi.fn(async () => ({ success: true, data: [] })),
+  getQuestionRoundsAction: vi.fn(async () => ({ success: true, data: { rounds: [], open: false, pendingRoundUuid: null, viewer: { type: "user", uuid: "u" } } })),
+}));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => mockParams,
 }));

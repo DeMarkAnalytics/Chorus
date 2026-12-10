@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "@/hooks/use-progress-router";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks } from "lucide-react";
@@ -22,6 +22,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useOpenQuestionRound } from "@/hooks/use-open-question-round";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
 
 interface MaterializedEntities {
@@ -34,10 +36,15 @@ interface ProposalActionsProps {
   projectUuid: string;
   status: string;
   materializedEntities?: MaterializedEntities | null;
+  // Number of the open question round at render time; null when none is open.
+  openQuestionRoundNumber?: number | null;
 }
 
-export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities }: ProposalActionsProps) {
+export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null }: ProposalActionsProps) {
   const t = useTranslations();
+  const openRound = useOpenQuestionRound("proposal", proposalUuid, openQuestionRoundNumber);
+  const submitBlockedReason = openRound === null ? null : t("questions.submitBlocked", { number: openRound });
+  const submitBlockedId = useId();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [approveDialogOpen, setApproveDialogOpen] = useState(false);
@@ -143,11 +150,33 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
-          {status === "draft" && (
+          {status === "draft" && !submitBlockedReason && (
             <DropdownMenuItem onClick={() => setSubmitDialogOpen(true)}>
               <Send className="h-4 w-4" />
               {t("proposals.submitForReview")}
             </DropdownMenuItem>
+          )}
+          {status === "draft" && submitBlockedReason && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuItem
+                    aria-disabled
+                    aria-describedby={submitBlockedId}
+                    data-testid="proposal-submit-blocked"
+                    className="cursor-default text-muted-foreground focus:text-muted-foreground"
+                    onSelect={(event) => event.preventDefault()}
+                  >
+                    <Send className="h-4 w-4" />
+                    {t("proposals.submitForReview")}
+                    <span id={submitBlockedId} className="sr-only">{submitBlockedReason}</span>
+                  </DropdownMenuItem>
+                </TooltipTrigger>
+                <TooltipContent side="left" className="z-[120] max-w-64">
+                  {submitBlockedReason}
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           )}
           {status === "pending" && (
             <>
@@ -198,7 +227,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={isPending}
+              disabled={isPending || !!submitBlockedReason}
               className="bg-primary hover:bg-[#B56A42] text-white"
             >
               {isPending ? t("common.processing") : t("proposals.submitForReview")}

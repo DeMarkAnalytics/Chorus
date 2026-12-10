@@ -13,6 +13,8 @@ import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { motion } from "framer-motion";
+import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
+import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 import { fetchProposalsAction } from "./actions";
 
 interface Proposal {
@@ -87,10 +89,12 @@ function ProposalCard({
   proposal,
   projectUuid,
   t,
+  questionsPending,
 }: {
   proposal: Proposal;
   projectUuid: string;
   t: ReturnType<typeof useTranslations>;
+  questionsPending: boolean;
 }) {
   const typeTagKey = getTypeTagKey(proposal);
 
@@ -133,6 +137,7 @@ function ProposalCard({
 
         {/* Bottom row: Creator */}
         <div className="flex items-center justify-between text-xs text-[#9A9A9A]">
+          {questionsPending && <QuestionsPendingBadge className="order-last" />}
           {proposal.createdBy && (
             <span className="flex items-center gap-1">
               {proposal.createdByType === "agent" ? (
@@ -155,6 +160,7 @@ export function ProposalKanban({ projectUuid, proposals: initialProposals }: Pro
   const isMobile = useIsMobile();
   const [activeFilter, setActiveFilter] = useState("all");
   const [proposals, setProposals] = useState(initialProposals);
+  const openQuestionProposals = useOpenQuestionTargets(projectUuid, "proposal");
 
   // Sync from server component on navigation
   useEffect(() => { setProposals(initialProposals); }, [initialProposals]);
@@ -234,6 +240,7 @@ export function ProposalKanban({ projectUuid, proposals: initialProposals }: Pro
                 proposal={proposal}
                 projectUuid={projectUuid}
                 t={t}
+                questionsPending={openQuestionProposals.has(proposal.uuid)}
               />
             ))
           )}
@@ -284,6 +291,7 @@ export function ProposalKanban({ projectUuid, proposals: initialProposals }: Pro
                     proposal={proposal}
                     projectUuid={projectUuid}
                     t={t}
+                    questionsPending={openQuestionProposals.has(proposal.uuid)}
                   />
                 ))
               )}

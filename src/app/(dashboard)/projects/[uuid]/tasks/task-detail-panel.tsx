@@ -40,6 +40,8 @@ import { updateTaskStatusAction, createTaskAction, updateTaskFieldsAction, delet
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
 import { ReferencesSection } from "@/components/references-section";
+import { QuestionRoundsSection, NO_OPEN_QUESTIONS, type OpenQuestionState } from "@/components/question-rounds-section";
+import { OpenRoundSubmitTooltip } from "@/components/open-round-submit-tooltip";
 import { getTaskActivitiesAction } from "./[taskUuid]/activity-actions";
 import type { ActivityResponse } from "@/services/activity.service";
 import {
@@ -289,6 +291,7 @@ export function TaskDetailPanel({
   }, []);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [questionState, setQuestionState] = useState<OpenQuestionState>(NO_OPEN_QUESTIONS);
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
   const [source, setSource] = useState<ProposalSource | null>(null);
@@ -1039,6 +1042,16 @@ export function TaskDetailPanel({
                         </div>
                       )}
 
+                      {task.uuid && (
+                        <QuestionRoundsSection
+                          key={task.uuid}
+                          targetType="task"
+                          targetUuid={task.uuid}
+                          className="mt-5"
+                          onStateChange={setQuestionState}
+                        />
+                      )}
+
                       {/* Description Section */}
                       <div className="mt-5">
                         <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
@@ -1516,14 +1529,19 @@ export function TaskDetailPanel({
                   </Button>
                 )}
                 {canMarkToVerify && (
-                  <Button
-                    className="flex-1 bg-[#7B1FA2] hover:bg-[#6A1B9A] text-white"
-                    onClick={() => handleStatusChange("to_verify")}
-                    disabled={isLoading}
+                  <OpenRoundSubmitTooltip
+                    roundNumber={questionState.open ? questionState.pendingRoundNumber : null}
+                    className="flex-1"
                   >
-                    <Eye className="mr-2 h-4 w-4" />
-                    {t("tasks.submitForReview")}
-                  </Button>
+                    <Button
+                      className="flex-1 bg-[#7B1FA2] hover:bg-[#6A1B9A] text-white"
+                      onClick={() => handleStatusChange("to_verify")}
+                      disabled={isLoading || questionState.open}
+                    >
+                      <Eye className="mr-2 h-4 w-4" />
+                      {t("tasks.submitForReview")}
+                    </Button>
+                  </OpenRoundSubmitTooltip>
                 )}
                 {canMarkDone && (
                   <Button

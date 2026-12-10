@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+// The shared question panel on a Task target: load, answer, resolve and withdraw through the generic actions.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../../messages/en.json";
+import { ProjectAccessProvider } from "@/contexts/project-access-context";
+
+const mocks = vi.hoisted(() => ({
+  getRounds: vi.fn(),
+  answer: vi.fn(),
+  resolve: vi.fn(),
+  withdraw: vi.fn(),
+  answerElaboration: vi.fn(),
+  onEntityEvent: null as null | (() => void),
+}));
+
+vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock("@/contexts/realtime-context", () => ({
+  useRealtimeEntityEvent: (_type: string, _uuid: string, cb: () => void) => { mocks.onEntityEvent = cb; },
+}));
+vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({
+  getQuestionRoundsAction: mocks.getRounds,
+  answerQuestionRoundAction: mocks.answer,
+  resolveQuestionRoundAction: mocks.resolve,
+  withdrawQuestionRoundAction: mocks.withdraw,
+}));
+vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions", () => ({
+  submitElaborationAnswersAction: mocks.answerElaboration,
+}));
+
+import { QuestionRoundsSection } from "@/components/question-rounds-section";
+import { ElaborationPanel } from "@/components/elaboration-panel";
+
+const OPENER = "agent-opener";
+
+function question(answer: null | { selectedOptionId: string }) {
+  return {
+    uuid: "q-row", questionId: "q1", text: "Which levels?", category: "functional", required: true,
+    options: [{ id: "a", label: "Three" }, { id: "b", label: "Two" }],
+    answer: answer && { ...answer, customText: null, answeredAt: "2026-12-10T00:00:00Z", answeredBy: { type: "user", uuid: "u" } },
+    issue: null,
+  };
+}
+
+function round(status: string, overrides: Record<string, unknown> = {}) {
+  return {
+    uuid: `r-${status}`, targetType: "task", targetUuid: "task-1", roundNumber: 2, status, isAppended: false,
+    createdBy: { type: "agent", uuid: OPENER }, addressees: [], validatedAt: null, resolvedAt: null,
+    resolvedByUuid: null, withdrawnAt: null, createdAt: "2026-12-10T00:00:00Z",
+    questions: [question(status === "pending_answers" ? null : { selectedOptionId: "a" })],
+    ...overrides,
+  };
+}
+
+function loaded(rounds: ReturnType<typeof round>[], viewer = "user-1") {
+  const open = rounds.find((r) => r.status === "pending_answers" || r.status === "answered");
+  return { success: true, data: { rounds, open: !!open, pendingRoundUuid: open?.uuid ?? null, viewer: { type: "user", uuid: viewer } } };
+}
+
+function renderSection(onStateChange = vi.fn(), level: "editor" | "viewer" = "editor") {
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ProjectAccessProvider accessLevel={level}>
+        <QuestionRoundsSection targetType="task" targetUuid="task-1" onStateChange={onStateChange} />
+      </ProjectAccessProvider>
+    </NextIntlClientProvider>,
+  );
+  return onStateChange;
+}
+
+describe("QuestionRoundsSection on a Task", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it("renders nothing and reports no open round when the task has no rounds", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([]));
+    const onState = renderSection();
+    await waitFor(() => expect(mocks.getRounds).toHaveBeenCalledWith("task", "task-1"));
+    expect(screen.queryByTestId("question-rounds-section")).toBeNull();
+    expect(onState).toHaveBeenLastCalledWith({ open: false, pendingRoundNumber: null });
+  });
+
+  it("shows the Questions title and answers through the generic action, not the Idea one", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([round("pending_answers")]));
+    mocks.answer.mockResolvedValue({ success: true, data: round("answered") });
+    const onState = renderSection();
+
+    expect(await screen.findByText(messages.questions.title)).toBeTruthy();
+    expect(screen.queryByText(messages.elaboration.title)).toBeNull();
+    expect(onState).toHaveBeenLastCalledWith({ open: true, pendingRoundNumber: 2 });
+
+    await userEvent.click(screen.getByText("Three"));
+    await userEvent.click(screen.getByRole("button", { name: messages.elaboration.submitAnswers }));
+    expect(mocks.answer).toHaveBeenCalledWith("task", "task-1", "r-pending_answers", [
+      { questionId: "q1", selectedOptionId: "a", customText: null },
+    ]);
+    expect(mocks.answerElaboration).not.toHaveBeenCalled();
+    expect(mocks.getRounds).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets the opener resolve an answered round", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([round("answered")], OPENER));
+    mocks.resolve.mockResolvedValue({ success: true, data: round("resolved") });
+    renderSection();
+
+    await userEvent.click(await screen.findByRole("button", { name: messages.questions.resolve }));
+    expect(mocks.resolve).toHaveBeenCalledWith("task", "task-1", "r-answered");
+  });
+
+  it("lets the opener withdraw a pending round after confirming", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([round("pending_answers")], OPENER));
+    mocks.withdraw.mockResolvedValue({ success: true, data: round("withdrawn") });
+    renderSection();
+
+    expect(await screen.findByRole("button", { name: messages.questions.withdraw })).toBeTruthy();
+    // Resolve needs every required answer first.
+    expect(screen.queryByRole("button", { name: messages.questions.resolve })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: messages.questions.withdraw }));
+    expect(mocks.withdraw).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(dialog.querySelector("button:last-of-type") as HTMLElement);
+    expect(mocks.withdraw).toHaveBeenCalledWith("task", "task-1", "r-pending_answers");
+  });
+
+  it("shows the refusal when resolving fails", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([round("answered")], OPENER));
+    mocks.resolve.mockResolvedValue({ success: false, error: "Only the opener can resolve this question round" });
+    renderSection();
+    await userEvent.click(await screen.findByRole("button", { name: messages.questions.resolve }));
+    expect(await screen.findByText("Only the opener can resolve this question round")).toBeTruthy();
+  });
+
+  it("hides resolve and withdraw from anyone but the opener", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([round("answered")], "someone-else"));
+    renderSection();
+    expect(await screen.findByText(messages.questions.title)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: messages.questions.resolve })).toBeNull();
+    expect(screen.queryByRole("button", { name: messages.questions.withdraw })).toBeNull();
+  });
+
+  it("hides resolve and withdraw from an opener with view-only access", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([round("answered")], OPENER));
+    renderSection(vi.fn(), "viewer");
+    expect(await screen.findByText(messages.questions.title)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: messages.questions.withdraw })).toBeNull();
+  });
+
+  it("labels closed rounds and reports no open round", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([
+      round("resolved", { uuid: "r1", roundNumber: 1 }),
+      round("withdrawn", { uuid: "r2", roundNumber: 2 }),
+    ], OPENER));
+    const onState = renderSection();
+    expect(await screen.findByText(messages.questions.statusResolved)).toBeTruthy();
+    expect(screen.getByText(messages.questions.statusWithdrawn)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: messages.questions.withdraw })).toBeNull();
+    expect(onState).toHaveBeenLastCalledWith({ open: false, pendingRoundNumber: null });
+  });
+
+  it("reloads when the task changes in realtime", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([]));
+    renderSection();
+    await waitFor(() => expect(mocks.getRounds).toHaveBeenCalledTimes(1));
+    mocks.getRounds.mockResolvedValue(loaded([round("pending_answers")]));
+    mocks.onEntityEvent!();
+    expect(await screen.findByText(messages.questions.title)).toBeTruthy();
+  });
+});
+
+describe("ElaborationPanel on an Idea", () => {
+  afterEach(cleanup);
+
+  it("keeps the elaboration title and answer action, with no opener controls", async () => {
+    mocks.answerElaboration.mockResolvedValue({ success: true });
+    const elaboration = {
+      summary: { totalQuestions: 1, answeredQuestions: 0 },
+      rounds: [round("pending_answers", { targetType: "idea", targetUuid: "idea-1" })],
+    } as never;
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectAccessProvider accessLevel="editor">
+          <ElaborationPanel targetType="idea" targetUuid="idea-1" elaboration={elaboration} viewerUuid={OPENER} />
+        </ProjectAccessProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(messages.elaboration.title)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: messages.questions.withdraw })).toBeNull();
+    await userEvent.click(screen.getByText("Three"));
+    await userEvent.click(screen.getByRole("button", { name: messages.elaboration.submitAnswers }));
+    expect(mocks.answerElaboration).toHaveBeenCalledWith("idea-1", "r-pending_answers", [
+      { questionId: "q1", selectedOptionId: "a", customText: null },
+    ]);
+    expect(mocks.answer).not.toHaveBeenCalled();
+  });
+});

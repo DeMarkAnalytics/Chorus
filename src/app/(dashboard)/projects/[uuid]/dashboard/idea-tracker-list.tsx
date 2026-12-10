@@ -8,6 +8,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { IdeaStatusGroup } from "./idea-status-group";
 import { IdeaLineageTree } from "./idea-lineage-tree";
+import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
+import { OpenQuestionIdeasContext } from "./open-question-ideas-context";
 import type { IdeaCardItem } from "./idea-card";
 
 interface TrackerApiResponse {
@@ -51,6 +53,7 @@ export function IdeaTrackerList({
   const [groups, setGroups] = useState<Record<string, IdeaCardItem[]>>(initialData?.groups ?? {});
   const [isLoading, setIsLoading] = useState(!initialData);
   const [error, setError] = useState<string | null>(null);
+  const openQuestionIdeas = useOpenQuestionTargets(projectUuid, "idea");
 
   const fetchData = useCallback(async () => {
     try {
@@ -161,6 +164,7 @@ export function IdeaTrackerList({
   }
 
   return (
+    <OpenQuestionIdeasContext.Provider value={openQuestionIdeas}>
     <div className="space-y-4">
       {/* Error banner (non-blocking) */}
       {error && Object.keys(groups).length > 0 && (
@@ -191,5 +195,6 @@ export function IdeaTrackerList({
         </div>
       )}
     </div>
+    </OpenQuestionIdeasContext.Provider>
   );
 }

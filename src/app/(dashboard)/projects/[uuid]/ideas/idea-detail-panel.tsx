@@ -589,7 +589,8 @@ export function IdeaDetailPanel({
                 {!isLoadingElaboration && elaboration && elaboration.rounds.length > 0 && (
                   <div className="mt-5">
                     <ElaborationPanel
-                      ideaUuid={idea.uuid}
+                      targetType="idea"
+                      targetUuid={idea.uuid}
                       elaboration={elaboration}
                       onRefresh={async () => {
                         const result = await getElaborationAction(idea.uuid);

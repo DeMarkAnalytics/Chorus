@@ -12,6 +12,7 @@ import { requireProjectPageAccess, requireEntityInProject } from "../../access-g
 import { DocumentActions } from "./document-actions";
 import { DocumentContent } from "./document-content";
 import { DocumentComments } from "./document-comments";
+import { QuestionRoundsSection } from "@/components/question-rounds-section";
 
 const docTypeConfig: Record<string, { labelKey: string; color: string; icon: LucideIcon }> = {
   prd: { labelKey: "documents.typePrd", color: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1976D2] dark:text-[#5AA9F0]", icon: ClipboardList },
@@ -107,6 +108,12 @@ export default async function DocumentDetailPage({ params }: PageProps) {
             documentUuid={documentUuid}
             projectUuid={projectUuid}
             initialContent={document.content || ""}
+          />
+
+          <QuestionRoundsSection
+            targetType="document"
+            targetUuid={documentUuid}
+            className="rounded-xl border border-border bg-card p-4"
           />
 
           {/* Comments */}

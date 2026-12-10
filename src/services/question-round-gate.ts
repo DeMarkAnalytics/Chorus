@@ -42,3 +42,25 @@ export async function assertNoOpenRound(
   const roundUuid = await findOpenRoundUuid(targetType, targetUuid, companyUuid, db);
   if (roundUuid) throw new OpenQuestionRoundError(roundUuid, targetType, targetUuid);
 }
+
+/** UUIDs of a project's targets of one type that have an open round, for the board and list badges. */
+export async function listOpenRoundTargetUuids(
+  companyUuid: string,
+  projectUuid: string,
+  targetType: QuestionTargetType
+): Promise<string[]> {
+  const rows = await prisma.questionRound.findMany({
+    where: { companyUuid, targetType, status: { in: openStatusesFor(targetType) } },
+    select: { targetUuid: true },
+    distinct: ["targetUuid"],
+  });
+  if (rows.length === 0) return [];
+  const where = { companyUuid, projectUuid, uuid: { in: rows.map((r) => r.targetUuid) } };
+  const select = { uuid: true } as const;
+  const inProject =
+    targetType === "task" ? await prisma.task.findMany({ where, select })
+    : targetType === "proposal" ? await prisma.proposal.findMany({ where, select })
+    : targetType === "document" ? await prisma.document.findMany({ where, select })
+    : await prisma.idea.findMany({ where, select });
+  return inProject.map((t) => t.uuid);
+}
