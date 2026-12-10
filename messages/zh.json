@@ -1495,6 +1495,9 @@
       "elaborationEvents": "需求澄清事件",
       "elaborationRequested": "需求澄清请求",
       "elaborationAnswered": "需求澄清回答",
+      "questionEvents": "问题事件",
+      "questionsRequested": "收到提问",
+      "questionsAnswered": "问题已回答",
       "mentionEvents": "提及事件",
       "mentioned": "在评论或内容中被提及"
     }

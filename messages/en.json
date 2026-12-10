@@ -1495,6 +1495,9 @@
       "elaborationEvents": "Elaboration Events",
       "elaborationRequested": "Elaboration requested",
       "elaborationAnswered": "Elaboration answered",
+      "questionEvents": "Question Events",
+      "questionsRequested": "Questions requested",
+      "questionsAnswered": "Questions answered",
       "mentionEvents": "Mention Events",
       "mentioned": "Mentioned in comment or content"
     }

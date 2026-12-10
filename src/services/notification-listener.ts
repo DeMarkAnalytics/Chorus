@@ -55,6 +55,13 @@ function resolveNotificationType(action: string, targetType: string): string | n
     "idea:elaboration_resolved": "elaboration_answered",
     "idea:elaboration_skipped": "elaboration_answered",
     "idea:report_created": "report_created",
+    // Generic question rounds; Idea rounds keep emitting the elaboration_* actions above.
+    "task:questions_opened": "questions_requested",
+    "proposal:questions_opened": "questions_requested",
+    "document:questions_opened": "questions_requested",
+    "task:questions_answered": "questions_answered",
+    "proposal:questions_answered": "questions_answered",
+    "document:questions_answered": "questions_answered",
   };
   return mapping[key] ?? null;
 }
@@ -73,8 +80,13 @@ const PREF_FIELD_MAP: Record<string, keyof notificationService.NotificationPrefe
   comment_added: "commentAdded",
   elaboration_requested: "elaborationRequested",
   elaboration_answered: "elaborationAnswered",
+  questions_requested: "questionsRequested",
+  questions_answered: "questionsAnswered",
   mentioned: "mentioned",
 };
+
+// The opener agent's wake must not depend on its notification preferences.
+const PREF_EXEMPT_FOR_AGENTS = new Set(["questions_answered"]);
 
 interface ActivityEvent {
   uuid: string;
@@ -213,9 +225,27 @@ async function resolveRecipients(
   targetUuid: string,
   companyUuid: string,
   actorType: string,
-  actorUuid: string
+  actorUuid: string,
+  value?: unknown
 ): Promise<Recipient[]> {
   switch (notificationType) {
+    case "questions_requested":
+    case "questions_answered": {
+      const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+      if (typeof v.roundUuid !== "string") return [];
+      const round = await prisma.questionRound.findFirst({
+        where: { uuid: v.roundUuid, companyUuid, targetType, targetUuid },
+        select: { addressees: true, createdByType: true, createdByUuid: true },
+      });
+      if (!round) return [];
+      if (notificationType === "questions_answered") {
+        return [{ type: round.createdByType, uuid: round.createdByUuid }];
+      }
+      const addressees = Array.isArray(round.addressees) ? (round.addressees as unknown as Recipient[]) : [];
+      // Defensive: addressees are deduped at open time, but never notify the opener.
+      return addressees.filter((a) => a.uuid !== round.createdByUuid);
+    }
+
     case "task_assigned": {
       const task = await prisma.task.findUnique({
         where: { uuid: targetUuid },
@@ -530,7 +560,8 @@ function buildMessage(
   notificationType: string,
   actorName: string,
   entityTitle: string,
-  value?: unknown
+  value?: unknown,
+  targetType?: string
 ): string {
   const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   switch (notificationType) {
@@ -574,6 +605,10 @@ function buildMessage(
       return `${actorName} requested a Yolo run for idea "${entityTitle}" — drive it to done via the yolo skill`;
     case "report_created":
       return `${actorName} generated a new report on idea "${entityTitle}"`;
+    case "questions_requested":
+      return `${actorName} asked questions on ${targetType} "${entityTitle}" (round ${String(v.roundNumber)}, roundUuid ${String(v.roundUuid)})`;
+    case "questions_answered":
+      return `${actorName} answered your questions on ${targetType} "${entityTitle}" (round ${String(v.roundNumber)}, roundUuid ${String(v.roundUuid)})`;
     default:
       return `${actorName} performed an action on "${entityTitle}"`;
   }
@@ -698,7 +733,8 @@ async function prepareActivityNotifications(
     event.targetUuid,
     event.companyUuid,
     event.actorType,
-    event.actorUuid
+    event.actorUuid,
+    event.value
   );
 
   // Private project access (Tech Design D4): drop recipients who cannot see the
@@ -734,7 +770,7 @@ async function prepareActivityNotifications(
   const eligibleRecipients: Recipient[] = [];
 
   for (const recipient of filteredRecipients) {
-    if (prefField) {
+    if (prefField && !(recipient.type === "agent" && PREF_EXEMPT_FOR_AGENTS.has(notificationType))) {
       const prefs = await notificationService.getPreferences(
         event.companyUuid,
         recipient.type,
@@ -747,7 +783,7 @@ async function prepareActivityNotifications(
 
   if (eligibleRecipients.length === 0) return [];
 
-  const message = buildMessage(notificationType, actorName, entityTitle, event.value);
+  const message = buildMessage(notificationType, actorName, entityTitle, event.value, event.targetType);
   const value = event.value && typeof event.value === "object"
     ? event.value as Record<string, unknown> : {};
   return eligibleRecipients.map((recipient) => ({

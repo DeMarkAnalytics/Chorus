@@ -9,6 +9,7 @@ import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { normalizeUuidArray } from "./lineage.service";
 import * as elaborationService from "./elaboration.service";
 import { findOpenRoundUuid } from "./question-round-gate";
+import { createActivity } from "./activity.service";
 import type {
   AnswerInput,
   ElaborationDepth,
@@ -589,6 +590,38 @@ async function emitTargetChange(
   });
 }
 
+export type QuestionRoundActivity =
+  | "questions_opened"
+  | "questions_answered"
+  | "questions_resolved"
+  | "questions_withdrawn";
+
+/** Logs a non-Idea round lifecycle activity; the notification listener keys on `${targetType}:${action}`. */
+async function recordRoundActivity(
+  companyUuid: string,
+  round: Pick<RoundRow, "uuid" | "targetType" | "targetUuid" | "roundNumber" | "createdByType" | "createdByUuid">,
+  action: QuestionRoundActivity,
+  actor: QuestionActor,
+  projectUuid: string,
+  extra: Record<string, unknown> = {}
+) {
+  await createActivity({
+    companyUuid,
+    projectUuid,
+    targetType: round.targetType as Exclude<QuestionTargetType, "idea">,
+    targetUuid: round.targetUuid,
+    actorType: actor.type,
+    actorUuid: actor.uuid,
+    action,
+    value: {
+      roundUuid: round.uuid,
+      roundNumber: round.roundNumber,
+      opener: { type: round.createdByType, uuid: round.createdByUuid },
+      ...extra,
+    },
+  });
+}
+
 export async function openRound({
   companyUuid,
   targetType,
@@ -656,6 +689,9 @@ export async function openRound({
     actor,
     addressees: effectiveAddressees,
   });
+  await recordRoundActivity(companyUuid, round, "questions_opened", actor, target.projectUuid, {
+    addressees: effectiveAddressees,
+  });
   await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, target.projectUuid);
   return formatQuestionRound(round);
 }
@@ -708,7 +744,10 @@ export async function answerRound({
   }
   const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType));
   const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
-  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid);
+  const projectUuid = await projectUuidOf(companyUuid, targetType, targetUuid);
+  // markAnswered succeeds for exactly one caller, so the opener hears about the round once.
+  if (becameAnswered) await recordRoundActivity(companyUuid, round, "questions_answered", actor, projectUuid);
+  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, projectUuid);
   return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
 }
 
@@ -737,7 +776,10 @@ export async function resolveRound({
   if (!(await transitionRound(roundUuid, ["answered"], { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actor.uuid }))) {
     throw new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
   }
-  await emitTargetChange(companyUuid, round.targetType as QuestionTargetType, round.targetUuid, actor.uuid);
+  const targetType = round.targetType as QuestionTargetType;
+  const projectUuid = await projectUuidOf(companyUuid, targetType, round.targetUuid);
+  await recordRoundActivity(companyUuid, round, "questions_resolved", actor, projectUuid);
+  await emitTargetChange(companyUuid, targetType, round.targetUuid, actor.uuid, projectUuid);
   return formatQuestionRound(await loadRoundOrThrow(companyUuid, roundUuid));
 }
 
@@ -767,8 +809,10 @@ export async function withdrawRound({
   if (!(await transitionRound(roundUuid, openStatusesFor(targetType), { status: "withdrawn", withdrawnAt: new Date() }))) {
     throw new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
   }
+  const projectUuid = await projectUuidOf(companyUuid, targetType, round.targetUuid);
   if (isIdea) await elaborationService.syncIdeaAfterWithdraw(companyUuid, round.targetUuid);
-  await emitTargetChange(companyUuid, targetType, round.targetUuid, actor.uuid);
+  else await recordRoundActivity(companyUuid, round, "questions_withdrawn", actor, projectUuid);
+  await emitTargetChange(companyUuid, targetType, round.targetUuid, actor.uuid, projectUuid);
   return formatQuestionRound(await loadRoundOrThrow(companyUuid, roundUuid));
 }
 

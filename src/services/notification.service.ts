@@ -132,6 +132,8 @@ export interface NotificationPreferenceFields {
   commentAdded?: boolean;
   elaborationRequested?: boolean;
   elaborationAnswered?: boolean;
+  questionsRequested?: boolean;
+  questionsAnswered?: boolean;
   mentioned?: boolean;
 }
 
@@ -150,6 +152,8 @@ export interface NotificationPreferenceResponse {
   commentAdded: boolean;
   elaborationRequested: boolean;
   elaborationAnswered: boolean;
+  questionsRequested: boolean;
+  questionsAnswered: boolean;
   mentioned: boolean;
 }
 
@@ -928,6 +932,8 @@ export async function getPreferences(
     commentAdded: pref.commentAdded,
     elaborationRequested: pref.elaborationRequested,
     elaborationAnswered: pref.elaborationAnswered,
+    questionsRequested: pref.questionsRequested,
+    questionsAnswered: pref.questionsAnswered,
     mentioned: pref.mentioned,
   };
 }
@@ -967,6 +973,8 @@ export async function updatePreferences(
     commentAdded: pref.commentAdded,
     elaborationRequested: pref.elaborationRequested,
     elaborationAnswered: pref.elaborationAnswered,
+    questionsRequested: pref.questionsRequested,
+    questionsAnswered: pref.questionsAnswered,
     mentioned: pref.mentioned,
   };
 }
