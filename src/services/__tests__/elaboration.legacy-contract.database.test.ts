@@ -70,8 +70,8 @@ describe("elaboration legacy response contract", () => {
     }
     for (const [uuid, status, elaborationStatus] of IDEAS) {
       await database.query(
-        `insert into "Idea" (uuid, "companyUuid", "projectUuid", title, status, "elaborationStatus", "elaborationDepth", "createdByUuid", "createdAt", "updatedAt")
-         values ($1, $2, $3, $1, $4, $5, 'standard', 'u-creator', $6, $6)`,
+        `insert into "Idea" (uuid, "companyUuid", "projectUuid", title, status, "elaborationStatus", "elaborationDepth", "assigneeType", "assigneeUuid", "createdByUuid", "createdAt", "updatedAt")
+         values ($1, $2, $3, $1, $4, $5, 'standard', 'agent', 'a-opener', 'u-creator', $6, $6)`,
         [uuid, COMPANY, PROJECT, status, elaborationStatus, CREATED_AT]
       );
     }
@@ -121,11 +121,28 @@ describe("elaboration legacy response contract", () => {
     if (directory) await rm(directory, { recursive: true, force: true });
   });
 
+  // Values minted at call time (new UUIDs, "now" timestamps) are masked so both runs compare.
+  const normalize = (value: unknown) => JSON.parse(JSON.stringify(value, (_key, v) => {
+    if (typeof v !== "string") return v;
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)) return "<uuid>";
+    if (/^\d{4}-\d{2}-\d{2}T/.test(v) && !v.startsWith("2026-11-0")) return "<now>";
+    return v;
+  }));
+
+  // Reads first, then one answer and one new round, so every elaboration tool response is covered.
   const responses = async () => {
     const out: Record<string, unknown> = {};
     for (const [uuid] of IDEAS) {
-      out[uuid] = JSON.parse(JSON.stringify(await elaboration.getElaboration({ companyUuid: COMPANY, ideaUuid: uuid })));
+      out[uuid] = normalize(await elaboration.getElaboration({ companyUuid: COMPANY, ideaUuid: uuid }));
     }
+    out["answer:r-c2"] = normalize(await elaboration.answerElaboration({
+      companyUuid: COMPANY, ideaUuid: "i-pending", roundUuid: "r-c2", actorUuid: "u-answerer", actorType: "user",
+      answers: [{ questionId: "q1", selectedOptionId: "b", customText: null }],
+    }));
+    out["start:i-pending"] = normalize(await elaboration.startElaboration({
+      companyUuid: COMPANY, ideaUuid: "i-pending", actorUuid: "a-opener", actorType: "agent", depth: "standard",
+      questions: [{ id: "q9", text: "Rollout?", category: "scope", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }],
+    }));
     return out;
   };
 
@@ -133,11 +150,11 @@ describe("elaboration legacy response contract", () => {
     await writeFile(FIXTURE, `${JSON.stringify(await responses(), null, 2)}\n`);
   });
 
-  it.skipIf(CAPTURE)("getElaboration matches the pre-migration fixture except the designed status mapping", async () => {
-    const legacy = JSON.parse(await readFile(FIXTURE, "utf8")) as Record<string, { rounds: Array<{ uuid: string; status: string }> }>;
+  it.skipIf(CAPTURE)("elaboration responses match the pre-migration fixture except the designed status mapping", async () => {
+    const legacy = JSON.parse(await readFile(FIXTURE, "utf8")) as Record<string, { rounds?: Array<{ uuid: string; status: string }> }>;
     const expected = structuredClone(legacy);
     for (const response of Object.values(expected)) {
-      for (const round of response.rounds) {
+      for (const round of response.rounds ?? []) {
         const change = DESIGNED_STATUS_CHANGES[round.uuid];
         if (change) {
           expect(round.status).toBe(change[0]);
