@@ -2,6 +2,7 @@
 // Public MCP tools - available to all Agents (ARCHITECTURE.md §5.2)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { getIdeaTeamContext, recommendIdeaTeamRole, delegateIdeaTeamProduct } from "@/services/idea-team.service";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -1601,7 +1602,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           updatedStatus = updated.status;
         } catch (error) {
           // Idea-link validation (task.service assertValidTaskIdeaLink) → isError.
-          if (error instanceof ApiError) {
+          if (error instanceof ApiError && !(error instanceof OpenQuestionRoundError)) {
             return { content: [{ type: "text", text: error.message }], isError: true };
           }
           throw error;

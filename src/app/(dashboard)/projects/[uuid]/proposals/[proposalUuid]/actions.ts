@@ -22,6 +22,7 @@ import {
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProposalInputsAccess } from "@/lib/project-access-action";
+import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
 export async function approveProposalAction(proposalUuid: string, reviewNote?: string) {
   const auth = await getServerAuthContext();
@@ -98,6 +99,7 @@ export async function submitProposalAction(proposalUuid: string) {
 
     return { success: true };
   } catch (error) {
+    if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to submit proposal");
     return { success: false, error: "Failed to submit proposal" };
   }

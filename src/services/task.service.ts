@@ -8,6 +8,7 @@ import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, b
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
+import { assertNoOpenRound } from "@/services/question-round-gate";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
@@ -835,6 +836,11 @@ export async function updateTask(
   if (data.description !== undefined && actorContext) {
     const existing = await prisma.task.findUnique({ where: { uuid }, select: { description: true } });
     oldDescription = existing?.description ?? null;
+  }
+
+  if (data.status === "to_verify") {
+    const current = await prisma.task.findUnique({ where: { uuid }, select: { companyUuid: true, status: true } });
+    if (current && current.status !== "to_verify") await assertNoOpenRound("task", uuid, current.companyUuid);
   }
 
   // If moving FROM to_verify to any status EXCEPT done, reset acceptance criteria

@@ -6,6 +6,11 @@ import type { ElaborationQuestionResponse } from "./elaboration";
 export const QUESTION_TARGET_TYPES = ["idea", "proposal", "task", "document"] as const;
 export type QuestionTargetType = (typeof QUESTION_TARGET_TYPES)[number];
 
+// Idea rounds are open only while unanswered; other targets until resolved or withdrawn.
+export function openStatusesFor(targetType: QuestionTargetType): string[] {
+  return targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"];
+}
+
 export function isQuestionTargetType(value: unknown): value is QuestionTargetType {
   return typeof value === "string" && (QUESTION_TARGET_TYPES as readonly string[]).includes(value);
 }

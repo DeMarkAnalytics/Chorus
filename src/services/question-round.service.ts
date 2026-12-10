@@ -8,6 +8,7 @@ import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { normalizeUuidArray } from "./lineage.service";
 import * as elaborationService from "./elaboration.service";
+import { findOpenRoundUuid } from "./question-round-gate";
 import type {
   AnswerInput,
   ElaborationDepth,
@@ -17,6 +18,7 @@ import type {
 import {
   QUESTION_TARGET_TYPES,
   isQuestionTargetType,
+  openStatusesFor,
   type Addressee,
   type OpenRoundState,
   type QuestionActor,
@@ -51,10 +53,7 @@ export function closedRoundError(targetType: QuestionTargetType, status: string)
   return new QuestionRoundError("ROUND_CLOSED", `Round is '${status}'${why} and no longer accepts answers`);
 }
 
-// Idea rounds are open only while unanswered; other targets until resolved or withdrawn.
-export function openStatusesFor(targetType: QuestionTargetType): string[] {
-  return targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"];
-}
+export { openStatusesFor };
 
 export { isQuestionTargetType };
 
@@ -806,14 +805,6 @@ export async function hasOpenRound(
   companyUuid: string
 ): Promise<OpenRoundState> {
   assertTargetType(targetType);
-  // Pending rounds win over answered ones so the reported round is the one awaiting answers.
-  for (const status of openStatusesFor(targetType)) {
-    const round = await prisma.questionRound.findFirst({
-      where: { targetType, targetUuid, companyUuid, status },
-      orderBy: { roundNumber: "asc" },
-      select: { uuid: true },
-    });
-    if (round) return { open: true, roundUuid: round.uuid };
-  }
-  return { open: false };
+  const roundUuid = await findOpenRoundUuid(targetType, targetUuid, companyUuid);
+  return roundUuid ? { open: true, roundUuid } : { open: false };
 }

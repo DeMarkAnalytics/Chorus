@@ -16,6 +16,7 @@ import type { InstanceCandidate } from "@/components/agent-presence/instance-pic
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
 export async function claimTaskAction(taskUuid: string) {
   const auth = await getServerAuthContext();
@@ -297,6 +298,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
 
     return { success: true };
   } catch (error) {
+    if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to update task status");
     return { success: false, error: "Failed to update task status" };
   }

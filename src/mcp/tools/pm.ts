@@ -2,6 +2,7 @@
 // PM Agent MCP Tools (ARCHITECTURE.md §5.2)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
@@ -314,6 +315,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           content: [{ type: "text", text: JSON.stringify({ uuid: proposal.uuid, status: proposal.status }, null, 2) }],
         };
       } catch (error) {
+        if (error instanceof OpenQuestionRoundError) throw error;
         return {
           content: [{ type: "text", text: `Failed to submit Proposal: ${error instanceof Error ? error.message : "Unknown error"}` }],
           isError: true,
