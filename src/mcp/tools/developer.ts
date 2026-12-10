@@ -10,6 +10,7 @@ import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
 import * as sessionService from "@/services/session.service";
 import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
+import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
 import { registerPermissionedTool } from "./register-helpers";
@@ -289,13 +290,19 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         }
       }
 
-      // Update status if requested
+      // An open question round refuses the status change, but the report is still recorded.
+      let refused: OpenQuestionRoundError | null = null;
       if (status && taskService.isValidTaskStatusTransition(task.status, status)) {
-        await taskService.updateTask(
-          task.uuid,
-          { status },
-          { actorType: auth.type, actorUuid: auth.actorUuid }
-        );
+        try {
+          await taskService.updateTask(
+            task.uuid,
+            { status },
+            { actorType: auth.type, actorUuid: auth.actorUuid }
+          );
+        } catch (error) {
+          if (!(error instanceof OpenQuestionRoundError)) throw error;
+          refused = error;
+        }
       }
 
       // Write comment
@@ -317,10 +324,18 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         actorType: "agent",
         actorUuid: auth.actorUuid,
         action: "comment_added",
-        value: { report, statusUpdated: status || null },
+        value: { report, statusUpdated: refused ? null : status || null },
         sessionUuid,
         sessionName,
       });
+
+      if (refused) {
+        const error = { code: refused.code, message: refused.message, roundUuid: refused.roundUuid };
+        return {
+          content: [{ type: "text", text: JSON.stringify({ error, reportSaved: true }) }],
+          isError: true,
+        };
+      }
 
       return {
         content: [{ type: "text", text: `Work report recorded: ${report}` }],

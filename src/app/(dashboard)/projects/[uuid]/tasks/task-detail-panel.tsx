@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useId } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { X, Pencil, CheckCircle, Play, Eye, User, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -469,6 +470,8 @@ export function TaskDetailPanel({
     if (result.success) {
       onClose();
       router.refresh();
+    } else {
+      toast.error(result.error);
     }
   };
 
