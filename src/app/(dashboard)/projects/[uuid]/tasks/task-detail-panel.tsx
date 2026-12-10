@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useId } from "react";
+import { useState, useEffect, useLayoutEffect, useId, useCallback } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -291,9 +291,14 @@ export function TaskDetailPanel({
   }, []);
 
   const [isLoading, setIsLoading] = useState(false);
-  // undefined until the first round lookup, so Submit starts disabled.
-  const [openRound, setOpenRound] = useState<number | null | undefined>(undefined);
-  useEffect(() => setOpenRound(undefined), [task?.uuid]);
+  // Tagged with its task so a switch reads undefined (Submit disabled) until that task's first lookup.
+  const [openRoundState, setOpenRoundState] = useState<{ taskUuid: string; roundNumber: number | null } | null>(null);
+  const openRound = openRoundState && openRoundState.taskUuid === task?.uuid ? openRoundState.roundNumber : undefined;
+  const taskUuidForRound = task?.uuid;
+  const handleOpenRoundChange = useCallback(
+    (roundNumber: number | null) => { if (taskUuidForRound) setOpenRoundState({ taskUuid: taskUuidForRound, roundNumber }); },
+    [taskUuidForRound]
+  );
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
   const [source, setSource] = useState<ProposalSource | null>(null);
@@ -1050,7 +1055,7 @@ export function TaskDetailPanel({
                           targetType="task"
                           targetUuid={task.uuid}
                           className="mt-5"
-                          onOpenRoundChange={setOpenRound}
+                          onOpenRoundChange={handleOpenRoundChange}
                         />
                       )}
 

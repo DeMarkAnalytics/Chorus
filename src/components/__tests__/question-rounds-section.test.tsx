@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The shared question panel on a Task target: load, answer, resolve and withdraw through the generic actions.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../messages/en.json";
@@ -122,6 +122,22 @@ describe("QuestionRoundsSection on a Task", () => {
     const dialog = await screen.findByRole("alertdialog");
     await userEvent.click(dialog.querySelector("button:last-of-type") as HTMLElement);
     expect(mocks.withdraw).toHaveBeenCalledWith("task", "task-1", "r-pending_answers");
+  });
+
+  it("unblocks the host when the first lookup rejects", async () => {
+    mocks.getRounds.mockRejectedValue(new Error("network"));
+    const onState = renderSection();
+    await waitFor(() => expect(onState).toHaveBeenLastCalledWith(null));
+  });
+
+  it("keeps a known open round when a later lookup fails", async () => {
+    mocks.getRounds.mockResolvedValueOnce(loaded([round("pending_answers")]));
+    const onState = renderSection();
+    await waitFor(() => expect(onState).toHaveBeenLastCalledWith(2));
+    mocks.getRounds.mockResolvedValueOnce({ success: false, error: "x" });
+    await act(async () => mocks.onEntityEvent?.());
+    await waitFor(() => expect(mocks.getRounds).toHaveBeenCalledTimes(2));
+    expect(onState).toHaveBeenLastCalledWith(2);
   });
 
   it("shows the refusal when resolving fails", async () => {

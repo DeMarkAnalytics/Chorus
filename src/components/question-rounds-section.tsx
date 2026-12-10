@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ElaborationPanel, type QuestionPanelData } from "@/components/elaboration-panel";
 import { useRealtimeEntityEvent } from "@/contexts/realtime-context";
 import { openRoundNumber } from "@/types/question-round";
@@ -33,11 +33,16 @@ interface QuestionRoundsSectionProps {
 export function QuestionRoundsSection({ targetType, targetUuid, className, onOpenRoundChange }: QuestionRoundsSectionProps) {
   const [data, setData] = useState<QuestionRoundsData | null>(null);
 
+  const loaded = useRef(false);
   const load = useCallback(async () => {
-    const result = await getQuestionRoundsAction(targetType, targetUuid);
-    if (result.success) setData(result.data);
-    // A failed lookup unblocks the host; the server gate still refuses an open round.
-    else onOpenRoundChange?.(null);
+    const result = await getQuestionRoundsAction(targetType, targetUuid).catch(() => null);
+    if (result?.success) {
+      loaded.current = true;
+      setData(result.data);
+    } else if (!loaded.current) {
+      // Only a first-load failure unblocks the host; the server gate still refuses an open round.
+      onOpenRoundChange?.(null);
+    }
   }, [targetType, targetUuid, onOpenRoundChange]);
 
   useEffect(() => {

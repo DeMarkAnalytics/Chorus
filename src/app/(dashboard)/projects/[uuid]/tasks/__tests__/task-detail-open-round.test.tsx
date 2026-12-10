@@ -119,6 +119,23 @@ describe("TaskDetailPanel with question rounds", () => {
     await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
   });
 
+  it("disables Submit again on a task switch until the new task's lookup returns", async () => {
+    rounds.get.mockResolvedValueOnce(state(false));
+    const view = renderPanel();
+    await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+
+    let finish: (v: unknown) => void = () => {};
+    rounds.get.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+    view.rerender(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <TaskDetailPanel task={{ ...task, uuid: "task-2" }} projectUuid="project-1" currentUserUuid="user-1" onClose={vi.fn()} />
+      </NextIntlClientProvider>,
+    );
+    expect((submitButton() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => finish(state(false)));
+    await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+  });
+
   it("keeps Submit for verify enabled, with no Questions section, when no round exists", async () => {
     rounds.get.mockResolvedValue(state(false));
     renderPanel();
