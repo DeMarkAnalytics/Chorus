@@ -135,9 +135,8 @@ const instanceUuid = "instance-0000-0000-0000-000000000001";
 /**
  * Pin the wake's TASK row to an `agent_instance` at `(host, cwd)`. Sets the Task's
  * `assigneeType`/`assigneeUuid` to point at an instance, and stubs the AgentInstance
- * lookup to resolve that instance to its place (owned by `agentUuid` by default — the
- * task-override resolution does NOT apply the same-agent guard, but supplying the owner
- * keeps fixtures realistic).
+ * lookup to resolve that instance to its place (owned by `agentUuid` by default; a different
+ * `instanceAgentUuid` fails the same-agent guard, so the task override is skipped).
  */
 function pinTaskToInstance(
   host: string,
@@ -466,6 +465,13 @@ describe("triggerForAction / NOTIFICATION_ACTION_TO_TURN_TRIGGER", () => {
     expect(triggerForAction("start_development")).not.toBe("task_assigned");
   });
 
+  it("maps questions_answered to its own trigger, distinct from the elaboration wakes", () => {
+    expect(triggerForAction("questions_answered")).toBe("questions_answered");
+    expect(triggerForAction("questions_requested")).toBeNull();
+    expect(triggerForAction("elaboration_answered")).toBe("elaboration");
+    expect(triggerForAction("elaboration_verified")).toBe("elaboration_verified");
+  });
+
   it("every mapped trigger value is a member of the turn-trigger taxonomy", () => {
     const allowed = new Set([
       "task_assigned",
@@ -474,6 +480,7 @@ describe("triggerForAction / NOTIFICATION_ACTION_TO_TURN_TRIGGER", () => {
       "elaboration_verified",
       "start_development",
       "yolo_requested",
+      "questions_answered",
       "resume",
       "human_instruction",
       "idea_creation_requested",
@@ -494,6 +501,7 @@ describe("maybeCreateTurnForWakeNotification — creates exactly one pending tur
     { action: "elaboration_answered", trigger: "elaboration" },
     { action: "elaboration_verified", trigger: "elaboration_verified" },
     { action: "start_development", trigger: "start_development" },
+    { action: "questions_answered", trigger: "questions_answered" },
     { action: "task_reopened", trigger: "task_assigned" },
     { action: "task_verified", trigger: "task_assigned" },
     { action: "idea_claimed", trigger: "task_assigned" },
@@ -1680,6 +1688,18 @@ describe("createTurnAndResolveTarget — instance-based pin lineage (T11)", () =
       expect.objectContaining({ originConnectionUuid: taskConnUuid }),
     );
     expect(targetConnectionUuid).toBe(taskConnUuid);
+  });
+
+  it("skips the task override when the task's instance belongs to another agent (opener wake)", async () => {
+    pinTaskToInstance(taskHost, taskCwd, { instanceAgentUuid: "agent-assignee-B" });
+    mockListConnectionsForAgent.mockResolvedValue([onlineConn({ uuid: "conn-online-first", host: "x", cwd: "/x" })]);
+
+    const { targetConnectionUuid } = await createTurnAndResolveTarget(
+      ctx({ action: "questions_answered" }),
+    );
+
+    // Without the guard this was an offline pin to B's place (notify-only, null target).
+    expect(targetConnectionUuid).toBe("conn-online-first");
   });
 
   it("falls back from a blank task cwd host to the resolved instance host without rerouting", async () => {

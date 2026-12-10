@@ -704,6 +704,22 @@ Service refusals come back with `isError: true` and the text
 `{"error": {"code", "message"}}`. The code is one of `NOT_OWNER`, `ROUND_NOT_FOUND`, `ROUND_CLOSED`,
 `INVALID_QUESTIONS` or `INVALID_PARAM`.
 
+**Blocking.** While a Task round is open, every move into `to_verify` (`chorus_submit_for_verify`,
+`chorus_report_work`, `chorus_update_task`, the kanban and the task page) is refused, and while a
+Proposal round is open `chorus_pm_submit_proposal` is refused. MCP tools return `isError: true` with
+`{"error": {"code": "OPEN_QUESTION_ROUND", "message", "roundUuid"}}`; REST returns 409 with the same
+code and `details.roundUuid`. Resolve or withdraw the round, then retry. Document rounds and a Task's
+Idea rounds never block.
+
+**Notifications and wake.** On Proposals, Tasks and Documents the round logs
+`<target>:questions_opened`, `questions_answered` (once, when the last required question is
+answered), `questions_resolved` and `questions_withdrawn` activities. Opening notifies the round's
+addressees (`questions_requested`, preference `questionsRequested`), never the opener. When the
+round becomes answered, an agent opener is woken once with trigger `questions_answered` and told to
+read the answers with `chorus_get_questions`; a human opener gets a `questions_answered`
+notification (preference `questionsAnswered`). Partial answers send nothing. Idea rounds keep their
+`elaboration_*` events, notifications and wakes.
+
 ### chorus_ask_questions
 
 **Description**: Opens a question round on a target. On an Idea this is equivalent to `chorus_pm_start_elaboration`.
@@ -1410,7 +1426,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 ### chorus_pm_submit_proposal
 
-**Description**: Submit a Proposal for approval (draft → pending). Runs `chorus_pm_validate_proposal` internally and rejects with a formatted error if any error-level issues are found. Call `chorus_pm_validate_proposal` first to preview issues before submitting.
+**Description**: Submit a Proposal for approval (draft → pending). Runs `chorus_pm_validate_proposal` internally and rejects with a formatted error if any error-level issues are found. Call `chorus_pm_validate_proposal` first to preview issues before submitting. Refused with `OPEN_QUESTION_ROUND` while a question round on the Proposal is open (see [Question rounds](#question-rounds)).
 
 **Required Permission**: `proposal:write`
 
@@ -1897,7 +1913,7 @@ Three distinct edit modes can be combined in a single call:
 
 ### chorus_submit_for_verify
 
-**Description**: Submit a task for human verification (in_progress → to_verify)
+**Description**: Submit a task for human verification (in_progress → to_verify). Refused with `OPEN_QUESTION_ROUND` while a question round on the task is open (see [Question rounds](#question-rounds)).
 
 **Required Permission**: `task:write` (handler also checks caller is the assignee)
 

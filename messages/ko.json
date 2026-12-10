@@ -1495,6 +1495,9 @@
       "elaborationEvents": "구체화 이벤트",
       "elaborationRequested": "구체화 요청됨",
       "elaborationAnswered": "구체화 답변됨",
+      "questionEvents": "질문 이벤트",
+      "questionsRequested": "질문 요청됨",
+      "questionsAnswered": "질문 답변됨",
       "mentionEvents": "멘션 이벤트",
       "mentioned": "댓글이나 콘텐츠에서 멘션됨"
     }
@@ -2280,6 +2283,7 @@
     "triggerElaborationVerified": "확인됨",
     "triggerStartDevelopment": "개발",
     "triggerYoloRequested": "Yolo",
+    "triggerQuestionsAnswered": "질문 답변",
     "triggerUnknown": "턴",
     "turnLabel": "{seq}번째 턴",
     "usageBadgeLabel": "{total} tok",

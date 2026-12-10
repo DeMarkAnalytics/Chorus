@@ -1495,6 +1495,9 @@
       "elaborationEvents": "要件詳細化イベント",
       "elaborationRequested": "要件詳細化の依頼",
       "elaborationAnswered": "要件詳細化への回答",
+      "questionEvents": "質問イベント",
+      "questionsRequested": "質問の依頼",
+      "questionsAnswered": "質問への回答",
       "mentionEvents": "メンションイベント",
       "mentioned": "コメントや内容でのメンション"
     }
@@ -2280,6 +2283,7 @@
     "triggerElaborationVerified": "確認済み",
     "triggerStartDevelopment": "開発",
     "triggerYoloRequested": "Yolo",
+    "triggerQuestionsAnswered": "質問への回答",
     "triggerUnknown": "ターン",
     "turnLabel": "ターン {seq}",
     "usageBadgeLabel": "{total} tok",

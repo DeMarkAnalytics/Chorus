@@ -8,6 +8,7 @@ import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, b
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
+import { assertNoOpenRound } from "@/services/question-round-gate";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
@@ -859,6 +860,9 @@ export async function updateTask(
       if (anchor) {
         await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
         const current = await tx.task.findUnique({ where: { uuid } });
+        if (data.status === "to_verify" && current && current.status !== "to_verify") {
+          await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
+        }
         // Route activity writes happen later: persist history atomically with execution.
         if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
           await tx.activity.create({ data: {

@@ -223,6 +223,21 @@
    }
   },
   {
+   "name": "questions_answered",
+   "notification": {
+    "uuid": "n-1",
+    "projectUuid": "p-1111",
+    "entityType": "proposal",
+    "entityUuid": "pr-4",
+    "entityTitle": "Proposal X",
+    "message": "Felix answered your questions on proposal \"Proposal X\" (round 1, roundUuid r-3)",
+    "actorType": "user",
+    "actorUuid": "u-9",
+    "actorName": "Felix",
+    "action": "questions_answered"
+   }
+  },
+  {
    "name": "proposal_rejected",
    "notification": {
     "uuid": "n-1",

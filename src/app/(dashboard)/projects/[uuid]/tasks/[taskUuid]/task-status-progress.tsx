@@ -3,6 +3,7 @@
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { updateTaskStatusAction } from "./actions";
 
@@ -33,6 +34,8 @@ export function TaskStatusProgress({ taskUuid, currentStatus }: TaskStatusProgre
       const result = await updateTaskStatusAction(taskUuid, newStatus);
       if (result.success) {
         router.refresh();
+      } else {
+        toast.error(result.error);
       }
     });
   };

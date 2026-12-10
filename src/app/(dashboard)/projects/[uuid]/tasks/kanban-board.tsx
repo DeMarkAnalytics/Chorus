@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import {
   DragDropContext,
   Droppable,
@@ -282,6 +283,8 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
         const criteria = "unresolvedCriteria" in result2 && Array.isArray(result2.unresolvedCriteria) ? result2.unresolvedCriteria : [];
         setGateDialogCriteria(criteria as Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>);
         setGateDialogOpen(true);
+      } else if (result2.error) {
+        toast.error(result2.error);
       }
     } else {
       // Refetch tasks to get the latest data (local update, no full-page refresh)

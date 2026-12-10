@@ -10,6 +10,7 @@ import { createActivity } from "./activity.service";
 import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
+import { assertNoOpenRound } from "./question-round-gate";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
@@ -1242,6 +1243,7 @@ export async function submitProposal(
   if (proposal.status !== "draft") {
     throw new Error("Only draft proposals can be submitted for review");
   }
+  await assertNoOpenRound("proposal", proposalUuid, companyUuid);
 
   // Run full validation (includes elaboration gate E5 and all other checks)
   const validation = await validateProposal(companyUuid, proposalUuid);

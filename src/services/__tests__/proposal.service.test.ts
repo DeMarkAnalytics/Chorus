@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockResolveAssigneeAgentUuid, mockCreateDoc, mockCreateTasks } = vi.hoisted(() => {
   const mockPrisma = {
+    questionRound: { findMany: vi.fn(async () => []) },
     proposal: {
       create: vi.fn(),
       findFirst: vi.fn(),

@@ -8,6 +8,8 @@ import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { normalizeUuidArray } from "./lineage.service";
 import * as elaborationService from "./elaboration.service";
+import { findOpenRoundUuid } from "./question-round-gate";
+import { createActivity } from "./activity.service";
 import type {
   AnswerInput,
   ElaborationDepth,
@@ -17,6 +19,7 @@ import type {
 import {
   QUESTION_TARGET_TYPES,
   isQuestionTargetType,
+  openStatusesFor,
   type Addressee,
   type OpenRoundState,
   type QuestionActor,
@@ -51,10 +54,6 @@ export function closedRoundError(targetType: QuestionTargetType, status: string)
   return new QuestionRoundError("ROUND_CLOSED", `Round is '${status}'${why} and no longer accepts answers`);
 }
 
-// Idea rounds are open only while unanswered; other targets until resolved or withdrawn.
-export function openStatusesFor(targetType: QuestionTargetType): string[] {
-  return targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"];
-}
 
 export { isQuestionTargetType };
 
@@ -416,7 +415,8 @@ export async function findActiveRoundUuid(
 export async function applyAnswers(
   round: RoundRow,
   answers: AnswerInput[],
-  actor: QuestionActor
+  actor: QuestionActor,
+  openStatuses: string[]
 ): Promise<boolean> {
   const now = new Date();
   const writes = answers.map((answer) => {
@@ -440,20 +440,28 @@ export async function applyAnswers(
     }
     return { uuid: question.uuid, answer };
   });
-  await prisma.$transaction(
-    writes.map(({ uuid, answer }) =>
-      prisma.question.update({
-        where: { uuid },
-        data: {
-          selectedOptionId: answer.selectedOptionId,
-          customText: answer.customText,
-          answeredAt: now,
-          answeredByType: actor.type,
-          answeredByUuid: actor.uuid,
-        },
-      })
-    )
-  );
+  try {
+    await prisma.$transaction([
+      // Locks the round while it is still open, so a concurrent resolve/withdraw cannot interleave with the writes.
+      prisma.questionRound.update({ where: { uuid: round.uuid, status: { in: openStatuses } }, data: { updatedAt: now } }),
+      ...writes.map(({ uuid, answer }) =>
+        prisma.question.update({
+          where: { uuid },
+          data: {
+            selectedOptionId: answer.selectedOptionId,
+            customText: answer.customText,
+            answeredAt: now,
+            answeredByType: actor.type,
+            answeredByUuid: actor.uuid,
+          },
+        })
+      ),
+    ]);
+  } catch (error) {
+    if ((error as { code?: string }).code !== "P2025") throw error;
+    const current = await prisma.questionRound.findUnique({ where: { uuid: round.uuid }, select: { status: true } });
+    throw closedRoundError(round.targetType as QuestionTargetType, current?.status ?? "closed");
+  }
   const questions = await prisma.question.findMany({ where: { roundUuid: round.uuid } });
   return questions.filter((q) => q.required).every((q) => q.answeredAt !== null);
 }
@@ -581,6 +589,38 @@ async function emitTargetChange(
   });
 }
 
+export type QuestionRoundActivity =
+  | "questions_opened"
+  | "questions_answered"
+  | "questions_resolved"
+  | "questions_withdrawn";
+
+/** Logs a non-Idea round lifecycle activity; the notification listener keys on `${targetType}:${action}`. */
+async function recordRoundActivity(
+  companyUuid: string,
+  round: Pick<RoundRow, "uuid" | "targetType" | "targetUuid" | "roundNumber" | "createdByType" | "createdByUuid">,
+  action: QuestionRoundActivity,
+  actor: QuestionActor,
+  projectUuid: string,
+  extra: Record<string, unknown> = {}
+) {
+  await createActivity({
+    companyUuid,
+    projectUuid,
+    targetType: round.targetType as Exclude<QuestionTargetType, "idea">,
+    targetUuid: round.targetUuid,
+    actorType: actor.type,
+    actorUuid: actor.uuid,
+    action,
+    value: {
+      roundUuid: round.uuid,
+      roundNumber: round.roundNumber,
+      opener: { type: round.createdByType, uuid: round.createdByUuid },
+      ...extra,
+    },
+  });
+}
+
 export async function openRound({
   companyUuid,
   targetType,
@@ -648,6 +688,9 @@ export async function openRound({
     actor,
     addressees: effectiveAddressees,
   });
+  await recordRoundActivity(companyUuid, round, "questions_opened", actor, target.projectUuid, {
+    addressees: effectiveAddressees,
+  });
   await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, target.projectUuid);
   return formatQuestionRound(round);
 }
@@ -698,9 +741,12 @@ export async function answerRound({
       throw new QuestionRoundError("INVALID_PARAM", `Question '${taken.questionId}' is already answered`);
     }
   }
-  const allRequiredAnswered = await applyAnswers(round, answers, actor);
+  const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType));
   const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
-  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid);
+  const projectUuid = await projectUuidOf(companyUuid, targetType, targetUuid);
+  // markAnswered succeeds for exactly one caller, so the opener hears about the round once.
+  if (becameAnswered) await recordRoundActivity(companyUuid, round, "questions_answered", actor, projectUuid);
+  await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid, projectUuid);
   return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
 }
 
@@ -729,7 +775,10 @@ export async function resolveRound({
   if (!(await transitionRound(roundUuid, ["answered"], { status: "resolved", resolvedAt: new Date(), resolvedByUuid: actor.uuid }))) {
     throw new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
   }
-  await emitTargetChange(companyUuid, round.targetType as QuestionTargetType, round.targetUuid, actor.uuid);
+  const targetType = round.targetType as QuestionTargetType;
+  const projectUuid = await projectUuidOf(companyUuid, targetType, round.targetUuid);
+  await recordRoundActivity(companyUuid, round, "questions_resolved", actor, projectUuid);
+  await emitTargetChange(companyUuid, targetType, round.targetUuid, actor.uuid, projectUuid);
   return formatQuestionRound(await loadRoundOrThrow(companyUuid, roundUuid));
 }
 
@@ -759,8 +808,10 @@ export async function withdrawRound({
   if (!(await transitionRound(roundUuid, openStatusesFor(targetType), { status: "withdrawn", withdrawnAt: new Date() }))) {
     throw new QuestionRoundError("ROUND_CLOSED", "Round changed state; reload it");
   }
+  const projectUuid = await projectUuidOf(companyUuid, targetType, round.targetUuid);
   if (isIdea) await elaborationService.syncIdeaAfterWithdraw(companyUuid, round.targetUuid);
-  await emitTargetChange(companyUuid, targetType, round.targetUuid, actor.uuid);
+  else await recordRoundActivity(companyUuid, round, "questions_withdrawn", actor, projectUuid);
+  await emitTargetChange(companyUuid, targetType, round.targetUuid, actor.uuid, projectUuid);
   return formatQuestionRound(await loadRoundOrThrow(companyUuid, roundUuid));
 }
 
@@ -797,14 +848,6 @@ export async function hasOpenRound(
   companyUuid: string
 ): Promise<OpenRoundState> {
   assertTargetType(targetType);
-  // Pending rounds win over answered ones so the reported round is the one awaiting answers.
-  for (const status of openStatusesFor(targetType)) {
-    const round = await prisma.questionRound.findFirst({
-      where: { targetType, targetUuid, companyUuid, status },
-      orderBy: { roundNumber: "asc" },
-      select: { uuid: true },
-    });
-    if (round) return { open: true, roundUuid: round.uuid };
-  }
-  return { open: false };
+  const roundUuid = await findOpenRoundUuid(targetType, targetUuid, companyUuid);
+  return roundUuid ? { open: true, roundUuid } : { open: false };
 }

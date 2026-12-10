@@ -367,6 +367,13 @@ def build_prompt_body(n: Mapping[str, Any]) -> Optional[str]:
             "final done state and completion report, but do NOT merge or push a pull request "
             f"without explicit human approval.\n{_mention_guidance(n, 'idea')}"
         )
+    if action == "questions_answered":
+        return (
+            f"[Chorus] The question round you opened on {etype} '{title}' is answered "
+            f"(targetType: {etype}, targetUuid: {uuid}, projectUuid: {project}): {_f(n, 'message')}. "
+            f'Call chorus_get_questions (targetType: "{etype}", targetUuid: "{uuid}") to read the answers, '
+            f"apply them to your work, then close the round with chorus_resolve_question_round.\n{_mention_guidance(n, etype)}"
+        )
     if action == "proposal_rejected":
         return (
             f"[Chorus] Proposal '{title}' was REJECTED (proposalUuid: {uuid}, "
@@ -528,6 +535,7 @@ WAKE_ACTIONS = frozenset({
     "elaboration_verified",
     "start_development",
     "yolo_requested",
+    "questions_answered",
     "proposal_rejected",
     "proposal_approved",
     "idea_claimed",

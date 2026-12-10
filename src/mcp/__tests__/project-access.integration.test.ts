@@ -112,7 +112,6 @@ const fixture = vi.hoisted(() => {
         constructor(public code: string, message: string) { super(message); }
       },
       hasOpenRound: vi.fn(async (): Promise<{ open: boolean; roundUuid?: string }> => ({ open: false })),
-      openStatusesFor: (targetType: string) => (targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"]),
       openRound: vi.fn(async () => ({ uuid: "round-new", status: "pending_answers" })),
       answerRound: vi.fn(async () => ({ round: { uuid: "round-private", status: "answered" }, becameAnswered: true })),
       getRounds: vi.fn(async () => []),

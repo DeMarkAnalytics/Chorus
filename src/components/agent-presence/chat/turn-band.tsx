@@ -72,6 +72,7 @@ const TRIGGER_META: Record<string, { icon: LucideIcon; labelKey: string }> = {
   elaboration_verified: { icon: BadgeCheck, labelKey: "triggerElaborationVerified" },
   start_development: { icon: Rocket, labelKey: "triggerStartDevelopment" },
   yolo_requested: { icon: Zap, labelKey: "triggerYoloRequested" },
+  questions_answered: { icon: HelpCircle, labelKey: "triggerQuestionsAnswered" },
   human_instruction: { icon: PenLine, labelKey: "triggerInstruction" },
   idea_creation_requested: { icon: Lightbulb, labelKey: "triggerIdeaCreation" },
   research_requested: { icon: Search, labelKey: "triggerResearch" },

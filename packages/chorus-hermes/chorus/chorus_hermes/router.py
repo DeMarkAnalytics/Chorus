@@ -48,6 +48,7 @@ ACTION_TO_TURN_TRIGGER = {
     "elaboration_verified": "elaboration_verified",
     "start_development": "start_development",
     "yolo_requested": "yolo_requested",
+    "questions_answered": "questions_answered",
     "elaboration_requested": "elaboration",
     "elaboration_answered": "elaboration",
     "human_instruction": "human_instruction",
@@ -59,7 +60,8 @@ ACTION_TO_TURN_TRIGGER = {
     "proposal_rejected": "task_assigned",
 }
 AUTONOMOUS_TURN_TRIGGERS = frozenset(
-    {"mentioned", "task_assigned", "elaboration_verified", "start_development", "yolo_requested"})
+    {"mentioned", "task_assigned", "elaboration_verified", "start_development", "yolo_requested",
+     "questions_answered"})
 CONTROL_COMMANDS = frozenset({"interrupt", "resume", "deliver_turn"})
 
 # Pending turn ↔ notification correlation by the turn's ``createdAt`` (see match_turn_notification).

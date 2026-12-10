@@ -13,6 +13,7 @@ import { getToolProjectAccessPolicy } from "./permission-map";
 import { authorizeToolProjectAccess, McpResourceNotFoundError } from "./project-access";
 import type { AgentAuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
+import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
 const presenceLogger = logger.child({ module: "presence" });
 
@@ -169,7 +170,15 @@ export function enablePresence(server: McpServer, auth: AgentAuthContext): void 
         }, name, auth);
       }
 
-      return originalHandler(params, extra);
+      try {
+        return await originalHandler(params, extra);
+      } catch (error) {
+        if (!(error instanceof OpenQuestionRoundError)) throw error;
+        return {
+          content: [{ type: "text", text: JSON.stringify({ error: { code: error.code, message: error.message, roundUuid: error.roundUuid } }) }],
+          isError: true,
+        };
+      }
     };
 
     return originalRegisterTool(name, config as Parameters<typeof originalRegisterTool>[1], wrappedHandler as Parameters<typeof originalRegisterTool>[2]);

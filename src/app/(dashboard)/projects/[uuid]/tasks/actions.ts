@@ -6,6 +6,7 @@ import { listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, check
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
 // Map column IDs to task statuses
 const columnToStatusMap: Record<string, string> = {
@@ -67,6 +68,7 @@ export async function moveTaskToColumnAction(
     revalidatePath(`/projects/${projectUuid}/tasks`);
     return { success: true };
   } catch (error) {
+    if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to move task");
     return { success: false, error: "Failed to move task" };
   }

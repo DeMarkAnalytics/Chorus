@@ -3,6 +3,7 @@
 import { useRouter } from "@/hooks/use-progress-router";
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { MoreHorizontal, Send, Check, X, Archive, Trash2, Undo2, FileText, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,6 +57,8 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
       if (result.success) {
         setSubmitDialogOpen(false);
         router.refresh();
+      } else {
+        toast.error(result.error);
       }
     });
   };

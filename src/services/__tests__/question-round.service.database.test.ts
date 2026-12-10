@@ -153,6 +153,27 @@ describe("question-round.service against isolated PostgreSQL", () => {
       expect(round.uuid).toBe(followUp.uuid);
     });
 
+    it.each(["withdrawn", "resolved"] as const)("writes no answers when the round is %s between the open check and the write", async (closed) => {
+      const round = await open(targetType);
+      const realFindUnique = db.questionRound.findUnique.bind(db.questionRound);
+      // Returns the open snapshot, then closes the round before answerRound writes.
+      const spy = vi.spyOn(db.questionRound, "findUnique").mockImplementationOnce((async (args: never) => {
+        const snapshot = await realFindUnique(args);
+        await db.questionRound.update({ where: { uuid: round.uuid }, data: { status: closed } });
+        return snapshot;
+      }) as never);
+      try {
+        await expectCode(svc.answerRound({
+          companyUuid: company, targetType, targetUuid: targets[targetType], roundUuid: round.uuid, answers: ANSWER_Q1, actor: userActor(creator),
+        }), "ROUND_CLOSED");
+      } finally {
+        spy.mockRestore();
+      }
+      const stored = await db.question.findMany({ where: { roundUuid: round.uuid } });
+      expect(stored.every((q) => q.answeredAt === null)).toBe(true);
+      expect((await db.questionRound.findUniqueOrThrow({ where: { uuid: round.uuid } })).status).toBe(closed);
+    });
+
     it("refuses a non-owner opener with NOT_OWNER", async () => {
       await expectCode(open(targetType, agentActor(other)), "NOT_OWNER");
     });
