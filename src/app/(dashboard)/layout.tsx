@@ -23,7 +23,8 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { authFetch, logout as authLogout, clearUserManager } from "@/lib/auth-client";
-import { PixelCanvasWidget, defaultWorkspaceScope } from "@/components/pixel-canvas-widget";
+import { PixelCanvasWidget } from "@/components/pixel-canvas-widget";
+import { defaultWorkspaceScope } from "@/lib/workspace-scope";
 import { RealtimeProvider } from "@/contexts/realtime-context";
 import { AgentPresenceProvider } from "@/contexts/agent-presence-context";
 import { PixelActivityProvider } from "@/contexts/pixel-activity-context";

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import {
+  isEntityChangeEvent,
   useDashboardEventsOptional,
   type DashboardEvent,
   type DashboardExecutionEvent,
@@ -153,15 +154,8 @@ export function RealtimeProvider({ projectUuid, children }: RealtimeProviderProp
         return;
       }
 
-      // Ignore notification/session/transcript/control payloads riding the
-      // shared transport. Change events are the untagged entity payloads.
-      if (
-        typeof parsed.entityType !== "string" ||
-        typeof parsed.entityUuid !== "string" ||
-        typeof parsed.action !== "string"
-      ) {
-        return;
-      }
+      // Ignore notification/session/transcript/control payloads riding the shared transport.
+      if (!isEntityChangeEvent(parsed)) return;
       if (projectUuid && parsed.projectUuid !== projectUuid) return;
 
       const parsedEvent = parsed as unknown as RealtimeEvent;

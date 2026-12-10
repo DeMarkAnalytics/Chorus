@@ -18,7 +18,8 @@ vi.mock("@/app/(dashboard)/workspace-actions", () => ({
   getWorkspaceAgentsAction: fetchAction,
   getWorkspaceScopeOptionsAction: optionsAction,
 }));
-vi.mock("@/contexts/dashboard-event-context", () => ({
+vi.mock("@/contexts/dashboard-event-context", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/contexts/dashboard-event-context")>(),
   useDashboardEventsOptional: () => ({
     subscribe: (cb: (event: Record<string, unknown>) => void) => {
       stream.listeners.add(cb);
@@ -62,7 +63,8 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogDescription: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-import { PixelCanvasWidget, defaultWorkspaceScope } from "@/components/pixel-canvas-widget";
+import { PixelCanvasWidget } from "@/components/pixel-canvas-widget";
+import { defaultWorkspaceScope } from "@/lib/workspace-scope";
 import type { WorkspaceScope } from "@/services/workspace-scope.service";
 
 const scopeOf = (projectUuid: string): WorkspaceScope => ({ kind: "project", projectUuid });

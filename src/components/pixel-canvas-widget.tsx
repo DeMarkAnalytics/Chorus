@@ -27,11 +27,12 @@ import {
 } from "@/components/ui/select";
 import type { WorkspaceAgent } from "@/services/agent-activity.service";
 import type { WorkspaceScope, WorkspaceScopeOptions } from "@/services/workspace-scope.service";
+import { allProjects, scopeFromKey, scopeKey, scopeName, scopeProjects } from "@/lib/workspace-scope";
 import {
   getWorkspaceAgentsAction,
   getWorkspaceScopeOptionsAction,
 } from "@/app/(dashboard)/workspace-actions";
-import { useDashboardEventsOptional } from "@/contexts/dashboard-event-context";
+import { isEntityChangeEvent, useDashboardEventsOptional } from "@/contexts/dashboard-event-context";
 import { usePixelActivity } from "@/contexts/pixel-activity-context";
 
 const PIXEL_RECHECK_MS = 30_000;
@@ -40,38 +41,6 @@ const EVENT_REFRESH_MS = 1_000;
 interface PixelCanvasWidgetProps {
   // Scope the view opens on; re-applied every time it opens.
   defaultScope: WorkspaceScope;
-}
-
-const ALL_SCOPE: WorkspaceScope = { kind: "all" };
-
-/** The scope the view opens on: the current project when there is one, otherwise all projects. */
-export function defaultWorkspaceScope(currentProjectUuid: string | null): WorkspaceScope {
-  return currentProjectUuid ? { kind: "project", projectUuid: currentProjectUuid } : ALL_SCOPE;
-}
-
-const scopeKey = (scope: WorkspaceScope) =>
-  scope.kind === "all" ? "all" : `${scope.kind}:${scope.kind === "group" ? scope.groupUuid : scope.projectUuid}`;
-
-function scopeFromKey(key: string): WorkspaceScope {
-  const [kind, uuid] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
-  if (kind === "group") return { kind, groupUuid: uuid };
-  if (kind === "project") return { kind, projectUuid: uuid };
-  return ALL_SCOPE;
-}
-
-function scopeName(scope: WorkspaceScope, options: WorkspaceScopeOptions | null): string | undefined {
-  if (!options || scope.kind === "all") return undefined;
-  if (scope.kind === "group") return options.groups.find((g) => g.uuid === scope.groupUuid)?.name;
-  return [...options.ungrouped, ...options.groups.flatMap((g) => g.projects)]
-    .find((p) => p.uuid === scope.projectUuid)?.name;
-}
-
-// Project UUIDs whose events can change `scope`'s roster; null means every project.
-function scopeProjects(scope: WorkspaceScope, options: WorkspaceScopeOptions | null): Set<string> | null {
-  if (scope.kind === "all") return null;
-  if (scope.kind === "project") return new Set([scope.projectUuid]);
-  const group = options?.groups.find((g) => g.uuid === scope.groupUuid);
-  return group ? new Set(group.projects.map((p) => p.uuid)) : null;
 }
 
 // Workspace "activity" view, mounted once at the shell. A controlled Dialog opened by the
@@ -148,16 +117,20 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setOverflowCount(agents.length - homes.size);
   }, []);
 
+  const resetView = useCallback(() => {
+    setRefreshFailed(false);
+    setPlaced([]);
+    setSelectedKey("");
+    setOverflowCount(0);
+  }, []);
+
   // A scope switch discards the previous scope's seats and details.
   useEffect(() => {
     if (shownScopeRef.current === key) return;
     shownScopeRef.current = key;
     homesRef.current = new Map();
-    setRefreshFailed(false);
-    setPlaced([]);
-    setSelectedKey("");
-    setOverflowCount(0);
-  }, [key]);
+    resetView();
+  }, [key, resetView]);
 
   // Fetch immediately when opened. Heartbeat reports and expired sessions may
   // not emit project events, so keep a periodic refresh while visible.
@@ -165,10 +138,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     openRef.current = open;
     if (!open) {
       setPicked(null);
-      setRefreshFailed(false);
-      setPlaced([]);
-      setSelectedKey("");
-      setOverflowCount(0);
+      resetView();
       return;
     }
     void fetchAgents();
@@ -177,7 +147,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
       clearInterval(id);
       fetchSeqRef.current++;
     };
-  }, [open, fetchAgents, key]);
+  }, [open, fetchAgents, key, resetView]);
 
   // The option list feeds the dropdown; reload it on each open so new projects appear.
   useEffect(() => {
@@ -199,12 +169,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     if (!open || !subscribeEvents) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = subscribeEvents((event) => {
-      if (event.type === "presence" || event.type === "execution") return;
-      if (
-        typeof event.entityType !== "string"
-        || typeof event.entityUuid !== "string"
-        || typeof event.action !== "string"
-      ) return;
+      if (!isEntityChangeEvent(event)) return;
       if (projects && !(typeof event.projectUuid === "string" && projects.has(event.projectUuid))) return;
       timer ??= setTimeout(() => {
         timer = undefined;
@@ -229,9 +194,11 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setEffects([]);
   }, []);
 
+  const name = scopeName(scope, options);
   const title = scope.kind === "all"
     ? t("scopeAll")
-    : scopeName(scope, options) ?? t(scope.kind === "group" ? "scopeGroupFallback" : "scopeProjectFallback");
+    : name ?? t(scope.kind === "group" ? "scopeGroupFallback" : "scopeProjectFallback");
+  const projectOptions = useMemo(() => (options ? allProjects(options) : []), [options]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -246,26 +213,25 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t("scopeAll")}</SelectItem>
-              {key !== "all" && !scopeName(scope, options) && (
+              {key !== "all" && !name && (
                 <SelectItem value={key}>{title}</SelectItem>
               )}
               {options && options.groups.length > 0 && (
                 <SelectGroup>
                   <SelectLabel>{t("scopeGroups")}</SelectLabel>
                   {options.groups.map((g) => (
-                    <SelectItem key={g.uuid} value={`group:${g.uuid}`}>{g.name}</SelectItem>
+                    <SelectItem key={g.uuid} value={scopeKey({ kind: "group", groupUuid: g.uuid })}>{g.name}</SelectItem>
                   ))}
                 </SelectGroup>
               )}
-              {options && options.groups.length + options.ungrouped.length > 0 && (
+              {projectOptions.length > 0 && (
                 <SelectGroup>
                   <SelectLabel>{t("scopeProjects")}</SelectLabel>
-                  {options.groups.flatMap((g) => g.projects)
-                    .concat(options.ungrouped)
-                    .sort((a, b) => a.name.localeCompare(b.name))
-                    .map((p) => (
-                      <SelectItem key={p.uuid} value={`project:${p.uuid}`}>{p.name}</SelectItem>
-                    ))}
+                  {projectOptions.map((p) => (
+                    <SelectItem key={p.uuid} value={scopeKey({ kind: "project", projectUuid: p.uuid })}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
                 </SelectGroup>
               )}
             </SelectContent>
