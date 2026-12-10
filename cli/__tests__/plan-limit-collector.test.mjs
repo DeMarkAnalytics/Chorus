@@ -174,6 +174,7 @@ describe("collectOnce", () => {
     ["a far-future HTTP date", "Wed, 09 Dec 2099 17:00:00 GMT", NOW.getTime() + MAX_DEFERRAL_MS],
     ["a delta beyond the cap", "999999", NOW.getTime() + MAX_DEFERRAL_MS],
     ["a past HTTP date", "Wed, 09 Dec 2020 17:00:00 GMT", NOW.getTime() + DEFAULT_RETRY_AFTER_MS],
+    ["a zero delta (retry now)", "0", NOW.getTime()],
   ])("on 429 with %s saves a valid, capped notBefore", async (_l, header, expectedMs) => {
     const b = box({ usage: response(429, "", { "retry-after": header }) });
     expect(await collectOnce({}, b.deps)).toEqual({ outcome: "throttled" });

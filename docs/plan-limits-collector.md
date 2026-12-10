@@ -87,9 +87,12 @@ next boot registers it again.
 
 ```bash
 PKG="$(dirname "$(readlink -f "$(command -v chorus)")")"
+# Escape \ & | so the paths are copied literally by sed.
+NODE_BIN="$(command -v node | sed 's/[\\&|]/\\&/g')"
+CHORUS_MJS="$(readlink -f "$(command -v chorus)" | sed 's/[\\&|]/\\&/g')"
 mkdir -p ~/.config/systemd/user
-sed -e "s|@NODE@|$(command -v node)|" \
-    -e "s|@CHORUS_MJS@|$(readlink -f "$(command -v chorus)")|" \
+sed -e "s|@NODE@|$NODE_BIN|" \
+    -e "s|@CHORUS_MJS@|$CHORUS_MJS|" \
     "$PKG/deploy/plan-limits/plan-limits-collect.service" \
     > ~/.config/systemd/user/plan-limits-collect.service
 cp "$PKG/deploy/plan-limits/plan-limits-collect.timer" ~/.config/systemd/user/

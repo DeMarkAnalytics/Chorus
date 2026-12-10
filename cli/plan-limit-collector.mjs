@@ -82,10 +82,10 @@ export function parseRetryAfter(value, now) {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
-/** Past or missing -> the default wait; anything later is capped at MAX_DEFERRAL_MS. */
+/** Past or missing -> the default wait; now or later is honoured, capped at MAX_DEFERRAL_MS. */
 function clampNotBefore(parsed, now) {
   const cap = now.getTime() + MAX_DEFERRAL_MS;
-  if (!parsed || parsed.getTime() <= now.getTime()) return new Date(now.getTime() + DEFAULT_RETRY_AFTER_MS);
+  if (!parsed || parsed.getTime() < now.getTime()) return new Date(now.getTime() + DEFAULT_RETRY_AFTER_MS);
   return new Date(Math.min(parsed.getTime(), cap));
 }
 
