@@ -396,7 +396,7 @@ export async function findActiveRoundUuid(
   targetUuid: string
 ): Promise<string> {
   const active = await prisma.questionRound.findMany({
-    where: { companyUuid, targetType, targetUuid, status: "pending_answers" },
+    where: { companyUuid, targetType, targetUuid, status: targetType === "idea" ? "pending_answers" : { in: openStatusesFor(targetType) } },
     select: { uuid: true },
   });
   if (active.length === 0) throw new QuestionRoundError("ROUND_NOT_FOUND", "no active round to answer");

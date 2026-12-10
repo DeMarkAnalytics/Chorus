@@ -129,6 +129,18 @@ describe("question-round.service against isolated PostgreSQL", () => {
       expect(state.rounds).toEqual(listed);
     });
 
+    it("finds an answered round without roundUuid only where answered rounds stay open", async () => {
+      await open(targetType);
+      const target = { companyUuid: company, targetType, targetUuid: targets[targetType], actor: userActor(creator) };
+      await svc.answerRound({ ...target, answers: ANSWER_Q1 });
+      const optional = svc.answerRound({ ...target, answers: [{ questionId: "q2", selectedOptionId: "y", customText: null }] });
+      if (targetType === "idea") {
+        await expectCode(optional, "ROUND_NOT_FOUND");
+      } else {
+        expect((await optional).round.questions[1].answer).toMatchObject({ selectedOptionId: "y" });
+      }
+    });
+
     it("refuses a non-owner opener with NOT_OWNER", async () => {
       await expectCode(open(targetType, agentActor(other)), "NOT_OWNER");
     });

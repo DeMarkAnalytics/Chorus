@@ -1020,7 +1020,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   server.registerTool(
     "chorus_ask_questions",
     {
-      description: "Open a round of structured questions on an Idea, Proposal, Task or Document. Only the target's owner may ask: the Idea assignee or Team product delegate, the Task assignee, or the Proposal/Document creator. Addressees default to the target's creator and your owner. On an Idea this is the same as chorus_pm_start_elaboration.",
+      description: "Open a round of structured questions on an Idea, Proposal, Task or Document. Only the target's owner may ask: the Idea assignee or Team product delegate, the Task assignee, or the Proposal/Document creator. Addressees default to your owner plus the Idea/Task creator, or for a Proposal/Document the linked Idea's creator. On an Idea this is the same as chorus_pm_start_elaboration.",
       inputSchema: z.object({
         targetType: questionTargetSchema,
         targetUuid: z.string().describe("Target UUID"),
@@ -1053,7 +1053,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   server.registerTool(
     "chorus_answer_questions",
     {
-      description: "Answer questions in an open question round on an Idea, Proposal, Task or Document. When roundUuid is omitted, the target's open round is used. Any project member who can read the target may answer.",
+      description: "Answer questions in an open question round on an Idea, Proposal, Task or Document. When roundUuid is omitted, the target's open round is used. Answering needs read access to the target plus project editor access.",
       inputSchema: z.object({
         targetType: questionTargetSchema,
         targetUuid: z.string().describe("Target UUID"),
