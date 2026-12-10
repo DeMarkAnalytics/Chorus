@@ -21,7 +21,7 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
 import { moveTaskToColumnAction } from "../actions";
 import { updateTaskStatusAction } from "../[taskUuid]/actions";
 
-const blocked = new OpenQuestionRoundError("round-1", "task", "t");
+const blocked = new OpenQuestionRoundError("round-1", "task", "t", 1);
 
 describe("task UI actions refused by an open question round", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -32,7 +32,7 @@ describe("task UI actions refused by an open question round", () => {
     ["task detail status change", () => updateTaskStatusAction("t", "to_verify")],
   ])("%s shows the OPEN_QUESTION_ROUND message", async (_label, act) => {
     mockUpdate.mockRejectedValue(blocked);
-    expect(await act()).toEqual({ success: false, error: blocked.message });
+    expect(await act()).toEqual({ success: false, error: blocked.message, openRoundNumber: 1 });
     expect(blocked.message).toContain("round-1");
   });
 

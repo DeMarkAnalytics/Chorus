@@ -1545,6 +1545,20 @@
       "scope": "범위"
     }
   },
+  "questions": {
+    "title": "질문",
+    "statusResolved": "해결됨",
+    "statusWithdrawn": "철회됨",
+    "resolve": "해결",
+    "withdraw": "철회",
+    "cancel": "취소",
+    "withdrawConfirmTitle": "{number}라운드를 철회할까요?",
+    "withdrawConfirmDescription": "이 라운드의 답변되지 않은 질문이 닫히고 더 이상 제출을 막지 않습니다. 이미 입력된 답변은 유지됩니다.",
+    "resolveFailed": "질문 라운드를 해결하지 못했습니다",
+    "withdrawFailed": "질문 라운드를 철회하지 못했습니다",
+    "pendingBadge": "답변 대기 질문",
+    "submitBlocked": "질문 {number}라운드가 아직 열려 있습니다. 제출하려면 먼저 작성자가 해결하거나 철회해야 합니다."
+  },
   "startDevelopment": {
     "button": "개발 시작",
     "starting": "시작 중...",

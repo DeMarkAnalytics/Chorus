@@ -68,6 +68,8 @@ const fixture = vi.hoisted(() => {
       ...model("agent"),
       findUnique: vi.fn(async () => ({ name: "Agent" })),
     },
+    // submitProposal's guarded write runs in a transaction; the fixture client doubles as the tx client.
+    $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
   };
   const entity = (name: string, uuid: string) => (rows[name] ?? []).find((r) => r.uuid === uuid) ?? null;
   const services = {

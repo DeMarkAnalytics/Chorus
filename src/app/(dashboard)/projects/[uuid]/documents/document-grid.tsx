@@ -9,6 +9,8 @@ import { PresenceIndicator } from "@/components/ui/presence-indicator";
 import { ExportDropdown } from "@/components/export-dropdown";
 import { formatDateTime } from "@/lib/format-date";
 import { docTypeConfig } from "./doc-type-config";
+import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
+import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 
 interface DocumentGridProps {
   documents: Array<{
@@ -23,6 +25,7 @@ interface DocumentGridProps {
 
 export function DocumentGrid({ documents, projectUuid }: DocumentGridProps) {
   const t = useTranslations();
+  const openQuestionDocuments = useOpenQuestionTargets(projectUuid, "document");
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -53,9 +56,12 @@ export function DocumentGrid({ documents, projectUuid }: DocumentGridProps) {
                 </div>
               </Link>
               <div className="flex items-center justify-between border-t border-secondary px-5 py-2.5">
-                <Badge className={`text-[11px] ${typeConf?.color || ""}`}>
-                  {t(typeConf?.labelKey || "documents.typeOther")}
-                </Badge>
+                <div className="flex items-center gap-1.5">
+                  <Badge className={`text-[11px] ${typeConf?.color || ""}`}>
+                    {t(typeConf?.labelKey || "documents.typeOther")}
+                  </Badge>
+                  {openQuestionDocuments.has(doc.uuid) && <QuestionsPendingBadge />}
+                </div>
                 <div
                   onClick={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}

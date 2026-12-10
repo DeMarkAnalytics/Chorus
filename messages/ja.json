@@ -1545,6 +1545,20 @@
       "scope": "スコープ"
     }
   },
+  "questions": {
+    "title": "質問",
+    "statusResolved": "解決済み",
+    "statusWithdrawn": "取り下げ済み",
+    "resolve": "解決",
+    "withdraw": "取り下げ",
+    "cancel": "キャンセル",
+    "withdrawConfirmTitle": "ラウンド {number} を取り下げますか？",
+    "withdrawConfirmDescription": "このラウンドの未回答の質問は閉じられ、提出をブロックしなくなります。既に入力された回答は保持されます。",
+    "resolveFailed": "質問ラウンドの解決に失敗しました",
+    "withdrawFailed": "質問ラウンドの取り下げに失敗しました",
+    "pendingBadge": "未回答の質問",
+    "submitBlocked": "質問ラウンド {number} がまだ開いています。提出する前に、作成者が解決するか取り下げる必要があります。"
+  },
   "startDevelopment": {
     "button": "開発を開始",
     "starting": "開始中...",

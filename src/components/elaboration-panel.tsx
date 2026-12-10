@@ -19,14 +19,28 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type {
-  ElaborationResponse,
   ElaborationRoundResponse,
-  ElaborationQuestionResponse,
   AnswerInput,
 } from "@/types/elaboration";
+import type { QuestionTargetType } from "@/types/question-round";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { submitElaborationAnswersAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions";
+import {
+  answerQuestionRoundAction,
+  resolveQuestionRoundAction,
+  withdrawQuestionRoundAction,
+} from "@/app/(dashboard)/projects/[uuid]/questions/question-round-actions";
 import { isImeComposing } from "@/lib/ime";
 
 // Other option id prefix (when user picks "Other" and provides custom text)
@@ -42,18 +56,30 @@ const categoryI18nKeys: Record<string, string> = {
   scope: "scope",
 };
 
+/** The rounds and counters the panel renders; an Idea's ElaborationResponse satisfies it. */
+export interface QuestionPanelData {
+  rounds: ElaborationRoundResponse[];
+  summary: { totalQuestions: number; answeredQuestions: number };
+}
+
 interface ElaborationPanelProps {
-  ideaUuid: string;
-  elaboration: ElaborationResponse | null;
+  targetType: QuestionTargetType;
+  targetUuid: string;
+  elaboration: QuestionPanelData | null;
   onRefresh?: () => Promise<void> | void;
+  // Shows Resolve/Withdraw on the rounds this actor opened (non-Idea targets only).
+  viewerUuid?: string;
 }
 
 export function ElaborationPanel({
-  ideaUuid,
+  targetType,
+  targetUuid,
   elaboration,
   onRefresh,
+  viewerUuid,
 }: ElaborationPanelProps) {
   const t = useTranslations("elaboration");
+  const tQuestions = useTranslations("questions");
   const router = useRouter();
 
   if (!elaboration || elaboration.rounds.length === 0) {
@@ -67,7 +93,7 @@ export function ElaborationPanel({
       {/* Header row */}
       <div className="flex items-center justify-between">
         <label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          {t("title")}
+          {targetType === "idea" ? t("title") : tQuestions("title")}
         </label>
         <span className="text-xs font-medium text-primary">
           {t("answeredCounter", {
@@ -83,7 +109,9 @@ export function ElaborationPanel({
           <RoundCard
             key={round.uuid}
             round={round}
-            ideaUuid={ideaUuid}
+            targetType={targetType}
+            targetUuid={targetUuid}
+            isOpener={targetType !== "idea" && !!viewerUuid && round.createdBy.uuid === viewerUuid}
             onAnswered={async () => {
               await onRefresh?.();
               router.refresh();
@@ -99,12 +127,15 @@ export function ElaborationPanel({
 
 interface RoundCardProps {
   round: ElaborationRoundResponse;
-  ideaUuid: string;
+  targetType: QuestionTargetType;
+  targetUuid: string;
+  isOpener: boolean;
   onAnswered: () => Promise<void> | void;
 }
 
-function RoundCard({ round, ideaUuid, onAnswered }: RoundCardProps) {
+function RoundCard({ round, targetType, targetUuid, isOpener, onAnswered }: RoundCardProps) {
   const t = useTranslations("elaboration");
+  const tQuestions = useTranslations("questions");
   const tAccess = useTranslations("projectAccess");
   const canEdit = useCanEditProject();
   // `needs_followup` is a legacy round status no longer written by the service
@@ -115,7 +146,11 @@ function RoundCard({ round, ideaUuid, onAnswered }: RoundCardProps) {
     round.status === "answered" ||
     round.status === "validated" ||
     round.status === "needs_followup";
-  const [isOpen, setIsOpen] = useState(isPending);
+  const isResolved = round.status === "resolved";
+  const isWithdrawn = round.status === "withdrawn";
+  // Non-Idea rounds stay open until their opener resolves or withdraws them.
+  const canClose = isOpener && canEdit && (isPending || round.status === "answered");
+  const [isOpen, setIsOpen] = useState(isPending || canClose);
 
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
@@ -169,7 +204,15 @@ function RoundCard({ round, ideaUuid, onAnswered }: RoundCardProps) {
             </div>
 
             {/* Status badge */}
-            {isDone ? (
+            {isResolved ? (
+              <span className="rounded bg-[#E0F2F1] dark:bg-[#12292a] px-2 py-0.5 text-[10px] font-medium text-[#00796B] dark:text-[#4FD1C0]">
+                {tQuestions("statusResolved")}
+              </span>
+            ) : isWithdrawn ? (
+              <span className="rounded bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {tQuestions("statusWithdrawn")}
+              </span>
+            ) : isDone ? (
               <span className="rounded bg-[#E8F5E9] dark:bg-[#14281a] px-2 py-0.5 text-[10px] font-medium text-[#2E7D32] dark:text-[#5FD07E]">
                 {t("statusAnswered")}
               </span>
@@ -185,7 +228,8 @@ function RoundCard({ round, ideaUuid, onAnswered }: RoundCardProps) {
           {isPending && canEdit ? (
             <PendingRoundContent
               round={round}
-              ideaUuid={ideaUuid}
+              targetType={targetType}
+              targetUuid={targetUuid}
               onAnswered={onAnswered}
             />
           ) : isPending ? (
@@ -200,6 +244,14 @@ function RoundCard({ round, ideaUuid, onAnswered }: RoundCardProps) {
             </div>
           ) : (
             <AnsweredRoundContent round={round} />
+          )}
+          {canClose && targetType !== "idea" && (
+            <RoundOwnerActions
+              round={round}
+              targetType={targetType}
+              targetUuid={targetUuid}
+              onClosed={onAnswered}
+            />
           )}
         </CollapsibleContent>
       </div>
@@ -261,7 +313,8 @@ function AnsweredRoundContent({ round }: AnsweredRoundContentProps) {
 
 interface PendingRoundContentProps {
   round: ElaborationRoundResponse;
-  ideaUuid: string;
+  targetType: QuestionTargetType;
+  targetUuid: string;
   onAnswered: () => Promise<void> | void;
 }
 
@@ -269,7 +322,8 @@ const SLIDE_ANIMATION_MS = 200;
 
 function PendingRoundContent({
   round,
-  ideaUuid,
+  targetType,
+  targetUuid,
   onAnswered,
 }: PendingRoundContentProps) {
   const t = useTranslations("elaboration");
@@ -365,11 +419,10 @@ function PendingRoundContent({
     setError(null);
 
     const answerList: AnswerInput[] = Object.values(answers);
-    const result = await submitElaborationAnswersAction(
-      ideaUuid,
-      round.uuid,
-      answerList
-    );
+    const result =
+      targetType === "idea"
+        ? await submitElaborationAnswersAction(targetUuid, round.uuid, answerList)
+        : await answerQuestionRoundAction(targetType, targetUuid, round.uuid, answerList);
 
     if (result.success) {
       await onAnswered();
@@ -576,6 +629,79 @@ function PendingRoundContent({
           )}
         </Button>
       </div>
+    </div>
+  );
+}
+
+// ===== Opener actions (Task, Proposal and Document rounds) =====
+
+interface RoundOwnerActionsProps {
+  round: ElaborationRoundResponse;
+  targetType: Exclude<QuestionTargetType, "idea">;
+  targetUuid: string;
+  onClosed: () => Promise<void> | void;
+}
+
+function RoundOwnerActions({ round, targetType, targetUuid, onClosed }: RoundOwnerActionsProps) {
+  const t = useTranslations("questions");
+  const [busy, setBusy] = useState<"resolve" | "withdraw" | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canResolve = round.status === "answered";
+
+  const run = async (kind: "resolve" | "withdraw") => {
+    setBusy(kind);
+    setError(null);
+    const action = kind === "resolve" ? resolveQuestionRoundAction : withdrawQuestionRoundAction;
+    const result = await action(targetType, targetUuid, round.uuid);
+    setBusy(null);
+    if (result.success) {
+      await onClosed();
+    } else {
+      setError(result.error || t(kind === "resolve" ? "resolveFailed" : "withdrawFailed"));
+    }
+  };
+
+  return (
+    <div className="border-t border-border px-4 py-3">
+      {error && (
+        <div className="mb-2 rounded-lg bg-destructive/10 p-2.5 text-[12px] text-destructive">{error}</div>
+      )}
+      <div className="flex items-center justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setConfirmOpen(true)}
+          disabled={busy !== null}
+          className="text-[13px]"
+        >
+          {busy === "withdraw" ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : null}
+          {t("withdraw")}
+        </Button>
+        {canResolve && (
+          <Button
+            size="sm"
+            onClick={() => run("resolve")}
+            disabled={busy !== null}
+            className="bg-primary hover:bg-[#B56A42] text-white text-[13px]"
+          >
+            {busy === "resolve" ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : null}
+            {t("resolve")}
+          </Button>
+        )}
+      </div>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("withdrawConfirmTitle", { number: round.roundNumber })}</AlertDialogTitle>
+            <AlertDialogDescription>{t("withdrawConfirmDescription")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => run("withdraw")}>{t("withdraw")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

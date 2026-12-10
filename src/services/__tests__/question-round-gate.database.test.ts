@@ -33,6 +33,7 @@ describe("open question rounds gate Task to_verify and Proposal submit", () => {
   let taskUuid: string;
   let proposalUuid: string;
   let documentUuid: string;
+  let project: string;
   const agent = () => ({ type: "agent", uuid: opener });
   const user = () => ({ type: "user", uuid: creator });
   const actorContext = () => ({ actorType: "agent", actorUuid: opener });
@@ -66,7 +67,7 @@ describe("open question rounds gate Task to_verify and Proposal submit", () => {
     const owner = (await db.user.create({ data: { companyUuid: company, oidcSub: `owner-${Math.random()}` } })).uuid;
     creator = (await db.user.create({ data: { companyUuid: company, oidcSub: `creator-${Math.random()}` } })).uuid;
     opener = (await db.agent.create({ data: { companyUuid: company, ownerUuid: owner, name: "Opener" } })).uuid;
-    const project = (await db.project.create({ data: { companyUuid: company, name: "P" } })).uuid;
+    project = (await db.project.create({ data: { companyUuid: company, name: "P" } })).uuid;
     ideaUuid = (await db.idea.create({ data: {
       companyUuid: company, projectUuid: project, title: "Idea", status: "elaborating", elaborationStatus: "resolved",
       assigneeType: "agent", assigneeUuid: opener, createdByUuid: creator,
@@ -128,6 +129,67 @@ describe("open question rounds gate Task to_verify and Proposal submit", () => {
     it("succeeds with no round at all", async () => {
       await gate.attempt();
       expect(await gate.status()).toBe(gate.passed);
+    });
+  });
+
+  it("refuses a Proposal submit when a round opens while the proposal is being validated", async () => {
+    const findFirst = db.proposal.findFirst.bind(db.proposal);
+    let calls = 0;
+    let opened: { uuid: string } | null = null;
+    const spy = vi.spyOn(db.proposal, "findFirst").mockImplementation(((args: Parameters<typeof findFirst>[0]) => {
+      calls += 1;
+      if (calls === 2 && !opened) {
+        // The second read is validateProposal's, after the early open-round check has passed.
+        return open("proposal", proposalUuid).then((round) => { opened = round; return findFirst(args); });
+      }
+      return findFirst(args);
+    }) as typeof db.proposal.findFirst);
+    try {
+      const error = await submit().then(() => null, (e: unknown) => e);
+      expect(opened).not.toBeNull();
+      expect(error).toMatchObject({ code: "OPEN_QUESTION_ROUND", roundUuid: opened!.uuid });
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await db.proposal.findUnique({ where: { uuid: proposalUuid } }))!.status).toBe("draft");
+  });
+
+  it("refuses a second submit of an already-pending proposal", async () => {
+    await submit();
+    await expect(submit()).rejects.toThrow("Only draft proposals can be submitted for review");
+  });
+
+  describe("listOpenRoundTargetUuids (card badges)", () => {
+    const list = async (targetType: "idea" | "task" | "proposal" | "document") =>
+      (await import("../question-round-gate")).listOpenRoundTargetUuids(company, project, targetType);
+
+    it("lists the project's targets whose round is still open, answered included, and skips closed rounds", async () => {
+      await open("task", taskUuid);
+      await answer("task", taskUuid);
+      await open("document", documentUuid);
+      const withdrawn = await open("proposal", proposalUuid);
+      await rounds.withdrawRound({ companyUuid: company, roundUuid: withdrawn.uuid, actor: agent() });
+
+      expect(await list("task")).toEqual([taskUuid]);
+      expect(await list("document")).toEqual([documentUuid]);
+      expect(await list("proposal")).toEqual([]);
+    });
+
+    it("leaves out targets in other projects", async () => {
+      const other = (await db.project.create({ data: { companyUuid: company, name: "Other" } })).uuid;
+      const otherTask = (await db.task.create({ data: {
+        companyUuid: company, projectUuid: other, title: "Elsewhere", status: "in_progress",
+        assigneeType: "agent", assigneeUuid: opener, createdByUuid: creator,
+      } })).uuid;
+      await open("task", otherTask);
+      expect(await list("task")).toEqual([]);
+    });
+
+    it("counts an Idea round as open only while it is unanswered", async () => {
+      await open("idea", ideaUuid);
+      expect(await list("idea")).toEqual([ideaUuid]);
+      await rounds.answerRound({ companyUuid: company, targetType: "idea", targetUuid: ideaUuid, answers: ANSWER, actor: user() });
+      expect(await list("idea")).toEqual([]);
     });
   });
 

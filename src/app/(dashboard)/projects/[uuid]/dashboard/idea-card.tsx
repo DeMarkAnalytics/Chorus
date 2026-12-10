@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useTranslations } from "next-intl";
 import { CornerDownRight, GitFork, Link as LinkIcon, ChevronRight } from "lucide-react";
 import { formatShortDate } from "@/lib/format-date";
@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/collapsible";
 import { listReferencesAction } from "@/app/(dashboard)/projects/[uuid]/references-actions";
 import type { ReferenceArtifactResponse } from "@/services/reference-artifact.service";
+import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
+import { OpenQuestionIdeasContext } from "./open-question-ideas-context";
 import { IdeaReferencesContent } from "./idea-references-panel";
 
 export interface IdeaCardItem {
@@ -81,6 +83,7 @@ export function IdeaCard({ idea, onClick, depth = 0, showConnector = false }: Id
     ? badgeHintColor[idea.badgeHint] || "text-muted-foreground"
     : "text-muted-foreground";
   const childCount = idea.childCount ?? 0;
+  const questionsPending = useContext(OpenQuestionIdeasContext).has(idea.uuid);
   const referenceCount = idea.referenceCount ?? 0;
   const presence = useAgentPresenceOptional();
   const activeSessions = presence?.activeSessionsByIdea.get(idea.uuid) ?? [];
@@ -141,6 +144,7 @@ export function IdeaCard({ idea, onClick, depth = 0, showConnector = false }: Id
               {t(`badge.${badgeKey}`)}
             </span>
           )}
+          {questionsPending && <QuestionsPendingBadge className="shrink-0" />}
           {isTheme && idea.childProgress && idea.childProgress.total > 0 ? (
             // Theme with children: a Linear-style x/y progress ring rolled up from
             // child completion — replaces the flat "+N derived" chip so the theme's

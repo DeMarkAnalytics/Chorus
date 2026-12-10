@@ -21,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
 }));
 
+vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({
+  getOpenQuestionTargetsAction: vi.fn(async () => ({ success: true, data: [] })),
+  getQuestionRoundsAction: vi.fn(async () => ({ success: true, data: { rounds: [], open: false, pendingRoundUuid: null, viewer: { type: "user", uuid: "u" } } })),
+}));
 vi.mock("@/hooks/use-progress-router", () => ({ useRouter: () => ({ refresh: mocks.refresh, push: vi.fn() }) }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityEvent: () => {}, useRealtimeEntityTypeEvent: () => {} }));
 vi.mock("../[taskUuid]/actions", () => ({

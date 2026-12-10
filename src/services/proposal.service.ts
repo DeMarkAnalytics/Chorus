@@ -1254,14 +1254,25 @@ export async function submitProposal(
     throw new Error(`Proposal validation failed:\n${lines.join("\n")}`);
   }
 
-  const updated = await prisma.proposal.update({
-    where: { uuid: proposalUuid },
-    data: {
-      status: "pending",
-    },
-    include: {
-      project: { select: { uuid: true, name: true } },
-    },
+  // Re-checked in the same transaction as the status-guarded write, so a round opened during validation still refuses.
+  const updated = await prisma.$transaction(async (tx) => {
+    await assertNoOpenRound("proposal", proposalUuid, companyUuid, tx);
+    try {
+      return await tx.proposal.update({
+        where: { uuid: proposalUuid, status: "draft" },
+        data: {
+          status: "pending",
+        },
+        include: {
+          project: { select: { uuid: true, name: true } },
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+        throw new Error("Only draft proposals can be submitted for review");
+      }
+      throw error;
+    }
   });
 
   eventBus.emitChange({ companyUuid: updated.companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: updated.uuid, action: "updated" });

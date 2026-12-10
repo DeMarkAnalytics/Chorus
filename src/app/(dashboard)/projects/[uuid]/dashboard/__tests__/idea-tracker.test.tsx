@@ -27,6 +27,10 @@ import type { TrackerGroupsResult, TrackerIdeaItem } from "@/services/idea.servi
 
 // Capture realtime subscribers so a test can fire a refetch on demand.
 const realtimeCallbacks = new Map<string, () => void>();
+vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({
+  getOpenQuestionTargetsAction: vi.fn(async () => ({ success: true, data: [] })),
+  getQuestionRoundsAction: vi.fn(async () => ({ success: true, data: { rounds: [], open: false, pendingRoundUuid: null, viewer: { type: "user", uuid: "u" } } })),
+}));
 vi.mock("@/contexts/realtime-context", () => ({
   useRealtimeEntityTypeEvent: (type: string, cb: () => void) => {
     realtimeCallbacks.set(type, cb);

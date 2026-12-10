@@ -1545,6 +1545,20 @@
       "scope": "范围"
     }
   },
+  "questions": {
+    "title": "问题",
+    "statusResolved": "已解决",
+    "statusWithdrawn": "已撤回",
+    "resolve": "解决",
+    "withdraw": "撤回",
+    "cancel": "取消",
+    "withdrawConfirmTitle": "撤回第 {number} 轮问题？",
+    "withdrawConfirmDescription": "本轮未回答的问题将被关闭，并且不再阻止提交。已给出的回答会保留。",
+    "resolveFailed": "解决问题轮次失败",
+    "withdrawFailed": "撤回问题轮次失败",
+    "pendingBadge": "有待答问题",
+    "submitBlocked": "第 {number} 轮问题仍未关闭。发起者必须先解决或撤回它，才能提交。"
+  },
   "startDevelopment": {
     "button": "开始开发",
     "starting": "启动中...",

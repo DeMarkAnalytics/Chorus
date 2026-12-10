@@ -230,6 +230,20 @@ describe("question-round lifecycle notifications and wakes", () => {
     expect((await turns()).map((t) => t.trigger)).toEqual(["questions_answered"]);
   });
 
+  it("wakes the opener agent when another instance of the same agent answers the last required question", async () => {
+    await open("task");
+    await answerAs("task", [...answer("q1", "a"), ...answer("q3", "s")], agent(opener));
+    expect(await notified("questions_answered")).toEqual([`agent:${opener}`]);
+    expect((await turns()).map((t) => [t.trigger, t.session.agentUuid])).toEqual([["questions_answered", opener]]);
+  });
+
+  it("does not notify a human opener who answers their own round", async () => {
+    await open("task", user(owner), [{ type: "user", uuid: creator }]);
+    await answerAs("task", [...answer("q1", "a"), ...answer("q3", "s")], user(owner));
+    expect(await notified("questions_answered")).toEqual([]);
+    expect(await turns()).toEqual([]);
+  });
+
   it("delivers the wake to one connection when the opener is online in two places", async () => {
     await db.daemonConnection.create({ data: {
       companyUuid: company, agentUuid: opener, clientType: "claude_code", status: "online", host: "h2", cwd: "/w2",

@@ -26,6 +26,9 @@ import { getIdea } from "@/services/idea.service";
 import { filterRowsByProjectAccess } from "@/services/project-access.service";
 import { requireProjectPageAccess, requireEntityInProject } from "../../access-guard";
 import { ProposalActions } from "./proposal-actions";
+import { QuestionRoundsSection } from "@/components/question-rounds-section";
+import { getQuestionState } from "@/services/question-round.service";
+import { openRoundNumber } from "@/types/question-round";
 import { ProposalEditor } from "./proposal-editor";
 import { SourceIdeasCard } from "./source-ideas-card";
 import { ProposalValidationChecklist } from "./proposal-validation-checklist";
@@ -116,6 +119,9 @@ export default async function ProposalDetailPage({ params }: PageProps) {
     ? await getMaterializedEntities(auth.companyUuid, proposalUuid)
     : null;
 
+  const questionState = await getQuestionState({ companyUuid: auth.companyUuid, targetType: "proposal", targetUuid: proposalUuid });
+  const openQuestionRoundNumber = openRoundNumber(questionState);
+
   // Fetch comment count for the discussion drawer badge
   const commentCounts = await batchCommentCounts(auth.companyUuid, "proposal", [proposalUuid]);
   const commentCount = commentCounts[proposalUuid] || 0;
@@ -201,6 +207,7 @@ export default async function ProposalDetailPage({ params }: PageProps) {
               projectUuid={projectUuid}
               status={proposal.status}
               materializedEntities={materializedEntities}
+              openQuestionRoundNumber={openQuestionRoundNumber}
             />
           )}
         </div>
@@ -225,6 +232,12 @@ export default async function ProposalDetailPage({ params }: PageProps) {
               </CardContent>
             </Card>
           )}
+
+          <QuestionRoundsSection
+            targetType="proposal"
+            targetUuid={proposalUuid}
+            className="rounded-2xl border border-[#E5E2DC] dark:border-[#2a2a2e] bg-card px-5 py-4"
+          />
 
           {/* Validation Checklist (draft only) */}
           {proposal.status === "draft" && (

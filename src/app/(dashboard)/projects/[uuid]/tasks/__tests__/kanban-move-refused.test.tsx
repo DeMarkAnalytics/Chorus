@@ -12,6 +12,10 @@ const mocks = vi.hoisted(() => ({
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
 }));
 
+vi.mock("@/app/(dashboard)/projects/[uuid]/questions/question-round-actions", () => ({
+  getOpenQuestionTargetsAction: vi.fn(async () => ({ success: true, data: [] })),
+  getQuestionRoundsAction: vi.fn(async () => ({ success: true, data: { rounds: [], open: false, pendingRoundUuid: null, viewer: { type: "user", uuid: "u" } } })),
+}));
 vi.mock("@hello-pangea/dnd", () => ({
   DragDropContext: ({ children, onDragEnd }: { children: React.ReactNode; onDragEnd: (r: DropResult) => Promise<void> }) => {
     mocks.onDragEnd = onDragEnd;
@@ -42,7 +46,7 @@ const task = {
 
 async function drag(to: string) {
   render(
-    <KanbanBoard projectUuid="p" initialTasks={[task]} currentUserUuid="u" onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />,
+    <KanbanBoard projectUuid="p" initialTasks={[task]} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />,
   );
   await act(async () => {
     await mocks.onDragEnd!({
@@ -63,6 +67,12 @@ describe("KanbanBoard — refused move", () => {
     await drag("to_verify");
     expect(mocks.toastError).toHaveBeenCalledWith(message);
     expect(mocks.fetchTasks).not.toHaveBeenCalled();
+  });
+
+  it("toasts the translated reason when the refusal names the open round", async () => {
+    mocks.move.mockResolvedValue({ success: false, error: "OPEN_QUESTION_ROUND: raw", openRoundNumber: 2 });
+    await drag("to_verify");
+    expect(mocks.toastError).toHaveBeenCalledWith("questions.submitBlocked");
   });
 
   it("keeps the gate dialog for a criteria refusal, without a toast", async () => {

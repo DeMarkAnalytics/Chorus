@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useId } from "react";
+import { useState, useEffect, useLayoutEffect, useId, useCallback } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -40,6 +40,8 @@ import { updateTaskStatusAction, createTaskAction, updateTaskFieldsAction, delet
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
 import { ReferencesSection } from "@/components/references-section";
+import { QuestionRoundsSection } from "@/components/question-rounds-section";
+import { OpenRoundSubmitTooltip } from "@/components/open-round-submit-tooltip";
 import { getTaskActivitiesAction } from "./[taskUuid]/activity-actions";
 import type { ActivityResponse } from "@/services/activity.service";
 import {
@@ -289,6 +291,14 @@ export function TaskDetailPanel({
   }, []);
 
   const [isLoading, setIsLoading] = useState(false);
+  // Tagged with its task so a switch reads undefined (Submit disabled) until that task's first lookup.
+  const [openRoundState, setOpenRoundState] = useState<{ taskUuid: string; roundNumber: number | null } | null>(null);
+  const openRound = openRoundState && openRoundState.taskUuid === task?.uuid ? openRoundState.roundNumber : undefined;
+  const taskUuidForRound = task?.uuid;
+  const handleOpenRoundChange = useCallback(
+    (roundNumber: number | null) => { if (taskUuidForRound) setOpenRoundState({ taskUuid: taskUuidForRound, roundNumber }); },
+    [taskUuidForRound]
+  );
   const [activities, setActivities] = useState<ActivityResponse[]>([]);
   const [isLoadingActivities, setIsLoadingActivities] = useState(true);
   const [source, setSource] = useState<ProposalSource | null>(null);
@@ -471,7 +481,7 @@ export function TaskDetailPanel({
       onClose();
       router.refresh();
     } else {
-      toast.error(result.error);
+      toast.error("openRoundNumber" in result && result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber }) : result.error);
     }
   };
 
@@ -1039,6 +1049,16 @@ export function TaskDetailPanel({
                         </div>
                       )}
 
+                      {task.uuid && (
+                        <QuestionRoundsSection
+                          key={task.uuid}
+                          targetType="task"
+                          targetUuid={task.uuid}
+                          className="mt-5"
+                          onOpenRoundChange={handleOpenRoundChange}
+                        />
+                      )}
+
                       {/* Description Section */}
                       <div className="mt-5">
                         <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
@@ -1516,14 +1536,19 @@ export function TaskDetailPanel({
                   </Button>
                 )}
                 {canMarkToVerify && (
-                  <Button
-                    className="flex-1 bg-[#7B1FA2] hover:bg-[#6A1B9A] text-white"
-                    onClick={() => handleStatusChange("to_verify")}
-                    disabled={isLoading}
+                  <OpenRoundSubmitTooltip
+                    roundNumber={openRound ?? null}
+                    className="flex-1"
                   >
-                    <Eye className="mr-2 h-4 w-4" />
-                    {t("tasks.submitForReview")}
-                  </Button>
+                    <Button
+                      className="flex-1 bg-[#7B1FA2] hover:bg-[#6A1B9A] text-white"
+                      onClick={() => handleStatusChange("to_verify")}
+                      disabled={isLoading || openRound !== null}
+                    >
+                      <Eye className="mr-2 h-4 w-4" />
+                      {t("tasks.submitForReview")}
+                    </Button>
+                  </OpenRoundSubmitTooltip>
                 )}
                 {canMarkDone && (
                   <Button

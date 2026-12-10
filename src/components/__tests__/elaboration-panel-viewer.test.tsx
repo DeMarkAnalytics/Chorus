@@ -25,7 +25,7 @@ function renderAs(level: "viewer" | "editor") {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <ProjectAccessProvider accessLevel={level}>
-        <ElaborationPanel ideaUuid="i1" elaboration={elaboration} />
+        <ElaborationPanel targetType="idea" targetUuid="i1" elaboration={elaboration} />
       </ProjectAccessProvider>
     </NextIntlClientProvider>,
   );
@@ -43,5 +43,20 @@ describe("ElaborationPanel — viewer mode", () => {
     renderAs("editor");
     expect(screen.queryByText(messages.projectAccess.elaborationReadOnly)).toBeNull();
     expect(screen.getByText("Three")).toBeTruthy();
+  });
+});
+
+describe("ElaborationPanel — Idea round status", () => {
+  it("labels a withdrawn Idea round Withdrawn, not Pending answers", () => {
+    const withdrawn = { ...(elaboration as object), rounds: [{ ...(elaboration as { rounds: object[] }).rounds[0], status: "withdrawn" }] } as never;
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectAccessProvider accessLevel="editor">
+          <ElaborationPanel targetType="idea" targetUuid="i1" elaboration={withdrawn} />
+        </ProjectAccessProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(messages.questions.statusWithdrawn)).toBeTruthy();
+    expect(screen.queryByText(messages.elaboration.pendingAnswers)).toBeNull();
   });
 });

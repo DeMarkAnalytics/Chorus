@@ -2322,6 +2322,7 @@ describe("getProjectProposals", () => {
 describe("Idea reuse - submitProposal with proposal_created Idea", () => {
   it("should not error when Idea is already in proposal_created status", async () => {
     const { submitProposal } = await import("@/services/proposal.service");
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
 
     const now = new Date();
     const proposal = {

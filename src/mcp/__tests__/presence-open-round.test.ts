@@ -24,7 +24,7 @@ function register(handler: Handler): Handler {
 
 describe("presence wrapper and OpenQuestionRoundError", () => {
   it("returns a structured tool error carrying the code and round UUID", async () => {
-    const wrapped = register(async () => { throw new OpenQuestionRoundError("round-1", "task", "task-1"); });
+    const wrapped = register(async () => { throw new OpenQuestionRoundError("round-1", "task", "task-1", 1); });
     const result = await wrapped({}, {}) as { isError: boolean; content: { text: string }[] };
     expect(result.isError).toBe(true);
     expect(JSON.parse(result.content[0].text)).toEqual({

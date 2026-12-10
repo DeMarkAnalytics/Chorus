@@ -52,7 +52,8 @@ export function ElaborationView({ idea, elaboration, isLoading, onRefresh, onRea
       {elaboration && elaboration.rounds.length > 0 ? (
         <div>
           <ElaborationPanel
-            ideaUuid={idea.uuid}
+            targetType="idea"
+            targetUuid={idea.uuid}
             elaboration={elaboration}
             onRefresh={onRefresh}
           />
