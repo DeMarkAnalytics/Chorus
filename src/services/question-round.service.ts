@@ -54,7 +54,6 @@ export function closedRoundError(targetType: QuestionTargetType, status: string)
   return new QuestionRoundError("ROUND_CLOSED", `Round is '${status}'${why} and no longer accepts answers`);
 }
 
-export { openStatusesFor };
 
 export { isQuestionTargetType };
 
@@ -417,7 +416,7 @@ export async function applyAnswers(
   round: RoundRow,
   answers: AnswerInput[],
   actor: QuestionActor,
-  openStatuses: string[] = ["pending_answers"]
+  openStatuses: string[]
 ): Promise<boolean> {
   const now = new Date();
   const writes = answers.map((answer) => {

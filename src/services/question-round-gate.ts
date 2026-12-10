@@ -1,7 +1,7 @@
 // src/services/question-round-gate.ts
 // Open-round lookups for lifecycle gates; kept free of the round service so task and proposal services can import it.
 
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
 import { openStatusesFor, type QuestionTargetType } from "@/types/question-round";
 
@@ -21,25 +21,24 @@ export class OpenQuestionRoundError extends ApiError {
 export async function findOpenRoundUuid(
   targetType: QuestionTargetType,
   targetUuid: string,
-  companyUuid: string
+  companyUuid: string,
+  db: Pick<ExtendedTransactionClient, "questionRound"> = prisma
 ): Promise<string | null> {
-  for (const status of openStatusesFor(targetType)) {
-    const round = await prisma.questionRound.findFirst({
-      where: { targetType, targetUuid, companyUuid, status },
-      orderBy: { roundNumber: "asc" },
-      select: { uuid: true },
-    });
-    if (round) return round.uuid;
-  }
-  return null;
+  const rounds = await db.questionRound.findMany({
+    where: { targetType, targetUuid, companyUuid, status: { in: openStatusesFor(targetType) } },
+    orderBy: { roundNumber: "asc" },
+    select: { uuid: true, status: true },
+  });
+  return (rounds.find((r) => r.status === "pending_answers") ?? rounds[0])?.uuid ?? null;
 }
 
 /** Refuses a Task to_verify or Proposal submit while a round on it is open. Documents never block. */
 export async function assertNoOpenRound(
   targetType: "task" | "proposal",
   targetUuid: string,
-  companyUuid: string
+  companyUuid: string,
+  db: Pick<ExtendedTransactionClient, "questionRound"> = prisma
 ): Promise<void> {
-  const roundUuid = await findOpenRoundUuid(targetType, targetUuid, companyUuid);
+  const roundUuid = await findOpenRoundUuid(targetType, targetUuid, companyUuid, db);
   if (roundUuid) throw new OpenQuestionRoundError(roundUuid, targetType, targetUuid);
 }

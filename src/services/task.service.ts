@@ -838,11 +838,6 @@ export async function updateTask(
     oldDescription = existing?.description ?? null;
   }
 
-  if (data.status === "to_verify") {
-    const current = await prisma.task.findUnique({ where: { uuid }, select: { companyUuid: true, status: true } });
-    if (current && current.status !== "to_verify") await assertNoOpenRound("task", uuid, current.companyUuid);
-  }
-
   // If moving FROM to_verify to any status EXCEPT done, reset acceptance criteria
   // Wrapped in transaction to prevent TOCTOU race condition
   const task = await prisma.$transaction(async (tx) => {
@@ -865,6 +860,9 @@ export async function updateTask(
       if (anchor) {
         await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
         const current = await tx.task.findUnique({ where: { uuid } });
+        if (data.status === "to_verify" && current && current.status !== "to_verify") {
+          await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
+        }
         // Route activity writes happen later: persist history atomically with execution.
         if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
           await tx.activity.create({ data: {

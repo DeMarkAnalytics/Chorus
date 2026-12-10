@@ -1,6 +1,7 @@
 // src/services/elaboration.service.ts
 // Elaboration Service Layer — AI-DLC Stage 3 (Requirements Clarification)
 
+import { openStatusesFor } from "@/types/question-round";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate } from "./idea-team.service";
 import { eventBus } from "@/lib/event-bus";
@@ -170,7 +171,7 @@ export async function answerIdeaRound({
   const allRequiredAnswered = await questionRounds.applyAnswers(round, answers, {
     type: actorType,
     uuid: actorUuid,
-  });
+  }, openStatusesFor("idea"));
 
   // Load idea (needed for project UUID and the resolved-state guard below)
   const idea = await prisma.idea.findFirst({

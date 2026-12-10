@@ -85,9 +85,6 @@ const PREF_FIELD_MAP: Record<string, keyof notificationService.NotificationPrefe
   mentioned: "mentioned",
 };
 
-// The opener agent's wake must not depend on its notification preferences.
-const PREF_EXEMPT_FOR_AGENTS = new Set(["questions_answered"]);
-
 interface ActivityEvent {
   uuid: string;
   companyUuid: string;
@@ -770,7 +767,8 @@ async function prepareActivityNotifications(
   const eligibleRecipients: Recipient[] = [];
 
   for (const recipient of filteredRecipients) {
-    if (prefField && !(recipient.type === "agent" && PREF_EXEMPT_FOR_AGENTS.has(notificationType))) {
+    // The opener agent's wake must not depend on its notification preferences.
+    if (prefField && !(recipient.type === "agent" && notificationType === "questions_answered")) {
       const prefs = await notificationService.getPreferences(
         event.companyUuid,
         recipient.type,
