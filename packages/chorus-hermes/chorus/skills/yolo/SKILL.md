@@ -4,7 +4,7 @@ description: Full-auto AI-DLC pipeline in Hermes — from prompt to done. Automa
 license: AGPL-3.0
 metadata:
   author: chorus
-  version: "0.24.1-demark.2"
+  version: "0.24.1-demark.3"
   category: project-management
   mcp_server: chorus
 ---
