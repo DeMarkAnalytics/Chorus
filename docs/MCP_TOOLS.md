@@ -441,7 +441,7 @@ Product/development behavior is unchanged: eligible → online, development reop
 |-----------|------|----------|-------------|
 | documentUuid | string | Yes | Document UUID |
 
-**Output**: Document details JSON
+**Output**: Document details JSON, plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds))
 
 ### chorus_get_proposals
 
@@ -475,7 +475,7 @@ Product/development behavior is unchanged: eligible → online, development reop
 
 **Usage**: Start with `basic` to see what exists cheaply, then drill into `documents` or `tasks` using the same `proposalUuid`.
 
-**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field).
+**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
 
 ### chorus_list_tasks
 
@@ -511,6 +511,7 @@ Product/development behavior is unchanged: eligible → online, development reop
 - `acceptanceSummary`: `{ total, required, passed, failed, pending, requiredPassed, requiredFailed, requiredPending }`
 - `proposalUuid`: The task's proposal, or `null` for a Quick Task
 - `ideaUuid`: The Idea a Quick Task is directly linked to, or `null` (always `null` for proposal tasks, whose Idea is reached via the proposal's `inputUuids`)
+- `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
 
 ### chorus_get_activity
 
@@ -676,6 +677,84 @@ Each task in the response includes the full TaskResponse format (with dependsOn,
   }
 }
 ```
+
+---
+
+### Question rounds
+
+Structured question rounds work on Ideas, Proposals, Tasks and Documents. A round's status is
+`pending_answers`, `answered`, `resolved` or `withdrawn`.
+
+- **Who can ask:** only the target's owner: the Idea assignee or Team product delegate, the Task
+  assignee, or the Proposal or Document creator. Asking needs `<target>:write` plus project `editor`.
+- **Who can answer:** any project member with `<target>:read` plus project `editor`. Reading needs
+  `<target>:read` plus project `viewer`.
+- **Who can close:** only the round's opener resolves or withdraws it.
+- **When a round counts as open:** a Proposal, Task or Document round stays open while it is
+  `pending_answers` or `answered`. An Idea round is open only while it is `pending_answers`, and
+  resolving the Idea's elaboration closes it.
+
+`chorus_get_task`, `chorus_get_proposal` and `chorus_get_document` include
+`questionRounds: { open, pendingRoundUuid }`. On Ideas the elaboration tools above keep their legacy
+statuses (`pending_answers`, `answered`, `validated`). A round resolved while required questions were
+still unanswered (a skipped Idea) reads `pending_answers`.
+
+Service refusals come back with `isError: true` and the text
+`{"error": {"code", "message"}}`. The code is one of `NOT_OWNER`, `ROUND_NOT_FOUND`, `ROUND_CLOSED`,
+`INVALID_QUESTIONS` or `INVALID_PARAM`.
+
+### chorus_ask_questions
+
+**Description**: Opens a question round on a target. On an Idea this is equivalent to `chorus_pm_start_elaboration`.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
+| targetUuid | string | Yes | Target UUID |
+| questions | array | Yes | 1-15 questions, each `{ id, text, category, options (2-5 of { id, label, description? }), required? }`. Do not add an "Other" option. |
+| addressees | array | No | Up to 20 `{ type: "user" \| "agent", uuid }`. When omitted, the round goes to the target's creator plus your owner, or for a Proposal or Document, to your owner plus the linked Idea's creator. A human opener must pass this. |
+| depth | `minimal` \| `standard` \| `comprehensive` | No | Idea targets only; on other targets it returns `INVALID_PARAM` |
+
+**Output**: The new round JSON (`uuid`, `targetType`, `targetUuid`, `roundNumber`, `status`, `addressees`, `questions`, …)
+
+### chorus_answer_questions
+
+**Description**: Answers questions in an open round. When every required question has an answer, the round moves to `answered`.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
+| targetUuid | string | Yes | Target UUID |
+| roundUuid | string | No | When omitted, the target's open round is used |
+| answers | array | Yes | Same item shape as `chorus_answer_elaboration` |
+
+**Output**: The updated round JSON
+
+### chorus_get_questions
+
+**Description**: Reads every round on a target, with its questions, answers and statuses.
+
+**Input**: `{ targetType, targetUuid }`
+
+**Output**: `{ targetType, targetUuid, open, pendingRoundUuid, rounds: [...] }`
+
+### chorus_resolve_question_round
+
+**Description**: The opener closes an answered round on a Proposal, Task or Document once the answers have been used. On an Idea round it returns `INVALID_PARAM`, because resolving the Idea's elaboration closes those rounds.
+
+**Input**: `{ roundUuid }`. Access is checked against the round's stored target (`<target>:write` plus project `editor`).
+
+**Output**: The resolved round JSON
+
+### chorus_withdraw_question_round
+
+**Description**: The opener withdraws a round that is no longer needed. On an Idea, its owner or an `idea:admin` gateway may also withdraw.
+
+**Input**: `{ roundUuid }`. Access is checked as for `chorus_resolve_question_round`.
+
+**Output**: The withdrawn round JSON
 
 ---
 
