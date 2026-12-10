@@ -12,11 +12,14 @@ import { PrismaClient } from "../../generated/prisma/client";
 import type { Addressee, QuestionTargetType } from "@/types/question-round";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
-const state = vi.hoisted(() => ({ db: null as unknown, activities: [] as unknown[] }));
+const state = vi.hoisted(() => ({ db: null as unknown, activities: [] as unknown[], controls: [] as string[] }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/event-bus", () => ({
   eventBus: {
-    emit: (name: string, event: unknown) => { if (name === "activity") state.activities.push(event); },
+    emit: (name: string, event: unknown) => {
+      if (name === "activity") state.activities.push(event);
+      if (name.startsWith("control:")) state.controls.push(name);
+    },
     emitChange: vi.fn(), on: vi.fn(), off: vi.fn(),
   },
   controlEventName: (uuid: string) => `control:${uuid}`,
@@ -109,6 +112,7 @@ describe("question-round lifecycle notifications and wakes", () => {
 
   beforeEach(async () => {
     state.activities.length = 0;
+    state.controls.length = 0;
     company = (await db.company.create({ data: { name: `QL ${Math.random()}` } })).uuid;
     const newUser = async (name: string) =>
       (await db.user.create({ data: { companyUuid: company, oidcSub: `${name}-${Math.random()}`, name } })).uuid;
@@ -224,6 +228,16 @@ describe("question-round lifecycle notifications and wakes", () => {
     await answerAs("task", [...answer("q1", "a"), ...answer("q3", "s")]);
     expect(await notified("questions_answered")).toEqual([`agent:${opener}`]);
     expect((await turns()).map((t) => t.trigger)).toEqual(["questions_answered"]);
+  });
+
+  it("delivers the wake to one connection when the opener is online in two places", async () => {
+    await db.daemonConnection.create({ data: {
+      companyUuid: company, agentUuid: opener, clientType: "claude_code", status: "online", host: "h2", cwd: "/w2",
+    } });
+    await open("task");
+    await answerAs("task", [...answer("q1", "a"), ...answer("q3", "s")]);
+    expect((await turns()).map((t) => t.trigger)).toEqual(["questions_answered"]);
+    expect(state.controls).toHaveLength(1);
   });
 
   describe("human opener", () => {
