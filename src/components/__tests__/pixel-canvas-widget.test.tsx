@@ -1,19 +1,56 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 const fetchAction = vi.hoisted(() => vi.fn());
-const ctx = vi.hoisted(() => ({ open: true }));
+const optionsAction = vi.hoisted(() => vi.fn());
+const ctx = vi.hoisted(() => ({ open: true, setOpen: vi.fn() }));
+const stream = vi.hoisted(() => ({
+  listeners: new Set<(event: Record<string, unknown>) => void>(),
+  openGeneration: 1,
+}));
 const canvasProps = vi.hoisted(() => ({ last: null as null | { agents: PlacedAgentLike[]; countText: string; onAgentSelect: (key: string) => void } }));
 type PlacedAgentLike = { key: string; name: string; zone: string; home: number; slot: { x: number; y: number } };
 vi.mock("next-intl", () => ({
   useTranslations: () => (k: string, v?: Record<string, unknown>) => (v ? `${k}:${JSON.stringify(v)}` : k),
 }));
-vi.mock("@/app/(dashboard)/projects/[uuid]/actions", () => ({ getProjectWorkspaceAgentsAction: fetchAction }));
-vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEvent: vi.fn() }));
-vi.mock("@/contexts/pixel-activity-context", () => ({
-  usePixelActivity: () => ({ open: ctx.open, setOpen: vi.fn(), setAvailable: vi.fn() }),
+vi.mock("@/app/(dashboard)/workspace-actions", () => ({
+  getWorkspaceAgentsAction: fetchAction,
+  getWorkspaceScopeOptionsAction: optionsAction,
 }));
+vi.mock("@/contexts/dashboard-event-context", async (importOriginal) => {
+  // Like the real provider, `subscribe` keeps one identity across renders.
+  const subscribe = (cb: (event: Record<string, unknown>) => void) => {
+    stream.listeners.add(cb);
+    return () => stream.listeners.delete(cb);
+  };
+  return {
+    ...await importOriginal<typeof import("@/contexts/dashboard-event-context")>(),
+    useDashboardEventsOptional: () => ({ subscribe, openGeneration: stream.openGeneration }),
+  };
+});
+vi.mock("@/contexts/pixel-activity-context", () => ({
+  usePixelActivity: () => ({ open: ctx.open, setOpen: ctx.setOpen }),
+}));
+vi.mock("@/components/ui/select", async () => {
+  const React = await import("react");
+  const Change = React.createContext<(value: string) => void>(() => {});
+  type Kids = { children?: React.ReactNode };
+  return {
+    Select: ({ onValueChange, children }: Kids & { onValueChange: (v: string) => void }) => (
+      <Change.Provider value={onValueChange}>{children}</Change.Provider>
+    ),
+    SelectTrigger: ({ children, "aria-label": label }: Kids & { "aria-label"?: string }) => <div aria-label={label}>{children}</div>,
+    SelectValue: () => null,
+    SelectContent: ({ children }: Kids) => <div>{children}</div>,
+    SelectGroup: ({ children }: Kids) => <div>{children}</div>,
+    SelectLabel: ({ children }: Kids) => <div>{children}</div>,
+    SelectItem: ({ value, children }: Kids & { value: string }) => {
+      const onChange = React.useContext(Change);
+      return <button type="button" onClick={() => onChange(value)}>{children}</button>;
+    },
+  };
+});
 vi.mock("@/components/pixel-canvas", () => ({
   PixelCanvas: (props: { agents: PlacedAgentLike[]; countText: string; onAgentSelect: (key: string) => void }) => {
     canvasProps.last = props;
@@ -28,6 +65,11 @@ vi.mock("@/components/ui/dialog", () => ({
 }));
 
 import { PixelCanvasWidget } from "@/components/pixel-canvas-widget";
+import { defaultWorkspaceScope } from "@/lib/workspace-scope";
+import type { WorkspaceScope } from "@/services/workspace-scope.service";
+
+const scopeOf = (projectUuid: string): WorkspaceScope => ({ kind: "project", projectUuid });
+const P = scopeOf("p");
 
 const worker = (key: string) => ({
   key,
@@ -39,6 +81,10 @@ const worker = (key: string) => ({
 beforeEach(() => {
   vi.useFakeTimers();
   fetchAction.mockReset().mockResolvedValue({ success: true, data: [] });
+  optionsAction.mockReset().mockResolvedValue({ success: false });
+  ctx.setOpen = vi.fn();
+  stream.listeners.clear();
+  stream.openGeneration = 1;
   canvasProps.last = null;
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -46,18 +92,18 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe("PixelCanvasWidget recheck", () => {
   it("re-fetches every 30s while open, so a lapsed lease clears without an event", async () => {
     ctx.open = true;
-    render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(fetchAction).toHaveBeenCalledTimes(3);
   });
 
   it("waits while closed and reads the roster as soon as the dialog opens", async () => {
     ctx.open = false;
-    const { rerender } = render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    const { rerender } = render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(fetchAction).not.toHaveBeenCalled();
     ctx.open = true;
-    rerender(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    rerender(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(fetchAction).toHaveBeenCalledTimes(1);
   });
@@ -68,7 +114,7 @@ describe("PixelCanvasWidget scene agents", () => {
     ctx.open = true;
     const many = Array.from({ length: 20 }, (_, i) => worker(`agent-${i}`));
     fetchAction.mockResolvedValueOnce({ success: true, data: many });
-    render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0)); // initial open fetch
     const first = new Map(canvasProps.last!.agents.map((a) => [a.key, a.slot]));
     expect(first.size).toBe(20);
@@ -87,7 +133,7 @@ describe("PixelCanvasWidget scene agents", () => {
       .mockResolvedValueOnce({ success: true, data: [worker("online")] })
       .mockRejectedValueOnce(new Error("Temporary network error"))
       .mockResolvedValueOnce({ success: false, accessDenied: true });
-    render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
     act(() => canvasProps.last!.onAgentSelect("online"));
 
@@ -104,7 +150,7 @@ describe("PixelCanvasWidget scene agents", () => {
   it("counts agents beyond capacity as overflow", async () => {
     ctx.open = true;
     fetchAction.mockResolvedValueOnce({ success: true, data: Array.from({ length: 23 }, (_, i) => worker(`x${i}`)) });
-    render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(canvasProps.last!.agents).toHaveLength(20);
     expect(canvasProps.last!.countText).toBe('agentCountHidden:{"count":23,"hidden":3}');
@@ -116,23 +162,23 @@ describe("PixelCanvasWidget scene agents", () => {
     fetchAction
       .mockReturnValueOnce(new Promise((r) => (resolveSlow = r)))
       .mockResolvedValueOnce({ success: true, data: [worker("fresh")] });
-    render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["fresh"]);
     await act(async () => resolveSlow({ success: true, data: [worker("stale")] }));
     expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["fresh"]);
   });
 
-  it("fetches the new project at once on a switch and drops the old project's response", async () => {
+  it("fetches the new default scope at once on a switch and drops the old project's response", async () => {
     ctx.open = true;
     let resolveOld: (v: unknown) => void = () => {};
     fetchAction.mockReturnValueOnce(new Promise((r) => (resolveOld = r)));
-    const { rerender } = render(<PixelCanvasWidget projectUuid="p1" projectName="P1" />);
+    const { rerender } = render(<PixelCanvasWidget defaultScope={scopeOf("p1")} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
     fetchAction.mockResolvedValueOnce({ success: true, data: [worker("new-project-agent")] });
-    rerender(<PixelCanvasWidget projectUuid="p2" projectName="P2" />);
+    rerender(<PixelCanvasWidget defaultScope={scopeOf("p2")} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(fetchAction).toHaveBeenLastCalledWith("p2");
+    expect(fetchAction).toHaveBeenLastCalledWith(scopeOf("p2"));
     expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["new-project-agent"]);
     await act(async () => resolveOld({ success: true, data: [worker("old-project-agent")] }));
     expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["new-project-agent"]);
@@ -145,16 +191,16 @@ describe("PixelCanvasWidget details", () => {
     fetchAction.mockResolvedValueOnce({
       success: true,
       data: [{ ...worker("a"), activity: "waiting", source: "reported", wait: { on: "machine" },
-        reason: "CI is running", entity: { type: "task", uuid: "task-1", title: "Verify build" } }],
+        reason: "CI is running", entity: { type: "task", uuid: "task-1", title: "Verify build", projectUuid: "p" } }],
     }).mockResolvedValueOnce({
       success: true,
-      data: [{ ...worker("a"), activity: "planning", entity: { type: "idea", uuid: "idea-1", title: "Plan build" } }],
+      data: [{ ...worker("a"), activity: "planning", entity: { type: "idea", uuid: "idea-1", title: "Plan build", projectUuid: "p" } }],
     }).mockResolvedValueOnce({
       success: true,
       data: [{ ...worker("a"), activity: "researching", source: "reported",
-        relatedEntity: { type: "task", uuid: "task-1", title: "Verify build" } }],
+        relatedEntity: { type: "task", uuid: "task-1", title: "Verify build", projectUuid: "p" } }],
     });
-    render(<PixelCanvasWidget projectUuid="p" projectName="P" />);
+    render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
     act(() => canvasProps.last!.onAgentSelect("a"));
     expect(canvasProps.last!.agents[0].zone).toBe("waiting");
@@ -174,5 +220,209 @@ describe("PixelCanvasWidget details", () => {
     expect(canvasProps.last!.agents[0].zone).toBe("library");
     expect(screen.getByText("relatedWork")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Verify build" }).getAttribute("href")).toBe("/projects/p/tasks/task-1");
+  });
+});
+
+const options = {
+  groups: [
+    { uuid: "g1", name: "Alpha group", projects: [{ uuid: "pa", name: "Alpha one" }, { uuid: "p", name: "Current" }] },
+  ],
+  ungrouped: [{ uuid: "pu", name: "Loose" }],
+};
+const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
+const emit = (event: Record<string, unknown>) => act(() => { stream.listeners.forEach((cb) => cb(event)); });
+const change = (projectUuid: string, extra: Record<string, unknown> = {}) =>
+  ({ entityType: "task", entityUuid: "t", action: "updated", projectUuid, ...extra });
+
+describe("PixelCanvasWidget scope", () => {
+  beforeEach(() => {
+    ctx.open = true;
+    optionsAction.mockResolvedValue({ success: true, data: options });
+  });
+
+  it("opens on the default scope and names it in the title, never leaving it empty", async () => {
+    const { unmount } = render(<PixelCanvasWidget defaultScope={defaultWorkspaceScope(null)} />);
+    await flush();
+    expect(fetchAction).toHaveBeenLastCalledWith({ kind: "all" });
+    expect(screen.getByText("scopeAll — title")).toBeTruthy();
+    unmount();
+
+    optionsAction.mockResolvedValue({ success: false });
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(fetchAction).toHaveBeenLastCalledWith(P);
+    expect(screen.getByText("scopeProjectFallback — title")).toBeTruthy();
+  });
+
+  it("lists all projects, then groups, then projects, and titles the project by name", async () => {
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(screen.getByText("Current — title")).toBeTruthy();
+    const labels = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(labels).toEqual(["scopeAll", "Alpha group", "Alpha one", "Current", "Loose"]);
+  });
+
+  it("switches scope in place: refetches for it, retitles, and leaves the view open", async () => {
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Alpha group" }));
+    await flush();
+    expect(fetchAction).toHaveBeenLastCalledWith({ kind: "group", groupUuid: "g1" });
+    expect(screen.getByText("Alpha group — title")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "scopeAll" }));
+    await flush();
+    expect(fetchAction).toHaveBeenLastCalledWith({ kind: "all" });
+    expect(screen.getByText("scopeAll — title")).toBeTruthy();
+    expect(ctx.setOpen).not.toHaveBeenCalled();
+  });
+
+  it("drops the previous scope's roster on a switch", async () => {
+    fetchAction.mockResolvedValueOnce({ success: true, data: [worker("here")] });
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["here"]);
+    fetchAction.mockResolvedValueOnce({ success: true, data: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Loose" }));
+    await flush();
+    expect(canvasProps.last!.agents).toEqual([]);
+  });
+
+  it("re-applies the default scope each time the view opens", async () => {
+    const { rerender } = render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "scopeAll" }));
+    await flush();
+    expect(fetchAction).toHaveBeenLastCalledWith({ kind: "all" });
+
+    ctx.open = false;
+    rerender(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    ctx.open = true;
+    rerender(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(fetchAction).toHaveBeenLastCalledWith(P);
+  });
+
+  it("links a multi-project entity to its own project", async () => {
+    fetchAction.mockResolvedValueOnce({
+      success: true,
+      data: [{ ...worker("a"), entity: { type: "task", uuid: "t9", title: "Elsewhere", projectUuid: "pa" } }],
+    });
+    render(<PixelCanvasWidget defaultScope={{ kind: "all" }} />);
+    await flush();
+    act(() => canvasProps.last!.onAgentSelect("a"));
+    expect(screen.getByRole("link", { name: "Elsewhere" }).getAttribute("href")).toBe("/projects/pa/tasks/t9");
+  });
+});
+
+describe("PixelCanvasWidget live refresh", () => {
+  beforeEach(() => {
+    ctx.open = true;
+    optionsAction.mockResolvedValue({ success: true, data: options });
+  });
+
+  it("rides the shell stream without opening an EventSource", async () => {
+    const eventSource = vi.fn();
+    vi.stubGlobal("EventSource", eventSource);
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(stream.listeners.size).toBe(1);
+    expect(eventSource).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("refreshes on a change event from the project scope, coalescing a burst, and ignores other projects", async () => {
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    fetchAction.mockClear();
+    await emit(change("other"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetchAction).not.toHaveBeenCalled();
+
+    await emit(change("p"));
+    await emit(change("p", { entityUuid: "t2" }));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes a group scope on any of its projects' events but not an outside project's", async () => {
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Alpha group" }));
+    await flush();
+    fetchAction.mockClear();
+    await emit(change("pu"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetchAction).not.toHaveBeenCalled();
+    await emit(change("pa"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes all projects on any change event, and ignores presence, execution and untagged traffic", async () => {
+    render(<PixelCanvasWidget defaultScope={{ kind: "all" }} />);
+    await flush();
+    fetchAction.mockClear();
+    await emit({ type: "presence", ...change("pu") });
+    await emit({ type: "execution", connectionUuid: "c" });
+    await emit({ type: "notification" });
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetchAction).not.toHaveBeenCalled();
+    await emit(change("pu"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the roster again after the stream reconnects, and stops listening when closed", async () => {
+    const { rerender } = render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    fetchAction.mockClear();
+    stream.openGeneration = 2;
+    rerender(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+
+    ctx.open = false;
+    rerender(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    expect(stream.listeners.size).toBe(0);
+  });
+});
+
+describe("PixelCanvasWidget refresh scheduling", () => {
+  beforeEach(() => {
+    ctx.open = true;
+    optionsAction.mockResolvedValue({ success: true, data: options });
+  });
+
+  it("waits for a running fetch instead of superseding it under steady events", async () => {
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    let resolveSlow: (v: unknown) => void = () => {};
+    fetchAction.mockClear().mockReturnValueOnce(new Promise((r) => (resolveSlow = r)));
+    await emit(change("p"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000)); // starts the slow fetch
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+    await emit(change("p"));
+    await act(() => vi.advanceTimersByTimeAsync(3_000)); // still running: no second fetch
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+    fetchAction.mockResolvedValueOnce({ success: true, data: [worker("late")] });
+    await act(async () => resolveSlow({ success: true, data: [worker("slow")] }));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetchAction).toHaveBeenCalledTimes(2);
+    expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["late"]);
+  });
+
+  it("keeps a pending refresh when the option list lands after an event", async () => {
+    let resolveOptions: (v: unknown) => void = () => {};
+    optionsAction.mockReturnValue(new Promise((r) => (resolveOptions = r)));
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    fetchAction.mockClear();
+    await emit(change("p"));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await act(async () => resolveOptions({ success: true, data: options }));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(fetchAction).toHaveBeenCalledTimes(1);
   });
 });

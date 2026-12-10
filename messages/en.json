@@ -1410,6 +1410,12 @@
     "agentCountHidden": "{count, plural, one {# agent} other {# agents}} (+{hidden} not shown)",
     "refreshFailed": "Could not refresh workspace activity.",
     "inspectAgent": "Inspect agent",
+    "scope": "Workspace scope",
+    "scopeAll": "All projects",
+    "scopeGroups": "Groups",
+    "scopeProjects": "Projects",
+    "scopeGroupFallback": "Group",
+    "scopeProjectFallback": "Project",
     "relatedWork": "Current work",
     "agentActivity": "Agent activity",
     "state": {
@@ -1427,7 +1433,7 @@
       "working": "Work is in progress",
       "researching": "Research is in progress",
       "planning": "Developing an idea or drafting a proposal",
-      "idle": "No active assignment in this project",
+      "idle": "No active assignment in this scope",
       "reported": "Activity reported by the agent"
     },
     "waitingOn": {

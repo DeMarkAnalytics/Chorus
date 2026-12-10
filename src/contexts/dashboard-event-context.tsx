@@ -24,6 +24,16 @@ export type DashboardEventSubscriber = (event: DashboardEvent) => void;
 // state and erase it (the wipe-vs-replay race). The server never emits this type.
 export const STREAM_RESET_EVENT = "stream_reset";
 
+// Change events are the untagged entity payloads; presence, execution and control
+// payloads share the transport.
+export function isEntityChangeEvent(event: DashboardEvent): boolean {
+  return event.type !== "presence"
+    && event.type !== "execution"
+    && typeof event.entityType === "string"
+    && typeof event.entityUuid === "string"
+    && typeof event.action === "string";
+}
+
 export interface DashboardExecutionEvent extends ExecutionEventBase {
   type: "execution";
 }

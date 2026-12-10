@@ -72,10 +72,7 @@ export function DaemonPresenceEntry() {
     executionsByConnection,
     setModalOpen,
   } = useAgentPresence();
-  // Optional pixel-activity bridge: present only inside a project context (where
-  // the project-scoped pixel widget is mounted and has registered `available`).
-  // On global pages the provider is absent (null) or `available` is false, so the
-  // "View activity" affordance is omitted entirely — not merely disabled.
+  // Null outside the shell provider (isolated tests): "View activity" is then omitted.
   const pixel = usePixelActivityOptional();
 
   // Online-only presence: filter to the ONLINE connection set FIRST, then group by
@@ -157,10 +154,7 @@ export function DaemonPresenceEntry() {
             executionsByConnection={executionsByConnection}
             onOpenChat={() => setModalOpen(true)}
             extraActions={
-              // "Open pixel workspace" — present ONLY inside a project context (the
-              // pixel bridge exists AND has registered availability). Opens the
-              // project-scoped pixel-canvas view via the shell↔project bridge.
-              pixel?.available ? (
+              pixel ? (
                 <Button
                   variant="ghost"
                   size="sm"

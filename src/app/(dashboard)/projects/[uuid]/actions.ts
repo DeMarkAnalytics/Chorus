@@ -9,10 +9,8 @@ import {
   updateProjectWithAgentCwds,
 } from "@/services/project-agent-cwd.service";
 import { revalidatePath } from "next/cache";
-import { getProjectWorkspaceAgents, type WorkspaceAgent } from "@/services/agent-activity.service";
 import logger from "@/lib/logger";
 import {
-  denyUnlessProjectAccess,
   denyUnlessProjectOperation,
 } from "@/lib/project-access-action";
 
@@ -91,27 +89,5 @@ export async function updateProjectAction(
       success: false,
       error: { code: "INTERNAL_ERROR", message: "Failed to update project" },
     };
-  }
-}
-
-export async function getProjectWorkspaceAgentsAction(projectUuid: string): Promise<{
-  success: boolean;
-  data?: WorkspaceAgent[];
-  error?: string;
-  accessDenied?: boolean;
-}> {
-  const auth = await getServerAuthContext();
-  if (!auth) {
-    return { success: false, error: "Unauthorized", accessDenied: true };
-  }
-  const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
-  if (denied) return { ...denied, accessDenied: true };
-
-  try {
-    const agents = await getProjectWorkspaceAgents(auth.companyUuid, projectUuid, { viewerUuid: auth.actorUuid });
-    return { success: true, data: agents };
-  } catch (error) {
-    logger.error({ err: error }, "Failed to fetch workspace agents");
-    return { success: false, error: "Failed to fetch workspace agents" };
   }
 }
