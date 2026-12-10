@@ -13,7 +13,13 @@ const mockReferenceService = vi.hoisted(() => ({
   listReferences: vi.fn(),
 }));
 
+const mockQuestionRounds = vi.hoisted(() => ({
+  hasOpenRound: vi.fn(async () => ({ open: true, roundUuid: "round-1" })),
+  QuestionRoundError: class extends Error {},
+}));
+
 vi.mock("@/services/proposal.service", () => mockProposalService);
+vi.mock("@/services/question-round.service", () => mockQuestionRounds);
 vi.mock("@/services/reference-artifact.service", () => ({
   ...mockReferenceService,
   // public.ts imports these constants at module scope to build the inline
@@ -143,6 +149,8 @@ describe("chorus_get_proposal — section parameter", () => {
     expect(parsed.references).toEqual(refs);
     // Still backward-compatible: the section view is untouched.
     expect(parsed.section).toBe("basic");
+    expect(mockQuestionRounds.hasOpenRound).toHaveBeenCalledWith("proposal", "p1", "company-1");
+    expect(parsed.questionRounds).toEqual({ open: true, pendingRoundUuid: "round-1" });
   });
 
   it("input schema accepts the four valid sections and rejects unknown values", () => {
