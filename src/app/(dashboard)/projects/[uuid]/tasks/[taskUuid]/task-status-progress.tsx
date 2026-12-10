@@ -35,7 +35,7 @@ export function TaskStatusProgress({ taskUuid, currentStatus }: TaskStatusProgre
       if (result.success) {
         router.refresh();
       } else {
-        toast.error(result.error);
+        toast.error("openRoundNumber" in result && result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber }) : result.error);
       }
     });
   };

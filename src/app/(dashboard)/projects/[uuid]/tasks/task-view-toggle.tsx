@@ -19,6 +19,8 @@ import { isAgentAssignee } from "@/lib/assignee-identity";
 import { motion } from "framer-motion";
 import { parseTaskScopeFilter, taskMatchesScope, IDEA_UUID_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
+import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
+import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 
 interface Task {
   uuid: string;
@@ -90,6 +92,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
   const isMobile = useIsMobile();
   const searchParams = useSearchParams();
   const [view, setView] = useState<"kanban" | "dag" | "list">("kanban");
+  const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
 
   const basePath = `/projects/${projectUuid}/tasks`;
   const { selectedId: selectedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath, initialSelectedTaskUuid);
@@ -303,6 +306,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
                       )}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
+                      {openQuestionTasks.has(task.uuid) && <QuestionsPendingBadge />}
                       {task.storyPoints != null && task.storyPoints > 0 && (
                         <span className="rounded bg-[#FFF3E0] dark:bg-[#3a2a12] px-2 py-0.5 text-xs font-medium text-[#E65100] dark:text-[#F0A050]">
                           {task.storyPoints}h
@@ -352,6 +356,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
           initialTasks={proposalFilteredTasks}
           currentUserUuid={currentUserUuid}
           selectedTaskUuid={selectedTaskUuid}
+          openQuestionTasks={openQuestionTasks}
           onTaskSelect={openPanel}
           onPanelClose={closePanel}
           selectedTab={selectedTab}

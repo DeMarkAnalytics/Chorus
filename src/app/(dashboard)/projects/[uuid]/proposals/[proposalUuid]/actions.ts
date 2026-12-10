@@ -99,7 +99,7 @@ export async function submitProposalAction(proposalUuid: string) {
 
     return { success: true };
   } catch (error) {
-    if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message };
+    if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
     logger.error({ err: error }, "Failed to submit proposal");
     return { success: false, error: "Failed to submit proposal" };
   }

@@ -298,7 +298,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
 
     return { success: true };
   } catch (error) {
-    if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message };
+    if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
     logger.error({ err: error }, "Failed to update task status");
     return { success: false, error: "Failed to update task status" };
   }

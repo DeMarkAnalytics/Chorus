@@ -81,17 +81,10 @@ describe("task kanban", () => {
     uuid, title, description: null, status: "in_progress", priority: "medium", storyPoints: null, proposalUuid: null, assignee: null,
   });
 
-  it("badges only the tasks with an open round and refreshes on task events", async () => {
-    openFor(["t1"]);
-    wrap(<KanbanBoard projectUuid="p" initialTasks={[task("t1", "Asked"), task("t2", "Quiet")]} currentUserUuid="u" onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />);
-    await waitFor(() => expect(within(card("Asked")).queryByText(BADGE)).toBeTruthy());
-    expect(mocks.openTargets).toHaveBeenCalledWith("p", "task");
+  it("badges only the tasks in the open-round set", () => {
+    wrap(<KanbanBoard projectUuid="p" initialTasks={[task("t1", "Asked"), task("t2", "Quiet")]} currentUserUuid="u" openQuestionTasks={new Set(["t1"])} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />);
+    expect(within(card("Asked")).queryByText(BADGE)).toBeTruthy();
     expect(within(card("Quiet")).queryByText(BADGE)).toBeNull();
-
-    // The round was resolved: the next task event clears the badge.
-    openFor([]);
-    await act(async () => mocks.typeListeners.get("task")!.forEach((cb) => cb()));
-    await waitFor(() => expect(within(card("Asked")).queryByText(BADGE)).toBeNull());
   });
 });
 
@@ -106,6 +99,11 @@ describe("proposal kanban", () => {
     await waitFor(() => expect(within(card("Asked")).queryByText(BADGE)).toBeTruthy());
     expect(mocks.openTargets).toHaveBeenCalledWith("p", "proposal");
     expect(within(card("Quiet")).queryByText(BADGE)).toBeNull();
+
+    // The round was resolved: the next proposal event clears the badge.
+    openFor([]);
+    await act(async () => mocks.typeListeners.get("proposal")!.forEach((cb) => cb()));
+    await waitFor(() => expect(within(card("Asked")).queryByText(BADGE)).toBeNull());
   });
 });
 

@@ -36,7 +36,6 @@ import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { taskMatchesScope, type TaskScopeFilter } from "./task-scope-filter";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
-import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 
 interface Task {
   uuid: string;
@@ -80,6 +79,7 @@ interface KanbanBoardProps {
   selectedTab?: string | null;
   onTabChange?: (tab: string) => void;
   scopeFilter?: TaskScopeFilter | null;
+  openQuestionTasks: Set<string>;
 }
 
 // Status color configuration
@@ -132,12 +132,11 @@ function getUnresolvedDeps(task: Task): { uuid: string; title: string; status: s
   );
 }
 
-export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scopeFilter }: KanbanBoardProps) {
+export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scopeFilter, openQuestionTasks }: KanbanBoardProps) {
   const t = useTranslations();
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
-  const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
   const [workerCounts, setWorkerCounts] = useState<Record<string, number>>({});
   const [forceDialogOpen, setForceDialogOpen] = useState(false);
   const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
@@ -287,7 +286,7 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
         setGateDialogCriteria(criteria as Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>);
         setGateDialogOpen(true);
       } else if (result2.error) {
-        toast.error(result2.error);
+        toast.error("openRoundNumber" in result2 && result2.openRoundNumber != null ? t("questions.submitBlocked", { number: result2.openRoundNumber }) : result2.error);
       }
     } else {
       // Refetch tasks to get the latest data (local update, no full-page refresh)

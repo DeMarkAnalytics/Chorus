@@ -81,7 +81,7 @@ describe("chorus_report_work — status refused by an open question round", () =
   });
 
   it("saves the report and returns the structured OPEN_QUESTION_ROUND error", async () => {
-    const refusal = new OpenQuestionRoundError("round-9", "task", TASK);
+    const refusal = new OpenQuestionRoundError("round-9", "task", TASK, 9);
     mockTaskService.updateTask.mockRejectedValue(refusal);
 
     const result = (await toolHandlers["chorus_report_work"]({

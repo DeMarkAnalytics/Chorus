@@ -23,9 +23,9 @@ describe("submitProposalAction with an open question round", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("shows the OPEN_QUESTION_ROUND message", async () => {
-    const blocked = new OpenQuestionRoundError("round-1", "proposal", "pr");
+    const blocked = new OpenQuestionRoundError("round-1", "proposal", "pr", 1);
     mockSubmit.mockRejectedValue(blocked);
-    expect(await submitProposalAction("pr")).toEqual({ success: false, error: blocked.message });
+    expect(await submitProposalAction("pr")).toEqual({ success: false, error: blocked.message, openRoundNumber: 1 });
   });
 
   it("keeps the generic message for other failures", async () => {
