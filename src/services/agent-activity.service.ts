@@ -10,11 +10,10 @@ import {
 } from "@/lib/agent-activity";
 import { freshSessionWhereClause, getReportedActivitiesForAgents } from "@/services/session.service";
 import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
-import { privateProjectMemberUuids } from "@/services/project-access.service";
+import { ProjectNotFoundError, privateProjectMemberUuids } from "@/services/project-access.service";
 import { CLI_SESSION_TRIGGER, DAEMON_OWNED_TURN, cliLeasedWhere, isCliLeased } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
 import { resolveWorkspaceScopeProjects, type WorkspaceScope } from "@/services/workspace-scope.service";
-import { ProjectNotFoundError } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 
 export interface WorkspaceAgent extends ResolvedActivity {
@@ -94,8 +93,10 @@ export async function getWorkspaceAgents(
   { auth, now = new Date() }: { auth: AuthContext; now?: Date },
 ): Promise<WorkspaceAgent[]> {
   if (auth.companyUuid !== companyUuid) throw new ProjectNotFoundError();
-  const projectUuids = await resolveWorkspaceScopeProjects(auth, scope);
-  const members = scope.kind === "project" ? await privateProjectMemberUuids(companyUuid, scope.projectUuid) : null;
+  const [projectUuids, members] = await Promise.all([
+    resolveWorkspaceScopeProjects(auth, scope),
+    scope.kind === "project" ? privateProjectMemberUuids(companyUuid, scope.projectUuid) : null,
+  ]);
   return resolveWorkspaceRoster(companyUuid, projectUuids, {
     now,
     viewerUuid: auth.actorUuid,

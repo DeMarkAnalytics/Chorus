@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockPrisma = vi.hoisted(() => ({
   project: { findMany: vi.fn() },
-  projectGroup: { findMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
@@ -18,8 +17,8 @@ vi.mock("@/services/project-group-access.service", async (importOriginal) => ({
 
 import { GroupNotFoundError } from "@/services/project-group-access.service";
 import {
-  isWorkspaceScope,
   listWorkspaceScopeOptions,
+  parseWorkspaceScope,
   resolveWorkspaceScopeProjects,
 } from "@/services/workspace-scope.service";
 
@@ -31,7 +30,6 @@ beforeEach(() => {
   access.where.mockResolvedValue(visible);
   access.group.mockResolvedValue({ group: { uuid: "g1" } });
   mockPrisma.project.findMany.mockResolvedValue([]);
-  mockPrisma.projectGroup.findMany.mockResolvedValue([]);
 });
 
 describe("resolveWorkspaceScopeProjects", () => {
@@ -52,10 +50,10 @@ describe("resolveWorkspaceScopeProjects", () => {
     expect(mockPrisma.project.findMany.mock.calls[0][0].where).toEqual({ ...visible, groupUuid: "g1" });
   });
 
-  it("denies a group the viewer cannot see before listing projects", async () => {
+  it("denies a group the viewer cannot see, whatever projects it holds", async () => {
     access.group.mockResolvedValue({ group: null });
+    mockPrisma.project.findMany.mockResolvedValue([{ uuid: "p1" }]);
     await expect(resolveWorkspaceScopeProjects(auth, { kind: "group", groupUuid: "hidden" })).rejects.toBeInstanceOf(GroupNotFoundError);
-    expect(mockPrisma.project.findMany).not.toHaveBeenCalled();
   });
 
   it("returns every accessible project for all, with no cap", async () => {
@@ -68,40 +66,42 @@ describe("resolveWorkspaceScopeProjects", () => {
 });
 
 describe("listWorkspaceScopeOptions", () => {
-  it("groups accessible projects, lists ungrouped ones, and skips groups with nothing visible", async () => {
+  it("groups accessible projects, lists ungrouped ones and orders groups by name", async () => {
+    const g1 = { uuid: "g1", name: "Zulu" };
+    const g2 = { uuid: "g2", name: "Alpha" };
     mockPrisma.project.findMany.mockResolvedValue([
-      { uuid: "p1", name: "Alpha", groupUuid: "g1" },
-      { uuid: "p2", name: "Beta", groupUuid: null },
-      { uuid: "p3", name: "Gamma", groupUuid: "g1" },
+      { uuid: "p1", name: "Alpha", group: g1 },
+      { uuid: "p2", name: "Beta", group: null },
+      { uuid: "p3", name: "Gamma", group: g1 },
+      { uuid: "p4", name: "Delta", group: g2 },
     ]);
-    mockPrisma.projectGroup.findMany.mockResolvedValue([{ uuid: "g1", name: "Group" }]);
     await expect(listWorkspaceScopeOptions(auth)).resolves.toEqual({
-      groups: [{ uuid: "g1", name: "Group", projects: [{ uuid: "p1", name: "Alpha" }, { uuid: "p3", name: "Gamma" }] }],
+      groups: [
+        { uuid: "g2", name: "Alpha", projects: [{ uuid: "p4", name: "Delta" }] },
+        { uuid: "g1", name: "Zulu", projects: [{ uuid: "p1", name: "Alpha" }, { uuid: "p3", name: "Gamma" }] },
+      ],
       ungrouped: [{ uuid: "p2", name: "Beta" }],
     });
     expect(mockPrisma.project.findMany.mock.calls[0][0].where).toBe(visible);
-    expect(mockPrisma.projectGroup.findMany.mock.calls[0][0].where)
-      .toEqual({ companyUuid: "company-1", uuid: { in: ["g1"] } });
   });
 
-  it("does not query groups when no visible project belongs to one", async () => {
-    mockPrisma.project.findMany.mockResolvedValue([{ uuid: "p2", name: "Beta", groupUuid: null }]);
+  it("returns no groups when no visible project belongs to one", async () => {
+    mockPrisma.project.findMany.mockResolvedValue([{ uuid: "p2", name: "Beta", group: null }]);
     await expect(listWorkspaceScopeOptions(auth)).resolves.toEqual({ groups: [], ungrouped: [{ uuid: "p2", name: "Beta" }] });
-    expect(mockPrisma.projectGroup.findMany).not.toHaveBeenCalled();
   });
 });
 
-describe("isWorkspaceScope", () => {
+describe("parseWorkspaceScope", () => {
   it.each([
-    [{ kind: "all" }, true],
-    [{ kind: "group", groupUuid: "g" }, true],
-    [{ kind: "project", projectUuid: "p" }, true],
-    [{ kind: "group" }, false],
-    [{ kind: "project", projectUuid: "" }, false],
-    [{ kind: "other" }, false],
-    [null, false],
-    ["all", false],
-  ])("%j -> %s", (value, expected) => {
-    expect(isWorkspaceScope(value)).toBe(expected);
+    [{ kind: "all", extra: 1 }, { kind: "all" }],
+    [{ kind: "group", groupUuid: "g", companyUuid: "x" }, { kind: "group", groupUuid: "g" }],
+    [{ kind: "project", projectUuid: "p" }, { kind: "project", projectUuid: "p" }],
+    [{ kind: "group" }, null],
+    [{ kind: "project", projectUuid: "" }, null],
+    [{ kind: "other" }, null],
+    [null, null],
+    ["all", null],
+  ])("%j -> %j", (value, expected) => {
+    expect(parseWorkspaceScope(value)).toEqual(expected);
   });
 });
