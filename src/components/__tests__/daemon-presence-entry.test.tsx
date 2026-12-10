@@ -106,9 +106,8 @@ vi.mock("@/contexts/agent-presence-context", () => ({
   useAgentPresence: () => mockPresence(),
 }));
 
-// usePixelActivityOptional is the shell↔project bridge for the "View activity"
-// affordance; mock it per-test. Default: null (no project context) — the entry
-// then omits the affordance. Tests that assert its presence set a value.
+// usePixelActivityOptional is the shell bridge for the "View activity" affordance;
+// mock it per-test. Default: null (no provider) — the entry then omits the affordance.
 const mockPixelActivity = vi.fn(() => null as unknown);
 vi.mock("@/contexts/pixel-activity-context", () => ({
   usePixelActivityOptional: () => mockPixelActivity(),
@@ -536,16 +535,10 @@ describe("DaemonPresenceEntry — pixel 'Open pixel workspace' affordance", () =
     mockPixelActivity.mockReset();
   });
 
-  it("shows 'Open pixel workspace' and opens the pixel view when a project context is available", async () => {
+  it("shows 'Open pixel workspace' wherever the shell bridge exists, global pages included, and opens the view", async () => {
     setPresence({ status: "ok", onlineCount: 0, connections: [] });
     const setOpen = vi.fn();
-    // Inside a project context: the bridge exists and reports available.
-    mockPixelActivity.mockReturnValue({
-      open: false,
-      setOpen,
-      available: true,
-      setAvailable: vi.fn(),
-    });
+    mockPixelActivity.mockReturnValue({ open: false, setOpen });
 
     const user = userEvent.setup();
     render(<DaemonPresenceEntry />);
@@ -558,7 +551,7 @@ describe("DaemonPresenceEntry — pixel 'Open pixel workspace' affordance", () =
     expect(setOpen).toHaveBeenCalledWith(true);
   });
 
-  it("omits 'Open pixel workspace' on a global page (bridge absent → null)", async () => {
+  it("omits 'Open pixel workspace' outside the shell provider (bridge absent → null)", async () => {
     setPresence({ status: "ok", onlineCount: 0, connections: [] });
     mockPixelActivity.mockReturnValue(null);
 
@@ -567,25 +560,6 @@ describe("DaemonPresenceEntry — pixel 'Open pixel workspace' affordance", () =
     await user.click(screen.getByRole("button", { name: TRIGGER_LABEL }));
 
     // The roster/CTA renders (portal mounted) but no "Open pixel workspace" action.
-    await screen.findByText("npx @chorus-aidlc/chorus daemon");
-    expect(
-      screen.queryByRole("button", { name: "Open pixel workspace" }),
-    ).toBeNull();
-  });
-
-  it("omits 'Open pixel workspace' when the bridge exists but reports NOT available (project unmounted)", async () => {
-    setPresence({ status: "ok", onlineCount: 0, connections: [] });
-    mockPixelActivity.mockReturnValue({
-      open: false,
-      setOpen: vi.fn(),
-      available: false,
-      setAvailable: vi.fn(),
-    });
-
-    const user = userEvent.setup();
-    render(<DaemonPresenceEntry />);
-    await user.click(screen.getByRole("button", { name: TRIGGER_LABEL }));
-
     await screen.findByText("npx @chorus-aidlc/chorus daemon");
     expect(
       screen.queryByRole("button", { name: "Open pixel workspace" }),

@@ -1410,6 +1410,12 @@
     "agentCountHidden": "{count} エージェント（{hidden} 件は非表示）",
     "refreshFailed": "ワークスペースの活動を更新できませんでした。",
     "inspectAgent": "エージェントを確認",
+    "scope": "ワークスペースの範囲",
+    "scopeAll": "すべてのプロジェクト",
+    "scopeGroups": "グループ",
+    "scopeProjects": "プロジェクト",
+    "scopeGroupFallback": "グループ",
+    "scopeProjectFallback": "プロジェクト",
     "relatedWork": "現在の作業",
     "agentActivity": "エージェントの活動",
     "state": {
@@ -1427,7 +1433,7 @@
       "working": "作業が進行中です",
       "researching": "調査が進行中です",
       "planning": "アイデアを検討中、または提案を作成中です",
-      "idle": "このプロジェクトに進行中の割り当てはありません",
+      "idle": "この範囲に進行中の割り当てはありません",
       "reported": "エージェントが報告した活動です"
     },
     "waitingOn": {

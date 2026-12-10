@@ -24,7 +24,7 @@ vi.mock("@/services/project-access.service", async (importOriginal) => ({
 const resolveScope = vi.hoisted(() => vi.fn());
 vi.mock("@/services/workspace-scope.service", () => ({ resolveWorkspaceScopeProjects: resolveScope }));
 
-import { getAgentActivities, getProjectWorkspaceAgents, getWorkspaceAgents } from "@/services/agent-activity.service";
+import { getAgentActivities, getWorkspaceAgents } from "@/services/agent-activity.service";
 
 const now = new Date("2026-12-08T12:00:00Z");
 const company = "company-1";
@@ -178,7 +178,7 @@ describe("getAgentActivities", () => {
 
     const result = await getAgentActivities(company, ["a1", "a2", "a3", "a4", "a5"], { now, projectUuids: ["p1"] });
     expect(result.get("a1")).toEqual({ activity: "working", source: "lifecycle",
-      entity: { type: "task", uuid: "a1", title: "Review task" } });
+      entity: { type: "task", uuid: "a1", title: "Review task", projectUuid: "p1" } });
     expect(result.get("a2")).toMatchObject({ activity: "working", entity: { uuid: "a2" } });
     expect(result.get("a3")).toEqual({ activity: "idle", source: "lifecycle" });
     expect(result.get("a4")).toEqual({ activity: "idle", source: "lifecycle" });
@@ -198,20 +198,32 @@ describe("getAgentActivities", () => {
   });
 });
 
-describe("getProjectWorkspaceAgents", () => {
-  it("includes online agents without assignments and scopes presence and work to the viewer's project", async () => {
-    getMembers.mockResolvedValue(["owner-1"]);
-    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "One" }, { uuid: "a2", name: "Two" }]);
-    mockPrisma.task.findMany.mockResolvedValue([
-      { uuid: "t1", title: "Task", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1", sessionCheckins: [] },
-    ]);
+describe("getWorkspaceAgents", () => {
+  const auth = { type: "user" as const, companyUuid: company, actorUuid: "viewer" };
+  const working = (agentUuid: string, taskUuid: string) => ({
+    uuid: taskUuid, title: taskUuid, status: "in_progress", assigneeType: "agent", assigneeUuid: agentUuid, sessionCheckins: [],
+  });
 
-    const agents = await getProjectWorkspaceAgents(company, "p1", { now });
-    expect(agents).toEqual([
-      { key: "a1", name: "One", activity: "working", source: "lifecycle", entity: { type: "task", uuid: "t1", title: "Task" } },
-      { key: "a2", name: "Two", activity: "idle", source: "lifecycle" },
+  beforeEach(() => {
+    getMembers.mockResolvedValue(null);
+    resolveScope.mockResolvedValue(["p1", "p2"]);
+    mockPrisma.agent.findMany.mockResolvedValue([
+      { uuid: "a1", name: "Busy", ownerUuid: "o1" },
+      { uuid: "a2", name: "Idle", ownerUuid: "o2" },
     ]);
-    expect(getMembers).toHaveBeenCalledWith(company, "p1");
+    mockPrisma.task.findMany.mockResolvedValue([working("a1", "t1")]);
+  });
+
+  it("scopes presence to private project members and work to the project, and links entities to their project", async () => {
+    getMembers.mockResolvedValue(["owner-1"]);
+    resolveScope.mockResolvedValue(["p1"]);
+    mockPrisma.task.findMany.mockResolvedValue([{ ...working("a1", "t1"), projectUuid: "p1" }]);
+
+    const agents = await getWorkspaceAgents(company, { kind: "project", projectUuid: "p1" }, { auth, now });
+    expect(agents).toEqual([
+      { key: "a1", name: "Busy", activity: "working", source: "lifecycle",
+        entity: { type: "task", uuid: "t1", title: "t1", projectUuid: "p1" } },
+    ]);
     expect(mockPrisma.agent.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {
         companyUuid: company,
@@ -227,38 +239,18 @@ describe("getProjectWorkspaceAgents", () => {
       where: expect.objectContaining({ companyUuid: company, projectUuid: { in: ["p1"] } }),
     }));
   });
-});
 
-describe("workspace report visibility", () => {
   it("shares the wait category and keeps unscoped reason text with the agent owner", async () => {
-    getMembers.mockResolvedValue(null);
+    mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "One", ownerUuid: "owner" }]);
     getReported.mockResolvedValue(new Map([
       ["a1", { activity: "waiting", waitingOn: "human", reason: "Private review details", reportedAt: now }],
     ]));
-    const options = { now, viewerUuid: "viewer" };
-    const [shared] = await getProjectWorkspaceAgents(company, "project", options);
+    const [shared] = await getWorkspaceAgents(company, { kind: "all" }, { auth, now });
     expect(shared).toMatchObject({ activity: "waiting", source: "reported", wait: { on: "human" } });
     expect(shared).not.toHaveProperty("reason");
-    const [owned] = await getProjectWorkspaceAgents(company, "project", { ...options, viewerUuid: "owner" });
+    const [owned] = await getWorkspaceAgents(company, { kind: "all" }, { auth: { ...auth, actorUuid: "owner" }, now });
     expect(owned.reason).toBe("Private review details");
-  });
-});
-
-describe("getWorkspaceAgents", () => {
-  const auth = { type: "user" as const, companyUuid: company, actorUuid: "viewer" };
-  const working = (agentUuid: string, taskUuid: string) => ({
-    uuid: taskUuid, title: taskUuid, status: "in_progress", assigneeType: "agent", assigneeUuid: agentUuid, sessionCheckins: [],
-  });
-
-  beforeEach(() => {
-    getMembers.mockResolvedValue(null);
-    resolveScope.mockResolvedValue(["p1", "p2"]);
-    mockPrisma.agent.findMany.mockResolvedValue([
-      { uuid: "a1", name: "Busy", ownerUuid: "o1" },
-      { uuid: "a2", name: "Idle", ownerUuid: "o2" },
-    ]);
-    mockPrisma.task.findMany.mockResolvedValue([working("a1", "t1")]);
   });
 
   it("lists every online agent for all, resolving work against the accessible projects only", async () => {

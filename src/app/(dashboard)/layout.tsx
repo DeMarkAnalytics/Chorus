@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
@@ -23,7 +23,7 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { authFetch, logout as authLogout, clearUserManager } from "@/lib/auth-client";
-import { PixelCanvasWidget } from "@/components/pixel-canvas-widget";
+import { PixelCanvasWidget, defaultWorkspaceScope } from "@/components/pixel-canvas-widget";
 import { RealtimeProvider } from "@/contexts/realtime-context";
 import { AgentPresenceProvider } from "@/contexts/agent-presence-context";
 import { PixelActivityProvider } from "@/contexts/pixel-activity-context";
@@ -154,6 +154,12 @@ export default function DashboardLayout({
       })
       .catch(() => setCurrentGroupName(null));
   }, [currentGroupUuid]);
+
+  // The workspace view opens on the current project, or on all projects elsewhere.
+  const defaultPixelScope = useMemo(
+    () => defaultWorkspaceScope(currentProjectUuid),
+    [currentProjectUuid],
+  );
 
   const isGlobalPage =
     pathname === "/projects" ||
@@ -602,10 +608,7 @@ export default function DashboardLayout({
         survives route changes and consumes the DashboardEventProvider transport
         alongside the per-route RealtimeProvider branches below. */}
     <AgentPresenceProvider>
-    {/* PixelActivityProvider — the shell↔project bridge that lets the shell-level
-        DaemonPresenceEntry open the project-scoped pixel-canvas activity view.
-        Wraps both the entry (reads `available` + toggles `open`) and the
-        project-branch PixelCanvasWidget (registers `available`, consumes `open`). */}
+    {/* PixelActivityProvider: open-state bridge between the presence entry and the workspace view. */}
     <PixelActivityProvider>
     {/* "View all" modal — mounted once in the shell, open-state bound to the
         provider's modalOpen/setModalOpen. The floating entry's "Open chat"
@@ -616,6 +619,9 @@ export default function DashboardLayout({
         here under AgentPresenceProvider so it is company-wide and appears on
         every dashboard page (replacing the sidebar pill). */}
     <DaemonPresenceEntry />
+    {/* Workspace activity view: mounted once at the shell, so "View activity" works on
+        every page. It listens on the shell event stream (no EventSource of its own). */}
+    <PixelCanvasWidget defaultScope={defaultPixelScope} />
     <div className="flex min-h-screen bg-background">
       {/* Mobile Header - visible below md */}
       <header className="fixed top-0 left-0 right-0 z-30 border-b border-border bg-card md:hidden">
@@ -658,10 +664,6 @@ export default function DashboardLayout({
       {isProjectContext && currentProjectUuid ? (
         <RealtimeProvider projectUuid={currentProjectUuid}>
           <main className="flex-1 flex flex-col overflow-auto pt-14 md:pt-0"><div className={`mx-auto w-full flex-1 flex flex-col ${isFullWidthPage ? "" : "max-w-[1200px]"}`}><PageTransition>{children}</PageTransition></div></main>
-          <PixelCanvasWidget
-            projectUuid={currentProjectUuid}
-            projectName={currentProject?.name || ""}
-          />
         </RealtimeProvider>
       ) : pathname === "/projects" || pathname.startsWith("/project-groups") ? (
         <RealtimeProvider>

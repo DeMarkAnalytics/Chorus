@@ -72,16 +72,6 @@ async function resolveWorkspaceRoster(
   });
 }
 
-/** Presence is independent of work. An assignment by itself cannot keep a sprite online. */
-export async function getProjectWorkspaceAgents(
-  companyUuid: string,
-  projectUuid: string,
-  { now = new Date(), viewerUuid }: { now?: Date; viewerUuid?: string } = {},
-): Promise<WorkspaceAgent[]> {
-  const members = await privateProjectMemberUuids(companyUuid, projectUuid);
-  return resolveWorkspaceRoster(companyUuid, [projectUuid], { now, viewerUuid, members, requireSignal: false });
-}
-
 /**
  * Online agents for a workspace scope, resolved against the projects `auth` can see.
  * `all` lists every online agent; `project` and `group` keep only agents with lifecycle
@@ -193,7 +183,7 @@ async function gatherAgentActivities(
         OR: [...assignedToAgents.OR, { sessionCheckins: { some: liveCheckin } }],
       },
       select: {
-        uuid: true, title: true, status: true, assigneeType: true, assigneeUuid: true,
+        uuid: true, projectUuid: true, title: true, status: true, assigneeType: true, assigneeUuid: true,
         sessionCheckins: {
           where: liveCheckin,
           select: { session: { select: { agentUuid: true } } },
@@ -203,7 +193,7 @@ async function gatherAgentActivities(
     }),
     prisma.idea.findMany({
       where: { companyUuid, ...project, status: "elaborating", ...assignedToAgents },
-      select: { uuid: true, title: true, assigneeType: true, assigneeUuid: true },
+      select: { uuid: true, projectUuid: true, title: true, assigneeType: true, assigneeUuid: true },
       orderBy: { updatedAt: "desc" },
     }),
     prisma.proposal.findMany({
@@ -214,7 +204,7 @@ async function gatherAgentActivities(
         createdByType: "agent",
         createdByUuid: { in: agentUuids },
       },
-      select: { uuid: true, title: true, createdByUuid: true },
+      select: { uuid: true, projectUuid: true, title: true, createdByUuid: true },
       orderBy: { updatedAt: "desc" },
     }),
     prisma.daemonSessionTurn.findMany({
@@ -251,7 +241,7 @@ async function gatherAgentActivities(
     const assignee = agentOf(t);
     const workers = new Set(t.sessionCheckins.map((checkin) => checkin.session.agentUuid));
     if (assignee && online.has(assignee) && t.assigneeType !== "user") workers.add(assignee);
-    const ref: ActivityEntityRef = { type: "task", uuid: t.uuid, title: t.title };
+    const ref: ActivityEntityRef = { type: "task", uuid: t.uuid, title: t.title, projectUuid: t.projectUuid };
     for (const worker of workers) {
       const signalsForWorker = signalsFor(signals, worker);
       push(signalsForWorker, "workingTasks", ref);
@@ -260,10 +250,10 @@ async function gatherAgentActivities(
   }
   for (const i of ideas) {
     const agentUuid = agentOf(i);
-    if (agentUuid) push(signalsFor(signals, agentUuid), "planning", { type: "idea", uuid: i.uuid, title: i.title });
+    if (agentUuid) push(signalsFor(signals, agentUuid), "planning", { type: "idea", uuid: i.uuid, title: i.title, projectUuid: i.projectUuid });
   }
   for (const p of proposals) {
-    push(signalsFor(signals, p.createdByUuid), "planning", { type: "proposal", uuid: p.uuid, title: p.title });
+    push(signalsFor(signals, p.createdByUuid), "planning", { type: "proposal", uuid: p.uuid, title: p.title, projectUuid: p.projectUuid });
   }
 
   const liveTurns = turns.filter((turn) =>
@@ -280,6 +270,7 @@ async function gatherAgentActivities(
         type: target.entityType,
         uuid: target.entityUuid,
         title: target.title,
+        projectUuid: target.projectUuid,
       });
     }
   }

@@ -1410,6 +1410,12 @@
     "agentCountHidden": "에이전트 {count}명 ({hidden}명 숨김)",
     "refreshFailed": "작업 공간 활동을 새로 고칠 수 없습니다.",
     "inspectAgent": "에이전트 살펴보기",
+    "scope": "워크스페이스 범위",
+    "scopeAll": "모든 프로젝트",
+    "scopeGroups": "그룹",
+    "scopeProjects": "프로젝트",
+    "scopeGroupFallback": "그룹",
+    "scopeProjectFallback": "프로젝트",
     "relatedWork": "현재 작업",
     "agentActivity": "에이전트 활동",
     "state": {
@@ -1427,7 +1433,7 @@
       "working": "작업이 진행 중입니다",
       "researching": "조사가 진행 중입니다",
       "planning": "아이디어를 구체화하거나 제안을 작성 중입니다",
-      "idle": "이 프로젝트에서 진행 중인 할당 항목이 없습니다",
+      "idle": "이 범위에서 진행 중인 할당 항목이 없습니다",
       "reported": "에이전트가 보고한 활동입니다"
     },
     "waitingOn": {

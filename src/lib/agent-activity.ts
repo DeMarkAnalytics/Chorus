@@ -18,6 +18,8 @@ export interface ActivityEntityRef {
   type: "task" | "idea" | "proposal";
   uuid: string;
   title?: string;
+  // Owning project, so a multi-project view can link to the entity.
+  projectUuid?: string;
 }
 
 export interface ActivityWait {
