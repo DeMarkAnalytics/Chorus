@@ -141,6 +141,15 @@ describe("question-round.service against isolated PostgreSQL", () => {
       }
     });
 
+    it.skipIf(targetType === "idea")("prefers a pending follow-up round over an answered one when roundUuid is omitted", async () => {
+      const target = { companyUuid: company, targetType, targetUuid: targets[targetType], actor: userActor(creator) };
+      await open(targetType);
+      await svc.answerRound({ ...target, answers: ANSWER_Q1 });
+      const followUp = await open(targetType);
+      const { round } = await svc.answerRound({ ...target, answers: ANSWER_Q1 });
+      expect(round.uuid).toBe(followUp.uuid);
+    });
+
     it("refuses a non-owner opener with NOT_OWNER", async () => {
       await expectCode(open(targetType, agentActor(other)), "NOT_OWNER");
     });

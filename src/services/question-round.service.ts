@@ -389,19 +389,21 @@ export async function createRound({
   return prisma.questionRound.findUniqueOrThrow({ where: { uuid: created.uuid }, include: { questions: true } });
 }
 
-/** The target's single `pending_answers` round, for answers that omit roundUuid. */
+/** The target's open round for answers that omit roundUuid: a pending round first, else an answered one. */
 export async function findActiveRoundUuid(
   companyUuid: string,
   targetType: QuestionTargetType,
   targetUuid: string
 ): Promise<string> {
-  const active = await prisma.questionRound.findMany({
-    where: { companyUuid, targetType, targetUuid, status: targetType === "idea" ? "pending_answers" : { in: openStatusesFor(targetType) } },
-    select: { uuid: true },
-  });
-  if (active.length === 0) throw new QuestionRoundError("ROUND_NOT_FOUND", "no active round to answer");
-  if (active.length > 1) throw new QuestionRoundError("INVALID_PARAM", "multiple active rounds; specify roundUuid");
-  return active[0].uuid;
+  for (const status of openStatusesFor(targetType)) {
+    const active = await prisma.questionRound.findMany({
+      where: { companyUuid, targetType, targetUuid, status },
+      select: { uuid: true },
+    });
+    if (active.length > 1) throw new QuestionRoundError("INVALID_PARAM", "multiple active rounds; specify roundUuid");
+    if (active.length === 1) return active[0].uuid;
+  }
+  throw new QuestionRoundError("ROUND_NOT_FOUND", "no active round to answer");
 }
 
 /** Validates every answer, then writes them together; returns whether every required question now has one. */
