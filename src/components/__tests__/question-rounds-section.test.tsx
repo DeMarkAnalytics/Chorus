@@ -140,6 +140,26 @@ describe("QuestionRoundsSection on a Task", () => {
     expect(onState).toHaveBeenLastCalledWith(2);
   });
 
+  it("ignores a late response for the previous target after a soft navigation", async () => {
+    let finish: (v: unknown) => void = () => {};
+    mocks.getRounds.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+    mocks.getRounds.mockResolvedValueOnce(loaded([]));
+    const onState = vi.fn();
+    const ui = (uuid: string) => (
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectAccessProvider accessLevel="editor">
+          <QuestionRoundsSection targetType="task" targetUuid={uuid} onOpenRoundChange={onState} />
+        </ProjectAccessProvider>
+      </NextIntlClientProvider>
+    );
+    const view = render(ui("task-1"));
+    view.rerender(ui("task-2"));
+    await waitFor(() => expect(onState).toHaveBeenLastCalledWith(null));
+    await act(async () => finish(loaded([round("pending_answers")])));
+    expect(screen.queryByTestId("question-rounds-section")).toBeNull();
+    expect(onState).not.toHaveBeenCalledWith(2);
+  });
+
   it("shows the refusal when resolving fails", async () => {
     mocks.getRounds.mockResolvedValue(loaded([round("answered")], OPENER));
     mocks.resolve.mockResolvedValue({ success: false, error: "Only the opener can resolve this question round" });

@@ -31,22 +31,28 @@ interface QuestionRoundsSectionProps {
 
 /** The "Questions" section on Task, Proposal and Document detail views; renders nothing until a round exists. */
 export function QuestionRoundsSection({ targetType, targetUuid, className, onOpenRoundChange }: QuestionRoundsSectionProps) {
-  const [data, setData] = useState<QuestionRoundsData | null>(null);
+  const target = `${targetType}:${targetUuid}`;
+  // Tagged with its target, so a soft navigation never shows or reports the previous target's rounds.
+  const [loaded, setLoaded] = useState<{ target: string; data: QuestionRoundsData } | null>(null);
+  const data = loaded?.target === target ? loaded.data : null;
+  const current = useRef(target);
+  current.current = target;
+  const loadedTarget = useRef<string | null>(null);
 
-  const loaded = useRef(false);
   const load = useCallback(async () => {
+    const asked = `${targetType}:${targetUuid}`;
     const result = await getQuestionRoundsAction(targetType, targetUuid).catch(() => null);
+    if (current.current !== asked) return;
     if (result?.success) {
-      loaded.current = true;
-      setData(result.data);
-    } else if (!loaded.current) {
+      loadedTarget.current = asked;
+      setLoaded({ target: asked, data: result.data });
+    } else if (loadedTarget.current !== asked) {
       // Only a first-load failure unblocks the host; the server gate still refuses an open round.
       onOpenRoundChange?.(null);
     }
   }, [targetType, targetUuid, onOpenRoundChange]);
 
   useEffect(() => {
-    setData(null);
     void load();
   }, [load]);
 
