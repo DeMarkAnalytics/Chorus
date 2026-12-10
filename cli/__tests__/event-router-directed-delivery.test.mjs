@@ -319,7 +319,7 @@ function deferred() {
 }
 
 describe("event-router exact durable identity", () => {
-  it.each(["mentioned", "task_assigned", "elaboration_verified", "start_development", "yolo_requested"])(
+  it.each(["mentioned", "task_assigned", "elaboration_verified", "start_development", "yolo_requested", "questions_answered"])(
     "reconstructs %s without unread notification lookup", async (action) => {
       const { router, enqueued, mcpClient, seen } = wire([]);
       const pending = precise(mentionNotif({ action, entityType: "task", entityUuid: "child-task" }));

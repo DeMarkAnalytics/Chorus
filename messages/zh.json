@@ -2283,6 +2283,7 @@
     "triggerElaborationVerified": "已验证",
     "triggerStartDevelopment": "开发",
     "triggerYoloRequested": "Yolo",
+    "triggerQuestionsAnswered": "问题已回答",
     "triggerUnknown": "回合",
     "turnLabel": "第 {seq} 回合",
     "usageBadgeLabel": "{total} tok",

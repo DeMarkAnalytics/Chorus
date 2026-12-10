@@ -418,6 +418,23 @@ describe("buildPrompt", () => {
     expect(p).toContain("@[Alice](user:user-1)"); // mention guidance
   });
 
+  it("questions_answered tells the opener to read the answers with chorus_get_questions on the named target", () => {
+    expect(WAKE_ACTIONS.has("questions_answered")).toBe(true);
+    expect(WAKE_ACTIONS.has("questions_requested")).toBe(false);
+    const p = buildPrompt({
+      ...TASK_NOTIF,
+      action: "questions_answered",
+      entityType: "proposal",
+      entityUuid: "prop-7",
+      entityTitle: "Widget plan",
+      message: 'Alice answered your questions on proposal "Widget plan" (round 1, roundUuid round-3)',
+    });
+    expect(p).toContain("targetType: proposal, targetUuid: prop-7");
+    expect(p).toContain('chorus_get_questions (targetType: "proposal", targetUuid: "prop-7")');
+    expect(p).toContain("round-3");
+    expect(p).toContain("@[Alice](user:user-1)");
+  });
+
   it("WAKE_ACTIONS covers the agent-relevant server notifications and excludes the noisy ones", () => {
     for (const a of [
       "task_assigned",
@@ -427,6 +444,7 @@ describe("buildPrompt", () => {
       "elaboration_verified",
       "start_development",
       "yolo_requested",
+      "questions_answered",
       "proposal_rejected",
       "proposal_approved",
       "idea_claimed",

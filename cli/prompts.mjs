@@ -374,6 +374,13 @@ function buildPromptBody(n) {
         `final done state and completion report, but do NOT merge or push a pull request ` +
         `without explicit human approval.\n${mentionGuidance(n, "idea")}`
       );
+    case "questions_answered":
+      return (
+        `[Chorus] The question round you opened on ${n.entityType} '${n.entityTitle}' is answered ` +
+        `(targetType: ${n.entityType}, targetUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${n.message}. ` +
+        `Call chorus_get_questions (targetType: "${n.entityType}", targetUuid: "${n.entityUuid}") to read the answers, ` +
+        `apply them to your work, then close the round with chorus_resolve_question_round.\n${mentionGuidance(n, n.entityType)}`
+      );
     case "proposal_rejected":
       return (
         `[Chorus] Proposal '${n.entityTitle}' was REJECTED (proposalUuid: ${n.entityUuid}, ` +
@@ -537,6 +544,8 @@ export const WAKE_ACTIONS = new Set([
   // pinned like start_development). Unlike start_development it is stage-adaptive — see
   // buildPrompt's `yolo_requested` case.
   "yolo_requested",
+  // A question round this agent opened on a task/proposal/document became fully answered.
+  "questions_answered",
   "proposal_rejected",
   "proposal_approved",
   "idea_claimed",

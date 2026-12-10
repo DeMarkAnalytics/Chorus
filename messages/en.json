@@ -2283,6 +2283,7 @@
     "triggerElaborationVerified": "Verified",
     "triggerStartDevelopment": "Develop",
     "triggerYoloRequested": "Yolo",
+    "triggerQuestionsAnswered": "Questions answered",
     "triggerUnknown": "Turn",
     "turnLabel": "Turn {seq}",
     "usageBadgeLabel": "{total} tok",

@@ -5,6 +5,7 @@ const NOOP_LOGGER = { info() {}, warn() {}, error() {} };
 const ACTION_TO_TURN_TRIGGER = {
   mentioned: "mentioned", elaboration_verified: "elaboration_verified",
   start_development: "start_development", yolo_requested: "yolo_requested",
+  questions_answered: "questions_answered",
   elaboration_requested: "elaboration", elaboration_answered: "elaboration",
   human_instruction: "human_instruction", task_assigned: "task_assigned",
   idea_creation_requested: "idea_creation_requested", research_requested: "research_requested",

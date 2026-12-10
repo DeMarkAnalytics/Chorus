@@ -226,6 +226,9 @@ export class ChorusEventRouter {
         case "yolo_requested":
           this.handleYoloRequested(notification, attribution);
           break;
+        case "questions_answered":
+          this.handleQuestionsAnswered(notification, attribution);
+          break;
         case "proposal_rejected":
           this.handleProposalRejected(notification, attribution);
           break;
@@ -443,6 +446,21 @@ export class ChorusEventRouter {
       `After reviewing, @mention the answerer to ask if they have any further questions before you proceed.\n` +
       mentionGuidance,
       this.contextKeyFor("elaboration_answered", n.entityUuid),
+      n,
+      attr
+    );
+  }
+
+  /** A question round this agent opened on a task, proposal or document became fully answered. */
+  private handleQuestionsAnswered(n: NotificationDetail, attr: WakeAttribution): void {
+    const mentionGuidance = this.buildMentionGuidance(n, n.entityType);
+
+    this.wakeWithHandoff(
+      `[Chorus] The question round you opened on ${n.entityType} '${n.entityTitle}' is answered ` +
+      `(targetType: ${n.entityType}, targetUuid: ${n.entityUuid}, projectUuid: ${n.projectUuid}): ${n.message}. ` +
+      `Call chorus_get_questions (targetType: "${n.entityType}", targetUuid: "${n.entityUuid}") to read the answers, ` +
+      `apply them to your work, then close the round with chorus_resolve_question_round.\n${mentionGuidance}`,
+      this.contextKeyFor("questions_answered", n.entityUuid),
       n,
       attr
     );

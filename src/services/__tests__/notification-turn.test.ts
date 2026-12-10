@@ -466,6 +466,13 @@ describe("triggerForAction / NOTIFICATION_ACTION_TO_TURN_TRIGGER", () => {
     expect(triggerForAction("start_development")).not.toBe("task_assigned");
   });
 
+  it("maps questions_answered to its own trigger, distinct from the elaboration wakes", () => {
+    expect(triggerForAction("questions_answered")).toBe("questions_answered");
+    expect(triggerForAction("questions_requested")).toBeNull();
+    expect(triggerForAction("elaboration_answered")).toBe("elaboration");
+    expect(triggerForAction("elaboration_verified")).toBe("elaboration_verified");
+  });
+
   it("every mapped trigger value is a member of the turn-trigger taxonomy", () => {
     const allowed = new Set([
       "task_assigned",
@@ -474,6 +481,7 @@ describe("triggerForAction / NOTIFICATION_ACTION_TO_TURN_TRIGGER", () => {
       "elaboration_verified",
       "start_development",
       "yolo_requested",
+      "questions_answered",
       "resume",
       "human_instruction",
       "idea_creation_requested",
@@ -494,6 +502,7 @@ describe("maybeCreateTurnForWakeNotification — creates exactly one pending tur
     { action: "elaboration_answered", trigger: "elaboration" },
     { action: "elaboration_verified", trigger: "elaboration_verified" },
     { action: "start_development", trigger: "start_development" },
+    { action: "questions_answered", trigger: "questions_answered" },
     { action: "task_reopened", trigger: "task_assigned" },
     { action: "task_verified", trigger: "task_assigned" },
     { action: "idea_claimed", trigger: "task_assigned" },

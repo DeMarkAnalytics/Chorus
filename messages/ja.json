@@ -2283,6 +2283,7 @@
     "triggerElaborationVerified": "確認済み",
     "triggerStartDevelopment": "開発",
     "triggerYoloRequested": "Yolo",
+    "triggerQuestionsAnswered": "質問への回答",
     "triggerUnknown": "ターン",
     "turnLabel": "ターン {seq}",
     "usageBadgeLabel": "{total} tok",

@@ -132,6 +132,8 @@ export const NOTIFICATION_ACTION_TO_TURN_TRIGGER: Record<string, TurnTrigger> = 
   // start_development — never collapsed into task_assigned, so turns stay
   // observable and the session-origin upgrade applies by design.
   yolo_requested: "yolo_requested",
+  // A question round the agent opened on a task/proposal/document became answered.
+  questions_answered: "questions_answered",
   // Human-typed instruction (子2 UI send box). Canonical text on the turn; the
   // notification carries a denormalized copy in `instructionText`.
   human_instruction: "human_instruction",
@@ -186,6 +188,8 @@ const IDEA_SESSION_ORIGIN_UPGRADE_TRIGGERS = new Set<TurnTrigger>([
   // the full-auto run must continue the idea's existing conversation, not fan
   // out to an arbitrary online cwd.
   "yolo_requested",
+  // Lands where the target's conversation lives and is narrowed to one connection (step 4b).
+  "questions_answered",
 ]);
 
 /**

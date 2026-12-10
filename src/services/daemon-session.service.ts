@@ -81,6 +81,7 @@ export const TURN_TRIGGERS = [
   "elaboration_verified",
   "start_development",
   "yolo_requested",
+  "questions_answered",
   "resume",
   "human_instruction",
   "idea_creation_requested",
