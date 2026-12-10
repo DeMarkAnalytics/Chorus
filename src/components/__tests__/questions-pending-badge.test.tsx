@@ -28,7 +28,7 @@ vi.mock("@/components/markdown-content", () => ({ MarkdownContent: ({ children }
 vi.mock("@/components/user-identity-avatar", () => ({ UserIdentityAvatar: () => null }));
 vi.mock("@/components/ui/agent-avatar", () => ({ AgentAvatar: () => null }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
-vi.mock("@/app/(dashboard)/projects/[uuid]/proposals/actions", () => ({ fetchProposalsAction: vi.fn() }));
+vi.mock("@/app/(dashboard)/projects/[uuid]/proposals/actions", () => ({ fetchProposalsAction: vi.fn(async () => ({ success: false })) }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/references-actions", () => ({ listReferencesAction: vi.fn() }));
 vi.mock("@hello-pangea/dnd", () => ({
   DragDropContext: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
