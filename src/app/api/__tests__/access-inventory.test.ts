@@ -180,6 +180,10 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
   "src/actions/project.ts#createProject": "creates a new project; creator becomes admin (access core)",
   "src/app/(dashboard)/projects/[uuid]/dashboard/panels/actions.ts#getProjectsAndGroupsAction":
     "company-wide move-target picker; listProjects/listProjectGroups filter by accessibleProjectWhere(auth)",
+  "src/app/(dashboard)/workspace-actions.ts#getWorkspaceAgentsAction":
+    "scope resolver (requireProjectAccess / getGroupAccess / accessibleProjectWhere) runs in the service",
+  "src/app/(dashboard)/workspace-actions.ts#getWorkspaceScopeOptionsAction":
+    "dropdown options come from accessibleProjectWhere(auth); no project argument",
   "src/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/actions.ts#getPmAgentsAction":
     "company-wide assignee candidates (caller's agents + company users); no project argument",
   "src/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions.ts#getDeveloperAgentsAction":
