@@ -16,6 +16,7 @@ import type {
 } from "@/types/elaboration";
 import {
   QUESTION_TARGET_TYPES,
+  isQuestionTargetType,
   type Addressee,
   type OpenRoundState,
   type QuestionActor,
@@ -49,9 +50,7 @@ export function openStatusesFor(targetType: QuestionTargetType): string[] {
   return targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"];
 }
 
-export function isQuestionTargetType(value: unknown): value is QuestionTargetType {
-  return typeof value === "string" && (QUESTION_TARGET_TYPES as readonly string[]).includes(value);
-}
+export { isQuestionTargetType };
 
 function assertTargetType(value: unknown): asserts value is QuestionTargetType {
   if (!isQuestionTargetType(value)) {

@@ -112,6 +112,7 @@ const fixture = vi.hoisted(() => {
         constructor(public code: string, message: string) { super(message); }
       },
       hasOpenRound: vi.fn(async (): Promise<{ open: boolean; roundUuid?: string }> => ({ open: false })),
+      openStatusesFor: (targetType: string) => (targetType === "idea" ? ["pending_answers"] : ["pending_answers", "answered"]),
       openRound: vi.fn(async () => ({ uuid: "round-new", status: "pending_answers" })),
       answerRound: vi.fn(async () => ({ round: { uuid: "round-private", status: "answered" }, becameAnswered: true })),
       getRounds: vi.fn(async () => []),
@@ -464,6 +465,24 @@ describe("MCP central project access", () => {
         expect(originals[name]).not.toHaveBeenCalled();
       },
     );
+
+    it("answering through a visible target cannot reach a round on a hidden one", async () => {
+      fixture.rows.questionRound.push({ uuid: "round-hidden", companyUuid: "company", targetType: "task", targetUuid: "task-private" });
+      const { handlers, originals } = register(auth("nonmember"));
+      const result = await handlers.chorus_answer_questions({ targetType: "task", targetUuid: "task-public", roundUuid: "round-hidden", answers });
+      expect(result.isError).toBe(true);
+      expect(originals.chorus_answer_questions).not.toHaveBeenCalled();
+    });
+
+    it("chorus_get_questions derives the open round from the rounds it read", async () => {
+      fixture.services.question.getRounds.mockResolvedValueOnce([
+        { uuid: "r1", status: "resolved" }, { uuid: "r2", status: "answered" }, { uuid: "r3", status: "pending_answers" },
+      ] as never);
+      const { handlers } = register(auth("editor"));
+      const result = await handlers.chorus_get_questions({ targetType: "task", targetUuid: "task-private" });
+      expect(JSON.parse((result.content[0] as { text: string }).text)).toMatchObject({ open: true, pendingRoundUuid: "r2" });
+      expect(fixture.services.question.hasOpenRound).not.toHaveBeenCalled();
+    });
 
     it("returns coded service errors as {error: {code, message}}", async () => {
       fixture.services.question.openRound.mockRejectedValueOnce(

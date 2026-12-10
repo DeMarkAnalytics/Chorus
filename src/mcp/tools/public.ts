@@ -29,11 +29,11 @@ import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
 import * as reviewRequestService from "@/services/review-request.service";
 import * as assignmentService from "@/services/assignment.service";
-import { zArray } from "./schema-utils";
+import { answerItemSchema, questionItemSchema, zArray } from "./schema-utils";
 import * as notificationService from "@/services/notification.service";
 import * as elaborationService from "@/services/elaboration.service";
 import * as questionRoundService from "@/services/question-round.service";
-import { QUESTION_TARGET_TYPES } from "@/types/question-round";
+import { QUESTION_TARGET_TYPES, type QuestionTargetType } from "@/types/question-round";
 import * as projectGroupService from "@/services/project-group.service";
 import { listGroupMembers } from "@/services/project-group-member.service";
 import * as mentionService from "@/services/mention.service";
@@ -91,7 +91,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       extra,
     });
 
-  const questionRoundSummary = async (targetType: "task" | "proposal" | "document", targetUuid: string) => {
+  const questionRoundSummary = async (targetType: QuestionTargetType, targetUuid: string) => {
     const state = await questionRoundService.hasOpenRound(targetType, targetUuid, auth.companyUuid);
     return { open: state.open, pendingRoundUuid: state.roundUuid ?? null };
   };
@@ -324,11 +324,13 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       }),
     },
     async ({ documentUuid }) => {
-      const document = await documentService.getDocument(auth.companyUuid, documentUuid);
+      const [document, questionRounds] = await Promise.all([
+        documentService.getDocument(auth.companyUuid, documentUuid),
+        questionRoundSummary("document", documentUuid),
+      ]);
       if (!document) {
         return { content: [{ type: "text", text: "Document not found" }], isError: true };
       }
-      const questionRounds = await questionRoundSummary("document", document.uuid);
       return {
         content: [{ type: "text", text: JSON.stringify({ ...document, questionRounds }, null, 2) }],
       };
@@ -946,11 +948,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID"),
         roundUuid: z.string().optional().describe("Elaboration round UUID (optional; when omitted, the active round is located automatically)"),
-        answers: zArray(z.object({
-          questionId: z.string().describe("Question ID to answer"),
-          selectedOptionId: z.string().nullable().describe("Selected option ID. Set to null for free-text 'Other' answers."),
-          customText: z.string().nullable().describe("Optional note when an option is selected, or REQUIRED free-text when selectedOptionId is null ('Other'). At least one of selectedOptionId or customText must be non-null."),
-        })).describe("Answers to submit"),
+        answers: zArray(answerItemSchema).describe("Answers to submit"),
       }),
     },
     async ({ ideaUuid, roundUuid, answers }) => {
@@ -1019,11 +1017,6 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     }],
     isError: true,
   });
-  const answerItemSchema = z.object({
-    questionId: z.string().describe("Question ID to answer"),
-    selectedOptionId: z.string().nullable().describe("Selected option ID. Set to null for a free-text 'Other' answer."),
-    customText: z.string().nullable().describe("Optional note with an option, or REQUIRED free text when selectedOptionId is null."),
-  });
 
   // chorus_ask_questions - Open a question round on any target
   server.registerTool(
@@ -1033,17 +1026,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       inputSchema: z.object({
         targetType: questionTargetSchema,
         targetUuid: z.string().describe("Target UUID"),
-        questions: zArray(z.object({
-          id: z.string().describe("Unique question identifier"),
-          text: z.string().describe("Question text"),
-          category: z.enum(["functional", "non_functional", "business_context", "technical_context", "user_scenario", "scope"]).describe("Question category"),
-          options: zArray(z.object({
-            id: z.string().describe("Option identifier"),
-            label: z.string().describe("Option label"),
-            description: z.string().optional().describe("Option description"),
-          })).describe("Answer options (2-5). Do NOT add an 'Other' option; the UI adds free text."),
-          required: z.boolean().optional().describe("Whether the question is required (default: true)"),
-        })).describe("Questions to ask (1-15 per round)"),
+        questions: zArray(questionItemSchema).describe("Questions to ask (1-15 per round)"),
         addressees: zArray(z.object({
           type: z.enum(["user", "agent"]).describe("Addressee type"),
           uuid: z.string().describe("User or agent UUID"),
@@ -1109,11 +1092,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     },
     async ({ targetType, targetUuid }) => {
       try {
-        const [rounds, open] = await Promise.all([
-          questionRoundService.getRounds({ companyUuid: auth.companyUuid, targetType, targetUuid }),
-          questionRoundService.hasOpenRound(targetType, targetUuid, auth.companyUuid),
-        ]);
-        return questionResult({ targetType, targetUuid, open: open.open, pendingRoundUuid: open.roundUuid ?? null, rounds });
+        const rounds = await questionRoundService.getRounds({ companyUuid: auth.companyUuid, targetType, targetUuid });
+        const pending = rounds.find((r) => questionRoundService.openStatusesFor(targetType).includes(r.status));
+        return questionResult({ targetType, targetUuid, open: Boolean(pending), pendingRoundUuid: pending?.uuid ?? null, rounds });
       } catch (error) {
         return questionError("get questions", error);
       }

@@ -12,6 +12,7 @@ import {
   type AccessEntityType,
 } from "@/services/project-access.service";
 import type { AgentAuthContext } from "@/types/auth";
+import { isQuestionTargetType } from "@/types/question-round";
 import { TOOL_PERMISSIONS, TOOL_READ_PERMISSIONS, type ManagedToolName, type ToolProjectAccessPolicy } from "./permission-map";
 import type { Permission } from "@/lib/authz/types";
 
@@ -67,7 +68,7 @@ function isEntityType(value: unknown): value is AccessEntityType {
     ["project", "idea", "task", "proposal", "document", "comment"].includes(value);
 }
 
-// Question tools gate on the round's target type, read or write.
+// Question tools gate on the round's target type; answering needs only read, like chorus_answer_elaboration.
 const QUESTION_TOOL_ACTIONS: Record<string, "read" | "write"> = {
   chorus_ask_questions: "write",
   chorus_answer_questions: "read",
@@ -75,7 +76,6 @@ const QUESTION_TOOL_ACTIONS: Record<string, "read" | "write"> = {
   chorus_resolve_question_round: "write",
   chorus_withdraw_question_round: "write",
 };
-const QUESTION_TARGET_TYPES = ["idea", "task", "proposal", "document"];
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
@@ -104,21 +104,20 @@ export async function authorizeToolProjectAccess(
   }
   if (toolName === "chorus_update_task" || toolName === "chorus_create_tasks") capability = "task:write";
   if (toolName === "chorus_answer_elaboration") capability = "idea:read";
-  let questionRound: { targetType: string; targetUuid: string } | undefined;
+  // A named round's stored target is authorized too, so a visible target cannot carry a hidden round.
+  let questionRound: { targetType: string; targetUuid: string } | null = null;
   const questionAction = QUESTION_TOOL_ACTIONS[toolName];
   if (questionAction) {
-    let target = typeof params.targetType === "string" ? params.targetType : undefined;
-    if (target === undefined && typeof params.roundUuid === "string") {
-      const round = await prisma.questionRound.findFirst({
+    if (typeof params.roundUuid === "string") {
+      questionRound = await prisma.questionRound.findFirst({
         where: { companyUuid: auth.companyUuid, uuid: params.roundUuid },
         select: { targetType: true, targetUuid: true },
       });
-      if (!round) notFound(toolName, "question round", params.roundUuid);
-      questionRound = round;
-      target = round.targetType;
+      if (!questionRound) notFound(toolName, "question round", params.roundUuid);
     }
-    if (!target || !QUESTION_TARGET_TYPES.includes(target)) notFound(toolName, "question round", "");
-    capability = `${target}:${questionAction}` as Permission;
+    const target = params.targetType ?? questionRound?.targetType;
+    if (!isQuestionTargetType(target)) notFound(toolName, "question round", "");
+    capability = `${target}:${questionAction}`;
   }
   if (capability && !auth.permissions.includes(capability)) {
     throw new ProjectAccessDeniedError(`Missing agent capability: ${capability}`);
@@ -178,7 +177,7 @@ export async function authorizeToolProjectAccess(
   if (isEntityType(params.targetType) && typeof params.targetUuid === "string") {
     add(params.targetType, params.targetUuid, true);
   }
-  if (questionRound && isEntityType(questionRound.targetType)) {
+  if (questionRound && isQuestionTargetType(questionRound.targetType)) {
     add(questionRound.targetType, questionRound.targetUuid);
   }
   if (typeof params.targetProjectUuid === "string") add("project", params.targetProjectUuid);

@@ -26,3 +26,23 @@ export function zArray<T extends z.ZodTypeAny>(schema: T) {
     return val;
   }, z.array(schema));
 }
+
+/** One structured question, shared by the elaboration and generic question-round tools. */
+export const questionItemSchema = z.object({
+  id: z.string().describe("Unique question identifier"),
+  text: z.string().describe("Question text"),
+  category: z.enum(["functional", "non_functional", "business_context", "technical_context", "user_scenario", "scope"]).describe("Question category"),
+  options: zArray(z.object({
+    id: z.string().describe("Option identifier"),
+    label: z.string().describe("Option label"),
+    description: z.string().optional().describe("Option description"),
+  })).describe("Answer options (2-5). Do NOT include an 'Other' option — the UI adds a free-text 'Other' to every question automatically."),
+  required: z.boolean().optional().describe("Whether the question is required (default: true)"),
+});
+
+/** One answer, shared by the elaboration and generic question-round tools. */
+export const answerItemSchema = z.object({
+  questionId: z.string().describe("Question ID to answer"),
+  selectedOptionId: z.string().nullable().describe("Selected option ID. Set to null for free-text 'Other' answers."),
+  customText: z.string().nullable().describe("Optional note when an option is selected, or REQUIRED free-text when selectedOptionId is null ('Other'). At least one of selectedOptionId or customText must be non-null."),
+});
