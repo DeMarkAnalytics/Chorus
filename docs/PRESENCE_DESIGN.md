@@ -153,7 +153,7 @@ Sessions answer "who is assigned to what work?" — presence answers "what is ha
 
 **Files:** `src/components/pixel-canvas.tsx`, `src/components/pixel-canvas-widget.tsx`
 
-A project-level visualization showing up to 7 active workers as animated pixel-art sprites. It combines both data sources:
+A workspace visualization (All projects, a group or a project, picked in the dialog header; opened from the shell-level presence entry on every page) showing up to 7 active workers as animated pixel-art sprites. It combines both data sources:
 - Session-based workers (agents with active sessions and task checkins)
 - Sessionless agents (main agents with in_progress task assignments)
 

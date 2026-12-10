@@ -76,6 +76,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const openRef = useRef(open);
+  const inFlightRef = useRef(0);
   const labels = useMemo(
     () => ({
       desks: t("zoneDesks"),
@@ -96,7 +97,10 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     if (!openRef.current) return;
     const seq = fetchSeqRef.current + 1;
     fetchSeqRef.current = seq;
-    const result = await getWorkspaceAgentsAction(scopeRef.current).catch(() => null);
+    inFlightRef.current++;
+    const result = await getWorkspaceAgentsAction(scopeRef.current).catch(() => null).finally(() => {
+      inFlightRef.current--;
+    });
     if (seq !== fetchSeqRef.current) return;
     if (!result?.success || !result.data) {
       if (result?.accessDenied) {
@@ -113,7 +117,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     const homes = assignHomeSlots(agents.map((a) => a.key), homesRef.current);
     homesRef.current = homes;
     setPlaced(placeAgents(agents, homes));
-    setSelectedKey((key) => homes.has(key) ? key : "");
+    setSelectedKey((prev) => homes.has(prev) ? prev : "");
     setOverflowCount(agents.length - homes.size);
   }, []);
 
@@ -164,23 +168,32 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const dashboardEvents = useDashboardEventsOptional();
   const subscribeEvents = dashboardEvents?.subscribe;
   const openGeneration = dashboardEvents?.openGeneration;
-  const projects = useMemo(() => scopeProjects(scope, options), [scope, options]);
+  // Read through a ref so an options reload does not resubscribe and drop a pending refresh.
+  const projectsRef = useRef<Set<string> | null>(null);
+  projectsRef.current = scopeProjects(scope, options);
   useEffect(() => {
     if (!open || !subscribeEvents) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = subscribeEvents((event) => {
-      if (!isEntityChangeEvent(event)) return;
-      if (projects && !(typeof event.projectUuid === "string" && projects.has(event.projectUuid))) return;
-      timer ??= setTimeout(() => {
+    // A fetch started while another is in flight would discard that one's response, so
+    // under steady traffic wait for the running fetch instead of starving the view.
+    const schedule = () => {
+      timer = setTimeout(() => {
+        if (inFlightRef.current > 0) return schedule();
         timer = undefined;
         void fetchAgents();
       }, EVENT_REFRESH_MS);
+    };
+    const unsubscribe = subscribeEvents((event) => {
+      if (!isEntityChangeEvent(event)) return;
+      const projects = projectsRef.current;
+      if (projects && !(typeof event.projectUuid === "string" && projects.has(event.projectUuid))) return;
+      if (!timer) schedule();
     });
     return () => {
       unsubscribe();
       clearTimeout(timer);
     };
-  }, [open, subscribeEvents, projects, fetchAgents]);
+  }, [open, subscribeEvents, fetchAgents]);
 
   // A reconnect may have dropped events, so read the roster again.
   const seenGenerationRef = useRef(openGeneration);

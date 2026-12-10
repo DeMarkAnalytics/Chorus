@@ -19,6 +19,7 @@ export function scopeKey(scope: WorkspaceScope): string {
 
 export function scopeFromKey(key: string): WorkspaceScope {
   const split = key.indexOf(":");
+  if (split < 0) return ALL_SCOPE;
   const kind = key.slice(0, split);
   const uuid = key.slice(split + 1);
   if (kind === "group") return { kind, groupUuid: uuid };

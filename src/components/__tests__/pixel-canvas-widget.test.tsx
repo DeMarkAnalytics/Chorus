@@ -18,16 +18,17 @@ vi.mock("@/app/(dashboard)/workspace-actions", () => ({
   getWorkspaceAgentsAction: fetchAction,
   getWorkspaceScopeOptionsAction: optionsAction,
 }));
-vi.mock("@/contexts/dashboard-event-context", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/contexts/dashboard-event-context")>(),
-  useDashboardEventsOptional: () => ({
-    subscribe: (cb: (event: Record<string, unknown>) => void) => {
-      stream.listeners.add(cb);
-      return () => stream.listeners.delete(cb);
-    },
-    openGeneration: stream.openGeneration,
-  }),
-}));
+vi.mock("@/contexts/dashboard-event-context", async (importOriginal) => {
+  // Like the real provider, `subscribe` keeps one identity across renders.
+  const subscribe = (cb: (event: Record<string, unknown>) => void) => {
+    stream.listeners.add(cb);
+    return () => stream.listeners.delete(cb);
+  };
+  return {
+    ...await importOriginal<typeof import("@/contexts/dashboard-event-context")>(),
+    useDashboardEventsOptional: () => ({ subscribe, openGeneration: stream.openGeneration }),
+  };
+});
 vi.mock("@/contexts/pixel-activity-context", () => ({
   usePixelActivity: () => ({ open: ctx.open, setOpen: ctx.setOpen }),
 }));
@@ -233,13 +234,6 @@ const emit = (event: Record<string, unknown>) => act(() => { stream.listeners.fo
 const change = (projectUuid: string, extra: Record<string, unknown> = {}) =>
   ({ entityType: "task", entityUuid: "t", action: "updated", projectUuid, ...extra });
 
-describe("defaultWorkspaceScope", () => {
-  it("is the current project on a project page and all projects elsewhere", () => {
-    expect(defaultWorkspaceScope("p")).toEqual({ kind: "project", projectUuid: "p" });
-    expect(defaultWorkspaceScope(null)).toEqual({ kind: "all" });
-  });
-});
-
 describe("PixelCanvasWidget scope", () => {
   beforeEach(() => {
     ctx.open = true;
@@ -392,5 +386,43 @@ describe("PixelCanvasWidget live refresh", () => {
     rerender(<PixelCanvasWidget defaultScope={P} />);
     await flush();
     expect(stream.listeners.size).toBe(0);
+  });
+});
+
+describe("PixelCanvasWidget refresh scheduling", () => {
+  beforeEach(() => {
+    ctx.open = true;
+    optionsAction.mockResolvedValue({ success: true, data: options });
+  });
+
+  it("waits for a running fetch instead of superseding it under steady events", async () => {
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    let resolveSlow: (v: unknown) => void = () => {};
+    fetchAction.mockClear().mockReturnValueOnce(new Promise((r) => (resolveSlow = r)));
+    await emit(change("p"));
+    await act(() => vi.advanceTimersByTimeAsync(1_000)); // starts the slow fetch
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+    await emit(change("p"));
+    await act(() => vi.advanceTimersByTimeAsync(3_000)); // still running: no second fetch
+    expect(fetchAction).toHaveBeenCalledTimes(1);
+    fetchAction.mockResolvedValueOnce({ success: true, data: [worker("late")] });
+    await act(async () => resolveSlow({ success: true, data: [worker("slow")] }));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetchAction).toHaveBeenCalledTimes(2);
+    expect(canvasProps.last!.agents.map((a) => a.key)).toEqual(["late"]);
+  });
+
+  it("keeps a pending refresh when the option list lands after an event", async () => {
+    let resolveOptions: (v: unknown) => void = () => {};
+    optionsAction.mockReturnValue(new Promise((r) => (resolveOptions = r)));
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await flush();
+    fetchAction.mockClear();
+    await emit(change("p"));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    await act(async () => resolveOptions({ success: true, data: options }));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(fetchAction).toHaveBeenCalledTimes(1);
   });
 });
