@@ -416,7 +416,8 @@ export async function findActiveRoundUuid(
 export async function applyAnswers(
   round: RoundRow,
   answers: AnswerInput[],
-  actor: QuestionActor
+  actor: QuestionActor,
+  openStatuses: string[] = ["pending_answers"]
 ): Promise<boolean> {
   const now = new Date();
   const writes = answers.map((answer) => {
@@ -440,20 +441,28 @@ export async function applyAnswers(
     }
     return { uuid: question.uuid, answer };
   });
-  await prisma.$transaction(
-    writes.map(({ uuid, answer }) =>
-      prisma.question.update({
-        where: { uuid },
-        data: {
-          selectedOptionId: answer.selectedOptionId,
-          customText: answer.customText,
-          answeredAt: now,
-          answeredByType: actor.type,
-          answeredByUuid: actor.uuid,
-        },
-      })
-    )
-  );
+  try {
+    await prisma.$transaction([
+      // Locks the round while it is still open, so a concurrent resolve/withdraw cannot interleave with the writes.
+      prisma.questionRound.update({ where: { uuid: round.uuid, status: { in: openStatuses } }, data: { updatedAt: now } }),
+      ...writes.map(({ uuid, answer }) =>
+        prisma.question.update({
+          where: { uuid },
+          data: {
+            selectedOptionId: answer.selectedOptionId,
+            customText: answer.customText,
+            answeredAt: now,
+            answeredByType: actor.type,
+            answeredByUuid: actor.uuid,
+          },
+        })
+      ),
+    ]);
+  } catch (error) {
+    if ((error as { code?: string }).code !== "P2025") throw error;
+    const current = await prisma.questionRound.findUnique({ where: { uuid: round.uuid }, select: { status: true } });
+    throw closedRoundError(round.targetType as QuestionTargetType, current?.status ?? "closed");
+  }
   const questions = await prisma.question.findMany({ where: { roundUuid: round.uuid } });
   return questions.filter((q) => q.required).every((q) => q.answeredAt !== null);
 }
@@ -698,7 +707,7 @@ export async function answerRound({
       throw new QuestionRoundError("INVALID_PARAM", `Question '${taken.questionId}' is already answered`);
     }
   }
-  const allRequiredAnswered = await applyAnswers(round, answers, actor);
+  const allRequiredAnswered = await applyAnswers(round, answers, actor, openStatusesFor(targetType));
   const becameAnswered = allRequiredAnswered && (await markAnswered(round.uuid));
   await emitTargetChange(companyUuid, targetType, targetUuid, actor.uuid);
   return { round: formatQuestionRound(await loadRoundOrThrow(companyUuid, round.uuid)), becameAnswered };
