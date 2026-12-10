@@ -772,14 +772,16 @@ export async function getRounds({
   return rounds.map(formatQuestionRound);
 }
 
-/** Every round on a target plus its first open round, from one read. */
+/** Every round on a target plus its open round (pending first, as findActiveRoundUuid picks), from one read. */
 export async function getQuestionState(params: {
   companyUuid: string;
   targetType: QuestionTargetType;
   targetUuid: string;
 }): Promise<{ open: boolean; pendingRoundUuid: string | null; rounds: QuestionRoundResponse[] }> {
   const rounds = await getRounds(params);
-  const pending = rounds.find((r) => openStatusesFor(params.targetType).includes(r.status));
+  const pending = openStatusesFor(params.targetType)
+    .map((status) => rounds.find((r) => r.status === status))
+    .find(Boolean);
   return { open: Boolean(pending), pendingRoundUuid: pending?.uuid ?? null, rounds };
 }
 
@@ -789,15 +791,14 @@ export async function hasOpenRound(
   companyUuid: string
 ): Promise<OpenRoundState> {
   assertTargetType(targetType);
-  const round = await prisma.questionRound.findFirst({
-    where: {
-      targetType,
-      targetUuid,
-      companyUuid,
-      status: { in: openStatusesFor(targetType) },
-    },
-    orderBy: { roundNumber: "asc" },
-    select: { uuid: true },
-  });
-  return round ? { open: true, roundUuid: round.uuid } : { open: false };
+  // Pending rounds win over answered ones so the reported round is the one awaiting answers.
+  for (const status of openStatusesFor(targetType)) {
+    const round = await prisma.questionRound.findFirst({
+      where: { targetType, targetUuid, companyUuid, status },
+      orderBy: { roundNumber: "asc" },
+      select: { uuid: true },
+    });
+    if (round) return { open: true, roundUuid: round.uuid };
+  }
+  return { open: false };
 }

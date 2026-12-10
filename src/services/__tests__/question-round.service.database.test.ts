@@ -146,6 +146,9 @@ describe("question-round.service against isolated PostgreSQL", () => {
       await open(targetType);
       await svc.answerRound({ ...target, answers: ANSWER_Q1 });
       const followUp = await open(targetType);
+      expect(await svc.hasOpenRound(targetType, targets[targetType], company)).toEqual({ open: true, roundUuid: followUp.uuid });
+      const state = await svc.getQuestionState({ companyUuid: company, targetType, targetUuid: targets[targetType] });
+      expect(state.pendingRoundUuid).toBe(followUp.uuid);
       const { round } = await svc.answerRound({ ...target, answers: ANSWER_Q1 });
       expect(round.uuid).toBe(followUp.uuid);
     });
