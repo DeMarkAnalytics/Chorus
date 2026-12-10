@@ -13,10 +13,64 @@ import { STALE_THRESHOLD_MS } from "@/services/daemon-connection.service";
 import { privateProjectMemberUuids } from "@/services/project-access.service";
 import { CLI_SESSION_TRIGGER, DAEMON_OWNED_TURN, cliLeasedWhere, isCliLeased } from "@/services/daemon-cli-lease";
 import { resolveSessionProjects } from "@/services/turn-project.service";
+import { resolveWorkspaceScopeProjects, type WorkspaceScope } from "@/services/workspace-scope.service";
+import { ProjectNotFoundError } from "@/services/project-access.service";
+import type { AuthContext } from "@/types/auth";
 
 export interface WorkspaceAgent extends ResolvedActivity {
   key: string;
   name: string;
+}
+
+const onlineAgentWhere = (companyUuid: string, now: Date) => ({
+  OR: [
+    { sessions: { some: { companyUuid, ...freshSessionWhereClause(now) } } },
+    { daemonConnections: { some: {
+      companyUuid,
+      status: "online",
+      lastSeenAt: { gte: new Date(now.getTime() - STALE_THRESHOLD_MS) },
+    } } },
+    { daemonSessions: { some: { companyUuid, ...cliLeasedWhere(now) } } },
+  ],
+});
+
+interface RosterOptions {
+  now: Date;
+  viewerUuid?: string;
+  // Owners allowed to appear (private project members); null = no narrowing.
+  members: string[] | null;
+  // Drop agents with no lifecycle signal in `projectUuids`.
+  requireSignal: boolean;
+}
+
+async function resolveWorkspaceRoster(
+  companyUuid: string,
+  projectUuids: string[],
+  { now, viewerUuid, members, requireSignal }: RosterOptions,
+): Promise<WorkspaceAgent[]> {
+  const online = await prisma.agent.findMany({
+    where: {
+      companyUuid,
+      ...(members === null ? {} : { ownerUuid: { in: members } }),
+      ...onlineAgentWhere(companyUuid, now),
+    },
+    select: { uuid: true, name: true, ownerUuid: true },
+    orderBy: { uuid: "asc" },
+  });
+  const activities = await gatherAgentActivities(companyUuid, online.map((agent) => agent.uuid), { projectUuids, now });
+  return online.flatMap(({ uuid, name, ownerUuid }) => {
+    const { activity: resolved, hasLifecycleSignal } = activities.get(uuid)!;
+    if (requireSignal && !hasLifecycleSignal) return [];
+    const { reason, ...activity } = resolved;
+    // A heartbeat is agent-wide and carries no verified project context.
+    // Only the owner can see its free text. State and wait category remain shared.
+    return [{
+      key: uuid,
+      name,
+      ...activity,
+      ...(reason && viewerUuid && ownerUuid === viewerUuid ? { reason } : {}),
+    }];
+  });
 }
 
 /** Presence is independent of work. An assignment by itself cannot keep a sprite online. */
@@ -26,34 +80,27 @@ export async function getProjectWorkspaceAgents(
   { now = new Date(), viewerUuid }: { now?: Date; viewerUuid?: string } = {},
 ): Promise<WorkspaceAgent[]> {
   const members = await privateProjectMemberUuids(companyUuid, projectUuid);
-  const online = await prisma.agent.findMany({
-    where: {
-      companyUuid,
-      ...(members === null ? {} : { ownerUuid: { in: members } }),
-      OR: [
-        { sessions: { some: { companyUuid, ...freshSessionWhereClause(now) } } },
-        { daemonConnections: { some: {
-          companyUuid,
-          status: "online",
-          lastSeenAt: { gte: new Date(now.getTime() - STALE_THRESHOLD_MS) },
-        } } },
-        { daemonSessions: { some: { companyUuid, ...cliLeasedWhere(now) } } },
-      ],
-    },
-    select: { uuid: true, name: true, ownerUuid: true },
-    orderBy: { uuid: "asc" },
-  });
-  const activities = await getAgentActivities(companyUuid, online.map((agent) => agent.uuid), { projectUuid, now });
-  return online.map(({ uuid, name, ownerUuid }) => {
-    const { reason, ...activity } = activities.get(uuid)!;
-    // A heartbeat is agent-wide and carries no verified project context.
-    // Only the owner can see its free text. State and wait category remain shared.
-    return {
-      key: uuid,
-      name,
-      ...activity,
-      ...(reason && viewerUuid && ownerUuid === viewerUuid ? { reason } : {}),
-    };
+  return resolveWorkspaceRoster(companyUuid, [projectUuid], { now, viewerUuid, members, requireSignal: false });
+}
+
+/**
+ * Online agents for a workspace scope, resolved against the projects `auth` can see.
+ * `all` lists every online agent; `project` and `group` keep only agents with lifecycle
+ * work in the scope (an agent-wide report alone does not count). Throws when the scope is not visible.
+ */
+export async function getWorkspaceAgents(
+  companyUuid: string,
+  scope: WorkspaceScope,
+  { auth, now = new Date() }: { auth: AuthContext; now?: Date },
+): Promise<WorkspaceAgent[]> {
+  if (auth.companyUuid !== companyUuid) throw new ProjectNotFoundError();
+  const projectUuids = await resolveWorkspaceScopeProjects(auth, scope);
+  const members = scope.kind === "project" ? await privateProjectMemberUuids(companyUuid, scope.projectUuid) : null;
+  return resolveWorkspaceRoster(companyUuid, projectUuids, {
+    now,
+    viewerUuid: auth.actorUuid,
+    members,
+    requireSignal: scope.kind !== "all",
   });
 }
 
@@ -62,9 +109,15 @@ const RESEARCH_TRIGGER = "research_requested";
 const WORK_STATUS_ORDER = ["in_progress", "assigned", "to_verify"];
 
 export interface AgentActivityQuery {
-  // Limit lifecycle signals to one project; reports are agent-wide.
-  projectUuid?: string;
+  // Limit lifecycle signals to these projects ([] matches none); reports are agent-wide.
+  projectUuids?: string[];
   now?: Date;
+}
+
+export interface GatheredActivity {
+  activity: ResolvedActivity;
+  // True when a task, idea, proposal or live turn inside the project filter names the agent.
+  hasLifecycleSignal: boolean;
 }
 
 type Assignee = { assigneeType: string | null; assigneeUuid: string | null };
@@ -89,9 +142,18 @@ function push<K extends keyof AgentLifecycleSignals>(
 export async function getAgentActivities(
   companyUuid: string,
   agentUuids: string[],
-  { projectUuid, now = new Date() }: AgentActivityQuery = {},
+  query: AgentActivityQuery = {},
 ): Promise<Map<string, ResolvedActivity>> {
-  const result = new Map<string, ResolvedActivity>();
+  const gathered = await gatherAgentActivities(companyUuid, agentUuids, query);
+  return new Map([...gathered].map(([agentUuid, { activity }]) => [agentUuid, activity]));
+}
+
+async function gatherAgentActivities(
+  companyUuid: string,
+  agentUuids: string[],
+  { projectUuids, now = new Date() }: AgentActivityQuery = {},
+): Promise<Map<string, GatheredActivity>> {
+  const result = new Map<string, GatheredActivity>();
   if (agentUuids.length === 0) return result;
 
   const instances = await prisma.agentInstance.findMany({
@@ -113,7 +175,8 @@ export async function getAgentActivities(
       : a.assigneeType === "agent_instance"
         ? instanceToAgent.get(a.assigneeUuid) ?? null
         : a.assigneeUuid;
-  const project = projectUuid ? { projectUuid } : {};
+  const project = projectUuids ? { projectUuid: { in: projectUuids } } : {};
+  const inScope = projectUuids && new Set(projectUuids);
 
   const liveCheckin = {
     checkoutAt: null,
@@ -210,7 +273,7 @@ export async function getAgentActivities(
     const targets = await resolveSessionProjects(companyUuid, liveTurns.map((turn) => turn.session));
     for (const turn of liveTurns) {
       const target = targets.get(turn.session.sessionId);
-      if (!target || (projectUuid && target.projectUuid !== projectUuid)) continue;
+      if (!target || (inScope && !inScope.has(target.projectUuid))) continue;
       const kind = turn.trigger === RESEARCH_TRIGGER && target.entityType === "idea" ? "researching" : "activeWork";
       push(signalsFor(signals, turn.session.agentUuid), kind, {
         type: target.entityType,
@@ -221,10 +284,10 @@ export async function getAgentActivities(
   }
 
   for (const agentUuid of agentUuids) {
-    result.set(
-      agentUuid,
-      resolveActivity({ lifecycle: signals.get(agentUuid) ?? {}, reported: reported.get(agentUuid), now }),
-    );
+    result.set(agentUuid, {
+      activity: resolveActivity({ lifecycle: signals.get(agentUuid) ?? {}, reported: reported.get(agentUuid), now }),
+      hasLifecycleSignal: signals.has(agentUuid),
+    });
   }
   return result;
 }
