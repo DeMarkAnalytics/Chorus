@@ -164409,6 +164409,1632 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "qpL0031",
+      "name": "Chorus - Questions Task Detail Questions \u2014 Light",
+      "x": 0,
+      "y": 42568,
+      "width": 560,
+      "height": 460,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qpL0030",
+          "name": "Questions section",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 12,
+          "children": [
+            {
+              "type": "frame",
+              "id": "qpL0029",
+              "name": "Section header",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qpL0027",
+                  "name": "Questions title",
+                  "content": "QUESTIONS",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "letterSpacing": 0.5
+                },
+                {
+                  "type": "text",
+                  "id": "qpL0028",
+                  "name": "Counter",
+                  "content": "2 of 2 answered",
+                  "fill": "#C67A52",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qpL0026",
+              "name": "Round card",
+              "width": "fill_container",
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "clip": true,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qpL0008",
+                  "name": "Round header",
+                  "width": "fill_container",
+                  "fill": "#F7F6F3",
+                  "padding": [
+                    12,
+                    16
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qpL0005",
+                      "name": "Round title",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qpL0001",
+                          "name": "chevron",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "chevron-down",
+                          "library": "lucide",
+                          "fill": "#6B6B6B"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qpL0003",
+                          "name": "Round number",
+                          "width": 22,
+                          "height": 22,
+                          "fill": "#888780",
+                          "cornerRadius": 11,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qpL0002",
+                              "name": "Round number text",
+                              "content": "1",
+                              "fill": "#FFFFFF",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "qpL0004",
+                          "name": "Round label",
+                          "content": "Round 1",
+                          "fill": "#2C2C2C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qpL0007",
+                      "name": "Status badge",
+                      "fill": "#E8F5E9",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qpL0006",
+                          "name": "Status badge label",
+                          "content": "Answered",
+                          "fill": "#2E7D32",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 10,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qpL0020",
+                  "name": "Round body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qpL0013",
+                      "name": "Q&A row",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qpL0011",
+                          "name": "Q row",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "justifyContent": "space_between",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qpL0009",
+                              "name": "Question",
+                              "content": "Q: Which auth providers should the module support?",
+                              "fill": "#6B6B6B",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "400",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.5
+                            },
+                            {
+                              "type": "text",
+                              "id": "qpL0010",
+                              "name": "Category",
+                              "content": "Functional",
+                              "fill": "#B0B0B0",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "400",
+                              "fontStyle": "italic"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "qpL0012",
+                          "name": "Answer",
+                          "content": "A: Google and GitHub",
+                          "fill": "#2C2C2C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "lineHeight": 1.5
+                        }
+                      ]
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "qpL0014",
+                      "name": "Divider",
+                      "fill": "#F0EEEA",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qpL0019",
+                      "name": "Q&A row",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qpL0017",
+                          "name": "Q row",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "justifyContent": "space_between",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qpL0015",
+                              "name": "Question",
+                              "content": "Q: Should sessions expire after inactivity?",
+                              "fill": "#6B6B6B",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "400",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.5
+                            },
+                            {
+                              "type": "text",
+                              "id": "qpL0016",
+                              "name": "Category",
+                              "content": "Non-functional",
+                              "fill": "#B0B0B0",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "400",
+                              "fontStyle": "italic"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "qpL0018",
+                          "name": "Answer",
+                          "content": "A: Yes, after 30 minutes",
+                          "fill": "#2C2C2C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "lineHeight": 1.5
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qpL0025",
+                  "name": "Opener actions",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "padding": [
+                    12,
+                    16
+                  ],
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qpL0022",
+                      "name": "Withdraw button",
+                      "cornerRadius": 6,
+                      "stroke": "#E5E0D8",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "padding": [
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qpL0021",
+                          "name": "Withdraw button label",
+                          "content": "Withdraw",
+                          "fill": "#2C2C2C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qpL0024",
+                      "name": "Resolve button",
+                      "fill": "#C67A52",
+                      "cornerRadius": 6,
+                      "padding": [
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qpL0023",
+                          "name": "Resolve button label",
+                          "content": "Resolve",
+                          "fill": "#FFFFFF",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qpD0031",
+      "name": "Chorus - Questions Task Detail Questions \u2014 Dark",
+      "x": 700,
+      "y": 42568,
+      "width": 560,
+      "height": 460,
+      "fill": "#211E1B",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qpD0030",
+          "name": "Questions section",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 12,
+          "children": [
+            {
+              "type": "frame",
+              "id": "qpD0029",
+              "name": "Section header",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qpD0027",
+                  "name": "Questions title",
+                  "content": "QUESTIONS",
+                  "fill": "#B7ADA3",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "letterSpacing": 0.5
+                },
+                {
+                  "type": "text",
+                  "id": "qpD0028",
+                  "name": "Counter",
+                  "content": "2 of 2 answered",
+                  "fill": "#C47447",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qpD0026",
+              "name": "Round card",
+              "width": "fill_container",
+              "fill": "#292521",
+              "cornerRadius": 12,
+              "stroke": "#49413A",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "clip": true,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qpD0008",
+                  "name": "Round header",
+                  "width": "fill_container",
+                  "fill": "#1e1d1b",
+                  "padding": [
+                    12,
+                    16
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "stroke": "#49413A",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qpD0005",
+                      "name": "Round title",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qpD0001",
+                          "name": "chevron",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "chevron-down",
+                          "library": "lucide",
+                          "fill": "#B7ADA3"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qpD0003",
+                          "name": "Round number",
+                          "width": 22,
+                          "height": 22,
+                          "fill": "#888780",
+                          "cornerRadius": 11,
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qpD0002",
+                              "name": "Round number text",
+                              "content": "1",
+                              "fill": "#FFFFFF",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "600"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "qpD0004",
+                          "name": "Round label",
+                          "content": "Round 1",
+                          "fill": "#F2EDE7",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qpD0007",
+                      "name": "Status badge",
+                      "fill": "#14281a",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qpD0006",
+                          "name": "Status badge label",
+                          "content": "Answered",
+                          "fill": "#5FD07E",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 10,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qpD0020",
+                  "name": "Round body",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qpD0013",
+                      "name": "Q&A row",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qpD0011",
+                          "name": "Q row",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "justifyContent": "space_between",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qpD0009",
+                              "name": "Question",
+                              "content": "Q: Which auth providers should the module support?",
+                              "fill": "#B7ADA3",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "400",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.5
+                            },
+                            {
+                              "type": "text",
+                              "id": "qpD0010",
+                              "name": "Category",
+                              "content": "Functional",
+                              "fill": "#8F867D",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "400",
+                              "fontStyle": "italic"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "qpD0012",
+                          "name": "Answer",
+                          "content": "A: Google and GitHub",
+                          "fill": "#F2EDE7",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "lineHeight": 1.5
+                        }
+                      ]
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "qpD0014",
+                      "name": "Divider",
+                      "fill": "#1f1e1c",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qpD0019",
+                      "name": "Q&A row",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qpD0017",
+                          "name": "Q row",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "justifyContent": "space_between",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qpD0015",
+                              "name": "Question",
+                              "content": "Q: Should sessions expire after inactivity?",
+                              "fill": "#B7ADA3",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "400",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.5
+                            },
+                            {
+                              "type": "text",
+                              "id": "qpD0016",
+                              "name": "Category",
+                              "content": "Non-functional",
+                              "fill": "#8F867D",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "400",
+                              "fontStyle": "italic"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "qpD0018",
+                          "name": "Answer",
+                          "content": "A: Yes, after 30 minutes",
+                          "fill": "#F2EDE7",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "lineHeight": 1.5
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qpD0025",
+                  "name": "Opener actions",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "padding": [
+                    12,
+                    16
+                  ],
+                  "justifyContent": "end",
+                  "alignItems": "center",
+                  "stroke": "#49413A",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qpD0022",
+                      "name": "Withdraw button",
+                      "cornerRadius": 6,
+                      "stroke": "#49413A",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "padding": [
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qpD0021",
+                          "name": "Withdraw button label",
+                          "content": "Withdraw",
+                          "fill": "#F2EDE7",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qpD0024",
+                      "name": "Resolve button",
+                      "fill": "#C47447",
+                      "cornerRadius": 6,
+                      "padding": [
+                        6,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qpD0023",
+                          "name": "Resolve button label",
+                          "content": "Resolve",
+                          "fill": "#FFFFFF",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qcL0018",
+      "name": "Chorus - Questions Task Cards (Questions pending) \u2014 Light",
+      "x": 0,
+      "y": 43128,
+      "width": 480,
+      "height": 340,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qcL0017",
+          "name": "To Do column",
+          "width": "fill_container",
+          "fill": "#FFFFFF",
+          "cornerRadius": 12,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": 14,
+          "children": [
+            {
+              "type": "frame",
+              "id": "qcL0003",
+              "name": "Column header",
+              "width": "fill_container",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qcL0001",
+                  "name": "Column title",
+                  "content": "To Do",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "qcL0002",
+                  "name": "Column count",
+                  "content": "2",
+                  "fill": "#9A9A9A",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qcL0011",
+              "name": "Task card (questions pending)",
+              "width": "fill_container",
+              "fill": "#FFFFFF",
+              "cornerRadius": 10,
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "vertical",
+              "gap": 12,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qcL0004",
+                  "name": "Task title",
+                  "content": "Implement auth module",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "frame",
+                  "id": "qcL0007",
+                  "name": "Questions pending badge",
+                  "fill": "#FFF3E0",
+                  "cornerRadius": 6,
+                  "gap": 4,
+                  "padding": [
+                    0,
+                    6
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qcL0005",
+                      "name": "message-circle-question",
+                      "width": 12,
+                      "height": 12,
+                      "icon": "message-circle-question",
+                      "library": "lucide",
+                      "fill": "#E65100"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qcL0006",
+                      "name": "Badge label",
+                      "content": "Questions pending",
+                      "fill": "#E65100",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 10,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qcL0010",
+                  "name": "Assignee",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qcL0008",
+                      "name": "bot",
+                      "width": 12,
+                      "height": 12,
+                      "icon": "bot",
+                      "library": "lucide",
+                      "fill": "#6B6B6B"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qcL0009",
+                      "name": "Assignee name",
+                      "content": "agent-alpha",
+                      "fill": "#6B6B6B",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "400"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qcL0016",
+              "name": "Task card",
+              "width": "fill_container",
+              "fill": "#FFFFFF",
+              "cornerRadius": 10,
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "vertical",
+              "gap": 12,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qcL0012",
+                  "name": "Task title",
+                  "content": "Write migration scripts",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "frame",
+                  "id": "qcL0015",
+                  "name": "Assignee",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qcL0013",
+                      "name": "bot",
+                      "width": 12,
+                      "height": 12,
+                      "icon": "bot",
+                      "library": "lucide",
+                      "fill": "#6B6B6B"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qcL0014",
+                      "name": "Assignee name",
+                      "content": "agent-beta",
+                      "fill": "#6B6B6B",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "400"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qcD0018",
+      "name": "Chorus - Questions Task Cards (Questions pending) \u2014 Dark",
+      "x": 700,
+      "y": 43128,
+      "width": 480,
+      "height": 340,
+      "fill": "#211E1B",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qcD0017",
+          "name": "To Do column",
+          "width": "fill_container",
+          "fill": "#211E1B",
+          "cornerRadius": 12,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": 14,
+          "children": [
+            {
+              "type": "frame",
+              "id": "qcD0003",
+              "name": "Column header",
+              "width": "fill_container",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qcD0001",
+                  "name": "Column title",
+                  "content": "To Do",
+                  "fill": "#F2EDE7",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "qcD0002",
+                  "name": "Column count",
+                  "content": "2",
+                  "fill": "#8F867D",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qcD0011",
+              "name": "Task card (questions pending)",
+              "width": "fill_container",
+              "fill": "#292521",
+              "cornerRadius": 10,
+              "stroke": "#49413A",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "vertical",
+              "gap": 12,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qcD0004",
+                  "name": "Task title",
+                  "content": "Implement auth module",
+                  "fill": "#F2EDE7",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "frame",
+                  "id": "qcD0007",
+                  "name": "Questions pending badge",
+                  "fill": "#3a2a12",
+                  "cornerRadius": 6,
+                  "gap": 4,
+                  "padding": [
+                    0,
+                    6
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qcD0005",
+                      "name": "message-circle-question",
+                      "width": 12,
+                      "height": 12,
+                      "icon": "message-circle-question",
+                      "library": "lucide",
+                      "fill": "#F0A050"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qcD0006",
+                      "name": "Badge label",
+                      "content": "Questions pending",
+                      "fill": "#F0A050",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 10,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qcD0010",
+                  "name": "Assignee",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qcD0008",
+                      "name": "bot",
+                      "width": 12,
+                      "height": 12,
+                      "icon": "bot",
+                      "library": "lucide",
+                      "fill": "#B7ADA3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qcD0009",
+                      "name": "Assignee name",
+                      "content": "agent-alpha",
+                      "fill": "#B7ADA3",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "400"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qcD0016",
+              "name": "Task card",
+              "width": "fill_container",
+              "fill": "#292521",
+              "cornerRadius": 10,
+              "stroke": "#49413A",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "vertical",
+              "gap": 12,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qcD0012",
+                  "name": "Task title",
+                  "content": "Write migration scripts",
+                  "fill": "#F2EDE7",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "600",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                },
+                {
+                  "type": "frame",
+                  "id": "qcD0015",
+                  "name": "Assignee",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qcD0013",
+                      "name": "bot",
+                      "width": 12,
+                      "height": 12,
+                      "icon": "bot",
+                      "library": "lucide",
+                      "fill": "#B7ADA3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qcD0014",
+                      "name": "Assignee name",
+                      "content": "agent-beta",
+                      "fill": "#B7ADA3",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "400"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qsL0007",
+      "name": "Chorus - Questions Submit Blocked Tooltip \u2014 Light",
+      "x": 0,
+      "y": 43568,
+      "width": 560,
+      "height": 240,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qsL0006",
+          "name": "Disabled submit with tooltip",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "qsL0002",
+              "name": "Tooltip",
+              "width": 256,
+              "fill": "#2C2C2C",
+              "cornerRadius": 6,
+              "padding": [
+                6,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qsL0001",
+                  "name": "Tooltip text",
+                  "content": "Question round 1 is still open. Its opener must resolve or withdraw it before this can be submitted.",
+                  "fill": "#FAF8F4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qsL0005",
+              "name": "Submit for Review button (disabled)",
+              "fill": "#9CA3AF",
+              "cornerRadius": 8,
+              "gap": 6,
+              "padding": [
+                10,
+                20
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "qsL0003",
+                  "name": "send",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "send",
+                  "library": "lucide",
+                  "fill": "#FFFFFF"
+                },
+                {
+                  "type": "text",
+                  "id": "qsL0004",
+                  "name": "Submit label",
+                  "content": "Submit for Review",
+                  "fill": "#FFFFFF",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qsD0007",
+      "name": "Chorus - Questions Submit Blocked Tooltip \u2014 Dark",
+      "x": 700,
+      "y": 43568,
+      "width": 560,
+      "height": 240,
+      "fill": "#211E1B",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qsD0006",
+          "name": "Disabled submit with tooltip",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "qsD0002",
+              "name": "Tooltip",
+              "width": 256,
+              "fill": "#F2EDE7",
+              "cornerRadius": 6,
+              "padding": [
+                6,
+                12
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "qsD0001",
+                  "name": "Tooltip text",
+                  "content": "Question round 1 is still open. Its opener must resolve or withdraw it before this can be submitted.",
+                  "fill": "#211E1B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "textGrowth": "fixed-width",
+                  "width": "fill_container",
+                  "lineHeight": 1.5
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qsD0005",
+              "name": "Submit for Review button (disabled)",
+              "fill": "#49413A",
+              "cornerRadius": 8,
+              "gap": 6,
+              "padding": [
+                10,
+                20
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "qsD0003",
+                  "name": "send",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "send",
+                  "library": "lucide",
+                  "fill": "#8F867D"
+                },
+                {
+                  "type": "text",
+                  "id": "qsD0004",
+                  "name": "Submit label",
+                  "content": "Submit for Review",
+                  "fill": "#8F867D",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qdL0010",
+      "name": "Chorus - Questions Withdraw Confirm Dialog \u2014 Light",
+      "x": 0,
+      "y": 43908,
+      "width": 600,
+      "height": 340,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "layout": "none",
+      "clip": true,
+      "children": [
+        {
+          "type": "rectangle",
+          "id": "qdL0001",
+          "name": "Overlay",
+          "x": 0,
+          "y": 0,
+          "fill": "#00000066",
+          "width": 600,
+          "height": 340
+        },
+        {
+          "type": "frame",
+          "id": "qdL0009",
+          "name": "Withdraw dialog",
+          "x": 44,
+          "y": 70,
+          "width": 512,
+          "fill": "#FFFFFF",
+          "cornerRadius": 12,
+          "layout": "vertical",
+          "gap": 16,
+          "padding": 24,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "effect": {
+            "type": "shadow",
+            "shadowType": "outer",
+            "color": "#00000033",
+            "offset": {
+              "x": 0,
+              "y": 8
+            },
+            "blur": 32,
+            "spread": 4
+          },
+          "children": [
+            {
+              "type": "text",
+              "id": "qdL0002",
+              "name": "Title",
+              "content": "Withdraw round 1?",
+              "fill": "#2C2C2C",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 18,
+              "fontWeight": "600"
+            },
+            {
+              "type": "text",
+              "id": "qdL0003",
+              "name": "Description",
+              "content": "Unanswered questions in this round will be closed, and it will stop blocking submission. Answers already given are kept.",
+              "fill": "#6B6B6B",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "qdL0008",
+              "name": "Footer",
+              "width": "fill_container",
+              "gap": 8,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qdL0005",
+                  "name": "Cancel button",
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qdL0004",
+                      "name": "Cancel button label",
+                      "content": "Cancel",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qdL0007",
+                  "name": "Withdraw button",
+                  "fill": "#C67A52",
+                  "cornerRadius": 6,
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qdL0006",
+                      "name": "Withdraw button label",
+                      "content": "Withdraw",
+                      "fill": "#FFFFFF",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qdD0010",
+      "name": "Chorus - Questions Withdraw Confirm Dialog \u2014 Dark",
+      "x": 700,
+      "y": 43908,
+      "width": 600,
+      "height": 340,
+      "fill": "#211E1B",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "layout": "none",
+      "clip": true,
+      "children": [
+        {
+          "type": "rectangle",
+          "id": "qdD0001",
+          "name": "Overlay",
+          "x": 0,
+          "y": 0,
+          "fill": "#00000099",
+          "width": 600,
+          "height": 340
+        },
+        {
+          "type": "frame",
+          "id": "qdD0009",
+          "name": "Withdraw dialog",
+          "x": 44,
+          "y": 70,
+          "width": 512,
+          "fill": "#292521",
+          "cornerRadius": 12,
+          "layout": "vertical",
+          "gap": 16,
+          "padding": 24,
+          "stroke": "#49413A",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "effect": {
+            "type": "shadow",
+            "shadowType": "outer",
+            "color": "#00000066",
+            "offset": {
+              "x": 0,
+              "y": 8
+            },
+            "blur": 32,
+            "spread": 4
+          },
+          "children": [
+            {
+              "type": "text",
+              "id": "qdD0002",
+              "name": "Title",
+              "content": "Withdraw round 1?",
+              "fill": "#F2EDE7",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 18,
+              "fontWeight": "600"
+            },
+            {
+              "type": "text",
+              "id": "qdD0003",
+              "name": "Description",
+              "content": "Unanswered questions in this round will be closed, and it will stop blocking submission. Answers already given are kept.",
+              "fill": "#B7ADA3",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "400",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "lineHeight": 1.5
+            },
+            {
+              "type": "frame",
+              "id": "qdD0008",
+              "name": "Footer",
+              "width": "fill_container",
+              "gap": 8,
+              "justifyContent": "end",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qdD0005",
+                  "name": "Cancel button",
+                  "cornerRadius": 6,
+                  "stroke": "#49413A",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qdD0004",
+                      "name": "Cancel button label",
+                      "content": "Cancel",
+                      "fill": "#F2EDE7",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qdD0007",
+                  "name": "Withdraw button",
+                  "fill": "#C47447",
+                  "cornerRadius": 6,
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qdD0006",
+                      "name": "Withdraw button label",
+                      "content": "Withdraw",
+                      "fill": "#FFFFFF",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {
