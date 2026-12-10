@@ -138,6 +138,15 @@ export const TOOL_READ_PERMISSIONS: Record<string, Permission> = {
   chorus_get_documents: "document:read",
 };
 
+// Question tools take their capability from the target: `<targetType>:<action>`. Answering needs only read.
+export const TOOL_TARGET_ACTIONS: Record<string, "read" | "write"> = {
+  chorus_ask_questions: "write",
+  chorus_answer_questions: "read",
+  chorus_get_questions: "read",
+  chorus_resolve_question_round: "write",
+  chorus_withdraw_question_round: "write",
+};
+
 export type ToolProjectAccessPolicy =
   | { scope: "resource"; required: "viewer" | "editor" | "manage_project" }
   | { scope: "group" }

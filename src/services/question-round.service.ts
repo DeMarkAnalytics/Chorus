@@ -770,6 +770,17 @@ export async function getRounds({
   return rounds.map(formatQuestionRound);
 }
 
+/** Every round on a target plus its first open round, from one read. */
+export async function getQuestionState(params: {
+  companyUuid: string;
+  targetType: QuestionTargetType;
+  targetUuid: string;
+}): Promise<{ open: boolean; pendingRoundUuid: string | null; rounds: QuestionRoundResponse[] }> {
+  const rounds = await getRounds(params);
+  const pending = rounds.find((r) => openStatusesFor(params.targetType).includes(r.status));
+  return { open: Boolean(pending), pendingRoundUuid: pending?.uuid ?? null, rounds };
+}
+
 export async function hasOpenRound(
   targetType: QuestionTargetType,
   targetUuid: string,

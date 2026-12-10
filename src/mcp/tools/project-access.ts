@@ -13,7 +13,7 @@ import {
 } from "@/services/project-access.service";
 import type { AgentAuthContext } from "@/types/auth";
 import { isQuestionTargetType } from "@/types/question-round";
-import { TOOL_PERMISSIONS, TOOL_READ_PERMISSIONS, type ManagedToolName, type ToolProjectAccessPolicy } from "./permission-map";
+import { TOOL_PERMISSIONS, TOOL_READ_PERMISSIONS, TOOL_TARGET_ACTIONS, type ManagedToolName, type ToolProjectAccessPolicy } from "./permission-map";
 import type { Permission } from "@/lib/authz/types";
 
 export interface AuthorizedResource {
@@ -68,14 +68,6 @@ function isEntityType(value: unknown): value is AccessEntityType {
     ["project", "idea", "task", "proposal", "document", "comment"].includes(value);
 }
 
-// Question tools gate on the round's target type; answering needs only read, like chorus_answer_elaboration.
-const QUESTION_TOOL_ACTIONS: Record<string, "read" | "write"> = {
-  chorus_ask_questions: "write",
-  chorus_answer_questions: "read",
-  chorus_get_questions: "read",
-  chorus_resolve_question_round: "write",
-  chorus_withdraw_question_round: "write",
-};
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
@@ -106,14 +98,18 @@ export async function authorizeToolProjectAccess(
   if (toolName === "chorus_answer_elaboration") capability = "idea:read";
   // A named round's stored target is authorized too, so a visible target cannot carry a hidden round.
   let questionRound: { targetType: string; targetUuid: string } | null = null;
-  const questionAction = QUESTION_TOOL_ACTIONS[toolName];
+  const questionAction = TOOL_TARGET_ACTIONS[toolName];
   if (questionAction) {
     if (typeof params.roundUuid === "string") {
       questionRound = await prisma.questionRound.findFirst({
         where: { companyUuid: auth.companyUuid, uuid: params.roundUuid },
         select: { targetType: true, targetUuid: true },
       });
-      if (!questionRound) notFound(toolName, "question round", params.roundUuid);
+      const named = { targetType: params.targetType, targetUuid: params.targetUuid };
+      if (!questionRound || (named.targetType !== undefined
+        && (named.targetType !== questionRound.targetType || named.targetUuid !== questionRound.targetUuid))) {
+        notFound(toolName, "question round", params.roundUuid);
+      }
     }
     const target = params.targetType ?? questionRound?.targetType;
     if (!isQuestionTargetType(target)) notFound(toolName, "question round", "");

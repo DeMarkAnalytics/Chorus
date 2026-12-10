@@ -727,7 +727,7 @@ Service refusals come back with `isError: true` and the text
 |-----------|------|----------|-------------|
 | targetType | `idea` \| `proposal` \| `task` \| `document` | Yes | Target type |
 | targetUuid | string | Yes | Target UUID |
-| roundUuid | string | No | When omitted, the target's open round is used |
+| roundUuid | string | No | When omitted, the target's open round is used. A round on a different target reads as not found. |
 | answers | array | Yes | Same item shape as `chorus_answer_elaboration` |
 
 **Output**: The updated round JSON

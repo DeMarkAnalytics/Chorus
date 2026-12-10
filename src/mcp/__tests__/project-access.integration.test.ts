@@ -116,6 +116,7 @@ const fixture = vi.hoisted(() => {
       openRound: vi.fn(async () => ({ uuid: "round-new", status: "pending_answers" })),
       answerRound: vi.fn(async () => ({ round: { uuid: "round-private", status: "answered" }, becameAnswered: true })),
       getRounds: vi.fn(async () => []),
+      getQuestionState: vi.fn(async () => ({ open: false, pendingRoundUuid: null, rounds: [] })),
       resolveRound: vi.fn(async () => ({ uuid: "round-private", status: "resolved" })),
       withdrawRound: vi.fn(async () => ({ uuid: "round-private", status: "withdrawn" })),
     },
@@ -388,7 +389,7 @@ describe("MCP central project access", () => {
       }
       expect(fixture.services.question.openRound).toHaveBeenCalledWith(expect.objectContaining({ ...target, actor: { type: "agent", uuid: "agent" } }));
       expect(fixture.services.question.answerRound).toHaveBeenCalledWith(expect.objectContaining(target));
-      expect(fixture.services.question.getRounds).toHaveBeenCalledWith({ companyUuid: "company", ...target });
+      expect(fixture.services.question.getQuestionState).toHaveBeenCalledWith({ companyUuid: "company", ...target });
     });
 
     it.each(targets)("hides a private %s from nonmembers on every target-keyed question tool", async (targetType) => {
@@ -447,6 +448,10 @@ describe("MCP central project access", () => {
         expect((await outsider.handlers[name]({ roundUuid: "round-private" })).isError).toBe(true);
         expect(outsider.originals[name]).not.toHaveBeenCalled();
 
+        const viewer = register(auth("viewer"));
+        expect((await viewer.handlers[name]({ roundUuid: "round-private" })).isError).toBe(true);
+        expect(viewer.originals[name]).not.toHaveBeenCalled();
+
         const noWrite = register(auth("editor", [...ROLE_PRESETS.admin_agent].filter((p) => p !== "task:write")));
         expect(await noWrite.handlers[name]({ roundUuid: "round-private" })).toEqual({
           content: [{ type: "text", text: "Missing agent capability: task:write" }], isError: true,
@@ -474,14 +479,14 @@ describe("MCP central project access", () => {
       expect(originals.chorus_answer_questions).not.toHaveBeenCalled();
     });
 
-    it("chorus_get_questions derives the open round from the rounds it read", async () => {
-      fixture.services.question.getRounds.mockResolvedValueOnce([
-        { uuid: "r1", status: "resolved" }, { uuid: "r2", status: "answered" }, { uuid: "r3", status: "pending_answers" },
-      ] as never);
-      const { handlers } = register(auth("editor"));
-      const result = await handlers.chorus_get_questions({ targetType: "task", targetUuid: "task-private" });
-      expect(JSON.parse((result.content[0] as { text: string }).text)).toMatchObject({ open: true, pendingRoundUuid: "r2" });
-      expect(fixture.services.question.hasOpenRound).not.toHaveBeenCalled();
+    it("a round named with a different target reads like a missing round, before any capability check", async () => {
+      fixture.rows.questionRound.push({ uuid: "round-idea", companyUuid: "company", targetType: "idea", targetUuid: "idea-private" });
+      const { handlers, originals } = register(auth("editor", [...ROLE_PRESETS.admin_agent].filter((p) => p !== "idea:read")));
+      const mismatched = await handlers.chorus_answer_questions({ targetType: "task", targetUuid: "task-private", roundUuid: "round-idea", answers });
+      const missing = await handlers.chorus_answer_questions({ targetType: "task", targetUuid: "task-private", roundUuid: "round-missing", answers });
+      expect(mismatched).toEqual(missing);
+      expect(mismatched.isError).toBe(true);
+      expect(originals.chorus_answer_questions).not.toHaveBeenCalled();
     });
 
     it("returns coded service errors as {error: {code, message}}", async () => {

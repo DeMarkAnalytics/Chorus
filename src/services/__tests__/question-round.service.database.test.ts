@@ -123,6 +123,10 @@ describe("question-round.service against isolated PostgreSQL", () => {
 
       const listed = await svc.getRounds({ companyUuid: company, targetType, targetUuid: targets[targetType] });
       expect(listed.map((r) => r.uuid)).toEqual([round.uuid]);
+      const state = await svc.getQuestionState({ companyUuid: company, targetType, targetUuid: targets[targetType] });
+      const summary = await svc.hasOpenRound(targetType, targets[targetType], company);
+      expect({ open: state.open, roundUuid: state.pendingRoundUuid ?? undefined }).toEqual(summary);
+      expect(state.rounds).toEqual(listed);
     });
 
     it("refuses a non-owner opener with NOT_OWNER", async () => {

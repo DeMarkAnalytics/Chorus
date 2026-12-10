@@ -324,13 +324,11 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       }),
     },
     async ({ documentUuid }) => {
-      const [document, questionRounds] = await Promise.all([
-        documentService.getDocument(auth.companyUuid, documentUuid),
-        questionRoundSummary("document", documentUuid),
-      ]);
+      const document = await documentService.getDocument(auth.companyUuid, documentUuid);
       if (!document) {
         return { content: [{ type: "text", text: "Document not found" }], isError: true };
       }
+      const questionRounds = await questionRoundSummary("document", document.uuid);
       return {
         content: [{ type: "text", text: JSON.stringify({ ...document, questionRounds }, null, 2) }],
       };
@@ -1092,9 +1090,8 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     },
     async ({ targetType, targetUuid }) => {
       try {
-        const rounds = await questionRoundService.getRounds({ companyUuid: auth.companyUuid, targetType, targetUuid });
-        const pending = rounds.find((r) => questionRoundService.openStatusesFor(targetType).includes(r.status));
-        return questionResult({ targetType, targetUuid, open: Boolean(pending), pendingRoundUuid: pending?.uuid ?? null, rounds });
+        const state = await questionRoundService.getQuestionState({ companyUuid: auth.companyUuid, targetType, targetUuid });
+        return questionResult({ targetType, targetUuid, ...state });
       } catch (error) {
         return questionError("get questions", error);
       }
