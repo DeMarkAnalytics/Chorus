@@ -276,7 +276,10 @@
     "unknown": "未知",
     "system": "系统",
     "confirmDelete": "确定要删除吗？",
-    "resizePanel": "调整面板宽度"
+    "resizePanel": "调整面板宽度",
+    "viewMode": "视图",
+    "listView": "列表",
+    "gridView": "网格"
   },
   "theme": {
     "toggleLabel": "主题",
