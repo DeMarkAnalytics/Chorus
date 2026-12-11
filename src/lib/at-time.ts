@@ -1,5 +1,6 @@
 import * as chrono from "chrono-node";
 import { isValidTimezone } from "@/lib/cron";
+import { offsetAt, zonedParts } from "@/lib/schedule-calendar";
 
 export type AtAdjustment = "none" | "gap-shifted" | "overlap-earlier";
 export type AtTimeErrorReason = "when" | "timezone" | "past";
@@ -15,10 +16,12 @@ export interface ResolvedAtTime {
 }
 
 /** Exactly one of `when` (phrase) or `local` (ISO date-time, wall clock in `timezone` unless it carries Z or an offset). */
-export type AtTimeInput = { timezone: string; now?: Date } & (
-  | { when: string; local?: undefined }
-  | { local: string; when?: undefined }
-);
+export interface AtTimeInput {
+  timezone: string;
+  now?: Date;
+  when?: string;
+  local?: string;
+}
 
 export class AtTimeError extends Error {
   constructor(public reason: AtTimeErrorReason, message: string) {
@@ -31,7 +34,7 @@ export class AtTimeError extends Error {
 export const AT_PAST_SKEW_MS = 5_000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?\s*(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)?$/i;
 
 interface WallFields {
   year: number;
@@ -42,35 +45,9 @@ interface WallFields {
   second: number;
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-
-function zoneFormatter(timezone: string): Intl.DateTimeFormat {
-  let formatter = formatters.get(timezone);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-      second: "numeric",
-    });
-    formatters.set(timezone, formatter);
-  }
-  return formatter;
-}
-
 function wallFields(epochMs: number, timezone: string): WallFields {
-  const parts: Record<string, number> = {};
-  for (const { type, value } of zoneFormatter(timezone).formatToParts(new Date(epochMs))) {
-    if (type !== "literal") parts[type] = Number(value);
-  }
-  return {
-    year: parts.year, month: parts.month, day: parts.day,
-    hour: parts.hour % 24, minute: parts.minute, second: parts.second,
-  };
+  const { year, month, day, hour, minute, second } = zonedParts(new Date(epochMs), timezone);
+  return { year, month, day, hour: hour % 24, minute, second };
 }
 
 function fieldsAsUtc(f: WallFields): number {
@@ -79,11 +56,6 @@ function fieldsAsUtc(f: WallFields): number {
 
 function sameFields(a: WallFields, b: WallFields): boolean {
   return fieldsAsUtc(a) === fieldsAsUtc(b);
-}
-
-/** Zone offset from UTC at an instant, in ms (positive east). Sub-second parts are dropped. */
-function zoneOffsetMs(epochMs: number, timezone: string): number {
-  return fieldsAsUtc(wallFields(epochMs, timezone)) - Math.floor(epochMs / 1000) * 1000;
 }
 
 const pad = (value: number, width = 2) => String(value).padStart(width, "0");
@@ -95,8 +67,8 @@ function formatWallClock(f: WallFields): string {
 /** A gap time shifts forward by the gap; an overlap time takes its first occurrence (earlier instant and offset). */
 function wallToInstant(fields: WallFields, timezone: string): { epochMs: number; adjustment: AtAdjustment } {
   const asUtc = fieldsAsUtc(fields);
-  const offsetBefore = zoneOffsetMs(asUtc - DAY_MS, timezone);
-  const offsetAfter = zoneOffsetMs(asUtc + DAY_MS, timezone);
+  const offsetBefore = offsetAt(asUtc - DAY_MS, timezone);
+  const offsetAfter = offsetAt(asUtc + DAY_MS, timezone);
   const matches = [...new Set([offsetBefore, offsetAfter])]
     .map((offset) => asUtc - offset)
     .filter((epochMs) => sameFields(wallFields(epochMs, timezone), fields))
@@ -119,17 +91,15 @@ function parseLocal(local: string): Parsed {
   const match = LOCAL_PATTERN.exec(local.trim());
   const reject = () => new AtTimeError("when", `"${local}" is not a date-time like 2026-12-25T09:00 (optionally with Z or an offset)`);
   if (!match) throw reject();
-  const [, year, month, day, hour, minute, second = "0", zone] = match;
+  const [, year, month, day, hour, minute, second = "0", utc, sign, offsetHours = "0", offsetMinutes = "0"] = match;
   const fields = {
     year: Number(year), month: Number(month), day: Number(day),
     hour: Number(hour), minute: Number(minute), second: Number(second),
   };
-  if (!validFields(fields)) throw reject();
-  if (!zone) return { kind: "wall", fields };
-  if (zone.toUpperCase() === "Z") return { kind: "exact", epochMs: fieldsAsUtc(fields) };
-  const [, sign, offsetHours, offsetMinutes = "00"] = /^([+-])(\d{2}):?(\d{2})?$/.exec(zone)!;
+  if (!validFields(fields) || Number(offsetHours) > 14 || Number(offsetMinutes) > 59) throw reject();
+  if (utc) return { kind: "exact", epochMs: fieldsAsUtc(fields) };
+  if (!sign) return { kind: "wall", fields };
   const offset = (Number(offsetHours) * 60 + Number(offsetMinutes)) * 60_000 * (sign === "-" ? -1 : 1);
-  if (Number(offsetHours) > 14 || Number(offsetMinutes) > 59) throw reject();
   return { kind: "exact", epochMs: fieldsAsUtc(fields) - offset };
 }
 
@@ -154,7 +124,7 @@ function parsePhrase(when: string, timezone: string, now: Date): Parsed {
   if (!text) throw new AtTimeError("when", "A run time is required");
   // chrono takes offsets, not IANA names: pin its reference to the offset at `now` and use only
   // its wall-clock fields (or its instant for relative durations); the zone conversion is ours.
-  const referenceOffsetMinutes = Math.round(zoneOffsetMs(now.getTime(), timezone) / 60_000);
+  const referenceOffsetMinutes = Math.round(offsetAt(now.getTime(), timezone) / 60_000);
   const results = parseUnderUtc(text, now, referenceOffsetMinutes);
   if (results.length === 0) throw unreadable("Could not understand the run time");
   if (results.length > 1) throw unreadable("The run time is ambiguous (more than one date or time found)");
@@ -193,13 +163,8 @@ function addDays(f: WallFields, days: number): WallFields {
 function resolveWall(parsed: Extract<Parsed, { kind: "wall" }>, timezone: string, now: Date) {
   let fields = parsed.fields;
   let result = wallToInstant(fields, timezone);
-  if (parsed.forward === "day" || parsed.forward === "week") {
-    if (result.epochMs < now.getTime()) {
-      fields = addDays(fields, parsed.forward === "day" ? 1 : 7);
-      result = wallToInstant(fields, timezone);
-    }
-  } else if (parsed.forward === "year" && result.epochMs < now.getTime()) {
-    fields = { ...fields, year: fields.year + 1 };
+  if (parsed.forward && result.epochMs < now.getTime()) {
+    fields = parsed.forward === "year" ? { ...fields, year: fields.year + 1 } : addDays(fields, parsed.forward === "day" ? 1 : 7);
     result = wallToInstant(fields, timezone);
   }
   return { ...result, fields };

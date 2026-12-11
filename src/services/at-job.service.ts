@@ -6,6 +6,7 @@ import { lockProjectAccess } from "@/services/project-access-preview.service";
 import { ProjectNotFoundError, requireProjectAccess } from "@/services/project-access.service";
 import {
   actorAuth,
+  badRequest,
   lockSchedule,
   lockScheduleCompany,
   requireScheduleWriteAccess,
@@ -14,12 +15,12 @@ import {
   validateTemplate,
   type ScheduleActor,
   type ScheduleTemplate,
+  type ScheduleTransaction,
 } from "@/services/schedule.service";
 import type { AuthContext } from "@/types/auth";
 
 export type AtJobActor = ScheduleActor;
 export type AtJobTemplate = ScheduleTemplate;
-export type AtJobStateFilter = "pending" | "paused" | "missed";
 
 /** Exactly one of `when` (phrase) and `local` (ISO date-time) sets the run time. */
 export interface AtJobTimeInput {
@@ -39,17 +40,18 @@ export interface CreateAtJobInput extends AtJobTimeInput {
 /** Changing `timezone` needs a new run time; a new run time re-arms a missed job to pending. */
 export type UpdateAtJobInput = Partial<Omit<CreateAtJobInput, "projectUuid">>;
 
-type AtJobTransaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+type AtJobTransaction = ScheduleTransaction;
 
 const STATE_FILTERS = {
   pending: { state: "pending", enabled: true },
   paused: { state: "pending", enabled: false },
   missed: { state: "missed" },
 } as const;
-const listOrder = [{ runAt: "asc" }, { uuid: "asc" }] as const;
 
-function badRequest(reason: string, message: string): ApiError {
-  return new ApiError("BAD_REQUEST", message, 400, { reason });
+export type AtJobStateFilter = keyof typeof STATE_FILTERS;
+export interface AtJobListFilter {
+  projectUuid?: string;
+  state?: AtJobStateFilter;
 }
 
 function atJobNotFound() {
@@ -72,18 +74,21 @@ function validateName(name: string): string {
   return trimmed;
 }
 
-const hasTime = ({ when, local }: AtJobTimeInput) => when !== undefined || local !== undefined;
-
-// resolveAtTime rejects both-or-neither of `when` and `local`.
-function resolveInput({ when, local }: AtJobTimeInput, timezone: string): ResolvedAtTime {
-  return resolveAtTimeForApi({ when, local, timezone } as AtTimeInput);
+/** Runs a project-access check, hiding a project the caller cannot see behind the job's own 404. */
+async function hidingProject<T>(check: () => Promise<T>): Promise<T> {
+  try {
+    return await check();
+  } catch (error) {
+    if (error instanceof ProjectNotFoundError) throw atJobNotFound();
+    throw error;
+  }
 }
 
 export async function createAtJob(companyUuid: string, actor: AtJobActor, input: CreateAtJobInput) {
   const auth = await actorAuth(companyUuid, actor);
   const name = validateName(input.name);
   const template = validateTemplate(input.template);
-  const resolved = resolveInput(input, input.timezone);
+  const resolved = resolveAtTimeForApi({ when: input.when, local: input.local, timezone: input.timezone });
   return prisma.$transaction(async (tx) => {
     await lockScheduleCompany(tx, companyUuid);
     await lockProjectAccess(tx, companyUuid, input.projectUuid);
@@ -115,19 +120,14 @@ async function findAtJob(companyUuid: string, uuid: string, db: Pick<AtJobTransa
 export async function getAtJob(companyUuid: string, actor: AtJobActor, uuid: string): Promise<AtJob> {
   const auth = await actorAuth(companyUuid, actor);
   const atJob = await findAtJob(companyUuid, uuid);
-  try {
-    await requireProjectAccess(auth, atJob.projectUuid, "viewer");
-  } catch (error) {
-    if (error instanceof ProjectNotFoundError) throw atJobNotFound();
-    throw error;
-  }
+  await hidingProject(() => requireProjectAccess(auth, atJob.projectUuid, "viewer"));
   return atJob;
 }
 
 async function atJobListScope(
   companyUuid: string,
   actor: AtJobActor,
-  { projectUuid, state }: { projectUuid?: string; state?: AtJobStateFilter },
+  { projectUuid, state }: AtJobListFilter,
 ) {
   if (state !== undefined && !Object.hasOwn(STATE_FILTERS, state)) {
     throw badRequest("state", "At job state must be pending, paused or missed");
@@ -139,20 +139,20 @@ async function atJobListScope(
 export async function listAtJobs(
   companyUuid: string,
   actor: AtJobActor,
-  filter: { projectUuid?: string; state?: AtJobStateFilter } = {},
+  filter: AtJobListFilter = {},
 ): Promise<AtJob[]> {
   const where = await atJobListScope(companyUuid, actor, filter);
-  return prisma.atJob.findMany({ where, orderBy: [...listOrder] });
+  return prisma.atJob.findMany({ where, orderBy: [{ runAt: "asc" }, { uuid: "asc" }] });
 }
 
 export async function listAtJobPage(
   companyUuid: string,
   actor: AtJobActor,
-  { skip, take, ...filter }: { projectUuid?: string; state?: AtJobStateFilter; skip: number; take: number },
+  { skip, take, ...filter }: AtJobListFilter & { skip: number; take: number },
 ) {
   const where = await atJobListScope(companyUuid, actor, filter);
   const [atJobs, total] = await Promise.all([
-    prisma.atJob.findMany({ where, orderBy: [...listOrder], skip, take }),
+    prisma.atJob.findMany({ where, orderBy: [{ runAt: "asc" }, { uuid: "asc" }], skip, take }),
     prisma.atJob.count({ where }),
   ]);
   return { atJobs, total };
@@ -170,13 +170,10 @@ export async function withAtJobMutation<T>(
     await lockScheduleCompany(tx, companyUuid);
     await lockSchedule(tx, uuid);
     const atJob = await findAtJob(companyUuid, uuid, tx);
-    try {
+    await hidingProject(async () => {
       await lockProjectAccess(tx, companyUuid, atJob.projectUuid);
       await requireScheduleWriteAccess(auth, actor, atJob.projectUuid, tx);
-    } catch (error) {
-      if (error instanceof ProjectNotFoundError) throw atJobNotFound();
-      throw error;
-    }
+    });
     return mutate(tx, atJob, auth);
   });
 }
@@ -188,7 +185,7 @@ function requirePausable(current: AtJob) {
 }
 
 export async function updateAtJob(companyUuid: string, actor: AtJobActor, uuid: string, input: UpdateAtJobInput) {
-  const retime = hasTime(input);
+  const retime = input.when !== undefined || input.local !== undefined;
   if (input.timezone !== undefined && !retime) {
     throw badRequest("timezone", "Changing the time zone requires a new run time");
   }
@@ -198,12 +195,15 @@ export async function updateAtJob(companyUuid: string, actor: AtJobActor, uuid: 
     const assigneeUuid = input.assigneeUuid ?? current.assigneeUuid;
     if (input.enabled !== undefined && input.enabled !== current.enabled && !retime) requirePausable(current);
     await validateScheduleAssignee(companyUuid, current.projectUuid, assigneeUuid, tx);
-    const data = { name, template, assigneeUuid, enabled: input.enabled };
-    if (!retime) return tx.atJob.update({ where: { uuid, companyUuid }, data });
-    const resolved = resolveInput(input, input.timezone ?? current.timezone);
+    const resolved = retime
+      ? resolveAtTimeForApi({ when: input.when, local: input.local, timezone: input.timezone ?? current.timezone })
+      : undefined;
     return tx.atJob.update({
       where: { uuid, companyUuid },
-      data: { ...data, runAt: resolved.instant, timezone: resolved.timezone, state: "pending", lastError: null },
+      data: {
+        name, template, assigneeUuid, enabled: input.enabled,
+        ...(resolved && { runAt: resolved.instant, timezone: resolved.timezone, state: "pending", lastError: null }),
+      },
     });
   });
 }
@@ -212,19 +212,15 @@ export function deleteAtJob(companyUuid: string, actor: AtJobActor, uuid: string
   return withAtJobMutation(companyUuid, actor, uuid, (tx) => tx.atJob.delete({ where: { uuid, companyUuid } }));
 }
 
-export function pauseAtJob(companyUuid: string, actor: AtJobActor, uuid: string) {
+function setEnabled(companyUuid: string, actor: AtJobActor, uuid: string, enabled: boolean) {
   return withAtJobMutation(companyUuid, actor, uuid, (tx, current) => {
     requirePausable(current);
-    return tx.atJob.update({ where: { uuid, companyUuid }, data: { enabled: false } });
+    return tx.atJob.update({ where: { uuid, companyUuid }, data: { enabled } });
   });
 }
 
-export function resumeAtJob(companyUuid: string, actor: AtJobActor, uuid: string) {
-  return withAtJobMutation(companyUuid, actor, uuid, (tx, current) => {
-    requirePausable(current);
-    return tx.atJob.update({ where: { uuid, companyUuid }, data: { enabled: true } });
-  });
-}
+export const pauseAtJob = (companyUuid: string, actor: AtJobActor, uuid: string) => setEnabled(companyUuid, actor, uuid, false);
+export const resumeAtJob = (companyUuid: string, actor: AtJobActor, uuid: string) => setEnabled(companyUuid, actor, uuid, true);
 
 export function dismissAtJob(companyUuid: string, actor: AtJobActor, uuid: string) {
   return withAtJobMutation(companyUuid, actor, uuid, (tx, current) => {

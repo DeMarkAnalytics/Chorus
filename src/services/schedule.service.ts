@@ -48,14 +48,14 @@ export interface CreateScheduleInput {
 
 export type UpdateScheduleInput = Partial<Omit<CreateScheduleInput, "projectUuid">>;
 
-type ScheduleTransaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+export type ScheduleTransaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 const MAX_RUNS = 500;
 const PREVIEW_RUNS = 5;
 const RUN_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const newestRuns = [{ startedAt: "desc" }, { scheduledFor: "desc" }] as const;
 
-function badRequest(reason: string, message: string): ApiError {
+export function badRequest(reason: string, message: string): ApiError {
   return new ApiError("BAD_REQUEST", message, 400, { reason });
 }
 
