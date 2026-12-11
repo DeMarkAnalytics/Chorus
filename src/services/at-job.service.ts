@@ -42,10 +42,13 @@ export type UpdateAtJobInput = Partial<Omit<CreateAtJobInput, "projectUuid">>;
 
 type AtJobTransaction = ScheduleTransaction;
 
+export const AT_JOB_STATE = { pending: "pending", missed: "missed" } as const;
+export type AtJobState = (typeof AT_JOB_STATE)[keyof typeof AT_JOB_STATE];
+
 const STATE_FILTERS = {
-  pending: { state: "pending", enabled: true },
-  paused: { state: "pending", enabled: false },
-  missed: { state: "missed" },
+  pending: { state: AT_JOB_STATE.pending, enabled: true },
+  paused: { state: AT_JOB_STATE.pending, enabled: false },
+  missed: { state: AT_JOB_STATE.missed },
 } as const;
 
 export type AtJobStateFilter = keyof typeof STATE_FILTERS;
@@ -59,7 +62,7 @@ function atJobNotFound() {
 }
 
 /** The route-facing form of resolveAtTime: its failures become 400s with a `reason`. */
-export function resolveAtTimeForApi(input: AtTimeInput): ResolvedAtTime {
+export function resolveAtTimeForApi(input: Omit<AtTimeInput, "now">): ResolvedAtTime {
   try {
     return resolveAtTime(input);
   } catch (error) {
@@ -94,7 +97,7 @@ export async function createAtJob(companyUuid: string, actor: AtJobActor, input:
     await lockProjectAccess(tx, companyUuid, input.projectUuid);
     await requireScheduleWriteAccess(auth, actor, input.projectUuid, tx);
     await validateScheduleAssignee(companyUuid, input.projectUuid, input.assigneeUuid, tx);
-    return tx.atJob.create({
+    const atJob = await tx.atJob.create({
       data: {
         companyUuid,
         projectUuid: input.projectUuid,
@@ -108,6 +111,7 @@ export async function createAtJob(companyUuid: string, actor: AtJobActor, input:
         createdByUuid: actor.uuid,
       },
     });
+    return { atJob, resolved };
   });
 }
 
@@ -179,7 +183,7 @@ export async function withAtJobMutation<T>(
 }
 
 function requirePausable(current: AtJob) {
-  if (current.state === "missed") {
+  if (current.state === AT_JOB_STATE.missed) {
     throw badRequest("state", "A missed at job cannot be paused or resumed; run it late, dismiss it or change its time");
   }
 }
@@ -194,17 +198,18 @@ export async function updateAtJob(companyUuid: string, actor: AtJobActor, uuid: 
     const template = input.template === undefined ? undefined : validateTemplate(input.template);
     const assigneeUuid = input.assigneeUuid ?? current.assigneeUuid;
     if (input.enabled !== undefined && input.enabled !== current.enabled && !retime) requirePausable(current);
-    await validateScheduleAssignee(companyUuid, current.projectUuid, assigneeUuid, tx);
     const resolved = retime
       ? resolveAtTimeForApi({ when: input.when, local: input.local, timezone: input.timezone ?? current.timezone })
-      : undefined;
-    return tx.atJob.update({
+      : null;
+    await validateScheduleAssignee(companyUuid, current.projectUuid, assigneeUuid, tx);
+    const atJob = await tx.atJob.update({
       where: { uuid, companyUuid },
       data: {
         name, template, assigneeUuid, enabled: input.enabled,
-        ...(resolved && { runAt: resolved.instant, timezone: resolved.timezone, state: "pending", lastError: null }),
+        ...(resolved && { runAt: resolved.instant, timezone: resolved.timezone, state: AT_JOB_STATE.pending, lastError: null }),
       },
     });
+    return { atJob, resolved };
   });
 }
 
@@ -224,7 +229,7 @@ export const resumeAtJob = (companyUuid: string, actor: AtJobActor, uuid: string
 
 export function dismissAtJob(companyUuid: string, actor: AtJobActor, uuid: string) {
   return withAtJobMutation(companyUuid, actor, uuid, (tx, current) => {
-    if (current.state !== "missed") throw badRequest("state", "Only a missed at job can be dismissed; delete a pending one instead");
+    if (current.state !== AT_JOB_STATE.missed) throw badRequest("state", "Only a missed at job can be dismissed; delete a pending one instead");
     return tx.atJob.delete({ where: { uuid, companyUuid } });
   });
 }

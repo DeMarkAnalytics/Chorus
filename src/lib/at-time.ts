@@ -32,6 +32,9 @@ export class AtTimeError extends Error {
 
 /** Instants this far in the past still count as now, for client/server clock skew. */
 export const AT_PAST_SKEW_MS = 5_000;
+/** chrono parses synchronously and in quadratic time on whitespace runs (80k spaces took ~2 s), so input is bounded. */
+export const AT_MAX_TIME_TEXT_LENGTH = 200;
+const MAX_INSTANT_MS = Date.UTC(9999, 11, 31, 23, 59, 59);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?\s*(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)?$/i;
@@ -172,7 +175,7 @@ function resolveWall(parsed: Extract<Parsed, { kind: "wall" }>, timezone: string
 
 /**
  * The single place run instants are computed: REST preview, create/patch, MCP and the UI all call this.
- * Phrases read against the wall clock of `timezone` at `now`, never the server's own zone.
+ * Phrases read against the wall clock of `timezone` at `now`, never the server's own zone. Server-only: the TZ pin needs `process.env`.
  */
 export function resolveAtTime(input: AtTimeInput): ResolvedAtTime {
   const timezone = input.timezone?.trim() ?? "";
@@ -180,6 +183,11 @@ export function resolveAtTime(input: AtTimeInput): ResolvedAtTime {
   const now = input.now ?? new Date();
   if ((input.when === undefined) === (input.local === undefined)) {
     throw new AtTimeError("when", "Provide either a phrase (when) or a date-time (local)");
+  }
+  const text = input.when ?? input.local;
+  if (typeof text !== "string") throw new AtTimeError("when", "The run time must be text");
+  if (text.length > AT_MAX_TIME_TEXT_LENGTH) {
+    throw new AtTimeError("when", `The run time is longer than ${AT_MAX_TIME_TEXT_LENGTH} characters`);
   }
   const parsed = input.when !== undefined ? parsePhrase(input.when, timezone, now) : parseLocal(input.local!);
 
@@ -197,5 +205,6 @@ export function resolveAtTime(input: AtTimeInput): ResolvedAtTime {
   if (epochMs < now.getTime() - AT_PAST_SKEW_MS) {
     throw new AtTimeError("past", `The run time ${wallClock} (${timezone}) is in the past`);
   }
+  if (epochMs > MAX_INSTANT_MS) throw new AtTimeError("when", `The run time ${wallClock} (${timezone}) is beyond the year 9999`);
   return { instant: new Date(epochMs), timezone, wallClock, requestedWallClock: requestedWallClock ?? wallClock, adjustment };
 }

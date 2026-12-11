@@ -98,7 +98,7 @@ describe("at job service", () => {
 
   describe("create", () => {
     it("stores the resolved instant, zone, template and creator", async () => {
-      await expect(createAtJob(company, actor, { ...input, timezone: " America/Phoenix " })).resolves.toEqual(atJob);
+      await expect(createAtJob(company, actor, { ...input, timezone: " America/Phoenix " })).resolves.toMatchObject({ atJob });
       expect(db.atJob.create).toHaveBeenCalledWith({
         data: {
           companyUuid: company,
@@ -114,6 +114,12 @@ describe("at job service", () => {
         },
       });
       expect(assertAssigneeProjectAccess).toHaveBeenCalledWith(company, { type: "agent", uuid: "assignee" }, "project", db);
+    });
+
+    it("returns what the time resolved to, including a DST adjustment", async () => {
+      const { resolved } = await createAtJob(company, actor, { ...input, timezone: "America/New_York", local: "2027-03-14T02:30" });
+      expect(resolved).toMatchObject({ adjustment: "gap-shifted", requestedWallClock: "2027-03-14T02:30:00", wallClock: "2027-03-14T03:30:00" });
+      expect(db.atJob.create).toHaveBeenCalledWith({ data: expect.objectContaining({ runAt: resolved.instant }) });
     });
 
     it("resolves a phrase against the zone's wall clock", async () => {
@@ -138,6 +144,11 @@ describe("at job service", () => {
       [{ local: "2026-02-30T09:00" }, "when", "is not a date-time"],
       [{ local: undefined, when: "gibberish" }, "when", "Could not understand"],
       [{ local: undefined, when: undefined }, "when", "either a phrase"],
+      [{ local: undefined, when: `tomorrow${" ".repeat(300)}x` }, "when", "longer than 200"],
+      [{ local: "2026-12-06T09:00".padEnd(300, " ") }, "when", "longer than 200"],
+      [{ local: undefined, when: 123 as never }, "when", "must be text"],
+      [{ local: undefined, when: "in 100000 years" }, "when", "beyond the year 9999"],
+      [{ local: "9999-12-31T23:59" }, "when", "beyond the year 9999"],
       [{ when: "tomorrow 9am" }, "when", "either a phrase"],
     ])("rejects invalid input %j", async (overrides, reason, message) => {
       await expect(createAtJob(company, actor, { ...input, ...overrides })).rejects.toMatchObject({
@@ -270,7 +281,7 @@ describe("at job service", () => {
   describe("update", () => {
     it("patches name, template and assignee without touching the time or state", async () => {
       db.atJob.findFirst.mockResolvedValue(missed);
-      await updateAtJob(company, actor, "job", {
+      const patched = await updateAtJob(company, actor, "job", {
         name: " Renew certs ", template: { ...template, title: "Renew certs" }, assigneeUuid: "other-agent",
       });
       expect(db.atJob.update).toHaveBeenCalledWith({
@@ -282,11 +293,13 @@ describe("at job service", () => {
           enabled: undefined,
         },
       });
+      expect(patched.resolved).toBeNull();
       expect(assertAssigneeProjectAccess).toHaveBeenCalledWith(company, { type: "agent", uuid: "other-agent" }, "project", db);
     });
 
     it("takes a new time from a phrase or an ISO date-time and clears the last error", async () => {
-      await updateAtJob(company, actor, "job", { when: "in 2 hours" });
+      const first = await updateAtJob(company, actor, "job", { when: "in 2 hours" });
+      expect(first).toEqual({ atJob, resolved: expect.objectContaining({ instant: new Date("2026-12-05T17:00:00Z"), adjustment: "none" }) });
       expect(db.atJob.update).toHaveBeenLastCalledWith({
         where: { uuid: "job", companyUuid: company },
         data: expect.objectContaining({

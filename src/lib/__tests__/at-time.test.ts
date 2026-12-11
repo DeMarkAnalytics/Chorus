@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AT_PAST_SKEW_MS, AtTimeError, resolveAtTime, type AtAdjustment } from "@/lib/at-time";
+import { AT_MAX_TIME_TEXT_LENGTH, AT_PAST_SKEW_MS, AtTimeError, resolveAtTime, type AtAdjustment } from "@/lib/at-time";
 
 const NY = "America/New_York";
 
@@ -193,6 +193,35 @@ describe("resolveAtTime absolute input", () => {
   it("defaults now to the current time", () => {
     const soon = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000).toISOString();
     expect(resolveAtTime({ local: soon, timezone: NY }).instant.toISOString()).toBe(soon);
+  });
+});
+
+describe("resolveAtTime input bounds", () => {
+  const now = new Date("2026-12-11T15:50:00Z");
+
+  it("rejects over-long input before chrono sees it, and does so quickly", () => {
+    const started = Date.now();
+    const text = `tomorrow${" ".repeat(80_000)}x`;
+    expect(resolveError({ when: text, timezone: NY, now })).toMatchObject({ reason: "when", message: expect.stringContaining("longer than") });
+    expect(resolveError({ local: text, timezone: NY, now })).toMatchObject({ reason: "when" });
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it("still parses a phrase padded with whitespace up to the limit", () => {
+    const when = `tomorrow${" ".repeat(AT_MAX_TIME_TEXT_LENGTH - "tomorrow 9am".length - 1)}\t9am`;
+    expect(when.length).toBeLessThanOrEqual(AT_MAX_TIME_TEXT_LENGTH);
+    expect(resolveAtTime({ when, timezone: NY, now }).wallClock).toBe("2026-12-12T09:00:00");
+  });
+
+  it.each([null, 5, {}, ["tomorrow"]])("rejects non-text input %j without a TypeError", (value) => {
+    expect(resolveError({ when: value, timezone: NY, now } as never)).toMatchObject({ reason: "when" });
+    expect(resolveError({ local: value, timezone: NY, now } as never)).toMatchObject({ reason: "when" });
+  });
+
+  it("rejects instants beyond the year 9999 and accepts the last representable minute", () => {
+    expect(resolveError({ local: "9999-12-31T23:59", timezone: "America/New_York", now })).toMatchObject({ reason: "when" });
+    expect(resolveError({ when: "in 100000 years", timezone: NY, now })).toMatchObject({ reason: "when" });
+    expect(resolveAtTime({ local: "9999-12-31T23:59:59Z", timezone: "UTC", now }).instant.toISOString()).toBe("9999-12-31T23:59:59.000Z");
   });
 });
 

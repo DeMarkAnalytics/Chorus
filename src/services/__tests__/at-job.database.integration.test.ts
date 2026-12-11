@@ -53,6 +53,9 @@ describe.skipIf(!databaseUrl)("at job persistence on PostgreSQL", () => {
     await db?.$disconnect();
   });
 
+  const createJob = async (input: Parameters<typeof atJobs.createAtJob>[2]) =>
+    (await atJobs.createAtJob(companyUuid, actor, input)).atJob;
+
   function atJobInput(overrides: Record<string, unknown> = {}) {
     return {
       projectUuid,
@@ -76,10 +79,10 @@ describe.skipIf(!databaseUrl)("at job persistence on PostgreSQL", () => {
   });
 
   it("creates, lists by project and state, and orders by run time", async () => {
-    const late = await atJobs.createAtJob(companyUuid, actor, atJobInput({ name: "Late", local: inDays(5), projectUuid: otherProjectUuid }));
-    const soon = await atJobs.createAtJob(companyUuid, actor, atJobInput({ name: "Soon", local: inDays(1) }));
-    const paused = await atJobs.createAtJob(companyUuid, actor, atJobInput({ name: "Paused", local: inDays(3), enabled: false }));
-    const missed = await atJobs.createAtJob(companyUuid, actor, atJobInput({ name: "Missed", local: inDays(4) }));
+    const late = await createJob(atJobInput({ name: "Late", local: inDays(5), projectUuid: otherProjectUuid }));
+    const soon = await createJob(atJobInput({ name: "Soon", local: inDays(1) }));
+    const paused = await createJob(atJobInput({ name: "Paused", local: inDays(3), enabled: false }));
+    const missed = await createJob(atJobInput({ name: "Missed", local: inDays(4) }));
     await db.atJob.update({ where: { uuid: missed.uuid }, data: { state: "missed", lastError: "late" } });
 
     const names = async (filter: Parameters<typeof atJobs.listAtJobs>[2]) =>
@@ -97,7 +100,7 @@ describe.skipIf(!databaseUrl)("at job persistence on PostgreSQL", () => {
 
     // Missed jobs cannot be paused; editing the time re-arms one and clears its error.
     await expect(atJobs.pauseAtJob(companyUuid, actor, missed.uuid)).rejects.toMatchObject({ status: 400 });
-    const rearmed = await atJobs.updateAtJob(companyUuid, actor, missed.uuid, { when: "in 3 days" });
+    const { atJob: rearmed } = await atJobs.updateAtJob(companyUuid, actor, missed.uuid, { when: "in 3 days" });
     expect(rearmed).toMatchObject({ state: "pending", lastError: null });
     expect(rearmed.runAt.getTime()).toBeGreaterThan(Date.now());
     await expect(atJobs.resumeAtJob(companyUuid, actor, paused.uuid)).resolves.toMatchObject({ enabled: true });
@@ -112,7 +115,7 @@ describe.skipIf(!databaseUrl)("at job persistence on PostgreSQL", () => {
     const resolved = resolveAtTime({ local: "2028-03-12T02:30", timezone: "America/New_York", now: new Date("2028-01-01T00:00:00Z") });
     expect(resolved).toMatchObject({ adjustment: "gap-shifted", wallClock: "2028-03-12T03:30:00" });
 
-    const job = await atJobs.createAtJob(companyUuid, actor, atJobInput({ name: "Claimed", local: inDays(1) }));
+    const job = await createJob(atJobInput({ name: "Claimed", local: inDays(1) }));
     const scheduledFor = job.runAt;
     await db.atJobClaim.create({ data: { atJobUuid: job.uuid, companyUuid, scheduledFor } });
     await expect(db.atJobClaim.create({ data: { atJobUuid: job.uuid, companyUuid, scheduledFor } }))
@@ -121,8 +124,8 @@ describe.skipIf(!databaseUrl)("at job persistence on PostgreSQL", () => {
   });
 
   it("deletes a job's claims with it, and nothing else", async () => {
-    const job = await atJobs.createAtJob(companyUuid, actor, atJobInput({ name: "Cascade" }));
-    const keep = await atJobs.createAtJob(companyUuid, actor, atJobInput({ name: "Keep" }));
+    const job = await createJob(atJobInput({ name: "Cascade" }));
+    const keep = await createJob(atJobInput({ name: "Keep" }));
     for (const { uuid } of [job, keep]) {
       await db.atJobClaim.create({ data: { atJobUuid: uuid, companyUuid, scheduledFor: new Date() } });
     }
@@ -135,12 +138,12 @@ describe.skipIf(!databaseUrl)("at job persistence on PostgreSQL", () => {
   });
 
   it("applies the same private-project and assignee rules as schedules", async () => {
-    await expect(atJobs.createAtJob(companyUuid, actor, atJobInput({ projectUuid: privateProjectUuid })))
+    await expect(createJob(atJobInput({ projectUuid: privateProjectUuid })))
       .rejects.toMatchObject({ status: 400, message: expect.stringContaining("editor access") });
     const owned = await db.agent.create({
       data: { companyUuid, ownerUuid: actor.uuid, name: "Private assignee", roles: ["developer"] },
     });
-    const job = await atJobs.createAtJob(companyUuid, actor, atJobInput({ projectUuid: privateProjectUuid, assigneeUuid: owned.uuid }));
+    const job = await createJob(atJobInput({ projectUuid: privateProjectUuid, assigneeUuid: owned.uuid }));
     const outsider = { type: "agent", uuid: assigneeUuid } as const;
     for (const uuid of [job.uuid, "absent"]) {
       await expect(atJobs.getAtJob(companyUuid, outsider, uuid)).rejects.toMatchObject({
