@@ -37,7 +37,9 @@ export const AT_MAX_TIME_TEXT_LENGTH = 200;
 const MAX_INSTANT_MS = Date.UTC(9999, 11, 31, 23, 59, 59);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?\s*(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)?$/i;
+const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?\s*(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)?$/i;
+/** chrono's day-or-longer duration units (day, week, month, quarter, year and their short forms). */
+const LONG_UNIT = /\b(?:\d+\s*(?:d|w|mo|mon|mos|qtr|y|yr)|days?|weeks?|months?|quarters?|years?|yrs?)\b/i;
 
 interface WallFields {
   year: number;
@@ -82,7 +84,7 @@ function wallToInstant(fields: WallFields, timezone: string): { epochMs: number;
 
 /** `forward` is how far to move a wall-clock result that landed before now ("9am" said at 10am means tomorrow). */
 type Forward = "day" | "week" | "year";
-type Parsed = { kind: "exact"; epochMs: number } | { kind: "wall"; fields: WallFields; forward?: Forward };
+type Parsed = ({ kind: "exact"; epochMs: number } | { kind: "wall"; fields: WallFields; forward?: Forward }) & { ms?: number };
 
 function validFields(f: WallFields): boolean {
   const date = new Date(Date.UTC(f.year, f.month - 1, f.day));
@@ -94,16 +96,17 @@ function parseLocal(local: string): Parsed {
   const match = LOCAL_PATTERN.exec(local.trim());
   const reject = () => new AtTimeError("when", `"${local}" is not a date-time like 2026-12-25T09:00 (optionally with Z or an offset)`);
   if (!match) throw reject();
-  const [, year, month, day, hour, minute, second = "0", utc, sign, offsetHours = "0", offsetMinutes = "0"] = match;
+  const [, year, month, day, hour, minute, second = "0", fraction = "", utc, sign, offsetHours = "0", offsetMinutes = "0"] = match;
+  const ms = Number(fraction.padEnd(3, "0"));
   const fields = {
     year: Number(year), month: Number(month), day: Number(day),
     hour: Number(hour), minute: Number(minute), second: Number(second),
   };
   if (!validFields(fields) || Number(offsetHours) > 14 || Number(offsetMinutes) > 59) throw reject();
-  if (utc) return { kind: "exact", epochMs: fieldsAsUtc(fields) };
-  if (!sign) return { kind: "wall", fields };
+  if (utc) return { kind: "exact", epochMs: fieldsAsUtc(fields), ms };
+  if (!sign) return { kind: "wall", fields, ms };
   const offset = (Number(offsetHours) * 60 + Number(offsetMinutes)) * 60_000 * (sign === "-" ? -1 : 1);
-  return { kind: "exact", epochMs: fieldsAsUtc(fields) - offset };
+  return { kind: "exact", epochMs: fieldsAsUtc(fields) - offset, ms };
 }
 
 /** chrono does hour and day math in the process zone, so a server-zone DST change skews it (pinned by the TZ sweep test); parse under UTC. */
@@ -137,8 +140,9 @@ function parsePhrase(when: string, timezone: string, now: Date): Parsed {
   if (leftover) throw unreadable("Could not understand all of the run time");
 
   const { start } = result;
-  // Sub-day relative durations ("in 3 hours") are exact instants; chrono has already added them.
-  const exact = result.tags().has("result/relativeDateAndTime") || start.isCertain("timezoneOffset");
+  // Only sub-day durations ("in 3 hours") are exact instants; any day-or-longer unit keeps the wall clock across DST.
+  const relative = result.tags().has("result/relativeDateAndTime");
+  const exact = relative ? !LONG_UNIT.test(result.text) : start.isCertain("timezoneOffset");
   if (exact) return { kind: "exact", epochMs: Math.floor(start.date().getTime() / 1000) * 1000 };
   const certain = (component: Parameters<typeof start.isCertain>[0]) => start.isCertain(component);
   const dateCertain = certain("day") || certain("month") || certain("year");
@@ -201,6 +205,7 @@ export function resolveAtTime(input: AtTimeInput): ResolvedAtTime {
     ({ epochMs, adjustment } = wall);
     requestedWallClock = formatWallClock(wall.fields);
   }
+  epochMs += parsed.ms ?? 0;
   const wallClock = formatWallClock(wallFields(epochMs, timezone));
   if (epochMs < now.getTime() - AT_PAST_SKEW_MS) {
     throw new AtTimeError("past", `The run time ${wallClock} (${timezone}) is in the past`);

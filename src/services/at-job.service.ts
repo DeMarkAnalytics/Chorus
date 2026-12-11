@@ -190,10 +190,10 @@ function requirePausable(current: AtJob) {
 
 export async function updateAtJob(companyUuid: string, actor: AtJobActor, uuid: string, input: UpdateAtJobInput) {
   const retime = input.when !== undefined || input.local !== undefined;
-  if (input.timezone !== undefined && !retime) {
-    throw badRequest("timezone", "Changing the time zone requires a new run time");
-  }
   return withAtJobMutation(companyUuid, actor, uuid, async (tx, current) => {
+    if (input.timezone !== undefined && input.timezone.trim() !== current.timezone && !retime) {
+      throw badRequest("timezone", "Changing the time zone requires a new run time");
+    }
     const name = input.name === undefined ? undefined : validateName(input.name);
     const template = input.template === undefined ? undefined : validateTemplate(input.template);
     const assigneeUuid = input.assigneeUuid ?? current.assigneeUuid;

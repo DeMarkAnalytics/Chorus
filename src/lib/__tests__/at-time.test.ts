@@ -107,6 +107,21 @@ describe("resolveAtTime phrases", () => {
       .toMatchObject({ instant: new Date("2027-03-15T14:00:00Z"), wallClock: "2027-03-15T10:00:00" });
   });
 
+  it.each([
+    ["in 1 day 2 hours", "2027-03-14T16:00:00Z", "2027-03-14T12:00:00"],
+    ["in 1 day and 2 hours", "2027-03-14T16:00:00Z", "2027-03-14T12:00:00"],
+    ["in 1 day 30 minutes", "2027-03-14T14:30:00Z", "2027-03-14T10:30:00"],
+    ["in 1 week and 3 hours", "2027-03-20T17:00:00Z", "2027-03-20T13:00:00"],
+    ["in 2d", "2027-03-15T14:00:00Z", "2027-03-15T10:00:00"],
+    ["in 1 month", "2027-04-13T14:00:00Z", "2027-04-13T10:00:00"],
+    ["in 26 hours", "2027-03-14T17:00:00Z", "2027-03-14T13:00:00"],
+  ])("keeps %s on the wall clock only when it names a day-or-longer unit", (when, instant, wallClock) => {
+    const saturday = new Date("2027-03-13T15:00:00Z"); // 10:00 EST, DST starts the next night
+    const resolved = resolveAtTime({ when, timezone: NY, now: saturday });
+    expect(resolved.instant.toISOString()).toBe(new Date(instant).toISOString());
+    expect(resolved.wallClock).toBe(wallClock);
+  });
+
   it("reports a DST gap for a phrase that lands in it", () => {
     const resolved = resolveAtTime({ when: "today at 2:30am", timezone: NY, now: new Date("2027-03-14T05:30:00Z") });
     expect(resolved).toMatchObject({
@@ -159,6 +174,10 @@ describe("resolveAtTime absolute input", () => {
   });
 
   it.each([
+    ["2026-12-25T14:00:00.999Z", "2026-12-25T14:00:00.999Z"],
+    ["2026-12-25T14:00:00.5Z", "2026-12-25T14:00:00.500Z"],
+    ["2026-12-25T14:00:00.05-00:00", "2026-12-25T14:00:00.050Z"],
+    ["2026-12-25T09:00:00.250", "2026-12-25T00:00:00.250Z"],
     ["2026-12-25T14:00:00Z", "2026-12-25T14:00:00.000Z"],
     ["2026-12-25T14:00:00.000z", "2026-12-25T14:00:00.000Z"],
     ["2026-12-25T09:00:00-05:00", "2026-12-25T14:00:00.000Z"],
@@ -173,7 +192,7 @@ describe("resolveAtTime absolute input", () => {
   });
 
   it.each(["2026-02-30T09:00", "2026-13-01T09:00", "2026-12-25T24:00", "2026-12-25T09:60", "2026-12-25T09:00:60",
-    "2026-12-25", "next year", "2026-12-25T09:00+15:00", "2026-12-25T09:00+05:60"])("rejects %s", (local) => {
+    "2026-12-25T09:00:00.1234", "2026-12-25", "next year", "2026-12-25T09:00+15:00", "2026-12-25T09:00+05:60"])("rejects %s", (local) => {
     expect(resolveError({ local, timezone: NY, now })).toMatchObject({ reason: "when" });
   });
 
@@ -247,7 +266,7 @@ describe("resolveAtTime does not depend on the server's TZ", () => {
   ];
   const zones = [NY, "Asia/Tokyo", "Asia/Kolkata", "Australia/Lord_Howe", "Europe/London", "America/St_Johns"];
   const phrases = [
-    "in 2 hours", "in 3 hours", "in 90 minutes", "in 2 days", "in 1 week", "tomorrow 9am", "tomorrow", "today at 2:30am",
+    "in 2 hours", "in 3 hours", "in 90 minutes", "in 2 days", "in 1 week", "in 1 day 2 hours", "in 1 week and 3 hours", "tomorrow 9am", "tomorrow", "today at 2:30am",
     "9am", "11pm", "noon", "friday", "friday at 9am", "friday at 3:30pm", "this friday", "next friday", "monday at 8am",
     "saturday at 1:30am", "sunday at 2:30am", "dec 25 at noon", "dec 1 at 9am", "feb 29 at 9am", "tonight", "next week",
   ];

@@ -313,6 +313,19 @@ describe("at job service", () => {
       });
     });
 
+    it("ignores a time zone equal to the current one, with or without a new time", async () => {
+      await updateAtJob(company, actor, "job", { timezone: " America/Phoenix ", enabled: false });
+      expect(db.atJob.update).toHaveBeenLastCalledWith({
+        where: { uuid: "job", companyUuid: company },
+        data: { name: undefined, template: undefined, assigneeUuid: "assignee", enabled: false },
+      });
+      await updateAtJob(company, actor, "job", { timezone: "America/Phoenix", local: "2026-12-07T10:30" });
+      expect(db.atJob.update).toHaveBeenLastCalledWith({
+        where: { uuid: "job", companyUuid: company },
+        data: expect.objectContaining({ runAt: new Date("2026-12-07T17:30:00Z"), timezone: "America/Phoenix" }),
+      });
+    });
+
     it("re-arms a missed job to pending when its time changes", async () => {
       db.atJob.findFirst.mockResolvedValue(missed);
       await updateAtJob(company, actor, "job", { local: "2026-12-06T09:00" });
