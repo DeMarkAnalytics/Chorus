@@ -1618,6 +1618,8 @@
     "moveDescription": "将「{projectName}」从 {sourceGroupName} 移动到 {targetGroupName} 分组。",
     "confirmMove": "确认移动",
     "moveFailed": "移动项目失败",
+    "reorderFailed": "调整项目组顺序失败",
+    "reorderHandle": "拖动以调整“{name}”的顺序",
     "manageGroup": "管理分组",
     "saveChanges": "保存更改",
     "saving": "保存中...",

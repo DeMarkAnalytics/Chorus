@@ -1618,6 +1618,8 @@
     "moveDescription": "Move \"{projectName}\" from {sourceGroupName} to {targetGroupName} group.",
     "confirmMove": "Confirm Move",
     "moveFailed": "Failed to move project",
+    "reorderFailed": "Failed to reorder project groups",
+    "reorderHandle": "Drag to reorder {name}",
     "manageGroup": "Manage Group",
     "saveChanges": "Save Changes",
     "saving": "Saving...",

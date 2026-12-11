@@ -1618,6 +1618,8 @@
     "moveDescription": "\"{projectName}\"을(를) {sourceGroupName} 그룹에서 {targetGroupName} 그룹으로 이동합니다.",
     "confirmMove": "이동 확인",
     "moveFailed": "프로젝트를 이동하지 못했습니다",
+    "reorderFailed": "프로젝트 그룹 순서를 변경하지 못했습니다",
+    "reorderHandle": "끌어서 \"{name}\" 순서 변경",
     "manageGroup": "그룹 관리",
     "saveChanges": "변경사항 저장",
     "saving": "저장 중...",

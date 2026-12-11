@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
+import { toast } from "sonner";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import {
   DragDropContext,
   Droppable,
   Draggable,
+  type DraggableProvidedDragHandleProps,
   type DropResult,
 } from "@hello-pangea/dnd";
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,7 @@ import {
   Layers,
   Sparkles,
   Pin,
+  GripVertical,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { MoveProjectConfirmDialog } from "@/components/move-project-confirm-dialog";
@@ -353,6 +356,10 @@ function ProjectListRow({ project, showDivider = true }: { project: ProjectData;
 }
 
 const UNGROUPED_DROPPABLE_ID = "__ungrouped__";
+const GROUP_LIST_DROPPABLE_ID = "group-list";
+// Droppable types keep group-level and project-level drags apart.
+const GROUP_DRAG_TYPE = "GROUP";
+const PROJECT_DRAG_TYPE = "PROJECT";
 
 function GroupSection({
   group,
@@ -362,6 +369,8 @@ function GroupSection({
   open,
   onOpenChange,
   viewMode,
+  dragHandleProps,
+  isGroupDragging,
 }: {
   group: ProjectGroupData;
   projects: ProjectData[];
@@ -370,6 +379,8 @@ function GroupSection({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   viewMode: ViewMode;
+  dragHandleProps: DraggableProvidedDragHandleProps | null;
+  isGroupDragging: boolean;
 }) {
   const t = useTranslations();
   const completionRate =
@@ -378,7 +389,7 @@ function GroupSection({
       : 0;
 
   return (
-    <Droppable droppableId={group.uuid}>
+    <Droppable droppableId={group.uuid} type={PROJECT_DRAG_TYPE}>
       {(provided, snapshot) => (
         <div ref={provided.innerRef} {...provided.droppableProps}>
           <Collapsible open={open} onOpenChange={onOpenChange}>
@@ -387,10 +398,20 @@ function GroupSection({
                 snapshot.isDraggingOver
                   ? "border-primary bg-primary/[0.03]"
                   : ""
-              }`}
+              } ${isGroupDragging ? "shadow-md" : ""}`}
             >
               {/* Group Header */}
               <div className="flex items-center justify-between gap-2 px-4 py-2.5 md:px-6 md:py-3">
+                {dragHandleProps && (
+                  <span
+                    {...dragHandleProps}
+                    aria-label={t("projectGroups.reorderHandle", { name: group.name })}
+                    data-testid="group-drag-handle"
+                    className="-ml-2 flex h-8 w-6 shrink-0 cursor-grab items-center justify-center rounded text-[#9A9A9A] hover:text-muted-foreground active:cursor-grabbing md:h-9"
+                  >
+                    <GripVertical className="h-4 w-4" />
+                  </span>
+                )}
                 <CollapsibleTrigger className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left md:gap-3">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/[0.08] md:h-9 md:w-9">
                     <Folder className="h-4 w-4 text-primary" />
@@ -531,7 +552,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
   const t = useTranslations();
 
   return (
-    <Droppable droppableId={UNGROUPED_DROPPABLE_ID}>
+    <Droppable droppableId={UNGROUPED_DROPPABLE_ID} type={PROJECT_DRAG_TYPE}>
       {(provided, snapshot) => {
         if (projects.length === 0 && !snapshot.isDraggingOver) {
           return (
@@ -674,6 +695,7 @@ export default function ProjectsPage() {
   const [groups, setGroups] = useState<ProjectGroupData[]>([]);
   const [loading, setLoading] = useState(true);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
+  const groupReorderInFlight = useRef(false);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("chorus_projects_view_mode");
@@ -793,7 +815,39 @@ export default function ProjectsPage() {
     return group?.name ?? t("projectGroups.ungrouped");
   }
 
+  async function handleGroupDragEnd({ destination, source }: DropResult) {
+    if (!destination || destination.index === source.index || groupReorderInFlight.current) return;
+    const previous = groups;
+    const next = [...groups];
+    const [moved] = next.splice(source.index, 1);
+    if (!moved) return;
+    next.splice(destination.index, 0, moved);
+    const afterGroupUuid = destination.index === 0 ? null : next[destination.index - 1].uuid;
+
+    groupReorderInFlight.current = true;
+    setGroups(next);
+    try {
+      const res = await fetch(`/api/project-groups/${moved.uuid}/position`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ afterGroupUuid }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error("reorder rejected");
+      if (Array.isArray(json.data?.groups)) setGroups(json.data.groups);
+    } catch {
+      setGroups(previous);
+      toast.error(t("projectGroups.reorderFailed"));
+    } finally {
+      groupReorderInFlight.current = false;
+    }
+  }
+
   function handleDragEnd(result: DropResult) {
+    if (result.type === GROUP_DRAG_TYPE) {
+      void handleGroupDragEnd(result);
+      return;
+    }
     const { destination, source, draggableId } = result;
 
     // Dropped outside a droppable
@@ -1044,22 +1098,45 @@ export default function ProjectsPage() {
           ) : (
             <div className="space-y-4">
               {/* Groups */}
-              {groups.map((group) => {
-                const groupProjects = projectsByGroup.get(group.uuid) || [];
-                const stats = getGroupStats(groupProjects);
-                return (
-                  <GroupSection
-                    key={group.uuid}
-                    group={group}
-                    projects={groupProjects}
-                    stats={stats}
-                    open={expandedGroups.has(group.uuid)}
-                    onOpenChange={(o) => toggleGroup(group.uuid, o)}
-                    viewMode={viewMode}
-                    onNewProject={() => setCreateProjectTarget({ groupUuid: group.uuid, groupName: group.name })}
-                  />
-                );
-              })}
+              <Droppable droppableId={GROUP_LIST_DROPPABLE_ID} type={GROUP_DRAG_TYPE}>
+                {(listProvided) => (
+                  <div ref={listProvided.innerRef} {...listProvided.droppableProps}>
+                    {groups.map((group, index) => {
+                      const groupProjects = projectsByGroup.get(group.uuid) || [];
+                      const stats = getGroupStats(groupProjects);
+                      return (
+                        <Draggable
+                          key={group.uuid}
+                          draggableId={group.uuid}
+                          index={index}
+                          isDragDisabled={group.canManage !== true}
+                        >
+                          {(dragProvided, dragSnapshot) => (
+                            <div
+                              ref={dragProvided.innerRef}
+                              {...dragProvided.draggableProps}
+                              className="mt-4 first:mt-0"
+                            >
+                              <GroupSection
+                                group={group}
+                                projects={groupProjects}
+                                stats={stats}
+                                open={expandedGroups.has(group.uuid)}
+                                onOpenChange={(o) => toggleGroup(group.uuid, o)}
+                                viewMode={viewMode}
+                                dragHandleProps={group.canManage === true ? dragProvided.dragHandleProps : null}
+                                isGroupDragging={dragSnapshot.isDragging}
+                                onNewProject={() => setCreateProjectTarget({ groupUuid: group.uuid, groupName: group.name })}
+                              />
+                            </div>
+                          )}
+                        </Draggable>
+                      );
+                    })}
+                    {listProvided.placeholder}
+                  </div>
+                )}
+              </Droppable>
 
               {/* Ungrouped */}
               <UngroupedSection
