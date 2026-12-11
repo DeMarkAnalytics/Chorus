@@ -8,7 +8,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { accessibleGroupWhere, getGroupAccess, groupAccessPresentation, requireGroupOperation, GroupNotFoundError, type GroupAccessResult } from "@/services/project-group-access.service";
 import { assertAccessConfirmation } from "@/services/project-access-preview.service";
 import { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
-import { auditGroup, groupAuth, lockGroups, lockProjects, materializeGroupGrants, publishGroupAccess } from "@/services/project-group-mutation.service";
+import { auditGroup, groupAuth, lockGroups, lockProjects, materializeGroupGrants, publishGroupAccess, type GroupDbClient } from "@/services/project-group-mutation.service";
 import { firstCompanyUser } from "@/services/project-group-implicit-admin.service";
 import { detachIdeaLineageForProjects } from "@/services/idea.service";
 export { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
@@ -318,7 +318,7 @@ export async function moveProjectGroupPosition(
 ): Promise<ProjectGroupResponse[]> {
   const actor = groupAuth(auth.companyUuid, auth);
   const { companyUuid } = actor;
-  const authorize = async (client: Parameters<typeof requireGroupOperation>[3]) => {
+  const authorize = async (client: GroupDbClient) => {
     await requireGroupOperation(actor, groupUuid, "manage_group", client);
     if (afterGroupUuid === null) return;
     if (afterGroupUuid === groupUuid) throw new ApiError("BAD_REQUEST", "A group cannot be positioned after itself", 400);

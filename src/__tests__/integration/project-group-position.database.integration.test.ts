@@ -1,6 +1,6 @@
 /**
  * Run against a migrated PostgreSQL database (any local, disposable one):
- * PROJECT_GROUP_POSITION_DATABASE_URL=postgres://user:pass@host:port/db \
+ * PROJECT_GROUP_DATABASE_URL=postgres://user:pass@host:port/db \
  *   pnpm exec vitest run src/__tests__/integration/project-group-position.database.integration.test.ts
  *
  * Prisma and the group services are real; the case owns a unique company and removes it.
@@ -16,7 +16,7 @@ import type { AuthContext } from "@/types/auth";
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 
-const url = process.env.PROJECT_GROUP_POSITION_DATABASE_URL;
+const url = process.env.PROJECT_GROUP_DATABASE_URL;
 
 describe.skipIf(!url)("project group position — real PostgreSQL", () => {
   let pool: pg.Pool;

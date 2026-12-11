@@ -112,7 +112,7 @@ for (const table of tables) {
     count: vi.fn(async ({ where }: Row) => rows(where).length),
     create: vi.fn(async ({ data }: Row) => {
       write(table, data);
-      const row = { uuid: `${table}-${++fixture.sequence}`, createdAt: new Date(), updatedAt: new Date(), accessVersion: 0, description: null, ...(table === "projectGroup" ? { sortOrder: null } : {}), ...data };
+      const row = { uuid: `${table}-${++fixture.sequence}`, createdAt: new Date(), updatedAt: new Date(), accessVersion: 0, description: null, ...data };
       fixture.state[table].push(row); return structuredClone(row);
     }),
     update: vi.fn(async ({ where, data }: Row) => {
@@ -150,7 +150,7 @@ export const events = {
   emit: vi.fn(),
 };
 export function group(uuid = "g", visibility = "private", initialized = true) {
-  fixture.state.projectGroup.push({ id: fixture.state.projectGroup.length + 1, uuid, companyUuid: "c", name: uuid, description: "group", visibility, createdByUuid: initialized ? "admin" : null, accessVersion: initialized ? 1 : 0, sortOrder: null, createdAt: new Date(), updatedAt: new Date() });
+  fixture.state.projectGroup.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "group", visibility, createdByUuid: initialized ? "admin" : null, accessVersion: initialized ? 1 : 0, sortOrder: null, createdAt: new Date(), updatedAt: new Date() });
   if (initialized) groupMember(uuid, "admin", "admin");
   return uuid;
 }
