@@ -141,10 +141,10 @@ export function ScheduleCard({
         </dl>
       </CardContent>
       <CardFooter className="gap-2 border-t px-4 [.border-t]:pt-4">
-        <Button variant="outline" size="sm" disabled={!canEdit || pending} onClick={actions.run}>
+        <Button variant="outline" size="sm" aria-describedby={titleId} disabled={!canEdit || pending} onClick={actions.run}>
           <Zap aria-hidden="true" /> {t("runNow")}
         </Button>
-        <Button variant="outline" size="sm" disabled={!canEdit || pending} onClick={actions.togglePaused}>
+        <Button variant="outline" size="sm" aria-describedby={titleId} disabled={!canEdit || pending} onClick={actions.togglePaused}>
           {schedule.enabled
             ? <><Pause aria-hidden="true" /> {t("pause")}</>
             : <><Play aria-hidden="true" /> {t("resume")}</>}

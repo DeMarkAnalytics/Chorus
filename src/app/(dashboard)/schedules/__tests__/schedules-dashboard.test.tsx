@@ -526,15 +526,30 @@ describe("Schedules grid view", () => {
     renderLocalized();
 
     const reportCard = within(await card(report.name));
-    fireEvent.click(reportCard.getByRole("button", { name: en.schedules.runNow }));
+    const runNow = reportCard.getByRole("button", { name: en.schedules.runNow });
+    expect(runNow).toHaveAccessibleDescription(report.name);
+    runNow.focus();
+    fireEvent.click(runNow);
     await waitFor(() => expect(finishRun).toBeDefined());
     for (const name of [report.name, audit.name]) {
       const each = within(await card(name));
       for (const button of each.getAllByRole("button")) expect(button).toBeDisabled();
     }
+    // Browsers blur a focused element when it becomes disabled (HTML focus fixup); jsdom does not.
+    // (jsdom's blur() ignores disabled elements, so move focus away and drop it on the body.)
+    act(() => {
+      const elsewhere = document.createElement("div");
+      elsewhere.tabIndex = -1;
+      document.body.append(elsewhere);
+      elsewhere.focus();
+      elsewhere.remove();
+    });
+    expect(runNow).not.toHaveFocus();
     await act(async () => finishRun!());
     expect(await screen.findByText(en.schedules.runResult.replace("{outcome}", en.schedules.outcomes.created))).toBeVisible();
     await waitFor(() => expect(reportCard.getByRole("button", { name: en.schedules.pause })).toBeEnabled());
+    // Disabling the focused button while pending drops focus; it comes back when the run settles.
+    expect(runNow).toHaveFocus();
 
     fireEvent.click(reportCard.getByRole("button", { name: en.schedules.pause }));
     await waitFor(() => expect(request).toHaveBeenCalledWith(

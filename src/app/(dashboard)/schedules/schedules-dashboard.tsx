@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,9 @@ export function SchedulesDashboard({
   const rowActions = useRef(new Map<string, HTMLButtonElement>());
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  // A card's Run now / Pause button is disabled while its action is pending, which drops focus;
+  // it is refocused once the action settles.
+  const actionFocus = useRef<HTMLElement | null>(null);
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<{ schedule: ScheduleDto | null } | null>(null);
@@ -102,7 +105,17 @@ export function SchedulesDashboard({
     reload();
   }
 
+  useEffect(() => {
+    const target = actionFocus.current;
+    if (pending !== null || !target) return;
+    actionFocus.current = null;
+    if (target.isConnected && !target.matches(":disabled")) target.focus();
+  }, [pending]);
+
   async function act(schedule: ScheduleDto, action: Action) {
+    if (action !== "delete" && document.activeElement instanceof HTMLButtonElement) {
+      actionFocus.current = document.activeElement;
+    }
     setPending(schedule.uuid);
     setActionError(null);
     setDeleteError(null);
