@@ -117,9 +117,16 @@ function read(model: Model, args: Query = {}): Row[] {
   const order = args.orderBy ? (Array.isArray(args.orderBy) ? args.orderBy : [args.orderBy]) : [];
   rows = [...rows].sort((a, b) => {
     for (const sort of order) {
-      const [key, direction] = Object.entries(sort)[0];
-      const av = a[key] instanceof Date ? (a[key] as Date).getTime() : String(a[key]);
-      const bv = b[key] instanceof Date ? (b[key] as Date).getTime() : String(b[key]);
+      const [key, spec] = Object.entries(sort)[0] as [string, string | { sort: string; nulls?: string }];
+      const direction = typeof spec === "string" ? spec : spec.sort;
+      if (a[key] == null || b[key] == null) {
+        if (a[key] == b[key]) continue;
+        // Postgres default: NULL sorts as the largest value unless `nulls` says otherwise.
+        const nullsFirst = typeof spec === "string" || !spec.nulls ? direction === "desc" : spec.nulls === "first";
+        return (a[key] == null) === nullsFirst ? -1 : 1;
+      }
+      const av = a[key] instanceof Date ? (a[key] as Date).getTime() : typeof a[key] === "number" ? a[key] : String(a[key]);
+      const bv = b[key] instanceof Date ? (b[key] as Date).getTime() : typeof b[key] === "number" ? b[key] : String(b[key]);
       const comparison = av < bv ? -1 : av > bv ? 1 : 0;
       if (comparison) return direction === "desc" ? -comparison : comparison;
     }
@@ -180,7 +187,7 @@ beforeEach(() => {
   db.projectGroup.push(...[GROUP, PRIVATE_GROUP, EMPTY_GROUP].map((groupUuid) => ({
     uuid: groupUuid, companyUuid: COMPANY, name: `Access ${groupUuid}`,
     description: "Access group", createdAt: now, updatedAt: now,
-    visibility: "public", createdByUuid: null, accessVersion: 0,
+    visibility: "public", createdByUuid: null, accessVersion: 0, sortOrder: null,
   })));
   db.projectMember.push(...privateProjects.map((projectUuid) => ({
     companyUuid: COMPANY, projectUuid, userUuid: "member", role: "viewer",
@@ -226,6 +233,12 @@ describe("project listings, groups and aggregates with real access resolution", 
       projects: expected.length, tasks: expected.length * 2,
       ideas: expected.length, openProposals: expected.length,
     });
+  });
+
+  it("lists groups by GROUP_LIST_ORDER: numeric sortOrder first, unpositioned last", async () => {
+    db.projectGroup.find((g) => g.uuid === EMPTY_GROUP)!.sortOrder = 10;
+    db.projectGroup.find((g) => g.uuid === PRIVATE_GROUP)!.sortOrder = 2;
+    expect((await listProjectGroups(COMPANY, member)).groups.map((g) => g.uuid)).toEqual([PRIVATE_GROUP, EMPTY_GROUP, GROUP]);
   });
 
   it.each([[outsider, 1], [member, 2], [undefined, 1]])(

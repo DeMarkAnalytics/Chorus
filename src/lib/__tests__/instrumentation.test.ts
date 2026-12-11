@@ -9,6 +9,7 @@ const warnOnInsecureNextAuthSecret = vi.fn();
 const listenerLoaded = vi.fn();
 const startScheduler = vi.fn();
 const startTaskAssignmentRecovery = vi.fn();
+const startPendingDigestScheduler = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
@@ -20,6 +21,9 @@ vi.mock("@/services/notification-listener", () => {
 });
 
 vi.mock("@/services/scheduler", () => ({ startScheduler }));
+vi.mock("@/services/pending-digest.service", () => ({
+  startPendingDigestScheduler,
+}));
 
 const originalRuntime = process.env.NEXT_RUNTIME;
 
@@ -48,6 +52,7 @@ describe("instrumentation.register", () => {
     listenerLoaded.mockImplementation(() => order.push("listener"));
     startTaskAssignmentRecovery.mockImplementation(() => order.push("assignment recovery"));
     startScheduler.mockImplementation(() => order.push("scheduler"));
+    startPendingDigestScheduler.mockImplementation(() => order.push("digest"));
 
     const { register } = await import("@/instrumentation");
     await register();
@@ -55,7 +60,8 @@ describe("instrumentation.register", () => {
     expect(warnOnInsecureNextAuthSecret).toHaveBeenCalledTimes(1);
     expect(listenerLoaded).toHaveBeenCalledTimes(1);
     expect(startScheduler).toHaveBeenCalledTimes(1);
-    expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler"]);
+    expect(startPendingDigestScheduler).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest"]);
   });
 
   it("does nothing under the edge runtime", async () => {
@@ -68,6 +74,7 @@ describe("instrumentation.register", () => {
     expect(listenerLoaded).not.toHaveBeenCalled();
     expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
     expect(startScheduler).not.toHaveBeenCalled();
+    expect(startPendingDigestScheduler).not.toHaveBeenCalled();
   });
 
   it("does nothing when NEXT_RUNTIME is unset", async () => {
@@ -80,5 +87,6 @@ describe("instrumentation.register", () => {
     expect(listenerLoaded).not.toHaveBeenCalled();
     expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
     expect(startScheduler).not.toHaveBeenCalled();
+    expect(startPendingDigestScheduler).not.toHaveBeenCalled();
   });
 });

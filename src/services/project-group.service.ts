@@ -4,13 +4,19 @@ import { eventBus } from "@/lib/event-bus";
 import type { AuthContext } from "@/types/auth";
 import { accessibleProjectWhere, computeProjectAccess, isProjectMemberRole, isProjectVisibility, levelAtLeast, membershipPrincipal, ProjectAccessDeniedError, ProjectNotFoundError, type ProjectVisibility, type ProjectMemberRole } from "@/services/project-access.service";
 import { ApiError } from "@/lib/api-handler";
+import type { Prisma } from "@/generated/prisma/client";
 import { accessibleGroupWhere, getGroupAccess, groupAccessPresentation, requireGroupOperation, GroupNotFoundError, type GroupAccessResult } from "@/services/project-group-access.service";
 import { assertAccessConfirmation } from "@/services/project-access-preview.service";
 import { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
-import { auditGroup, groupAuth, lockGroups, lockProjects, materializeGroupGrants, publishGroupAccess } from "@/services/project-group-mutation.service";
+import { auditGroup, groupAuth, lockGroups, lockProjects, materializeGroupGrants, publishGroupAccess, type GroupDbClient } from "@/services/project-group-mutation.service";
 import { firstCompanyUser } from "@/services/project-group-implicit-admin.service";
 import { detachIdeaLineageForProjects } from "@/services/idea.service";
 export { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
+
+// The one order every group list uses; unpositioned (NULL) groups keep creation order after positioned ones.
+export const GROUP_LIST_ORDER: Prisma.ProjectGroupOrderByWithRelationInput[] = [
+  { sortOrder: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { id: "asc" },
+];
 
 async function groupProjectWhere(companyUuid: string, auth?: AuthContext) {
   if (auth && auth.companyUuid !== companyUuid) throw new ProjectNotFoundError();
@@ -250,7 +256,7 @@ export async function listProjectGroups(
   const projectWhere = await groupProjectWhere(companyUuid, auth);
   const groups = await prisma.projectGroup.findMany({
     where: await accessibleGroupWhere(auth ?? { type: "agent", actorUuid: "", companyUuid }),
-    orderBy: { createdAt: "asc" },
+    orderBy: GROUP_LIST_ORDER,
   });
 
   // Batch count projects per group
@@ -299,6 +305,52 @@ export async function listProjectGroups(
   });
 
   return { groups: result, total: result.length, ungroupedCount };
+}
+
+// ============================================================
+// Group position
+// ============================================================
+
+// Places the group right after `afterGroupUuid` (null = first company-wide, ahead of groups the caller cannot see)
+// and renumbers the whole company list, so hidden groups keep their relative order.
+export async function moveProjectGroupPosition(
+  auth: AuthContext, groupUuid: string, afterGroupUuid: string | null,
+): Promise<ProjectGroupResponse[]> {
+  const actor = groupAuth(auth.companyUuid, auth);
+  const { companyUuid } = actor;
+  const authorize = async (client: GroupDbClient) => {
+    await requireGroupOperation(actor, groupUuid, "manage_group", client);
+    if (afterGroupUuid === null) return;
+    if (afterGroupUuid === groupUuid) throw new ApiError("BAD_REQUEST", "A group cannot be positioned after itself", 400);
+    if (!(await getGroupAccess(actor, afterGroupUuid, client)).group) throw new GroupNotFoundError();
+  };
+  await authorize(prisma);
+  await prisma.$transaction(async (tx) => {
+    // Lock until the locked set covers every group listed: one created meanwhile must not be renumbered unlocked.
+    const locked = new Set<string>();
+    let rows;
+    for (;;) {
+      rows = await tx.projectGroup.findMany({
+        where: { companyUuid }, orderBy: GROUP_LIST_ORDER, select: { uuid: true, sortOrder: true, updatedAt: true },
+      });
+      if (rows.every((r) => locked.has(r.uuid))) break;
+      await lockGroups(tx, companyUuid, rows.map((r) => r.uuid));
+      rows.forEach((r) => locked.add(r.uuid));
+    }
+    await authorize(tx);
+    const moved = rows.find((r) => r.uuid === groupUuid)!;
+    const rest = rows.filter((r) => r.uuid !== groupUuid);
+    const anchor = afterGroupUuid === null ? -1 : rest.findIndex((r) => r.uuid === afterGroupUuid);
+    if (afterGroupUuid !== null && anchor < 0) throw new GroupNotFoundError();
+    rest.splice(anchor + 1, 0, moved);
+    for (const [index, row] of rest.entries()) {
+      // updatedAt is pinned: a renumber is not an edit, and search orders groups by it.
+      if (row.sortOrder !== index) await tx.projectGroup.update({ where: { uuid: row.uuid }, data: { sortOrder: index, updatedAt: row.updatedAt } });
+    }
+    await auditGroup(tx, actor, groupUuid, [], "group_reordered", { afterGroupUuid });
+  }, { timeout: 15000 });
+  eventBus.emitChange({ companyUuid, projectUuid: "", entityType: "project_group", entityUuid: groupUuid, action: "updated", actorUuid: actor.actorUuid });
+  return (await listProjectGroups(companyUuid, actor)).groups;
 }
 
 // ============================================================

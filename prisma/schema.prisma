@@ -262,12 +262,15 @@ model ProjectGroup {
   visibility  String   @default("public")
   createdByUuid String?
   accessVersion Int    @default(0)
+  // Company-wide list position; NULL = not yet positioned (sorts last).
+  sortOrder   Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   members     ProjectGroupMember[]
   projects    Project[]
 
   @@index([companyUuid])
+  @@index([companyUuid, sortOrder])
 }
 
 // Project
@@ -1109,6 +1112,8 @@ model NotificationPreference {
   questionsRequested   Boolean  @default(true)
   questionsAnswered    Boolean  @default(true)
   mentioned            Boolean  @default(true)
+  // Daily in-app digest of the owner's open pending items (users only; add-pending-actions-view D9)
+  pendingDigest        Boolean  @default(true)
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 

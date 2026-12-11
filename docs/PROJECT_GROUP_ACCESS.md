@@ -93,6 +93,7 @@ Every endpoint is company scoped and authenticated. Hidden resources return
 | `GET /api/project-groups/:uuid` | Basic metadata, accessible children and access presentation |
 | `GET /api/project-groups/:uuid/dashboard` | Accessible projects, counts and activity |
 | `PATCH /api/project-groups/:uuid` | Settings, `initializeAccess`, or `visibility` plus `confirmationToken` |
+| `PATCH /api/project-groups/:uuid/position` | Move within the company-wide order: `{ afterGroupUuid: uuid \| null }`; `manage_group` on the group, anchor must be visible (404), self-anchor 400. NULL positions sort last; a move renumbers every group densely, so hidden groups keep their relative order |
 | `GET /api/project-groups/:uuid/access-preview?visibility=private` | Group transition preview |
 | `GET /api/project-groups/:uuid/members` | `{ members: [...] }` containing explicit grants; explicit membership required |
 | `POST /api/project-groups/:uuid/members` | Add `{ userUuid, role }`; explicit Admin required |

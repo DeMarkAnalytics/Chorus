@@ -65,9 +65,17 @@ function ordered(rows: Row[], orderBy?: Row | Row[]): Row[] {
   const orders = (Array.isArray(orderBy) ? orderBy : [orderBy]).filter(Boolean) as Row[];
   return [...rows].sort((a, b) => {
     for (const order of orders) {
-      for (const [key, direction] of Object.entries(order)) {
-        const comparison = a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0;
-        if (comparison) return comparison * (direction === "desc" ? -1 : 1);
+      for (const [key, spec] of Object.entries(order)) {
+        const { sort, nulls } = typeof spec === "string" ? { sort: spec, nulls: undefined } : spec;
+        const [x, y] = [a[key] ?? null, b[key] ?? null];
+        if (x === null || y === null) {
+          if (x === y) continue;
+          // Postgres default: NULLs sort as largest unless `nulls` says otherwise.
+          const nullFirst = nulls ? nulls === "first" : sort === "desc";
+          return (x === null) === nullFirst ? -1 : 1;
+        }
+        const comparison = x < y ? -1 : x > y ? 1 : 0;
+        if (comparison) return comparison * (sort === "desc" ? -1 : 1);
       }
     }
     return 0;
@@ -88,7 +96,8 @@ function cascadeProjectDelete(deleted: Row[]) {
 }
 function update(row: Row, data: Row) {
   for (const [key, value] of Object.entries(data)) row[key] = value && typeof value === "object" && "increment" in value ? row[key] + value.increment : value;
-  row.updatedAt = new Date(); return structuredClone(row);
+  if (!("updatedAt" in data)) row.updatedAt = new Date();
+  return structuredClone(row);
 }
 for (const table of tables) {
   const rows = (where?: Row) => fixture.state[table].filter((r) => matches(table, r, where));
@@ -141,7 +150,7 @@ export const events = {
   emit: vi.fn(),
 };
 export function group(uuid = "g", visibility = "private", initialized = true) {
-  fixture.state.projectGroup.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "group", visibility, createdByUuid: initialized ? "admin" : null, accessVersion: initialized ? 1 : 0, createdAt: new Date(), updatedAt: new Date() });
+  fixture.state.projectGroup.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "group", visibility, createdByUuid: initialized ? "admin" : null, accessVersion: initialized ? 1 : 0, sortOrder: null, createdAt: new Date(), updatedAt: new Date() });
   if (initialized) groupMember(uuid, "admin", "admin");
   return uuid;
 }

@@ -150,7 +150,9 @@ function NotificationProviderInner({ children }: NotificationProviderProps) {
                 label: t("viewDetail"),
                 onClick: () =>
                   router.push(
-                    getEntityPath(data.entityType!, data.entityUuid!, data.projectUuid!, data.action)
+                    data.action === "pending_digest"
+                      ? `/pending?project=${encodeURIComponent(data.projectUuid!)}`
+                      : getEntityPath(data.entityType!, data.entityUuid!, data.projectUuid!, data.action)
                   ),
               }
             : undefined,

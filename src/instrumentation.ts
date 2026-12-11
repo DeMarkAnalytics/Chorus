@@ -8,5 +8,9 @@ export async function register() {
     startTaskAssignmentRecovery();
     const { startScheduler } = await import("./services/scheduler");
     startScheduler();
+    // Daily pending digest (add-pending-actions-view D9): hourly in-process tick,
+    // advisory-locked so one instance produces digests.
+    const { startPendingDigestScheduler } = await import("./services/pending-digest.service");
+    startPendingDigestScheduler();
   }
 }

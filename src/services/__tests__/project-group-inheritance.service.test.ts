@@ -83,7 +83,7 @@ function groupRow(overrides: Partial<ProjectGroup> = {}): ProjectGroup {
   return {
     id: 1, uuid: GROUP, companyUuid: COMPANY, name: "Public group",
     description: "Public discovery does not grant private child access",
-    visibility: "public", createdByUuid: DIRECT_USER, accessVersion: 1,
+    visibility: "public", createdByUuid: DIRECT_USER, accessVersion: 1, sortOrder: null,
     createdAt: NOW, updatedAt: NOW, ...overrides,
   };
 }
