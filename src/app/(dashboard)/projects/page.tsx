@@ -370,7 +370,6 @@ function GroupSection({
   onOpenChange,
   viewMode,
   dragHandleProps,
-  isGroupDragging,
 }: {
   group: ProjectGroupData;
   projects: ProjectData[];
@@ -380,7 +379,6 @@ function GroupSection({
   onOpenChange: (open: boolean) => void;
   viewMode: ViewMode;
   dragHandleProps: DraggableProvidedDragHandleProps | null;
-  isGroupDragging: boolean;
 }) {
   const t = useTranslations();
   const completionRate =
@@ -398,7 +396,7 @@ function GroupSection({
                 snapshot.isDraggingOver
                   ? "border-primary bg-primary/[0.03]"
                   : ""
-              } ${isGroupDragging ? "shadow-md" : ""}`}
+              }`}
             >
               {/* Group Header */}
               <div className="flex items-center justify-between gap-2 px-4 py-2.5 md:px-6 md:py-3">
@@ -1104,18 +1102,19 @@ export default function ProjectsPage() {
                     {groups.map((group, index) => {
                       const groupProjects = projectsByGroup.get(group.uuid) || [];
                       const stats = getGroupStats(groupProjects);
+                      const canReorder = group.canManage === true;
                       return (
                         <Draggable
                           key={group.uuid}
                           draggableId={group.uuid}
                           index={index}
-                          isDragDisabled={group.canManage !== true}
+                          isDragDisabled={!canReorder}
                         >
                           {(dragProvided, dragSnapshot) => (
                             <div
                               ref={dragProvided.innerRef}
                               {...dragProvided.draggableProps}
-                              className="mt-4 first:mt-0"
+                              className={`mt-4 first:mt-0 ${dragSnapshot.isDragging ? "rounded-2xl shadow-md" : ""}`}
                             >
                               <GroupSection
                                 group={group}
@@ -1124,8 +1123,7 @@ export default function ProjectsPage() {
                                 open={expandedGroups.has(group.uuid)}
                                 onOpenChange={(o) => toggleGroup(group.uuid, o)}
                                 viewMode={viewMode}
-                                dragHandleProps={group.canManage === true ? dragProvided.dragHandleProps : null}
-                                isGroupDragging={dragSnapshot.isDragging}
+                                dragHandleProps={canReorder ? dragProvided.dragHandleProps : null}
                                 onNewProject={() => setCreateProjectTarget({ groupUuid: group.uuid, groupName: group.name })}
                               />
                             </div>

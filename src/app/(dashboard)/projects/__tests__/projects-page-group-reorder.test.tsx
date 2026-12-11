@@ -53,13 +53,14 @@ const project = (uuid: string, groupUuid: string | null) => ({
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 let positionCalls: { url: string; body: unknown }[];
-function mockFetch(groups: unknown[], projects: unknown[], position: (url: string, body: { afterGroupUuid: string | null }) => unknown) {
+type Position = (url: string, body: { afterGroupUuid: string | null }) => unknown;
+function mockFetch(groups: unknown[], projects: unknown[], position: Position) {
   positionCalls = [];
   globalThis.fetch = vi.fn((async (url: string, init?: RequestInit) => {
     if (url.includes("/position")) {
       const body = JSON.parse(String(init?.body));
       positionCalls.push({ url, body });
-      const out = position(url, body);
+      const out = await position(url, body);
       if (out instanceof Error) throw out;
       return { json: async () => out } as Response;
     }
@@ -81,7 +82,7 @@ const drop = (type: string, from: number, to: number | null, draggableId = "x", 
 const headings = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 const ok = (groups: unknown[]) => ({ success: true, data: { groups } });
 
-async function renderPage(groups: ReturnType<typeof group>[], projects: ReturnType<typeof project>[] = [], position = (_u: string, _b: { afterGroupUuid: string | null }): unknown => ({ success: true, data: {} })) {
+async function renderPage(groups: ReturnType<typeof group>[], projects: ReturnType<typeof project>[] = [], position: Position = () => ({ success: true, data: {} })) {
   mockFetch(groups, projects, position);
   render(<ProjectsPage />);
   await waitFor(() => expect(screen.getByText(`Group ${groups[0].uuid}`)).toBeTruthy());
@@ -119,7 +120,7 @@ describe("ProjectsPage group reorder", () => {
     ["an API rejection", () => ({ success: false, error: { code: "FORBIDDEN" } })],
     ["a network error", () => new Error("offline")],
   ])("restores the previous order and toasts on %s", async (_name, position) => {
-    await renderPage([group("a"), group("b"), group("c")], [], position as never);
+    await renderPage([group("a"), group("b"), group("c")], [], position);
     await drop("GROUP", 0, 2, "a");
     expect(positionCalls).toHaveLength(1);
     await waitFor(() => expect(headings()).toEqual(["Group a", "Group b", "Group c"]));
@@ -137,18 +138,13 @@ describe("ProjectsPage group reorder", () => {
   });
 
   it("ignores a second drop while the first save is in flight", async () => {
-    let release: (v: unknown) => void = () => {};
-    const gate = new Promise((resolve) => { release = resolve; });
-    await renderPage([group("a"), group("b"), group("c")], [], () => gate as never);
-    globalThis.fetch = vi.fn((async (url: string, init?: RequestInit) => {
-      if (url.includes("/position")) { positionCalls.push({ url, body: JSON.parse(String(init?.body)) }); await gate; return { json: async () => ok([]) } as Response; }
-      return { json: async () => ({ success: true, data: {} }) } as Response;
-    }) as Fetch) as unknown as typeof fetch;
-    positionCalls = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await renderPage([group("a"), group("b"), group("c")], [], async () => { await gate; return ok([]); });
     await drop("GROUP", 0, 2, "a");
     await drop("GROUP", 0, 1, "b");
     expect(positionCalls).toHaveLength(1);
-    await act(async () => { release(null); });
+    await act(async () => { release(); });
   });
 });
 
