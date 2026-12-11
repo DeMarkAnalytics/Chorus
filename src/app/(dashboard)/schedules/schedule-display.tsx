@@ -1,7 +1,23 @@
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
-import type { ScheduleOutcome } from "./schedule-types";
+import { cronstrueSummary } from "./cron-summary";
+import type { ScheduleDto, ScheduleOutcome } from "./schedule-types";
+
+export function CronSummary({ cron, timezone }: Pick<ScheduleDto, "cron" | "timezone">) {
+  const locale = useLocale();
+  const t = useTranslations("schedules");
+  const summary = cronstrueSummary(cron, locale) ?? t("customSchedule");
+
+  return (
+    <>
+      <div className="font-medium">{summary}</div>
+      <div className="text-xs text-muted-foreground">
+        <code>{cron}</code> · {timezone}
+      </div>
+    </>
+  );
+}
 
 export function ScheduleOutcomeBadge({ outcome }: { outcome: ScheduleOutcome }) {
   const t = useTranslations("schedules.outcomes");
