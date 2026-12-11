@@ -38,6 +38,7 @@ const MAX_INSTANT_MS = Date.UTC(9999, 11, 31, 23, 59, 59);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?\s*(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)?$/i;
+const BACKWARD = /\b(?:last|past|previous|prior|ago)\b/i;
 /** chrono's day-or-longer duration units (day, week, month, quarter, year and their short forms). */
 const LONG_UNIT = /\b(?:\d+\s*(?:d|w|mo|mon|mos|qtr|y|yr)|days?|weeks?|months?|quarters?|years?|yrs?)\b/i;
 
@@ -146,11 +147,12 @@ function parsePhrase(when: string, timezone: string, now: Date): Parsed {
   if (exact) return { kind: "exact", epochMs: Math.floor(start.date().getTime() / 1000) * 1000 };
   const certain = (component: Parameters<typeof start.isCertain>[0]) => start.isCertain(component);
   const dateCertain = certain("day") || certain("month") || certain("year");
-  const forward: Forward | undefined =
+  const rolled: Forward | undefined =
     !dateCertain && !certain("weekday") ? "day"
     : certain("weekday") && !certain("day") && !certain("month") ? "week"
     : certain("month") && !certain("year") ? "year"
     : undefined;
+  const forward = BACKWARD.test(result.text) ? undefined : rolled; // "last friday" is a past day: reject it, never roll it forward
   return {
     kind: "wall",
     forward,

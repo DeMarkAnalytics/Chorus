@@ -122,6 +122,14 @@ describe("resolveAtTime phrases", () => {
     expect(resolved.wallClock).toBe(wallClock);
   });
 
+  it.each(["last friday at 9am", "last friday 5pm", "last monday at 9am", "last saturday at 3pm", "last sunday 9am"])(
+    "rejects %s as past instead of rolling it to the coming week",
+    (when) => {
+      const saturday = new Date("2027-03-13T17:00:00Z"); // Saturday 12:00 EST
+      expect(resolveError({ when, timezone: NY, now: saturday })).toMatchObject({ reason: "past" });
+    },
+  );
+
   it("reports a DST gap for a phrase that lands in it", () => {
     const resolved = resolveAtTime({ when: "today at 2:30am", timezone: NY, now: new Date("2027-03-14T05:30:00Z") });
     expect(resolved).toMatchObject({
