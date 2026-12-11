@@ -24,6 +24,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpenQuestionRound } from "@/hooks/use-open-question-round";
+import { ApprovalScope } from "@/components/approval-scope";
+import type { ApprovalScopeData } from "@/lib/approval-scope";
 import { approveProposalAction, rejectProposalAction, closeProposalAction, revokeProposalAction, submitProposalAction, deleteProposalAction } from "./actions";
 
 interface MaterializedEntities {
@@ -38,9 +40,11 @@ interface ProposalActionsProps {
   materializedEntities?: MaterializedEntities | null;
   // Number of the open question round at render time; null when none is open.
   openQuestionRoundNumber?: number | null;
+  /** What approval will materialize (D7) — shown in the approve dialog. */
+  approvalScope?: ApprovalScopeData | null;
 }
 
-export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null }: ProposalActionsProps) {
+export function ProposalActions({ proposalUuid, projectUuid, status, materializedEntities, openQuestionRoundNumber = null, approvalScope }: ProposalActionsProps) {
   const t = useTranslations();
   const openRound = useOpenQuestionRound("proposal", proposalUuid, openQuestionRoundNumber);
   const submitBlockedReason = openRound === null ? null : t("questions.submitBlocked", { number: openRound });
@@ -244,6 +248,7 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
             <DialogTitle>{t("proposals.approveProposal")}</DialogTitle>
             <DialogDescription>{t("proposals.approveProposalDesc")}</DialogDescription>
           </DialogHeader>
+          {approvalScope && <ApprovalScope scope={approvalScope} />}
           <Textarea
             value={approveNote}
             onChange={(e) => setApproveNote(e.target.value)}
