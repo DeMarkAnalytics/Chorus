@@ -813,12 +813,14 @@ export default function ProjectsPage() {
     return group?.name ?? t("projectGroups.ungrouped");
   }
 
-  async function handleGroupDragEnd({ destination, source }: DropResult) {
-    if (!destination || destination.index === source.index || groupReorderInFlight.current) return;
+  async function handleGroupDragEnd({ destination, draggableId }: DropResult) {
+    if (!destination || groupReorderInFlight.current) return;
+    // Find by id: a realtime refetch mid-drag can shift the indexes dnd reports.
+    const from = groups.findIndex((g) => g.uuid === draggableId);
+    if (from < 0 || destination.index === from) return;
     const previous = groups;
     const next = [...groups];
-    const [moved] = next.splice(source.index, 1);
-    if (!moved) return;
+    const [moved] = next.splice(from, 1);
     next.splice(destination.index, 0, moved);
     const afterGroupUuid = destination.index === 0 ? null : next[destination.index - 1].uuid;
 
@@ -834,7 +836,10 @@ export default function ProjectsPage() {
       if (!json.success) throw new Error("reorder rejected");
       if (Array.isArray(json.data?.groups)) setGroups(json.data.groups);
     } catch {
-      setGroups(previous);
+      // Restore the old order over the current list, so a refetch that landed meanwhile is kept.
+      const rank = new Map(previous.map((g, i) => [g.uuid, i]));
+      const rankOf = (uuid: string) => rank.get(uuid) ?? Number.MAX_SAFE_INTEGER;
+      setGroups((current) => [...current].sort((a, b) => rankOf(a.uuid) - rankOf(b.uuid)));
       toast.error(t("projectGroups.reorderFailed"));
     } finally {
       groupReorderInFlight.current = false;

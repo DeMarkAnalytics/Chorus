@@ -7,6 +7,7 @@ const dnd = vi.hoisted(() => ({
   onDragEnd: null as null | ((result: unknown) => void),
   droppableTypes: new Map<string, string | undefined>(),
   disabled: new Map<string, boolean>(),
+  refetch: null as null | (() => void),
 }));
 vi.mock("@hello-pangea/dnd", () => ({
   DragDropContext: ({ onDragEnd, children }: { onDragEnd: (r: unknown) => void; children: React.ReactNode }) => {
@@ -28,7 +29,7 @@ vi.mock("@hello-pangea/dnd", () => ({
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {} }));
+vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: (_types: unknown, cb: () => void) => { dnd.refetch = cb; } }));
 vi.mock("@/contexts/project-quick-access-context", () => ({
   useProjectQuickAccess: () => ({ isPinned: () => false, pin: vi.fn(), unpin: vi.fn() }),
 }));
@@ -65,7 +66,7 @@ function mockFetch(groups: unknown[], projects: unknown[], position: Position) {
       return { json: async () => out } as Response;
     }
     const data = url.startsWith("/api/projects") ? { data: projects }
-      : url.startsWith("/api/project-groups") ? { groups }
+      : url.startsWith("/api/project-groups") ? { groups: [...groups] }
       : { data: [] };
     return { json: async () => ({ success: true, data }) } as Response;
   }) as Fetch) as unknown as typeof fetch;
@@ -124,6 +125,33 @@ describe("ProjectsPage group reorder", () => {
     await drop("GROUP", 0, 2, "a");
     expect(positionCalls).toHaveLength(1);
     await waitFor(() => expect(headings()).toEqual(["Group a", "Group b", "Group c"]));
+    expect(toast.error).toHaveBeenCalledWith("projectGroups.reorderFailed");
+  });
+
+  it("moves the group named by draggableId even when the reported source index is stale", async () => {
+    await renderPage([group("a"), group("b"), group("c")]);
+    await drop("GROUP", 0, 2, "b"); // index 0 is "a" in the current list; the dragged item was "b"
+    expect(positionCalls).toEqual([{ url: "/api/project-groups/b/position", body: { afterGroupUuid: "c" } }]);
+    expect(headings()).toEqual(["Group a", "Group c", "Group b"]);
+  });
+
+  it("sends nothing for a draggableId that is no longer in the list", async () => {
+    await renderPage([group("a"), group("b"), group("c")]);
+    await drop("GROUP", 0, 2, "gone");
+    expect(positionCalls).toEqual([]);
+    expect(headings()).toEqual(["Group a", "Group b", "Group c"]);
+  });
+
+  it("keeps a group a refetch added while the save was in flight when it rolls back", async () => {
+    const groups = [group("a"), group("b"), group("c")];
+    await renderPage(groups, [], async () => {
+      groups.push(group("d"));
+      dnd.refetch!();
+      await waitFor(() => expect(headings()).toContain("Group d")); // the refetch has landed before the save fails
+      return { success: false, error: { code: "FORBIDDEN" } };
+    });
+    await drop("GROUP", 0, 2, "a");
+    await waitFor(() => expect(headings()).toEqual(["Group a", "Group b", "Group c", "Group d"]));
     expect(toast.error).toHaveBeenCalledWith("projectGroups.reorderFailed");
   });
 
