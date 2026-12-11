@@ -53,6 +53,12 @@ describe("useStoredChoice", () => {
     expect(localStorage.getItem(KEY)).toBe("kanban");
   });
 
+  it("gives the fallback when nothing is allowed, even for an empty stored string", () => {
+    localStorage.setItem(KEY, "");
+    const { result } = renderHook(() => useStoredChoice<string>(KEY, [], "list"));
+    expect(result.current[0]).toBe("list");
+  });
+
   it("gives the fallback and keeps working when localStorage throws", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("SecurityError");

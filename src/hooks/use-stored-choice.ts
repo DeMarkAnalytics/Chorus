@@ -2,9 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-// Joins `allowed` into a stable effect dependency so callers can pass an inline array literal.
-const SEP = "\u0000";
-
 function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
     const value = localStorage.getItem(key);
@@ -36,10 +33,11 @@ export function useStoredChoice<T extends string>(
   fallback: T,
 ): [T, (next: T) => void] {
   const [value, setValue] = useState<T>(fallback);
-  const allowedKey = allowed.join(SEP);
+  // Serialized so callers can pass an inline array literal without re-reading storage every render.
+  const allowedKey = JSON.stringify(allowed);
 
   useEffect(() => {
-    setValue(readStored(key, allowedKey.split(SEP) as T[], fallback));
+    setValue(readStored(key, JSON.parse(allowedKey) as T[], fallback));
   }, [key, allowedKey, fallback]);
 
   const choose = useCallback(
