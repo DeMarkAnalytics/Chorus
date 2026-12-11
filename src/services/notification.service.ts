@@ -778,10 +778,12 @@ export async function resolveStillPending(
         })
       : Promise.resolve([] as Array<{ uuid: string }>),
     wanted.idea.size
-      ? prisma.elaborationRound.findMany({
-          where: { companyUuid, ideaUuid: { in: [...wanted.idea] } },
-          select: { ideaUuid: true, roundNumber: true, status: true },
-        })
+      ? prisma.questionRound
+          .findMany({
+            where: { companyUuid, targetType: "idea", targetUuid: { in: [...wanted.idea] } },
+            select: { targetUuid: true, roundNumber: true, status: true },
+          })
+          .then((rows) => rows.map(({ targetUuid, ...r }) => ({ ...r, ideaUuid: targetUuid })))
       : Promise.resolve([] as Array<{ ideaUuid: string; roundNumber: number; status: string }>),
   ]);
 

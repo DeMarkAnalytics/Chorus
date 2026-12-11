@@ -6,7 +6,7 @@
 // is still in its waiting state (D1):
 //   proposal_pending    Proposal.status = pending
 //   task_to_verify      Task.status = to_verify
-//   elaboration_pending latest ElaborationRound of an Idea is pending_answers
+//   elaboration_pending latest Idea QuestionRound (targetType idea) is pending_answers
 //   exec_interrupted    DaemonExecution.status = interrupted, target not terminal
 //   exec_failed_turn    latest DaemonSessionTurn of a session carries wakeError,
 //                       session idea not terminal
@@ -330,10 +330,12 @@ export async function buildPendingItems(
         })
       : Promise.resolve([]),
     want.has("elaboration_pending")
-      ? prisma.elaborationRound.findMany({
-          where: { companyUuid, status: "pending_answers" },
-          select: { ideaUuid: true },
-        })
+      ? prisma.questionRound
+          .findMany({
+            where: { companyUuid, targetType: "idea", status: "pending_answers" },
+            select: { targetUuid: true },
+          })
+          .then((rows) => rows.map((r) => ({ ideaUuid: r.targetUuid })))
       : Promise.resolve([]),
     wantExec
       ? prisma.agent.findMany({
@@ -358,13 +360,15 @@ export async function buildPendingItems(
         })
       : Promise.resolve([]),
     pendingRoundIdeaUuids.length > 0
-      ? prisma.elaborationRound.findMany({
-          where: { companyUuid, ideaUuid: { in: pendingRoundIdeaUuids } },
-          select: {
-            uuid: true, ideaUuid: true, roundNumber: true, status: true,
-            createdByType: true, createdByUuid: true, createdAt: true, updatedAt: true,
-          },
-        })
+      ? prisma.questionRound
+          .findMany({
+            where: { companyUuid, targetType: "idea", targetUuid: { in: pendingRoundIdeaUuids } },
+            select: {
+              uuid: true, targetUuid: true, roundNumber: true, status: true,
+              createdByType: true, createdByUuid: true, createdAt: true, updatedAt: true,
+            },
+          })
+          .then((rows) => rows.map(({ targetUuid, ...r }) => ({ ...r, ideaUuid: targetUuid })))
       : Promise.resolve([]),
     hasAgents && want.has("exec_interrupted")
       ? prisma.daemonExecution.findMany({

@@ -6,7 +6,7 @@ const mockPrisma = vi.hoisted(() => ({
   comment: { findMany: vi.fn() },
   proposal: { findMany: vi.fn() },
   task: { findMany: vi.fn() },
-  elaborationRound: { findMany: vi.fn() },
+  questionRound: { findMany: vi.fn() },
   notification: {
     create: vi.fn(),
     findFirst: vi.fn(),
@@ -1006,7 +1006,7 @@ describe("resolveStillPending", () => {
     expect(result.size).toBe(0);
     expect(mockPrisma.proposal.findMany).not.toHaveBeenCalled();
     expect(mockPrisma.task.findMany).not.toHaveBeenCalled();
-    expect(mockPrisma.elaborationRound.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.questionRound.findMany).not.toHaveBeenCalled();
   });
 
   it("proposal_submitted: true while pending, false once it left pending or was deleted", async () => {
@@ -1042,18 +1042,18 @@ describe("resolveStillPending", () => {
   });
 
   it("elaboration_requested: follows the idea's LATEST round status", async () => {
-    mockPrisma.elaborationRound.findMany.mockResolvedValue([
-      { ideaUuid: "i-open", roundNumber: 1, status: "answered" },
-      { ideaUuid: "i-open", roundNumber: 2, status: "pending_answers" },
-      { ideaUuid: "i-answered", roundNumber: 2, status: "validated" },
-      { ideaUuid: "i-answered", roundNumber: 1, status: "pending_answers" },
+    mockPrisma.questionRound.findMany.mockResolvedValue([
+      { targetUuid: "i-open", roundNumber: 1, status: "answered" },
+      { targetUuid: "i-open", roundNumber: 2, status: "pending_answers" },
+      { targetUuid: "i-answered", roundNumber: 2, status: "resolved" },
+      { targetUuid: "i-answered", roundNumber: 1, status: "pending_answers" },
     ]);
     const result = await resolveStillPending(companyUuid, [
       wait("n-open", "elaboration_requested", "idea", "i-open"),
       wait("n-answered", "elaboration_requested", "idea", "i-answered"),
       wait("n-none", "elaboration_requested", "idea", "i-no-rounds"),
     ]);
-    expect(mockPrisma.elaborationRound.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.questionRound.findMany).toHaveBeenCalledTimes(1);
     expect(result.get("n-open")).toBe(true);
     expect(result.get("n-answered")).toBe(false);
     expect(result.get("n-none")).toBe(false);

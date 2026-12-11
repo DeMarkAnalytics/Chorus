@@ -62,7 +62,7 @@ function findIn(name: string, args: { where?: Row; orderBy?: Row }): Row[] {
 }
 
 const MODELS = vi.hoisted(() => [
-  "proposal", "task", "elaborationRound", "agent", "daemonExecution", "daemonSession",
+  "proposal", "task", "questionRound", "agent", "daemonExecution", "daemonSession",
   "daemonConnection", "agentInstance", "idea", "document", "taskDependency", "activity",
   "acceptanceCriterion", "user", "project",
 ]);
@@ -396,12 +396,12 @@ describe("task_to_verify", () => {
 
 describe("elaboration_pending", () => {
   const round = (uuid: string, roundNumber: number, status: string, extra: Row = {}): Row => ({
-    uuid, companyUuid: C, ideaUuid: "idea-e", roundNumber, status, createdByType: "agent", createdByUuid: AGENT,
+    uuid, companyUuid: C, targetType: "idea", targetUuid: "idea-e", roundNumber, status, createdByType: "agent", createdByUuid: AGENT,
     createdAt: t(`2026-11-0${roundNumber}T00:00:00Z`), updatedAt: t(`2026-11-0${roundNumber}T06:00:00Z`), ...extra,
   });
 
   it("emits one item for the latest pending round with ideaCanProceed when it is the only open one", async () => {
-    setDb({ idea: [idea("idea-e")], elaborationRound: [round("r1", 1, "validated"), round("r2", 2, "pending_answers")] });
+    setDb({ idea: [idea("idea-e")], questionRound: [round("r1", 1, "validated"), round("r2", 2, "pending_answers")] });
     const [item] = await buildPendingItems(auth, { now: NOW });
     expect(item).toMatchObject({
       key: "elaboration_pending:idea-e",
@@ -418,26 +418,26 @@ describe("elaboration_pending", () => {
   });
 
   it("reports ideaCanProceed=false when another round is also unanswered", async () => {
-    setDb({ idea: [idea("idea-e")], elaborationRound: [round("r1", 1, "pending_answers"), round("r2", 2, "pending_answers")] });
+    setDb({ idea: [idea("idea-e")], questionRound: [round("r1", 1, "pending_answers"), round("r2", 2, "pending_answers")] });
     const [item] = await buildPendingItems(auth, { now: NOW });
     expect(item.impact.ideaCanProceed).toBe(false);
   });
 
   it("vanishes once the latest round is answered", async () => {
-    setDb({ idea: [idea("idea-e")], elaborationRound: [round("r1", 1, "pending_answers"), round("r2", 2, "answered")] });
+    setDb({ idea: [idea("idea-e")], questionRound: [round("r1", 1, "pending_answers"), round("r2", 2, "answered")] });
     expect(await buildPendingItems(auth, { now: NOW })).toEqual([]);
   });
 
   it("is hidden from non-requesters and from ideas outside the accessible projects", async () => {
     setDb({
       idea: [idea("idea-e", { createdByUuid: OTHER }), idea("idea-f", { projectUuid: "project-hidden" })],
-      elaborationRound: [round("r1", 1, "pending_answers"), round("r9", 1, "pending_answers", { ideaUuid: "idea-f" })],
+      questionRound: [round("r1", 1, "pending_answers"), round("r9", 1, "pending_answers", { targetUuid: "idea-f" })],
     });
     expect(await buildPendingItems(auth, { now: NOW })).toEqual([]);
   });
 
   it("hides rounds whose idea no longer exists", async () => {
-    setDb({ elaborationRound: [round("r1", 1, "pending_answers")] });
+    setDb({ questionRound: [round("r1", 1, "pending_answers")] });
     expect(await buildPendingItems(auth, { now: NOW })).toEqual([]);
   });
 });
@@ -756,7 +756,7 @@ describe("scoping, filtering and ordering", () => {
     // Only the actor-name lookup hits Agent; the owned-agent (execution) query is skipped.
     expect(mockPrisma.agent.findMany.mock.calls.some(([a]) => "ownerUuid" in a.where)).toBe(false);
     expect(mockPrisma.daemonExecution.findMany).not.toHaveBeenCalled();
-    expect(mockPrisma.elaborationRound.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.questionRound.findMany).not.toHaveBeenCalled();
   });
 
   it("returns nothing for users without project access, empty type sets and non-user actors", async () => {
@@ -800,8 +800,8 @@ describe("scoping, filtering and ordering", () => {
         idea: ideas,
         proposal: ideas.map((_, i) => proposal(`prop-${i}`, { inputUuids: [`idea-${i}`] })),
         task: Array.from({ length: n }, (_, i) => task(`T${i}`, { proposalUuid: `prop-${i}` })),
-        elaborationRound: ideas.map((_, i) => ({
-          uuid: `r${i}`, companyUuid: C, ideaUuid: `idea-${i}`, roundNumber: 1, status: "pending_answers",
+        questionRound: ideas.map((_, i) => ({
+          uuid: `r${i}`, companyUuid: C, targetType: "idea", targetUuid: `idea-${i}`, roundNumber: 1, status: "pending_answers",
           createdByType: "agent", createdByUuid: AGENT, createdAt: t("2026-11-01T00:00:00Z"), updatedAt: t("2026-11-01T00:00:00Z"),
         })),
         daemonExecution: Array.from({ length: n }, (_, i) => ({
