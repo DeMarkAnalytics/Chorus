@@ -135,6 +135,13 @@ describe("ProjectsPage group reorder", () => {
     expect(headings()).toEqual(["Group a", "Group c", "Group b"]);
   });
 
+  it("clamps a destination index past the end of a list that shrank mid-drag", async () => {
+    await renderPage([group("a"), group("b"), group("c")]);
+    await drop("GROUP", 0, 9, "a");
+    expect(positionCalls).toEqual([{ url: "/api/project-groups/a/position", body: { afterGroupUuid: "c" } }]);
+    expect(headings()).toEqual(["Group b", "Group c", "Group a"]);
+  });
+
   it("sends nothing for a draggableId that is no longer in the list", async () => {
     await renderPage([group("a"), group("b"), group("c")]);
     await drop("GROUP", 0, 2, "gone");
