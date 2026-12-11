@@ -752,19 +752,22 @@ const QUESTION_WAIT_ENTITY_TYPES = new Set(["task", "proposal", "document"]);
  *   task_submitted_for_verify → Task.status = to_verify
  *   elaboration_requested     → the Idea's latest QuestionRound is pending_answers
  *   questions_requested       → the task / proposal / document has a pending_answers round
+ *                               opened no later than the notification (a later round on the
+ *                               same target has its own notification and must not revive this one)
  * A deleted source resolves to false. Returns notificationUuid → stillPending.
  */
 export async function resolveStillPending(
   companyUuid: string,
-  notifications: Array<Pick<RawNotification, "uuid" | "action" | "entityType" | "entityUuid">>,
+  notifications: Array<Pick<RawNotification, "uuid" | "action" | "entityType" | "entityUuid" | "createdAt">>,
 ): Promise<Map<string, boolean>> {
   const wanted = { proposal: new Set<string>(), task: new Set<string>(), idea: new Set<string>(), questions: new Set<string>() };
-  const waits: Array<{ uuid: string; source: keyof typeof wanted; entityUuid: string }> = [];
+  const waits: Array<{ uuid: string; source: Exclude<keyof typeof wanted, "questions">; entityUuid: string }> = [];
+  const questionWaits: Array<{ uuid: string; entityUuid: string; createdAt: Date }> = [];
   for (const n of notifications) {
     if (n.action === QUESTION_WAIT_ACTION) {
       if (!QUESTION_WAIT_ENTITY_TYPES.has(n.entityType)) continue;
       wanted.questions.add(n.entityUuid);
-      waits.push({ uuid: n.uuid, source: "questions", entityUuid: n.entityUuid });
+      questionWaits.push({ uuid: n.uuid, entityUuid: n.entityUuid, createdAt: n.createdAt });
       continue;
     }
     const source = WAIT_ACTION_SOURCES[n.action];
@@ -773,7 +776,7 @@ export async function resolveStillPending(
     waits.push({ uuid: n.uuid, source, entityUuid: n.entityUuid });
   }
   const result = new Map<string, boolean>();
-  if (waits.length === 0) return result;
+  if (waits.length === 0 && questionWaits.length === 0) return result;
 
   const [proposals, tasks, rounds, openQuestionRounds] = await Promise.all([
     wanted.proposal.size
@@ -804,9 +807,9 @@ export async function resolveStillPending(
             targetUuid: { in: [...wanted.questions] },
             status: "pending_answers",
           },
-          select: { targetUuid: true },
+          select: { targetUuid: true, createdAt: true },
         })
-      : Promise.resolve([] as Array<{ targetUuid: string }>),
+      : Promise.resolve([] as Array<{ targetUuid: string; createdAt: Date }>),
   ]);
 
   const latestRound = new Map<string, { roundNumber: number; status: string }>();
@@ -820,9 +823,23 @@ export async function resolveStillPending(
     idea: new Set(
       [...latestRound.entries()].filter(([, r]) => r.status === "pending_answers").map(([uuid]) => uuid),
     ),
-    questions: new Set(openQuestionRounds.map((r) => r.targetUuid)),
   };
   for (const wait of waits) result.set(wait.uuid, open[wait.source].has(wait.entityUuid));
+
+  // A notification announces the round that was open when it was written; the round
+  // row is created before the listener writes the notification. Only an open round
+  // created no later than the notification keeps it pending, so answering round 1 and
+  // later opening round 2 on the same target leaves round 1's notification resolved.
+  const earliestOpenRound = new Map<string, number>();
+  for (const r of openQuestionRounds) {
+    const at = r.createdAt.getTime();
+    const current = earliestOpenRound.get(r.targetUuid);
+    if (current === undefined || at < current) earliestOpenRound.set(r.targetUuid, at);
+  }
+  for (const wait of questionWaits) {
+    const openedAt = earliestOpenRound.get(wait.entityUuid);
+    result.set(wait.uuid, openedAt !== undefined && openedAt <= wait.createdAt.getTime());
+  }
   return result;
 }
 

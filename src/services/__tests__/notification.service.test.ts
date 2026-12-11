@@ -994,8 +994,9 @@ describe("emitAgentCheckin", () => {
 // ===== Staleness badge (add-pending-actions-view D8) =====
 
 describe("resolveStillPending", () => {
-  const wait = (uuid: string, action: string, entityType: string, entityUuid: string) => ({
-    uuid, action, entityType, entityUuid,
+  const NOTIFIED_AT = new Date("2026-12-01T12:00:00Z");
+  const wait = (uuid: string, action: string, entityType: string, entityUuid: string, createdAt = NOTIFIED_AT) => ({
+    uuid, action, entityType, entityUuid, createdAt,
   });
 
   it("issues no query when no notification is wait-type", async () => {
@@ -1042,7 +1043,11 @@ describe("resolveStillPending", () => {
   });
 
   it("questions_requested: open while the task / proposal / document has an unanswered round", async () => {
-    mockPrisma.questionRound.findMany.mockResolvedValue([{ targetUuid: "t-open" }, { targetUuid: "d-open" }]);
+    const before = new Date("2026-12-01T11:59:59Z");
+    mockPrisma.questionRound.findMany.mockResolvedValue([
+      { targetUuid: "t-open", createdAt: before },
+      { targetUuid: "d-open", createdAt: before },
+    ]);
     const result = await resolveStillPending(companyUuid, [
       wait("q-task-open", "questions_requested", "task", "t-open"),
       wait("q-doc-open", "questions_requested", "document", "d-open"),
@@ -1057,12 +1062,25 @@ describe("resolveStillPending", () => {
         targetUuid: { in: ["t-open", "d-open", "p-done"] },
         status: "pending_answers",
       },
-      select: { targetUuid: true },
+      select: { targetUuid: true, createdAt: true },
     });
     expect(result.get("q-task-open")).toBe(true);
     expect(result.get("q-doc-open")).toBe(true);
     expect(result.get("q-prop-done")).toBe(false);
     expect(result.has("q-idea")).toBe(false);
+  });
+
+  it("questions_requested: a later round on the same target does not revive an answered round's notification", async () => {
+    // Round 1 opened 09:00 (notified 09:00:01) and was answered; round 2 opened 15:00.
+    mockPrisma.questionRound.findMany.mockResolvedValue([
+      { targetUuid: "t-1", createdAt: new Date("2026-12-01T15:00:00Z") },
+    ]);
+    const result = await resolveStillPending(companyUuid, [
+      wait("q-round1", "questions_requested", "task", "t-1", new Date("2026-12-01T09:00:01Z")),
+      wait("q-round2", "questions_requested", "task", "t-1", new Date("2026-12-01T15:00:01Z")),
+    ]);
+    expect(result.get("q-round1")).toBe(false);
+    expect(result.get("q-round2")).toBe(true);
   });
 
   it("elaboration_requested: follows the idea's LATEST round status", async () => {
