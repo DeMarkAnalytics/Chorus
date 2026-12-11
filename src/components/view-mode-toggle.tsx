@@ -25,8 +25,8 @@ export interface ViewModeToggleProps {
 }
 
 /**
- * List/Grid view toggle shared by list pages. Markup and classes match the Agents toggle
- * (Projects' lacks the group role and `aria-pressed`). Hidden below `md`, where pages show a list.
+ * List/Grid view toggle shared by list pages. Markup matches the Agents toggle (Projects' lacks the
+ * group role and `aria-pressed`) but uses theme tokens for colour. Hidden below `md`.
  */
 export function ViewModeToggle({ value, onChange, labels, className }: ViewModeToggleProps) {
   const t = useTranslations("common");
@@ -41,7 +41,7 @@ export function ViewModeToggle({ value, onChange, labels, className }: ViewModeT
       role="group"
       aria-label={text.group}
       className={cn(
-        "hidden self-center overflow-hidden rounded-lg border border-[#E5E2DC] dark:border-[#2a2a2e] md:flex",
+        "hidden self-center overflow-hidden rounded-lg border border-border md:flex",
         className,
       )}
     >
@@ -58,7 +58,7 @@ export function ViewModeToggle({ value, onChange, labels, className }: ViewModeT
             onClick={() => onChange(mode)}
             className={cn(
               "flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium transition-colors",
-              active ? "bg-secondary text-primary" : "text-[#9A9A9A] hover:text-muted-foreground",
+              active ? "bg-secondary text-primary" : "text-muted-foreground hover:text-foreground",
             )}
           >
             <Icon aria-hidden="true" className="h-3.5 w-3.5" />
