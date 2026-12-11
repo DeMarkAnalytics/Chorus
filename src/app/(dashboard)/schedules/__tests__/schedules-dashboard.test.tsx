@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AuthProvider } from "@/contexts/auth-context";
@@ -10,7 +10,7 @@ import en from "../../../../../messages/en.json";
 import zh from "../../../../../messages/zh.json";
 import SchedulesPage from "../page";
 import type { ScheduleDto, ScheduleOptions } from "../schedule-types";
-import { SchedulesDashboard } from "../schedules-dashboard";
+import { SCHEDULES_VIEW_MODE_KEY, SchedulesDashboard } from "../schedules-dashboard";
 
 vi.mock("@/lib/auth-client", () => ({
   authFetch: vi.fn(),
@@ -92,6 +92,20 @@ function mockSchedules(auditSchedule = audit) {
   });
 }
 
+/** `useIsMobile` reads `(max-width: 767px)`; jsdom has no matchMedia. */
+function mockViewport({ mobile }: { mobile: boolean }) {
+  vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
+    matches: mobile,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })));
+}
+
 async function selectOption(combobox: HTMLElement, option: string) {
   fireEvent.keyDown(combobox, { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: option }));
@@ -118,10 +132,12 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   });
+  mockViewport({ mobile: false });
 });
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
@@ -342,5 +358,256 @@ describe("Schedules dashboard", () => {
     expect(await screen.findByText(en.schedules.forbidden)).toBeVisible();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(authFetch).toHaveBeenCalledExactlyOnceWith("/api/session", expect.any(Object));
+  });
+});
+
+describe("Schedules grid view", () => {
+  const actionsLabel = (name: string) => en.schedules.rowActions.replace("{name}", name);
+  const card = (name: string) => screen.findByRole("group", { name });
+
+  async function openMenu(trigger: HTMLElement) {
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    return screen.findByRole("menu");
+  }
+
+  function expectSingleActionTriggers() {
+    for (const schedule of [report, audit]) {
+      expect(screen.getAllByRole("button", { name: actionsLabel(schedule.name) })).toHaveLength(1);
+      expect(screen.getAllByLabelText(actionsLabel(schedule.name))).toHaveLength(1);
+    }
+  }
+
+  it("defaults to the list, switches to cards and back, and remembers the choice", async () => {
+    mockSchedules();
+    renderLocalized();
+    await screen.findByRole("row", { name: /Daily report/ });
+    const toggle = within(screen.getByRole("group", { name: en.common.viewMode }));
+    expect(toggle.getByRole("button", { name: en.common.listView })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("schedule-card")).not.toBeInTheDocument();
+    expect(localStorage.getItem(SCHEDULES_VIEW_MODE_KEY)).toBeNull();
+
+    fireEvent.click(toggle.getByRole("button", { name: en.common.gridView }));
+    expect(await card(report.name)).toBeVisible();
+    expect(screen.getAllByTestId("schedule-card")).toHaveLength(2);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(toggle.getByRole("button", { name: en.common.gridView })).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem(SCHEDULES_VIEW_MODE_KEY)).toBe("grid");
+    expectSingleActionTriggers();
+
+    fireEvent.click(toggle.getByRole("button", { name: en.common.listView }));
+    expect(await screen.findByRole("table")).toBeVisible();
+    expect(screen.queryByTestId("schedule-card")).not.toBeInTheDocument();
+    expect(localStorage.getItem(SCHEDULES_VIEW_MODE_KEY)).toBe("list");
+    expectSingleActionTriggers();
+  });
+
+  it("restores a stored grid and shows every field of the table row on each card", async () => {
+    localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
+    mockSchedules();
+    const { container } = renderLocalized();
+
+    const reportCard = within(await card(report.name));
+    expect(reportCard.getByText(project.name)).toBeVisible();
+    expect(reportCard.getByText(agent.name)).toBeVisible();
+    expect(reportCard.getByText(en.schedules.enabled)).toBeVisible();
+    expect(reportCard.getByText(/At 06:00 AM and 03:00 PM/)).toBeVisible();
+    expect(reportCard.getByText(report.cron)).toBeVisible();
+    expect(reportCard.getByText(new RegExp(report.timezone))).toBeVisible();
+    expect(container.querySelector(`time[datetime="${report.nextRunAt}"]`)).toHaveTextContent("Dec 6, 2026, 6:00 AM");
+    expect(reportCard.getByText(en.schedules.outcomes.created)).toBeVisible();
+    expect(reportCard.getByRole("link", { name: en.schedules.viewTask })).toHaveAttribute(
+      "href", "/projects/reports/tasks/report-task",
+    );
+    expect(reportCard.getByRole("button", { name: en.schedules.pause })).toBeEnabled();
+
+    const auditCard = within(await card(audit.name));
+    expect(auditCard.getByText(otherProject.name)).toBeVisible();
+    expect(auditCard.getByText(otherAgent.name)).toBeVisible();
+    expect(auditCard.getByText(en.schedules.paused)).toBeVisible();
+    expect(auditCard.getByText(en.schedules.customSchedule)).toBeVisible();
+    expect(auditCard.getAllByText(en.schedules.noValue)).toHaveLength(2);
+    expect(auditCard.queryByRole("link")).not.toBeInTheDocument();
+    expect(auditCard.getByRole("button", { name: en.schedules.resume })).toBeEnabled();
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expectSingleActionTriggers();
+  });
+
+  it.each([
+    ["an invalid stored value", () => localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "cards")],
+    ["unavailable storage", () => {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("denied"); });
+    }],
+  ])("falls back to the list on %s", async (_, arrange) => {
+    arrange();
+    mockSchedules();
+    renderLocalized();
+    expect(await screen.findByRole("row", { name: /Daily report/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: en.common.listView })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("schedule-card")).not.toBeInTheDocument();
+  });
+
+  it("keeps only the table below md even when grid is stored", async () => {
+    mockViewport({ mobile: true });
+    localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
+    mockSchedules();
+    renderLocalized();
+    expect(await screen.findByRole("row", { name: /Daily report/ })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: en.common.gridView })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.queryByTestId("schedule-card")).not.toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeVisible();
+    expectSingleActionTriggers();
+  });
+
+  it("shows the same empty, loading and error states as the list", async () => {
+    localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
+    const request = mockSchedules();
+    const base = request.getMockImplementation()!;
+    let respond: (() => void) | undefined;
+    request.mockImplementation(async (path, init) => {
+      if (path !== "/api/schedules") return base(path, init);
+      await new Promise<void>((resolve) => { respond = resolve; });
+      return success([]);
+    });
+    renderLocalized();
+    expect(await screen.findByText(en.schedules.loading)).toBeVisible();
+    await waitFor(() => expect(respond).toBeDefined());
+    await act(async () => respond!());
+    expect(await screen.findByText(en.schedules.empty)).toBeVisible();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    cleanup();
+
+    request.mockImplementation(async (path, init) => path === "/api/schedules"
+      ? Response.json({ success: false, error: { code: "INTERNAL_ERROR", message: "down" } }, { status: 500 })
+      : base(path, init));
+    renderLocalized();
+    expect(await screen.findByRole("alert")).toHaveTextContent(en.schedules.loadError);
+    expect(screen.queryByTestId("schedule-card")).not.toBeInTheDocument();
+  });
+
+  it("disables every card action but History without edit access", async () => {
+    localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
+    const request = mockSchedules();
+    const base = request.getMockImplementation()!;
+    request.mockImplementation(async (path, init) => path === "/api/schedules/options"
+      ? success({ projects: [project, { ...otherProject, canEdit: false }], assignees: [agent, otherAgent] })
+      : base(path, init));
+    renderLocalized();
+
+    const auditCard = within(await card(audit.name));
+    expect(auditCard.getByRole("button", { name: en.schedules.runNow })).toBeDisabled();
+    expect(auditCard.getByRole("button", { name: en.schedules.resume })).toBeDisabled();
+    const menu = within(await openMenu(auditCard.getByRole("button", { name: actionsLabel(audit.name) })));
+    expect(menu.getByRole("menuitem", { name: en.schedules.history.title })).not.toHaveAttribute("aria-disabled");
+    expect(menu.getByRole("menuitem", { name: en.schedules.edit })).toHaveAttribute("aria-disabled", "true");
+    expect(menu.getByRole("menuitem", { name: en.schedules.delete })).toHaveAttribute("aria-disabled", "true");
+    expect(menu.queryByRole("menuitem", { name: en.schedules.runNow })).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+
+    const reportCard = within(await card(report.name));
+    expect(reportCard.getByRole("button", { name: en.schedules.runNow })).toBeEnabled();
+    expect(reportCard.getByRole("button", { name: en.schedules.pause })).toBeEnabled();
+  });
+
+  it("runs and pauses from a card through the dashboard and disables actions while pending", async () => {
+    localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
+    const request = mockSchedules();
+    const base = request.getMockImplementation()!;
+    let finishRun: (() => void) | undefined;
+    request.mockImplementation(async (path, init) => {
+      if (path === "/api/schedules/daily-report/run" && init?.method === "POST") {
+        await new Promise<void>((resolve) => { finishRun = resolve; });
+        return success({ uuid: "manual-run", scheduledFor: upcoming[0], startedAt: upcoming[0], trigger: "manual",
+          outcome: "created", taskUuid: "new-task", missedCount: null, error: null });
+      }
+      if (path === "/api/schedules/daily-report/pause" && init?.method === "POST") return success({ ...report, enabled: false });
+      return base(path, init);
+    });
+    renderLocalized();
+
+    const reportCard = within(await card(report.name));
+    const runNow = reportCard.getByRole("button", { name: en.schedules.runNow });
+    expect(runNow).toHaveAccessibleDescription(report.name);
+    runNow.focus();
+    fireEvent.click(runNow);
+    await waitFor(() => expect(finishRun).toBeDefined());
+    for (const name of [report.name, audit.name]) {
+      const each = within(await card(name));
+      for (const button of each.getAllByRole("button")) expect(button).toBeDisabled();
+    }
+    // Browsers blur a focused element when it becomes disabled (HTML focus fixup); jsdom does not.
+    // (jsdom's blur() ignores disabled elements, so move focus away and drop it on the body.)
+    act(() => {
+      const elsewhere = document.createElement("div");
+      elsewhere.tabIndex = -1;
+      document.body.append(elsewhere);
+      elsewhere.focus();
+      elsewhere.remove();
+    });
+    expect(runNow).not.toHaveFocus();
+    await act(async () => finishRun!());
+    expect(await screen.findByText(en.schedules.runResult.replace("{outcome}", en.schedules.outcomes.created))).toBeVisible();
+    await waitFor(() => expect(reportCard.getByRole("button", { name: en.schedules.pause })).toBeEnabled());
+    // Disabling the focused button while pending drops focus; it comes back when the run settles.
+    expect(runNow).toHaveFocus();
+
+    fireEvent.click(reportCard.getByRole("button", { name: en.schedules.pause }));
+    await waitFor(() => expect(request).toHaveBeenCalledWith(
+      "/api/schedules/daily-report/pause", expect.objectContaining({ method: "POST" }),
+    ));
+  });
+
+  it("returns focus to the card menu trigger after history, edit and delete dialogs", async () => {
+    localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
+    const request = mockSchedules();
+    renderLocalized();
+    const trigger = within(await card(report.name)).getByRole("button", { name: actionsLabel(report.name) });
+
+    fireEvent.click(within(await openMenu(trigger)).getByRole("menuitem", { name: en.schedules.history.title }));
+    const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
+    fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    fireEvent.click(within(await openMenu(trigger)).getByRole("menuitem", { name: en.schedules.edit }));
+    const editor = await screen.findByRole("dialog", { name: en.schedules.editor.editTitle });
+    fireEvent.click(within(editor).getByRole("button", { name: en.common.cancel }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+
+    fireEvent.click(within(await openMenu(trigger)).getByRole("menuitem", { name: en.schedules.delete }));
+    const confirm = await screen.findByRole("alertdialog", { name: en.schedules.deleteTitle });
+    fireEvent.click(within(confirm).getByRole("button", { name: en.schedules.cancel }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(request.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(0);
+  });
+
+  it("server-renders the list and hydrates without a mismatch when grid is stored", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    mockSchedules();
+    const tree = (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <SchedulesDashboard canViewSchedules checkingAccess={false} />
+      </NextIntlClientProvider>
+    );
+    // A real server has no storage, so render before the preference exists.
+    const html = renderToString(tree);
+    localStorage.setItem(SCHEDULES_VIEW_MODE_KEY, "grid");
+
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.appendChild(container);
+    expect(within(container).getByRole("button", { name: en.common.listView })).toHaveAttribute("aria-pressed", "true");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const recoverable = vi.fn();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, tree, { onRecoverableError: recoverable });
+    });
+    expect(recoverable).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    expect(within(container).getByRole("button", { name: en.common.gridView })).toHaveAttribute("aria-pressed", "true");
+    expect(await within(container).findByRole("group", { name: report.name })).toBeVisible();
+    act(() => root?.unmount());
+    container.remove();
   });
 });

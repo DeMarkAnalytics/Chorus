@@ -1,33 +1,36 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { CalendarClock, Ellipsis, Plus } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useRef, useState } from "react";
+import { CalendarClock, Plus } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { cronstrueSummary } from "./cron-summary";
 import { ScheduleEditor } from "./schedule-editor";
 import { ScheduleHistory } from "./schedule-history";
-import { formatScheduleDate, ScheduleOutcomeBadge, ScheduleTaskLink } from "./schedule-display";
+import { CronSummary } from "./schedule-display";
+import {
+  ScheduleActionsMenu, ScheduleCard, ScheduleLastRun, ScheduleNextRun, ScheduleStatusBadge,
+  type ScheduleRowActions,
+} from "./schedule-card";
+import { VIEW_MODES, ViewModeToggle, type ViewMode } from "@/components/view-mode-toggle";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useStoredChoice } from "@/hooks/use-stored-choice";
 import type { CreateScheduleInput, ScheduleTemplate, UpdateScheduleInput } from "@/services/schedule.service";
 import type { ScheduleDto, ScheduleRunDto } from "./schedule-types";
 import { scheduleRequest, ScheduleRequestError, useSchedules } from "./use-schedules";
 
 type Action = "run" | "pause" | "resume" | "delete";
 const ALL_PROJECTS = "all";
+export const SCHEDULES_VIEW_MODE_KEY = "chorus_schedules_view_mode";
 function templateValues(template: ScheduleTemplate) {
   return {
     title: template.title,
@@ -41,21 +44,6 @@ function templateValues(template: ScheduleTemplate) {
   };
 }
 
-function CronSummary({ cron, timezone }: Pick<ScheduleDto, "cron" | "timezone">) {
-  const locale = useLocale();
-  const t = useTranslations("schedules");
-  const summary = cronstrueSummary(cron, locale) ?? t("customSchedule");
-
-  return (
-    <>
-      <div className="font-medium">{summary}</div>
-      <div className="text-xs text-muted-foreground">
-        <code>{cron}</code> · {timezone}
-      </div>
-    </>
-  );
-}
-
 export function SchedulesDashboard({
   canViewSchedules, checkingAccess, refreshSession,
 }: {
@@ -64,10 +52,12 @@ export function SchedulesDashboard({
   refreshSession?: () => Promise<boolean>;
 }) {
   const t = useTranslations("schedules");
-  const locale = useLocale();
   const rowActions = useRef(new Map<string, HTMLButtonElement>());
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  // A card's Run now / Pause button is disabled while its action is pending, which drops focus;
+  // it is refocused once the action settles.
+  const actionFocus = useRef<HTMLElement | null>(null);
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState<{ schedule: ScheduleDto | null } | null>(null);
@@ -83,6 +73,11 @@ export function SchedulesDashboard({
   const projects = options.data?.projects ?? [];
   const assignees = options.data?.assignees ?? [];
   const reload = () => setRevision((previous) => previous + 1);
+  const [viewMode, setViewMode] = useStoredChoice<ViewMode>(SCHEDULES_VIEW_MODE_KEY, VIEW_MODES, "list");
+  const isMobile = useIsMobile();
+  // Exactly one view is mounted, so the per-schedule focus-restore refs and aria-labels are never
+  // duplicated. Below md the table always shows, whatever the stored choice.
+  const showGrid = viewMode === "grid" && !isMobile;
 
   function restoreDialogFocus(event: Event) {
     event.preventDefault();
@@ -110,7 +105,17 @@ export function SchedulesDashboard({
     reload();
   }
 
+  useEffect(() => {
+    const target = actionFocus.current;
+    if (pending !== null || !target) return;
+    actionFocus.current = null;
+    if (target.isConnected && !target.matches(":disabled")) target.focus();
+  }, [pending]);
+
   async function act(schedule: ScheduleDto, action: Action) {
+    if (action !== "delete" && document.activeElement instanceof HTMLButtonElement) {
+      actionFocus.current = document.activeElement;
+    }
     setPending(schedule.uuid);
     setActionError(null);
     setDeleteError(null);
@@ -140,6 +145,32 @@ export function SchedulesDashboard({
     }
   }
 
+  /** One set of handlers per schedule, shared by the table row and the card. */
+  function actionsFor(schedule: ScheduleDto): ScheduleRowActions {
+    const rememberRowActions = () => { returnFocus.current = rowActions.current.get(schedule.uuid) ?? null; };
+    return {
+      menuTriggerRef: (button) => {
+        if (button) rowActions.current.set(schedule.uuid, button);
+        else rowActions.current.delete(schedule.uuid);
+      },
+      openHistory: () => {
+        rememberRowActions();
+        setHistory(schedule);
+      },
+      run: () => void act(schedule, "run"),
+      togglePaused: () => void act(schedule, schedule.enabled ? "pause" : "resume"),
+      edit: () => {
+        rememberRowActions();
+        setEditor({ schedule });
+      },
+      remove: () => {
+        rememberRowActions();
+        setDeleteError(null);
+        setDeleteTarget(schedule);
+      },
+    };
+  }
+
   if (checkingAccess) return <p role="status" className="p-4 text-muted-foreground md:p-6">{t("loading")}</p>;
   if (!canViewSchedules || schedules.status === "forbidden" || options.status === "forbidden") {
     return <p role="status" className="p-4 text-muted-foreground md:p-6">{t("forbidden")}</p>;
@@ -151,12 +182,15 @@ export function SchedulesDashboard({
         <h1 id="schedules-heading" className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
           <CalendarClock aria-hidden="true" className="size-6" /> {t("title")}
         </h1>
-        <Button disabled={!projects.some((project) => project.canEdit)} onClick={(event) => {
-          returnFocus.current = event.currentTarget;
-          setEditor({ schedule: null });
-        }}>
-          <Plus aria-hidden="true" /> {t("create")}
-        </Button>
+        <div className="flex items-center gap-3">
+          <ViewModeToggle value={viewMode} onChange={setViewMode} />
+          <Button disabled={!projects.some((project) => project.canEdit)} onClick={(event) => {
+            returnFocus.current = event.currentTarget;
+            setEditor({ schedule: null });
+          }}>
+            <Plus aria-hidden="true" /> {t("create")}
+          </Button>
+        </div>
       </header>
       <div className="flex items-center gap-3">
         <Select value={projectFilter} onValueChange={setProjectFilter}>
@@ -177,6 +211,29 @@ export function SchedulesDashboard({
         </div>
       ) : schedules.status === "loading" || options.status === "loading" ? (
         <p role="status" className="text-sm text-muted-foreground">{t("loading")}</p>
+      ) : showGrid ? (
+        schedules.data?.length === 0 ? (
+          <p className="rounded-lg border bg-card py-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
+        ) : (
+          <ul aria-labelledby="schedules-heading" className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+            {schedules.data?.map((schedule) => {
+              const project = projects.find((item) => item.uuid === schedule.projectUuid);
+              const assignee = assignees.find((item) => item.uuid === schedule.assigneeUuid);
+              return (
+                <li key={schedule.uuid} className="min-w-0">
+                  <ScheduleCard
+                    schedule={schedule}
+                    projectName={project?.name}
+                    assigneeName={assignee?.name}
+                    canEdit={Boolean(project?.canEdit)}
+                    pending={pending !== null}
+                    actions={actionsFor(schedule)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )
       ) : (
         <div className="rounded-lg border bg-card">
           <Table aria-labelledby="schedules-heading">
@@ -195,8 +252,6 @@ export function SchedulesDashboard({
               {schedules.data?.map((schedule) => {
                 const project = projects.find((item) => item.uuid === schedule.projectUuid);
                 const assignee = assignees.find((item) => item.uuid === schedule.assigneeUuid);
-                const lastRunHasTask = schedule.lastRunOutcome === "created" || schedule.lastRunOutcome === "skipped";
-                const rememberRowActions = () => { returnFocus.current = rowActions.current.get(schedule.uuid) ?? null; };
                 return (
                   <TableRow key={schedule.uuid}>
                     <TableCell>
@@ -210,50 +265,14 @@ export function SchedulesDashboard({
                     <TableCell>{project?.name ?? t("unavailable")}</TableCell>
                     <TableCell><CronSummary cron={schedule.cron} timezone={schedule.timezone} /></TableCell>
                     <TableCell>{assignee?.name ?? t("unavailable")}</TableCell>
-                    <TableCell><Badge variant={schedule.enabled ? "secondary" : "outline"}>
-                      {schedule.enabled ? t("enabled") : t("paused")}
-                    </Badge></TableCell>
-                    <TableCell>{schedule.nextRunAt
-                      ? <time dateTime={schedule.nextRunAt}>{formatScheduleDate(schedule.nextRunAt, locale, schedule.timezone)}</time>
-                      : t("noValue")}</TableCell>
-                    <TableCell>
-                      {schedule.lastRunOutcome ? <ScheduleOutcomeBadge outcome={schedule.lastRunOutcome} /> : t("noValue")}
-                      {lastRunHasTask && schedule.lastTaskUuid && (
-                        <div className="mt-1 text-xs">
-                          <ScheduleTaskLink uuid={schedule.lastTaskUuid} projectUuid={schedule.lastTaskProjectUuid ?? schedule.projectUuid} />
-                        </div>
-                      )}
-                    </TableCell>
+                    <TableCell><ScheduleStatusBadge enabled={schedule.enabled} /></TableCell>
+                    <TableCell><ScheduleNextRun schedule={schedule} /></TableCell>
+                    <TableCell><ScheduleLastRun schedule={schedule} /></TableCell>
                     <TableCell className="text-right">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button ref={(button) => {
-                            if (button) rowActions.current.set(schedule.uuid, button);
-                            else rowActions.current.delete(schedule.uuid);
-                          }} variant="ghost" size="icon" aria-label={t("rowActions", { name: schedule.name })} disabled={pending !== null}>
-                            <Ellipsis aria-hidden="true" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => {
-                            rememberRowActions();
-                            setHistory(schedule);
-                          }}>{t("history.title")}</DropdownMenuItem>
-                          <DropdownMenuItem disabled={!project?.canEdit} onSelect={() => void act(schedule, "run")}>{t("runNow")}</DropdownMenuItem>
-                          <DropdownMenuItem disabled={!project?.canEdit} onSelect={() => void act(schedule, schedule.enabled ? "pause" : "resume")}>
-                            {schedule.enabled ? t("pause") : t("resume")}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem disabled={!project?.canEdit} onSelect={() => {
-                            rememberRowActions();
-                            setEditor({ schedule });
-                          }}>{t("edit")}</DropdownMenuItem>
-                          <DropdownMenuItem disabled={!project?.canEdit} variant="destructive" onSelect={() => {
-                            rememberRowActions();
-                            setDeleteError(null);
-                            setDeleteTarget(schedule);
-                          }}>{t("delete")}</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                      <ScheduleActionsMenu
+                        schedule={schedule} actions={actionsFor(schedule)} canEdit={Boolean(project?.canEdit)}
+                        pending={pending !== null} includeRunActions
+                      />
                     </TableCell>
                   </TableRow>
                 );
