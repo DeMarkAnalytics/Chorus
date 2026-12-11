@@ -262,12 +262,15 @@ model ProjectGroup {
   visibility  String   @default("public")
   createdByUuid String?
   accessVersion Int    @default(0)
+  // Company-wide list position; NULL = not yet positioned (sorts last).
+  sortOrder   Int?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   members     ProjectGroupMember[]
   projects    Project[]
 
   @@index([companyUuid])
+  @@index([companyUuid, sortOrder])
 }
 
 // Project
