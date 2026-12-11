@@ -294,6 +294,7 @@ model Project {
   documents           Document[]
   tasks               Task[]
   schedules           Schedule[]
+  atJobs              AtJob[]
   proposals           Proposal[]
   activities          Activity[]
   agentCwdPreferences ProjectAgentCwdPreference[]
@@ -494,6 +495,43 @@ model ScheduleRun {
 
   @@unique([scheduleUuid, scheduledFor])
   @@index([scheduleUuid, startedAt])
+}
+
+// One-time job: creates a task once at `runAt`, then is deleted (Chorus task f3cda420).
+model AtJob {
+  uuid          String       @id @default(uuid())
+  companyUuid   String
+  projectUuid   String
+  project       Project      @relation(fields: [projectUuid], references: [uuid], onDelete: Cascade)
+  name          String
+  runAt         DateTime
+  timezone      String
+  enabled       Boolean      @default(true)
+  state         String       @default("pending") // pending | missed
+  assigneeUuid  String
+  template      Json
+  lastError     String?
+  createdByType String
+  createdByUuid String
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  claims        AtJobClaim[]
+
+  @@index([state, enabled, runAt])
+  @@index([companyUuid, projectUuid])
+  @@index([projectUuid])
+}
+
+// Exactly-once guard: serializes concurrent ticks and deletes with its job. No history.
+model AtJobClaim {
+  uuid         String   @id @default(uuid())
+  atJobUuid    String
+  atJob        AtJob    @relation(fields: [atJobUuid], references: [uuid], onDelete: Cascade)
+  companyUuid  String
+  scheduledFor DateTime
+  claimedAt    DateTime @default(now())
+
+  @@unique([atJobUuid, scheduledFor])
 }
 
 // Task dependency (DAG edge)

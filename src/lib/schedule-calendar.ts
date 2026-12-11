@@ -32,7 +32,7 @@ function partFormatter(timeZone: string) {
   return formatter;
 }
 
-function zonedParts(date: Date, timeZone: string) {
+export function zonedParts(date: Date, timeZone: string) {
   const parts: Record<string, number> = {};
   for (const part of partFormatter(timeZone).formatToParts(date)) {
     if (part.type !== "literal") parts[part.type] = Number(part.value);
@@ -45,7 +45,7 @@ export function zonedDate(date: Date, timeZone: string): ZonedDate {
   return { year, month: month - 1, day };
 }
 
-function offsetAt(instant: number, timeZone: string): number {
+export function offsetAt(instant: number, timeZone: string): number {
   const p = zonedParts(new Date(instant), timeZone);
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(instant / 1000) * 1000;
 }

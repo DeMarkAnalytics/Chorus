@@ -48,18 +48,18 @@ export interface CreateScheduleInput {
 
 export type UpdateScheduleInput = Partial<Omit<CreateScheduleInput, "projectUuid">>;
 
-type ScheduleTransaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+export type ScheduleTransaction = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
 const MAX_RUNS = 500;
 const PREVIEW_RUNS = 5;
 const RUN_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const newestRuns = [{ startedAt: "desc" }, { scheduledFor: "desc" }] as const;
 
-function badRequest(reason: string, message: string): ApiError {
+export function badRequest(reason: string, message: string): ApiError {
   return new ApiError("BAD_REQUEST", message, 400, { reason });
 }
 
-async function actorAuth(companyUuid: string, actor: ScheduleActor): Promise<AuthContext> {
+export async function actorAuth(companyUuid: string, actor: ScheduleActor): Promise<AuthContext> {
   const auth = { companyUuid, type: actor.type, actorUuid: actor.uuid };
   if (actor.type === "user") return auth;
 
@@ -109,7 +109,7 @@ function validateName(name: string): string {
   return trimmed;
 }
 
-function validateTemplate(template: ScheduleTemplate) {
+export function validateTemplate(template: ScheduleTemplate) {
   const title = template.title.trim();
   if (!title) throw badRequest("title", "Scheduled task title is required");
   const acceptanceCriteriaItems = normalizeAcceptanceCriteria(template.acceptanceCriteriaItems);
@@ -140,7 +140,7 @@ function upcomingRuns(cron: string, timezone: string, from: Date, count: number)
   return runs;
 }
 
-function requireScheduleWriteAccess(
+export function requireScheduleWriteAccess(
   auth: AuthContext,
   actor: ScheduleActor,
   projectUuid: string,
@@ -246,7 +246,7 @@ export async function getSchedule(companyUuid: string, actor: ScheduleActor, uui
   return presentSchedule(auth, schedule);
 }
 
-async function scheduleListScope(companyUuid: string, actor: ScheduleActor, projectUuid?: string) {
+export async function scheduleListScope(companyUuid: string, actor: ScheduleActor, projectUuid?: string) {
   const auth = await actorAuth(companyUuid, actor);
   if (projectUuid !== undefined) await requireProjectAccess(auth, projectUuid, "viewer");
   const projects = projectUuid === undefined ? await accessibleProjectUuids(auth) : [projectUuid];
