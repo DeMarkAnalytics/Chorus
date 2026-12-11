@@ -24716,6 +24716,16 @@
                           "children": [
                             {
                               "type": "icon",
+                              "id": "gdGr1",
+                              "name": "g1dragHandle",
+                              "width": 16,
+                              "height": 16,
+                              "icon": "grip-vertical",
+                              "library": "lucide",
+                              "fill": "#9A9A9A"
+                            },
+                            {
+                              "type": "icon",
                               "id": "ll32o",
                               "name": "g1chevron",
                               "width": 18,
@@ -25645,6 +25655,16 @@
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
+                            {
+                              "type": "icon",
+                              "id": "gdGr2",
+                              "name": "g2dragHandle",
+                              "width": 16,
+                              "height": 16,
+                              "icon": "grip-vertical",
+                              "library": "lucide",
+                              "fill": "#9A9A9A"
+                            },
                             {
                               "type": "icon",
                               "id": "K6eee",
