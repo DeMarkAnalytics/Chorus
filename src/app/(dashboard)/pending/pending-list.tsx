@@ -51,7 +51,7 @@ export type PendingTab = "all" | "approvals" | "elaboration" | "execution";
 // into the client bundle).
 const TAB_TYPES: Record<Exclude<PendingTab, "all">, PendingItemType[]> = {
   approvals: ["proposal_pending", "task_to_verify"],
-  elaboration: ["elaboration_pending"],
+  elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };
 const TABS: PendingTab[] = ["all", "approvals", "elaboration", "execution"];
@@ -62,6 +62,7 @@ const TYPE_BADGE_CLASS: Record<PendingItemType, string> = {
   proposal_pending: "bg-[#E3F2FD] text-[#1565C0] dark:bg-[#132536] dark:text-[#7DB8F0]",
   task_to_verify: "bg-[#F3E5F5] text-[#7B1FA2] dark:bg-[#2A1830] dark:text-[#CE93D8]",
   elaboration_pending: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
+  questions_pending: "bg-[#FFF3E0] text-[#B26A00] dark:bg-[#33240f] dark:text-[#F0B860]",
   exec_interrupted: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
   exec_failed_turn: "bg-[#FFEBEE] text-[#C62828] dark:bg-[#331619] dark:text-[#F08078]",
   agent_offline: "bg-[#ECEFF1] text-[#546E7A] dark:bg-[#22282b] dark:text-[#A7B6BE]",

@@ -2786,7 +2786,7 @@
     "tabs": {
       "all": "全部",
       "approvals": "审批",
-      "elaboration": "需求澄清",
+      "elaboration": "问题",
       "execution": "执行异常"
     },
     "filter": {
@@ -2803,6 +2803,7 @@
       "proposal_pending": "提案审批",
       "task_to_verify": "任务验收",
       "elaboration_pending": "需求澄清",
+      "questions_pending": "待答问题",
       "exec_interrupted": "运行中断",
       "exec_failed_turn": "唤醒失败",
       "agent_offline": "Agent 离线"
@@ -2817,6 +2818,7 @@
       "proposalPending": "提案已提交，等待你审批",
       "taskToVerify": "{acTotal, plural, =0 {已提交验收} other {已提交验收 · 验收标准通过 {acPassed}/{acTotal}}}",
       "elaborationPending": "第 {roundNumber} 轮需求澄清问题等待你回答",
+      "questionsPending": "此{targetType, select, task {任务} proposal {提案} other {文档}}的第 {roundNumber} 轮问题正等待你的回答{targetType, select, document {} other {，解决前无法提交}}",
       "execInterrupted": "{agentName} 的运行已中断（{interruptedReason, select, user {被用户停止} crash {Agent 崩溃} other {原因未知}}）",
       "execFailedTurn": "唤醒 {agentName} 失败{errorCode, select, none {} other {（{errorCode}）}}",
       "agentOffline": "{agentName} 已离线，仍有 {stalledItems} 项已分配的工作未完成"
@@ -2827,6 +2829,7 @@
       "acceptanceCriteria": "验收标准",
       "proposal": "提案",
       "elaboration": "需求澄清",
+      "questions": "问题",
       "execution": "执行",
       "session": "会话",
       "agent": "Agent"

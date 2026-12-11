@@ -2786,7 +2786,7 @@
     "tabs": {
       "all": "전체",
       "approvals": "승인",
-      "elaboration": "요구사항 정리",
+      "elaboration": "질문",
       "execution": "실행 예외"
     },
     "filter": {
@@ -2803,6 +2803,7 @@
       "proposal_pending": "제안 승인",
       "task_to_verify": "작업 검수",
       "elaboration_pending": "요구사항 정리",
+      "questions_pending": "질문",
       "exec_interrupted": "실행 중단",
       "exec_failed_turn": "깨우기 실패",
       "agent_offline": "에이전트 오프라인"
@@ -2817,6 +2818,7 @@
       "proposalPending": "제안이 제출되어 승인을 기다리고 있습니다",
       "taskToVerify": "{acTotal, plural, =0 {검수 요청됨} other {검수 요청됨 · 인수 기준 {acPassed}/{acTotal} 통과}}",
       "elaborationPending": "{roundNumber}차 요구사항 정리 질문이 답변을 기다리고 있습니다",
+      "questionsPending": "이 {targetType, select, task {작업} proposal {제안} other {문서}}의 {roundNumber}라운드 질문이 답변을 기다리고 있습니다{targetType, select, document {} other { · 해결될 때까지 제출할 수 없습니다}}",
       "execInterrupted": "{agentName}의 실행이 중단되었습니다 ({interruptedReason, select, user {사용자가 중지} crash {에이전트 충돌} other {원인 불명}})",
       "execFailedTurn": "{agentName} 깨우기에 실패했습니다{errorCode, select, none {} other { ({errorCode})}}",
       "agentOffline": "{agentName}이(가) 오프라인 상태이며 할당된 미완료 작업이 {stalledItems}개 있습니다"
@@ -2827,6 +2829,7 @@
       "acceptanceCriteria": "인수 기준",
       "proposal": "제안",
       "elaboration": "요구사항 정리",
+      "questions": "질문",
       "execution": "실행",
       "session": "세션",
       "agent": "에이전트"

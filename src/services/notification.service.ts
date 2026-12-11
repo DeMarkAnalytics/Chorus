@@ -741,21 +741,32 @@ export const WAIT_ACTION_SOURCES: Record<string, "proposal" | "task" | "idea"> =
   elaboration_requested: "idea",
 };
 
+/** Fork: `questions_requested` waits on a task / proposal / document question round. */
+const QUESTION_WAIT_ACTION = "questions_requested";
+const QUESTION_WAIT_ENTITY_TYPES = new Set(["task", "proposal", "document"]);
+
 /**
  * Batch-resolve `stillPending` for the wait-type notifications in `notifications`.
  * At most three queries (one per source type), each scoped by companyUuid:
  *   proposal_submitted        → Proposal.status = pending
  *   task_submitted_for_verify → Task.status = to_verify
- *   elaboration_requested     → the Idea's latest ElaborationRound is pending_answers
+ *   elaboration_requested     → the Idea's latest QuestionRound is pending_answers
+ *   questions_requested       → the task / proposal / document has a pending_answers round
  * A deleted source resolves to false. Returns notificationUuid → stillPending.
  */
 export async function resolveStillPending(
   companyUuid: string,
   notifications: Array<Pick<RawNotification, "uuid" | "action" | "entityType" | "entityUuid">>,
 ): Promise<Map<string, boolean>> {
-  const wanted = { proposal: new Set<string>(), task: new Set<string>(), idea: new Set<string>() };
+  const wanted = { proposal: new Set<string>(), task: new Set<string>(), idea: new Set<string>(), questions: new Set<string>() };
   const waits: Array<{ uuid: string; source: keyof typeof wanted; entityUuid: string }> = [];
   for (const n of notifications) {
+    if (n.action === QUESTION_WAIT_ACTION) {
+      if (!QUESTION_WAIT_ENTITY_TYPES.has(n.entityType)) continue;
+      wanted.questions.add(n.entityUuid);
+      waits.push({ uuid: n.uuid, source: "questions", entityUuid: n.entityUuid });
+      continue;
+    }
     const source = WAIT_ACTION_SOURCES[n.action];
     if (!source || n.entityType !== source) continue;
     wanted[source].add(n.entityUuid);
@@ -764,7 +775,7 @@ export async function resolveStillPending(
   const result = new Map<string, boolean>();
   if (waits.length === 0) return result;
 
-  const [proposals, tasks, rounds] = await Promise.all([
+  const [proposals, tasks, rounds, openQuestionRounds] = await Promise.all([
     wanted.proposal.size
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: [...wanted.proposal] }, status: "pending" },
@@ -785,6 +796,17 @@ export async function resolveStillPending(
           })
           .then((rows) => rows.map(({ targetUuid, ...r }) => ({ ...r, ideaUuid: targetUuid })))
       : Promise.resolve([] as Array<{ ideaUuid: string; roundNumber: number; status: string }>),
+    wanted.questions.size
+      ? prisma.questionRound.findMany({
+          where: {
+            companyUuid,
+            targetType: { in: [...QUESTION_WAIT_ENTITY_TYPES] },
+            targetUuid: { in: [...wanted.questions] },
+            status: "pending_answers",
+          },
+          select: { targetUuid: true },
+        })
+      : Promise.resolve([] as Array<{ targetUuid: string }>),
   ]);
 
   const latestRound = new Map<string, { roundNumber: number; status: string }>();
@@ -798,6 +820,7 @@ export async function resolveStillPending(
     idea: new Set(
       [...latestRound.entries()].filter(([, r]) => r.status === "pending_answers").map(([uuid]) => uuid),
     ),
+    questions: new Set(openQuestionRounds.map((r) => r.targetUuid)),
   };
   for (const wait of waits) result.set(wait.uuid, open[wait.source].has(wait.entityUuid));
   return result;

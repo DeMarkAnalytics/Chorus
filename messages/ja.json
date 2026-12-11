@@ -2786,7 +2786,7 @@
     "tabs": {
       "all": "すべて",
       "approvals": "承認",
-      "elaboration": "要件整理",
+      "elaboration": "質問",
       "execution": "実行異常"
     },
     "filter": {
@@ -2803,6 +2803,7 @@
       "proposal_pending": "提案の承認",
       "task_to_verify": "タスクの検収",
       "elaboration_pending": "要件整理",
+      "questions_pending": "質問",
       "exec_interrupted": "実行中断",
       "exec_failed_turn": "起動失敗",
       "agent_offline": "エージェントオフライン"
@@ -2817,6 +2818,7 @@
       "proposalPending": "提案が提出され、あなたの承認を待っています",
       "taskToVerify": "{acTotal, plural, =0 {検収に提出済み} other {検収に提出済み · 受け入れ基準 {acPassed}/{acTotal} 合格}}",
       "elaborationPending": "第 {roundNumber} ラウンドの要件整理の質問があなたの回答を待っています",
+      "questionsPending": "この{targetType, select, task {タスク} proposal {提案} other {ドキュメント}}のラウンド {roundNumber} の質問があなたの回答を待っています{targetType, select, document {} other {（解決されるまで提出できません）}}",
       "execInterrupted": "{agentName} の実行が中断されました（{interruptedReason, select, user {ユーザーが停止} crash {エージェントがクラッシュ} other {原因不明}}）",
       "execFailedTurn": "{agentName} の起動に失敗しました{errorCode, select, none {} other {（{errorCode}）}}",
       "agentOffline": "{agentName} はオフラインで、割り当て済みの未完了作業が {stalledItems} 件あります"
@@ -2827,6 +2829,7 @@
       "acceptanceCriteria": "受け入れ基準",
       "proposal": "提案",
       "elaboration": "要件整理",
+      "questions": "質問",
       "execution": "実行",
       "session": "セッション",
       "agent": "エージェント"

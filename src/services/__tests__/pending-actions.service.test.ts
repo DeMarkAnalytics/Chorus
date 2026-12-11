@@ -442,6 +442,98 @@ describe("elaboration_pending", () => {
   });
 });
 
+// ===== questions_pending (fork: task / proposal / document question rounds) =====
+
+describe("questions_pending", () => {
+  const qround = (uuid: string, targetType: string, targetUuid: string, extra: Row = {}): Row => ({
+    uuid, companyUuid: C, targetType, targetUuid, roundNumber: 1, status: "pending_answers",
+    addressees: [{ type: "user", uuid: U }], createdByType: "agent", createdByUuid: AGENT,
+    createdAt: t("2026-11-05T00:00:00Z"), updatedAt: t("2026-11-05T06:00:00Z"), ...extra,
+  });
+  const doc = (uuid: string, extra: Row = {}): Row => ({
+    uuid, companyUuid: C, projectUuid: P1, title: `Doc ${uuid}`, createdByUuid: AGENT, ...extra,
+  });
+
+  it("shows a task round addressed to the viewer as blocking one item", async () => {
+    setDb({
+      task: [task("T-q", { status: "in_progress" })],
+      questionRound: [qround("qr-1", "task", "T-q", { roundNumber: 2 })],
+    });
+    const items = await buildPendingItems(auth, { now: NOW });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      key: "questions_pending:qr-1",
+      type: "questions_pending",
+      category: "human_wait",
+      projectUuid: P1,
+      projectName: "Alpha",
+      entity: { type: "task", uuid: "T-q", title: "Task T-q", href: `/projects/${P1}/tasks/T-q` },
+      reason: "pending.reason.questionsPending",
+      reasonParams: { roundNumber: 2, targetType: "task" },
+      waitingSince: "2026-11-05T00:00:00.000Z",
+      version: "2026-11-05T06:00:00.000Z",
+      actor: { type: "agent", uuid: AGENT, name: "Clay" },
+      evidence: [{ label: "pending.evidence.questions", href: `/projects/${P1}/tasks/T-q` }],
+      impact: { stalledItems: 1 },
+      actions: ["open"],
+    });
+  });
+
+  it("links proposal and document rounds; only the proposal blocks submission", async () => {
+    setDb({
+      proposal: [proposal("prop-q", { status: "draft" })],
+      document: [doc("doc-q")],
+      questionRound: [qround("qr-p", "proposal", "prop-q"), qround("qr-d", "document", "doc-q")],
+    });
+    const items = await buildPendingItems(auth, { now: NOW });
+    const byKey = Object.fromEntries(items.map((i) => [i.key, i]));
+    expect(byKey["questions_pending:qr-p"]).toMatchObject({
+      entity: { type: "proposal", href: `/projects/${P1}/proposals/prop-q` },
+      impact: { stalledItems: 1 },
+    });
+    expect(byKey["questions_pending:qr-d"]).toMatchObject({
+      entity: { type: "document", title: "Doc doc-q", href: `/projects/${P1}/documents/doc-q` },
+      reasonParams: { roundNumber: 1, targetType: "document" },
+      impact: {},
+    });
+  });
+
+  it("is hidden unless the round is unanswered, addressed to the viewer and in an accessible project", async () => {
+    setDb({
+      task: [
+        task("T-other", { status: "in_progress" }),
+        task("T-answered", { status: "in_progress" }),
+        task("T-hidden", { status: "in_progress", projectUuid: "project-hidden" }),
+        task("T-agent", { status: "in_progress" }),
+      ],
+      questionRound: [
+        qround("qr-other", "task", "T-other", { addressees: [{ type: "user", uuid: OTHER }] }),
+        qround("qr-answered", "task", "T-answered", { status: "answered" }),
+        qround("qr-hidden", "task", "T-hidden"),
+        qround("qr-agent", "task", "T-agent", { addressees: [{ type: "agent", uuid: U }] }),
+        qround("qr-gone", "task", "T-deleted"),
+        qround("qr-bad", "document", "doc-x", { addressees: null }),
+      ],
+    });
+    expect(await buildPendingItems(auth, { now: NOW })).toEqual([]);
+  });
+
+  it("does not turn Idea rounds into questions_pending items", async () => {
+    setDb({ idea: [idea("idea-e")], questionRound: [qround("qr-i", "idea", "idea-e")] });
+    expect(types(await buildPendingItems(auth, { now: NOW }))).toEqual(["elaboration_pending"]);
+  });
+
+  it("is grouped under the elaboration tab alias", () => {
+    expect(parsePendingTypes("elaboration")).toEqual(["elaboration_pending", "questions_pending"]);
+  });
+
+  it("skips the question-round query when the type is not requested", async () => {
+    setDb({ task: [task("T-q", { status: "in_progress" })], questionRound: [qround("qr-1", "task", "T-q")] });
+    await buildPendingItems(auth, { now: NOW, types: ["proposal_pending"] });
+    expect(mockPrisma.questionRound.findMany).not.toHaveBeenCalled();
+  });
+});
+
 // ===== execution items =====
 
 describe("exec_interrupted", () => {

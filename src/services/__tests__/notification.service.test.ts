@@ -1041,6 +1041,30 @@ describe("resolveStillPending", () => {
     expect(result.get("n3")).toBe(true);
   });
 
+  it("questions_requested: open while the task / proposal / document has an unanswered round", async () => {
+    mockPrisma.questionRound.findMany.mockResolvedValue([{ targetUuid: "t-open" }, { targetUuid: "d-open" }]);
+    const result = await resolveStillPending(companyUuid, [
+      wait("q-task-open", "questions_requested", "task", "t-open"),
+      wait("q-doc-open", "questions_requested", "document", "d-open"),
+      wait("q-prop-done", "questions_requested", "proposal", "p-done"),
+      wait("q-idea", "questions_requested", "idea", "t-open"),
+    ]);
+    expect(mockPrisma.questionRound.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.questionRound.findMany).toHaveBeenCalledWith({
+      where: {
+        companyUuid,
+        targetType: { in: ["task", "proposal", "document"] },
+        targetUuid: { in: ["t-open", "d-open", "p-done"] },
+        status: "pending_answers",
+      },
+      select: { targetUuid: true },
+    });
+    expect(result.get("q-task-open")).toBe(true);
+    expect(result.get("q-doc-open")).toBe(true);
+    expect(result.get("q-prop-done")).toBe(false);
+    expect(result.has("q-idea")).toBe(false);
+  });
+
   it("elaboration_requested: follows the idea's LATEST round status", async () => {
     mockPrisma.questionRound.findMany.mockResolvedValue([
       { targetUuid: "i-open", roundNumber: 1, status: "answered" },

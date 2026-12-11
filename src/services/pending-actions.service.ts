@@ -7,6 +7,10 @@
 //   proposal_pending    Proposal.status = pending
 //   task_to_verify      Task.status = to_verify
 //   elaboration_pending latest Idea QuestionRound (targetType idea) is pending_answers
+//   questions_pending   a task / proposal / document QuestionRound is
+//                       pending_answers and names the viewer as an addressee
+//                       (fork addition; an open round on a task or proposal
+//                       blocks its submission)
 //   exec_interrupted    DaemonExecution.status = interrupted, target not terminal
 //   exec_failed_turn    latest DaemonSessionTurn of a session carries wakeError,
 //                       session idea not terminal
@@ -42,6 +46,7 @@ export type PendingItemType =
   | "proposal_pending"
   | "task_to_verify"
   | "elaboration_pending"
+  | "questions_pending"
   | "exec_interrupted"
   | "exec_failed_turn"
   | "agent_offline";
@@ -71,7 +76,7 @@ export interface PendingItem {
   category: PendingCategory;
   projectUuid: string;
   projectName: string;
-  entity: { type: "proposal" | "task" | "idea" | "agent"; uuid: string; title: string; href: string };
+  entity: { type: "proposal" | "task" | "idea" | "document" | "agent"; uuid: string; title: string; href: string };
   reason: string;
   reasonParams?: Record<string, string | number>;
   waitingSince: string;
@@ -92,6 +97,7 @@ export const PENDING_ITEM_TYPES: readonly PendingItemType[] = [
   "proposal_pending",
   "task_to_verify",
   "elaboration_pending",
+  "questions_pending",
   "exec_interrupted",
   "exec_failed_turn",
   "agent_offline",
@@ -99,7 +105,7 @@ export const PENDING_ITEM_TYPES: readonly PendingItemType[] = [
 
 export const PENDING_TYPE_GROUPS: Record<"approvals" | "elaboration" | "execution", PendingItemType[]> = {
   approvals: ["proposal_pending", "task_to_verify"],
-  elaboration: ["elaboration_pending"],
+  elaboration: ["elaboration_pending", "questions_pending"],
   execution: ["exec_interrupted", "exec_failed_turn", "agent_offline"],
 };
 
@@ -107,6 +113,7 @@ const CATEGORY: Record<PendingItemType, PendingCategory> = {
   proposal_pending: "human_wait",
   task_to_verify: "human_wait",
   elaboration_pending: "human_wait",
+  questions_pending: "human_wait",
   exec_interrupted: "execution",
   exec_failed_turn: "execution",
   agent_offline: "execution",
@@ -154,6 +161,18 @@ const projectHref = (projectUuid: string) => `/projects/${projectUuid}`;
 const proposalHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/proposals/${uuid}`;
 const taskHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/tasks/${uuid}`;
 const ideaHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/dashboard/${uuid}`;
+const documentHref = (projectUuid: string, uuid: string) => `${projectHref(projectUuid)}/documents/${uuid}`;
+
+/** Question round targets that surface as `questions_pending` (Idea rounds are elaboration_pending). */
+const QUESTION_ITEM_TARGETS = ["task", "proposal", "document"] as const;
+type QuestionItemTarget = (typeof QUESTION_ITEM_TARGETS)[number];
+
+/** True when a round's stored addressees name this user. */
+function addressesUser(addressees: unknown, userUuid: string): boolean {
+  return Array.isArray(addressees) && addressees.some(
+    (a) => !!a && typeof a === "object" && (a as { type?: unknown }).type === "user" && (a as { uuid?: unknown }).uuid === userUuid,
+  );
+}
 const AGENT_HREF = "/settings";
 
 function stringArray(value: unknown): string[] {
@@ -309,7 +328,7 @@ export async function buildPendingItems(
   const wantExec = want.has("exec_interrupted") || want.has("exec_failed_turn") || want.has("agent_offline");
 
   // ---- Phase 1: waiting source rows ----
-  const [proposals, tasks, pendingRounds, ownedAgents] = await Promise.all([
+  const [proposals, tasks, pendingRounds, ownedAgents, allQuestionRounds] = await Promise.all([
     want.has("proposal_pending")
       ? prisma.proposal.findMany({
           where: { companyUuid, projectUuid: inProjects, status: "pending" },
@@ -343,7 +362,21 @@ export async function buildPendingItems(
           select: { uuid: true, name: true },
         })
       : Promise.resolve([]),
+    want.has("questions_pending")
+      ? prisma.questionRound.findMany({
+          where: { companyUuid, targetType: { in: [...QUESTION_ITEM_TARGETS] }, status: "pending_answers" },
+          select: {
+            uuid: true, targetType: true, targetUuid: true, roundNumber: true, addressees: true,
+            createdByType: true, createdByUuid: true, createdAt: true, updatedAt: true,
+          },
+        })
+      : Promise.resolve([]),
   ]);
+  // Addressees are JSON; filter to rounds that name the viewer in memory.
+  const questionRounds = allQuestionRounds.filter((r) => addressesUser(r.addressees, viewer));
+  const questionTargetUuids = (type: QuestionItemTarget) =>
+    [...new Set(questionRounds.filter((r) => r.targetType === type).map((r) => r.targetUuid))];
+  const [qTaskUuids, qProposalUuids, qDocumentUuids] = QUESTION_ITEM_TARGETS.map(questionTargetUuids);
 
   const ownedAgentUuids = ownedAgents.map((a) => a.uuid);
   const hasAgents = ownedAgentUuids.length > 0;
@@ -352,7 +385,7 @@ export async function buildPendingItems(
   const documentInputUuids = [...new Set(proposals.filter((p) => p.inputType === "document").flatMap((p) => stringArray(p.inputUuids)))];
 
   // ---- Phase 2: handler inputs + execution sources ----
-  const [taskProposals, allRounds, executions, failedSessions, connections, instances] = await Promise.all([
+  const [taskProposals, allRounds, executions, failedSessions, connections, instances, qTasks, qProposals, qDocuments] = await Promise.all([
     taskProposalUuids.length > 0
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: taskProposalUuids } },
@@ -406,6 +439,24 @@ export async function buildPendingItems(
       ? prisma.agentInstance.findMany({
           where: { companyUuid, agentUuid: { in: ownedAgentUuids } },
           select: { uuid: true, agentUuid: true },
+        })
+      : Promise.resolve([]),
+    qTaskUuids.length > 0
+      ? prisma.task.findMany({
+          where: { companyUuid, uuid: { in: qTaskUuids } },
+          select: { uuid: true, projectUuid: true, title: true },
+        })
+      : Promise.resolve([]),
+    qProposalUuids.length > 0
+      ? prisma.proposal.findMany({
+          where: { companyUuid, uuid: { in: qProposalUuids } },
+          select: { uuid: true, projectUuid: true, title: true },
+        })
+      : Promise.resolve([]),
+    qDocumentUuids.length > 0
+      ? prisma.document.findMany({
+          where: { companyUuid, uuid: { in: qDocumentUuids } },
+          select: { uuid: true, projectUuid: true, title: true },
         })
       : Promise.resolve([]),
   ]);
@@ -577,6 +628,7 @@ export async function buildPendingItems(
   for (const p of proposals) noteActor(p.createdByType, p.createdByUuid);
   for (const t of tasks) noteActor(t.assigneeType, t.assigneeUuid);
   for (const { latest } of latestPendingRounds) noteActor(latest.createdByType, latest.createdByUuid);
+  for (const r of questionRounds) noteActor(r.createdByType, r.createdByUuid);
   for (const a of ownedAgents) actorAgentUuids.delete(a.uuid); // names already known
 
   // Stalled ideas need derived status ≠ done; so do the ideas execution items
@@ -761,6 +813,32 @@ export async function buildPendingItems(
       evidence: [{ label: "pending.evidence.elaboration", href }],
       impact: { ideaCanProceed: unanswered === 1 },
       mutating: ["answer_elaboration"],
+      passive: ["open"],
+    });
+  }
+
+  // Question rounds on tasks / proposals / documents addressed to the viewer.
+  const questionTarget = new Map<string, { projectUuid: string; title: string; href: string }>();
+  for (const t of qTasks) questionTarget.set(`task:${t.uuid}`, { projectUuid: t.projectUuid, title: t.title, href: taskHref(t.projectUuid, t.uuid) });
+  for (const p of qProposals) questionTarget.set(`proposal:${p.uuid}`, { projectUuid: p.projectUuid, title: p.title, href: proposalHref(p.projectUuid, p.uuid) });
+  for (const d of qDocuments) questionTarget.set(`document:${d.uuid}`, { projectUuid: d.projectUuid, title: d.title, href: documentHref(d.projectUuid, d.uuid) });
+  for (const r of questionRounds) {
+    const target = questionTarget.get(`${r.targetType}:${r.targetUuid}`);
+    if (!target || !projectSet.has(target.projectUuid)) continue;
+    const blocksSubmission = r.targetType === "task" || r.targetType === "proposal";
+    drafts.push({
+      key: `questions_pending:${r.uuid}`,
+      type: "questions_pending",
+      projectUuid: target.projectUuid,
+      entity: { type: r.targetType as QuestionItemTarget, uuid: r.targetUuid, title: target.title, href: target.href },
+      reason: "pending.reason.questionsPending",
+      reasonParams: { roundNumber: r.roundNumber, targetType: r.targetType },
+      waitingSince: r.createdAt.toISOString(),
+      version: r.updatedAt.toISOString(),
+      actor: actorOf(r.createdByType, r.createdByUuid),
+      evidence: [{ label: "pending.evidence.questions", href: target.href }],
+      impact: blocksSubmission ? { stalledItems: 1 } : {},
+      mutating: [],
       passive: ["open"],
     });
   }

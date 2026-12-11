@@ -2786,7 +2786,7 @@
     "tabs": {
       "all": "All",
       "approvals": "Approvals",
-      "elaboration": "Elaboration",
+      "elaboration": "Questions",
       "execution": "Execution"
     },
     "filter": {
@@ -2803,6 +2803,7 @@
       "proposal_pending": "Proposal approval",
       "task_to_verify": "Task verification",
       "elaboration_pending": "Elaboration",
+      "questions_pending": "Questions",
       "exec_interrupted": "Run interrupted",
       "exec_failed_turn": "Wake failed",
       "agent_offline": "Agent offline"
@@ -2817,6 +2818,7 @@
       "proposalPending": "Proposal submitted and waiting for your approval",
       "taskToVerify": "{acTotal, plural, =0 {Submitted for verification} other {Submitted for verification · {acPassed}/{acTotal} criteria passed}}",
       "elaborationPending": "Round {roundNumber} elaboration questions are waiting for your answers",
+      "questionsPending": "Round {roundNumber} questions on this {targetType, select, task {task} proposal {proposal} other {document}} are waiting for your answers{targetType, select, document {} other { · submission is blocked until they are resolved}}",
       "execInterrupted": "{agentName}'s run was interrupted ({interruptedReason, select, user {stopped by a user} crash {the agent crashed} other {unknown cause}})",
       "execFailedTurn": "Waking {agentName} failed{errorCode, select, none {} other { ({errorCode})}}",
       "agentOffline": "{agentName} is offline with {stalledItems, plural, one {# assigned item} other {# assigned items}} unfinished"
@@ -2827,6 +2829,7 @@
       "acceptanceCriteria": "Acceptance criteria",
       "proposal": "Proposal",
       "elaboration": "Elaboration",
+      "questions": "Questions",
       "execution": "Execution",
       "session": "Session",
       "agent": "Agent"
