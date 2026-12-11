@@ -25,8 +25,8 @@ export interface ViewModeToggleProps {
 }
 
 /**
- * List/Grid view toggle shared by list pages. Markup and classes match the Agents and Projects
- * toggles. Hidden below `md`, where pages always show their list.
+ * List/Grid view toggle shared by list pages. Markup and classes match the Agents toggle
+ * (Projects' lacks the group role and `aria-pressed`). Hidden below `md`, where pages show a list.
  */
 export function ViewModeToggle({ value, onChange, labels, className }: ViewModeToggleProps) {
   const t = useTranslations("common");
