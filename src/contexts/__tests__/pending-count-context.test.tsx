@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Sidebar Pending badge: count from GET /api/pending, hidden at zero, refreshed
-// on the notification SSE event (add-pending-actions-view D10).
+// on the notification SSE event (add-pending-actions-view D10), and throttled
+// on idea/proposal/task/document change events (fork).
 
 import React from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
@@ -10,18 +11,20 @@ const mockAuthFetch = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth-client", () => ({ authFetch: mockAuthFetch }));
 
 let subscriber: ((e: Record<string, unknown>) => void) | null = null;
+// Stable like the real provider's memoized subscribe, so re-renders don't resubscribe.
+const events = {
+  subscribe: (cb: (e: Record<string, unknown>) => void) => {
+    subscriber = cb;
+    return () => {
+      subscriber = null;
+    };
+  },
+};
 vi.mock("@/contexts/dashboard-event-context", () => ({
-  useDashboardEventsOptional: () => ({
-    subscribe: (cb: (e: Record<string, unknown>) => void) => {
-      subscriber = cb;
-      return () => {
-        subscriber = null;
-      };
-    },
-  }),
+  useDashboardEventsOptional: () => events,
 }));
 
-import { PendingCountProvider, isNotificationEvent, usePendingCount } from "../pending-count-context";
+import { PendingCountProvider, isNotificationEvent, isPendingEntityChange, usePendingCount } from "../pending-count-context";
 import { PendingNavBadge } from "@/components/pending-nav-badge";
 
 function respond(total: number) {
@@ -87,6 +90,33 @@ describe("PendingCountProvider + PendingNavBadge", () => {
     expect(mockAuthFetch.mock.calls.length).toBeGreaterThan(fetchesBefore);
     expect(screen.getByTestId("pending-nav-badge").textContent).toBe("1");
     expect(screen.getByTestId("generation").textContent).toBe("1");
+  });
+
+  it("refreshes on entity changes that can close a wait without a notification, throttled", async () => {
+    respond(1);
+    render(<PendingCountProvider><PendingNavBadge /><Generation /></PendingCountProvider>);
+    await flush();
+    expect(screen.getByTestId("pending-nav-badge").textContent).toBe("1");
+    const fetchesBefore = mockAuthFetch.mock.calls.length;
+
+    // The viewer answered a task question round: the change event reaches every
+    // dashboard, but the questions_answered notification goes to the agent opener.
+    respond(0);
+    act(() => {
+      for (let i = 0; i < 5; i++) subscriber?.({ entityType: "task", entityUuid: "T-q", action: "updated", projectUuid: "p" });
+    });
+    await flush();
+    expect(mockAuthFetch.mock.calls.length).toBe(fetchesBefore + 1);
+    expect(screen.queryByTestId("pending-nav-badge")).toBeNull();
+    expect(screen.getByTestId("generation").textContent).toBe("1");
+  });
+
+  it("classifies entity-change payloads that can affect pending items", () => {
+    expect(isPendingEntityChange({ entityType: "task", entityUuid: "t", action: "updated" })).toBe(true);
+    expect(isPendingEntityChange({ entityType: "document", entityUuid: "d", action: "updated" })).toBe(true);
+    expect(isPendingEntityChange({ entityType: "project", entityUuid: "p", action: "updated" })).toBe(false);
+    expect(isPendingEntityChange({ type: "presence", entityType: "task", entityUuid: "t", action: "x" })).toBe(false);
+    expect(isPendingEntityChange({ type: "execution_update" })).toBe(false);
   });
 
   it("returns a zero fallback outside the provider", () => {

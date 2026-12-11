@@ -36,6 +36,27 @@ export function isNotificationEvent(data: DashboardEvent): boolean {
   );
 }
 
+const PENDING_ENTITY_TYPES = new Set(["idea", "proposal", "task", "document"]);
+
+/**
+ * True for entity-change payloads that can open or close a pending item without
+ * notifying this viewer, e.g. answering a task question round (the
+ * questions_answered notification goes to the round opener, often an agent).
+ */
+export function isPendingEntityChange(data: DashboardEvent): boolean {
+  return (
+    data.type !== "presence" &&
+    data.type !== "execution" &&
+    typeof data.entityType === "string" &&
+    PENDING_ENTITY_TYPES.has(data.entityType) &&
+    typeof data.entityUuid === "string" &&
+    typeof data.action === "string"
+  );
+}
+
+/** Entity changes are frequent while agents work, so they refresh at most this often. */
+export const ENTITY_CHANGE_REFRESH_MS = 3_000;
+
 export function PendingCountProvider({ children }: { children: ReactNode }) {
   const dashboardEvents = useDashboardEventsOptional();
   const subscribe = dashboardEvents?.subscribe;
@@ -57,15 +78,26 @@ export function PendingCountProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let entityTimer: ReturnType<typeof setTimeout> | undefined;
+    const refreshAll = () => {
+      void fetchCount();
+      setGeneration((g) => g + 1);
+    };
     const bump = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        void fetchCount();
-        setGeneration((g) => g + 1);
-      }, 500);
+      timer = setTimeout(refreshAll, 500);
+    };
+    // Throttle, not debounce: a steady stream of agent changes must still refresh.
+    const bumpForEntityChange = () => {
+      if (entityTimer !== undefined) return;
+      entityTimer = setTimeout(() => {
+        entityTimer = undefined;
+        refreshAll();
+      }, ENTITY_CHANGE_REFRESH_MS);
     };
     const unsubscribe = subscribe?.((data) => {
       if (isNotificationEvent(data)) bump();
+      else if (isPendingEntityChange(data)) bumpForEntityChange();
     });
     const onVisibility = () => {
       if (document.visibilityState === "visible") void fetchCount();
@@ -75,6 +107,7 @@ export function PendingCountProvider({ children }: { children: ReactNode }) {
     return () => {
       unsubscribe?.();
       clearTimeout(timer);
+      clearTimeout(entityTimer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [subscribe, fetchCount]);

@@ -364,7 +364,14 @@ export async function buildPendingItems(
       : Promise.resolve([]),
     want.has("questions_pending")
       ? prisma.questionRound.findMany({
-          where: { companyUuid, targetType: { in: [...QUESTION_ITEM_TARGETS] }, status: "pending_answers" },
+          where: {
+            companyUuid,
+            targetType: { in: [...QUESTION_ITEM_TARGETS] },
+            status: "pending_answers",
+            // jsonb containment (@>): only rounds that name the viewer, so the scan is
+            // bounded by the viewer's own open rounds rather than the company's.
+            addressees: { array_contains: [{ type: "user", uuid: viewer }] },
+          },
           select: {
             uuid: true, targetType: true, targetUuid: true, roundNumber: true, addressees: true,
             createdByType: true, createdByUuid: true, createdAt: true, updatedAt: true,
@@ -372,7 +379,7 @@ export async function buildPendingItems(
         })
       : Promise.resolve([]),
   ]);
-  // Addressees are JSON; filter to rounds that name the viewer in memory.
+  // The DB filter already matched the viewer; re-check the JSON shape defensively.
   const questionRounds = allQuestionRounds.filter((r) => addressesUser(r.addressees, viewer));
   const questionTargetUuids = (type: QuestionItemTarget) =>
     [...new Set(questionRounds.filter((r) => r.targetType === type).map((r) => r.targetUuid))];

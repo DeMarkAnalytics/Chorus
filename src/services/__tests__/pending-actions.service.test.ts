@@ -24,6 +24,14 @@ function matches(row: Row, where: Row | undefined): boolean {
         if (row[key] === c.not) return false;
         continue;
       }
+      if ("array_contains" in c) {
+        // Postgres jsonb @>: every wanted element is a subset of some stored element.
+        const stored = Array.isArray(row[key]) ? (row[key] as Row[]) : [];
+        const ok = (c.array_contains as Row[]).every((want) =>
+          stored.some((have) => Object.entries(want).every(([k, v]) => have?.[k] === v)));
+        if (!ok) return false;
+        continue;
+      }
       // Relation filter (task: {...}, turns: { some }) — handled per model.
       continue;
     }
@@ -516,6 +524,18 @@ describe("questions_pending", () => {
       ],
     });
     expect(await buildPendingItems(auth, { now: NOW })).toEqual([]);
+  });
+
+  it("filters rounds to the viewer in the database, not after loading the company", async () => {
+    setDb({ task: [task("T-q", { status: "in_progress" })], questionRound: [qround("qr-1", "task", "T-q")] });
+    await buildPendingItems(auth, { now: NOW });
+    const calls = mockPrisma.questionRound.findMany.mock.calls as Array<[{ where: Row }]>;
+    const roundQuery = calls.find(([a]) => (a.where.targetType as Row)?.in);
+    expect(roundQuery?.[0].where).toMatchObject({
+      companyUuid: C,
+      status: "pending_answers",
+      addressees: { array_contains: [{ type: "user", uuid: U }] },
+    });
   });
 
   it("does not turn Idea rounds into questions_pending items", async () => {

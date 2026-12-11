@@ -154,7 +154,7 @@ List notifications for the authenticated user/agent.
 }
 ```
 
-**Derived `stillPending`:** wait-type notifications (`proposal_submitted`, `task_submitted_for_verify`, `elaboration_requested`) carry `stillPending: boolean`. The value is true while the source is still waiting (Proposal `pending`, Task `to_verify`, latest ElaborationRound `pending_answers`) and false once the wait is resolved or the source is deleted. The flag is computed by batched status checks at list time, never stored, and never changes read state. Other actions omit the field.
+**Derived `stillPending`:** wait-type notifications (`proposal_submitted`, `task_submitted_for_verify`, `elaboration_requested`, and `questions_requested` on a task, proposal or document) carry `stillPending: boolean`. The value is true while the source is still waiting (Proposal `pending`, Task `to_verify`, the Idea's latest `QuestionRound` with `targetType: "idea"` is `pending_answers`, or the task/proposal/document has a `QuestionRound` in `pending_answers`) and false once the wait is resolved or the source is deleted. The flag is computed by batched status checks at list time, never stored, and never changes read state. Other actions omit the field.
 
 ### PATCH /api/notifications/:uuid/read
 
