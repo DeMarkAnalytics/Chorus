@@ -21,8 +21,8 @@ export const PATCH = withErrorHandler(
     }
 
     const { uuid } = await context.params;
-    const body = await parseBody<{ afterGroupUuid?: string | null }>(request);
-    const after = body.afterGroupUuid;
+    const body = await parseBody<{ afterGroupUuid?: string | null } | null>(request);
+    const after = body?.afterGroupUuid;
     if (after !== null && (typeof after !== "string" || !after)) {
       return errors.validationError({ afterGroupUuid: "A group UUID or null is required" });
     }

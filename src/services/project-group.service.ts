@@ -325,13 +325,19 @@ export async function moveProjectGroupPosition(
     if (!(await getGroupAccess(actor, afterGroupUuid, client)).group) throw new GroupNotFoundError();
   };
   await authorize(prisma);
-  const everyGroup = await prisma.projectGroup.findMany({ where: { companyUuid }, select: { uuid: true } });
   await prisma.$transaction(async (tx) => {
-    await lockGroups(tx, companyUuid, everyGroup.map((g) => g.uuid));
+    // Lock until the locked set covers every group listed: one created meanwhile must not be renumbered unlocked.
+    const locked = new Set<string>();
+    let rows;
+    for (;;) {
+      rows = await tx.projectGroup.findMany({
+        where: { companyUuid }, orderBy: GROUP_LIST_ORDER, select: { uuid: true, sortOrder: true, updatedAt: true },
+      });
+      if (rows.every((r) => locked.has(r.uuid))) break;
+      await lockGroups(tx, companyUuid, rows.map((r) => r.uuid));
+      rows.forEach((r) => locked.add(r.uuid));
+    }
     await authorize(tx);
-    const rows = await tx.projectGroup.findMany({
-      where: { companyUuid }, orderBy: GROUP_LIST_ORDER, select: { uuid: true, sortOrder: true, updatedAt: true },
-    });
     const moved = rows.find((r) => r.uuid === groupUuid)!;
     const rest = rows.filter((r) => r.uuid !== groupUuid);
     const anchor = afterGroupUuid === null ? -1 : rest.findIndex((r) => r.uuid === afterGroupUuid);
@@ -341,8 +347,8 @@ export async function moveProjectGroupPosition(
       // updatedAt is pinned: a renumber is not an edit, and search orders groups by it.
       if (row.sortOrder !== index) await tx.projectGroup.update({ where: { uuid: row.uuid }, data: { sortOrder: index, updatedAt: row.updatedAt } });
     }
-    await auditGroup(tx, actor, groupUuid, [], "group_reordered", { afterGroupUuid, position: anchor + 1 });
-  });
+    await auditGroup(tx, actor, groupUuid, [], "group_reordered", { afterGroupUuid });
+  }, { timeout: 15000 });
   eventBus.emitChange({ companyUuid, projectUuid: "", entityType: "project_group", entityUuid: groupUuid, action: "updated", actorUuid: actor.actorUuid });
   return (await listProjectGroups(companyUuid, actor)).groups;
 }

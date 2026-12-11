@@ -58,6 +58,10 @@ describe("PATCH /api/project-groups/[uuid]/position", () => {
     expect((await patch("a", body)).status).toBe(422);
     expect(fixture.writes).toEqual([]);
   });
+  it("rejects a JSON null body with a validation error, not a 500", async () => {
+    group("a", "public");
+    expect((await patch("a", null)).status).toBe(422);
+  });
   it("maps a self-anchor to 400 and an unknown anchor to 404", async () => {
     group("a", "public");
     expect((await patch("a", { afterGroupUuid: "a" })).status).toBe(400);

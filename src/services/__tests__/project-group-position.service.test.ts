@@ -95,6 +95,14 @@ describe("moveProjectGroupPosition", () => {
     expect(fixture.locks.filter((l) => l.table === "group").map((l) => l.uuid)).toEqual(["a", "b", "h"]);
     expect(fixture.state.projectGroup.find((g) => g.uuid === "foreign")!.sortOrder).toBeNull();
   });
+  it("locks a group created while the move waits for its locks, then renumbers it too", async () => {
+    seed("a", "b");
+    fixture.onLock = () => { group("late", "public"); };
+    await move("editor", "b", null);
+    expect(fixture.locks.filter((l) => l.table === "group").map((l) => l.uuid)).toEqual(["a", "b", "a", "b", "late"]);
+    expect(await stored()).toEqual(["b", "a", "late"]);
+    expect(fixture.state.projectGroup.map((g) => g.sortOrder).sort()).toEqual([0, 1, 2]);
+  });
   it("does not bump updatedAt, so search keeps its own order", async () => {
     seed("a", "b", "c");
     fixture.state.projectGroup.forEach((g) => { g.updatedAt = new Date("2020-01-01"); });
@@ -107,7 +115,7 @@ describe("moveProjectGroupPosition", () => {
     await move("editor", "b", null);
     expect(fixture.state.comment).toEqual([expect.objectContaining({
       targetType: "project_group", targetUuid: "b", authorUuid: "editor",
-      content: JSON.stringify({ action: "group_reordered", afterGroupUuid: null, position: 0 }),
+      content: JSON.stringify({ action: "group_reordered", afterGroupUuid: null }),
     })]);
     expect(fixture.events).toEqual([{ type: "change", inTransaction: false, data: expect.objectContaining({
       entityType: "project_group", entityUuid: "b", action: "updated", companyUuid: "c", actorUuid: "editor",
