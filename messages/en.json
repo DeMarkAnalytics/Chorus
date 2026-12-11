@@ -276,7 +276,10 @@
     "unknown": "Unknown",
     "system": "System",
     "confirmDelete": "Are you sure you want to delete?",
-    "resizePanel": "Resize panel"
+    "resizePanel": "Resize panel",
+    "viewMode": "View",
+    "listView": "List",
+    "gridView": "Grid"
   },
   "theme": {
     "toggleLabel": "Theme",

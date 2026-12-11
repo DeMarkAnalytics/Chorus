@@ -276,7 +276,10 @@
     "unknown": "不明",
     "system": "システム",
     "confirmDelete": "削除してもよろしいですか？",
-    "resizePanel": "パネルのサイズを変更"
+    "resizePanel": "パネルのサイズを変更",
+    "viewMode": "表示",
+    "listView": "リスト",
+    "gridView": "グリッド"
   },
   "theme": {
     "toggleLabel": "テーマ",
