@@ -414,3 +414,93 @@ describe("ScheduleEditor existing schedules", () => {
     expect(onSave.mock.calls[0][0].cron).toBe("0 9 * * 1-6");
   }, SLOW_TEST);
 });
+
+describe("ScheduleEditor preview gate and calendar", () => {
+  const calendar = () => screen.queryByRole("region", { name: en.schedules.calendar.label });
+
+  /** Preview answers wait for the test, so it can assert on the in-between state. */
+  function holdPreviews() {
+    const held: { body: { cron: string; timezone: string }; release: () => void }[] = [];
+    vi.mocked(authFetch).mockImplementation(async (path, init) => {
+      if (String(path).startsWith("/api/schedules/options")) return success({ projects: [project], assignees: [agent] });
+      const body = JSON.parse(String(init?.body));
+      await new Promise<void>((release) => held.push({ body, release }));
+      return success(nextRuns(body.cron, body.timezone, FROM, 5).map((run) => run.toISOString()));
+    });
+    return held;
+  }
+
+  it("keeps save disabled until the preview for the current cron and time zone arrives", async () => {
+    const held = holdPreviews();
+    const { dialog } = renderEditor();
+    await fillRequired(dialog);
+    await waitFor(() => expect(held).toHaveLength(1), SETTLE);
+    expect(dialog.getByText(e.previewLoading)).toBeVisible();
+    expect(save(dialog)).toBeDisabled();
+
+    held[0].release();
+    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
+
+    fireEvent.change(dialog.getByLabelText(e.timezone), { target: { value: "Asia/Tokyo" } });
+    expect(save(dialog)).toBeDisabled();
+    await waitFor(() => expect(held).toHaveLength(2), SETTLE);
+    expect(held[1].body.timezone).toBe("Asia/Tokyo");
+    expect(save(dialog)).toBeDisabled();
+    held[1].release();
+    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
+  }, SLOW_TEST);
+
+  it("ignores a late preview for a superseded cron", async () => {
+    const held = holdPreviews();
+    const { dialog } = renderEditor();
+    await fillRequired(dialog);
+    await waitFor(() => expect(held).toHaveLength(1), SETTLE);
+
+    fireEvent.click(chip(dialog, "dayOfWeek", "Sat"));
+    held[0].release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(save(dialog)).toBeDisabled();
+    expect(dialog.queryByRole("list", { name: e.nextRuns })).not.toBeInTheDocument();
+
+    await waitFor(() => expect(held).toHaveLength(2), SETTLE);
+    expect(held[1].body.cron).toBe("0 9 * * 1-6");
+    held[1].release();
+    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
+  }, SLOW_TEST);
+
+  it("shows the calendar for a runnable cron and none for one that parses but never runs", async () => {
+    const { dialog } = renderEditor();
+    expect(calendar()).toBeInTheDocument();
+    expect(await previewTimes(dialog)).toHaveLength(5);
+
+    fireEvent.click(advancedSwitch(dialog));
+    fireEvent.change(dialog.getByLabelText(e.cron), { target: { value: "0 0 31 2 *" } });
+    expect(dialog.getByRole("alert")).toHaveTextContent(/never runs/);
+    expect(calendar()).not.toBeInTheDocument();
+    expect(dialog.getByText(e.previewPrompt)).toBeVisible();
+  }, SLOW_TEST);
+
+  it("hides the calendar and explains when the server rejects the preview", async () => {
+    vi.mocked(authFetch).mockImplementation(async (path) => {
+      if (String(path).startsWith("/api/schedules/options")) return success({ projects: [project], assignees: [agent] });
+      return Response.json(
+        { success: false, error: { code: "VALIDATION_ERROR", message: "no runs", details: { reason: "noFutureRuns" } } },
+        { status: 400 },
+      );
+    });
+    const { dialog } = renderEditor();
+    expect(calendar()).toBeInTheDocument();
+    expect(await dialog.findByText(e.validation.noFutureRuns, undefined, SETTLE)).toBeVisible();
+    expect(calendar()).not.toBeInTheDocument();
+  }, SLOW_TEST);
+
+  it("keeps the calendar and shows the generic message when the preview fails transiently", async () => {
+    vi.mocked(authFetch).mockImplementation(async (path) => {
+      if (String(path).startsWith("/api/schedules/options")) return success({ projects: [project], assignees: [agent] });
+      throw new Error("offline");
+    });
+    const { dialog } = renderEditor();
+    expect(await dialog.findByText(e.previewError, undefined, SETTLE)).toBeVisible();
+    expect(calendar()).toBeInTheDocument();
+  }, SLOW_TEST);
+});

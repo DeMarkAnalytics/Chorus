@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   AcceptanceCriteriaEditor,
   type AcceptanceCriteriaItemDraft,
@@ -29,8 +29,9 @@ import { cronError, parseCronModel, serializeCronModel, type CronModel } from "@
 import type { CreateScheduleInput, ScheduleTemplate } from "@/services/schedule.service";
 import { cronSummary } from "./cron-summary";
 import { DEFAULT_BUILDER_CRON, ScheduleBuilder } from "./schedule-builder";
-import { ScheduleCalendar } from "./schedule-calendar";
+import { SchedulePreview } from "./schedule-preview";
 import type { ScheduleDto, ScheduleProject } from "./schedule-types";
+import { useSchedulePreview } from "./use-schedule-preview";
 import { scheduleRequest, ScheduleRequestError } from "./use-schedules";
 
 type Assignee = { uuid: string; name: string };
@@ -66,7 +67,6 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const t = useTranslations("schedules.editor");
   const tCommon = useTranslations("common");
   const tPriority = useTranslations("priority");
-  const format = useFormatter();
   const locale = useLocale();
   const formId = useId();
   const editableProjects = projects.filter((project) => project.canEdit);
@@ -94,7 +94,6 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ cause: unknown } | null>(null);
   const [assigneeResult, setAssigneeResult] = useState<RequestResult<Assignee[]> | null>(null);
-  const [previewResult, setPreviewResult] = useState<RequestResult<string[]> | null>(null);
   const previewCron = cron.trim();
   const previewTimezone = timezone.trim();
   const { model, cronIssue } = useMemo(() => ({
@@ -108,15 +107,12 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
     () => (previewCron && cronIssue === null ? cronSummary(previewCron, locale) ?? t("customSummary") : null),
     [previewCron, cronIssue, locale, t],
   );
-  const previewKey = JSON.stringify([previewCron, previewTimezone]);
-  const preview = previewResult?.key === previewKey ? previewResult : null;
-  const previewRejected = Boolean(preview && "error" in preview &&
-    preview.error instanceof ScheduleRequestError && preview.error.reason);
+  const preview = useSchedulePreview(previewCron, previewTimezone, cadenceValid);
   const options = assigneeResult?.key === projectUuid ? assigneeResult : null;
   const assignees = options && "data" in options ? options.data : [];
   const eligibleAssignee = assignees.some((agent) => agent.uuid === assigneeUuid);
   const canSave = !saving && projectUuid && eligibleAssignee && name.trim() && previewCron &&
-    previewTimezone && cadenceValid && title.trim() && hasNonEmptyAcceptanceCriteria(criteria) && preview && "data" in preview;
+    previewTimezone && cadenceValid && title.trim() && hasNonEmptyAcceptanceCriteria(criteria) && preview.status === "ready";
 
   useEffect(() => {
     if (!projectUuid) return;
@@ -133,28 +129,6 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
       });
     return () => controller.abort();
   }, [projectUuid]);
-
-  useEffect(() => {
-    if (!cadenceValid) return;
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => {
-      void scheduleRequest<string[]>("/preview", {
-        method: "POST",
-        body: JSON.stringify({ cron: previewCron, timezone: previewTimezone }),
-        signal: controller.signal,
-      }).then((data) => {
-        if (!controller.signal.aborted) setPreviewResult({ key: previewKey, data });
-      }).catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setPreviewResult({ key: previewKey, error });
-        }
-      });
-    }, 300);
-    return () => {
-      window.clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [cadenceValid, previewCron, previewTimezone, previewKey]);
 
   function updateFromBuilder(next: CronModel) {
     setBuilderState(next);
@@ -355,43 +329,14 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
               </p>
             )}
           </div>
-          <div className="space-y-1.5 rounded-md border bg-muted/40 p-3" aria-live="polite" aria-atomic="true">
-            {summary && (
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium">{summary}</p>
-                <p className="text-xs text-muted-foreground"><code>{previewCron}</code> · {previewTimezone}</p>
-              </div>
-            )}
-            <p id={`${formId}-next-runs`} className="text-sm font-medium">{t("nextRuns")}</p>
-            {!cadenceValid && <p className="text-sm text-muted-foreground">{t("previewPrompt")}</p>}
-            {cadenceValid && !preview && (
-              <p className="text-sm text-muted-foreground">{t("previewLoading")}</p>
-            )}
-            {cadenceValid && preview && "error" in preview && (
-              <p className="text-sm text-destructive">
-                {errorMessage(preview.error, "previewError")}
-              </p>
-            )}
-            {cadenceValid && preview && "data" in preview && (
-              <ol aria-labelledby={`${formId}-next-runs`} className="space-y-1 text-sm tabular-nums text-muted-foreground">
-                {preview.data.map((run) => (
-                  <li key={run}>
-                    <time dateTime={run}>
-                      {format.dateTime(new Date(run), {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: previewTimezone,
-                      })}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-          {/* Stays mounted while the preview reloads or fails transiently, so the paged month survives edits. */}
-          {!previewRejected && (
-            <ScheduleCalendar cron={cronIssue === null ? previewCron : ""} timezone={previewTimezone} />
-          )}
+          <SchedulePreview
+            idPrefix={`${formId}-preview`}
+            cron={cronIssue === null ? previewCron : ""}
+            timezone={previewTimezone}
+            summary={summary}
+            preview={preview}
+            errorMessage={(error) => errorMessage(error, "previewError")}
+          />
           <div className="flex items-center gap-2">
             <Switch id={`${formId}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
             <Label htmlFor={`${formId}-enabled`}>{t("enabled")}</Label>
