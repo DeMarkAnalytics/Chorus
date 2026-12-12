@@ -96,6 +96,23 @@ describe("question round server actions", () => {
     expect(mocks.withdrawRound).not.toHaveBeenCalled();
   });
 
+  const OBJ = { not: "x" } as never;
+  it.each([
+    ["get", () => getQuestionRoundsAction("task", OBJ)],
+    ["answer target", () => answerQuestionRoundAction("task", OBJ, "r1", ANSWERS)],
+    ["answer round", () => answerQuestionRoundAction("task", "t1", OBJ, ANSWERS)],
+    ["answer answers", () => answerQuestionRoundAction("task", "t1", "r1", [{ questionId: OBJ, selectedOptionId: null, customText: null }])],
+    ["answer cap", () => answerQuestionRoundAction("task", "t1", "r1", Array.from({ length: 201 }, () => ANSWERS[0]))],
+    ["resolve", () => resolveQuestionRoundAction("task", "t1", OBJ)],
+    ["withdraw", () => withdrawQuestionRoundAction("task", OBJ, "r1")],
+    ["open targets", () => getOpenQuestionTargetsAction(OBJ, "task")],
+  ])("%s refuses an object-shaped or oversized argument before any lookup", async (_name, act) => {
+    expect(await act()).toEqual({ success: false, error: "Invalid arguments" });
+    expect(mocks.denyEntity).not.toHaveBeenCalled();
+    expect(mocks.denyProject).not.toHaveBeenCalled();
+    expect(mocks.roundFindFirst).not.toHaveBeenCalled();
+  });
+
   it("answers as the signed-in user and revalidates the target's pages", async () => {
     mocks.answerRound.mockResolvedValue({ round: { uuid: "r1" }, becameAnswered: true });
     expect(await answerQuestionRoundAction("proposal", "pr1", "r1", ANSWERS)).toEqual({ success: true, data: { uuid: "r1" } });

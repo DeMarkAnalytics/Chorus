@@ -33,6 +33,31 @@ function isPanelTarget(value: unknown): value is PanelTargetType {
   return isQuestionTargetType(value) && value !== "idea";
 }
 
+// Server actions take client-supplied values, so a non-string id could reach Prisma as a filter object.
+const MAX_ANSWERS = 200;
+const MAX_CUSTOM_TEXT = 10_000;
+
+function areStrings(...values: unknown[]): boolean {
+  return values.every((v) => typeof v === "string" && v.length > 0);
+}
+
+function areValidAnswers(answers: unknown): answers is AnswerInput[] {
+  const nullableString = (v: unknown, max: number) => v === null || (typeof v === "string" && v.length <= max);
+  return (
+    Array.isArray(answers) &&
+    answers.length <= MAX_ANSWERS &&
+    answers.every(
+      (a) =>
+        !!a &&
+        typeof a.questionId === "string" &&
+        nullableString(a.selectedOptionId, 200) &&
+        nullableString(a.customText, MAX_CUSTOM_TEXT)
+    )
+  );
+}
+
+const INVALID_ARGS = { success: false, error: "Invalid arguments" } as const;
+
 function failure(error: unknown, fallback: string): { success: false; error: string } {
   if (error instanceof QuestionRoundError) return { success: false, error: error.message };
   logger.error({ err: error }, fallback);
@@ -65,6 +90,7 @@ export async function getQuestionRoundsAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areStrings(targetUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "viewer");
   if (denied) return denied;
   try {
@@ -84,6 +110,7 @@ export async function answerQuestionRoundAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areStrings(targetUuid, roundUuid) || !areValidAnswers(answers)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
   if (denied) return denied;
   try {
@@ -131,6 +158,7 @@ export async function resolveQuestionRoundAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areStrings(targetUuid, roundUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
   if (denied) return denied;
   return closeRound(resolveRound, "Failed to resolve question round", auth, targetType, targetUuid, roundUuid);
@@ -144,6 +172,7 @@ export async function withdrawQuestionRoundAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areStrings(targetUuid, roundUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
   if (denied) return denied;
   return closeRound(withdrawRound, "Failed to withdraw question round", auth, targetType, targetUuid, roundUuid);
@@ -157,6 +186,7 @@ export async function getOpenQuestionTargetsAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isQuestionTargetType(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areStrings(projectUuid)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
   if (denied) return denied;
   try {

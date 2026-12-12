@@ -60,3 +60,21 @@ describe("ElaborationPanel — Idea round status", () => {
     expect(screen.queryByText(messages.elaboration.pendingAnswers)).toBeNull();
   });
 });
+
+describe("ElaborationPanel — skipped Idea round", () => {
+  it("renders read-only when the legacy status says pending_answers but the stored status is resolved", () => {
+    const base = (elaboration as { rounds: object[] }).rounds[0];
+    const skipped = { ...(elaboration as object), rounds: [{ ...base, status: "pending_answers", storedStatus: "resolved" }] } as never;
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProjectAccessProvider accessLevel="editor">
+          <ElaborationPanel targetType="idea" targetUuid="i1" elaboration={skipped} />
+        </ProjectAccessProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByText("Three")).toBeNull();
+    expect(screen.queryByRole("button", { name: messages.elaboration.submitAnswers })).toBeNull();
+    expect(screen.queryByText(messages.elaboration.pendingAnswers)).toBeNull();
+    expect(screen.getByText(messages.questions.statusResolved)).toBeTruthy();
+  });
+});

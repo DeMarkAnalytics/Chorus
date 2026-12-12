@@ -521,6 +521,7 @@ export function formatRoundResponse(
     uuid: round.uuid,
     roundNumber: round.roundNumber,
     status: legacyRoundStatus(round),
+    storedStatus: round.status,
     isAppended: round.isAppended,
     createdBy: {
       type: round.createdByType,
