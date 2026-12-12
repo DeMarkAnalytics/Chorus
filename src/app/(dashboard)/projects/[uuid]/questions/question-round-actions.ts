@@ -36,6 +36,7 @@ function isPanelTarget(value: unknown): value is PanelTargetType {
 // Server actions take client-supplied values, so a non-string id could reach Prisma as a filter object.
 const MAX_ANSWERS = 200;
 const MAX_CUSTOM_TEXT = 10_000;
+const MAX_OPTION_ID = 200;
 
 function areStrings(...values: unknown[]): boolean {
   return values.every((v) => typeof v === "string" && v.length > 0);
@@ -50,7 +51,7 @@ function areValidAnswers(answers: unknown): answers is AnswerInput[] {
       (a) =>
         !!a &&
         typeof a.questionId === "string" &&
-        nullableString(a.selectedOptionId, 200) &&
+        nullableString(a.selectedOptionId, MAX_OPTION_ID) &&
         nullableString(a.customText, MAX_CUSTOM_TEXT)
     )
   );

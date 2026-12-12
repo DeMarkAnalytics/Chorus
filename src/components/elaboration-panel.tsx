@@ -138,17 +138,14 @@ function RoundCard({ round, targetType, targetUuid, isOpener, onAnswered }: Roun
   const tQuestions = useTranslations("questions");
   const tAccess = useTranslations("projectAccess");
   const canEdit = useCanEditProject();
-  // `needs_followup` is a legacy round status no longer written by the service
-  // (the per-question issue / follow-up mechanism was removed). Kept here only
-  // so any historical rows still render as "done" (read-only Q&A view).
-  // Decide from the stored status when present: the legacy status shows a skipped Idea's resolved round as pending_answers.
+  // The legacy status shows a skipped Idea's resolved round as pending_answers, so decide from the stored one.
   const isPending = (round.storedStatus ?? round.status) === "pending_answers";
+  // `needs_followup` is legacy and no longer written; historical rows render as done.
   const isDone =
     round.status === "answered" ||
     round.status === "validated" ||
     round.status === "needs_followup";
-  const isResolved =
-    round.status === "resolved" || (!isPending && round.status === "pending_answers" && round.storedStatus === "resolved");
+  const isResolved = round.status === "resolved" || (round.status === "pending_answers" && round.storedStatus === "resolved");
   const isWithdrawn = round.status === "withdrawn";
   // Non-Idea rounds stay open until their opener resolves or withdraws them.
   const canClose = isOpener && canEdit && (isPending || round.status === "answered");
