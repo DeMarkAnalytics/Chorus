@@ -1,0 +1,37 @@
+{
+  "asset": "desk.glb",
+  "generated_at": "2026-12-12T15:08Z",
+  "access_route": "Meshy official MCP (https://mcp.meshy.ai/mcp, user-scope Claude Code server, OAuth) from a headless Chorus daemon wake",
+  "api": "Meshy v2 text-to-3d (preview + refine)",
+  "plan": "pro",
+  "prompt": "A simple stylized office desk, Sims-style game prop, low-poly. Rectangular wooden desktop on four straight legs with a small two-drawer pedestal on one side. Clean chunky shapes, flat bevels, no clutter on top, isolated object.",
+  "texture_prompt": "Stylized Sims-like game prop: warm light oak wood desktop and drawers, brushed silver metal handles and legs, soft hand-painted look, clean flat colors, beige monitor.",
+  "preview": {
+    "task_id": "01a26acc-0be2-7597-99c3-f4b535a91b5f",
+    "ai_model": "meshy-t2.5",
+    "target_polycount": 3000,
+    "credits": 5
+  },
+  "refine": {
+    "task_id": "01a26acc-835c-7209-a301-43fa0751dcf3",
+    "texture_ai_model": "meshy-7",
+    "texture_resolution": "2k",
+    "credits": 10
+  },
+  "credits_spent": 15,
+  "balance_before": 1310,
+  "balance_after": 1295,
+  "retries": 0,
+  "output": {
+    "format": "glb",
+    "bytes": 2599776,
+    "sha256": "25747951007f9eddbf5cf8e17c479d5f7725cc7a36955698e91885b0b74276ba",
+    "meshes": 1,
+    "materials": 1,
+    "textures": 1,
+    "vertices": 2510,
+    "triangles": 2995,
+    "size_m": [0.9575, 0.6938, 0.4580]
+  },
+  "notes": "The model added a monitor on the desktop despite 'no clutter on top'; kept as-is for the render spike. desk-thumbnail.png is Meshy's render of the refined model."
+}
