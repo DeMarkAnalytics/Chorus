@@ -1,0 +1,27 @@
+import type { AnswerInput } from "@/types/elaboration";
+
+// Server actions receive untyped client values; a non-string id would reach Prisma as a filter object.
+export const MAX_ANSWERS = 200;
+export const MAX_CUSTOM_TEXT = 10_000;
+const MAX_OPTION_ID = 200;
+
+export const INVALID_ARGS = { success: false, error: "Invalid arguments" } as const;
+
+export function areIds(...values: unknown[]): boolean {
+  return values.every((v) => typeof v === "string" && v.length > 0);
+}
+
+export function isBoundedString(value: unknown, max: number): value is string {
+  return typeof value === "string" && value.length <= max;
+}
+
+export function areValidAnswers(answers: unknown): answers is AnswerInput[] {
+  const nullable = (v: unknown, max: number) => v === null || isBoundedString(v, max);
+  return (
+    Array.isArray(answers) &&
+    answers.length <= MAX_ANSWERS &&
+    answers.every(
+      (a) => !!a && areIds(a.questionId) && nullable(a.selectedOptionId, MAX_OPTION_ID) && nullable(a.customText, MAX_CUSTOM_TEXT)
+    )
+  );
+}

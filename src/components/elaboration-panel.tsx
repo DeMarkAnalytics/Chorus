@@ -41,6 +41,7 @@ import {
   resolveQuestionRoundAction,
   withdrawQuestionRoundAction,
 } from "@/app/(dashboard)/projects/[uuid]/questions/question-round-actions";
+import { MAX_CUSTOM_TEXT } from "@/lib/action-args";
 import { isImeComposing } from "@/lib/ime";
 
 // Other option id prefix (when user picks "Other" and provides custom text)
@@ -562,6 +563,7 @@ function PendingRoundContent({
             <>
               <Input
                 type="text"
+                maxLength={MAX_CUSTOM_TEXT}
                 value={answers[question.questionId]?.customText || ""}
                 onChange={(e) =>
                   handleCustomTextChange(question.questionId, e.target.value)
