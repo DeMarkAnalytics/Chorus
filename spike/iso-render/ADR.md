@@ -32,7 +32,7 @@ Not measured: a downscaled-texture GLB. Most of the 2.6 MB GLB is the 2k texture
 
 Left: sprites on canvas 2D. Right: live Three.js. Same camera (orthographic, 30° elevation, 45° yaw), layout (5 x 4 desks) and lights. Reading it: desk shapes, wood colour, monitors and drawer detail match. I see no difference that would justify the extra cost, so the "clearly looks better" test fails. The verifier checks this against the image.
 
-`side-by-side.png` is a composite of two screenshots of the two demos. **No script in this spike produces it**; it was assembled by hand. To reproduce, open `demo-sprites.html` and `demo-live.html` through `node scripts/serve.mjs 8080` at 1280 x 800 and put the captures side by side.
+`side-by-side.png` is a composite of the two demo screenshots that `scripts/measure.mjs` saves to `runs/`. `scripts/side-by-side.mjs` (run by `npm run measure`) rebuilds it, so it can be regenerated from the repo.
 
 ## Meshy access route and credit cost
 
