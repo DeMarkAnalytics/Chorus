@@ -31,6 +31,7 @@ export async function getElaborationAction(
     const data = await getElaboration({
       companyUuid: auth.companyUuid,
       ideaUuid,
+      includeStoredStatus: true,
     });
     return { success: true, data };
   } catch (error) {
