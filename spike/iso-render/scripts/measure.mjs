@@ -11,12 +11,14 @@ const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignor
 mkdirSync(`${ROOT}runs`, { recursive: true });
 const all = {};
 let glInfo;
+let chromeVersion;
 const VARIANTS = { sprites: 'demo-sprites.html', live: 'demo-live.html', 'live-noaa': 'demo-live.html?aa=0' };
 for (const demo of Object.keys(VARIANTS)) {
   all[demo] = [];
   for (let run = 0; run < RUNS; run++) {
     const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args });
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+    chromeVersion ??= `Google Chrome ${browser.version()}`;
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.error(demo, 'pageerror', e.message));
     await page.goto(`http://127.0.0.1:${port}/${VARIANTS[demo]}`);
@@ -33,7 +35,7 @@ for (const demo of Object.keys(VARIANTS)) {
 }
 const med = (demo, k) => median(all[demo].map((r) => r[k]));
 const summary = Object.fromEntries(Object.keys(VARIANTS).map((d) => [d, { firstPaintMs: med(d, 'firstPaintMs'), fps: med(d, 'fps'), avgDrawMs: med(d, 'avgDrawMs'), runs: all[d] }]));
-writeFileSync(`${ROOT}runs/measurements.json`, JSON.stringify({ chrome: 'Google Chrome 156', renderer: glInfo, summary }, null, 2));
+writeFileSync(`${ROOT}runs/measurements.json`, JSON.stringify({ chrome: chromeVersion, renderer: glInfo, summary }, null, 2));
 console.log('renderer:', glInfo);
 console.table(Object.fromEntries(Object.entries(summary).map(([k, v]) => [k, { firstPaintMs: +v.firstPaintMs.toFixed(1), fps: +v.fps.toFixed(1), avgDrawMs: +v.avgDrawMs.toFixed(2) }])));
 server.close();

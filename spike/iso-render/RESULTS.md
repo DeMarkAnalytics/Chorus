@@ -23,7 +23,7 @@ Supplementary row, not part of the budget: live with MSAA off (`demo-live.html?a
 ### Budget check (from elaboration: <= ~150 KB gzip added, first paint no slower than sprites)
 
 - **Added JS:** (b) is 157,137 B gzipped (153.4 KiB, 157.1 KB), about 7 KB over the ~150 KB line (decimal), and the app has no three.js to share. (a) is under 1 KB.
-- **First paint:** (b) is about 2.0x slower than (a) (604 vs 293 ms), so it fails this condition.
+- **First paint:** (b) is about 2.1x slower than (a) (604 vs 293 ms), so it fails this condition.
 - On these numbers the live option meets neither condition. The first-paint gap is mostly loading and decoding the 2.6 MB GLB with its 2k texture, plus three.js parse/compile; a smaller texture would narrow it (not measured here).
 
 ## Caveats: read before trusting the FPS
