@@ -233,7 +233,11 @@ describe("question-round.service against isolated PostgreSQL", () => {
       const [round] = await svc.getRounds({ companyUuid: company, targetType: "idea", targetUuid: ideaUuid });
       expect(round).toMatchObject({ status: "resolved", resolvedByUuid: opener });
       // The legacy view keeps showing the round as answered.
-      expect((await elaboration.getElaboration({ companyUuid: company, ideaUuid })).rounds[0].status).toBe("answered");
+      const legacy = (await elaboration.getElaboration({ companyUuid: company, ideaUuid })).rounds[0];
+      expect(legacy.status).toBe("answered");
+      expect(legacy).not.toHaveProperty("storedStatus");
+      // Only the UI path adds the stored status the panel decides read-only from.
+      expect((await elaboration.getElaboration({ companyUuid: company, ideaUuid, includeStoredStatus: true })).rounds[0].storedStatus).toBe("resolved");
       expect(await svc.hasOpenRound("idea", ideaUuid, company)).toEqual({ open: false });
     });
 

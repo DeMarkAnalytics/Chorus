@@ -41,6 +41,7 @@ import {
   resolveQuestionRoundAction,
   withdrawQuestionRoundAction,
 } from "@/app/(dashboard)/projects/[uuid]/questions/question-round-actions";
+import { MAX_CUSTOM_TEXT } from "@/lib/action-args";
 import { isImeComposing } from "@/lib/ime";
 
 // Other option id prefix (when user picks "Other" and provides custom text)
@@ -138,15 +139,14 @@ function RoundCard({ round, targetType, targetUuid, isOpener, onAnswered }: Roun
   const tQuestions = useTranslations("questions");
   const tAccess = useTranslations("projectAccess");
   const canEdit = useCanEditProject();
-  // `needs_followup` is a legacy round status no longer written by the service
-  // (the per-question issue / follow-up mechanism was removed). Kept here only
-  // so any historical rows still render as "done" (read-only Q&A view).
-  const isPending = round.status === "pending_answers";
+  // The legacy status shows a skipped Idea's resolved round as pending_answers, so decide from the stored one.
+  const isPending = (round.storedStatus ?? round.status) === "pending_answers";
+  // `needs_followup` is legacy and no longer written; historical rows render as done.
   const isDone =
     round.status === "answered" ||
     round.status === "validated" ||
     round.status === "needs_followup";
-  const isResolved = round.status === "resolved";
+  const isResolved = round.status === "resolved" || (round.status === "pending_answers" && round.storedStatus === "resolved");
   const isWithdrawn = round.status === "withdrawn";
   // Non-Idea rounds stay open until their opener resolves or withdraws them.
   const canClose = isOpener && canEdit && (isPending || round.status === "answered");
@@ -563,6 +563,7 @@ function PendingRoundContent({
             <>
               <Input
                 type="text"
+                maxLength={MAX_CUSTOM_TEXT}
                 value={answers[question.questionId]?.customText || ""}
                 onChange={(e) =>
                   handleCustomTextChange(question.questionId, e.target.value)

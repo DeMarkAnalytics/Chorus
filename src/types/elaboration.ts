@@ -64,6 +64,8 @@ export interface ElaborationRoundResponse {
   uuid: string;
   roundNumber: number;
   status: string;
+  // The stored generic status; `status` is the legacy view, which reports a skipped Idea's abandoned round as pending_answers.
+  storedStatus?: string;
   isAppended: boolean;
   createdBy: { type: string; uuid: string };
   validatedAt: string | null;

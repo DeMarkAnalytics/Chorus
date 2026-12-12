@@ -434,9 +434,12 @@ export async function skipElaboration({
 export async function getElaboration({
   companyUuid,
   ideaUuid,
+  includeStoredStatus = false,
 }: {
   companyUuid: string;
   ideaUuid: string;
+  // UI only: the MCP response shape is frozen by the legacy contract test.
+  includeStoredStatus?: boolean;
 }): Promise<ElaborationResponse> {
   const idea = await prisma.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
@@ -451,7 +454,7 @@ export async function getElaboration({
   // "done" rounds = anything past pending_answers. `validated` is legacy but
   // counts the same as `answered` (see RoundStatus). Field name kept for
   // response-shape stability.
-  const formatted = rounds.map(formatRoundResponse);
+  const formatted = rounds.map((r) => formatRoundResponse(r, { includeStoredStatus }));
   const validatedRounds = formatted.filter((r) => r.status !== "pending_answers");
   const pendingRound = formatted.find((r) => r.status === "pending_answers");
 
@@ -516,11 +519,13 @@ export function formatRoundResponse(
     createdAt: Date;
     questions: questionRounds.QuestionRow[];
   },
+  { includeStoredStatus = false }: { includeStoredStatus?: boolean } = {},
 ): ElaborationRoundResponse {
   return {
     uuid: round.uuid,
     roundNumber: round.roundNumber,
     status: legacyRoundStatus(round),
+    ...(includeStoredStatus ? { storedStatus: round.status } : {}),
     isAppended: round.isAppended,
     createdBy: {
       type: round.createdByType,

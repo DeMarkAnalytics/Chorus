@@ -5,6 +5,7 @@ import { getServerAuthContext } from "@/lib/auth-server";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import { areIds, areValidAnswers, INVALID_ARGS } from "@/lib/action-args";
 import { resolveEntityProjectUuid } from "@/services/project-access.service";
 import {
   answerRound,
@@ -65,6 +66,7 @@ export async function getQuestionRoundsAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areIds(targetUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "viewer");
   if (denied) return denied;
   try {
@@ -84,6 +86,7 @@ export async function answerQuestionRoundAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areIds(targetUuid, roundUuid) || !areValidAnswers(answers)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
   if (denied) return denied;
   try {
@@ -131,6 +134,7 @@ export async function resolveQuestionRoundAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areIds(targetUuid, roundUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
   if (denied) return denied;
   return closeRound(resolveRound, "Failed to resolve question round", auth, targetType, targetUuid, roundUuid);
@@ -144,6 +148,7 @@ export async function withdrawQuestionRoundAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areIds(targetUuid, roundUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
   if (denied) return denied;
   return closeRound(withdrawRound, "Failed to withdraw question round", auth, targetType, targetUuid, roundUuid);
@@ -157,6 +162,7 @@ export async function getOpenQuestionTargetsAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, error: "Unauthorized" };
   if (!isQuestionTargetType(targetType)) return { success: false, error: "Invalid target type" };
+  if (!areIds(projectUuid)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
   if (denied) return denied;
   try {

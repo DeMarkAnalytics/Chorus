@@ -16,6 +16,9 @@ import type {
 } from "@/types/elaboration";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
+import { areIds, areValidAnswers, isBoundedString, INVALID_ARGS } from "@/lib/action-args";
+
+const MAX_SKIP_REASON = 2_000;
 
 export async function getElaborationAction(
   ideaUuid: string
@@ -24,6 +27,7 @@ export async function getElaborationAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "viewer");
   if (denied) return denied;
 
@@ -31,6 +35,7 @@ export async function getElaborationAction(
     const data = await getElaboration({
       companyUuid: auth.companyUuid,
       ideaUuid,
+      includeStoredStatus: true,
     });
     return { success: true, data };
   } catch (error) {
@@ -51,6 +56,7 @@ export async function submitElaborationAnswersAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(ideaUuid, roundUuid) || !areValidAnswers(answers)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
@@ -95,6 +101,7 @@ export async function verifyElaborationAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, error: "Only users can verify elaboration" };
   }
+  if (!areIds(ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
@@ -131,6 +138,7 @@ export async function skipElaborationAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(ideaUuid) || !isBoundedString(reason, MAX_SKIP_REASON)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
