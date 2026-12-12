@@ -6,7 +6,7 @@
   "scripts": {
     "sprites": "node scripts/render-sprites.mjs",
     "build": "node scripts/build.mjs",
-    "measure": "node scripts/measure.mjs"
+    "measure": "node scripts/measure.mjs && node scripts/side-by-side.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

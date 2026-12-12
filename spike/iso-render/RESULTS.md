@@ -68,7 +68,7 @@ cd spike/iso-render
 npm install
 npm run build      # bundles the demos
 npm run sprites    # re-renders sprites/desk-{0..3}.png from assets/desk.glb
-npm run measure    # 3 cold runs per demo, writes runs/measurements.json
+npm run measure    # 3 cold runs per demo, writes runs/measurements.json, then side-by-side.png
 node scripts/serve.mjs 8080   # then open demo-sprites.html / demo-live.html
 ```
 
