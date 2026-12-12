@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "creditCap": 600,
+  "creditsSpent": 0,
+  "assets": {
+    "fixture-orb": {
+      "prompt": "Synthetic fixture for the iso tooling (a textured sphere on a plinth). Not a Meshy asset.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "fixture",
+        "targetPolycount": 3000,
+        "taskId": "fixture-preview",
+        "credits": 0
+      },
+      "refine": {
+        "model": "fixture",
+        "taskId": "fixture-refine",
+        "credits": 0
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 10271432,
+        "tris": 6412,
+        "texture": 2048
+      },
+      "committed": {
+        "bytes": 170708,
+        "tris": 2945,
+        "texture": 1024,
+        "sha256": "d6aa7dd7d147d784efe77b4a6e142b9d56e40c3751657c11668af3bb1cea9242"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      }
+    }
+  }
+}

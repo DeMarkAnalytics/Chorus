@@ -1,0 +1,73 @@
+// iso:optimize: raw Meshy GLB -> committed GLB (<= 3000 tris, textures <= 1024^2, < 1 MB) plus its manifest entry (FR-3, FR-4).
+// Meshy v2 (checked 2026-12-12): target_polycount is native; texture_resolution only offers 2k/4k/8k, so the 1K cap is applied here.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import sharp from 'sharp';
+import { dedup, prune, simplify, textureCompress, weld } from '@gltf-transform/functions';
+import { CAPS, DEFAULT_ASSETS_DIR, ID_RE, glbStats, makeIO, parseArgs, readJson, sha256, validateEntry } from './lib.mjs';
+
+const GEN_FIELDS = ['prompt', 'negativePrompt', 'preview', 'refine', 'seed', 'attempts'];
+
+export async function optimizeGlb(rawBuf) {
+  const io = await makeIO();
+  const doc = await io.readBinary(new Uint8Array(rawBuf));
+  const raw = { bytes: rawBuf.length, ...glbStats(doc) };
+  await MeshoptSimplifier.ready;
+  await doc.transform(weld());
+  for (const error of [0.01, 0.05, 0.2, 0.5]) {
+    const { tris } = glbStats(doc);
+    if (tris <= CAPS.maxTris) break;
+    await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: (CAPS.maxTris * 0.98) / tris, error }));
+  }
+  const opaque = doc.getRoot().listMaterials().every((m) => m.getAlphaMode() === 'OPAQUE');
+  const resize = [CAPS.maxTexture, CAPS.maxTexture];
+  await doc.transform(
+    textureCompress({ encoder: sharp, resize, targetFormat: opaque ? 'jpeg' : 'png', quality: 85, slots: /^baseColor/ }),
+    textureCompress({ encoder: sharp, resize, targetFormat: 'png', slots: /^(?!baseColor)/ }),
+    dedup(),
+    prune(),
+  );
+  const out = Buffer.from(await io.writeBinary(doc));
+  const committed = { bytes: out.length, ...glbStats(doc), sha256: sha256(out) };
+  const problems = [];
+  if (committed.tris > CAPS.maxTris) problems.push(`${committed.tris} triangles after simplify (cap ${CAPS.maxTris})`);
+  if (committed.texture > CAPS.maxTexture) problems.push(`texture ${committed.texture}px (cap ${CAPS.maxTexture})`);
+  if (committed.bytes >= CAPS.maxBytes) problems.push(`${committed.bytes} bytes (cap < ${CAPS.maxBytes})`);
+  return { glb: out, raw, committed, problems };
+}
+
+export async function optimizeToManifest({ input, id, footprint, metaPath, assetsDir = DEFAULT_ASSETS_DIR }) {
+  if (!ID_RE.test(id ?? '')) throw new Error(`--id must match ${ID_RE}`);
+  const manifestPath = join(assetsDir, 'manifest.json');
+  const manifest = existsSync(manifestPath) ? readJson(manifestPath) : { version: 1, creditCap: 600, creditsSpent: 0, assets: {} };
+  const prior = manifest.assets[id] ?? {};
+  const meta = metaPath ? readJson(metaPath) : {};
+  const fp = footprint ? (([w, d]) => ({ w: Number(w), d: Number(d) }))(footprint.split('x')) : prior.footprint;
+  if (!fp) throw new Error('--footprint WxD (tiles) is required for a new asset');
+  const { glb, raw, committed, problems } = await optimizeGlb(readFileSync(input));
+  if (problems.length) throw new Error(`${id}: ${problems.join('; ')}`);
+  const entry = { ...Object.fromEntries(GEN_FIELDS.map((k) => [k, k in meta ? meta[k] : prior[k]])), raw, committed, footprint: fp };
+  if (meta.frame ?? prior.frame) entry.frame = meta.frame ?? prior.frame;
+  const errs = validateEntry(id, entry);
+  if (errs.length) throw new Error(`manifest entry is incomplete (pass --meta with the generation record):\n  ${errs.join('\n  ')}`);
+  mkdirSync(assetsDir, { recursive: true });
+  writeFileSync(join(assetsDir, `${id}.glb`), glb);
+  manifest.assets[id] = entry;
+  manifest.assets = Object.fromEntries(Object.entries(manifest.assets).sort(([a], [b]) => (a < b ? -1 : 1)));
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  return { entry, manifestPath };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    const a = parseArgs(process.argv.slice(2));
+    if (!a.in || !a.id) throw new Error('usage: iso:optimize --in <raw.glb> --id <id> [--footprint WxD] [--meta <generation.json>] [--assets <dir>]');
+    const { entry } = await optimizeToManifest({ input: resolve(a.in), id: a.id, footprint: a.footprint, metaPath: a.meta && resolve(a.meta), assetsDir: a.assets ? resolve(a.assets) : DEFAULT_ASSETS_DIR });
+    console.log(`${a.id}: ${entry.raw.bytes} B / ${entry.raw.tris} tris / ${entry.raw.texture}px -> ${entry.committed.bytes} B / ${entry.committed.tris} tris / ${entry.committed.texture}px`);
+  } catch (err) {
+    console.error(`iso:optimize failed: ${err.message}`);
+    process.exitCode = 1;
+  }
+}
