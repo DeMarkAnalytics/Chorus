@@ -1,17 +1,6 @@
 // Pure-JS PNG writer: fflate's deflate has no CPU-dependent paths, so the bytes are identical on any machine (node:zlib's are not guaranteed).
+import { crc32 } from 'node:zlib';
 import { zlibSync } from 'fflate';
-
-const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-
-function crc32(bytes) {
-  let c = 0xffffffff;
-  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 function chunk(type, data) {
   const out = Buffer.alloc(12 + data.length);

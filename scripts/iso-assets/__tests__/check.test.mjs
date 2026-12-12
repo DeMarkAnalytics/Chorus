@@ -1,12 +1,12 @@
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkProps } from '../check.mjs';
-import { validateManifest } from '../lib.mjs';
-import { copyFixture } from './helpers.mjs';
+import { readJson, validateManifest } from '../lib.mjs';
+import { copyFixture, editJson, flipByte } from './helpers.mjs';
 
 const run = (d) => checkProps({ assetsDir: d.assetsDir, spritesDir: d.spritesDir, rebake: false });
-const editJson = (path, fn) => { const j = JSON.parse(readFileSync(path, 'utf8')); fn(j); writeFileSync(path, JSON.stringify(j, null, 2)); };
 const sprite = (d) => join(d.spritesDir, 'fixture-orb', '0@1x.png');
 
 describe('iso:check on the committed fixture (static checks)', () => {
@@ -42,9 +42,7 @@ describe('iso:check on the committed fixture (static checks)', () => {
 
   it('fails a changed sprite PNG byte', async () => {
     const d = copyFixture();
-    const png = readFileSync(sprite(d));
-    png[png.length - 20] ^= 0xff;
-    writeFileSync(sprite(d), png);
+    flipByte(sprite(d));
     const r = await run(d);
     expect(r.ok).toBe(false);
     expect(r.errors.join('\n')).toMatch(/0@1x\.png bytes differ from sprites\.json/);
@@ -61,7 +59,7 @@ describe('iso:check on the committed fixture (static checks)', () => {
 
 describe('manifest validation', () => {
   it('rejects spend above the cap and below the recorded credits', () => {
-    const m = JSON.parse(readFileSync(new URL('../__fixtures__/assets/manifest.json', import.meta.url), 'utf8'));
+    const m = readJson(fileURLToPath(new URL('../__fixtures__/assets/manifest.json', import.meta.url)));
     expect(validateManifest(m)).toEqual([]);
     expect(validateManifest({ ...m, creditsSpent: 601 }).join()).toMatch(/exceeds creditCap/);
     m.assets['fixture-orb'].refine.credits = 10;

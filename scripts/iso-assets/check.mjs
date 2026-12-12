@@ -4,14 +4,15 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAPS, DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, DPRS, FACINGS, frameKey, framePath, frameOf, glbStats, makeIO, parseArgs, readJson, sha256, validateManifest } from './lib.mjs';
+import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, capProblems, frameOf, frameSpecs, glbStats, makeIO, parseArgs, readJson, sha256, validateManifest } from './lib.mjs';
 import { bakeProps } from './bake.mjs';
 
 export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = DEFAULT_SPRITES_DIR, rebake = true } = {}) {
   const errors = [];
+  const notes = [];
   const fail = (m) => errors.push(m);
   const manifestPath = join(assetsDir, 'manifest.json');
-  if (!existsSync(manifestPath)) return { ok: false, errors: [`${manifestPath}: missing`], totals: null };
+  if (!existsSync(manifestPath)) return { ok: false, errors: [`${manifestPath}: missing`], notes, totals: null };
   const manifest = readJson(manifestPath);
   errors.push(...validateManifest(manifest));
   const entries = Object.entries(manifest.assets ?? {});
@@ -23,11 +24,10 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     if (!existsSync(glbPath)) { fail(`${id}: ${id}.glb is missing`); continue; }
     const buf = readFileSync(glbPath);
     totals.glbBytes += buf.length;
-    if (buf.length >= CAPS.maxBytes) fail(`${id}: GLB is ${buf.length} B, must be under ${CAPS.maxBytes}`);
-    let stats;
-    try { stats = glbStats(await io.readBinary(new Uint8Array(buf))); } catch (err) { fail(`${id}: GLB does not parse (${err.message})`); continue; }
-    if (stats.tris > CAPS.maxTris) fail(`${id}: ${stats.tris} triangles, cap ${CAPS.maxTris}`);
-    if (stats.texture > CAPS.maxTexture) fail(`${id}: texture ${stats.texture}px, cap ${CAPS.maxTexture}`);
+    let stats = null;
+    try { stats = glbStats(await io.readBinary(new Uint8Array(buf))); } catch (err) { fail(`${id}: GLB does not parse (${err.message})`); }
+    errors.push(...capProblems({ bytes: buf.length, ...stats }).map((m) => `${id}: ${m}`));
+    if (!stats) continue;
     const c = e.committed ?? {};
     if (c.sha256 && c.sha256 !== sha256(buf)) fail(`${id}: GLB sha256 differs from the manifest`);
     if (c.bytes !== undefined && c.bytes !== buf.length) fail(`${id}: manifest says ${c.bytes} B, GLB is ${buf.length} B`);
@@ -38,36 +38,31 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
   const spritesPath = join(spritesDir, 'sprites.json');
   if (!existsSync(spritesPath)) {
     fail(`${spritesPath}: missing (run iso:bake)`);
-    return { ok: false, errors, totals };
+    return { ok: false, errors, notes, totals };
   }
   const sprites = readJson(spritesPath);
   if (sprites.bake?.override) fail('sprites.json was baked with a CHROME_PATH override; re-bake in the pinned environment (override bakes are never byte-compared)');
-  const onDisk = new Map();
   for (const [id, e] of entries) {
     const frame = frameOf(e);
     const rec = sprites.props?.[id];
     if (!rec) { fail(`${id}: not in sprites.json`); continue; }
     if (JSON.stringify(rec.footprint) !== JSON.stringify(e.footprint)) fail(`${id}: sprites.json footprint differs from the manifest`);
-    for (const dpr of DPRS) {
-      for (const deg of FACINGS) {
-        const key = frameKey(deg, dpr);
-        const f = rec.frames?.[key];
-        const rel = framePath(id, deg, dpr);
-        if (!f) { fail(`${id}: sprites.json has no frame ${key}`); continue; }
-        const file = join(spritesDir, rel);
-        if (!existsSync(file)) { fail(`${id}: sprite ${rel} is missing`); continue; }
-        const png = readFileSync(file);
-        totals.spriteBytes += png.length;
-        const hash = sha256(png);
-        onDisk.set(rel, hash);
-        if (hash !== f.sha256) fail(`${id}: sprite ${rel} bytes differ from sprites.json (${hash.slice(0, 12)} != ${String(f.sha256).slice(0, 12)})`);
-        if (f.src !== rel || f.w !== frame.w * dpr || f.h !== frame.h * dpr || f.anchor?.x !== (frame.w / 2) * dpr || f.anchor?.y !== frame.anchorY * dpr) fail(`${id}: frame ${key} size or anchor does not match the manifest frame`);
-      }
+    for (const s of frameSpecs(id, frame)) {
+      const f = rec.frames?.[s.key];
+      if (!f) { fail(`${id}: sprites.json has no frame ${s.key}`); continue; }
+      const file = join(spritesDir, s.src);
+      if (!existsSync(file)) { fail(`${id}: sprite ${s.src} is missing`); continue; }
+      const png = readFileSync(file);
+      totals.spriteBytes += png.length;
+      const hash = sha256(png);
+      if (hash !== f.sha256) fail(`${id}: sprite ${s.src} bytes differ from sprites.json (${hash.slice(0, 12)} != ${String(f.sha256).slice(0, 12)})`);
+      if (f.src !== s.src || f.w !== s.w || f.h !== s.h || f.anchor?.x !== s.anchor.x || f.anchor?.y !== s.anchor.y) fail(`${id}: frame ${s.key} size or anchor does not match the manifest frame`);
     }
   }
   for (const id of Object.keys(sprites.props ?? {})) if (!manifest.assets?.[id]) fail(`${id}: in sprites.json but not in the manifest`);
   if (existsSync(spritesDir)) for (const d of readdirSync(spritesDir)) if (statSync(join(spritesDir, d)).isDirectory() && !manifest.assets?.[d]) fail(`${d}/: sprite directory has no manifest entry`);
 
+  // Only reached with every on-disk hash equal to sprites.json, so sprites.json is the committed reference.
   if (rebake && !errors.length) {
     if (process.env.CHROME_PATH) fail('CHROME_PATH is set; unset it to byte-compare in the pinned environment');
     else {
@@ -75,20 +70,21 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
       try {
         const again = await bakeProps({ assetsDir, outDir: tmp, sheetPath: null });
         for (const [id, rec] of Object.entries(again.props)) {
-          for (const f of Object.values(rec.frames)) if (onDisk.get(f.src) !== f.sha256) fail(`${id}: re-bake changed ${f.src}`);
+          for (const [key, f] of Object.entries(rec.frames)) if (sprites.props[id].frames[key].sha256 !== f.sha256) fail(`${id}: re-bake changed ${f.src}`);
         }
-        if (again.bake.chromium !== sprites.bake?.chromium) errors.push(`note: committed bake used Chromium ${sprites.bake?.chromium}, this one ${again.bake.chromium}`);
+        if (again.bake.chromium !== sprites.bake?.chromium) notes.push(`committed bake used Chromium ${sprites.bake?.chromium}, this one ${again.bake.chromium}`);
       } finally { rmSync(tmp, { recursive: true, force: true }); }
     }
   }
-  return { ok: !errors.some((m) => !m.startsWith('note:')), errors, totals };
+  return { ok: !errors.length, errors, notes, totals };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const a = parseArgs(process.argv.slice(2), ['no-rebake']);
     const r = await checkProps({ assetsDir: a.assets ? resolve(a.assets) : DEFAULT_ASSETS_DIR, spritesDir: a.sprites ? resolve(a.sprites) : DEFAULT_SPRITES_DIR, rebake: !a['no-rebake'] });
-    for (const m of r.errors) console.error(m.startsWith('note:') ? m : `FAIL ${m}`);
+    for (const m of r.errors) console.error(`FAIL ${m}`);
+    for (const m of r.notes) console.error(`note: ${m}`);
     if (r.totals) console.log(`${r.totals.assets} assets, GLB ${r.totals.glbBytes} B, sprites ${r.totals.spriteBytes} B`);
     console.log(r.ok ? 'iso:check passed' : 'iso:check FAILED');
     process.exitCode = r.ok ? 0 : 1;

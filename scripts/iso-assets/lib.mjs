@@ -1,25 +1,37 @@
 // Shared paths, caps, glTF stats and manifest validation for iso:optimize / iso:bake / iso:check.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
-export const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const DEFAULT_ASSETS_DIR = join(REPO_ROOT, 'assets/iso/props');
 export const DEFAULT_SPRITES_DIR = join(REPO_ROOT, 'public/iso/props');
 export const CAPS = Object.freeze({ maxTris: 3000, maxTexture: 1024, maxBytes: 1_000_000 }); // "1 MB" is decimal: a file of exactly 1,000,000 B fails
 export const FACINGS = [0, 90, 180, 270];
 export const DPRS = [1, 2];
-export const DEFAULT_FRAME = Object.freeze({ w: 256, h: 256, anchorY: 190 });
+const DEFAULT_FRAME = Object.freeze({ w: 256, h: 256, anchorY: 190 });
 export const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 export const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+export const writeJson = (path, obj) => writeFileSync(path, `${JSON.stringify(obj, null, 2)}\n`);
 export const frameKey = (deg, dpr) => `${deg}@${dpr}`;
 export const framePath = (id, deg, dpr) => `${id}/${deg}@${dpr}x.png`;
+
+// Every sprite one asset must have, with the size and base-centre anchor each must carry. Bake writes from it and check compares against it.
+export const frameSpecs = (id, frame) =>
+  DPRS.flatMap((dpr) => FACINGS.map((deg) => ({ deg, dpr, key: frameKey(deg, dpr), src: framePath(id, deg, dpr), w: frame.w * dpr, h: frame.h * dpr, anchor: { x: (frame.w / 2) * dpr, y: frame.anchorY * dpr } })));
+
+// Cap breaches for any subset of { bytes, tris, texture } (a missing key is not checked).
+export const capProblems = ({ bytes, tris, texture }) => [
+  ...(bytes >= CAPS.maxBytes ? [`GLB is ${bytes} B, must be under ${CAPS.maxBytes}`] : []),
+  ...(tris > CAPS.maxTris ? [`${tris} triangles, cap ${CAPS.maxTris}`] : []),
+  ...(texture > CAPS.maxTexture ? [`texture ${texture}px, cap ${CAPS.maxTexture}`] : []),
+];
 
 export async function makeIO() {
   await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
@@ -41,6 +53,7 @@ export function glbStats(doc) {
 }
 
 const isInt = (n) => Number.isInteger(n) && n >= 0;
+const isPos = (n) => Number.isInteger(n) && n >= 1;
 const isStr = (s) => typeof s === 'string' && s.length > 0;
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const gen = (o, f) => o && typeof o === 'object' && isStr(o.model) && isStr(o.taskId) && isNum(o.credits) && (f !== 'preview' || isInt(o.targetPolycount));
@@ -55,17 +68,17 @@ export function validateEntry(id, e) {
   if (!gen(e.preview, 'preview')) bad('preview', 'needs model, targetPolycount, taskId, credits');
   if (!gen(e.refine, 'refine')) bad('refine', 'needs model, taskId, credits');
   if (e.seed !== null && !isInt(e.seed)) bad('seed', 'must be an integer or null');
-  if (!isInt(e.attempts) || e.attempts < 1) bad('attempts', 'must be an integer >= 1');
+  if (!isPos(e.attempts)) bad('attempts', 'must be an integer >= 1');
   for (const k of ['raw', 'committed']) {
     const o = e[k];
     if (!o || !isInt(o.bytes) || !isInt(o.tris) || !isInt(o.texture)) bad(k, 'needs integer bytes, tris, texture');
   }
   if (!e.committed || !/^[0-9a-f]{64}$/.test(e.committed.sha256 ?? '')) bad('committed.sha256', 'missing or not a sha256 hex digest');
   const fp = e.footprint;
-  if (!fp || !(fp.w >= 1 && Number.isInteger(fp.w)) || !(fp.d >= 1 && Number.isInteger(fp.d))) bad('footprint', 'needs integer w and d >= 1 (tiles)');
+  if (!fp || !isPos(fp.w) || !isPos(fp.d)) bad('footprint', 'needs integer w and d >= 1 (tiles)');
   if (e.frame !== undefined) {
     const f = e.frame;
-    if (!f || !isInt(f.w) || !isInt(f.h) || !isInt(f.anchorY) || f.w < 1 || f.h < 1 || f.anchorY >= f.h) bad('frame', 'optional; needs integer w, h and anchorY < h');
+    if (!f || !isPos(f.w) || !isPos(f.h) || !isInt(f.anchorY) || f.anchorY >= f.h) bad('frame', 'optional; needs integer w, h and anchorY < h');
   }
   return errs;
 }

@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, DPRS, FACINGS, frameKey, framePath, frameOf, parseArgs, readJson, sha256, validateManifest } from './lib.mjs';
+import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, DPRS, FACINGS, frameKey, frameOf, frameSpecs, parseArgs, readJson, sha256, validateManifest, writeJson } from './lib.mjs';
 import { CAMERA } from './camera.mjs';
 import { encodePng } from './png.mjs';
 
@@ -14,7 +14,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const THREE_DIR = dirname(dirname(fileURLToPath(import.meta.resolve('three')))); // .../three/build/three.module.js -> .../three
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.glb': 'model/gltf-binary' };
-export const CHROME_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--font-render-hinting=none'];
+const CHROME_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--font-render-hinting=none'];
 
 // Serves only the bake page, camera module, three.js and the asset GLBs, on a random loopback port.
 function serve(assetsDir) {
@@ -65,23 +65,21 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
     mkdirSync(outDir, { recursive: true });
     for (const [id, entry] of Object.entries(manifest.assets)) {
       const frame = frameOf(entry);
-      const { frames } = await page.evaluate((job) => window.iso.bakeAsset(job), { id, glbUrl: `/glb/${id}.glb`, frame, facings: FACINGS, dprs: DPRS });
+      const frames = new Map((await page.evaluate((job) => window.iso.bakeAsset(job), { id, glbUrl: `/glb/${id}.glb`, frame, facings: FACINGS, dprs: DPRS })).map((f) => [frameKey(f.deg, f.dpr), f]));
       rmSync(join(outDir, id), { recursive: true, force: true });
       mkdirSync(join(outDir, id), { recursive: true });
       const out = {};
-      for (const dpr of DPRS) {
-        for (const deg of FACINGS) {
-          const f = frames[frameKey(deg, dpr)];
-          if (f.clipped && !allowClip) throw new Error(`${id} ${deg}@${dpr}x touches the frame edge; set "frame" larger in its manifest entry (or --allow-clip)`);
-          const png = encodePng(f.width, f.height, Buffer.from(f.rgba, 'base64'));
-          writeFileSync(join(outDir, framePath(id, deg, dpr)), png);
-          out[frameKey(deg, dpr)] = { src: framePath(id, deg, dpr), w: f.width, h: f.height, anchor: { x: (frame.w / 2) * dpr, y: frame.anchorY * dpr }, bytes: png.length, sha256: sha256(png) };
-        }
+      for (const s of frameSpecs(id, frame)) {
+        const f = frames.get(s.key);
+        if (f.clipped && !allowClip) throw new Error(`${id} ${s.deg}@${s.dpr}x touches the frame edge; set "frame" larger in its manifest entry (or --allow-clip)`);
+        const png = encodePng(f.width, f.height, f.rgba);
+        writeFileSync(join(outDir, s.src), png);
+        out[s.key] = { src: s.src, w: s.w, h: s.h, anchor: s.anchor, bytes: png.length, sha256: sha256(png) };
       }
       sprites.props[id] = { footprint: entry.footprint, frames: out };
       log(`${id}: ${Object.keys(out).length} sprites`);
     }
-    writeFileSync(join(outDir, 'sprites.json'), `${JSON.stringify(sprites, null, 2)}\n`);
+    writeJson(join(outDir, 'sprites.json'), sprites);
     if (sheetPath) {
       const url = await page.evaluate(() => window.iso.contactSheet());
       mkdirSync(dirname(sheetPath), { recursive: true });

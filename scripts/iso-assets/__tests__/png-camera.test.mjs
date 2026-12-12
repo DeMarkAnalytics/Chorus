@@ -25,13 +25,13 @@ describe('camera module', () => {
     expect(CAMERA).toEqual({ elevationDeg: 30, yawDeg: 45, pxPerMetre: 180 });
   });
 
-  it('puts the world origin at the frame anchor and scales pixel metadata by dpr', () => {
+  it('puts the world origin at the frame anchor and sizes the render target by dpr', () => {
     const cam = makeCamera({ dpr: 2, frameW: 256, frameH: 256, anchorY: 190 });
     expect(cam.left).toBeCloseTo(-128 / 180);
     expect(cam.right).toBeCloseTo(128 / 180);
     expect(cam.top).toBeCloseTo(190 / 180);
     expect(cam.bottom).toBeCloseTo(-66 / 180);
-    expect(cam.userData).toMatchObject({ pxPerMetre: 360, widthPx: 512, heightPx: 512, anchorPx: { x: 256, y: 380 } });
+    expect(cam.userData).toEqual({ widthPx: 512, heightPx: 512 });
   });
 
   it('adds an ambient and a directional light', () => {

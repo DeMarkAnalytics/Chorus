@@ -1,14 +1,13 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bakeProps } from '../bake.mjs';
 import { checkProps } from '../check.mjs';
 import { FIXTURE_META, buildFixtureGlb } from '../make-fixture.mjs';
-import { glbStats, makeIO } from '../lib.mjs';
+import { glbStats, makeIO, sha256 } from '../lib.mjs';
 import { optimizeToManifest } from '../optimize.mjs';
-import { copyFixture } from './helpers.mjs';
+import { copyFixture, editJson, flipByte } from './helpers.mjs';
 
 describe('iso:optimize', () => {
   it('shrinks an over-cap GLB to the caps and writes a schema-valid manifest entry', async () => {
@@ -40,20 +39,15 @@ describe.runIf(process.env.ISO_BAKE_TESTS === '1')('iso:bake and the re-bake che
   it('re-bakes the committed fixture byte-for-byte and passes the full check', async () => {
     const d = copyFixture();
     const r = await checkProps({ assetsDir: d.assetsDir, spritesDir: d.spritesDir, rebake: true });
-    expect(r.errors.filter((m) => !m.startsWith('note:'))).toEqual([]);
+    expect(r.errors).toEqual([]);
     expect(r.ok).toBe(true);
   }, 120_000);
 
   it('catches a PNG edited together with its sprites.json hash (only the re-bake sees it)', async () => {
     const d = copyFixture();
     const png = join(d.spritesDir, 'fixture-orb', '0@1x.png');
-    const bytes = readFileSync(png);
-    bytes[bytes.length - 20] ^= 0xff;
-    writeFileSync(png, bytes);
-    const sj = join(d.spritesDir, 'sprites.json');
-    const j = JSON.parse(readFileSync(sj, 'utf8'));
-    j.props['fixture-orb'].frames['0@1'].sha256 = createHash('sha256').update(bytes).digest('hex');
-    writeFileSync(sj, JSON.stringify(j));
+    const bytes = flipByte(png);
+    editJson(join(d.spritesDir, 'sprites.json'), (j) => { j.props['fixture-orb'].frames['0@1'].sha256 = sha256(bytes); });
     const r = await checkProps({ assetsDir: d.assetsDir, spritesDir: d.spritesDir, rebake: true });
     expect(r.ok).toBe(false);
     expect(r.errors.join('\n')).toMatch(/re-bake changed fixture-orb\/0@1x\.png/);

@@ -5,12 +5,6 @@ import { addLights, makeCamera } from './camera.mjs';
 
 const dpr1 = []; // { id, deg, frame, imageData } kept for the contact sheet
 
-function toBase64(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
 function renderFrame(renderer, scene, holder, deg, dpr, frame) {
   const camera = makeCamera({ dpr, frameW: frame.w, frameH: frame.h, anchorY: frame.anchorY });
   const { widthPx, heightPx } = camera.userData;
@@ -31,10 +25,10 @@ window.iso = {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2');
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    return { renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown', dpr: window.devicePixelRatio };
+    return { renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown' };
   },
 
-  // job: { id, glbUrl, frame: {w,h,anchorY}, facings: number[], dprs: number[] } -> { frames: { "<deg>@<dpr>": { width, height, rgba(base64), clipped } } }
+  // job: { id, glbUrl, frame: {w,h,anchorY}, facings: number[], dprs: number[] } -> [{ deg, dpr, width, height, rgba: Uint8Array, clipped }]
   async bakeAsset(job) {
     const canvas = document.createElement('canvas');
     const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
@@ -48,7 +42,7 @@ window.iso = {
     const holder = new Group();
     holder.add(gltf.scene);
     scene.add(holder);
-    const frames = {};
+    const frames = [];
     for (const dpr of job.dprs) {
       for (const deg of job.facings) {
         const { width, height, rgba } = renderFrame(renderer, scene, holder, deg, dpr, job.frame);
@@ -56,13 +50,13 @@ window.iso = {
         let clipped = false;
         for (let x = 0; x < width && !clipped; x++) clipped = edge(x, 0) || edge(x, height - 1);
         for (let y = 0; y < height && !clipped; y++) clipped = edge(0, y) || edge(width - 1, y);
-        frames[`${deg}@${dpr}`] = { width, height, rgba: toBase64(rgba), clipped };
+        frames.push({ deg, dpr, width, height, rgba, clipped });
         if (dpr === 1) dpr1.push({ id: job.id, deg, frame: job.frame, imageData: new ImageData(new Uint8ClampedArray(rgba), width, height) });
       }
     }
     renderer.dispose();
     renderer.forceContextLoss();
-    return { frames };
+    return frames;
   },
 
   // Every asset x facing at DPR 1, whole frame (nothing cropped), with the anchor marked. Text makes the bytes machine-dependent, so iso:check skips it.

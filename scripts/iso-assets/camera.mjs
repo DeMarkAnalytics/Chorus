@@ -7,14 +7,14 @@ const el = (CAMERA.elevationDeg * Math.PI) / 180;
 const yaw = (CAMERA.yawDeg * Math.PI) / 180;
 const TO_CAM = [Math.cos(el) * Math.sin(yaw), Math.sin(el), Math.cos(el) * Math.cos(yaw)];
 
-// frameW/frameH/anchorY are DPR-1 CSS px; the world origin lands at (frameW / 2, anchorY). `dpr` only scales the pixel metadata.
+// frameW/frameH/anchorY are DPR-1 CSS px; the world origin lands at (frameW / 2, anchorY). `dpr` only sizes the render target (userData).
 export function makeCamera({ dpr = 1, frameW, frameH, anchorY }) {
   const s = CAMERA.pxPerMetre;
   const originX = frameW / 2;
   const cam = new OrthographicCamera(-originX / s, (frameW - originX) / s, anchorY / s, -(frameH - anchorY) / s, 0.1, 100);
   cam.position.set(TO_CAM[0] * 20, TO_CAM[1] * 20, TO_CAM[2] * 20);
   cam.lookAt(0, 0, 0);
-  cam.userData = { dpr, pxPerMetre: s * dpr, widthPx: frameW * dpr, heightPx: frameH * dpr, anchorPx: { x: originX * dpr, y: anchorY * dpr } };
+  cam.userData = { widthPx: frameW * dpr, heightPx: frameH * dpr };
   return cam;
 }
 

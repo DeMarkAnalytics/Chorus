@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { dedup, prune, simplify, textureCompress, weld } from '@gltf-transform/functions';
-import { CAPS, DEFAULT_ASSETS_DIR, ID_RE, glbStats, makeIO, parseArgs, readJson, sha256, validateEntry } from './lib.mjs';
+import { CAPS, DEFAULT_ASSETS_DIR, ID_RE, capProblems, glbStats, makeIO, parseArgs, readJson, sha256, validateEntry, writeJson } from './lib.mjs';
 
 const GEN_FIELDS = ['prompt', 'negativePrompt', 'preview', 'refine', 'seed', 'attempts'];
 
-export async function optimizeGlb(rawBuf) {
+async function optimizeGlb(rawBuf) {
   const io = await makeIO();
   const doc = await io.readBinary(new Uint8Array(rawBuf));
   const raw = { bytes: rawBuf.length, ...glbStats(doc) };
@@ -31,11 +31,7 @@ export async function optimizeGlb(rawBuf) {
   );
   const out = Buffer.from(await io.writeBinary(doc));
   const committed = { bytes: out.length, ...glbStats(doc), sha256: sha256(out) };
-  const problems = [];
-  if (committed.tris > CAPS.maxTris) problems.push(`${committed.tris} triangles after simplify (cap ${CAPS.maxTris})`);
-  if (committed.texture > CAPS.maxTexture) problems.push(`texture ${committed.texture}px (cap ${CAPS.maxTexture})`);
-  if (committed.bytes >= CAPS.maxBytes) problems.push(`${committed.bytes} bytes (cap < ${CAPS.maxBytes})`);
-  return { glb: out, raw, committed, problems };
+  return { glb: out, raw, committed, problems: capProblems(committed) };
 }
 
 export async function optimizeToManifest({ input, id, footprint, metaPath, assetsDir = DEFAULT_ASSETS_DIR }) {
@@ -44,7 +40,7 @@ export async function optimizeToManifest({ input, id, footprint, metaPath, asset
   const manifest = existsSync(manifestPath) ? readJson(manifestPath) : { version: 1, creditCap: 600, creditsSpent: 0, assets: {} };
   const prior = manifest.assets[id] ?? {};
   const meta = metaPath ? readJson(metaPath) : {};
-  const fp = footprint ? (([w, d]) => ({ w: Number(w), d: Number(d) }))(footprint.split('x')) : prior.footprint;
+  const fp = footprint ? (([w, d]) => ({ w, d }))(footprint.split('x').map(Number)) : prior.footprint;
   if (!fp) throw new Error('--footprint WxD (tiles) is required for a new asset');
   const { glb, raw, committed, problems } = await optimizeGlb(readFileSync(input));
   if (problems.length) throw new Error(`${id}: ${problems.join('; ')}`);
@@ -56,7 +52,7 @@ export async function optimizeToManifest({ input, id, footprint, metaPath, asset
   writeFileSync(join(assetsDir, `${id}.glb`), glb);
   manifest.assets[id] = entry;
   manifest.assets = Object.fromEntries(Object.entries(manifest.assets).sort(([a], [b]) => (a < b ? -1 : 1)));
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  writeJson(manifestPath, manifest);
   return { entry, manifestPath };
 }
 
