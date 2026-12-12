@@ -1,0 +1,14 @@
+{
+  "elevationDeg": 30,
+  "yawDeg": 45,
+  "pxPerMeter": 180,
+  "size": 256,
+  "anchorY": 190,
+  "facingsDeg": [
+    0,
+    90,
+    180,
+    270
+  ],
+  "totalBytes": 122874
+}

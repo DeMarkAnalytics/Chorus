@@ -1,0 +1,90 @@
+{
+  "chrome": "Google Chrome 156",
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "summary": {
+    "sprites": {
+      "firstPaintMs": 293.1000000089407,
+      "fps": 248.2542283141909,
+      "avgDrawMs": 2.426869918678592,
+      "runs": [
+        {
+          "firstPaintMs": 280.79999999701977,
+          "fps": 262.6739165201486,
+          "frames": 2628,
+          "avgDrawMs": 2.336263318108097,
+          "bobAmplitudeM": 0.03
+        },
+        {
+          "firstPaintMs": 293.1000000089407,
+          "fps": 248.2542283141909,
+          "frames": 2485,
+          "avgDrawMs": 2.4355734406702476,
+          "bobAmplitudeM": 0.03
+        },
+        {
+          "firstPaintMs": 348.20000000298023,
+          "fps": 245.909013665237,
+          "frames": 2460,
+          "avgDrawMs": 2.426869918678592,
+          "bobAmplitudeM": 0.03
+        }
+      ]
+    },
+    "live": {
+      "firstPaintMs": 603.8000000119209,
+      "fps": 14.482833873951103,
+      "avgDrawMs": 68.68561643790709,
+      "runs": [
+        {
+          "firstPaintMs": 600.7000000029802,
+          "fps": 14.482833873951103,
+          "frames": 146,
+          "avgDrawMs": 68.69726027364601,
+          "bobAmplitudeM": 0.03
+        },
+        {
+          "firstPaintMs": 603.8000000119209,
+          "fps": 14.477376620045474,
+          "frames": 146,
+          "avgDrawMs": 68.68561643790709,
+          "bobAmplitudeM": 0.03
+        },
+        {
+          "firstPaintMs": 656.7000000029802,
+          "fps": 14.683996428217085,
+          "frames": 148,
+          "avgDrawMs": 67.71891891905987,
+          "bobAmplitudeM": 0.03
+        }
+      ]
+    },
+    "live-noaa": {
+      "firstPaintMs": 575.9000000059605,
+      "fps": 36.20809708544713,
+      "avgDrawMs": 27.36648351699114,
+      "runs": [
+        {
+          "firstPaintMs": 537.7000000029802,
+          "fps": 36.20809708544713,
+          "frames": 364,
+          "avgDrawMs": 27.36648351699114,
+          "bobAmplitudeM": 0.03
+        },
+        {
+          "firstPaintMs": 608.1999999880791,
+          "fps": 36.40269738018853,
+          "frames": 366,
+          "avgDrawMs": 27.229781420585887,
+          "bobAmplitudeM": 0.03
+        },
+        {
+          "firstPaintMs": 575.9000000059605,
+          "fps": 28.163687751308846,
+          "frames": 283,
+          "avgDrawMs": 35.13498233221866,
+          "bobAmplitudeM": 0.03
+        }
+      ]
+    }
+  }
+}
