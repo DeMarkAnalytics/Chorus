@@ -102,6 +102,7 @@ describe("question round server actions", () => {
     ["answer target", () => answerQuestionRoundAction("task", OBJ, "r1", ANSWERS)],
     ["answer round", () => answerQuestionRoundAction("task", "t1", OBJ, ANSWERS)],
     ["answer answers", () => answerQuestionRoundAction("task", "t1", "r1", [{ questionId: OBJ, selectedOptionId: null, customText: null }])],
+    ["answer empty", () => answerQuestionRoundAction("task", "t1", "r1", [])],
     ["answer cap", () => answerQuestionRoundAction("task", "t1", "r1", Array.from({ length: 201 }, () => ANSWERS[0]))],
     ["resolve", () => resolveQuestionRoundAction("task", "t1", OBJ)],
     ["withdraw", () => withdrawQuestionRoundAction("task", OBJ, "r1")],

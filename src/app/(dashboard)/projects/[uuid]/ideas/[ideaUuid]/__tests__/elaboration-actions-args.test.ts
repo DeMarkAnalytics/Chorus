@@ -38,6 +38,7 @@ describe("Idea elaboration actions refuse untyped arguments", () => {
     ["submit idea", () => submitElaborationAnswersAction(OBJ, "r1", [ANSWER])],
     ["submit round", () => submitElaborationAnswersAction("i1", OBJ, [ANSWER])],
     ["submit answers", () => submitElaborationAnswersAction("i1", "r1", [{ ...ANSWER, customText: OBJ }])],
+    ["submit empty", () => submitElaborationAnswersAction("i1", "r1", [])],
     ["submit cap", () => submitElaborationAnswersAction("i1", "r1", Array.from({ length: 201 }, () => ANSWER))],
     ["verify", () => verifyElaborationAction(OBJ)],
     ["skip idea", () => skipElaborationAction(OBJ, "why")],

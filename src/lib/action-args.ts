@@ -19,6 +19,7 @@ export function areValidAnswers(answers: unknown): answers is AnswerInput[] {
   const nullable = (v: unknown, max: number) => v === null || isBoundedString(v, max);
   return (
     Array.isArray(answers) &&
+    answers.length > 0 &&
     answers.length <= MAX_ANSWERS &&
     answers.every(
       (a) => !!a && areIds(a.questionId) && nullable(a.selectedOptionId, MAX_OPTION_ID) && nullable(a.customText, MAX_CUSTOM_TEXT)
