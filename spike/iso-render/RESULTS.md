@@ -11,9 +11,9 @@ Orthographic, **30° elevation, 45° yaw**, 180 px per metre, DPR 1, 1280 x 800 
 
 | | (a) Pre-rendered sprites + canvas 2D | (b) Live Three.js (0.187.0) |
 |---|---|---|
-| Added JS, gzip (min + gz, esbuild) | **0.7 KB** (746 B) | **153.4 KB** (157,137 B) |
+| Added JS, gzip (min + gz, esbuild) | **0.7 KB** (746 B) | **153.4 KiB = 157.1 KB** (157,137 B) |
 | Baseline for the above | the Chorus app ships no three.js (not in `package.json`, `pnpm-lock.yaml` or `src/`), so the full bundle counts | same |
-| Asset bytes | **122,874 B** (4 PNGs, 120.0 KB) | **2,599,776 B** (GLB, 2.48 MiB) |
+| Asset bytes | **122,874 B** (4 PNGs, 120.0 KiB) | **2,599,776 B** (GLB, 2.48 MiB) |
 | First paint, all 20 desks drawn | **293 ms** (runs: 281 / 293 / 348) | **604 ms** (runs: 601 / 604 / 657) |
 | FPS over 10 s of idle bob | **248** (runs: 263 / 248 / 246) | **14.5** (runs: 14.5 / 14.5 / 14.7) |
 | Mean per-frame draw time | 2.4 ms | 68.7 ms |
@@ -22,7 +22,7 @@ Supplementary row, not part of the budget: live with MSAA off (`demo-live.html?a
 
 ### Budget check (from elaboration: <= ~150 KB gzip added, first paint no slower than sprites)
 
-- **Added JS:** (b) is 153.4 KB gzipped, about 3 KB over the ~150 KB line, and the app has no three.js to share. (a) is under 1 KB.
+- **Added JS:** (b) is 157,137 B gzipped (153.4 KiB, 157.1 KB), about 7 KB over the ~150 KB line (decimal), and the app has no three.js to share. (a) is under 1 KB.
 - **First paint:** (b) is about 2.0x slower than (a) (604 vs 293 ms), so it fails this condition.
 - On these numbers the live option meets neither condition. The first-paint gap is mostly loading and decoding the 2.6 MB GLB with its 2k texture, plus three.js parse/compile; a smaller texture would narrow it (not measured here).
 
