@@ -11,7 +11,8 @@ import {
 } from "@/app/(dashboard)/projects/[uuid]/questions/question-round-actions";
 
 function toPanelData(data: QuestionRoundsData): QuestionPanelData {
-  const questions = data.rounds.flatMap((r) => r.questions);
+  // A withdrawn round's questions can no longer be answered, so they stay out of the counter.
+  const questions = data.rounds.filter((r) => r.status !== "withdrawn").flatMap((r) => r.questions);
   return {
     rounds: data.rounds,
     summary: {

@@ -195,6 +195,15 @@ describe("QuestionRoundsSection on a Task", () => {
     expect(onState).toHaveBeenLastCalledWith(null);
   });
 
+  it("leaves a withdrawn round's questions out of the answered counter", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([
+      round("resolved", { uuid: "r1", roundNumber: 1 }),
+      round("withdrawn", { uuid: "r2", roundNumber: 2, questions: [question(null)] }),
+    ], OPENER));
+    renderSection();
+    expect(await screen.findByText("1 of 1 answered")).toBeTruthy();
+  });
+
   it("reloads when the task changes in realtime", async () => {
     mocks.getRounds.mockResolvedValue(loaded([]));
     renderSection();

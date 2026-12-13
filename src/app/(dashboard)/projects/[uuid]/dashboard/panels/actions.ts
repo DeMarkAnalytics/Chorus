@@ -19,6 +19,7 @@ import { getElaboration } from "@/services/elaboration.service";
 import type { ElaborationResponse } from "@/types/elaboration";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import { areIds, INVALID_ARGS } from "@/lib/action-args";
 
 export async function getIdeaAction(ideaUuid: string) {
   const auth = await getServerAuthContext();
@@ -308,6 +309,7 @@ export async function getElaborationAction(
   if (!auth) {
     return { success: false as const, error: "Unauthorized" };
   }
+  if (!areIds(ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "viewer");
   if (denied) return denied;
 
@@ -315,6 +317,7 @@ export async function getElaborationAction(
     const data = await getElaboration({
       companyUuid: auth.companyUuid,
       ideaUuid,
+      includeStoredStatus: true,
     });
     return { success: true as const, data };
   } catch (error) {
