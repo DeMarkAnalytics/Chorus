@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "camera": {
+    "elevation": 30,
+    "yaw": 45,
+    "pxPerMetre": 180
+  },
+  "dprs": [
+    1,
+    2
+  ],
+  "facings": [
+    0,
+    90,
+    180,
+    270
+  ],
+  "props": {
+    "fixture-orb": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "d6aa7dd7d147d784efe77b4a6e142b9d56e40c3751657c11668af3bb1cea9242",
+      "frames": {
+        "0@1": {
+          "src": "fixture-orb/0@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 29444,
+          "sha256": "878c1d32f035ff0db51f1090db222052b0de678b5c0af615261650f3ec379881"
+        },
+        "90@1": {
+          "src": "fixture-orb/90@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 29622,
+          "sha256": "19543aa63cfea29242568ce1ac5ae8f6f1fb1220f600c0adaba836db75d8ea97"
+        },
+        "180@1": {
+          "src": "fixture-orb/180@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 29920,
+          "sha256": "d508cd07d6fb60f8c0abeca27fc3494ee503be59da52d9bf56f64d7390db9548"
+        },
+        "270@1": {
+          "src": "fixture-orb/270@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 29447,
+          "sha256": "4dbd7233838c9eaff6737214f7c75f4de6b0c9628930fc7d4d05f0426a991c1f"
+        },
+        "0@2": {
+          "src": "fixture-orb/0@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 93429,
+          "sha256": "cb38266ebe29bbb58c4a9a5bd5f089aaefe90bf55895d8931d5f4ed6ea1037a3"
+        },
+        "90@2": {
+          "src": "fixture-orb/90@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 93594,
+          "sha256": "6bebc825cc91b4fbc3a61bc55d3c25490a1ae9399cebe7dad12191728e84c8f3"
+        },
+        "180@2": {
+          "src": "fixture-orb/180@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 94343,
+          "sha256": "939ccc06d4aea78cbb5e624760f49035cdd0ac85c19bc72580089c695c9a690a"
+        },
+        "270@2": {
+          "src": "fixture-orb/270@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 93065,
+          "sha256": "31d3a88494587956f54bd2ecd9cd7fb2a4e087db0aa980d039ba33bc4434a89a"
+        }
+      }
+    }
+  },
+  "bake": {
+    "playwright": "1.66.0",
+    "chromium": "160.0.8195.19",
+    "gl": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "override": false
+  }
+}

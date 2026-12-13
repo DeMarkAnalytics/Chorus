@@ -16,7 +16,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     setupFiles: ['./vitest.setup.ts'],
-    include: ['src/**/__tests__/**/*.test.{ts,tsx}', 'cli/**/__tests__/**/*.test.mjs'],
+    include: ['src/**/__tests__/**/*.test.{ts,tsx}', 'cli/**/__tests__/**/*.test.mjs', 'scripts/iso-assets/__tests__/**/*.test.mjs'],
     exclude: ['node_modules', '.next', 'packages'],
     coverage: {
       provider: 'v8',

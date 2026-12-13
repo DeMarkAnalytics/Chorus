@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { Scene } from 'three';
+import sharp from 'sharp';
+import { CAMERA, addLights, makeCamera } from '../camera.mjs';
+import { sha256 } from '../lib.mjs';
+import { encodePng } from '../png.mjs';
+
+describe('png encoder', () => {
+  const rgba = Uint8Array.from({ length: 16 * 8 * 4 }, (_, i) => (i % 4 === 3 ? (i % 7 === 0 ? 0 : 255) : (i * 31) % 251));
+
+  it('round-trips pixels, zeroing the colour of fully transparent ones', async () => {
+    const { data, info } = await sharp(encodePng(16, 8, rgba)).raw().toBuffer({ resolveWithObject: true });
+    expect([info.width, info.height, info.channels]).toEqual([16, 8, 4]);
+    const want = Uint8Array.from(rgba);
+    for (let i = 0; i < want.length; i += 4) if (want[i + 3] === 0) want[i] = want[i + 1] = want[i + 2] = 0;
+    expect(Buffer.compare(data, Buffer.from(want))).toBe(0);
+  });
+
+  // A pinned digest: a fflate or encoder change that moves the bytes would silently re-hash every committed sprite.
+  it('produces the pinned bytes for a fixed raster', () => {
+    const px = new Uint8Array(8 * 8 * 4);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px.set([x * 32, y * 32, (x * y * 9) & 255, (x + y) % 5 === 0 ? 0 : 255], (y * 8 + x) * 4);
+    expect(sha256(encodePng(8, 8, px))).toBe('d549ec068e29479c30da1f7a05384b27887b0a2cea21880e924a7096869dd11e');
+  });
+});
+
+describe('camera module', () => {
+  it('exports the shared constants', () => {
+    expect(CAMERA).toEqual({ elevationDeg: 30, yawDeg: 45, pxPerMetre: 180 });
+  });
+
+  it('puts the world origin at the frame anchor and sizes the render target by dpr', () => {
+    const cam = makeCamera({ dpr: 2, frameW: 256, frameH: 256, anchorY: 190 });
+    expect(cam.left).toBeCloseTo(-128 / 180);
+    expect(cam.right).toBeCloseTo(128 / 180);
+    expect(cam.top).toBeCloseTo(190 / 180);
+    expect(cam.bottom).toBeCloseTo(-66 / 180);
+    expect(cam.userData).toEqual({ widthPx: 512, heightPx: 512 });
+  });
+
+  it('adds an ambient and a directional light', () => {
+    const scene = addLights(new Scene());
+    expect(scene.children.map((c) => c.type).sort()).toEqual(['AmbientLight', 'DirectionalLight']);
+  });
+});

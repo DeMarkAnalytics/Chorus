@@ -43,6 +43,13 @@ const eslintConfig = [
       "no-console": "warn",
     },
   },
+  {
+    // The iso asset CLIs report through stdout/stderr. Everything else still applies.
+    files: ["scripts/iso-assets/**/*.mjs"],
+    rules: {
+      "no-console": "off",
+    },
+  },
 ];
 
 export default eslintConfig;
