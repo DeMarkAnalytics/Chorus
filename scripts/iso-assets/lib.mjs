@@ -52,11 +52,12 @@ function meshTris(mesh) {
   return tris;
 }
 
-// Triangles as drawn (a mesh instanced by two nodes counts twice) and the largest texture edge.
+// Triangles as drawn (a mesh used by two nodes, or GPU-instanced n times, counts that many times) and the largest texture edge.
 export function glbStats(doc) {
   const root = doc.getRoot();
   let tris = 0;
-  if (root.listScenes().length) for (const scene of root.listScenes()) scene.traverse((node) => { const m = node.getMesh(); if (m) tris += meshTris(m); });
+  const drawn = (node) => meshTris(node.getMesh()) * (node.getExtension('EXT_mesh_gpu_instancing')?.listAttributes()[0]?.getCount() ?? 1);
+  if (root.listScenes().length) for (const scene of root.listScenes()) scene.traverse((node) => { if (node.getMesh()) tris += drawn(node); });
   else for (const mesh of root.listMeshes()) tris += meshTris(mesh);
   const texture = Math.max(0, ...doc.getRoot().listTextures().map((t) => Math.max(...(t.getSize() ?? [0, 0]))));
   return { tris, texture };

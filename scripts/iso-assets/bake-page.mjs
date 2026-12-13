@@ -28,7 +28,7 @@ window.iso = {
     return { renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown' };
   },
 
-  // job: { id, glbUrl, frame: {w,h,anchorY}, facings: number[], dprs: number[] } -> [{ deg, dpr, width, height, rgba: Uint8Array, clipped }]
+  // job: { id, glbUrl, frame: {w,h,anchorY}, facings: number[], dprs: number[], keepForSheet: boolean } -> [{ deg, dpr, width, height, rgba: Uint8Array, clipped }]
   async bakeAsset(job) {
     const canvas = document.createElement('canvas');
     const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
@@ -51,7 +51,7 @@ window.iso = {
         for (let x = 0; x < width && !clipped; x++) clipped = edge(x, 0) || edge(x, height - 1);
         for (let y = 0; y < height && !clipped; y++) clipped = edge(0, y) || edge(width - 1, y);
         frames.push({ deg, dpr, width, height, rgba, clipped });
-        if (dpr === 1) dpr1.push({ id: job.id, deg, frame: job.frame, imageData: new ImageData(new Uint8ClampedArray(rgba), width, height) });
+        if (dpr === 1 && job.keepForSheet) dpr1.push({ id: job.id, deg, frame: job.frame, imageData: new ImageData(new Uint8ClampedArray(rgba), width, height) });
       }
     }
     renderer.dispose();

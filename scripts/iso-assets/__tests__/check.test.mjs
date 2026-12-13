@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkProps } from '../check.mjs';
+import { EXTMeshGPUInstancing } from '@gltf-transform/extensions';
 import { capProblems, glbStats, makeIO, readJson, validateManifest } from '../lib.mjs';
 import { buildFixtureGlb } from '../make-fixture.mjs';
 import { copyFixture, editJson, flipByte } from './helpers.mjs';
@@ -98,6 +99,22 @@ describe('iso:check, more faults', () => {
     expect(r.errors.join('\n')).toMatch(/sprites\.json camera is/);
   });
 
+  it('reports a null manifest entry instead of throwing', async () => {
+    const d = copyFixture();
+    editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'] = null; });
+    const r = await run(d);
+    expect(r.ok).toBe(false);
+    expect(r.errors.join('\n')).toMatch(/fixture-orb: not an object/);
+  });
+
+  it('fails a recorded byte count that does not match the PNG', async () => {
+    const d = copyFixture();
+    editJson(join(d.spritesDir, 'sprites.json'), (s) => { s.props['fixture-orb'].frames['0@1'].bytes += 1; });
+    const r = await run(d);
+    expect(r.ok).toBe(false);
+    expect(r.errors.join('\n')).toMatch(/fixture-orb\/0@1x\.png is \d+ B, the file is \d+ B/);
+  });
+
   it('never turns a bad manifest id into a path', async () => {
     const d = copyFixture();
     editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['../../etc/passwd'] = structuredClone(m.assets['fixture-orb']); });
@@ -120,6 +137,10 @@ describe('glb stats and caps', () => {
     mesh.listPrimitives().forEach((p) => p.setMode(5));
     const strips = mesh.listPrimitives().reduce((n, p) => n + p.getIndices().getCount() - 2, 0);
     expect(glbStats(doc).tris).toBe(strips * 2);
+    // EXT_mesh_gpu_instancing draws the mesh once per instance attribute row
+    const inst = doc.createExtension(EXTMeshGPUInstancing).createInstancedMesh().setAttribute('TRANSLATION', doc.createAccessor().setType('VEC3').setArray(new Float32Array(9)).setBuffer(doc.getRoot().listBuffers()[0]));
+    doc.getRoot().listNodes().find((n) => n.getMesh() && n.getName() === 'fixture').setExtension('EXT_mesh_gpu_instancing', inst);
+    expect(glbStats(doc).tris).toBe(strips * 3 + strips);
     expect(capProblems({ bytes: 999_999 })).toEqual([]);
     expect(capProblems({ bytes: 1_000_000 })).toHaveLength(1);
   });

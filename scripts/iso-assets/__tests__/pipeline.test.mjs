@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { Server } from 'node:http';
+import { describe, expect, it, vi } from 'vitest';
 import { bakeProps } from '../bake.mjs';
 import { checkProps } from '../check.mjs';
 import { FIXTURE_META, buildFixtureGlb } from '../make-fixture.mjs';
@@ -45,6 +46,22 @@ describe('iso:optimize', () => {
     writeFileSync(join(dir, 'raw.glb'), await buildFixtureGlb({ textureSize: 64, sphereSegments: [8, 4] }));
     await expect(optimizeToManifest({ input: join(dir, 'raw.glb'), id: 'orb', footprint: '1x1', assetsDir: join(dir, 'a') })).rejects.toThrow(/would be invalid/);
   }, 60_000);
+});
+
+describe('iso:bake when the browser cannot start', () => {
+  it('rejects and closes its loopback server', async () => {
+    const d = copyFixture();
+    const close = vi.spyOn(Server.prototype, 'close');
+    const prev = process.env.CHROME_PATH;
+    process.env.CHROME_PATH = '/nonexistent/chrome';
+    try {
+      await expect(bakeProps({ assetsDir: d.assetsDir, outDir: join(d.root, 'out'), sheetPath: null })).rejects.toThrow();
+      expect(close).toHaveBeenCalledTimes(1);
+    } finally {
+      close.mockRestore();
+      if (prev === undefined) delete process.env.CHROME_PATH; else process.env.CHROME_PATH = prev;
+    }
+  }, 30_000);
 });
 
 // Needs the pinned Chromium (`pnpm exec playwright install chromium`), so CI-less boxes opt in with ISO_BAKE_TESTS=1.

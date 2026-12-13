@@ -16,7 +16,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
   if (!existsSync(manifestPath)) return { ok: false, errors: [`${manifestPath}: missing`], notes, totals: null };
   const manifest = readJson(manifestPath);
   errors.push(...validateManifest(manifest));
-  const entries = Object.entries(manifest.assets ?? {}).filter(([id]) => ID_RE.test(id)); // bad ids are already reported and must never reach a path
+  const entries = Object.entries(manifest.assets ?? {}).filter(([id, e]) => ID_RE.test(id) && e && typeof e === 'object'); // bad ids and non-object entries are already reported and must never reach a path or a property read
   const io = await makeIO();
   const totals = { glbBytes: 0, spriteBytes: 0, assets: entries.length };
 
@@ -62,6 +62,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
       totals.spriteBytes += png.length;
       const hash = sha256(png);
       if (hash !== f.sha256) fail(`${id}: sprite ${s.src} bytes differ from sprites.json (${hash.slice(0, 12)} != ${String(f.sha256).slice(0, 12)})`);
+      if (f.bytes !== png.length) fail(`${id}: sprites.json says ${s.src} is ${f.bytes} B, the file is ${png.length} B`);
       if (f.src !== s.src || f.w !== s.w || f.h !== s.h || f.anchor?.x !== s.anchor.x || f.anchor?.y !== s.anchor.y) fail(`${id}: frame ${s.key} size or anchor does not match the manifest frame`);
     }
   }

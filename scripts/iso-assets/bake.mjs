@@ -49,8 +49,9 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
   const chromePath = process.env.CHROME_PATH || null;
   const io = await makeIO();
   const { server, port } = await serve(assetsDir);
-  const browser = await chromium.launch({ headless: true, args: CHROME_ARGS, ...(chromePath ? { executablePath: chromePath } : {}) });
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true, args: CHROME_ARGS, ...(chromePath ? { executablePath: chromePath } : {}) });
     const page = await browser.newPage({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 1 });
     page.on('pageerror', (e) => console.error('pageerror', e));
     page.on('console', (m) => m.type() === 'error' && console.error('browser:', m.text()));
@@ -74,7 +75,7 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
       try { stats = glbStats(await io.readBinary(new Uint8Array(glb))); } catch (err) { throw new Error(`${id}.glb does not parse (${err.message})`); }
       const over = capProblems({ bytes: glb.length, ...stats });
       if (over.length) throw new Error(`${id}: ${over.join('; ')}`);
-      const frames = new Map((await page.evaluate((job) => window.iso.bakeAsset(job), { id, glbUrl: `/glb/${id}.glb`, frame, facings: FACINGS, dprs: DPRS })).map((f) => [frameKey(f.deg, f.dpr), f]));
+      const frames = new Map((await page.evaluate((job) => window.iso.bakeAsset(job), { id, glbUrl: `/glb/${id}.glb`, frame, facings: FACINGS, dprs: DPRS, keepForSheet: Boolean(sheetPath) })).map((f) => [frameKey(f.deg, f.dpr), f]));
       rmSync(join(outDir, id), { recursive: true, force: true });
       mkdirSync(join(outDir, id), { recursive: true });
       const out = {};
@@ -96,7 +97,7 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
     }
     return sprites;
   } finally {
-    await browser.close();
+    await browser?.close();
     server.close();
   }
 }
