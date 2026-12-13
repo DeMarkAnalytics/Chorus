@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, DPRS, FACINGS, frameKey, frameOf, frameSpecs, parseArgs, readJson, sha256, validateManifest, writeJson } from './lib.mjs';
+import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, DPRS, FACINGS, capProblems, frameKey, frameOf, frameSpecs, glbStats, makeIO, parseArgs, readJson, sha256, validateManifest, writeJson } from './lib.mjs';
 import { CAMERA } from './camera.mjs';
 import { encodePng } from './png.mjs';
 
@@ -25,7 +25,8 @@ function serve(assetsDir) {
     [/^\/glb\/([a-z0-9-]+)\.glb$/, (m) => join(assetsDir, `${m[1]}.glb`)],
   ];
   const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let path;
+    try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
     for (const [re, toFile] of routes) {
       const m = re.exec(path);
       if (!m || path.includes('..')) continue;
@@ -41,17 +42,20 @@ function serve(assetsDir) {
 }
 
 // Returns the sprites.json object; PNGs go to <outDir>/<id>/, the contact sheet to `sheetPath` (skipped when null).
-export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAULT_SPRITES_DIR, sheetPath = join(assetsDir, 'contact-sheet.png'), allowClip = false, log = () => {} } = {}) {
+export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAULT_SPRITES_DIR, sheetPath = join(assetsDir, 'contact-sheet.png'), log = () => {} } = {}) {
   const manifest = readJson(join(assetsDir, 'manifest.json'));
   const errs = validateManifest(manifest);
   if (errs.length) throw new Error(`manifest.json is invalid:\n  ${errs.join('\n  ')}`);
   const chromePath = process.env.CHROME_PATH || null;
+  const io = await makeIO();
   const { server, port } = await serve(assetsDir);
   const browser = await chromium.launch({ headless: true, args: CHROME_ARGS, ...(chromePath ? { executablePath: chromePath } : {}) });
   try {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 1 });
     page.on('pageerror', (e) => console.error('pageerror', e));
     page.on('console', (m) => m.type() === 'error' && console.error('browser:', m.text()));
+    // A GLB may name external image/buffer URIs; the bake page may only talk to its own loopback server.
+    await page.route('**/*', (r) => (r.request().url().startsWith(`http://127.0.0.1:${port}/`) ? r.continue() : r.abort()));
     await page.goto(`http://127.0.0.1:${port}/`);
     await page.waitForFunction(() => window.iso);
     const info = await page.evaluate(() => window.iso.info());
@@ -65,18 +69,23 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
     mkdirSync(outDir, { recursive: true });
     for (const [id, entry] of Object.entries(manifest.assets)) {
       const frame = frameOf(entry);
+      const glb = readFileSync(join(assetsDir, `${id}.glb`));
+      let stats;
+      try { stats = glbStats(await io.readBinary(new Uint8Array(glb))); } catch (err) { throw new Error(`${id}.glb does not parse (${err.message})`); }
+      const over = capProblems({ bytes: glb.length, ...stats });
+      if (over.length) throw new Error(`${id}: ${over.join('; ')}`);
       const frames = new Map((await page.evaluate((job) => window.iso.bakeAsset(job), { id, glbUrl: `/glb/${id}.glb`, frame, facings: FACINGS, dprs: DPRS })).map((f) => [frameKey(f.deg, f.dpr), f]));
       rmSync(join(outDir, id), { recursive: true, force: true });
       mkdirSync(join(outDir, id), { recursive: true });
       const out = {};
       for (const s of frameSpecs(id, frame)) {
         const f = frames.get(s.key);
-        if (f.clipped && !allowClip) throw new Error(`${id} ${s.deg}@${s.dpr}x touches the frame edge; set "frame" larger in its manifest entry (or --allow-clip)`);
+        if (f.clipped) throw new Error(`${id} ${s.deg}@${s.dpr}x touches the frame edge; set "frame" larger in its manifest entry`);
         const png = encodePng(f.width, f.height, f.rgba);
         writeFileSync(join(outDir, s.src), png);
         out[s.key] = { src: s.src, w: s.w, h: s.h, anchor: s.anchor, bytes: png.length, sha256: sha256(png) };
       }
-      sprites.props[id] = { footprint: entry.footprint, frames: out };
+      sprites.props[id] = { footprint: entry.footprint, glb: sha256(glb), frames: out };
       log(`${id}: ${Object.keys(out).length} sprites`);
     }
     writeJson(join(outDir, 'sprites.json'), sprites);
@@ -94,10 +103,10 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const a = parseArgs(process.argv.slice(2), ['allow-clip']);
+    const a = parseArgs(process.argv.slice(2));
     const assetsDir = a.assets ? resolve(a.assets) : DEFAULT_ASSETS_DIR;
     if (!existsSync(join(assetsDir, 'manifest.json'))) throw new Error(`no manifest.json in ${assetsDir}`);
-    const s = await bakeProps({ assetsDir, outDir: a.out ? resolve(a.out) : DEFAULT_SPRITES_DIR, sheetPath: a.sheet ? resolve(a.sheet) : join(assetsDir, 'contact-sheet.png'), allowClip: a['allow-clip'], log: console.log });
+    const s = await bakeProps({ assetsDir, outDir: a.out ? resolve(a.out) : DEFAULT_SPRITES_DIR, sheetPath: a.sheet ? resolve(a.sheet) : join(assetsDir, 'contact-sheet.png'), log: console.log });
     if (s.bake.override) console.warn('WARNING: baked with a CHROME_PATH override; sprites.json is marked bake.override and iso:check will refuse it.');
     const frames = Object.values(s.props).flatMap((p) => Object.values(p.frames));
     console.log(`baked ${Object.keys(s.props).length} assets, ${frames.length} sprites, ${frames.reduce((n, f) => n + f.bytes, 0)} PNG bytes (${s.bake.chromium}, ${s.bake.gl})`);

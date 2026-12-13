@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, capProblems, frameOf, frameSpecs, glbStats, makeIO, parseArgs, readJson, sha256, validateManifest } from './lib.mjs';
+import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, DPRS, FACINGS, ID_RE, capProblems, frameOf, frameSpecs, glbStats, makeIO, parseArgs, readJson, sha256, validateManifest } from './lib.mjs';
+import { CAMERA } from './camera.mjs';
 import { bakeProps } from './bake.mjs';
 
 export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = DEFAULT_SPRITES_DIR, rebake = true } = {}) {
@@ -15,7 +16,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
   if (!existsSync(manifestPath)) return { ok: false, errors: [`${manifestPath}: missing`], notes, totals: null };
   const manifest = readJson(manifestPath);
   errors.push(...validateManifest(manifest));
-  const entries = Object.entries(manifest.assets ?? {});
+  const entries = Object.entries(manifest.assets ?? {}).filter(([id]) => ID_RE.test(id)); // bad ids are already reported and must never reach a path
   const io = await makeIO();
   const totals = { glbBytes: 0, spriteBytes: 0, assets: entries.length };
 
@@ -24,6 +25,8 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     if (!existsSync(glbPath)) { fail(`${id}: ${id}.glb is missing`); continue; }
     const buf = readFileSync(glbPath);
     totals.glbBytes += buf.length;
+    const tooBig = capProblems({ bytes: buf.length });
+    if (tooBig.length) { errors.push(...tooBig.map((m) => `${id}: ${m}`)); continue; } // not parsed: an oversized file could exhaust memory
     let stats = null;
     try { stats = glbStats(await io.readBinary(new Uint8Array(buf))); } catch (err) { fail(`${id}: GLB does not parse (${err.message})`); }
     errors.push(...capProblems({ bytes: buf.length, ...stats }).map((m) => `${id}: ${m}`));
@@ -41,12 +44,15 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     return { ok: false, errors, notes, totals };
   }
   const sprites = readJson(spritesPath);
+  const want = { camera: { elevation: CAMERA.elevationDeg, yaw: CAMERA.yawDeg, pxPerMetre: CAMERA.pxPerMetre }, dprs: DPRS, facings: FACINGS };
+  for (const k of Object.keys(want)) if (JSON.stringify(sprites[k]) !== JSON.stringify(want[k])) fail(`sprites.json ${k} is ${JSON.stringify(sprites[k])}, expected ${JSON.stringify(want[k])} (stale bake?)`);
   if (sprites.bake?.override) fail('sprites.json was baked with a CHROME_PATH override; re-bake in the pinned environment (override bakes are never byte-compared)');
   for (const [id, e] of entries) {
     const frame = frameOf(e);
     const rec = sprites.props?.[id];
     if (!rec) { fail(`${id}: not in sprites.json`); continue; }
-    if (JSON.stringify(rec.footprint) !== JSON.stringify(e.footprint)) fail(`${id}: sprites.json footprint differs from the manifest`);
+    if (rec.footprint?.w !== e.footprint?.w || rec.footprint?.d !== e.footprint?.d) fail(`${id}: sprites.json footprint differs from the manifest`);
+    if (rec.glb !== e.committed?.sha256) fail(`${id}: sprites were baked from a different GLB than the manifest's (re-run iso:bake)`);
     for (const s of frameSpecs(id, frame)) {
       const f = rec.frames?.[s.key];
       if (!f) { fail(`${id}: sprites.json has no frame ${s.key}`); continue; }
@@ -73,6 +79,8 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
           for (const [key, f] of Object.entries(rec.frames)) if (sprites.props[id].frames[key].sha256 !== f.sha256) fail(`${id}: re-bake changed ${f.src}`);
         }
         if (again.bake.chromium !== sprites.bake?.chromium) notes.push(`committed bake used Chromium ${sprites.bake?.chromium}, this one ${again.bake.chromium}`);
+      } catch (err) {
+        fail(`re-bake failed: ${err.message}`);
       } finally { rmSync(tmp, { recursive: true, force: true }); }
     }
   }

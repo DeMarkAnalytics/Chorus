@@ -43,12 +43,12 @@ function rng(seed) {
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-async function texture(size) {
+async function texture(size, noisy) {
   const rand = rng(42);
   const rgba = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = (y * size + x) * 4, check = ((x >> 7) + (y >> 7)) & 1;
-    const noise = (rand() - 0.5) * 24;
+    const noise = noisy ? (rand() - 0.5) * 24 : 0;
     rgba[i] = Math.max(0, Math.min(255, 70 + 150 * (x / size) + (check ? 30 : 0) + noise));
     rgba[i + 1] = Math.max(0, Math.min(255, 90 + 120 * (y / size) + noise));
     rgba[i + 2] = Math.max(0, Math.min(255, 200 - 120 * (x / size) + (check ? 0 : 25) + noise));
@@ -57,10 +57,11 @@ async function texture(size) {
   return sharp(rgba, { raw: { width: size, height: size, channels: 4 } }).png().toBuffer();
 }
 
-export async function buildFixtureGlb({ textureSize = 2048, sphereSegments = [80, 40] } = {}) {
+// `noisy: false` gives a flat texture that compresses to a few KB, for tests that need an over-cap GLB under the byte cap.
+export async function buildFixtureGlb({ textureSize = 2048, sphereSegments = [80, 40], noisy = true } = {}) {
   const doc = new Document();
   const buffer = doc.createBuffer();
-  const tex = doc.createTexture('checker').setImage(new Uint8Array(await texture(textureSize))).setMimeType('image/png');
+  const tex = doc.createTexture('checker').setImage(new Uint8Array(await texture(textureSize, noisy))).setMimeType('image/png');
   const mat = doc.createMaterial('fixture').setBaseColorTexture(tex).setRoughnessFactor(0.8).setMetallicFactor(0);
   const prims = [box(0.6, 0.2, 0.6, 0.1), sphere(0.3, 0.5, ...sphereSegments)].map((g) => doc.createPrimitive()
     .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(new Float32Array(g.pos)).setBuffer(buffer))

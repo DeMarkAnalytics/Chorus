@@ -14,6 +14,7 @@ export const CAPS = Object.freeze({ maxTris: 3000, maxTexture: 1024, maxBytes: 1
 export const FACINGS = [0, 90, 180, 270];
 export const DPRS = [1, 2];
 const DEFAULT_FRAME = Object.freeze({ w: 256, h: 256, anchorY: 190 });
+const MAX_FRAME = 1024; // bounds the page-side pixel buffers a manifest can ask for
 export const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -38,16 +39,25 @@ export async function makeIO() {
   return new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 }
 
-// Triangles over every TRIANGLES primitive, and the largest texture edge.
-export function glbStats(doc) {
+const MODE_STRIP = 5, MODE_FAN = 6;
+
+// Triangles drawn by one mesh: lists, strips (n - 2) and fans (n - 2); points and lines draw none.
+function meshTris(mesh) {
   let tris = 0;
-  for (const mesh of doc.getRoot().listMeshes()) {
-    for (const prim of mesh.listPrimitives()) {
-      if (prim.getMode() !== 4) continue;
-      const idx = prim.getIndices();
-      tris += (idx ? idx.getCount() : prim.getAttribute('POSITION').getCount()) / 3;
-    }
+  for (const prim of mesh.listPrimitives()) {
+    const n = (prim.getIndices() ?? prim.getAttribute('POSITION')).getCount();
+    const mode = prim.getMode();
+    tris += mode === 4 ? n / 3 : mode === MODE_STRIP || mode === MODE_FAN ? Math.max(0, n - 2) : 0;
   }
+  return tris;
+}
+
+// Triangles as drawn (a mesh instanced by two nodes counts twice) and the largest texture edge.
+export function glbStats(doc) {
+  const root = doc.getRoot();
+  let tris = 0;
+  if (root.listScenes().length) for (const scene of root.listScenes()) scene.traverse((node) => { const m = node.getMesh(); if (m) tris += meshTris(m); });
+  else for (const mesh of root.listMeshes()) tris += meshTris(mesh);
   const texture = Math.max(0, ...doc.getRoot().listTextures().map((t) => Math.max(...(t.getSize() ?? [0, 0]))));
   return { tris, texture };
 }
@@ -56,6 +66,9 @@ const isInt = (n) => Number.isInteger(n) && n >= 0;
 const isPos = (n) => Number.isInteger(n) && n >= 1;
 const isStr = (s) => typeof s === 'string' && s.length > 0;
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+// NFR-4: nothing that looks like a URL or a signed-URL parameter may reach the committed manifest.
+const URLISH = /https?:\/\/|[?&](Signature|Expires|X-Amz-[A-Za-z-]*|Key-Pair-Id)=/i;
+const urlish = (v, path) => (typeof v === 'string' ? (URLISH.test(v) ? [path] : []) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => urlish(x, `${path}.${k}`)) : []);
 const gen = (o, f) => o && typeof o === 'object' && isStr(o.model) && isStr(o.taskId) && isNum(o.credits) && (f !== 'preview' || isInt(o.targetPolycount));
 
 // Returns a list of "<path>: <problem>" strings; empty means the entry matches the tech-design schema.
@@ -63,6 +76,7 @@ export function validateEntry(id, e) {
   const errs = [];
   const bad = (field, why) => errs.push(`${id}.${field}: ${why}`);
   if (!e || typeof e !== 'object') return [`${id}: not an object`];
+  for (const p of urlish(e, id)) errs.push(`${p}: looks like a URL or signed token; the manifest records ids only (NFR-4)`);
   if (!isStr(e.prompt)) bad('prompt', 'missing or not a non-empty string');
   if (e.negativePrompt !== null && typeof e.negativePrompt !== 'string') bad('negativePrompt', 'must be a string or null');
   if (!gen(e.preview, 'preview')) bad('preview', 'needs model, targetPolycount, taskId, credits');
@@ -78,7 +92,7 @@ export function validateEntry(id, e) {
   if (!fp || !isPos(fp.w) || !isPos(fp.d)) bad('footprint', 'needs integer w and d >= 1 (tiles)');
   if (e.frame !== undefined) {
     const f = e.frame;
-    if (!f || !isPos(f.w) || !isPos(f.h) || !isInt(f.anchorY) || f.anchorY >= f.h) bad('frame', 'optional; needs integer w, h and anchorY < h');
+    if (!f || !isPos(f.w) || !isPos(f.h) || f.w > MAX_FRAME || f.h > MAX_FRAME || !isInt(f.anchorY) || f.anchorY >= f.h) bad('frame', `optional; needs integer w, h <= ${MAX_FRAME} and anchorY < h`);
   }
   return errs;
 }

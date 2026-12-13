@@ -30,9 +30,9 @@ describe('iso tooling stays out of the product (NFR-2, NFR-3)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('hard-codes no Chrome path in the scripts', () => {
-    const needle = ['/usr/bin/', 'google-chrome'].join('');
-    const offenders = walk(join(ROOT, 'scripts/iso-assets')).filter((f) => readFileSync(f, 'utf8').includes(needle));
+  it('hard-codes no browser path in the scripts (the only source is CHROME_PATH)', () => {
+    const re = /(\/usr\/(local\/)?bin\/|\/opt\/|\/snap\/|Program Files|\.app\/Contents)[^'"`\s]*chrom/i;
+    const offenders = walk(join(ROOT, 'scripts/iso-assets')).filter((f) => !f.includes('__tests__') && re.test(readFileSync(f, 'utf8')));
     expect(offenders).toEqual([]);
   });
 });

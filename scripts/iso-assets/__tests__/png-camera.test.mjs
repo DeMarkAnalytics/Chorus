@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Scene } from 'three';
 import sharp from 'sharp';
 import { CAMERA, addLights, makeCamera } from '../camera.mjs';
+import { sha256 } from '../lib.mjs';
 import { encodePng } from '../png.mjs';
 
 describe('png encoder', () => {
@@ -15,8 +16,11 @@ describe('png encoder', () => {
     expect(Buffer.compare(data, Buffer.from(want))).toBe(0);
   });
 
-  it('is byte-stable', () => {
-    expect(encodePng(16, 8, rgba).equals(encodePng(16, 8, rgba))).toBe(true);
+  // A pinned digest: a fflate or encoder change that moves the bytes would silently re-hash every committed sprite.
+  it('produces the pinned bytes for a fixed raster', () => {
+    const px = new Uint8Array(8 * 8 * 4);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) px.set([x * 32, y * 32, (x * y * 9) & 255, (x + y) % 5 === 0 ? 0 : 255], (y * 8 + x) * 4);
+    expect(sha256(encodePng(8, 8, px))).toBe('d549ec068e29479c30da1f7a05384b27887b0a2cea21880e924a7096869dd11e');
   });
 });
 

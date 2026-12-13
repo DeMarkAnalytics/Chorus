@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { bakeProps } from '../bake.mjs';
 import { checkProps } from '../check.mjs';
 import { FIXTURE_META, buildFixtureGlb } from '../make-fixture.mjs';
-import { glbStats, makeIO, sha256 } from '../lib.mjs';
+import { glbStats, makeIO, readJson, sha256 } from '../lib.mjs';
 import { optimizeToManifest } from '../optimize.mjs';
 import { copyFixture, editJson, flipByte } from './helpers.mjs';
 
@@ -27,10 +27,23 @@ describe('iso:optimize', () => {
     expect(glbStats(await (await makeIO()).readBinary(new Uint8Array(glb)))).toMatchObject({ tris: entry.committed.tris, texture: entry.committed.texture });
   }, 60_000);
 
+  it('raises creditsSpent to the recorded credits, strips non-allowlisted task fields and rejects a bad footprint', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'iso-opt-'));
+    writeFileSync(join(dir, 'raw.glb'), await buildFixtureGlb({ textureSize: 64 }));
+    const meta = join(dir, 'meta.json');
+    const task = { ...FIXTURE_META.preview, credits: 5, model_urls: { glb: 'https://assets.example/x.glb?Signature=abc' }, thumbnail_url: 'https://assets.example/t.png' };
+    writeFileSync(meta, JSON.stringify({ ...FIXTURE_META, preview: task, refine: { ...FIXTURE_META.refine, credits: 10 } }));
+    const assetsDir = join(dir, 'assets');
+    await expect(optimizeToManifest({ input: join(dir, 'raw.glb'), id: 'orb', footprint: '1x1x3', metaPath: meta, assetsDir })).rejects.toThrow(/footprint must look like/);
+    const { entry } = await optimizeToManifest({ input: join(dir, 'raw.glb'), id: 'orb', footprint: '1x1', metaPath: meta, assetsDir });
+    expect(Object.keys(entry.preview).sort()).toEqual(['credits', 'model', 'targetPolycount', 'taskId']);
+    expect(readJson(join(assetsDir, 'manifest.json')).creditsSpent).toBe(15);
+  }, 60_000);
+
   it('refuses a new asset without its generation record', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'iso-opt-'));
     writeFileSync(join(dir, 'raw.glb'), await buildFixtureGlb({ textureSize: 64, sphereSegments: [8, 4] }));
-    await expect(optimizeToManifest({ input: join(dir, 'raw.glb'), id: 'orb', footprint: '1x1', assetsDir: join(dir, 'a') })).rejects.toThrow(/incomplete/);
+    await expect(optimizeToManifest({ input: join(dir, 'raw.glb'), id: 'orb', footprint: '1x1', assetsDir: join(dir, 'a') })).rejects.toThrow(/would be invalid/);
   }, 60_000);
 });
 
@@ -53,12 +66,39 @@ describe.runIf(process.env.ISO_BAKE_TESTS === '1')('iso:bake and the re-bake che
     expect(r.errors.join('\n')).toMatch(/re-bake changed fixture-orb\/0@1x\.png/);
   }, 120_000);
 
-  it('writes 4 facings x DPR 1 and 2, sprites.json and an uncropped contact sheet', async () => {
+  it('writes 4 facings x DPR 1 and 2 at the frame size, sprites.json and an uncropped contact sheet', async () => {
     const d = copyFixture();
     const sheetPath = join(d.root, 'sheet.png');
-    const s = await bakeProps({ assetsDir: d.assetsDir, outDir: join(d.root, 'out'), sheetPath });
+    const out = join(d.root, 'out');
+    const s = await bakeProps({ assetsDir: d.assetsDir, outDir: out, sheetPath });
     expect(Object.keys(s.props['fixture-orb'].frames).sort()).toEqual(['0@1', '0@2', '180@1', '180@2', '270@1', '270@2', '90@1', '90@2']);
     expect(s.bake.override).toBe(false);
-    expect(readFileSync(sheetPath).subarray(1, 4).toString()).toBe('PNG');
+    expect(s.props['fixture-orb'].glb).toBe(readJson(join(d.assetsDir, 'manifest.json')).assets['fixture-orb'].committed.sha256);
+    const ihdr = (p) => { const b = readFileSync(p); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+    expect(ihdr(join(out, 'fixture-orb/0@1x.png'))).toEqual([256, 256]);
+    expect(ihdr(join(out, 'fixture-orb/270@2x.png'))).toEqual([512, 512]);
+    expect(ihdr(sheetPath)[0]).toBeGreaterThanOrEqual(4 * 256); // four whole DPR-1 frames side by side
+    expect(readJson(join(out, 'sprites.json')).props['fixture-orb'].frames['0@2'].anchor).toEqual({ x: 256, y: 380 });
+  }, 120_000);
+
+  it('refuses a frame the asset does not fit in, and a GLB with an external image URI', async () => {
+    const d = copyFixture();
+    editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'].frame = { w: 64, h: 64, anchorY: 50 }; });
+    await expect(bakeProps({ assetsDir: d.assetsDir, outDir: join(d.root, 'o1'), sheetPath: null })).rejects.toThrow(/touches the frame edge/);
+    const glb = join(d.assetsDir, 'fixture-orb.glb');
+    const bytes = readFileSync(glb);
+    const jsonLen = bytes.readUInt32LE(12);
+    const json = JSON.parse(bytes.subarray(20, 20 + jsonLen).toString());
+    json.images = [{ uri: 'https://example.invalid/t.png' }];
+    const text = Buffer.from(JSON.stringify(json).padEnd(Math.ceil(JSON.stringify(json).length / 4) * 4, ' '));
+    const head = Buffer.alloc(20);
+    bytes.copy(head, 0, 0, 20);
+    head.writeUInt32LE(text.length, 12);
+    const rest = bytes.subarray(20 + jsonLen);
+    const out = Buffer.concat([head, text, rest]);
+    out.writeUInt32LE(out.length, 8);
+    writeFileSync(glb, out);
+    editJson(join(d.assetsDir, 'manifest.json'), (m) => { delete m.assets['fixture-orb'].frame; });
+    await expect(bakeProps({ assetsDir: d.assetsDir, outDir: join(d.root, 'o2'), sheetPath: null })).rejects.toThrow(/does not parse/);
   }, 120_000);
 });
