@@ -83,6 +83,15 @@ describe.runIf(process.env.ISO_BAKE_TESTS === '1')('iso:bake and the re-bake che
     expect(r.errors.join('\n')).toMatch(/re-bake changed fixture-orb\/0@1x\.png/);
   }, 120_000);
 
+  it('bakes an empty manifest to an empty sprites.json and no contact sheet', async () => {
+    const d = copyFixture();
+    editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets = {}; });
+    const sheetPath = join(d.root, 'sheet.png');
+    const s = await bakeProps({ assetsDir: d.assetsDir, outDir: join(d.root, 'out'), sheetPath });
+    expect(s.props).toEqual({});
+    expect(() => readFileSync(sheetPath)).toThrow(/ENOENT/);
+  }, 120_000);
+
   it('writes 4 facings x DPR 1 and 2 at the frame size, sprites.json and an uncropped contact sheet', async () => {
     const d = copyFixture();
     const sheetPath = join(d.root, 'sheet.png');

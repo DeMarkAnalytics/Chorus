@@ -90,7 +90,7 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
       log(`${id}: ${Object.keys(out).length} sprites`);
     }
     writeJson(join(outDir, 'sprites.json'), sprites);
-    if (sheetPath) {
+    if (sheetPath && Object.keys(sprites.props).length) {
       const url = await page.evaluate(() => window.iso.contactSheet());
       mkdirSync(dirname(sheetPath), { recursive: true });
       writeFileSync(sheetPath, Buffer.from(url.split(',')[1], 'base64'));
