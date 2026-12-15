@@ -1,4 +1,4 @@
-import type { AtJob } from "@/generated/prisma/client";
+import type { AtJob, Prisma } from "@/generated/prisma/client";
 import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
@@ -115,20 +115,43 @@ export async function executeAtJob(atJobUuid: string, trigger: Trigger): Promise
 }
 
 const DUE_ORDER = [{ runAt: "asc" }, { uuid: "asc" }] as const;
-let timelyWork: Promise<void> | undefined;
-let overdueWork: Promise<void> | undefined;
+type Cursor = Pick<AtJob, "runAt" | "uuid">;
+type PollLane = { cursor?: Cursor; work?: Promise<void> };
+const timelyLane: PollLane = {};
+const overdueLane: PollLane = {};
 
-async function runDuePage(asOf: Date, cutoff: Date, overdue: boolean, now?: Date) {
+async function runDuePage(
+  lane: PollLane,
+  runAt: Prisma.DateTimeFilter<"AtJob">,
+  take: number,
+  now?: Date,
+) {
+  const where = { enabled: true, state: AT_JOB_STATE.pending, runAt };
+  const orderBy = [...DUE_ORDER];
+  const select = { uuid: true, companyUuid: true, runAt: true } as const;
+  const cursor = lane.cursor;
   const jobs = await prisma.atJob.findMany({
-    where: {
-      enabled: true,
-      state: AT_JOB_STATE.pending,
-      runAt: overdue ? { lt: cutoff } : { gte: cutoff, lte: asOf },
-    },
-    orderBy: [...DUE_ORDER],
-    take: overdue ? 4 : 16,
-    select: { uuid: true, companyUuid: true },
+    where: { ...where, OR: cursor && [
+      { runAt: { gt: cursor.runAt } },
+      { runAt: cursor.runAt, uuid: { gt: cursor.uuid } },
+    ] },
+    orderBy, take, select,
   });
+  if (cursor && jobs.length < take) {
+    // Use the rest of this poll's budget for older rows, including failed jobs.
+    const wrapped = await prisma.atJob.findMany({
+      where: {
+        ...where,
+        uuid: { notIn: jobs.map(({ uuid }) => uuid) },
+        OR: [{ runAt: { lt: cursor.runAt } }, { runAt: cursor.runAt, uuid: { lte: cursor.uuid } }],
+      },
+      orderBy, take: take - jobs.length, select,
+    });
+    jobs.push(...wrapped);
+  }
+  // Resume at the last row considered even if its attempt failed.
+  lane.cursor = jobs.length === take ? jobs.at(-1) : undefined;
+
   for (const { uuid, companyUuid } of jobs) {
     try {
       await executeAtJob(uuid, { type: "tick", companyUuid, now });
@@ -142,11 +165,11 @@ export async function pollAtJobs(now?: Date): Promise<void> {
   const asOf = now ?? new Date();
   const cutoff = new Date(asOf.getTime() - MAX_TICK_LATENESS_MS);
   // Give timely jobs their own bounded page so an outage backlog doesn't delay them.
-  timelyWork ??= runDuePage(asOf, cutoff, false, now)
+  timelyLane.work ??= runDuePage(timelyLane, { gte: cutoff, lte: asOf }, 16, now)
     .catch((error) => log.error({ err: error }, "Timely at job poll failed"))
-    .finally(() => { timelyWork = undefined; });
-  overdueWork ??= runDuePage(asOf, cutoff, true, now)
+    .finally(() => { timelyLane.work = undefined; });
+  overdueLane.work ??= runDuePage(overdueLane, { lt: cutoff }, 4, now)
     .catch((error) => log.error({ err: error }, "Overdue at job poll failed"))
-    .finally(() => { overdueWork = undefined; });
-  await Promise.all([timelyWork, overdueWork]);
+    .finally(() => { overdueLane.work = undefined; });
+  await Promise.all([timelyLane.work, overdueLane.work]);
 }

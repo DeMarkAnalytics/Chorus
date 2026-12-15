@@ -133,6 +133,7 @@ describe.skipIf(!databaseUrl)("at job execution on PostgreSQL", () => {
     await resumeAtJob(companyUuid, actor, paused.uuid);
     await pollAtJobs(now);
     await expect(db.atJob.findUnique({ where: { uuid: paused.uuid } })).resolves.toMatchObject({ state: "missed" });
+    await db.atJob.delete({ where: { uuid: future.uuid } });
   });
 
   it("runs a future pending job manually", async () => {
@@ -176,4 +177,25 @@ describe.skipIf(!databaseUrl)("at job execution on PostgreSQL", () => {
     }
     await expect(manual(job.uuid)).resolves.toMatchObject({ outcome: "created" });
   });
+
+  it("advances past a full page of retrying jobs that share the same fire time", async () => {
+    const { pollAtJobs } = await import("../at-job-runner.service");
+    const jobs = await Promise.all(Array.from({ length: 17 }, (_, index) => enqueue(`Page ${index}`, 0)));
+    jobs.sort((a, b) => a.uuid.localeCompare(b.uuid));
+    const healthy = jobs.pop()!;
+    const firstPage = jobs.map(({ uuid }) => uuid);
+    await db.atJob.updateMany({ where: { uuid: { in: firstPage } }, data: { assigneeUuid: "missing" } });
+
+    await pollAtJobs(now);
+    await expect(db.atJob.count({
+      where: { uuid: { in: firstPage }, state: "pending", lastError: { not: null } },
+    })).resolves.toBe(16);
+    await expect(db.atJob.findUnique({ where: { uuid: healthy.uuid } })).resolves.toMatchObject({ state: "pending" });
+
+    await pollAtJobs(new Date(now.getTime() + 30_000));
+    await expect(db.atJob.findUnique({ where: { uuid: healthy.uuid } })).resolves.toBeNull();
+    await expect(db.activity.count({ where: { projectUuid, action: "at_job_ran", actorUuid: healthy.uuid } }))
+      .resolves.toBe(1);
+  });
+
 });
