@@ -171475,6 +171475,2876 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "qrL0067",
+      "name": "Chorus - Questions Proposal & Document Detail Questions — Light",
+      "x": 0,
+      "y": 44368,
+      "width": 1100,
+      "height": 520,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "layout": "horizontal",
+      "gap": 24,
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qrL0033",
+          "name": "Proposal column",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "qrL0031",
+              "name": "Target caption",
+              "content": "Proposal detail — Questions section",
+              "fill": "#6B6B6B",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "qrL0032",
+              "name": "Proposal Questions container",
+              "width": "fill_container",
+              "fill": "#FFFFFF",
+              "cornerRadius": 16,
+              "stroke": "#E5E2DC",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "vertical",
+              "padding": [
+                16,
+                20
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qrL0001",
+                  "name": "Questions section",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qrL0002",
+                      "name": "Section header",
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qrL0003",
+                          "name": "Questions title",
+                          "content": "QUESTIONS",
+                          "fill": "#6B6B6B",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 11,
+                          "fontWeight": "500",
+                          "letterSpacing": 0.5
+                        },
+                        {
+                          "type": "text",
+                          "id": "qrL0004",
+                          "name": "Counter",
+                          "content": "2 of 2 answered",
+                          "fill": "#C67A52",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qrL0005",
+                      "name": "Round card",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 12,
+                      "stroke": "#E5E0D8",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "clip": true,
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qrL0006",
+                          "name": "Round header",
+                          "width": "fill_container",
+                          "fill": "#F7F6F3",
+                          "padding": [
+                            12,
+                            16
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "stroke": "#E5E0D8",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrL0007",
+                              "name": "Round title",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "qrL0008",
+                                  "name": "chevron",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "chevron-down",
+                                  "library": "lucide",
+                                  "fill": "#6B6B6B"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "qrL0009",
+                                  "name": "Round number",
+                                  "width": 22,
+                                  "height": 22,
+                                  "fill": "#888780",
+                                  "cornerRadius": 11,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0010",
+                                      "name": "Round number text",
+                                      "content": "1",
+                                      "fill": "#FFFFFF",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "600"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrL0011",
+                                  "name": "Round label",
+                                  "content": "Round 1",
+                                  "fill": "#2C2C2C",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrL0012",
+                              "name": "Status badge",
+                              "fill": "#E8F5E9",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrL0013",
+                                  "name": "Status badge label",
+                                  "content": "Answered",
+                                  "fill": "#2E7D32",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 10,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qrL0014",
+                          "name": "Round body",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 16,
+                          "padding": 16,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrL0015",
+                              "name": "Q&A row",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "qrL0016",
+                                  "name": "Q row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0017",
+                                      "name": "Question",
+                                      "content": "Q: Should the new endpoints ship behind a feature flag?",
+                                      "fill": "#6B6B6B",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "400",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0018",
+                                      "name": "Category",
+                                      "content": "Functional",
+                                      "fill": "#B0B0B0",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "400",
+                                      "fontStyle": "italic"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrL0019",
+                                  "name": "Answer",
+                                  "content": "A: Yes, default off until the migration lands",
+                                  "fill": "#2C2C2C",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                }
+                              ]
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "qrL0020",
+                              "name": "Divider",
+                              "fill": "#F0EEEA",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrL0021",
+                              "name": "Q&A row",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "qrL0022",
+                                  "name": "Q row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0023",
+                                      "name": "Question",
+                                      "content": "Q: Is a rollback plan needed for the schema change?",
+                                      "fill": "#6B6B6B",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "400",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0024",
+                                      "name": "Category",
+                                      "content": "Non-functional",
+                                      "fill": "#B0B0B0",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "400",
+                                      "fontStyle": "italic"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrL0025",
+                                  "name": "Answer",
+                                  "content": "A: Yes, document it in the tech design",
+                                  "fill": "#2C2C2C",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qrL0026",
+                          "name": "Opener actions",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "padding": [
+                            12,
+                            16
+                          ],
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "stroke": "#E5E0D8",
+                          "strokeWidth": {
+                            "top": 1
+                          },
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrL0027",
+                              "name": "Withdraw button",
+                              "cornerRadius": 6,
+                              "stroke": "#E5E0D8",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "padding": [
+                                6,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrL0028",
+                                  "name": "Withdraw button label",
+                                  "content": "Withdraw",
+                                  "fill": "#2C2C2C",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrL0029",
+                              "name": "Resolve button",
+                              "fill": "#C67A52",
+                              "cornerRadius": 6,
+                              "padding": [
+                                6,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrL0030",
+                                  "name": "Resolve button label",
+                                  "content": "Resolve",
+                                  "fill": "#FFFFFF",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "qrL0066",
+          "name": "Document column",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "qrL0064",
+              "name": "Target caption",
+              "content": "Document detail — Questions section",
+              "fill": "#6B6B6B",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "qrL0065",
+              "name": "Document Questions container",
+              "width": "fill_container",
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "vertical",
+              "padding": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qrL0034",
+                  "name": "Questions section",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qrL0035",
+                      "name": "Section header",
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qrL0036",
+                          "name": "Questions title",
+                          "content": "QUESTIONS",
+                          "fill": "#6B6B6B",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 11,
+                          "fontWeight": "500",
+                          "letterSpacing": 0.5
+                        },
+                        {
+                          "type": "text",
+                          "id": "qrL0037",
+                          "name": "Counter",
+                          "content": "2 of 2 answered",
+                          "fill": "#C67A52",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qrL0038",
+                      "name": "Round card",
+                      "width": "fill_container",
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 12,
+                      "stroke": "#E5E0D8",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "clip": true,
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qrL0039",
+                          "name": "Round header",
+                          "width": "fill_container",
+                          "fill": "#F7F6F3",
+                          "padding": [
+                            12,
+                            16
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "stroke": "#E5E0D8",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrL0040",
+                              "name": "Round title",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "qrL0041",
+                                  "name": "chevron",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "chevron-down",
+                                  "library": "lucide",
+                                  "fill": "#6B6B6B"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "qrL0042",
+                                  "name": "Round number",
+                                  "width": 22,
+                                  "height": 22,
+                                  "fill": "#888780",
+                                  "cornerRadius": 11,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0043",
+                                      "name": "Round number text",
+                                      "content": "1",
+                                      "fill": "#FFFFFF",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "600"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrL0044",
+                                  "name": "Round label",
+                                  "content": "Round 1",
+                                  "fill": "#2C2C2C",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrL0045",
+                              "name": "Status badge",
+                              "fill": "#E8F5E9",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrL0046",
+                                  "name": "Status badge label",
+                                  "content": "Answered",
+                                  "fill": "#2E7D32",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 10,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qrL0047",
+                          "name": "Round body",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 16,
+                          "padding": 16,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrL0048",
+                              "name": "Q&A row",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "qrL0049",
+                                  "name": "Q row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0050",
+                                      "name": "Question",
+                                      "content": "Q: Does this PRD cover the mobile layout?",
+                                      "fill": "#6B6B6B",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "400",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0051",
+                                      "name": "Category",
+                                      "content": "Functional",
+                                      "fill": "#B0B0B0",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "400",
+                                      "fontStyle": "italic"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrL0052",
+                                  "name": "Answer",
+                                  "content": "A: No, desktop only for v1",
+                                  "fill": "#2C2C2C",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                }
+                              ]
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "qrL0053",
+                              "name": "Divider",
+                              "fill": "#F0EEEA",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrL0054",
+                              "name": "Q&A row",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "qrL0055",
+                                  "name": "Q row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0056",
+                                      "name": "Question",
+                                      "content": "Q: Which locales must ship at launch?",
+                                      "fill": "#6B6B6B",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "400",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qrL0057",
+                                      "name": "Category",
+                                      "content": "Non-functional",
+                                      "fill": "#B0B0B0",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "400",
+                                      "fontStyle": "italic"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrL0058",
+                                  "name": "Answer",
+                                  "content": "A: en and zh",
+                                  "fill": "#2C2C2C",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qrL0059",
+                          "name": "Opener actions",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "padding": [
+                            12,
+                            16
+                          ],
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "stroke": "#E5E0D8",
+                          "strokeWidth": {
+                            "top": 1
+                          },
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrL0060",
+                              "name": "Withdraw button",
+                              "cornerRadius": 6,
+                              "stroke": "#E5E0D8",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "padding": [
+                                6,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrL0061",
+                                  "name": "Withdraw button label",
+                                  "content": "Withdraw",
+                                  "fill": "#2C2C2C",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrL0062",
+                              "name": "Resolve button",
+                              "fill": "#C67A52",
+                              "cornerRadius": 6,
+                              "padding": [
+                                6,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrL0063",
+                                  "name": "Resolve button label",
+                                  "content": "Resolve",
+                                  "fill": "#FFFFFF",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qrD0067",
+      "name": "Chorus - Questions Proposal & Document Detail Questions — Dark",
+      "x": 1240,
+      "y": 44368,
+      "width": 1100,
+      "height": 520,
+      "fill": "#211E1B",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "layout": "horizontal",
+      "gap": 24,
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qrD0033",
+          "name": "Proposal column",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "qrD0031",
+              "name": "Target caption",
+              "content": "Proposal detail — Questions section",
+              "fill": "#B7ADA3",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "qrD0032",
+              "name": "Proposal Questions container",
+              "width": "fill_container",
+              "fill": "#292521",
+              "cornerRadius": 16,
+              "stroke": "#2a2a2e",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "vertical",
+              "padding": [
+                16,
+                20
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qrD0001",
+                  "name": "Questions section",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qrD0002",
+                      "name": "Section header",
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qrD0003",
+                          "name": "Questions title",
+                          "content": "QUESTIONS",
+                          "fill": "#B7ADA3",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 11,
+                          "fontWeight": "500",
+                          "letterSpacing": 0.5
+                        },
+                        {
+                          "type": "text",
+                          "id": "qrD0004",
+                          "name": "Counter",
+                          "content": "2 of 2 answered",
+                          "fill": "#C47447",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qrD0005",
+                      "name": "Round card",
+                      "width": "fill_container",
+                      "fill": "#292521",
+                      "cornerRadius": 12,
+                      "stroke": "#49413A",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "clip": true,
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qrD0006",
+                          "name": "Round header",
+                          "width": "fill_container",
+                          "fill": "#1e1d1b",
+                          "padding": [
+                            12,
+                            16
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "stroke": "#49413A",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrD0007",
+                              "name": "Round title",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "qrD0008",
+                                  "name": "chevron",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "chevron-down",
+                                  "library": "lucide",
+                                  "fill": "#B7ADA3"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "qrD0009",
+                                  "name": "Round number",
+                                  "width": 22,
+                                  "height": 22,
+                                  "fill": "#888780",
+                                  "cornerRadius": 11,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0010",
+                                      "name": "Round number text",
+                                      "content": "1",
+                                      "fill": "#FFFFFF",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "600"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrD0011",
+                                  "name": "Round label",
+                                  "content": "Round 1",
+                                  "fill": "#F2EDE7",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrD0012",
+                              "name": "Status badge",
+                              "fill": "#14281a",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrD0013",
+                                  "name": "Status badge label",
+                                  "content": "Answered",
+                                  "fill": "#5FD07E",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 10,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qrD0014",
+                          "name": "Round body",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 16,
+                          "padding": 16,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrD0015",
+                              "name": "Q&A row",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "qrD0016",
+                                  "name": "Q row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0017",
+                                      "name": "Question",
+                                      "content": "Q: Should the new endpoints ship behind a feature flag?",
+                                      "fill": "#B7ADA3",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "400",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0018",
+                                      "name": "Category",
+                                      "content": "Functional",
+                                      "fill": "#8F867D",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "400",
+                                      "fontStyle": "italic"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrD0019",
+                                  "name": "Answer",
+                                  "content": "A: Yes, default off until the migration lands",
+                                  "fill": "#F2EDE7",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                }
+                              ]
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "qrD0020",
+                              "name": "Divider",
+                              "fill": "#1f1e1c",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrD0021",
+                              "name": "Q&A row",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "qrD0022",
+                                  "name": "Q row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0023",
+                                      "name": "Question",
+                                      "content": "Q: Is a rollback plan needed for the schema change?",
+                                      "fill": "#B7ADA3",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "400",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0024",
+                                      "name": "Category",
+                                      "content": "Non-functional",
+                                      "fill": "#8F867D",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "400",
+                                      "fontStyle": "italic"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrD0025",
+                                  "name": "Answer",
+                                  "content": "A: Yes, document it in the tech design",
+                                  "fill": "#F2EDE7",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qrD0026",
+                          "name": "Opener actions",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "padding": [
+                            12,
+                            16
+                          ],
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "stroke": "#49413A",
+                          "strokeWidth": {
+                            "top": 1
+                          },
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrD0027",
+                              "name": "Withdraw button",
+                              "cornerRadius": 6,
+                              "stroke": "#49413A",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "padding": [
+                                6,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrD0028",
+                                  "name": "Withdraw button label",
+                                  "content": "Withdraw",
+                                  "fill": "#F2EDE7",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrD0029",
+                              "name": "Resolve button",
+                              "fill": "#C47447",
+                              "cornerRadius": 6,
+                              "padding": [
+                                6,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrD0030",
+                                  "name": "Resolve button label",
+                                  "content": "Resolve",
+                                  "fill": "#FFFFFF",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "qrD0066",
+          "name": "Document column",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "qrD0064",
+              "name": "Target caption",
+              "content": "Document detail — Questions section",
+              "fill": "#B7ADA3",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "qrD0065",
+              "name": "Document Questions container",
+              "width": "fill_container",
+              "fill": "#292521",
+              "cornerRadius": 12,
+              "stroke": "#49413A",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "layout": "vertical",
+              "padding": 16,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qrD0034",
+                  "name": "Questions section",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qrD0035",
+                      "name": "Section header",
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qrD0036",
+                          "name": "Questions title",
+                          "content": "QUESTIONS",
+                          "fill": "#B7ADA3",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 11,
+                          "fontWeight": "500",
+                          "letterSpacing": 0.5
+                        },
+                        {
+                          "type": "text",
+                          "id": "qrD0037",
+                          "name": "Counter",
+                          "content": "2 of 2 answered",
+                          "fill": "#C47447",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qrD0038",
+                      "name": "Round card",
+                      "width": "fill_container",
+                      "fill": "#292521",
+                      "cornerRadius": 12,
+                      "stroke": "#49413A",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "clip": true,
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qrD0039",
+                          "name": "Round header",
+                          "width": "fill_container",
+                          "fill": "#1e1d1b",
+                          "padding": [
+                            12,
+                            16
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "stroke": "#49413A",
+                          "strokeWidth": {
+                            "bottom": 1
+                          },
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrD0040",
+                              "name": "Round title",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "qrD0041",
+                                  "name": "chevron",
+                                  "width": 16,
+                                  "height": 16,
+                                  "icon": "chevron-down",
+                                  "library": "lucide",
+                                  "fill": "#B7ADA3"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "qrD0042",
+                                  "name": "Round number",
+                                  "width": 22,
+                                  "height": 22,
+                                  "fill": "#888780",
+                                  "cornerRadius": 11,
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0043",
+                                      "name": "Round number text",
+                                      "content": "1",
+                                      "fill": "#FFFFFF",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "600"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrD0044",
+                                  "name": "Round label",
+                                  "content": "Round 1",
+                                  "fill": "#F2EDE7",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrD0045",
+                              "name": "Status badge",
+                              "fill": "#14281a",
+                              "cornerRadius": 4,
+                              "padding": [
+                                2,
+                                8
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrD0046",
+                                  "name": "Status badge label",
+                                  "content": "Answered",
+                                  "fill": "#5FD07E",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 10,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qrD0047",
+                          "name": "Round body",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 16,
+                          "padding": 16,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrD0048",
+                              "name": "Q&A row",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "qrD0049",
+                                  "name": "Q row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0050",
+                                      "name": "Question",
+                                      "content": "Q: Does this PRD cover the mobile layout?",
+                                      "fill": "#B7ADA3",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "400",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0051",
+                                      "name": "Category",
+                                      "content": "Functional",
+                                      "fill": "#8F867D",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "400",
+                                      "fontStyle": "italic"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrD0052",
+                                  "name": "Answer",
+                                  "content": "A: No, desktop only for v1",
+                                  "fill": "#F2EDE7",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                }
+                              ]
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "qrD0053",
+                              "name": "Divider",
+                              "fill": "#1f1e1c",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrD0054",
+                              "name": "Q&A row",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "gap": 4,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "qrD0055",
+                                  "name": "Q row",
+                                  "width": "fill_container",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "justifyContent": "space_between",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0056",
+                                      "name": "Question",
+                                      "content": "Q: Which locales must ship at launch?",
+                                      "fill": "#B7ADA3",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "400",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.5
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "qrD0057",
+                                      "name": "Category",
+                                      "content": "Non-functional",
+                                      "fill": "#8F867D",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "400",
+                                      "fontStyle": "italic"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "qrD0058",
+                                  "name": "Answer",
+                                  "content": "A: en and zh",
+                                  "fill": "#F2EDE7",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 12,
+                                  "fontWeight": "500",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "lineHeight": 1.5
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qrD0059",
+                          "name": "Opener actions",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "padding": [
+                            12,
+                            16
+                          ],
+                          "justifyContent": "end",
+                          "alignItems": "center",
+                          "stroke": "#49413A",
+                          "strokeWidth": {
+                            "top": 1
+                          },
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "qrD0060",
+                              "name": "Withdraw button",
+                              "cornerRadius": 6,
+                              "stroke": "#49413A",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "padding": [
+                                6,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrD0061",
+                                  "name": "Withdraw button label",
+                                  "content": "Withdraw",
+                                  "fill": "#F2EDE7",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "qrD0062",
+                              "name": "Resolve button",
+                              "fill": "#C47447",
+                              "cornerRadius": 6,
+                              "padding": [
+                                6,
+                                12
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "qrD0063",
+                                  "name": "Resolve button label",
+                                  "content": "Resolve",
+                                  "fill": "#FFFFFF",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qkL0036",
+      "name": "Chorus - Questions Proposal & Document Cards (Questions pending) — Light",
+      "x": 0,
+      "y": 44988,
+      "width": 900,
+      "height": 340,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "layout": "horizontal",
+      "gap": 24,
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qkL0032",
+          "name": "Proposal kanban column",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "qkL0033",
+              "name": "Target caption",
+              "content": "Proposal kanban",
+              "fill": "#6B6B6B",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "qkL0013",
+              "name": "Draft column",
+              "width": "fill_container",
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qkL0014",
+                  "name": "Column header",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qkL0015",
+                      "name": "Column title",
+                      "content": "Draft",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qkL0016",
+                      "name": "Column count",
+                      "content": "1",
+                      "fill": "#9A9A9A",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qkL0010",
+                  "name": "Proposal card (questions pending)",
+                  "width": "fill_container",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 12,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qkL0001",
+                      "name": "Status badge",
+                      "fill": "#F5F5F5",
+                      "cornerRadius": 6,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qkL0002",
+                          "name": "Status label",
+                          "content": "Draft",
+                          "fill": "#6B6B6B",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "qkL0011",
+                      "name": "Proposal title",
+                      "content": "Auth module rollout",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qkL0012",
+                      "name": "Proposal description",
+                      "content": "Feature-flagged endpoints, schema migration and rollback plan.",
+                      "fill": "#6B6B6B",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qkL0006",
+                      "name": "Bottom row",
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qkL0003",
+                          "name": "Creator",
+                          "gap": 4,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "qkL0004",
+                              "name": "bot",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "bot",
+                              "library": "lucide",
+                              "fill": "#9A9A9A"
+                            },
+                            {
+                              "type": "text",
+                              "id": "qkL0005",
+                              "name": "Creator name",
+                              "content": "agent-alpha",
+                              "fill": "#9A9A9A",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "400"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qkL0007",
+                          "name": "Questions pending badge",
+                          "fill": "#FFF3E0",
+                          "cornerRadius": 6,
+                          "gap": 4,
+                          "padding": [
+                            0,
+                            6
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "qkL0008",
+                              "name": "message-circle-question",
+                              "width": 12,
+                              "height": 12,
+                              "icon": "message-circle-question",
+                              "library": "lucide",
+                              "fill": "#E65100"
+                            },
+                            {
+                              "type": "text",
+                              "id": "qkL0009",
+                              "name": "Badge label",
+                              "content": "Questions pending",
+                              "fill": "#E65100",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 10,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "qkL0034",
+          "name": "Document grid column",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "qkL0035",
+              "name": "Target caption",
+              "content": "Document grid",
+              "fill": "#6B6B6B",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "qkL0031",
+              "name": "Document card (questions pending)",
+              "width": "fill_container",
+              "fill": "#FFFFFF",
+              "cornerRadius": 12,
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "clip": true,
+              "layout": "vertical",
+              "gap": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qkL0020",
+                  "name": "Doc header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "padding": [
+                    20,
+                    20,
+                    0,
+                    20
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qkL0017",
+                      "name": "Doc icon",
+                      "width": 40,
+                      "height": 40,
+                      "fill": "#F5F2EC",
+                      "cornerRadius": 8,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qkL0018",
+                          "name": "clipboard-list",
+                          "width": 20,
+                          "height": 20,
+                          "icon": "clipboard-list",
+                          "library": "lucide",
+                          "fill": "#6B6B6B"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qkL0021",
+                      "name": "Doc title block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qkL0022",
+                          "name": "Doc title",
+                          "content": "Auth module PRD",
+                          "fill": "#2C2C2C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qkL0019",
+                          "name": "Doc meta",
+                          "content": "v2 · Updated Dec 10, 2026, 3:25 PM",
+                          "fill": "#9A9A9A",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "400"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qkL0025",
+                  "name": "Doc footer",
+                  "width": "fill_container",
+                  "padding": [
+                    10,
+                    20
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "stroke": "#F5F2EC",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qkL0026",
+                      "name": "Badges",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qkL0023",
+                          "name": "Type badge",
+                          "fill": "#E3F2FD",
+                          "cornerRadius": 6,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qkL0024",
+                              "name": "Type label",
+                              "content": "PRD",
+                              "fill": "#1976D2",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qkL0027",
+                          "name": "Questions pending badge",
+                          "fill": "#FFF3E0",
+                          "cornerRadius": 6,
+                          "gap": 4,
+                          "padding": [
+                            0,
+                            6
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "qkL0028",
+                              "name": "message-circle-question",
+                              "width": 12,
+                              "height": 12,
+                              "icon": "message-circle-question",
+                              "library": "lucide",
+                              "fill": "#E65100"
+                            },
+                            {
+                              "type": "text",
+                              "id": "qkL0029",
+                              "name": "Badge label",
+                              "content": "Questions pending",
+                              "fill": "#E65100",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 10,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "icon",
+                      "id": "qkL0030",
+                      "name": "download",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "download",
+                      "library": "lucide",
+                      "fill": "#6B6B6B"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qkD0036",
+      "name": "Chorus - Questions Proposal & Document Cards (Questions pending) — Dark",
+      "x": 1040,
+      "y": 44988,
+      "width": 900,
+      "height": 340,
+      "fill": "#211E1B",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "layout": "horizontal",
+      "gap": 24,
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qkD0032",
+          "name": "Proposal kanban column",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "qkD0033",
+              "name": "Target caption",
+              "content": "Proposal kanban",
+              "fill": "#B7ADA3",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "qkD0013",
+              "name": "Draft column",
+              "width": "fill_container",
+              "fill": "#211E1B",
+              "cornerRadius": 12,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": 14,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qkD0014",
+                  "name": "Column header",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qkD0015",
+                      "name": "Column title",
+                      "content": "Draft",
+                      "fill": "#F2EDE7",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qkD0016",
+                      "name": "Column count",
+                      "content": "1",
+                      "fill": "#8F867D",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qkD0010",
+                  "name": "Proposal card (questions pending)",
+                  "width": "fill_container",
+                  "fill": "#292521",
+                  "cornerRadius": 12,
+                  "stroke": "#49413A",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": 16,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qkD0001",
+                      "name": "Status badge",
+                      "fill": "#1e1e20",
+                      "cornerRadius": 6,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qkD0002",
+                          "name": "Status label",
+                          "content": "Draft",
+                          "fill": "#B7ADA3",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 11,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "qkD0011",
+                      "name": "Proposal title",
+                      "content": "Auth module rollout",
+                      "fill": "#F2EDE7",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qkD0012",
+                      "name": "Proposal description",
+                      "content": "Feature-flagged endpoints, schema migration and rollback plan.",
+                      "fill": "#B7ADA3",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "lineHeight": 1.5
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qkD0006",
+                      "name": "Bottom row",
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qkD0003",
+                          "name": "Creator",
+                          "gap": 4,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "qkD0004",
+                              "name": "bot",
+                              "width": 14,
+                              "height": 14,
+                              "icon": "bot",
+                              "library": "lucide",
+                              "fill": "#8F867D"
+                            },
+                            {
+                              "type": "text",
+                              "id": "qkD0005",
+                              "name": "Creator name",
+                              "content": "agent-alpha",
+                              "fill": "#8F867D",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "400"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qkD0007",
+                          "name": "Questions pending badge",
+                          "fill": "#3a2a12",
+                          "cornerRadius": 6,
+                          "gap": 4,
+                          "padding": [
+                            0,
+                            6
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "qkD0008",
+                              "name": "message-circle-question",
+                              "width": 12,
+                              "height": 12,
+                              "icon": "message-circle-question",
+                              "library": "lucide",
+                              "fill": "#F0A050"
+                            },
+                            {
+                              "type": "text",
+                              "id": "qkD0009",
+                              "name": "Badge label",
+                              "content": "Questions pending",
+                              "fill": "#F0A050",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 10,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "qkD0034",
+          "name": "Document grid column",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "qkD0035",
+              "name": "Target caption",
+              "content": "Document grid",
+              "fill": "#B7ADA3",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500"
+            },
+            {
+              "type": "frame",
+              "id": "qkD0031",
+              "name": "Document card (questions pending)",
+              "width": "fill_container",
+              "fill": "#292521",
+              "cornerRadius": 12,
+              "stroke": "#49413A",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "clip": true,
+              "layout": "vertical",
+              "gap": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qkD0020",
+                  "name": "Doc header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "padding": [
+                    20,
+                    20,
+                    0,
+                    20
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qkD0017",
+                      "name": "Doc icon",
+                      "width": 40,
+                      "height": 40,
+                      "fill": "#2E2A26",
+                      "cornerRadius": 8,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qkD0018",
+                          "name": "clipboard-list",
+                          "width": 20,
+                          "height": 20,
+                          "icon": "clipboard-list",
+                          "library": "lucide",
+                          "fill": "#B7ADA3"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qkD0021",
+                      "name": "Doc title block",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 4,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qkD0022",
+                          "name": "Doc title",
+                          "content": "Auth module PRD",
+                          "fill": "#F2EDE7",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qkD0019",
+                          "name": "Doc meta",
+                          "content": "v2 · Updated Dec 10, 2026, 3:25 PM",
+                          "fill": "#8F867D",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "400"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qkD0025",
+                  "name": "Doc footer",
+                  "width": "fill_container",
+                  "padding": [
+                    10,
+                    20
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "stroke": "#2E2A26",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qkD0026",
+                      "name": "Badges",
+                      "gap": 6,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "qkD0023",
+                          "name": "Type badge",
+                          "fill": "#13253a",
+                          "cornerRadius": 6,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "qkD0024",
+                              "name": "Type label",
+                              "content": "PRD",
+                              "fill": "#5AA9F0",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qkD0027",
+                          "name": "Questions pending badge",
+                          "fill": "#3a2a12",
+                          "cornerRadius": 6,
+                          "gap": 4,
+                          "padding": [
+                            0,
+                            6
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "qkD0028",
+                              "name": "message-circle-question",
+                              "width": 12,
+                              "height": 12,
+                              "icon": "message-circle-question",
+                              "library": "lucide",
+                              "fill": "#F0A050"
+                            },
+                            {
+                              "type": "text",
+                              "id": "qkD0029",
+                              "name": "Badge label",
+                              "content": "Questions pending",
+                              "fill": "#F0A050",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 10,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "icon",
+                      "id": "qkD0030",
+                      "name": "download",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "download",
+                      "library": "lucide",
+                      "fill": "#B7ADA3"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qmL0017",
+      "name": "Chorus - Questions Proposal Submit Blocked Menu — Light",
+      "x": 0,
+      "y": 45428,
+      "width": 600,
+      "height": 260,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qmL0015",
+          "name": "Tooltip beside blocked item",
+          "gap": 8,
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "frame",
+              "id": "qmL0016",
+              "name": "Tooltip offset",
+              "layout": "vertical",
+              "padding": [
+                44,
+                0,
+                0,
+                0
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qmL0001",
+                  "name": "Tooltip (side left)",
+                  "width": 256,
+                  "fill": "#2C2C2C",
+                  "cornerRadius": 6,
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qmL0002",
+                      "name": "Tooltip text",
+                      "content": "Question round 1 is still open. Its opener must resolve or withdraw it before this can be submitted.",
+                      "fill": "#FAF8F4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "400",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "lineHeight": 1.5
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qmL0014",
+              "name": "Menu stack",
+              "layout": "vertical",
+              "gap": 4,
+              "alignItems": "end",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qmL0011",
+                  "name": "Actions button",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 8,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "padding": [
+                    8,
+                    14
+                  ],
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qmL0012",
+                      "name": "ellipsis",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "ellipsis",
+                      "library": "lucide",
+                      "fill": "#2C2C2C"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qmL0013",
+                      "name": "Actions label",
+                      "content": "Actions",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qmL0006",
+                  "name": "Actions menu",
+                  "width": 192,
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 8,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "padding": 4,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qmL0003",
+                      "name": "Submit for Review item (blocked)",
+                      "width": "fill_container",
+                      "cornerRadius": 4,
+                      "padding": [
+                        6,
+                        8
+                      ],
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qmL0004",
+                          "name": "send",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "send",
+                          "library": "lucide",
+                          "fill": "#9A9A9A"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qmL0005",
+                          "name": "Submit for Review item (blocked) label",
+                          "content": "Submit for Review",
+                          "fill": "#9A9A9A",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "400"
+                        }
+                      ],
+                      "fill": "#F5F2EC"
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "qmL0007",
+                      "name": "Separator",
+                      "fill": "#E5E0D8",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qmL0008",
+                      "name": "Delete Proposal item",
+                      "width": "fill_container",
+                      "cornerRadius": 4,
+                      "padding": [
+                        6,
+                        8
+                      ],
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qmL0009",
+                          "name": "trash-2",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "trash-2",
+                          "library": "lucide",
+                          "fill": "#D32F2F"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qmL0010",
+                          "name": "Delete Proposal item label",
+                          "content": "Delete Proposal",
+                          "fill": "#D32F2F",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "400"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "qmD0017",
+      "name": "Chorus - Questions Proposal Submit Blocked Menu — Dark",
+      "x": 740,
+      "y": 45428,
+      "width": 600,
+      "height": 260,
+      "fill": "#211E1B",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "layout": "vertical",
+      "padding": 32,
+      "children": [
+        {
+          "type": "frame",
+          "id": "qmD0015",
+          "name": "Tooltip beside blocked item",
+          "gap": 8,
+          "alignItems": "start",
+          "children": [
+            {
+              "type": "frame",
+              "id": "qmD0016",
+              "name": "Tooltip offset",
+              "layout": "vertical",
+              "padding": [
+                44,
+                0,
+                0,
+                0
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qmD0001",
+                  "name": "Tooltip (side left)",
+                  "width": 256,
+                  "fill": "#F2EDE7",
+                  "cornerRadius": 6,
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qmD0002",
+                      "name": "Tooltip text",
+                      "content": "Question round 1 is still open. Its opener must resolve or withdraw it before this can be submitted.",
+                      "fill": "#211E1B",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "400",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "lineHeight": 1.5
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "qmD0014",
+              "name": "Menu stack",
+              "layout": "vertical",
+              "gap": 4,
+              "alignItems": "end",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qmD0011",
+                  "name": "Actions button",
+                  "fill": "#292521",
+                  "cornerRadius": 8,
+                  "stroke": "#49413A",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "padding": [
+                    8,
+                    14
+                  ],
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "qmD0012",
+                      "name": "ellipsis",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "ellipsis",
+                      "library": "lucide",
+                      "fill": "#F2EDE7"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qmD0013",
+                      "name": "Actions label",
+                      "content": "Actions",
+                      "fill": "#F2EDE7",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qmD0006",
+                  "name": "Actions menu",
+                  "width": 192,
+                  "fill": "#292521",
+                  "cornerRadius": 8,
+                  "stroke": "#49413A",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "layout": "vertical",
+                  "padding": 4,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qmD0003",
+                      "name": "Submit for Review item (blocked)",
+                      "width": "fill_container",
+                      "cornerRadius": 4,
+                      "padding": [
+                        6,
+                        8
+                      ],
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qmD0004",
+                          "name": "send",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "send",
+                          "library": "lucide",
+                          "fill": "#8F867D"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qmD0005",
+                          "name": "Submit for Review item (blocked) label",
+                          "content": "Submit for Review",
+                          "fill": "#8F867D",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "400"
+                        }
+                      ],
+                      "fill": "#2E2A26"
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "qmD0007",
+                      "name": "Separator",
+                      "fill": "#49413A",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "qmD0008",
+                      "name": "Delete Proposal item",
+                      "width": "fill_container",
+                      "cornerRadius": 4,
+                      "padding": [
+                        6,
+                        8
+                      ],
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "qmD0009",
+                          "name": "trash-2",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "trash-2",
+                          "library": "lucide",
+                          "fill": "#F08078"
+                        },
+                        {
+                          "type": "text",
+                          "id": "qmD0010",
+                          "name": "Delete Proposal item label",
+                          "content": "Delete Proposal",
+                          "fill": "#F08078",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "400"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {
