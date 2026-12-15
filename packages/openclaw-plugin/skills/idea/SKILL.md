@@ -54,6 +54,11 @@ All post-elaboration progress (planning, building, verifying, done) is **derived
 | `chorus_answer_elaboration` | Submit answers for an elaboration round (`roundUuid` optional — auto-locates the active round) |
 | `chorus_get_elaboration` | Get full elaboration state (rounds, questions, answers) |
 
+> The generic question tools (`chorus_ask_questions`, `chorus_answer_questions`,
+> `chorus_get_questions`) with `targetType: "idea"` behave like the elaboration tools above, and
+> resolving or skipping elaboration closes Idea rounds. Answers never replace the human's
+> confirmation before validating. See Question rounds in `/chorus`.
+
 **Shared tools** (checkin, query, comment, search, notifications): see `/chorus`
 
 ---

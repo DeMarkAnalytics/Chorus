@@ -74,6 +74,15 @@ For multi-task execution, dispatch **one sub-agent per unblocked task** with `se
 Sub-agents: always pass `sessionUuid` to `chorus_update_task` and `chorus_report_work` for attribution.
 Main agent / Team Lead: call these tools without `sessionUuid` — no session needed.
 
+**Questions to the requester:**
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_ask_questions` | Open a structured question round on your task (`targetType: "task"`) |
+| `chorus_get_questions` | Read the round's answers once you are woken |
+| `chorus_resolve_question_round` | Close the round after using the answers |
+| `chorus_withdraw_question_round` | Close a round you no longer need |
+
 **Shared tools** (checkin, query, comment, search, notifications): see `/chorus`
 
 ---
@@ -184,6 +193,27 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
 
+### Step 5.5: Ask the Requester Structured Questions (optional)
+
+When the task needs several decisions from a human (an interview, not one quick question), open a
+question round on the task instead of asking in comments.
+
+```
+chorus_ask_questions({
+  targetType: "task",
+  targetUuid: "<task-uuid>",
+  questions: [
+    { id: "q1", text: "Which panels are in scope?", category: "scope",
+      options: [{ id: "a", label: "Chart only" }, { id: "b", label: "Chart and Monitor" }] }
+  ]
+})
+```
+
+The addressees answer in the task's Questions panel. When you are woken (`questions_answered`), read
+the answers with `chorus_get_questions`, act on them, then resolve the round or open a follow-up.
+Answers never count as gate approvals. Who may ask and who is notified: Question rounds in
+`/chorus`.
+
 ### Step 6: Report Progress
 
 Report periodically with `chorus_report_work`. Include:
@@ -242,6 +272,10 @@ chorus_report_criteria_self_check({
 > For **required** criteria, keep working until you can self-check as `passed`. Only use `failed` for **optional** criteria that are out of scope.
 
 ### Step 8: Submit for Verification
+
+> **Close open question rounds first.** While any round on the task is open, every move into
+> `to_verify` is refused with `OPEN_QUESTION_ROUND` and the round's UUID. Resolve or withdraw a round
+> you opened; ask the opener to close one you did not.
 
 **Sub-agents** — checkout first:
 ```
