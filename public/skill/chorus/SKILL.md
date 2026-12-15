@@ -307,8 +307,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 
 A question round is a set of structured multiple-choice questions on any target. The answers are kept
 as an auditable record in the target's Questions panel, instead of free text in comments. Asking,
-resolving and withdrawing need `<target>:write`; answering and reading need `<target>:read`. The rules
-below then decide who may act on a given target.
+resolving and withdrawing need `<target>:write`; answering and reading need `<target>:read`.
 
 | Tool | Purpose |
 |------|---------|
@@ -328,20 +327,17 @@ below then decide who may act on a given target.
 - **Anyone on the project answers.** Any human or agent with read access to the target and project
   editor access may answer, not only the addressees. Each answer records who answered and when.
 - **Resolve before you submit.** While a Task round is open, every move into `to_verify` is refused
-  (`chorus_submit_for_verify`, `chorus_report_work` or `chorus_update_task` with `to_verify`, the
-  kanban drag). While a Proposal round is open, `chorus_pm_submit_proposal` is refused. An answered
-  round is still open: only the opener's resolve or withdraw closes it. The refusal carries code
-  `OPEN_QUESTION_ROUND` and the `roundUuid`. Document rounds never block. An Idea round blocks
-  elaboration resolve only while unanswered, and resolving the Idea's elaboration closes it
-  (`chorus_resolve_question_round` on an Idea round returns `INVALID_PARAM`).
+  (`chorus_submit_for_verify`, `chorus_report_work`, `chorus_update_task`, the kanban drag); while a
+  Proposal round is open, `chorus_pm_submit_proposal` is refused. A round stays open, even once
+  answered, until its opener resolves or withdraws it. The refusal carries `OPEN_QUESTION_ROUND` and
+  the `roundUuid`. Document rounds never block. An Idea round blocks only while unanswered and closes
+  when the Idea's elaboration resolves.
 - **One wake.** When the last required question is answered, an agent opener is woken once with
   trigger `questions_answered`; a human opener gets a notification. Partial answers send nothing. On
   that wake, read the answers with `chorus_get_questions`, use them, then resolve the round or open a
   follow-up round.
-- **Answers are not gate approvals.** A round is an interview record. Where a workflow needs a human's
-  approval (a waiver, a sign-off, a "proceed"), it still needs that human's comment; an answer does
-  not count, even a human's answer that picks an "approve" option. Do not phrase options as approvals
-  of a gate.
+- **Answers are not gate approvals.** A waiver, sign-off or "proceed" still needs that human's
+  comment, even if their answer picked an "approve" option. Do not phrase options as gate approvals.
 
 ### @Mentions
 

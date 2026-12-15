@@ -76,7 +76,7 @@ Main agent / Team Lead: call these tools without `sessionUuid` — no session ne
 |------|---------|
 | `chorus_ask_questions` | Open a structured question round on your task (`targetType: "task"`) |
 | `chorus_get_questions` | Read the round's answers once you are woken |
-| `chorus_resolve_question_round` | Close the round after using the answers (required before submit) |
+| `chorus_resolve_question_round` | Close the round after using the answers |
 | `chorus_withdraw_question_round` | Close a round you no longer need |
 
 **Shared tools** (checkin, query, comment, search, notifications): see `/chorus`
@@ -186,7 +186,7 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 ### Step 5.5: Ask the Requester Structured Questions (optional)
 
 When the task needs several decisions from a human (an interview, not one quick question), open a
-question round on the task instead of asking in comments. You must be the task's assignee.
+question round on the task instead of asking in comments.
 
 ```
 chorus_ask_questions({
@@ -199,12 +199,10 @@ chorus_ask_questions({
 })
 ```
 
-The addressees (by default the task's creator plus your owner) answer in the task's Questions panel.
-You are woken once, with trigger `questions_answered`, when every required question has an answer.
-Read them with `chorus_get_questions`, act on them, then call
-`chorus_resolve_question_round({ roundUuid })`, or open a follow-up round. Answers are interview
-records, not gate approvals: an approval your workflow requires still needs the human's comment. See
-Question rounds in `/chorus`.
+The addressees answer in the task's Questions panel. When you are woken (`questions_answered`), read
+the answers with `chorus_get_questions`, act on them, then resolve the round or open a follow-up.
+Answers never count as gate approvals. Who may ask and who is notified: Question rounds in
+`/chorus`.
 
 ### Step 6: Report Progress
 
@@ -265,10 +263,8 @@ chorus_report_criteria_self_check({
 
 ### Step 8: Submit for Verification
 
-> **Resolve open question rounds first.** While a question round you opened on this task is open
-> (pending or answered), every move into `to_verify` is refused with `OPEN_QUESTION_ROUND` and the
-> round's UUID. Call `chorus_resolve_question_round` (or `chorus_withdraw_question_round`), then
-> submit again. `chorus_get_task` shows `questionRounds: { open, pendingRoundUuid }`.
+> **Resolve or withdraw any question round you opened first.** While one is open, every move into
+> `to_verify` is refused with `OPEN_QUESTION_ROUND` and the round's UUID.
 
 **Sub-agents** — checkout first:
 ```
