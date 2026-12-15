@@ -17,8 +17,8 @@
 //     `min-h-0` is REQUIRED — a flex child defaults to `min-height:auto`, which
 //     lets it grow past the cap and re-push the footer off-screen (exactly the bug
 //     this component exists to prevent).
-//   - The body also carries `min-w-0`, so wide content wraps or scrolls rather than
-//     widening the dialog.
+//   - The body carries `min-w-0` only as a guard should the column become a row; the
+//     width cap is DialogContent's own.
 //   - Width falls back to the shadcn base `max-w-[calc(100%-2rem)]` on narrow
 //     viewports; callers pass `sm:max-w-[...]` to set the desktop width.
 //
