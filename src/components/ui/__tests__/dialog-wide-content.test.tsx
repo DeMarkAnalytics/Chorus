@@ -33,7 +33,6 @@ const CONTAINMENT = [
   "wrap-anywhere",
   "[&_pre]:overflow-x-auto",
   "[&_pre]:max-w-full",
-  "[&_pre]:wrap-normal",
 ];
 
 function slot(name: string): HTMLElement {
@@ -122,6 +121,14 @@ describe("wide-content containment", () => {
     const body = content.querySelector(":scope > .overflow-y-auto") as HTMLElement;
     expect(classes(body)).toContain("min-w-0");
     expect(classes(body)).toContain("min-h-0");
+  });
+
+  it("does not force normal wrapping on pre blocks, so a caller's pre-wrap pre keeps its own wrapping", () => {
+    renderDialog();
+    expect(classes(slot("dialog-content"))).not.toContain("[&_pre]:wrap-normal");
+    cleanup();
+    renderAlert();
+    expect(classes(slot("alert-dialog-content"))).not.toContain("[&_pre]:wrap-normal");
   });
 
   it("header and footer text rows can shrink (min-w-0)", () => {
