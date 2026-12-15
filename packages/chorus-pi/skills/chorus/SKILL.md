@@ -271,7 +271,7 @@ also need `<target>:write`, and answering and reading need `<target>:read`.
 | `chorus_answer_questions` | Answer an open round. Without `roundUuid` the target's single pending round (else its single answered one) is used; pass `roundUuid` when several match, or you get `INVALID_PARAM` |
 | `chorus_get_questions` | Read every round on a target, with answers, plus `open` and `pendingRoundUuid` |
 | `chorus_resolve_question_round` | The opener closes an answered Proposal, Task or Document round after using the answers |
-| `chorus_withdraw_question_round` | The opener withdraws a round that is no longer needed (on an Idea, its owner or an `idea:admin` gateway may too) |
+| `chorus_withdraw_question_round` | The opener withdraws a round that is no longer needed (on an Idea, its current owner or an `idea:admin` gateway instead) |
 
 - **The owner opens.** Only the target's owner may ask: the Idea assignee or Team product delegate,
   the Task assignee (or the human owner of the assigned agent), or the Proposal or Document creator.

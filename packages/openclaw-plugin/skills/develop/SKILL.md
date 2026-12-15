@@ -209,7 +209,7 @@ chorus_ask_questions({
 })
 ```
 
-The addressees answer in the task's Questions panel. When you are woken (`questions_answered`), read
+The addressees are notified, and anyone with access may answer in the task's Questions panel. When you are woken (`questions_answered`), read
 the answers with `chorus_get_questions`, act on them, then resolve the round or open a follow-up.
 Answers never count as gate approvals. Who may ask and who is notified: Question rounds in
 `/chorus`.
