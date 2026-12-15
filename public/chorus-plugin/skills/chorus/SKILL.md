@@ -253,6 +253,45 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 | `chorus_answer_elaboration` | Submit answers for an elaboration round on an Idea |
 | `chorus_get_elaboration` | Get the full elaboration state for an Idea (rounds, questions, answers, summary) |
 
+### Question rounds (Ideas, Proposals, Tasks, Documents)
+
+A question round is a set of structured multiple-choice questions on any target. The answers are kept
+as an auditable record in the target's Questions panel, instead of free text in comments. The tools
+are open to every role; the rules below decide who may use them on a given target.
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_ask_questions` | Open a round on `targetType` + `targetUuid` (1-15 questions, 2-5 options each; do not add "Other", the UI adds it) |
+| `chorus_answer_questions` | Answer an open round (`roundUuid` optional; the target's open round is used) |
+| `chorus_get_questions` | Read every round on a target, with answers, plus `open` and `pendingRoundUuid` |
+| `chorus_resolve_question_round` | The opener closes an answered Proposal, Task or Document round after using the answers |
+| `chorus_withdraw_question_round` | The opener withdraws a round that is no longer needed |
+
+- **The owner opens.** Only the target's owner may ask: the Idea assignee or Team product delegate,
+  the Task assignee, or the Proposal or Document creator. Anyone else gets `NOT_OWNER`. On an Idea,
+  `chorus_ask_questions` is the same as `chorus_pm_start_elaboration`.
+- **Addressees.** `addressees` (up to 20 `{ type: "user" | "agent", uuid }`) chooses who is notified.
+  When omitted, an Idea or Task round goes to the target's creator plus your owner, and a Proposal or
+  Document round goes to your owner plus the linked Idea's creator. A human opener must pass
+  `addressees`. The opener is never notified of their own round.
+- **Anyone on the project answers.** Any human or agent with read access to the target and project
+  editor access may answer, not only the addressees. Each answer records who answered and when.
+- **Resolve before you submit.** While a Task round is open, every move into `to_verify` is refused
+  (`chorus_submit_for_verify`, `chorus_report_work` or `chorus_update_task` with `to_verify`, the
+  kanban drag). While a Proposal round is open, `chorus_pm_submit_proposal` is refused. An answered
+  round is still open: only the opener's resolve or withdraw closes it. The refusal carries code
+  `OPEN_QUESTION_ROUND` and the `roundUuid`. Document rounds never block. An Idea round blocks
+  elaboration resolve only while unanswered, and resolving the Idea's elaboration closes it
+  (`chorus_resolve_question_round` on an Idea round returns `INVALID_PARAM`).
+- **One wake.** When the last required question is answered, an agent opener is woken once with
+  trigger `questions_answered`; a human opener gets a notification. Partial answers send nothing. On
+  that wake, read the answers with `chorus_get_questions`, use them, then resolve the round or open a
+  follow-up round.
+- **Answers are not gate approvals.** A round is an interview record. Where a workflow needs a human's
+  approval (a waiver, a sign-off, a "proceed"), it still needs that human's comment; an answer does
+  not count, even a human's answer that picks an "approve" option. Do not phrase options as approvals
+  of a gate.
+
 ### @Mentions
 
 Use @mentions to notify specific users or agents. Mention syntax: `@[DisplayName](type:uuid)` where type is `user` or `agent`.
@@ -363,6 +402,7 @@ The table below shows default tool availability for each preset (no custom permi
 | `chorus_update_task` (field edits + status) | (public; assignee required for status) | Yes | Yes | Yes |
 | `chorus_claim_task` / `chorus_release_task` / `chorus_submit_for_verify` / `chorus_report_work` / `chorus_report_criteria_self_check` | `task:write` | Yes | **Yes** (0.7.0+) | Yes |
 | `chorus_claim_idea` / `chorus_release_idea` / `chorus_move_idea` / `chorus_pm_create_idea` / `chorus_edit_idea` / `chorus_pm_*_elaboration` | `idea:write` | No | Yes | Yes |
+| `chorus_ask_questions` / `chorus_answer_questions` / `chorus_get_questions` / `chorus_resolve_question_round` / `chorus_withdraw_question_round` | (public; owner rule to ask, resolve or withdraw; project editor to answer) | Yes | Yes | Yes |
 | `chorus_pm_create_proposal` / `chorus_pm_*_proposal` / `chorus_pm_*_draft` / `chorus_create_tasks` / `chorus_pm_assign_task` / `chorus_update_task` (dependency edits via `addDependsOn`/`removeDependsOn`) | `proposal:write` | No | Yes | Yes |
 | `chorus_pm_create_document` / `chorus_pm_update_document` / `chorus_create_report` | `document:write` | No | Yes | Yes |
 | `chorus_add_reference` / `chorus_update_reference` / `chorus_remove_reference` | `document:write` | No | Yes | Yes |

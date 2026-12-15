@@ -58,6 +58,15 @@ claim --> in_progress --> report work --> self-check AC --> submit for verify --
 |------|---------|
 | `chorus_report_criteria_self_check` | Report self-check results (passed/failed + optional evidence) on structured acceptance criteria |
 
+**Questions to the requester:**
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_ask_questions` | Open a structured question round on your task (`targetType: "task"`) |
+| `chorus_get_questions` | Read the round's answers once you are woken |
+| `chorus_resolve_question_round` | Close the round after using the answers (required before submit) |
+| `chorus_withdraw_question_round` | Close a round you no longer need |
+
 **Shared tools** (checkin, query, comment, search, notifications): see `chorus` skill (`<BASE_URL>/skill/chorus/SKILL.md`)
 
 ---
@@ -136,6 +145,29 @@ chorus_update_task({ taskUuid: "<task-uuid>", status: "in_progress" })
 
 > **Dependency enforcement**: If this task has unresolved dependencies (dependsOn tasks not in `done` or `closed`), the call will be rejected with detailed blocker info. Use `chorus_get_unblocked_tasks` to find tasks you can start now.
 
+### Step 5.5: Ask the Requester Structured Questions (optional)
+
+When the task needs several decisions from a human (an interview, not one quick question), open a
+question round on the task instead of asking in comments. You must be the task's assignee.
+
+```
+chorus_ask_questions({
+  targetType: "task",
+  targetUuid: "<task-uuid>",
+  questions: [
+    { id: "q1", text: "Which panels are in scope?", category: "scope",
+      options: [{ id: "a", label: "Chart only" }, { id: "b", label: "Chart and Monitor" }] }
+  ]
+})
+```
+
+The addressees (by default the task's creator plus your owner) answer in the task's Questions panel.
+You are woken once, with trigger `questions_answered`, when every required question has an answer.
+Read them with `chorus_get_questions`, act on them, then call
+`chorus_resolve_question_round({ roundUuid })`, or open a follow-up round. Answers are interview
+records, not gate approvals: an approval your workflow requires still needs the human's comment. See
+Question rounds in the `chorus` skill (`<BASE_URL>/skill/chorus/SKILL.md`).
+
 ### Step 6: Report Progress
 
 Report periodically with `chorus_report_work`. Consider including:
@@ -193,6 +225,11 @@ chorus_report_criteria_self_check({
 > For **required** criteria, prefer to keep working until you can self-check as `passed`. Only use `failed` for **optional** criteria that are out of scope.
 
 ### Step 8: Submit for Verification
+
+> **Resolve open question rounds first.** While a question round you opened on this task is open
+> (pending or answered), every move into `to_verify` is refused with `OPEN_QUESTION_ROUND` and the
+> round's UUID. Call `chorus_resolve_question_round` (or `chorus_withdraw_question_round`), then
+> submit again. `chorus_get_task` shows `questionRounds: { open, pendingRoundUuid }`.
 
 ```
 chorus_submit_for_verify({
