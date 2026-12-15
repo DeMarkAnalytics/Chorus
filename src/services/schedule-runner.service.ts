@@ -5,20 +5,19 @@ import { ApiError } from "@/lib/api-handler";
 import { nextRuns } from "@/lib/cron";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { createTaskAssignmentActivityInTx } from "@/services/activity.service";
 import { createGeneratedTaskCommentInTx } from "@/services/comment.service";
 import { lockProjectAccess, tryLockProjectAccess } from "@/services/project-access-preview.service";
 import {
   lockSchedule,
   lockScheduleCompany,
   pruneRuns,
-  validateScheduleAssignee,
   withScheduleMutation,
   visibleScheduleTaskProjects,
   type ScheduleActor,
-  type ScheduleTemplate,
 } from "@/services/schedule.service";
-import { AssigneeAccessError, assertAssigneeProjectAccess, claimTaskInTx, createAcceptanceCriteria, createTaskInTx } from "@/services/task.service";
+import { AssigneeAccessError, assertAssigneeProjectAccess } from "@/services/task.service";
+
+import { createScheduledTaskInTx, localTime } from "@/services/scheduled-task.service";
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 type Trigger = "cron" | "manual";
@@ -28,22 +27,6 @@ type CompletedRun = { run: ScheduleRun; publish?: () => void };
 const log = logger.child({ module: "schedule-runner" });
 export const MAX_TICK_LATENESS_MS = 90_000;
 
-function localTime(date: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const fields = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  const day = `${fields.year}-${fields.month}-${fields.day}`;
-  const time = `${fields.hour}:${fields.minute}`;
-  return { date: day, time, datetime: `${day} ${time}` };
-}
-
 class DestinationAccessBusyError extends ApiError {
   constructor() {
     super("CONFLICT", "Destination project access is changing. Retry the schedule run.", 409);
@@ -51,10 +34,9 @@ class DestinationAccessBusyError extends ApiError {
 }
 
 async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date, manualActor?: ScheduleActor) {
-  const { uuid, companyUuid, projectUuid, name, lastTaskUuid, createdByUuid, assigneeUuid } = schedule;
+  const { companyUuid, projectUuid, name, lastTaskUuid, createdByUuid } = schedule;
   const actorType = schedule.createdByType === "agent" ? "agent" : "user";
   let scheduleName = `Schedule "${name}"`;
-  const local = localTime(scheduledFor, schedule.timezone);
 
   const previous = lastTaskUuid && (await tx.$queryRaw<{ uuid: string; projectUuid: string }[]>`
     SELECT uuid, "projectUuid" FROM "Task"
@@ -86,6 +68,7 @@ async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date, manua
       // The destination can have viewers who cannot see the source schedule.
       if (source?.visibility === "private") scheduleName = "Schedule";
     }
+    const local = localTime(scheduledFor, schedule.timezone);
     const comment = await createGeneratedTaskCommentInTx(tx, {
       companyUuid,
       targetUuid: previous.uuid,
@@ -96,43 +79,8 @@ async function executeTick(tx: Tx, schedule: Schedule, scheduledFor: Date, manua
     return { fields: { outcome: "skipped", taskUuid: previous.uuid }, publish: comment.publish };
   }
 
-  await validateScheduleAssignee(companyUuid, projectUuid, assigneeUuid, tx);
-
-  const template = schedule.template as unknown as ScheduleTemplate;
-  const title = template.title.replace(/{{(date|time|datetime)}}/g, (_, key: keyof typeof local) => local[key]);
-  const created = await createTaskInTx(tx, {
-    companyUuid,
-    projectUuid,
-    createdByUuid,
-    title,
-    description: template.description,
-    priority: template.priority,
-    storyPoints: template.storyPoints,
-  });
-  const taskUuid = created.task.uuid;
-  await createAcceptanceCriteria(taskUuid, template.acceptanceCriteriaItems, tx);
-  const claimed = await claimTaskInTx(tx, {
-    companyUuid,
-    taskUuid,
-    assigneeType: "agent",
-    assigneeUuid,
-    assignedByType: actorType,
-    assignedByUuid: createdByUuid,
-  });
-  const assignment = await createTaskAssignmentActivityInTx(tx, claimed.task, {
-    actorType: "system",
-    actorUuid: uuid,
-    value: { assigneeType: "agent", assigneeUuid, agentUuid: assigneeUuid, assignedBy: createdByUuid, scheduleName: name },
-  });
-
-  return {
-    fields: { outcome: "created", taskUuid },
-    publish: () => {
-      assignment.publish();
-      created.publish();
-      claimed.publish();
-    },
-  };
+  const created = await createScheduledTaskInTx(tx, schedule, scheduledFor, { scheduleName: name });
+  return { fields: { outcome: "created", taskUuid: created.taskUuid }, publish: created.publish };
 }
 
 async function recordRun(

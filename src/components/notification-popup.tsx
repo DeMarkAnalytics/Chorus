@@ -82,6 +82,7 @@ function getTypeIcon(action: string) {
     case "proposal_approved":
     case "task_verified":
       return { Icon: CheckCircle2, color: "text-green-600" };
+    case "at_job_missed":
     case "proposal_rejected":
     case "task_reopened":
       return { Icon: XCircle, color: "text-red-500" };
@@ -141,6 +142,8 @@ function getEntityPath(notification: Notification): string {
     return `${base}/dashboard?panel=${entityUuid}&tab=overview`;
   }
   switch (entityType) {
+    case "at_job":
+      return "/schedules";
     case "task":
       return taskNotificationPath(base, entityUuid, action);
     case "idea":

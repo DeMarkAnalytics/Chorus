@@ -1,7 +1,8 @@
 // src/services/notification-listener.ts
 // Subscribes to EventBus "activity" events and generates notifications.
-// Zero invasion of existing service code — all wiring happens via EventBus.
+// At job misses persist their notification in the transaction that records the event.
 
+import type { AtJob } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import * as notificationService from "./notification.service";
@@ -820,6 +821,22 @@ async function prepareActivityNotifications(
     resolvedCwdHost: typeof value.resolvedCwdHost === "string" ? value.resolvedCwdHost : undefined,
     resolvedRuntimeCwd: typeof value.resolvedRuntimeCwd === "string" ? value.resolvedRuntimeCwd : undefined,
   }));
+}
+
+// The scheduler records this event and its notification atomically so a restart
+// between the commit and the activity broadcast cannot lose the notification.
+export async function createAtJobMissedNotificationInTx(tx: ExtendedTransactionClient, job: AtJob) {
+  const { uuid, companyUuid, projectUuid, name, createdByType, createdByUuid } = job;
+  const project = await tx.project.findUniqueOrThrow({
+    where: { uuid: projectUuid, companyUuid }, select: { name: true },
+  });
+  return notificationService.createInAppNotificationInTx(tx, {
+    companyUuid, projectUuid, projectName: project.name,
+    recipientType: createdByType, recipientUuid: createdByUuid,
+    entityType: "at_job", entityUuid: uuid, entityTitle: name,
+    action: "at_job_missed", message: `At job "${name}" missed its scheduled run.`,
+    actorType: "system", actorUuid: uuid, actorName: "Scheduler",
+  });
 }
 
 export async function handleActivity(event: ActivityEvent): Promise<void> {

@@ -71,6 +71,7 @@ const TOAST_HIDDEN_ACTIONS = new Set(["agent_checkin"]);
 function getEntityPath(entityType: string, entityUuid: string, projectUuid: string, action?: string): string {
   const base = `/projects/${projectUuid}`;
   switch (entityType) {
+    case "at_job": return "/schedules";
     case "task": return taskNotificationPath(base, entityUuid, action);
     // Ideas open in the Dashboard side panel (the /ideas page was removed).
     case "idea": return `${base}/dashboard?panel=${entityUuid}`;
