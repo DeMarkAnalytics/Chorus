@@ -223,6 +223,35 @@ describe("PendingList (en)", () => {
     expect(mockAuthFetch).toHaveBeenCalledWith("/api/pending");
   });
 
+  it("contains a 300-character task title inside the approve dialog and keeps it reachable on hover", async () => {
+    const longTitle = "T".repeat(300);
+    actions.getProposalScopeAction.mockResolvedValue({
+      success: true,
+      data: {
+        documents: [{ title: longTitle, type: "prd" }],
+        tasks: [{ title: longTitle, priority: "high", acCount: 1 }],
+        updatedAt: new Date(NOW).toISOString(),
+      },
+    });
+    renderList([{ ...proposalItem, entity: { ...proposalItem.entity, title: longTitle } }]);
+    fireEvent.click(screen.getByTestId("pending-action-approve_proposal"));
+    const dialog = await screen.findByTestId("pending-action-dialog");
+    const scope = await within(dialog).findByTestId("approval-scope");
+
+    const cls = dialog.className.split(/\s+/);
+    expect(cls).toContain("grid-cols-[minmax(0,1fr)]");
+    expect(cls).toContain("wrap-anywhere");
+    expect(cls).toContain("sm:max-w-lg");
+    expect(cls).toContain("max-w-[calc(100%-2rem)]");
+
+    const spans = [...scope.querySelectorAll("span.truncate")] as HTMLElement[];
+    expect(spans).toHaveLength(2);
+    for (const span of spans) {
+      expect(span.getAttribute("title")).toBe(longTitle);
+      expect(span.className).toContain("min-w-0");
+    }
+  });
+
   it("requires a reason before rejecting", async () => {
     actions.getProposalScopeAction.mockResolvedValue({ success: true, data: { documents: [], tasks: [], updatedAt: new Date(NOW).toISOString() } });
     renderList([proposalItem]);

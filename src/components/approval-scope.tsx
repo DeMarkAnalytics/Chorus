@@ -32,7 +32,7 @@ export function ApprovalScope({ scope, now }: { scope: ApprovalScopeData; now?: 
           <ul className="space-y-1 pl-5">
             {scope.documents.map((doc, i) => (
               <li key={`${doc.title}-${i}`} className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="truncate">{doc.title}</span>
+                <span className="min-w-0 truncate" title={doc.title}>{doc.title}</span>
                 <Badge variant="outline" className="text-[10px]">
                   {DOC_TYPES.has(doc.type) ? t(`docType.${doc.type}`) : doc.type}
                 </Badge>
@@ -52,7 +52,7 @@ export function ApprovalScope({ scope, now }: { scope: ApprovalScopeData; now?: 
           <ul className="space-y-1 pl-5">
             {scope.tasks.map((task, i) => (
               <li key={`${task.title}-${i}`} className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="truncate">{task.title}</span>
+                <span className="min-w-0 truncate" title={task.title}>{task.title}</span>
                 {task.priority && (
                   <Badge variant="outline" className="text-[10px]">
                     {PRIORITIES.has(task.priority) ? t(`priority.${task.priority}`) : task.priority}
