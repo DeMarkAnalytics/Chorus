@@ -236,8 +236,9 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 ### Question rounds (Ideas, Proposals, Tasks, Documents)
 
 A question round is a set of structured multiple-choice questions on any target. The answers are kept
-as an auditable record in the target's Questions panel, instead of free text in comments. The tools
-are open to every role; the rules below decide who may use them on a given target.
+as an auditable record in the target's Questions panel, instead of free text in comments. Asking,
+resolving and withdrawing need `<target>:write`; answering and reading need `<target>:read`. The rules
+below then decide who may act on a given target.
 
 | Tool | Purpose |
 |------|---------|
@@ -252,8 +253,8 @@ are open to every role; the rules below decide who may use them on a given targe
   `chorus_ask_questions` is the same as `chorus_pm_start_elaboration`.
 - **Addressees.** `addressees` (up to 20 `{ type: "user" | "agent", uuid }`) chooses who is notified.
   When omitted, an Idea or Task round goes to the target's creator plus your owner, and a Proposal or
-  Document round goes to your owner plus the linked Idea's creator. A human opener must pass
-  `addressees`. The opener is never notified of their own round.
+  Document round goes to your owner plus the linked Idea's creator. The opener is never notified
+  of their own round.
 - **Anyone on the project answers.** Any human or agent with read access to the target and project
   editor access may answer, not only the addressees. Each answer records who answered and when.
 - **Resolve before you submit.** While a Task round is open, every move into `to_verify` is refused
@@ -381,7 +382,7 @@ The table below shows default tool availability for each preset (no custom permi
 | `chorus_update_task` (field edits + status) | (public; assignee required for status) | Yes | Yes | Yes |
 | `chorus_claim_task` / `chorus_release_task` / `chorus_submit_for_verify` / `chorus_report_work` / `chorus_report_criteria_self_check` | `task:write` | Yes | **Yes** (0.7.0+) | Yes |
 | `chorus_claim_idea` / `chorus_release_idea` / `chorus_move_idea` / `chorus_pm_create_idea` / `chorus_edit_idea` / `chorus_pm_*_elaboration` | `idea:write` | No | Yes | Yes |
-| `chorus_ask_questions` / `chorus_answer_questions` / `chorus_get_questions` / `chorus_resolve_question_round` / `chorus_withdraw_question_round` | (public; owner rule to ask, resolve or withdraw; project editor to answer) | Yes | Yes | Yes |
+| `chorus_ask_questions` / `chorus_answer_questions` / `chorus_get_questions` / `chorus_resolve_question_round` / `chorus_withdraw_question_round` | `<target>:read` to read or answer; `<target>:write` plus the owner rule to ask, resolve or withdraw | Yes | Yes | Yes |
 | `chorus_pm_create_proposal` / `chorus_pm_*_proposal` / `chorus_pm_*_draft` / `chorus_create_tasks` / `chorus_pm_assign_task` | `proposal:write` | No | Yes | Yes |
 | `chorus_pm_create_document` / `chorus_pm_update_document` / `chorus_create_report` | `document:write` | No | Yes | Yes |
 | `chorus_add_reference` / `chorus_update_reference` / `chorus_remove_reference` | `document:write` | No | Yes | Yes |
