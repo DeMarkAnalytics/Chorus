@@ -630,11 +630,28 @@ export async function createAssignmentNotification(
   publishNotification(params, result.notification.uuid, unreadCount, wake, !result.created);
 }
 
+// Persist an in-app-only notification in the same transaction as its source event.
+export async function createInAppNotificationInTx(
+  tx: ExtendedTransactionClient,
+  params: NotificationCreateParams,
+) {
+  const { companyUuid, projectUuid, recipientType, recipientUuid } = params;
+  const recipient = { type: recipientType, uuid: recipientUuid };
+  if (!await canActorAccessProject(companyUuid, recipient, projectUuid, "viewer", tx)) return;
+  const notification = await tx.notification.create({ data: notificationData(params) });
+  return {
+    publish: async () => {
+      const unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
+      publishNotification(params, notification.uuid, unreadCount, { suppressWake: true });
+    },
+  };
+}
+
 function publishNotification(
   params: NotificationCreateParams,
   notificationUuid: string,
   unreadCount: number,
-  wake: Awaited<ReturnType<typeof createTurnAndResolveTarget>>,
+  wake: Partial<Awaited<ReturnType<typeof createTurnAndResolveTarget>>>,
   wakeRecoveryOnly = false,
 ) {
   eventBus.emit(`notification:${params.recipientType}:${params.recipientUuid}`, {

@@ -6,8 +6,10 @@ const { findMany, runDueSchedule } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: { schedule: { findMany } } }));
+vi.mock("../at-job-runner.service", () => ({ pollAtJobs: vi.fn() }));
 vi.mock("../schedule-runner.service", () => ({ MAX_TICK_LATENESS_MS: 90_000, runDueSchedule }));
 
+import { pollAtJobs } from "../at-job-runner.service";
 import { pollSchedules, startScheduler, stopScheduler } from "../scheduler";
 
 type DueSchedule = { uuid: string; nextRunAt: Date };
@@ -60,6 +62,7 @@ describe("scheduler", () => {
 
     expect(vi.getTimerCount()).toBe(0);
     expect(findMany).not.toHaveBeenCalled();
+    expect(pollAtJobs).not.toHaveBeenCalled();
   });
 
   it("starts once per process and polls again after 30 seconds", async () => {
@@ -71,12 +74,14 @@ describe("scheduler", () => {
     startScheduler();
     expect(vi.getTimerCount()).toBe(1);
     await vi.advanceTimersByTimeAsync(0);
+    expect(pollAtJobs).toHaveBeenCalledTimes(1);
     const initialQueries = findMany.mock.calls.length;
     expect(initialQueries).toBe(3);
 
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(findMany).toHaveBeenCalledTimes(initialQueries * 2);
+    expect(pollAtJobs).toHaveBeenCalledTimes(2);
   });
 
   it("starts timely ticks before the downtime backlog", async () => {

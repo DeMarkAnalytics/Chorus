@@ -281,6 +281,21 @@ describe("NotificationPopup — pending staleness + digest (D8/D9)", () => {
     expect(pushSpy).toHaveBeenCalledWith(`/pending?project=${PROJECT_UUID}`);
   });
 
+  it("opens Schedules from a missed at job notification", async () => {
+    const notification = {
+      ...reportNotification(), entityType: "at_job", entityTitle: "Renew cert",
+      action: "at_job_missed", actorType: "system", actorName: "Scheduler",
+    };
+    const payload = { notifications: [notification], unreadCount: 1 };
+    fixtureQueue.push(payload, payload);
+    render(<NotificationPopup onClose={vi.fn()} />);
+
+    const label = await screen.findByText("At job missed its scheduled run");
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(label.closest("button")!);
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith("/schedules"));
+  });
+
   it("renders the Chinese pending_digest label", async () => {
     currentLocale = "zh";
     const digest = { ...reportNotification(), uuid: "d", entityType: "project", action: "pending_digest" };
