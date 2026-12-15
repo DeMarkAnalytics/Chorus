@@ -1,0 +1,8 @@
+## before: 3 turns, 3 answered-notifs
+round ddd1b16a-b2a3-49aa-a1e7-d9ff0cf67d32
+## Helper (not an addressee) answers x1
+{"isError":false,"s":"pending_answers"}
+## after partial: 3 turns, 3 answered-notifs
+{"isError":false,"s":"answered"}
+## after complete: 4 turns, 4 answered-notifs
+{"isError":false,"s":"resolved"}

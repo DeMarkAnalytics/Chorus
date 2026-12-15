@@ -1,0 +1,9 @@
+       trigger        |             sessionUuid              |   status    
+----------------------+--------------------------------------+-------------
+ questions_answered   | bff20a55-ed8b-4ad7-8b33-ea66d83a1336 | interrupted
+ questions_answered   | 21694fc7-0ac9-403d-b347-5911d973ceec | ended
+ questions_answered   | ecbda3d5-19d5-432a-a204-3dc427c6c086 | ended
+ elaboration          | 9e271ec9-ac3b-44d9-b95e-773b38580465 | ended
+ elaboration_verified | 9e271ec9-ac3b-44d9-b95e-773b38580465 | ended
+(5 rows)
+

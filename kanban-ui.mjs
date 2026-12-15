@@ -1,0 +1,22 @@
+// Usage: node kanban-ui.mjs <projectUuid> <cardTitle> <shotPrefix>: drags the card into "To Verify" and captures the result.
+import { readFileSync } from "node:fs";
+const { chromium } = await import("/workspace/wt-chorus-question-checkpoint/node_modules/playwright/index.mjs");
+const [proj, title, shot] = process.argv.slice(2);
+const B = "http://172.17.0.1:8651";
+const pw = readFileSync(`${process.env.HOME}/.config/homer-qcheck/env`, "utf8").match(/DEFAULT_PASSWORD=(.*)/)[1].trim();
+const browser = await chromium.launch();
+const page = await (await browser.newContext({ viewport: { width: 1600, height: 1000 } })).newPage();
+await page.request.post(`${B}/api/auth/default-login`, { data: { email: "admin@chorus.local", password: pw } });
+await page.goto(`${B}/projects/${proj}/tasks`, { waitUntil: "networkidle" });
+const card = page.getByText(title).first();
+const col = page.getByText("To Verify", { exact: true }).first();
+const c = await card.boundingBox(), d = await col.boundingBox();
+await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+await page.mouse.down();
+for (let i = 1; i <= 20; i++) await page.mouse.move(c.x + (d.x + 80 - c.x) * i / 20, c.y + (d.y + 150 - c.y) * i / 20);
+await page.mouse.up();
+await page.waitForTimeout(1500);
+await page.screenshot({ path: `${shot}-kanban.png` });
+const toasts = await page.locator("[data-sonner-toast]").allInnerTexts();
+console.log(JSON.stringify({ toasts }));
+await browser.close();

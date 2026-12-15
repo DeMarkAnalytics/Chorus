@@ -1,0 +1,8 @@
+## Helper tries to resolve (not opener)
+{"isError":true,"text":"{\"error\":{\"code\":\"NOT_OWNER\",\"message\":\"Only the opener can resolve this question round\"}}"}
+## Opener resolves
+{"isError":false,"r":{"status":"resolved","resolvedAt":"2026-12-15T18:17:50.701Z"}}
+## submit_for_verify
+{"isError":false,"r":{"uuid":"05355554-ca48-4066-a5fb-4f849cb979d9","status":"to_verify"}}
+## status
+{"status":"to_verify","questionRounds":{"open":false,"pendingRoundUuid":null}}

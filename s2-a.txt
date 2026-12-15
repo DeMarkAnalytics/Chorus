@@ -1,0 +1,6 @@
+## ask (proposal)
+{"isError":false,"r":{"uuid":"10ed5ecd-5ef4-4af2-830d-46a1d0a260df","status":"pending_answers","addressees":[{"type":"user","uuid":"06d5f597-5bf4-42f1-83eb-96a34cdd0f74"}]}}
+## Helper asks (not creator)
+{"isError":true,"text":"Missing agent capability: proposal:write"}
+## submit while pending
+{"isError":true,"text":"{\"error\":{\"code\":\"OPEN_QUESTION_ROUND\",\"message\":\"OPEN_QUESTION_ROUND: question round 10ed5ecd-5ef4-4af2-830d-46a1d0a260df on this proposal is still open; its opener must resolve or withdraw it first\",\"roundUuid\":\"10ed5ecd-5ef4-4af2-830d-46a1d0a260df\"}}"}

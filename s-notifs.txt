@@ -1,0 +1,20 @@
+ recipientType |          action           | entityType |        createdAt        
+---------------+---------------------------+------------+-------------------------
+ user          | questions_requested       | task       | 2026-12-15 18:16:39.981
+ agent         | questions_answered        | task       | 2026-12-15 18:17:00.974
+ user          | task_submitted_for_verify | task       | 2026-12-15 18:17:50.938
+ user          | idea_claimed              | idea       | 2026-12-15 18:17:57.91
+ user          | elaboration_answered      | idea       | 2026-12-15 18:17:58.097
+ user          | questions_requested       | proposal   | 2026-12-15 18:18:06.623
+ agent         | questions_answered        | proposal   | 2026-12-15 18:18:14.883
+ user          | questions_requested       | document   | 2026-12-15 18:18:44.609
+ agent         | questions_answered        | document   | 2026-12-15 18:18:54.443
+ user          | questions_requested       | document   | 2026-12-15 18:18:57.751
+ user          | idea_claimed              | idea       | 2026-12-15 18:19:13.055
+ user          | elaboration_requested     | idea       | 2026-12-15 18:19:13.323
+ user          | elaboration_requested     | idea       | 2026-12-15 18:19:13.323
+ agent         | elaboration_answered      | idea       | 2026-12-15 18:19:22.067
+ user          | elaboration_answered      | idea       | 2026-12-15 18:19:22.067
+ agent         | elaboration_verified      | idea       | 2026-12-15 18:19:24.964
+(16 rows)
+

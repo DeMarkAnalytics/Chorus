@@ -1,0 +1,18 @@
+        action        | targetType | count 
+----------------------+------------+-------
+ questions_answered   | document   |     1
+ questions_opened     | document   |     2
+ questions_resolved   | document   |     1
+ questions_withdrawn  | document   |     1
+ elaboration_answered | idea       |     1
+ elaboration_skipped  | idea       |     1
+ elaboration_started  | idea       |     1
+ elaboration_verified | idea       |     1
+ questions_answered   | proposal   |     1
+ questions_opened     | proposal   |     1
+ questions_resolved   | proposal   |     1
+ questions_answered   | task       |     1
+ questions_opened     | task       |     1
+ questions_resolved   | task       |     1
+(14 rows)
+

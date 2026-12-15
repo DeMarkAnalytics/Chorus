@@ -1,0 +1,32 @@
+[Chorus] credentials resolved from: flag
+[Chorus] authenticated as Opener (dc1814e7-cf58-4ee8-9c5e-9db2752ef5d6)
+Chorus daemon
+  Version: chorus v0.24.1-demark.3
+  Server: http://172.17.0.1:8651
+  Agent: Opener (dc1814e7-cf58-4ee8-9c5e-9db2752ef5d6)
+  Agent type: claude-code
+  Permission: YOLO ⚠  (full autonomy — Bash/write/any command)
+  Credentials: source: flag
+  Connection: connecting…
+  claude CLI: found: /tmp/homer-790220f4-e2e/bin/claude
+  Config: /tmp/homer-790220f4-e2e/home/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] ⚠ PERMISSION MODE: YOLO — the woken agent has FULL autonomy (Bash, file writes, any command) under this daemon's API key. Run only in a trusted/sandboxed environment. To restrict permissions, use --chorus-only (or CHORUS_CHORUS_ONLY=1).
+[Chorus] serving path: /tmp/homer-790220f4-e2e/cwd
+[Chorus] browse roots: /tmp/homer-790220f4-e2e/home (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://172.17.0.1:8651/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 70bd5759-fe39-4545-9391-4f5a67eb1ef8 (cwd=/tmp/homer-790220f4-e2e/cwd)
+[Chorus] control: deliver_turn for connection 70bd5759-fe39-4545-9391-4f5a67eb1ef8 (turn da5eb57a-ce7c-42c7-8e87-e0d12e0722e0)
+[Chorus] lineage: task:05355554-ca48-4066-a5fb-4f849cb979d9 → root none, direct none (no_proposal)
+[Chorus] ▶ wake: questions_answered → task:05355554-ca48-4066-a5fb-4f849cb979d9
+[Chorus] wake failed for entity:task:05355554-ca48-4066-a5fb-4f849cb979d9: DirectoryDiscoveryError: OUTSIDE_ROOT
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] execution-state uploaded (1 active)
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 05355554-ca48-4066-a5fb-4f849cb979d9 → running
+[Chorus] advanced turn for session 05355554-ca48-4066-a5fb-4f849cb979d9 → interrupted
+[Chorus] execution-state uploaded (0 active)
+[Chorus] shutting down daemon...
+[Chorus] SSE connection closed

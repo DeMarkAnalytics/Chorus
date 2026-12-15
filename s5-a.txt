@@ -1,0 +1,4 @@
+## start_elaboration
+{"isError":false,"r":{"roundUuid":"acdfad71-966e-41e4-bf00-8a37bdf5cb11","status":"pending_answers","roundNumber":1}}
+## generic get_questions on idea
+{"open":true,"pendingRoundUuid":"acdfad71-966e-41e4-bf00-8a37bdf5cb11","n":1}

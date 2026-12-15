@@ -1,0 +1,72 @@
+[Chorus] credentials resolved from: flag
+[Chorus] authenticated as Opener (dc1814e7-cf58-4ee8-9c5e-9db2752ef5d6)
+Chorus daemon
+  Version: chorus v0.24.1-demark.3
+  Server: http://172.17.0.1:8651
+  Agent: Opener (dc1814e7-cf58-4ee8-9c5e-9db2752ef5d6)
+  Agent type: claude-code
+  Permission: YOLO ⚠  (full autonomy — Bash/write/any command)
+  Credentials: source: flag
+  Connection: connecting…
+  claude CLI: found: /tmp/homer-790220f4-e2e/bin/claude
+  Config: /tmp/homer-790220f4-e2e/home/.chorus/daemon.json (not found — using flags/env/defaults)
+
+[Chorus] ⚠ PERMISSION MODE: YOLO — the woken agent has FULL autonomy (Bash, file writes, any command) under this daemon's API key. Run only in a trusted/sandboxed environment. To restrict permissions, use --chorus-only (or CHORUS_CHORUS_ONLY=1).
+[Chorus] serving path: /tmp/homer-790220f4-e2e/home/cwd
+[Chorus] browse roots: /tmp/homer-790220f4-e2e/home (discovery only; no connections created)
+[Chorus] daemon starting — subscribing to http://172.17.0.1:8651/api/events/notifications
+[Chorus] SSE connection established
+[Chorus] daemon running. Waiting for task dispatches (Ctrl+C to stop).
+[Chorus] registered as connection 603fe121-9764-4028-8802-760dd7561bcf (cwd=/tmp/homer-790220f4-e2e/home/cwd)
+[Chorus] control: deliver_turn for connection 603fe121-9764-4028-8802-760dd7561bcf (turn 8570a19e-ab74-48bf-a915-a157121fc750)
+[Chorus] lineage: proposal:3944ac22-c9af-4f68-880e-d11823c548c7 → root a91b1441-26eb-4b60-b1e7-fcbe24df124f, direct a91b1441-26eb-4b60-b1e7-fcbe24df124f (root_idea)
+[Chorus] ▶ wake: questions_answered → proposal:3944ac22-c9af-4f68-880e-d11823c548c7
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session e2379e2c-045a-5087-96b3-edeca455397a (Chorus anchor a91b1441-26eb-4b60-b1e7-fcbe24df124f) — take over with: claude --resume e2379e2c-045a-5087-96b3-edeca455397a
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session a91b1441-26eb-4b60-b1e7-fcbe24df124f → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session a91b1441-26eb-4b60-b1e7-fcbe24df124f → ended
+[Chorus] ✓ wake done: proposal:3944ac22-c9af-4f68-880e-d11823c548c7 (exit=0, 5073ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 603fe121-9764-4028-8802-760dd7561bcf (turn 628335fb-2e9a-4988-8e68-7f80efbbdf7b)
+[Chorus] lineage: document:e7953e64-9623-4de8-8cae-7df74cce0684 → root none, direct none (standalone_document)
+[Chorus] ▶ wake: questions_answered → document:e7953e64-9623-4de8-8cae-7df74cce0684
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session 38342c2a-7279-5db3-8a68-029f35e4d38d (Chorus anchor e7953e64-9623-4de8-8cae-7df74cce0684) — take over with: claude --resume 38342c2a-7279-5db3-8a68-029f35e4d38d
+[Chorus] execution-state uploaded (1 active)
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session e7953e64-9623-4de8-8cae-7df74cce0684 → running
+[Chorus] advanced turn for session e7953e64-9623-4de8-8cae-7df74cce0684 → ended
+[Chorus] ✓ wake done: document:e7953e64-9623-4de8-8cae-7df74cce0684 (exit=0, 5093ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 603fe121-9764-4028-8802-760dd7561bcf (turn e82cb95f-12fa-4898-b5df-7104b6579f4e)
+[Chorus] lineage: idea:1aaff4f2-22f4-4892-81aa-374644fe0d45 → root 1aaff4f2-22f4-4892-81aa-374644fe0d45, direct 1aaff4f2-22f4-4892-81aa-374644fe0d45 (root_idea)
+[Chorus] ▶ wake: elaboration_answered → idea:1aaff4f2-22f4-4892-81aa-374644fe0d45
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session c86a32cd-a61d-53c1-b77e-b485bc38e786 (Chorus anchor 1aaff4f2-22f4-4892-81aa-374644fe0d45) — take over with: claude --resume c86a32cd-a61d-53c1-b77e-b485bc38e786
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 1aaff4f2-22f4-4892-81aa-374644fe0d45 → running
+[Chorus] execution-state uploaded (1 active)
+[Chorus] control: deliver_turn for connection 603fe121-9764-4028-8802-760dd7561bcf (turn 206fcde4-44d1-4fe7-8bbd-c7b4e0eed72d)
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] advanced turn for session 1aaff4f2-22f4-4892-81aa-374644fe0d45 → ended
+[Chorus] ✓ wake done: idea:1aaff4f2-22f4-4892-81aa-374644fe0d45 (exit=0, 5087ms)
+[Chorus] ▶ wake: elaboration_verified → idea:1aaff4f2-22f4-4892-81aa-374644fe0d45
+[Chorus] spawning new session c86a32cd-a61d-53c1-b77e-b485bc38e786 (Chorus anchor 1aaff4f2-22f4-4892-81aa-374644fe0d45) — take over with: claude --resume c86a32cd-a61d-53c1-b77e-b485bc38e786
+[Chorus] execution-state uploaded (0 active)
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session 1aaff4f2-22f4-4892-81aa-374644fe0d45 → running
+[Chorus] advanced turn for session 1aaff4f2-22f4-4892-81aa-374644fe0d45 → ended
+[Chorus] ✓ wake done: idea:1aaff4f2-22f4-4892-81aa-374644fe0d45 (exit=0, 5099ms)
+[Chorus] execution-state uploaded (0 active)
+[Chorus] control: deliver_turn for connection 603fe121-9764-4028-8802-760dd7561bcf (turn e89e28db-35a9-4cba-a219-b48796962bb6)
+[Chorus] ▶ wake: questions_answered → document:e7953e64-9623-4de8-8cae-7df74cce0684
+[Chorus] backfill re-derived 1 pending turn(s) from the turn table
+[Chorus] spawning new session 38342c2a-7279-5db3-8a68-029f35e4d38d (Chorus anchor e7953e64-9623-4de8-8cae-7df74cce0684) — take over with: claude --resume 38342c2a-7279-5db3-8a68-029f35e4d38d
+[Chorus] execution-state uploaded (1 active)
+[Chorus] execution-state uploaded (1 active)
+[Chorus] advanced turn for session e7953e64-9623-4de8-8cae-7df74cce0684 → running
+[Chorus] advanced turn for session e7953e64-9623-4de8-8cae-7df74cce0684 → ended
+[Chorus] ✓ wake done: document:e7953e64-9623-4de8-8cae-7df74cce0684 (exit=0, 5093ms)
+[Chorus] execution-state uploaded (0 active)

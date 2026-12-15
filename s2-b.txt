@@ -1,0 +1,12 @@
+## state
+{"open":true,"rounds":[{"status":"answered","by":["user"]}]}
+## submit while answered
+{"isError":true,"text":"{\"error\":{\"code\":\"OPEN_QUESTION_ROUND\",\"message\":\"OPEN_QUESTION_ROUND: question round 10ed5ecd-5ef4-4af2-830d-46a1d0a260df on this proposal is still open; its opener must resolve or withdraw it first\",\"roundUuid\":\"10ed5ecd-5ef4-4af2-830d-46a1d0a260df\"}}"}
+## resolve
+{"isError":false,"s":"resolved"}
+## submit after resolve
+{"isError":true,"t":"Failed to submit Proposal: Proposal validation failed:\n[error] Proposal must contain at least one document draft\n[error] Proposal must contain at least one task draft\n[warning] Proposal should contain"}
+## submit after resolve
+{"isError":true,"t":"Failed to submit Proposal: Proposal validation failed:\n[error] Document draft \"PRD\" must have content with at least 100 characters\n[warning] Proposal should contain at least one tech design document draft\n[info] No task draft declares a kind; impleme"}
+{"isError":true,"t":"Failed to submit Proposal: Proposal validation failed:\n[error] Document draft \"PRD\" must have content with at least 100 characters\n[warning] Proposal should contain at least one tech design document draft\n[info] No task draft declares a kind; impleme"}
+{"isError":false,"t":"{\n  \"uuid\": \"3944ac22-c9af-4f68-880e-d11823c548c7\",\n  \"status\": \"pending\"\n}"}

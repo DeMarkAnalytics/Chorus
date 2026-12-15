@@ -1,0 +1,10 @@
+## submit_for_verify
+{"isError":true,"text":"{\"error\":{\"code\":\"OPEN_QUESTION_ROUND\",\"message\":\"OPEN_QUESTION_ROUND: question round 7629fe87-761a-4350-a99e-b7e7f0131134 on this task is still open; its opener must resolve or withdraw it first\",\"roundUuid\":\"7629fe87-761a-4350-a99e-b7e7f0131134\"}}"}
+## update_task to_verify
+{"isError":true,"text":"{\"error\":{\"code\":\"OPEN_QUESTION_ROUND\",\"message\":\"OPEN_QUESTION_ROUND: question round 7629fe87-761a-4350-a99e-b7e7f0131134 on this task is still open; its opener must resolve or withdraw it first\",\"roundUuid\":\"7629fe87-761a-4350-a99e-b7e7f0131134\"}}"}
+## report_work to_verify
+{"isError":true,"text":"{\"error\":{\"code\":\"OPEN_QUESTION_ROUND\",\"message\":\"OPEN_QUESTION_ROUND: question round 7629fe87-761a-4350-a99e-b7e7f0131134 on this task is still open; its opener must resolve or withdraw it first\",\"roundUuid\":\"7629fe87-761a-4350-a99e-b7e7f0131134\"},\"reportSaved\":true}"}
+## REST PATCH /api/tasks (admin)
+{"success":false,"error":{"code":"OPEN_QUESTION_ROUND","message":"OPEN_QUESTION_ROUND: question round 7629fe87-761a-4350-a99e-b7e7f0131134 on this task is still open; its opener must resolve or withdraw it first","details":{"roundUuid":"7629fe87-761a-4350-a99e-b7e7f0131134","roundNumber":1,"targetType":"task","targetUuid":"05355554-ca48-4066-a5fb-4f849cb979d9"}}}
+## status
+{"status":"in_progress","questionRounds":{"open":true,"pendingRoundUuid":"7629fe87-761a-4350-a99e-b7e7f0131134"}}

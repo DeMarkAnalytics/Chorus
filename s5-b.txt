@@ -1,0 +1,10 @@
+## legacy get_elaboration after human answer
+{"elaborationStatus":"validating","rounds":[{"status":"answered","by":["user"]}],"summary":{"totalQuestions":2,"answeredQuestions":2,"validatedRounds":1,"pendingRound":null}}
+## gateway validate by Gate (idea:admin, non-assignee)
+{"isError":false,"t":"{\n  \"ideaUuid\": \"1aaff4f2-22f4-4892-81aa-374644fe0d45\",\n  \"depth\": \"minimal\",\n  \"status\": \"resolved\",\n  \"rounds\": [\n    {\n      \"uuid\": \"acdfad71-966e-41e4-bf00-8a37bdf5cb11\",\n      \"roundNumber\": 1,\n      \"status\": \"answered\",\n      \"isAppended\": false,\n      \"createdBy\": {\n        \"type\": \"agent\","}
+## legacy get_elaboration after resolve
+{"status":"resolved","rounds":["answered"]}
+## generic view after resolve
+{"open":false,"rounds":["resolved"]}
+## resolve_question_round on idea round
+{"isError":true,"text":"{\"error\":{\"code\":\"INVALID_PARAM\",\"message\":\"Idea rounds are resolved by resolving the Idea's elaboration\"}}"}

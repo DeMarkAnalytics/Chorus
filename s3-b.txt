@@ -1,0 +1,10 @@
+## state after human answer
+{"open":true,"rounds":[{"status":"answered","by":["user"]}]}
+## update document while answered round open
+{"isError":false}
+## resolve
+{"isError":false,"s":"resolved"}
+## round 2 then withdraw
+ebeeec2f-5228-4b32-8684-deb37e15f8f6 round 2
+{"isError":false,"s":"withdrawn"}
+{"open":false,"pendingRoundUuid":null}

@@ -1,0 +1,6 @@
+## ask (document)
+{"isError":false,"r":{"uuid":"5b12143a-c12b-4277-a5eb-a1cad56c09b8","status":"pending_answers","addressees":[{"type":"user","uuid":"06d5f597-5bf4-42f1-83eb-96a34cdd0f74"}]}}
+## update document while round open
+{"isError":false,"t":"{\n  \"uuid\": \"e7953e64-9623-4de8-8cae-7df74cce0684\",\n  \"version\": 2\n}"}
+## get_document questionRounds
+{"open":true,"pendingRoundUuid":"5b12143a-c12b-4277-a5eb-a1cad56c09b8"}
