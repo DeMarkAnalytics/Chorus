@@ -233,8 +233,9 @@ chorus_report_criteria_self_check({
 
 ### Step 8: Submit for Verification
 
-> **Resolve or withdraw any question round you opened first.** While one is open, every move into
-> `to_verify` is refused with `OPEN_QUESTION_ROUND` and the round's UUID.
+> **Close open question rounds first.** While any round on the task is open, every move into
+> `to_verify` is refused with `OPEN_QUESTION_ROUND` and the round's UUID. Resolve or withdraw a round
+> you opened; ask the opener to close one you did not.
 
 Submit:
 ```
