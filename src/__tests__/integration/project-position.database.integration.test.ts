@@ -78,7 +78,8 @@ describe.skipIf(!url)("project position — real PostgreSQL", () => {
     expect(await names(groupUuid)).toEqual(["fresh", "b", "c", "a"]);
   });
 
-  describe.each([["a group", () => groupUuid], ["Ungrouped", () => null]] as const)("in %s", (_label, scope) => {
+  const scopes: [string, () => string | null][] = [["a group", () => groupUuid], ["Ungrouped", () => null]];
+  describe.each(scopes)("in %s", (_label, scope) => {
     it("renumbers densely, keeps hidden projects in place, and a null anchor goes first", async () => {
       await addProject("h", scope(), true);
       await addProject("a", scope()); await addProject("b", scope());

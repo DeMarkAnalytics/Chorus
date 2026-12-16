@@ -4,11 +4,8 @@ export interface ProjectOrderKey { sortOrder: number | null; updatedAt: string |
 // NULL sortOrder (never positioned) first, then newest first. A tie keeps the input order, which the API
 // already gives as updatedAt desc, id asc.
 export function compareProjectsInGroup(a: ProjectOrderKey, b: ProjectOrderKey): number {
-  if (a.sortOrder === null || b.sortOrder === null) {
-    if (a.sortOrder === b.sortOrder) return byRecency(a, b);
-    return a.sortOrder === null ? -1 : 1;
-  }
-  return a.sortOrder - b.sortOrder || byRecency(a, b);
+  // Positions are dense from 0, so -1 sorts an unpositioned project ahead of every positioned one.
+  return (a.sortOrder ?? -1) - (b.sortOrder ?? -1) || byRecency(a, b);
 }
 
 const byRecency = (a: ProjectOrderKey, b: ProjectOrderKey) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();

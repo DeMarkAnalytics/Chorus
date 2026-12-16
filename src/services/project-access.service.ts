@@ -306,13 +306,17 @@ export async function manageableProjectUuids(
   const principal = membershipPrincipal(auth);
   const uuids = projects.map((p) => p.uuid);
   const groupUuids = [...new Set(projects.flatMap((p) => (p.groupUuid ? [p.groupUuid] : [])))];
-  const [direct, adminProjects, groupRoles, adminGroups, liveGroups, first] = await Promise.all([
+  const [direct, groupRoles, first] = await Promise.all([
     principal && uuids.length ? prisma.projectMember.findMany({ where: { companyUuid, userUuid: principal, projectUuid: { in: uuids } }, select: { projectUuid: true, role: true } }) : [],
-    principal && uuids.length ? prisma.projectMember.findMany({ where: { companyUuid, role: "admin", projectUuid: { in: uuids } }, select: { projectUuid: true } }) : [],
     principal && groupUuids.length ? prisma.projectGroupMember.findMany({ where: { companyUuid, userUuid: principal, groupUuid: { in: groupUuids } }, select: { groupUuid: true, role: true } }) : [],
-    principal && groupUuids.length ? prisma.projectGroupMember.findMany({ where: { companyUuid, role: "admin", groupUuid: { in: groupUuids } }, select: { groupUuid: true } }) : [],
-    principal && groupUuids.length ? prisma.projectGroup.findMany({ where: { companyUuid, uuid: { in: groupUuids } }, select: { uuid: true } }) : [],
     principal ? firstCompanyUser(companyUuid, prisma, auth) : null,
+  ]);
+  // The automatic-admin fallbacks apply to the company's first user only, so nobody else needs these reads.
+  const isFirst = principal !== null && principal === first;
+  const [adminProjects, adminGroups, liveGroups] = await Promise.all([
+    isFirst && uuids.length ? prisma.projectMember.findMany({ where: { companyUuid, role: "admin", projectUuid: { in: uuids } }, select: { projectUuid: true } }) : [],
+    isFirst && groupUuids.length ? prisma.projectGroupMember.findMany({ where: { companyUuid, role: "admin", groupUuid: { in: groupUuids } }, select: { groupUuid: true } }) : [],
+    isFirst && groupUuids.length ? prisma.projectGroup.findMany({ where: { companyUuid, uuid: { in: groupUuids } }, select: { uuid: true } }) : [],
   ]);
   const directRole = new Map(direct.map((m) => [m.projectUuid, m.role]));
   const hasProjectAdmin = new Set(adminProjects.map((m) => m.projectUuid));
@@ -321,10 +325,10 @@ export async function manageableProjectUuids(
   const live = new Set(liveGroups.map((g) => g.uuid));
   const manageable = new Set<string>();
   for (const p of projects) {
-    const automaticGroupAdmin = p.groupUuid && principal && live.has(p.groupUuid) && !hasGroupAdmin.has(p.groupUuid) && principal === first;
+    const automaticGroupAdmin = p.groupUuid && live.has(p.groupUuid) && !hasGroupAdmin.has(p.groupUuid) && isFirst;
     const group = automaticGroupAdmin ? "admin" : (p.groupUuid && groupRole.get(p.groupUuid)) || null;
     const local = directRole.get(p.uuid) ?? null;
-    const automaticProjectAdmin = principal && principal === first && group !== "admin" && local !== "admin"
+    const automaticProjectAdmin = isFirst && group !== "admin" && local !== "admin"
       && !hasProjectAdmin.has(p.uuid) && !(p.groupUuid && live.has(p.groupUuid));
     const level = resolveInheritedAccessLevel(p.visibility, automaticProjectAdmin ? "admin" : local, group);
     if (levelAtLeast(level, requiredLevelForOperation("manage_project", p.visibility))) manageable.add(p.uuid);
