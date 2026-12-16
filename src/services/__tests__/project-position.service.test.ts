@@ -247,6 +247,13 @@ describe("moveProjectToGroup with afterProjectUuid", () => {
     expect(fixture.writes).toEqual([]);
     expect(row("p").groupUuid).toBe("g");
   });
+  it("answers 404 when the anchor becomes invisible before the lock is granted, and writes nothing", async () => {
+    seed("g", "p"); seed("t", "a", "b");
+    fixture.onLock = () => { row("a").visibility = "private"; };
+    await expect(into("editor", "p", "t", "a")).rejects.toMatchObject({ status: 404 });
+    expect(fixture.writes).toEqual([]);
+    expect(row("p").groupUuid).toBe("g");
+  });
   it("with the project's own group as target, repositions it instead", async () => {
     seed("g", "a", "b", "c");
     expect(await into("editor", "c", "g", "a")).toMatchObject({ uuid: "c", groupUuid: "g" });

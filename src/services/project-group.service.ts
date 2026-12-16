@@ -456,6 +456,7 @@ export async function moveProjectToGroup(
     const preview = await getProjectGroupMovePreview(actor, projectUuid, targetGroupUuid, tx);
     if (preview.requiresConfirmation || confirmationToken !== undefined) assertAccessConfirmation(preview.confirmationToken, confirmationToken);
     if (locked.groupUuid === targetGroupUuid) return locked;
+    if (afterProjectUuid !== undefined) await requirePositionAnchor(actor, targetGroupUuid, projectUuid, afterProjectUuid, tx);
     if (!targetGroupUuid && locked.groupUuid) {
       const source = await tx.projectGroup.findFirst({
         where: { companyUuid, uuid: locked.groupUuid }, select: { uuid: true },
