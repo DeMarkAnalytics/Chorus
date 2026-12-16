@@ -1,0 +1,12 @@
+[
+ {
+  "name": "material3",
+  "thumb": [
+   145,
+   399
+  ],
+  "mae": 8.11,
+  "pct_pixels_diff_gt32": 10.45,
+  "pct_blocks4_diff_gt32": 1.85
+ }
+]

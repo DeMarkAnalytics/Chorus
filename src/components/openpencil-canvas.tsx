@@ -17,12 +17,16 @@ export interface OpenPencilMetrics {
 
 interface Props {
   src: string;
+  fit?: "first-frame" | "page";
+  pageIndex?: number;
+  bg?: string; // "r,g,b" 0-1; the host applies the .fig canvas colour (not read by the renderer)
+  view?: string; // "x,y,w,h" in design coordinates; overrides fit
   onMetrics?: (m: OpenPencilMetrics) => void;
   onError?: (e: unknown) => void;
 }
 
 // Read-only .pen/.fig viewer: @open-pencil/core's SkiaRenderer on a plain <canvas> (SYM spike).
-export function OpenPencilCanvas({ src, onMetrics, onError }: Props) {
+export function OpenPencilCanvas({ src, fit = "first-frame", view, pageIndex = 0, bg, onMetrics, onError }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -54,7 +58,14 @@ export function OpenPencilCanvas({ src, onMetrics, onError }: Props) {
       const name = src.split("/").pop() ?? "doc.pen";
       const graph = name.endsWith(".fig")
         ? await parseFigFile(data.buffer as ArrayBuffer)
-        : await readPenDocument({ name, data });
+        : await readPenDocument({
+            name,
+            data,
+            readAsset: async (path: string) => {
+              const r = await fetch(new URL(path, new URL(src, window.location.origin)).href);
+              return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+            },
+          });
       const t4 = lap();
       if (cancelled) return;
 
@@ -71,17 +82,27 @@ export function OpenPencilCanvas({ src, onMetrics, onError }: Props) {
       const t5 = lap();
       if (cancelled) return;
 
-      const page = graph.getPages()[0];
-      const first = graph.getNode(page.childIds[0]);
-      const pad = 24;
-      const zoom = first ? Math.min((w - pad * 2) / first.width, (h - pad * 2) / first.height) : 1;
+      const page = graph.getPages()[pageIndex] ?? graph.getPages()[0];
+      const kids = page.childIds.map((id) => graph.getNode(id)).filter((n) => !!n);
+      const first = fit === "page" ? undefined : kids[0];
+      const bx0 = fit === "page" ? Math.min(...kids.map((n) => n.x)) : (first?.x ?? 0);
+      const by0 = fit === "page" ? Math.min(...kids.map((n) => n.y)) : (first?.y ?? 0);
+      const bw0 = fit === "page" ? Math.max(...kids.map((n) => n.x + n.width)) - bx0 : first?.width;
+      const bh0 = fit === "page" ? Math.max(...kids.map((n) => n.y + n.height)) - by0 : first?.height;
+      const v = view?.split(",").map(Number);
+      const [bx, by, bw, bh] = v?.length === 4 && v.every(Number.isFinite) ? v : [bx0, by0, bw0, bh0];
+      const pad = v?.length === 4 || fit === "page" ? 0 : 24;
+      const zoom = bw && bh ? Math.min((w - pad * 2) / bw, (h - pad * 2) / bh) : 1;
+      renderer.showRulers = false;
+      const c = bg?.split(",").map(Number);
+      if (c?.length === 3 && c.every(Number.isFinite)) renderer.pageColor = { r: c[0], g: c[1], b: c[2], a: 1 };
       renderer.pageId = page.id;
       renderer.dpr = dpr;
       renderer.viewportWidth = w;
       renderer.viewportHeight = h;
       renderer.zoom = zoom;
-      renderer.panX = pad - (first?.x ?? 0) * zoom;
-      renderer.panY = pad - (first?.y ?? 0) * zoom;
+      renderer.panX = pad - bx * zoom;
+      renderer.panY = pad - by * zoom;
       renderer.render(graph, new Set(), { playing: true });
       surface.flush();
       const t6 = lap();
@@ -109,7 +130,7 @@ export function OpenPencilCanvas({ src, onMetrics, onError }: Props) {
       cancelled = true;
       destroy?.();
     };
-  }, [src, onMetrics, onError]);
+  }, [src, fit, view, pageIndex, bg, onMetrics, onError]);
 
   return <canvas ref={ref} className="h-full w-full rounded-md" />;
 }

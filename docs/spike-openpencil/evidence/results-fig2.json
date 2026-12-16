@@ -1,0 +1,230 @@
+[
+ {
+  "name": "checkout__nobg",
+  "w": 1200,
+  "h": 738,
+  "m": {
+   "importCoreMs": 139.10000002384186,
+   "canvasKitInitMs": 385.39999997615814,
+   "fetchDocMs": 8.399999976158142,
+   "parseDocMs": 199.80000001192093,
+   "fontsMs": 64.5,
+   "firstRenderMs": 928.6999999880791,
+   "totalToFirstRenderMs": 1725.8999999761581,
+   "docBytes": 98580,
+   "nodeCount": 48,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "demo__nobg",
+  "w": 206,
+  "h": 1200,
+  "m": {
+   "importCoreMs": 191.9000000357628,
+   "canvasKitInitMs": 483.7999999523163,
+   "fetchDocMs": 8.100000023841858,
+   "parseDocMs": 320,
+   "fontsMs": 79.39999997615814,
+   "firstRenderMs": 830.1000000238419,
+   "totalToFirstRenderMs": 1913.300000011921,
+   "docBytes": 295110,
+   "nodeCount": 603,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "gold-preview__nobg",
+  "w": 1200,
+  "h": 718,
+  "m": {
+   "importCoreMs": 159.60000002384186,
+   "canvasKitInitMs": 397.80000001192093,
+   "fetchDocMs": 8.099999964237213,
+   "parseDocMs": 1241.5,
+   "fontsMs": 120.19999998807907,
+   "firstRenderMs": 2237.5,
+   "totalToFirstRenderMs": 4164.699999988079,
+   "docBytes": 550091,
+   "nodeCount": 2369,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "circle-text__nobg",
+  "w": 1200,
+  "h": 1200,
+  "m": {
+   "importCoreMs": 138.39999997615814,
+   "canvasKitInitMs": 382.30000001192093,
+   "fetchDocMs": 5.5,
+   "parseDocMs": 176.10000002384186,
+   "fontsMs": 75.59999996423721,
+   "firstRenderMs": 560.8000000119209,
+   "totalToFirstRenderMs": 1338.699999988079,
+   "docBytes": 155324,
+   "nodeCount": 8,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "slots__nobg",
+  "w": 1004,
+  "h": 1200,
+  "m": {
+   "importCoreMs": 160,
+   "canvasKitInitMs": 338.4000000357628,
+   "fetchDocMs": 6.799999952316284,
+   "parseDocMs": 205.10000002384186,
+   "fontsMs": 86,
+   "firstRenderMs": 275.89999997615814,
+   "totalToFirstRenderMs": 1072.199999988079,
+   "docBytes": 45710,
+   "nodeCount": 100,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "variable-override-precedence__nobg",
+  "w": 1200,
+  "h": 733,
+  "m": {
+   "importCoreMs": 130.29999995231628,
+   "canvasKitInitMs": 387.4000000357628,
+   "fetchDocMs": 6.899999976158142,
+   "parseDocMs": 178.30000001192093,
+   "fontsMs": 60.80000001192093,
+   "firstRenderMs": 114.39999997615814,
+   "totalToFirstRenderMs": 878.0999999642372,
+   "docBytes": 41243,
+   "nodeCount": 44,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "checkout",
+  "w": 1200,
+  "h": 738,
+  "m": {
+   "importCoreMs": 148.5,
+   "canvasKitInitMs": 421.4000000357628,
+   "fetchDocMs": 4.799999952316284,
+   "parseDocMs": 194.5,
+   "fontsMs": 156.5,
+   "firstRenderMs": 802.6000000238419,
+   "totalToFirstRenderMs": 1728.300000011921,
+   "docBytes": 98580,
+   "nodeCount": 48,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "demo",
+  "w": 206,
+  "h": 1200,
+  "m": {
+   "importCoreMs": 149.80000001192093,
+   "canvasKitInitMs": 417,
+   "fetchDocMs": 5.899999976158142,
+   "parseDocMs": 387.60000002384186,
+   "fontsMs": 72.59999996423721,
+   "firstRenderMs": 1028.9000000357628,
+   "totalToFirstRenderMs": 2061.800000011921,
+   "docBytes": 295110,
+   "nodeCount": 603,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "gold-preview",
+  "w": 1200,
+  "h": 718,
+  "m": {
+   "importCoreMs": 175.80000001192093,
+   "canvasKitInitMs": 381.60000002384186,
+   "fetchDocMs": 7.099999964237213,
+   "parseDocMs": 1154.300000011921,
+   "fontsMs": 95.69999998807907,
+   "firstRenderMs": 2726.300000011921,
+   "totalToFirstRenderMs": 4540.800000011921,
+   "docBytes": 550091,
+   "nodeCount": 2369,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "circle-text",
+  "w": 1200,
+  "h": 1200,
+  "m": {
+   "importCoreMs": 120.89999997615814,
+   "canvasKitInitMs": 404.60000002384186,
+   "fetchDocMs": 9.599999964237213,
+   "parseDocMs": 184.80000001192093,
+   "fontsMs": 59.69999998807907,
+   "firstRenderMs": 366.60000002384186,
+   "totalToFirstRenderMs": 1146.199999988079,
+   "docBytes": 155324,
+   "nodeCount": 8,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "slots",
+  "w": 1004,
+  "h": 1200,
+  "m": {
+   "importCoreMs": 122.80000001192093,
+   "canvasKitInitMs": 381.9000000357628,
+   "fetchDocMs": 10.699999988079071,
+   "parseDocMs": 304.39999997615814,
+   "fontsMs": 105.5,
+   "firstRenderMs": 339.80000001192093,
+   "totalToFirstRenderMs": 1265.1000000238419,
+   "docBytes": 45710,
+   "nodeCount": 100,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ },
+ {
+  "name": "variable-override-precedence",
+  "w": 1200,
+  "h": 733,
+  "m": {
+   "importCoreMs": 123.39999997615814,
+   "canvasKitInitMs": 343.5,
+   "fetchDocMs": 9.400000035762787,
+   "parseDocMs": 182.29999995231628,
+   "fontsMs": 51.90000003576279,
+   "firstRenderMs": 113.80000001192093,
+   "totalToFirstRenderMs": 824.3000000119209,
+   "docBytes": 41243,
+   "nodeCount": 44,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": []
+ }
+]

@@ -1,0 +1,23 @@
+[
+ {
+  "name": "material3",
+  "w": 436,
+  "h": 1200,
+  "m": {
+   "importCoreMs": 124.19999998807907,
+   "canvasKitInitMs": 331.80000001192093,
+   "fetchDocMs": 139,
+   "parseDocMs": 20751.399999976158,
+   "fontsMs": 64.70000004768372,
+   "firstRenderMs": 1243,
+   "totalToFirstRenderMs": 22654.100000023842,
+   "docBytes": 57312586,
+   "nodeCount": 78947,
+   "wasmTransferBytes": 3819971
+  },
+  "err": null,
+  "errs": [],
+  "ext": [],
+  "failed": []
+ }
+]
