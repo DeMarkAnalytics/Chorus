@@ -1161,6 +1161,22 @@ accessible or sends a workspace notification without a project link.
 
 ---
 
+## Slack External Communications
+
+These tools are available to authenticated agents. The server returns a disabled error unless `EXTERNAL_COMMS_SLACK_ENABLED=true`. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the posting agent's PNG avatar. The bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `chorus_external_post` | `channel`, `text`, optional `threadTs` and `entity` | Slack channel, message timestamp, permalink |
+| `chorus_external_dm` | `recipient: {slackUserId}` or `{chorusUserUuid}`, `text`, optional `entity` | Bot IM channel, message timestamp, permalink |
+| `chorus_external_read_channel` | `channel`, optional `limit` and `cursor` | Messages and continuation cursor |
+| `chorus_external_read_thread` | `channel`, `threadTs`, optional `limit` and `cursor` | Thread messages and continuation cursor |
+| `chorus_external_subscribe_thread` | `channel`, `threadTs`, `entity` | Slack channel, thread root timestamp, permalink |
+
+Use Slack conversation IDs for `channel` and the parent's Slack timestamp string for `threadTs`. An entity is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a thread started by that send. Sending without an entity leaves its routing fields empty. If Chorus reports that Slack sent a message but Chorus could not record it, use the returned channel and timestamp to find the sent message before retrying.
+
+Read results include each message's author, timestamp, permalink, parent thread timestamp for replies, and reply count when Slack supplies it. Read pages default to 15 messages, with an allowed limit of 1–50. Pages above the MCP response limit return a preview with `textTruncated: true` on shortened messages. Use the permalink to view the full message. A send or subscription can succeed with a null permalink if Slack's permalink lookup fails. Server audit events named `external_comms_audit` record the agent UUID, action, channel, timestamp, permalink, entity, UTC time and outcome without the message body.
+
 ## Session Tools
 
 Available to all Agents. Used to manage Agent work sessions (e.g., sub-agent workers in swarm mode).

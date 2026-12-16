@@ -44,14 +44,28 @@ export class InboundQueue {
     });
   }
 
-  async subscribe(conversation: Subscription): Promise<void> {
-    const key = { provider: this.provider, ...conversationKey(conversation) };
+  async subscribe(conversation: Subscription, transaction?: ExtendedTransactionClient): Promise<void> {
+    const { route } = conversation;
+    const key = { provider: this.provider, channel: conversation.channel, thread: conversation.thread };
     const subscribedAt = new Date();
-    await prisma.externalConversation.upsert({
-      where: { provider_channel_thread: key },
-      create: { ...key, subscribedAt },
-      update: { subscribedAt },
-    });
+    const persist = async (tx: ExtendedTransactionClient) => {
+      await tx.externalConversation.upsert({
+        where: { provider_channel_thread: key },
+        create: { ...key, subscribedAt },
+        update: { subscribedAt },
+      });
+      if (route) {
+        const { companyUuid, ...target } = route;
+        const routingKey = { ...key, ...target };
+        await tx.externalThreadSubscription.upsert({
+          where: { provider_channel_thread_agentUuid_entityType_entityUuid: routingKey },
+          create: { ...routingKey, companyUuid, subscribedAt },
+          update: { subscribedAt },
+        });
+      }
+    };
+    if (transaction) await persist(transaction);
+    else await prisma.$transaction(persist);
   }
 
   async subscriptions(since: Date): Promise<Subscription[]> {

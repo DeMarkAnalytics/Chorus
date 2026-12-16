@@ -41,8 +41,16 @@ export interface SentMessage {
   ts: string;
 }
 
+export interface SubscriptionRoute {
+  companyUuid: string;
+  agentUuid: string;
+  entityType: string;
+  entityUuid: string;
+}
+
 export interface Subscription extends Conversation {
   thread: string;
+  route?: SubscriptionRoute;
 }
 
 export interface ExternalProviderHealth {
@@ -63,6 +71,8 @@ export interface ExternalChannelProvider {
   readonly id: string;
   send(request: SendRequest): Promise<SentMessage>;
   read(request: ReadRequest): Promise<ReadPage>;
+  openDirectMessage(user: string): Promise<string>;
+  permalink(channel: string, ts: string): Promise<string>;
   subscribe(request: Subscription): Promise<void>;
   onInbound(receiver: InboundReceiver): () => void;
   health(): ExternalProviderHealth;

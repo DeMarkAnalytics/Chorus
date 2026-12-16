@@ -1317,3 +1317,40 @@ model ExternalConversation {
   @@id([provider, channel, thread])
   @@index([provider, subscribedAt, lastActivityAt])
 }
+
+model ExternalPost {
+  provider    String
+  channel     String
+  ts          String
+  thread      String?
+  companyUuid String
+  agentUuid   String
+  entityType  String?
+  entityUuid  String?
+  createdAt   DateTime @default(now())
+
+  @@id([provider, channel, ts])
+}
+
+model ExternalThreadSubscription {
+  provider     String
+  channel      String
+  thread       String
+  companyUuid  String
+  agentUuid    String
+  entityType   String
+  entityUuid   String
+  subscribedAt DateTime @default(now())
+
+  @@id([provider, channel, thread, agentUuid, entityType, entityUuid])
+}
+
+model ExternalUserIdentity {
+  provider     String
+  companyUuid  String
+  userUuid     String
+  externalUser String
+
+  @@id([provider, companyUuid, userUuid])
+  @@unique([provider, companyUuid, externalUser])
+}

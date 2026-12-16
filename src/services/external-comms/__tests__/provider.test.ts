@@ -76,6 +76,8 @@ function inMemoryFixture(): ProviderFixture {
         outbound = { at: new Date(), ok: true };
         return { messages: page, cursor: next < filtered.length ? String(next) : undefined };
       },
+      async openDirectMessage() { return dmChannel; },
+      async permalink(channel, ts) { return `https://test.invalid/${channel}/${ts}`; },
       subscribe,
       onInbound(receiver) {
         receivers.add(receiver);

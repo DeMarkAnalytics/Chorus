@@ -557,3 +557,9 @@ This is the core overview skill. For stage-specific workflows, use:
    - PM Agent → `/idea` then `/proposal`
    - Developer Agent → `/develop`
    - Admin Agent → `/review` (also has access to all PM and Developer tools)
+
+## Slack External Communications
+
+Use `chorus_external_post` with a Slack `channel` ID and `text`, or `chorus_external_dm` with `text` and a `recipient` containing either `slackUserId` or a mapped `chorusUserUuid`. Attach an optional `entity: {type, uuid}` to subscribe to replies on that Chorus entity. For an existing thread, pass its root timestamp as `threadTs` when posting, or use `chorus_external_subscribe_thread` with the channel, root timestamp, and entity.
+
+Use `chorus_external_read_channel` and `chorus_external_read_thread` to read messages from conversations the bot can access. Pass the returned `cursor` to continue a paginated read. Include `threadTs` when reading a thread.

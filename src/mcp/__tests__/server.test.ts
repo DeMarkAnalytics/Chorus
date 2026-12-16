@@ -35,6 +35,7 @@ import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { registerScheduleTools } from "@/mcp/tools/schedule";
 import { registerSessionTools } from "@/mcp/tools/session";
+import { registerExternalCommsTools } from "@/mcp/tools/external-comms";
 import {
   TOOL_PERMISSIONS,
   TOOL_PROJECT_ACCESS_OVERRIDES,
@@ -80,6 +81,7 @@ function registeredTools(): Array<{ name: string; collection: boolean }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerAdminTools(server as any, auth);
   registerScheduleTools(server as never, auth);
+  registerExternalCommsTools(server as never, auth);
 
   return tools;
 }

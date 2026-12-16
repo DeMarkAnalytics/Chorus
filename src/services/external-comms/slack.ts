@@ -264,9 +264,17 @@ export class SlackProvider implements ExternalChannelProvider {
     return { messages, cursor: timeCursorPrefix + lastTs };
   }
 
+  permalink(channel: string, ts: string): Promise<string> {
+    return this.recordOutbound(async () => {
+      const result = await this.web.chat.getPermalink({ channel, message_ts: ts });
+      if (!result.permalink) throw new Error("Slack did not return a message permalink");
+      return result.permalink;
+    });
+  }
+
   private async resolveDirectMessage(user: string): Promise<string> {
     const opened = await this.web.conversations.open({ users: user });
-    if (!opened.channel?.id) throw new Error("Slack did not return a direct message channel");
+    if (!opened.channel?.id?.startsWith("D")) throw new Error("Slack did not return a direct message channel");
     return opened.channel.id;
   }
 

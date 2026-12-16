@@ -1,0 +1,327 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../../../generated/prisma/client";
+import { createMcpServer } from "@/mcp/server";
+import { MAX_COLLECTION_JSON_BYTES } from "@/mcp/tools/collection-contract";
+import { GET as getAvatar } from "@/app/api/external-comms/avatar.png/route";
+import type { AgentAuthContext } from "@/types/auth";
+import { externalProviders } from "../index";
+import { InboundQueue } from "../inbound";
+import { SlackProvider } from "../slack";
+
+vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
+const database = vi.hoisted(() => ({ client: null as PrismaClient | null }));
+vi.mock("@/lib/prisma", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/prisma")>(),
+  get prisma() { return database.client; },
+}));
+
+const databaseUrl = process.env.RESEARCH_DATABASE_URL;
+const actionPrefix = "chorus_external_";
+const channel = "C0T3TEST";
+const dmChannel = "D0T3TEST";
+const root = "1765850000.000001";
+const reply = "1765850001.000002";
+const sentTs = "1765850002.000003";
+const slackUserId = "U0TARGET";
+const fakeOrigin = "https://chorus.example.test";
+const slackPermalink = (ts: string, conversation = channel) => `https://test.slack.com/archives/${conversation}/p${ts.replace(".", "")}`;
+const identity = { agentName: "Bender Test", type: "agent", roles: [], permissions: ["task:read"] } as const;
+
+describe("Slack avatar endpoint", () => {
+  it("returns a PNG that Slack can load without a Chorus session", async () => {
+    const result = getAvatar(new Request(`${fakeOrigin}/api/external-comms/avatar.png?seed=Bender+Test`));
+    expect(result.headers.get("content-type")).toBe("image/png");
+    const bytes = Buffer.from(await result.arrayBuffer());
+    expect(bytes.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  });
+});
+
+describe("disabled external communications", () => {
+  it("returns a disabled error and audits each of the five tool calls", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false");
+    const out = captureAudit();
+    const client = await connect({
+      ...identity, roles: [], permissions: [], actorUuid: "agent", companyUuid: "company",
+    });
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.filter(({ name }) => name.startsWith(actionPrefix) && name !== "chorus_external_health")).toHaveLength(5);
+      for (const [action, args] of [
+        ["post", { channel, text: "private text" }],
+        ["dm", { recipient: { slackUserId }, text: "private text" }],
+        ["read_channel", { channel }],
+        ["read_thread", { channel, threadTs: root }],
+        ["subscribe_thread", { channel, threadTs: root, entity: { type: "task", uuid: "853cb585-c09a-4f69-8dff-90cd212ef5dc" } }],
+      ] as const) {
+        const result = await call(client, action, args);
+        expect(result).toMatchObject({ error: true, data: expect.stringMatching(/disabled/) });
+      }
+      const actions = ["post", "dm", "read_channel", "read_thread", "subscribe_thread"];
+      for (const action of actions) {
+        expect(await call(client, action, { channel: 42, text: "private text" }))
+          .toMatchObject({ error: true, data: expect.stringMatching(/disabled/) });
+      }
+      expect(out.lines.map(line => line.action)).toEqual([...actions, ...actions]);
+      const post = tools.find(tool => tool.name === actionPrefix + "post");
+      expect(post?.inputSchema).toMatchObject({ required: ["channel", "text"] });
+      expect(post?.inputSchema.properties?.channel).toMatchObject({ type: "string", pattern: "^[CGD][A-Z0-9]+$" });
+      expect(out.lines.every(line => line.ok === false && line.agentUuid === "agent")).toBe(true);
+      expect(JSON.stringify(out.lines)).not.toContain("private text");
+    } finally {
+      await client.close();
+      out.restore();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and PostgreSQL", () => {
+  let prisma: PrismaClient;
+  let auth: AgentAuthContext;
+  let client: Client;
+  let taskUuid: string;
+  let privateTaskUuid: string;
+  let userUuid: string;
+  let postFailure: string | undefined;
+  let permalinkFailure: boolean;
+  let historyText: string;
+  const calls: { method: string; args: URLSearchParams }[] = [];
+  const queue = new InboundQueue("slack");
+  const request = vi.fn(async (url: string | URL, options?: { body?: unknown }) => {
+    const method = String(url).split("/").at(-1)!;
+    const args = new URLSearchParams(String(options?.body));
+    const ok = (data: Record<string, unknown>) => Response.json({ ok: true, ...data });
+    const rootMessage = { user: slackUserId, ts: root, text: historyText, reply_count: 1 };
+    calls.push({ method, args });
+    switch (method) {
+      case "conversations.open":
+        return ok({ channel: { id: dmChannel } });
+      case "chat.postMessage":
+        return postFailure ? Response.json({ ok: false, error: postFailure })
+          : ok({ channel: args.get("channel"), ts: sentTs });
+      case "conversations.history":
+        return ok({ messages: [rootMessage], response_metadata: { next_cursor: "next-page" } });
+      case "conversations.replies":
+        return ok({ messages: args.get("limit") === "1" ? [rootMessage] : [
+          rootMessage, { bot_id: "BOTHER", username: "A bot", ts: reply, text: "a reply", thread_ts: root },
+        ] });
+      case "chat.getPermalink":
+        return permalinkFailure ? Response.json({ ok: false, error: "message_not_found" })
+          : ok({ permalink: slackPermalink(args.get("message_ts")!, args.get("channel")!) });
+      default:
+        throw new Error(`Unexpected Slack method: ${method}`);
+    }
+  });
+
+  beforeAll(async () => {
+    prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }) });
+    database.client = prisma;
+    const { uuid: companyUuid } = await prisma.company.create({ data: { name: "Outbound tool test" } });
+    const { uuid: actorUuid } = await prisma.agent.create({ data: { name: identity.agentName, companyUuid } });
+    auth = { ...identity, companyUuid, actorUuid, roles: [], permissions: [...identity.permissions] };
+    const project = await prisma.project.create({ data: { companyUuid, name: "Public" } });
+    const privateProject = await prisma.project.create({ data: { companyUuid, name: "Private", visibility: "private" } });
+    taskUuid = (await prisma.task.create({
+      data: { companyUuid, projectUuid: project.uuid, title: "Slack test", createdByUuid: actorUuid },
+    })).uuid;
+    privateTaskUuid = (await prisma.task.create({
+      data: { companyUuid, projectUuid: privateProject.uuid, title: "Private Slack test", createdByUuid: actorUuid },
+    })).uuid;
+    userUuid = (await prisma.user.create({ data: { companyUuid, oidcSub: "outbound-test" } })).uuid;
+    await prisma.externalUserIdentity.create({
+      data: { provider: "slack", companyUuid, userUuid, externalUser: slackUserId },
+    });
+    externalProviders.register(new SlackProvider({
+      appToken: "app-test", botToken: "bot-test", subscribe: item => queue.subscribe(item),
+      webOptions: { fetch: request },
+    }));
+    client = await connect(auth);
+  });
+
+  beforeEach(() => {
+    calls.length = 0;
+    postFailure = undefined;
+    permalinkFailure = false;
+    historyText = "thread root";
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    vi.stubEnv("NEXTAUTH_URL", fakeOrigin);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    if (!auth) return;
+    await prisma.externalPost.deleteMany({ where: { agentUuid: auth.actorUuid } });
+    await prisma.externalThreadSubscription.deleteMany({ where: { agentUuid: auth.actorUuid } });
+    await prisma.externalConversation.deleteMany({ where: { channel: { in: [channel, dmChannel] } } });
+  });
+
+  afterAll(async () => {
+    await client?.close();
+    if (!auth) return;
+    await prisma.externalUserIdentity.deleteMany({ where: { companyUuid: auth.companyUuid } });
+    await prisma.task.deleteMany({ where: { companyUuid: auth.companyUuid } });
+    await prisma.project.deleteMany({ where: { companyUuid: auth.companyUuid } });
+    await prisma.agent.deleteMany({ where: { companyUuid: auth.companyUuid } });
+    await prisma.user.deleteMany({ where: { companyUuid: auth.companyUuid } });
+    await prisma.company.delete({ where: { uuid: auth.companyUuid } });
+    await prisma.$disconnect();
+  });
+
+  it("customizes the Slack post, saves its entity and enables replay and routing on the root", async () => {
+    const audit = captureAudit();
+    try {
+      const entity = { type: "task", uuid: taskUuid };
+      const result = await call(client, "post", { channel, threadTs: root, text: "status", entity });
+      expect(result).toMatchObject({ data: { channel, ts: sentTs, permalink: slackPermalink(sentTs) } });
+      const sent = calls[0].args;
+      expect(calls[0].method).toBe("chat.postMessage");
+      expect(sent.get("username")).toBe(auth.agentName);
+      expect(sent.get("icon_url")).toBe(`${fakeOrigin}/api/external-comms/avatar.png?seed=Bender+Test`);
+      expect(sent.get("thread_ts")).toBe(root);
+      expect(JSON.parse(sent.get("metadata")!)).toEqual({
+        event_type: "chorus_post",
+        event_payload: { agentUuid: auth.actorUuid, entityType: "task", entityUuid: taskUuid },
+      });
+      expect(await prisma.externalPost.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
+        { provider: "slack", channel, ts: sentTs, thread: root, companyUuid: auth.companyUuid, entityUuid: taskUuid },
+      ]);
+      expect(await prisma.externalThreadSubscription.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
+        { channel, thread: root, entityUuid: taskUuid },
+      ]);
+      expect(await queue.subscriptions(new Date(0))).toContainEqual({ channel, thread: root });
+      expect(audit.lines).toEqual([{
+        event: "external_comms_audit", agentUuid: auth.actorUuid, action: "post",
+        channel, ts: sentTs, permalink: slackPermalink(sentTs), entity, time: expect.stringMatching(/Z$/), ok: true,
+      }]);
+    } finally {
+      audit.restore();
+    }
+  });
+
+  it("audits an invalid call exactly once without contacting Slack", async () => {
+    const audit = captureAudit();
+    try {
+      const result = await call(client, "read_channel", { channel, limit: "invalid" });
+      expect(result).toMatchObject({ error: true, data: expect.stringContaining("Invalid arguments") });
+      expect(calls).toEqual([]);
+      expect(audit.lines).toEqual([expect.objectContaining({
+        action: "read_channel", channel, ts: null, permalink: null, entity: null, ok: false,
+      })]);
+    } finally {
+      audit.restore();
+    }
+  });
+
+  it("preserves Slack's not_in_channel error and skips persistence", async () => {
+    postFailure = "not_in_channel";
+    const result = await call(client, "post", { channel, text: "status" });
+    expect(result).toMatchObject({ error: true, data: expect.stringContaining("not_in_channel") });
+    expect(await prisma.externalPost.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
+  });
+
+  it("starts replay for a linked top-level post and keeps the receipt if permalink lookup fails", async () => {
+    permalinkFailure = true;
+    expect(await call(client, "post", { channel, text: "status", entity: { type: "task", uuid: taskUuid } }))
+      .toMatchObject({ data: { channel, ts: sentTs, permalink: null } });
+    expect(await queue.subscriptions(new Date(0))).toContainEqual({ channel, thread: sentTs });
+    expect(await prisma.externalPost.count({ where: { agentUuid: auth.actorUuid } })).toBe(1);
+  });
+
+  it.each(["direct", "mapped"])("opens the bot IM before posting to a %s user", async kind => {
+    const recipient = kind === "direct" ? { slackUserId } : { chorusUserUuid: userUuid };
+    const result = await call(client, "dm", { recipient, text: "DM text" });
+    expect(result).toMatchObject({ data: { channel: dmChannel, ts: sentTs, permalink: slackPermalink(sentTs, dmChannel) } });
+    expect(calls.map(call => call.method)).toEqual(["conversations.open", "chat.postMessage", "chat.getPermalink"]);
+    expect(calls[0].args.get("users")).toBe(slackUserId);
+    expect(calls[1].args.get("channel")).toBe(dmChannel);
+    expect(await prisma.externalPost.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
+      { channel: dmChannel, entityUuid: null, entityType: null },
+    ]);
+  });
+
+  it("rejects mappings outside the calling company and private entities before contacting Slack", async () => {
+    const outsiderClient = await connect({ ...auth, companyUuid: "other-company" });
+    try {
+      expect(await call(outsiderClient, "dm", { recipient: { chorusUserUuid: userUuid }, text: "DM text" }))
+        .toMatchObject({ error: true, data: expect.stringContaining("No Slack user is mapped") });
+      expect(await call(client, "post", { channel, text: "status", entity: { type: "task", uuid: privateTaskUuid } }))
+        .toMatchObject({ error: true });
+      expect(calls).toEqual([]);
+    } finally {
+      await outsiderClient.close();
+    }
+  });
+
+  it("returns cursor, timestamps, authors, permalinks and thread relationships", async () => {
+    expect(await call(client, "read_channel", { channel, cursor: "prior-page" })).toMatchObject({
+      data: { cursor: "next-page", messages: [{
+        ts: root, author: { userId: slackUserId }, threadTs: null, replyCount: 1, permalink: slackPermalink(root),
+      }] },
+    });
+    expect(calls[0].args.get("cursor")).toBe("prior-page");
+    expect(await call(client, "read_thread", { channel, threadTs: root })).toMatchObject({
+      data: { cursor: null, messages: [
+        { ts: root, author: { userId: slackUserId }, threadTs: null, permalink: slackPermalink(root) },
+        { ts: reply, author: { botId: "BOTHER", displayName: "A bot" }, threadTs: root, permalink: slackPermalink(reply) },
+      ] },
+    });
+  });
+
+  it("keeps the Slack cursor and permalink when a large page needs a text preview", async () => {
+    historyText = "🌐".repeat(20_000);
+    const result = await call(client, "read_channel", { channel });
+    expect(result).toMatchObject({ data: {
+      cursor: "next-page",
+      messages: [{ ts: root, permalink: slackPermalink(root), textTruncated: true }],
+    } });
+    expect(result.bytes).toBeLessThanOrEqual(MAX_COLLECTION_JSON_BYTES);
+  });
+
+  it("validates the thread before saving an explicit subscription and refreshes it idempotently", async () => {
+    const entity = { type: "task", uuid: taskUuid };
+    const invalid = await call(client, "subscribe_thread", { channel, threadTs: reply, entity });
+    expect(invalid).toMatchObject({ error: true, data: expect.stringContaining("root was not found") });
+    expect(await prisma.externalThreadSubscription.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
+    await call(client, "subscribe_thread", { channel, threadTs: root, entity });
+    const again = await call(client, "subscribe_thread", { channel, threadTs: root, entity });
+    expect(again).toMatchObject({ data: { channel, ts: root, permalink: slackPermalink(root) } });
+    expect(await prisma.externalThreadSubscription.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
+      { channel, thread: root, companyUuid: auth.companyUuid, entityUuid: taskUuid },
+    ]);
+  });
+});
+
+async function connect(auth: AgentAuthContext) {
+  const server = createMcpServer(auth);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "test", version: "1.0.0" });
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  return client;
+}
+
+async function call(client: Client, action: string, args: Record<string, unknown>) {
+  const result = await client.callTool({ name: actionPrefix + action, arguments: args });
+  const [content] = result.content as { type: "text"; text: string }[];
+  return {
+    error: result.isError,
+    data: result.isError ? content.text : JSON.parse(content.text) as object,
+    bytes: Buffer.byteLength(content.text),
+  };
+}
+
+function captureAudit() {
+  const lines: Record<string, unknown>[] = [];
+  const write = process.stdout.write.bind(process.stdout);
+  const spy = vi.spyOn(process.stdout, "write").mockImplementation((chunk, ...args) => {
+    if (!String(chunk).includes('"event":"external_comms_audit"')) {
+      return Reflect.apply(write, process.stdout, [chunk, ...args]);
+    }
+    lines.push(JSON.parse(String(chunk)) as Record<string, unknown>);
+    return true;
+  });
+  return { lines, restore: () => spy.mockRestore() };
+}
