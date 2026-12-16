@@ -1275,3 +1275,37 @@ model AgentPlanLimitSample {
   @@index([agentUuid, credentialKey, window, observedAt])
   @@index([companyUuid, observedAt])
 }
+
+model ExternalConnectionLock {
+  provider String @id
+}
+
+model ExternalInboundEvent {
+  provider   String
+  channel    String
+  ts         String
+  thread     String   @default("")
+  message    Json
+  receivedAt DateTime @default(now())
+  originalAt DateTime
+  late       Boolean  @default(false)
+  status     String   @default("pending")
+  attempts   Int      @default(0)
+
+  @@id([provider, channel, ts])
+  @@index([provider, status, channel, thread, originalAt, ts])
+}
+
+model ExternalConversation {
+  provider            String
+  channel             String
+  thread              String    @default("")
+  subscribedAt        DateTime?
+  lastActivityAt      DateTime?
+  lastProcessedTs     String?
+  lastProcessedAt     DateTime?
+  backfilledThroughTs String?
+
+  @@id([provider, channel, thread])
+  @@index([provider, subscribedAt, lastActivityAt])
+}

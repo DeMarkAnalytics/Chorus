@@ -10,6 +10,7 @@ const listenerLoaded = vi.fn();
 const startScheduler = vi.fn();
 const startTaskAssignmentRecovery = vi.fn();
 const startPendingDigestScheduler = vi.fn();
+const startExternalComms = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
@@ -25,6 +26,9 @@ vi.mock("@/services/pending-digest.service", () => ({
   startPendingDigestScheduler,
 }));
 
+vi.mock("@/services/external-comms", () => ({ startExternalComms }));
+
+const originalSlackFlag = process.env.EXTERNAL_COMMS_SLACK_ENABLED;
 const originalRuntime = process.env.NEXT_RUNTIME;
 
 function restoreRuntime() {
@@ -39,10 +43,16 @@ describe("instrumentation.register", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
+    delete process.env.EXTERNAL_COMMS_SLACK_ENABLED;
   });
 
   afterEach(() => {
     restoreRuntime();
+    if (originalSlackFlag === undefined) {
+      delete process.env.EXTERNAL_COMMS_SLACK_ENABLED;
+    } else {
+      process.env.EXTERNAL_COMMS_SLACK_ENABLED = originalSlackFlag;
+    }
   });
 
   it("warns about insecure secret and loads the listener before starting the Node.js scheduler", async () => {
@@ -62,6 +72,18 @@ describe("instrumentation.register", () => {
     expect(startScheduler).toHaveBeenCalledTimes(1);
     expect(startPendingDigestScheduler).toHaveBeenCalledTimes(1);
     expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest"]);
+  });
+
+  it("only starts external comms with the Slack flag enabled on Node.js", async () => {
+    process.env.NEXT_RUNTIME = "nodejs";
+    process.env.EXTERNAL_COMMS_SLACK_ENABLED = "false";
+    const { register } = await import("@/instrumentation");
+    await register();
+    expect(startExternalComms).not.toHaveBeenCalled();
+
+    process.env.EXTERNAL_COMMS_SLACK_ENABLED = "true";
+    await register();
+    expect(startExternalComms).toHaveBeenCalledOnce();
   });
 
   it("does nothing under the edge runtime", async () => {
