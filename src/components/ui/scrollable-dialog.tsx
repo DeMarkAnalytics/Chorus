@@ -17,6 +17,8 @@
 //     `min-h-0` is REQUIRED — a flex child defaults to `min-height:auto`, which
 //     lets it grow past the cap and re-push the footer off-screen (exactly the bug
 //     this component exists to prevent).
+//   - The body carries `min-w-0` only as a guard should the column become a row; the
+//     width cap is DialogContent's own.
 //   - Width falls back to the shadcn base `max-w-[calc(100%-2rem)]` on narrow
 //     viewports; callers pass `sm:max-w-[...]` to set the desktop width.
 //
@@ -116,7 +118,7 @@ export function ScrollableDialog({
             below its content height and actually scroll, instead of growing past
             the cap and pushing the footer off-screen. */}
         <div
-          className={cn("min-h-0 flex-1 overflow-y-auto px-6 py-4", bodyClassName)}
+          className={cn("min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-4", bodyClassName)}
         >
           {children}
         </div>

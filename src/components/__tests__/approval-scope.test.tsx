@@ -36,6 +36,23 @@ describe.each(Object.entries({ en, zh }))("%s scope components", (locale, messag
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it("exposes the full document and task titles on hover when they truncate", () => {
+    const longTitle = "L".repeat(300);
+    wrap(
+      <ApprovalScope
+        now={now}
+        scope={{
+          documents: [{ title: longTitle, type: "prd" }],
+          tasks: [{ title: longTitle, priority: "low", acCount: 1 }],
+          updatedAt: "2026-11-28T12:00:00.000Z",
+        }}
+      />,
+    );
+    const spans = screen.getAllByTitle(longTitle);
+    expect(spans).toHaveLength(2);
+    for (const span of spans) expect(span.className).toContain("truncate");
+  });
+
   it("renders empty draft lists", () => {
     const onError = wrap(<ApprovalScope now={now} scope={{ documents: [], tasks: [], updatedAt: "2026-11-28T12:00:00.000Z" }} />);
     expect(screen.getByText(messages.pending.scope.noDocuments)).toBeTruthy();
