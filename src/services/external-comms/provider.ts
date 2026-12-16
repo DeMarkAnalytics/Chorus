@@ -17,6 +17,12 @@ export interface ReadRequest extends Conversation {
   limit?: number;
 }
 
+export class ReplayRateLimited extends Error {
+  constructor(readonly retryAt: number) {
+    super("External provider rate-limited replay");
+  }
+}
+
 export interface ReadPage {
   messages: ExternalMessage[];
   cursor?: string;

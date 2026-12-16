@@ -1,15 +1,21 @@
 import logger from "@/lib/logger";
-import type { InboundHandler, InboundQueue } from "./inbound";
-import type { ReadPage, ReadRequest } from "./provider";
+import type { BackfillProgress, InboundHandler, InboundQueue } from "./inbound";
+import { ReplayRateLimited, type ReadPage, type ReadRequest } from "./provider";
 
 const log = logger.child({ module: "external-inbound" });
 const REPLAY_RETRY_MS = 15_000;
 
+interface ReplayTarget {
+  request: ReadRequest;
+  progress?: BackfillProgress;
+  retryAt?: number;
+}
+
 export class InboundWorker {
   private session = 0;
   private connected = false;
-  private targets: ReadRequest[] | undefined;
-  private retryAt = 0;
+  private targets: ReplayTarget[] | undefined;
+  private subscriptionRetryAt = 0;
   private admin?: ReadRequest;
   private adminDiscovered = false;
   private adminRetryAt = 0;
@@ -28,7 +34,7 @@ export class InboundWorker {
     this.session++;
     this.connected = connected;
     this.targets = undefined;
-    this.retryAt = 0;
+    this.subscriptionRetryAt = 0;
     this.adminDiscovered = false;
     this.adminRetryAt = 0;
   }
@@ -39,47 +45,54 @@ export class InboundWorker {
     const current = () => session === this.session && this.ownsConnection();
     this.running = true;
     try {
-      if (!this.targets && Date.now() >= this.retryAt) {
-        this.retryAt = Date.now() + REPLAY_RETRY_MS;
+      if (!this.targets && Date.now() >= this.subscriptionRetryAt) {
+        this.subscriptionRetryAt = Date.now() + REPLAY_RETRY_MS;
         const subscriptions = await this.queue.subscriptions(new Date(Date.now() - this.quietWindowMs));
         if (!current()) return;
-        this.targets = subscriptions;
-        this.retryAt = 0;
+        this.targets = subscriptions.map(request => ({ request }));
       }
+      if (!this.targets) return;
 
-      if (this.targets && !this.adminDiscovered && Date.now() >= this.adminRetryAt) {
-        this.adminRetryAt = Date.now() + REPLAY_RETRY_MS;
+      if (!this.adminDiscovered && Date.now() >= this.adminRetryAt) {
         try {
           this.admin ??= await this.adminConversation();
           if (!current()) return;
-          this.targets.unshift(this.admin);
+          this.targets.unshift({ request: this.admin });
           this.adminDiscovered = true;
-          this.retryAt = 0;
-        } catch {
+        } catch (error) {
+          if (!current()) return;
+          this.adminRetryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + REPLAY_RETRY_MS;
           log.warn("External admin DM lookup failed and will retry");
         }
       }
 
-      if (this.targets?.length && Date.now() >= this.retryAt) {
-        const unresolved: ReadRequest[] = [];
-        for (const target of this.targets) {
-          if (!current()) return;
-          try {
-            await this.queue.backfill(target, this.read, current);
-          } catch {
-            unresolved.push(target);
-            log.warn(target, "External conversation backfill failed and will retry");
-          }
-        }
+      const unresolved: ReplayTarget[] = [];
+      for (const target of this.targets) {
         if (!current()) return;
-        this.targets = unresolved;
-        this.retryAt = Date.now() + REPLAY_RETRY_MS;
+        if (Date.now() < (target.retryAt ?? 0)) {
+          unresolved.push(target);
+          continue;
+        }
+        try {
+          target.progress ??= { seen: new Set() };
+          await this.queue.backfill(target.request, this.read, current, target.progress);
+        } catch (error) {
+          if (!current()) return;
+          if (error instanceof ReplayRateLimited) {
+            // Preserve the page cursor and accumulated checkpoint until Slack allows the same request.
+            target.retryAt = error.retryAt;
+          } else {
+            target.retryAt = Date.now() + REPLAY_RETRY_MS;
+            target.progress = undefined;
+            log.warn(target.request, "External conversation backfill failed and will retry");
+          }
+          unresolved.push(target);
+        }
       }
-
+      if (!current()) return;
+      this.targets = unresolved;
       const handler = this.getHandler();
-      if (handler && this.targets && current()) {
-        await this.queue.drain(handler, this.targets, current);
-      }
+      if (handler) await this.queue.drain(handler, unresolved.map(({ request }) => request), current);
     } catch {
       log.warn("External inbound worker failed and will retry");
     } finally {

@@ -5,8 +5,11 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../../generated/prisma/client";
 import { acquireExternalConnectionLock } from "../connection-lock";
+import { notifySlackHealth, recordSlackOutbound } from "../health";
+import { registerPublicTools } from "@/mcp/tools/public";
 import { InboundQueue, type InboundDelivery } from "../inbound";
 import { SlackProvider } from "../slack";
+import { SocketWatchdog } from "../watchdog";
 import { InboundWorker } from "../worker";
 
 const database = vi.hoisted(() => ({ client: null as PrismaClient | null }));
@@ -38,7 +41,8 @@ function latch() {
   return { open, wait };
 }
 
-function slack(queue: InboundQueue, socket: TestSocket, pages = new Map<string, object>()) {
+function slack(queue: InboundQueue, socket: TestSocket, pages = new Map<string, object | Response>(), replacement = socket) {
+  const sockets = [socket, replacement];
   const request = vi.fn(async (url: string | URL | Request, options?: RequestInit) => {
     const method = String(url).split("/").at(-1);
     const args = new URLSearchParams(String(options?.body ?? ""));
@@ -46,11 +50,11 @@ function slack(queue: InboundQueue, socket: TestSocket, pages = new Map<string, 
       : method === "conversations.open" ? { channel: { id: channel } }
       : { messages: [] };
     const apiResponse = pages.get(`${method}:${args.get("cursor") ?? ""}`) ?? defaultResponse;
-    return Response.json({ ok: true, ...apiResponse });
+    return apiResponse instanceof Response ? apiResponse : Response.json({ ok: true, ...apiResponse });
   });
   const provider = new SlackProvider({
     appToken: "test-app", botToken: "test-bot", subscribe: (subscription) => queue.subscribe(subscription),
-    createSocket: () => socket, webOptions: { fetch: request },
+    createSocket: () => sockets.shift()!, webOptions: { fetch: request },
   });
   return { provider, request };
 }
@@ -103,6 +107,112 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     const replacement = await acquireExternalConnectionLock(id, dedicatedClient());
     expect(replacement).toBeDefined();
     await replacement?.close();
+  });
+
+  it("reports shared health through MCP and notifies both workspace admins on the ops entity", async () => {
+    const company = await db.company.create({ data: { name: "Slack ops fixture" } });
+    const otherCompany = await db.company.create({ data: { name: "Other workspace" } });
+    const project = await db.project.create({ data: { companyUuid: company.uuid, name: "Ops", visibility: "public" } });
+    const agent = await db.agent.create({ data: { companyUuid: company.uuid, name: "Health reader" } });
+    const ideaData = { companyUuid: company.uuid, projectUuid: project.uuid, createdByUuid: agent.uuid };
+    const dm = await db.idea.create({ data: { ...ideaData, title: "Default DM" } });
+    const ops = await db.idea.create({ data: { ...ideaData, title: "Slack ops" } });
+    const admins = await Promise.all(["admin1", "admin2"].map(oidcSub =>
+      db.user.create({ data: { companyUuid: company.uuid, oidcSub, workspaceAdmin: true } }),
+    ));
+    const member = await db.user.create({ data: { companyUuid: company.uuid, oidcSub: "member" } });
+    await db.user.create({ data: { companyUuid: otherCompany.uuid, oidcSub: "other", workspaceAdmin: true } });
+
+    const lock = await acquireExternalConnectionLock("slack", dedicatedClient());
+    expect(lock).toBeDefined();
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${ops.uuid}`);
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", `idea:${dm.uuid}`);
+    try {
+      const now = new Date();
+      await lock!.publishHealth({
+        state: "unhealthy", connected: false, errorCount: 20, lastInboundAt: now, lastRebuildAt: now,
+      });
+      await recordSlackOutbound({ at: now, ok: true });
+      await recordSlackOutbound({ at: new Date(+now - 1), ok: false });
+
+      type Handler = () => Promise<{ isError: boolean; content: [{ text: string }] }>;
+      const callHealth = (companyUuid = company.uuid) => {
+        const handlers: Record<string, Handler> = {};
+        registerPublicTools({ registerTool: (name: string, _config: unknown, handler: Handler) => {
+          handlers[name] = handler;
+        } } as never, {
+          type: "agent", companyUuid, actorUuid: agent.uuid, agentName: agent.name, roles: [], permissions: [],
+        });
+        return handlers.chorus_external_health();
+      };
+      const { isError, content } = await callHealth();
+      expect(isError).toBe(false);
+      expect(JSON.parse(content[0].text)).toMatchObject({
+        inbound: { state: "unhealthy", connected: false, errorCount: 20, lastEventAgeMs: expect.any(Number), lastRebuildAt: now.toISOString() },
+        outbound: { state: "healthy", lastResultAt: now.toISOString() },
+      });
+      expect((await callHealth(otherCompany.uuid)).isError).toBe(true);
+
+      await notifySlackHealth("unhealthy");
+      await notifySlackHealth("recovered");
+      const notifications = await db.notification.findMany({
+        where: { entityUuid: ops.uuid },
+        select: { action: true, projectUuid: true, recipientUuid: true },
+      });
+      expect(notifications).toHaveLength(4);
+      for (const admin of admins) {
+        expect(notifications.filter(row => row.recipientUuid === admin.uuid)).toEqual(expect.arrayContaining([
+          { action: "external_inbound_unhealthy", projectUuid: project.uuid, recipientUuid: admin.uuid },
+          { action: "external_inbound_recovered", projectUuid: project.uuid, recipientUuid: admin.uuid },
+        ]));
+      }
+
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", undefined);
+      await notifySlackHealth("rebuild_failed");
+      expect(await db.notification.count({
+        where: { entityUuid: dm.uuid, action: "external_inbound_rebuild_failed" },
+      })).toBe(2);
+      const privateProject = await db.project.create({
+        data: { companyUuid: company.uuid, name: "Private ops", visibility: "private" },
+      });
+      await db.projectMember.createMany({ data: [project.uuid, privateProject.uuid].map(projectUuid => ({
+        companyUuid: company.uuid, projectUuid, userUuid: member.uuid, role: "admin",
+      })) });
+      await db.idea.update({ where: { uuid: ops.uuid }, data: { projectUuid: privateProject.uuid } });
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${ops.uuid}`);
+      await notifySlackHealth("unhealthy");
+      expect(await db.notification.count({
+        where: { entityUuid: dm.uuid, action: "external_inbound_unhealthy" },
+      })).toBe(2);
+
+      await db.project.update({ where: { uuid: project.uuid }, data: { visibility: "private" } });
+      await notifySlackHealth("recovered");
+      const privateFallback = await db.notification.findMany({
+        where: { companyUuid: company.uuid, projectUuid: "", action: "external_inbound_recovered" },
+        select: { recipientUuid: true, entityUuid: true, entityTitle: true, projectName: true },
+      });
+      expect(privateFallback).toHaveLength(2);
+      expect(privateFallback).toEqual(expect.arrayContaining(admins.map(admin => ({
+        recipientUuid: admin.uuid, entityUuid: "", entityTitle: "Slack", projectName: "",
+      }))));
+      expect(await db.notification.count({
+        where: { companyUuid: otherCompany.uuid, action: { startsWith: "external_inbound_" } },
+      })).toBe(0);
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false");
+      expect((await callHealth()).isError).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      await lock?.close();
+      await db.externalConnectionLock.deleteMany({ where: { provider: "slack" } });
+      const companyUuid = { in: [company.uuid, otherCompany.uuid] };
+      await db.notification.deleteMany({ where: { companyUuid } });
+      await db.idea.deleteMany({ where: { companyUuid } });
+      await db.project.deleteMany({ where: { companyUuid } });
+      await db.agent.deleteMany({ where: { companyUuid } });
+      await db.user.deleteMany({ where: { companyUuid } });
+      await db.company.deleteMany({ where: { uuid: companyUuid } });
+    }
   });
 
   it("acks only after a committed insert and deduplicates retransmits and replay", async () => {
@@ -159,7 +269,8 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
   it("replays paginated DM history and subscribed thread replies in order, with a rebuild gap", async () => {
     const { queue } = makeQueue();
     const socket = new TestSocket();
-    const pages = new Map<string, object>([
+    const replacement = new TestSocket();
+    const pages = new Map<string, object | Response>([
       ["conversations.history:", {
         messages: [message(later), message(next, { user: "UBOT" })],
         response_metadata: { next_cursor: "next" },
@@ -167,23 +278,19 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       ["conversations.history:next", { messages: [message(early)] }],
       ["conversations.replies:", { messages: [message(top), message(early, { thread_ts: top })] }],
     ]);
-    const { provider, request } = slack(queue, socket, pages);
+    const { provider, request } = slack(queue, socket, pages, replacement);
     await provider.subscribe({ channel: threadChannel, thread: top });
     const delivered: InboundDelivery[] = [];
     const worker = new InboundWorker(
       queue, async () => ({ channel: await provider.openDirectMessage("UADMIN"), after: top }),
-      (query) => provider.readInbound(query),
+      query => provider.readInbound(query),
       14 * 24 * 60 * 60 * 1000, () => async (event) => { delivered.push(event); }, () => true,
     );
     await worker.tick();
     expect(request).not.toHaveBeenCalled();
     provider.onInbound((event) => queue.persist(event));
-    const lifecycle = {
-      connected: () => worker.setConnected(true),
-      disconnected: () => worker.setConnected(false),
-      error() {},
-    };
-    await provider.connect(lifecycle);
+    const watchdog = new SocketWatchdog(provider, connected => worker.setConnected(connected), vi.fn());
+    await watchdog.tick();
     const liveAck = envelope(socket, message(live, { channel, user: "UOTHER" }));
     await vi.waitFor(() => expect(liveAck).toHaveBeenCalledOnce());
     await worker.tick();
@@ -194,17 +301,36 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       .toEqual([[early, true]]);
     expect(delivered[0].message.originalAt).toEqual(new Date(Number(early) * 1000));
 
-    socket.emit("disconnected");
-    pages.set("conversations.history:", { messages: [message(next), message(live)] });
-    await provider.connect(lifecycle);
+    for (let i = 0; i < 20; i++) socket.emit("error", new Error("BrokenPipe"));
+    pages.set("conversations.history:", {
+      messages: [message(next)], response_metadata: { next_cursor: "limited-page" },
+    });
+    pages.set("conversations.replies:", { messages: [message(next, { thread_ts: top })] });
+    pages.set("conversations.history:limited-page", new Response(null, { status: 429, headers: { "Retry-After": "1" } }));
+    await watchdog.tick();
+    const retryStart = Date.now();
     await worker.tick();
     await worker.tick();
+    expect(request.mock.calls.filter(([, options]) =>
+      new URLSearchParams(String(options?.body)).get("cursor") === "limited-page",
+    )).toHaveLength(1);
+    expect(delivered.some(event => event.message.channel === threadChannel && event.message.ts === next)).toBe(true);
+    expect(delivered.some(event => event.message.channel === channel && event.message.ts === next)).toBe(false);
+    pages.set("conversations.history:limited-page", { messages: [message(live)] });
+    await vi.waitFor(async () => {
+      await worker.tick();
+      expect(delivered.some(event => event.message.channel === channel && event.message.ts === next)).toBe(true);
+    }, { timeout: 2_000 });
+    expect(Date.now() - retryStart).toBeGreaterThanOrEqual(1_000);
+    const historyCursors = request.mock.calls.filter(([url]) => String(url).endsWith("conversations.history"))
+      .map(([, options]) => new URLSearchParams(String(options?.body)).get("cursor"));
+    expect(historyCursors).toEqual([null, "next", null, "limited-page", "limited-page"]);
     expect(delivered.filter(event => event.message.channel === channel).map(event => [event.message.ts, event.late]))
       .toEqual([[early, true], [later, true], [live, false], [next, true]]);
     const historyRequests = request.mock.calls.filter(([url]) => String(url).endsWith("conversations.history"));
     expect(new URLSearchParams(String(historyRequests[0][1]?.body)).get("oldest")).toBe(top);
     expect(new URLSearchParams(String(historyRequests.at(-1)?.[1]?.body)).get("oldest")).toBe(later);
-    await provider.disconnect();
+    await watchdog.stop();
   });
 
   it("backfills and drains subscribed threads when Slack cannot open the admin DM", async () => {

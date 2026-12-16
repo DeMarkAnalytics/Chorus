@@ -144,6 +144,8 @@ function getEntityPath(notification: Notification): string {
   switch (entityType) {
     case "at_job":
       return "/schedules";
+    case "system":
+      return "/pending";
     case "task":
       return taskNotificationPath(base, entityUuid, action);
     case "idea":
@@ -292,12 +294,14 @@ export function NotificationPopup({ onClose }: NotificationPopupProps) {
               name folds onto multiple lines within the dropdown instead of
               forcing the badge past the max-w-[360px] boundary. Override the
               badge base `whitespace-nowrap` with `whitespace-normal`. */}
-          <Badge
-            variant="secondary"
-            className={`mb-1 block h-auto max-w-full whitespace-normal break-words px-1.5 py-0 text-[10px] font-medium ${projectColor.bg} ${projectColor.text} border-0`}
-          >
-            {notification.projectName}
-          </Badge>
+          {notification.projectName && (
+            <Badge
+              variant="secondary"
+              className={`mb-1 block h-auto max-w-full whitespace-normal break-words px-1.5 py-0 text-[10px] font-medium ${projectColor.bg} ${projectColor.text} border-0`}
+            >
+              {notification.projectName}
+            </Badge>
+          )}
 
           {/* Title + action — wrap long content onto multiple lines instead
               of overflowing the dropdown horizontally */}

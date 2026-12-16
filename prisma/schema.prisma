@@ -1277,7 +1277,15 @@ model AgentPlanLimitSample {
 }
 
 model ExternalConnectionLock {
-  provider String @id
+  provider         String    @id
+  inboundState     String?
+  inboundConnected Boolean   @default(false)
+  inboundUpdatedAt DateTime?
+  lastInboundAt    DateTime?
+  socketErrorCount Int       @default(0)
+  lastRebuildAt    DateTime?
+  outboundOk       Boolean?
+  lastOutboundAt   DateTime?
 }
 
 model ExternalInboundEvent {

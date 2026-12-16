@@ -17,6 +17,13 @@ export interface InboundDelivery {
 // Persist delivery effects through tx so a retry cannot repeat a committed event.
 export type InboundHandler = (event: InboundDelivery, tx: ExtendedTransactionClient) => Promise<void>;
 
+export interface BackfillProgress {
+  start?: { after?: string };
+  cursor?: string;
+  newest?: ExternalMessage;
+  seen: Set<string>;
+}
+
 export class InboundQueue {
   constructor(private readonly provider: string) {}
 
@@ -62,33 +69,36 @@ export class InboundQueue {
     conversation: ReadRequest,
     read: (request: ReadRequest) => Promise<ReadPage>,
     current: () => boolean,
+    progress: BackfillProgress = { seen: new Set() },
   ): Promise<void> {
     const key = { provider: this.provider, ...conversationKey(conversation) };
-    const checkpoint = await prisma.externalConversation.findUnique({
-      where: { provider_channel_thread: key },
-      select: { backfilledThroughTs: true },
-    });
-    const after = checkpoint?.backfilledThroughTs ?? conversation.after ?? conversation.thread;
-    let cursor: string | undefined;
-    let newest: ExternalMessage | undefined;
-    const seen = new Set<string>();
+    if (!progress.start) {
+      const checkpoint = await prisma.externalConversation.findUnique({
+        where: { provider_channel_thread: key },
+        select: { backfilledThroughTs: true },
+      });
+      progress.start = { after: checkpoint?.backfilledThroughTs ?? conversation.after ?? conversation.thread };
+    }
+    const { after } = progress.start;
     do {
       if (!current()) return;
-      const page = await read({ ...conversation, after, cursor });
+      const page = await read({ ...conversation, after, cursor: progress.cursor });
       for (const message of page.messages) {
         if (!current()) return;
         if (message.channel !== key.channel || (message.thread ?? "") !== key.thread) continue;
         await this.persist(message, true);
+        const newest = progress.newest;
         if (!newest || message.originalAt > newest.originalAt ||
           (+message.originalAt === +newest.originalAt && message.ts > newest.ts)) {
-          newest = message;
+          progress.newest = message;
         }
       }
-      cursor = page.cursor;
-      if (cursor && seen.has(cursor)) throw new Error("External backfill returned a repeated cursor");
-      if (cursor) seen.add(cursor);
-    } while (cursor);
+      progress.cursor = page.cursor;
+      if (page.cursor && progress.seen.has(page.cursor)) throw new Error("External backfill returned a repeated cursor");
+      if (page.cursor) progress.seen.add(page.cursor);
+    } while (progress.cursor);
 
+    const { newest } = progress;
     // A live event can land beyond a reconnect gap. Only a complete history scan certifies a checkpoint.
     if (newest && current()) {
       const backfilledThroughTs = newest.ts;

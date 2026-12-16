@@ -204,6 +204,7 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_get_project_group: { scope: "filtered" },
   chorus_get_group_dashboard: { scope: "filtered" },
 
+  chorus_external_health: { scope: "company" },
   chorus_get_notifications: { scope: "company" },
   chorus_mark_notification_read: { scope: "company" },
   chorus_list_sessions: { scope: "company" },

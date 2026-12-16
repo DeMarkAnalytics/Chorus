@@ -1,3 +1,4 @@
+import { getSlackHealth } from "@/services/external-comms/health";
 // src/mcp/tools/public.ts
 // Public MCP tools - available to all Agents (ARCHITECTURE.md §5.2)
 // UUID-Based Architecture: All operations use UUIDs
@@ -857,6 +858,17 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       };
     }
   );
+
+  server.registerTool("chorus_external_health", {
+    description: "Check Slack inbound and outbound health, including last event age, recent socket errors, and the last client rebuild.",
+    inputSchema: z.object({}),
+  }, async () => {
+    const health = await getSlackHealth(auth);
+    return {
+      isError: "error" in health,
+      content: [{ type: "text", text: JSON.stringify(health, null, 2) }],
+    };
+  });
 
   // chorus_get_notifications - Get notifications for the current Agent
   server.registerTool(

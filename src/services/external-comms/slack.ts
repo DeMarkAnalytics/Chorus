@@ -1,6 +1,7 @@
 import { SocketModeClient } from "@slack/socket-mode";
-import { WebClient, type WebClientOptions } from "@slack/web-api";
+import { WebAPIRateLimitedError, WebClient, type WebClientOptions } from "@slack/web-api";
 import logger from "@/lib/logger";
+import { ReplayRateLimited } from "./provider";
 import type {
   ExternalChannelProvider,
   ExternalMessage,
@@ -34,6 +35,7 @@ interface SlackProviderOptions {
   subscribe(request: Subscription): Promise<void>;
   webOptions?: WebClientOptions;
   createSocket?: () => SlackSocket;
+  onOutbound?: (result: NonNullable<ExternalProviderHealth["lastOutbound"]>) => Promise<void>;
 }
 
 const log = logger.child({ module: "external-comms.slack" });
@@ -87,8 +89,10 @@ export class SlackProvider implements ExternalChannelProvider {
   private socket?: SlackSocket;
   private closing?: Promise<void>;
   private botUser?: Promise<string>;
+  private readonly retryAt = new Map<string, number>();
+  private readonly onOutbound?: SlackProviderOptions["onOutbound"];
 
-  constructor({ appToken, botToken, subscribe, webOptions, createSocket }: SlackProviderOptions) {
+  constructor({ appToken, botToken, subscribe, webOptions, createSocket, onOutbound }: SlackProviderOptions) {
     const requestOptions = {
       timeout: requestTimeoutMs,
       rejectRateLimitedCalls: true,
@@ -96,6 +100,7 @@ export class SlackProvider implements ExternalChannelProvider {
     };
     this.web = new WebClient(botToken, { ...requestOptions, ...webOptions });
     this.saveSubscription = subscribe;
+    this.onOutbound = onOutbound;
     this.createSocket = createSocket ?? (() => new SocketModeClient({
       appToken,
       // Slack's automatic refresh overlaps connections. The owner reconnects after close.
@@ -126,7 +131,11 @@ export class SlackProvider implements ExternalChannelProvider {
     });
     socket.on("slack_event", envelope => {
       if (this.socket !== socket || this.closing) return;
-      void this.receive(envelope).catch(() => {
+      const ack = () => envelope.ack().catch(error => {
+        if (this.socket === socket && !this.closing) lifecycle.error(error);
+        throw error;
+      });
+      void this.receive({ ...envelope, ack }).catch(() => {
         log.warn("Could not persist or acknowledge a Slack envelope");
       });
     });
@@ -199,7 +208,7 @@ export class SlackProvider implements ExternalChannelProvider {
   }
 
   openDirectMessage(user: string): Promise<string> {
-    return this.resolveDirectMessage(user);
+    return this.replayCall("conversations.open", () => this.resolveDirectMessage(user));
   }
 
   read(request: ReadRequest): Promise<ReadPage> {
@@ -207,7 +216,22 @@ export class SlackProvider implements ExternalChannelProvider {
   }
 
   async readInbound(request: ReadRequest): Promise<ReadPage> {
-    return this.readPage(request, await this.getBotUser());
+    const botUser = await this.getBotUser();
+    const method = request.thread ? "conversations.replies" : "conversations.history";
+    return this.replayCall(method, () => this.readPage(request, botUser));
+  }
+
+  private async replayCall<T>(method: string, operation: () => Promise<T>): Promise<T> {
+    const retryAt = this.retryAt.get(method) ?? 0;
+    if (Date.now() < retryAt) throw new ReplayRateLimited(retryAt);
+    try {
+      return await operation();
+    } catch (error) {
+      if (!(error instanceof WebAPIRateLimitedError) || !Number.isFinite(error.retryAfter) || error.retryAfter < 0) throw error;
+      const next = Date.now() + error.retryAfter * 1_000;
+      this.retryAt.set(method, next);
+      throw new ReplayRateLimited(next);
+    }
   }
 
   private async readPage(request: ReadRequest, botUser?: string): Promise<ReadPage> {
@@ -276,13 +300,19 @@ export class SlackProvider implements ExternalChannelProvider {
     await envelope.ack();
   }
 
+  private async setOutbound(ok: boolean): Promise<void> {
+    const result = { at: new Date(), ok };
+    this.state.lastOutbound = result;
+    await this.onOutbound?.(result).catch(() => log.warn("Could not record outbound Slack health"));
+  }
+
   private async recordOutbound<T>(operation: () => Promise<T>): Promise<T> {
     try {
       const result = await operation();
-      this.state.lastOutbound = { at: new Date(), ok: true };
+      await this.setOutbound(true);
       return result;
     } catch (error) {
-      this.state.lastOutbound = { at: new Date(), ok: false };
+      await this.setOutbound(false);
       throw error;
     }
   }

@@ -1145,6 +1145,20 @@ By default the tool refuses to create a second report on a proposal that already
 
 **When to author**: at the end of an Idea pipeline — once every Task linked to the Idea (across all approved Proposals) has been admin-verified to `done`. The `/yolo` skill authors a report as a mandatory end-step; the `/develop` skill prompts for one as an advisory end-step; and the Chorus plugin's PostToolUse hook injects a reminder substring after the last `chorus_admin_verify_task` of an Idea when no `report` Document yet exists.
 
+### chorus_external_health
+
+Reports the enabled Slack integration's inbound connection state, last event age in
+milliseconds, socket error count over the last five minutes, and last rebuild time.
+Outbound state reflects the most recent Web API result independently. An event age
+of `null` means no inbound message has been recorded.
+
+The tool is available to agents with access to the configured ops entity's project.
+Set `EXTERNAL_COMMS_SLACK_OPS_ENTITY` to `task:<uuid>` or `idea:<uuid>` to direct health
+notifications there. It defaults to `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. If an
+administrator cannot view the ops entity, Chorus uses the default DM entity when
+accessible or sends a workspace notification without a project link.
+
+
 ---
 
 ## Session Tools

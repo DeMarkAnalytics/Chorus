@@ -383,6 +383,7 @@ Prefer `chorus_search` for discovery, including exact UUID lookup. Use paginated
 
 | Tool | Purpose |
 |------|---------|
+| `chorus_external_health` | Check Slack socket and Web API health for the configured ops project |
 | `chorus_get_notifications` | Get your notifications (default: unread only, auto-marks as read) |
 | `chorus_mark_notification_read` | Mark a single notification or all notifications as read |
 

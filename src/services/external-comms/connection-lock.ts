@@ -1,4 +1,7 @@
 import { createDedicatedDatabaseClient } from "@/lib/prisma";
+import type { SocketWatchdog } from "./watchdog";
+
+type InboundSnapshot = ReturnType<SocketWatchdog["snapshot"]> & { lastInboundAt?: Date };
 
 export async function acquireExternalConnectionLock(
   provider: string,
@@ -30,6 +33,21 @@ export async function acquireExternalConnectionLock(
       async check() {
         try {
           await client.query("SELECT 1");
+        } catch {
+          loseOwnership();
+        }
+      },
+      async publishHealth(health: InboundSnapshot) {
+        if (ownership.signal.aborted) return;
+        try {
+          await client.query(
+            `UPDATE "ExternalConnectionLock"
+             SET "inboundState" = $2, "inboundConnected" = $3, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
+                 "lastInboundAt" = COALESCE($4, "lastInboundAt"), "socketErrorCount" = $5,
+                 "lastRebuildAt" = COALESCE($6, "lastRebuildAt")
+             WHERE "provider" = $1`,
+            [provider, health.state, health.connected, health.lastInboundAt?.toISOString(), health.errorCount, health.lastRebuildAt?.toISOString()],
+          );
         } catch {
           loseOwnership();
         }

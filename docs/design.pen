@@ -177285,6 +177285,1118 @@
           "width": 622
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "slhl0001",
+      "x": 3060,
+      "y": 12120,
+      "name": "Notification - Slack Inbound Health",
+      "width": 380,
+      "height": 560,
+      "fill": "$chorus-surface",
+      "cornerRadius": 16,
+      "stroke": "$chorus-border",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "slhl0002",
+          "name": "Panel Header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 16,
+          "padding": [
+            20,
+            24,
+            16,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "slhl0003",
+              "name": "Header Row",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "slhl0004",
+                  "name": "headerTitle",
+                  "fill": "$chorus-foreground",
+                  "content": "Notifications",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "slhl0005",
+                  "name": "markReadBtn",
+                  "fill": "$chorus-primary",
+                  "content": "Mark all read",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "slhl0006",
+              "name": "Tabs",
+              "width": "fill_container",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "slhl0007",
+                  "name": "Tab All",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "padding": [
+                    8,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "slhl0008",
+                      "name": "tabAllText",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "All",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0009",
+                  "name": "Tab Unread",
+                  "stroke": "$chorus-primary",
+                  "strokeWidth": {
+                    "bottom": 2
+                  },
+                  "strokeAlignment": "inner",
+                  "padding": [
+                    8,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "slhl0010",
+                      "name": "tabUnreadText",
+                      "fill": "$chorus-primary",
+                      "content": "Unread (3)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "slhl0011",
+          "name": "Notification List",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "slhl0012",
+              "name": "Time Group",
+              "width": "fill_container",
+              "padding": [
+                10,
+                24,
+                6,
+                24
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "slhl0013",
+                  "name": "timeLabelText",
+                  "fill": "$chorus-muted-foreground",
+                  "content": "Today",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 0.5
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "slhl0014",
+              "name": "Notification Item - Unread",
+              "width": "fill_container",
+              "fill": "$chorus-surface-muted",
+              "stroke": "$chorus-border",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "strokeAlignment": "inner",
+              "gap": 12,
+              "padding": [
+                14,
+                24
+              ],
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "slhl0015",
+                  "name": "Unread Dot",
+                  "fill": "$chorus-primary",
+                  "width": 8,
+                  "height": 8
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0016",
+                  "name": "Icon Wrap",
+                  "width": 32,
+                  "height": 32,
+                  "fill": "$chorus-surface-muted",
+                  "cornerRadius": 8,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "slhl0017",
+                      "name": "icon1",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "send",
+                      "library": "lucide",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0018",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "slhl0019",
+                      "name": "Project Badge",
+                      "fill": "$chorus-surface-muted",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "slhl0020",
+                          "name": "b1t",
+                          "fill": "$chorus-primary",
+                          "content": "Slack operations",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 9,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0021",
+                      "name": "title1",
+                      "fill": "$chorus-foreground",
+                      "content": "Slack health",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0022",
+                      "name": "desc1",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack inbound recovered",
+                      "lineHeight": 1.4,
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0023",
+                      "name": "time1",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack · Just now",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "slhl0024",
+              "name": "Notification Item - Unread 2",
+              "width": "fill_container",
+              "fill": "$chorus-surface-muted",
+              "stroke": "$chorus-border",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "strokeAlignment": "inner",
+              "gap": 12,
+              "padding": [
+                14,
+                24
+              ],
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "slhl0025",
+                  "name": "Unread Dot",
+                  "fill": "$chorus-primary",
+                  "width": 8,
+                  "height": 8
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0026",
+                  "name": "Icon Wrap",
+                  "width": 32,
+                  "height": 32,
+                  "fill": "$chorus-surface-muted",
+                  "cornerRadius": 8,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "slhl0027",
+                      "name": "icon2",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "send",
+                      "library": "lucide",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0028",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "slhl0029",
+                      "name": "Project Badge",
+                      "fill": "$chorus-surface-muted",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "slhl0030",
+                          "name": "b2t",
+                          "fill": "$chorus-primary",
+                          "content": "Slack operations",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 9,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0031",
+                      "name": "title2",
+                      "fill": "$chorus-foreground",
+                      "content": "Slack health",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0032",
+                      "name": "desc2",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack Socket Mode failed to rebuild three times",
+                      "lineHeight": 1.4,
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0033",
+                      "name": "time2",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack · 3 min ago",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "slhl0034",
+              "name": "Notification Item - Unread 3",
+              "width": "fill_container",
+              "fill": "$chorus-surface-muted",
+              "stroke": "$chorus-border",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "strokeAlignment": "inner",
+              "gap": 12,
+              "padding": [
+                14,
+                24
+              ],
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "slhl0035",
+                  "name": "Unread Dot",
+                  "fill": "$chorus-primary",
+                  "width": 8,
+                  "height": 8
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0036",
+                  "name": "Icon Wrap",
+                  "width": 32,
+                  "height": 32,
+                  "fill": "$chorus-surface-muted",
+                  "cornerRadius": 8,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "slhl0037",
+                      "name": "icon3",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "send",
+                      "library": "lucide",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0038",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "slhl0039",
+                      "name": "Project Badge",
+                      "fill": "$chorus-surface-muted",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "slhl0040",
+                          "name": "b3t",
+                          "fill": "$chorus-primary",
+                          "content": "Slack operations",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 9,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0041",
+                      "name": "title3",
+                      "fill": "$chorus-foreground",
+                      "content": "Slack health",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0042",
+                      "name": "desc3",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack inbound is unhealthy",
+                      "lineHeight": 1.4,
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0043",
+                      "name": "time3",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack · 8 min ago",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "slhl0044",
+          "name": "Panel Footer",
+          "width": "fill_container",
+          "stroke": "$chorus-border",
+          "strokeWidth": {
+            "top": 1
+          },
+          "strokeAlignment": "inner",
+          "padding": [
+            12,
+            24
+          ],
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "slhl0045",
+              "name": "Settings Link",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "slhl0046",
+                  "name": "spFooterIcon",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "settings",
+                  "library": "lucide",
+                  "fill": "$chorus-muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "slhl0047",
+                  "name": "spFooterText",
+                  "fill": "$chorus-muted-foreground",
+                  "content": "Notification Preferences",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "theme": {
+        "Mode": "Light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "slhl0100",
+      "x": 3540,
+      "y": 12120,
+      "name": "Notification - Slack Inbound Health — Dark",
+      "width": 380,
+      "height": 560,
+      "fill": "$chorus-surface",
+      "cornerRadius": 16,
+      "stroke": "$chorus-border",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "slhl0101",
+          "name": "Panel Header",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 16,
+          "padding": [
+            20,
+            24,
+            16,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "slhl0102",
+              "name": "Header Row",
+              "width": "fill_container",
+              "justifyContent": "space_between",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "slhl0103",
+                  "name": "headerTitle",
+                  "fill": "$chorus-foreground",
+                  "content": "Notifications",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "slhl0104",
+                  "name": "markReadBtn",
+                  "fill": "$chorus-primary",
+                  "content": "Mark all read",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "slhl0105",
+              "name": "Tabs",
+              "width": "fill_container",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "slhl0106",
+                  "name": "Tab All",
+                  "stroke": "$chorus-border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "padding": [
+                    8,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "slhl0107",
+                      "name": "tabAllText",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "All",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0108",
+                  "name": "Tab Unread",
+                  "stroke": "$chorus-primary",
+                  "strokeWidth": {
+                    "bottom": 2
+                  },
+                  "strokeAlignment": "inner",
+                  "padding": [
+                    8,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "slhl0109",
+                      "name": "tabUnreadText",
+                      "fill": "$chorus-primary",
+                      "content": "Unread (3)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "slhl0110",
+          "name": "Notification List",
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "slhl0111",
+              "name": "Time Group",
+              "width": "fill_container",
+              "padding": [
+                10,
+                24,
+                6,
+                24
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "slhl0112",
+                  "name": "timeLabelText",
+                  "fill": "$chorus-muted-foreground",
+                  "content": "Today",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "600",
+                  "letterSpacing": 0.5
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "slhl0113",
+              "name": "Notification Item - Unread",
+              "width": "fill_container",
+              "fill": "$chorus-surface-muted",
+              "stroke": "$chorus-border",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "strokeAlignment": "inner",
+              "gap": 12,
+              "padding": [
+                14,
+                24
+              ],
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "slhl0114",
+                  "name": "Unread Dot",
+                  "fill": "$chorus-primary",
+                  "width": 8,
+                  "height": 8
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0115",
+                  "name": "Icon Wrap",
+                  "width": 32,
+                  "height": 32,
+                  "fill": "$chorus-surface-muted",
+                  "cornerRadius": 8,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "slhl0116",
+                      "name": "icon1",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "send",
+                      "library": "lucide",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0117",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "slhl0118",
+                      "name": "Project Badge",
+                      "fill": "$chorus-surface-muted",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "slhl0119",
+                          "name": "b1t",
+                          "fill": "$chorus-primary",
+                          "content": "Slack operations",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 9,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0120",
+                      "name": "title1",
+                      "fill": "$chorus-foreground",
+                      "content": "Slack health",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0121",
+                      "name": "desc1",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack inbound recovered",
+                      "lineHeight": 1.4,
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0122",
+                      "name": "time1",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack · Just now",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "slhl0123",
+              "name": "Notification Item - Unread 2",
+              "width": "fill_container",
+              "fill": "$chorus-surface-muted",
+              "stroke": "$chorus-border",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "strokeAlignment": "inner",
+              "gap": 12,
+              "padding": [
+                14,
+                24
+              ],
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "slhl0124",
+                  "name": "Unread Dot",
+                  "fill": "$chorus-primary",
+                  "width": 8,
+                  "height": 8
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0125",
+                  "name": "Icon Wrap",
+                  "width": 32,
+                  "height": 32,
+                  "fill": "$chorus-surface-muted",
+                  "cornerRadius": 8,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "slhl0126",
+                      "name": "icon2",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "send",
+                      "library": "lucide",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0127",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "slhl0128",
+                      "name": "Project Badge",
+                      "fill": "$chorus-surface-muted",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "slhl0129",
+                          "name": "b2t",
+                          "fill": "$chorus-primary",
+                          "content": "Slack operations",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 9,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0130",
+                      "name": "title2",
+                      "fill": "$chorus-foreground",
+                      "content": "Slack health",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0131",
+                      "name": "desc2",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack Socket Mode failed to rebuild three times",
+                      "lineHeight": 1.4,
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0132",
+                      "name": "time2",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack · 3 min ago",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "slhl0133",
+              "name": "Notification Item - Unread 3",
+              "width": "fill_container",
+              "fill": "$chorus-surface-muted",
+              "stroke": "$chorus-border",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "strokeAlignment": "inner",
+              "gap": 12,
+              "padding": [
+                14,
+                24
+              ],
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "slhl0134",
+                  "name": "Unread Dot",
+                  "fill": "$chorus-primary",
+                  "width": 8,
+                  "height": 8
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0135",
+                  "name": "Icon Wrap",
+                  "width": 32,
+                  "height": 32,
+                  "fill": "$chorus-surface-muted",
+                  "cornerRadius": 8,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "slhl0136",
+                      "name": "icon3",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "send",
+                      "library": "lucide",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "slhl0137",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 4,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "slhl0138",
+                      "name": "Project Badge",
+                      "fill": "$chorus-surface-muted",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "slhl0139",
+                          "name": "b3t",
+                          "fill": "$chorus-primary",
+                          "content": "Slack operations",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 9,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0140",
+                      "name": "title3",
+                      "fill": "$chorus-foreground",
+                      "content": "Slack health",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0141",
+                      "name": "desc3",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack inbound is unhealthy",
+                      "lineHeight": 1.4,
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "slhl0142",
+                      "name": "time3",
+                      "fill": "$chorus-muted-foreground",
+                      "content": "Slack · 8 min ago",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "slhl0143",
+          "name": "Panel Footer",
+          "width": "fill_container",
+          "stroke": "$chorus-border",
+          "strokeWidth": {
+            "top": 1
+          },
+          "strokeAlignment": "inner",
+          "padding": [
+            12,
+            24
+          ],
+          "justifyContent": "center",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "slhl0144",
+              "name": "Settings Link",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "slhl0145",
+                  "name": "spFooterIcon",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "settings",
+                  "library": "lucide",
+                  "fill": "$chorus-muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "slhl0146",
+                  "name": "spFooterText",
+                  "fill": "$chorus-muted-foreground",
+                  "content": "Notification Preferences",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "theme": {
+        "Mode": "Dark"
+      }
     }
   ],
   "themes": {

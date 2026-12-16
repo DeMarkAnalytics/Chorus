@@ -637,7 +637,7 @@ export async function createInAppNotificationInTx(
 ) {
   const { companyUuid, projectUuid, recipientType, recipientUuid } = params;
   const recipient = { type: recipientType, uuid: recipientUuid };
-  if (!await canActorAccessProject(companyUuid, recipient, projectUuid, "viewer", tx)) return;
+  if (projectUuid && !await canActorAccessProject(companyUuid, recipient, projectUuid, "viewer", tx)) return;
   const notification = await tx.notification.create({ data: notificationData(params) });
   return {
     publish: async () => {

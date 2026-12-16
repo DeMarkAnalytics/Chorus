@@ -23,6 +23,7 @@ vi.mock("../slack", () => ({
   SlackProvider: class {
     id = "slack";
     connect = mocks.connect;
+    health() { return {}; }
     constructor() { mocks.construct(); }
     onInbound() { return () => {}; }
   },
@@ -53,6 +54,7 @@ it("keeps one connection across startup calls and a module reload", async () => 
   mocks.acquire.mockResolvedValue({
     signal: new AbortController().signal,
     check: vi.fn().mockResolvedValue(undefined),
+    publishHealth: vi.fn().mockResolvedValue(undefined),
   });
   mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
 
