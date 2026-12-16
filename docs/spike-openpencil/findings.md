@@ -35,7 +35,7 @@ Method: baseline `pnpm build` of 632b3635, then `pnpm build` with the spike; siz
 | `circle-text.fig` | 155 KB | 8 | 185 ms | 367 ms | 1.1 s |
 | `demo.fig` | 295 KB | 603 | 388 ms | 1,029 ms | 2.1 s |
 | `gold-preview.fig` | 550 KB | 2,369 | 1,154 ms | 2,726 ms | 4.5 s |
-| `docs/design.pen` (8 frame views) | 6.7 MB | 20,037 | 2,081–2,779 ms | 162–928 ms | 2.8–3.9 s |
+| `docs/design.pen` (8 frame views) | 6.7 MB | 20,037 | 2,081–2,814 ms | 162–928 ms | 2.8–3.9 s |
 | `material3.fig` | 57.3 MB | 78,947 | 20,751 ms | 1,243 ms | 22.7 s |
 
 First render varies with how much is in the viewport. `nuxtui.fig` (86 MB) was fetched but not rendered. Parse runs on the main thread inside the page, so a large file blocks it; a worker or server-side parse would be needed for files like Material 3.
@@ -72,7 +72,7 @@ First render varies with how much is in the viewport. `nuxtui.fig` (86 MB) was f
 
 ### Differences found
 
-1. **Canvas colour is not read from the file.** `SkiaRenderer` paints its own `pageColor`; the `.fig` colour lives in `meta.json` `client_meta.background_color` and is not on the parsed page. Without setting `renderer.pageColor`, the four dark-canvas files differ on 57–80% of pixels (`circle-text` 120.4 MAE, `slots` 144.2, `variable-override-precedence` 166.2, `demo` 91.6; see `evidence/circle-text__nobg-montage.png`). Setting it from `meta.json` removes that. `checkout` is unaffected (the default is close to its #F5F5F5).
+1. **Canvas colour is not read from the file.** `SkiaRenderer` paints its own `pageColor`; the `.fig` colour lives in `meta.json` `client_meta.background_color` and is not on the parsed page. Without setting `renderer.pageColor`, the four dark-canvas files differ on 44–78% of pixels (`circle-text` 120.4 MAE, `slots` 144.2, `variable-override-precedence` 166.2, `demo` 91.6; see `evidence/circle-text__nobg-montage.png`). Setting it from `meta.json` removes that. `checkout` is unaffected (the default is close to its #F5F5F5).
 2. **Editor chrome is on by default.** Rulers are drawn on the canvas unless `renderer.showRulers = false`.
 3. **Page choice is the host's.** `slots` and `variable-override-precedence` have two pages and Figma's thumbnail shows the second; rendering page 1 gave 148 and 171 MAE. This was a harness error on my side, not a renderer fault.
 4. **Residual differences are glyph edges.** The diff images for `gold-preview`, `circle-text`, `slots`, `variable-override-precedence` and `checkout` show only thin outlines around text and strokes; layout, fills, rounded corners, shadows, gradients and the embedded raster images in `gold-preview`, `demo` and `circle-text` match as far as the thumbnails resolve (I inspected the montages for all but `variable-override-precedence`, which I judged from its metrics only).
