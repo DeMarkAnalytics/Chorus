@@ -4,7 +4,7 @@ vi.mock("@/lib/prisma", async () => ({ prisma: (await import("./project-group.fi
 vi.mock("@/lib/event-bus", async () => ({ eventBus: (await import("./project-group.fixture")).events }));
 vi.mock("@/services/activity.service", () => ({ createActivityInTx: vi.fn(async () => ({ publish: vi.fn() })) }));
 import { listProjects } from "@/services/project.service";
-import { getGroupDashboard, getProjectGroup, getProjectGroupMovePreview, moveProjectPosition, moveProjectToGroup, PROJECT_IN_GROUP_ORDER } from "@/services/project-group.service";
+import { deleteProjectGroup, getGroupDashboard, getProjectGroup, getProjectGroupMovePreview, moveProjectPosition, moveProjectToGroup, PROJECT_IN_GROUP_ORDER } from "@/services/project-group.service";
 
 beforeEach(() => { vi.clearAllMocks(); fixture.reset(); });
 
@@ -263,6 +263,12 @@ describe("moveProjectToGroup with afterProjectUuid", () => {
     await moveProjectToGroup("c", "p", null, auth(), preview.confirmationToken, "u1");
     expect(row("p")).toMatchObject({ groupUuid: null, sortOrder: 1 });
     expect(await stored(null)).toEqual(["u1", "p", "u2"]);
+  });
+  it("drops the group's sortOrder from children kept when the group is deleted", async () => {
+    seed("g", "a", "b");
+    await move("editor", "b", null);
+    await deleteProjectGroup("c", "g", false, auth("admin"));
+    expect(fixture.state.project.map((p) => [p.groupUuid, p.sortOrder])).toEqual([[null, null], [null, null]]);
   });
   it("retries a deadlocked cross-group move once", async () => {
     seed("g", "p"); seed("t", "a");
