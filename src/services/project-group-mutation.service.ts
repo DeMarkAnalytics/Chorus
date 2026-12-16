@@ -20,6 +20,35 @@ export async function lockProjects(tx: GroupDbClient, companyUuid: string, proje
   }
 }
 
+// Locks every ungrouped project (plus `extra`) in uuid order: Ungrouped has no group row to lock. Re-reads until
+// the locked set covers the list, so a project created meanwhile is not renumbered unlocked.
+export async function lockUngroupedProjects(tx: GroupDbClient, companyUuid: string, extra: string[] = []) {
+  const locked = new Set<string>();
+  for (;;) {
+    const rows = await tx.project.findMany({ where: { companyUuid, groupUuid: null }, select: { uuid: true } });
+    const wanted = [...new Set([...rows.map((r) => r.uuid), ...extra])].filter((u) => !locked.has(u));
+    if (wanted.length === 0) return;
+    await lockProjects(tx, companyUuid, wanted);
+    wanted.forEach((u) => locked.add(u));
+  }
+}
+
+// Postgres 40P01, however the driver adapter wraps it.
+export function isDeadlock(error: unknown, depth = 0): boolean {
+  if (!error || typeof error !== "object" || depth > 5) return false;
+  const e = error as { code?: unknown; message?: unknown; meta?: unknown; cause?: unknown };
+  if (e.code === "40P01" || e.code === "P2034") return true;
+  if (typeof e.message === "string" && /40P01|deadlock detected/i.test(e.message)) return true;
+  let meta = "";
+  try { meta = JSON.stringify(e.meta ?? ""); } catch { /* unserializable meta carries no code */ }
+  return /40P01|deadlock detected/i.test(meta) || isDeadlock(e.cause, depth + 1);
+}
+
+// One retry: the deadlocked transaction rolled back whole, so re-running it is safe.
+export async function retryOnDeadlock<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run(); } catch (error) { if (!isDeadlock(error)) throw error; return run(); }
+}
+
 // Keep the complete audit in the protected group stream. Child-project readers
 // may see group basics, but must not infer the group's roster or role changes.
 export async function auditGroup(

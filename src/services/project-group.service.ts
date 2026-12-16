@@ -2,13 +2,13 @@ import { prisma } from "@/lib/prisma";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
 import type { AuthContext } from "@/types/auth";
-import { accessibleProjectWhere, computeProjectAccess, isProjectMemberRole, isProjectVisibility, levelAtLeast, membershipPrincipal, ProjectAccessDeniedError, ProjectNotFoundError, type ProjectVisibility, type ProjectMemberRole } from "@/services/project-access.service";
+import { accessibleProjectWhere, computeProjectAccess, requireProjectOperation, isProjectMemberRole, isProjectVisibility, levelAtLeast, membershipPrincipal, ProjectAccessDeniedError, ProjectNotFoundError, type ProjectVisibility, type ProjectMemberRole } from "@/services/project-access.service";
 import { ApiError } from "@/lib/api-handler";
 import type { Prisma } from "@/generated/prisma/client";
 import { accessibleGroupWhere, getGroupAccess, groupAccessPresentation, requireGroupOperation, GroupNotFoundError, type GroupAccessResult } from "@/services/project-group-access.service";
 import { assertAccessConfirmation } from "@/services/project-access-preview.service";
 import { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
-import { auditGroup, groupAuth, lockGroups, lockProjects, materializeGroupGrants, publishGroupAccess, type GroupDbClient } from "@/services/project-group-mutation.service";
+import { auditGroup, groupAuth, lockGroups, lockProjects, lockUngroupedProjects, materializeGroupGrants, publishGroupAccess, retryOnDeadlock, type GroupDbClient } from "@/services/project-group-mutation.service";
 import { firstCompanyUser } from "@/services/project-group-implicit-admin.service";
 import { detachIdeaLineageForProjects } from "@/services/idea.service";
 export { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/services/project-group-preview.service";
@@ -16,6 +16,12 @@ export { getGroupVisibilityPreview, getProjectGroupMovePreview } from "@/service
 // The one order every group list uses; unpositioned (NULL) groups keep creation order after positioned ones.
 export const GROUP_LIST_ORDER: Prisma.ProjectGroupOrderByWithRelationInput[] = [
   { sortOrder: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { id: "asc" },
+];
+
+// The one order every group-scoped project list uses; unpositioned (NULL) projects come first, newest first.
+// Client twin: compareProjectsInGroup (src/lib/project-order.ts).
+export const PROJECT_IN_GROUP_ORDER: Prisma.ProjectOrderByWithRelationInput[] = [
+  { sortOrder: { sort: "asc", nulls: "first" } }, { updatedAt: "desc" }, { id: "asc" },
 ];
 
 async function groupProjectWhere(companyUuid: string, auth?: AuthContext) {
@@ -234,7 +240,7 @@ export async function getProjectGroup(
   const projects = await prisma.project.findMany({
     where: { ...projectWhere, groupUuid },
     select: { uuid: true, name: true, description: true },
-    orderBy: { updatedAt: "desc" },
+    orderBy: PROJECT_IN_GROUP_ORDER,
   });
 
   return {
@@ -354,20 +360,96 @@ export async function moveProjectGroupPosition(
 }
 
 // ============================================================
+// Project position
+// ============================================================
+
+export interface ProjectPositionItem { uuid: string; name: string; groupUuid: string | null; sortOrder: number | null }
+
+// The anchor must be another project the actor can see, in the group the project ends up in.
+async function requirePositionAnchor(
+  actor: AuthContext, groupUuid: string | null, projectUuid: string, afterProjectUuid: string | null, client?: GroupDbClient,
+) {
+  if (afterProjectUuid === null) return;
+  if (afterProjectUuid === projectUuid) throw new ApiError("BAD_REQUEST", "A project cannot be positioned after itself", 400);
+  const { project: anchor } = await computeProjectAccess(actor, afterProjectUuid, client);
+  if (!anchor || anchor.groupUuid !== groupUuid) throw new ProjectNotFoundError();
+}
+
+// Under the group's lock: lists every project in the group (hidden ones too), puts `projectUuid` right after the
+// anchor (null = first) and writes a dense sortOrder. updatedAt is pinned: a renumber is not an edit.
+async function placeProject(
+  tx: GroupDbClient, companyUuid: string, groupUuid: string | null, projectUuid: string, afterProjectUuid: string | null,
+) {
+  const rows = await tx.project.findMany({
+    where: { companyUuid, groupUuid }, orderBy: PROJECT_IN_GROUP_ORDER, select: { uuid: true, sortOrder: true, updatedAt: true },
+  });
+  const moved = rows.find((r) => r.uuid === projectUuid);
+  if (!moved) throw new ProjectNotFoundError();
+  const rest = rows.filter((r) => r !== moved);
+  const anchor = afterProjectUuid === null ? -1 : rest.findIndex((r) => r.uuid === afterProjectUuid);
+  if (afterProjectUuid !== null && anchor < 0) throw new ProjectNotFoundError();
+  rest.splice(anchor + 1, 0, moved);
+  for (const [index, row] of rest.entries()) {
+    if (row.sortOrder !== index) await tx.project.update({ where: { uuid: row.uuid }, data: { sortOrder: index, updatedAt: row.updatedAt } });
+  }
+}
+
+// Places the project right after `afterProjectUuid` in its group (null = first, ahead of projects the caller cannot see)
+// and renumbers the whole group, so hidden projects keep their relative order.
+export async function moveProjectPosition(
+  auth: AuthContext, projectUuid: string, afterProjectUuid: string | null,
+): Promise<ProjectPositionItem[]> {
+  const actor = groupAuth(auth.companyUuid, auth);
+  const { companyUuid } = actor;
+  const { groupUuid } = await requireProjectOperation(actor, projectUuid, "manage_project");
+  await requirePositionAnchor(actor, groupUuid, projectUuid, afterProjectUuid);
+  await retryOnDeadlock(() => prisma.$transaction(async (tx) => {
+    if (groupUuid) await lockGroups(tx, companyUuid, [groupUuid]);
+    else await lockUngroupedProjects(tx, companyUuid);
+    const locked = await requireProjectOperation(actor, projectUuid, "manage_project", tx);
+    if (locked.groupUuid !== groupUuid) throw new ApiError("CONFLICT", "Project group changed; reload and try again", 409);
+    await requirePositionAnchor(actor, groupUuid, projectUuid, afterProjectUuid, tx);
+    await placeProject(tx, companyUuid, groupUuid, projectUuid, afterProjectUuid);
+    await tx.activity.create({ data: {
+      companyUuid, projectUuid, targetType: "project", targetUuid: projectUuid,
+      actorType: actor.type === "agent" ? "agent" : "user", actorUuid: actor.actorUuid,
+      action: "project_reordered", value: { groupUuid },
+    } });
+    if (groupUuid) await auditGroup(tx, actor, groupUuid, [], "project_reordered", { projectUuid, afterProjectUuid });
+  }, { timeout: 15000 }));
+  eventBus.emitChange({ companyUuid, projectUuid, entityType: "project", entityUuid: projectUuid, action: "updated", actorUuid: actor.actorUuid });
+  return prisma.project.findMany({
+    where: { ...(await accessibleProjectWhere(actor)), groupUuid },
+    orderBy: PROJECT_IN_GROUP_ORDER, select: { uuid: true, name: true, groupUuid: true, sortOrder: true },
+  });
+}
+
+// ============================================================
 // Project ↔ Group
 // ============================================================
 
 export async function moveProjectToGroup(
   companyUuid: string, projectUuid: string, targetGroupUuid: string | null,
-  auth?: AuthContext, confirmationToken?: string,
+  auth?: AuthContext, confirmationToken?: string, afterProjectUuid?: string | null,
 ): Promise<{ uuid: string; name: string; groupUuid: string | null; visibility: string } | null> {
   const actor = groupAuth(companyUuid, auth);
   // Authorization and preview are recomputed after acquiring the entire lock set.
   const initial = await computeProjectAccess(actor, projectUuid);
   if (!initial.project) throw new ProjectNotFoundError();
-  const result = await prisma.$transaction(async (tx) => {
+  // `afterProjectUuid` undefined = leave the project unpositioned in the target group (it lists first).
+  if (afterProjectUuid !== undefined) {
+    await requirePositionAnchor(actor, targetGroupUuid, projectUuid, afterProjectUuid);
+    if (initial.project.groupUuid === targetGroupUuid) {
+      await moveProjectPosition(actor, projectUuid, afterProjectUuid);
+      const { uuid, name, groupUuid, visibility } = initial.project;
+      return { uuid, name, groupUuid, visibility };
+    }
+  }
+  const result = await retryOnDeadlock(() => prisma.$transaction(async (tx) => {
     await lockGroups(tx, companyUuid, [initial.project!.groupUuid, targetGroupUuid]);
-    await lockProjects(tx, companyUuid, [projectUuid]);
+    // Ungrouped has no group row: placing there locks every ungrouped project, in uuid order with this one.
+    if (afterProjectUuid !== undefined && targetGroupUuid === null) await lockUngroupedProjects(tx, companyUuid, [projectUuid]);
+    else await lockProjects(tx, companyUuid, [projectUuid]);
     const locked = await tx.project.findFirst({ where: { companyUuid, uuid: projectUuid } });
     if (!locked) throw new ProjectNotFoundError();
     if (locked.groupUuid !== initial.project!.groupUuid) throw new ApiError("CONFLICT", "Project group changed; review a fresh access preview", 409);
@@ -382,7 +464,9 @@ export async function moveProjectToGroup(
       // it keeps local rows and the automatic project Admin lazy and unchanged.
       if (source) await materializeGroupGrants(tx, actor, source.uuid, projectUuid);
     }
-    const updated = await tx.project.update({ where: { uuid: projectUuid }, data: { groupUuid: targetGroupUuid, visibility: preview.visibility } });
+    // The old sortOrder belongs to the old group: reset it, then place the project when the caller named a slot.
+    const updated = await tx.project.update({ where: { uuid: projectUuid }, data: { groupUuid: targetGroupUuid, visibility: preview.visibility, sortOrder: null } });
+    if (afterProjectUuid !== undefined) await placeProject(tx, companyUuid, targetGroupUuid, projectUuid, afterProjectUuid);
     for (const uuid of [...new Set([locked.groupUuid, targetGroupUuid].filter((u): u is string => !!u))]) {
       // Legacy assignments may reference a missing or another company's group.
       // The locked preview still validates the destination and project authority;
@@ -404,7 +488,7 @@ export async function moveProjectToGroup(
       action: "project_group_changed", value: { groupUuid: targetGroupUuid, visibility: preview.visibility },
     } });
     return updated;
-  });
+  }));
   const refreshGroupUuid = targetGroupUuid ?? initial.project.groupUuid ?? "";
   publishGroupAccess(actor, refreshGroupUuid, [projectUuid]);
   if (initial.project.groupUuid && initial.project.groupUuid !== refreshGroupUuid) {
@@ -434,6 +518,7 @@ export async function getGroupDashboard(
   const projects = await prisma.project.findMany({
     where: { ...projectWhere, groupUuid },
     select: { uuid: true, name: true, visibility: true },
+    orderBy: PROJECT_IN_GROUP_ORDER,
   });
 
   const projectUuids = projects.map((p) => p.uuid);

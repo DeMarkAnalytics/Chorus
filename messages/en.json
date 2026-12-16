@@ -1691,6 +1691,7 @@
       "project_member_removed": "Project member removed",
       "project_visibility_changed": "Project visibility changed",
       "project_group_changed": "Project moved between groups",
+      "project_reordered": "Project reordered within its group",
       "group_created": "Group created",
       "group_updated": "Group settings or visibility updated",
       "group_deleted": "Group deleted",
