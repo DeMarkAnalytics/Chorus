@@ -103,7 +103,8 @@ Every endpoint is company scoped and authenticated. Hidden resources return
 | `GET /api/projects/:uuid/access-preview?visibility=public` | Individual project transition preview |
 | `PATCH /api/projects/:uuid` | Visibility with `confirmationToken`; accompanying settings commit together |
 | `GET /api/projects/:uuid/group/preview?groupUuid=:target` | Move preview; empty or `null` target detaches |
-| `PATCH /api/projects/:uuid/group` | `{ groupUuid, confirmationToken }` |
+| `PATCH /api/projects/:uuid/group` | `{ groupUuid, confirmationToken, afterProjectUuid? }`; `afterProjectUuid` (a visible project in the target group, or `null` for first) places the project in the same transaction. Omitted, the project joins unpositioned (lists first) |
+| `PATCH /api/projects/:uuid/position` | Move within its group (or Ungrouped): `{ afterProjectUuid: uuid \| null }`; `manage_project` on the project, anchor must be visible and in the same group (404), self-anchor 400. NULL positions sort first, newest first; a move renumbers the whole group densely, so hidden projects keep their relative order |
 
 Group presentation includes `visibility`, `accessLevel`, `explicitRole`,
 `canManage`, `canCreateProject` and `accessInitialized`. `canManage` covers
