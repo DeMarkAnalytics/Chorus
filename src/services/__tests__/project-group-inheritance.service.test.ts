@@ -106,7 +106,7 @@ function inheritedRow(role: string, overrides: Partial<ProjectGroupMember> = {})
 
 function agentRow(overrides: Partial<Agent> = {}): Agent {
   return {
-    id: 1, uuid: AGENT, companyUuid: COMPANY, name: "Owner-backed agent",
+    id: 1, uuid: AGENT, companyUuid: COMPANY, name: "Owner-backed agent", builtInKind: null,
     roles: ["developer_agent"], permissions: ["task:write"], persona: null,
     systemPrompt: null, ownerUuid: USER, lastActiveAt: NOW, createdAt: NOW,
     ...overrides,

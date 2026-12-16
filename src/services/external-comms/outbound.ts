@@ -1,8 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { requireEntityAccess } from "@/services/project-access.service";
+import { canActorAccessProject, requireEntityAccess, resolveEntityProjectUuid } from "@/services/project-access.service";
 import type { AgentAuthContext } from "@/types/auth";
 import { externalProviders } from "./index";
-import { InboundQueue } from "./inbound";
+import { storeOutboundPost } from "./outbound-receipts";
 import type { ExternalChannelProvider, ReadRequest, SendRequest } from "./provider";
 
 export const externalEntityTypes = ["idea", "proposal", "task", "document", "schedule"] as const;
@@ -27,6 +27,26 @@ export function slackOutboundProvider(): ExternalChannelProvider {
   return provider;
 }
 
+export async function requireSlackDmAccess(provider: ExternalChannelProvider, auth: AgentAuthContext, channel: string, thread?: string) {
+  if (thread) {
+    const root = await prisma.externalPost.findUnique({
+      where: { provider_channel_ts: { provider: provider.id, channel, ts: thread } },
+    });
+    if (root?.thread === null && root.companyUuid === auth.companyUuid && root.agentUuid === auth.actorUuid) {
+      if (!root.entityType || !root.entityUuid) return;
+      const project = await resolveEntityProjectUuid(auth.companyUuid, root.entityType, root.entityUuid);
+      if (project && await canActorAccessProject(auth.companyUuid, { type: "agent", uuid: auth.actorUuid }, project, "viewer")) return;
+    }
+  }
+  if (auth.ownerUuid) {
+    const identity = await prisma.externalUserIdentity.findUnique({
+      where: { provider_companyUuid_userUuid: { provider: provider.id, companyUuid: auth.companyUuid, userUuid: auth.ownerUuid } },
+    });
+    if (identity && await provider.openDirectMessage(identity.externalUser) === channel) return;
+  }
+  throw new Error("This Slack DM is outside the calling agent's access");
+}
+
 export async function resolveSlackRecipient(provider: ExternalChannelProvider, auth: AgentAuthContext,
   recipient: { slackUserId: string } | { chorusUserUuid: string }): Promise<string> {
   if ("slackUserId" in recipient) return recipient.slackUserId;
@@ -45,7 +65,7 @@ export async function resolveSlackRecipient(provider: ExternalChannelProvider, a
   return identity.externalUser;
 }
 
-function agentIconUrl(name: string): string {
+export function agentIconUrl(name: string): string {
   const origin = process.env.NEXTAUTH_URL;
   if (!origin || new URL(origin).protocol !== "https:") {
     throw new Error("Set NEXTAUTH_URL to the public HTTPS Chorus URL so Slack can load agent icons");
@@ -82,9 +102,19 @@ export async function postExternal(
   const iconUrl = agentIconUrl(auth.agentName);
   const thread = "thread" in destination ? destination.thread : undefined;
   if ("user" in destination) {
-    destination = { channel: await provider.openDirectMessage(destination.user) };
+    destination = { channel: await provider.openDirectMessage(destination.user, { reportOutboundFailure: true }) };
     audit.channel = destination.channel;
   }
+  // Persist the recovery key before Slack can accept a linked reply.
+  const receipt = entity && thread && "channel" in destination && provider.findRelayedMessage
+    ? await prisma.externalOutboundReceipt.create({
+      data: {
+        provider: provider.id, channel: destination.channel, thread,
+        ...routeFor(auth, entity), nextAttemptAt: new Date(),
+      },
+      select: { uuid: true },
+    })
+    : undefined;
   const sent = await provider.send({
     destination,
     text: message,
@@ -96,32 +126,22 @@ export async function postExternal(
         agentUuid: auth.actorUuid,
         entityType: entity?.type ?? "",
         entityUuid: entity?.uuid ?? "",
+        ...(receipt && { relayUuid: receipt.uuid }),
       },
     },
   });
   Object.assign(audit, sent);
 
   try {
-    await prisma.$transaction(async (tx) => {
-      await tx.externalPost.create({
-        data: {
-          provider: provider.id,
-          ...sent,
-          thread,
-          companyUuid: auth.companyUuid,
-          agentUuid: auth.actorUuid,
-          entityType: entity?.type,
-          entityUuid: entity?.uuid,
-        },
-      });
-      if (entity) {
-        await new InboundQueue(provider.id).subscribe({
-          channel: sent.channel,
-          thread: thread ?? sent.ts,
-          route: routeFor(auth, entity),
-        }, tx);
-      }
-    });
+    await prisma.$transaction(tx => storeOutboundPost(tx, {
+      provider: provider.id,
+      ...sent,
+      thread: thread ?? null,
+      companyUuid: auth.companyUuid,
+      agentUuid: auth.actorUuid,
+      entityType: entity?.type ?? null,
+      entityUuid: entity?.uuid ?? null,
+    }, receipt?.uuid));
   } catch {
     throw new Error(`Message already sent to ${sent.channel} at ${sent.ts}, but Chorus could not record it`);
   }

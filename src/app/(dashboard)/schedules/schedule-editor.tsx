@@ -81,6 +81,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [advanced, setAdvanced] = useState(builderState === null);
   const [timezone, setTimezone] = useState(schedule?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
+  const [isDeploy, setIsDeploy] = useState(schedule?.isDeploy ?? false);
   const [title, setTitle] = useState(schedule?.template.title ?? "");
   const [description, setDescription] = useState(schedule?.template.description ?? "");
   const [priority, setPriority] = useState<NonNullable<ScheduleTemplate["priority"]>>(schedule?.template.priority ?? "medium");
@@ -184,6 +185,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
         cron: previewCron,
         timezone: previewTimezone,
         enabled,
+        isDeploy,
         template: {
           title: title.trim(),
           description: description || null,
@@ -392,9 +394,15 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
           {!previewRejected && (
             <ScheduleCalendar cron={cronIssue === null ? previewCron : ""} timezone={previewTimezone} />
           )}
-          <div className="flex items-center gap-2">
-            <Switch id={`${formId}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
-            <Label htmlFor={`${formId}-enabled`}>{t("enabled")}</Label>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <div className="flex items-center gap-2">
+              <Switch id={`${formId}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
+              <Label htmlFor={`${formId}-enabled`}>{t("enabled")}</Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch id={`${formId}-deployment`} checked={isDeploy} onCheckedChange={setIsDeploy} />
+              <Label htmlFor={`${formId}-deployment`}>{tCommon("deployment")}</Label>
+            </div>
           </div>
         </fieldset>
 

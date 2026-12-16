@@ -27,7 +27,7 @@ export class SocketWatchdog {
   private operation?: Promise<void>;
   private replace = false;
   private stopped = false;
-  private status: InboundState = "starting";
+  private status: InboundState;
   private lastRebuildAt?: Date;
   private attempted = false;
 
@@ -35,7 +35,10 @@ export class SocketWatchdog {
     private readonly connection: SocketConnection,
     private readonly setConnected: (connected: boolean) => void,
     private readonly notify: (notice: HealthNotice) => void,
-  ) {}
+    initialHealth: "starting" | "unhealthy" = "starting",
+  ) {
+    this.status = initialHealth;
+  }
 
   snapshot(now = Date.now()) {
     this.errors = this.errors.filter(({ at }) => now - at < ERROR_WINDOW_MS);

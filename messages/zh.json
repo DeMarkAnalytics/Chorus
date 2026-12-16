@@ -222,6 +222,7 @@
   },
   "common": {
     "appName": "Chorus",
+    "deployment": "部署",
     "loading": "加载中...",
     "save": "保存",
     "cancel": "取消",
@@ -865,6 +866,7 @@
     "titleRequired": "标题不能为空",
     "descriptionLabel": "描述",
     "priorityLabel": "优先级",
+    "deploymentHint": "将此任务标记为部署工作。",
     "storyPointsLabel": "故事点（小时）",
     "acceptanceCriteriaLabel": "验收标准",
     "saveChanges": "保存更改",

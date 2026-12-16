@@ -401,6 +401,7 @@ interface CreateTaskInput {
   description?: string;
   priority?: string;
   storyPoints?: number | null;
+  isDeploy?: boolean;
   acceptanceCriteria?: string | null;
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks); validated by task.service
 }
@@ -430,6 +431,7 @@ export async function createTaskAction(input: CreateTaskInput) {
       description: input.description || null,
       priority: input.priority || "medium",
       storyPoints: input.storyPoints,
+      ...(input.isDeploy !== undefined && { isDeploy: input.isDeploy }),
       acceptanceCriteria: input.acceptanceCriteria,
       ideaUuid,
       createdByUuid: auth.actorUuid,
@@ -464,6 +466,7 @@ interface UpdateTaskFieldsInput {
   description?: string | null;
   priority?: string;
   storyPoints?: number | null;
+  isDeploy?: boolean;
   acceptanceCriteria?: string | null;
   acceptanceCriteriaItems?: AcceptanceCriteriaItemInput[];
   ideaUuid?: string | null;  // Set / change / clear the direct Idea link; omit to leave unchanged
@@ -489,6 +492,7 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
       description: input.description,
       priority: input.priority,
       storyPoints: input.storyPoints,
+      ...(input.isDeploy !== undefined && { isDeploy: input.isDeploy }),
       acceptanceCriteria: input.acceptanceCriteria,
       ...(ideaUuid !== undefined && { ideaUuid }),
     }, {

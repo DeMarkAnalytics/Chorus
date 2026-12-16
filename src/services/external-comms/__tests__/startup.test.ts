@@ -12,7 +12,13 @@ vi.mock("@/lib/logger", () => ({
   default: { child: () => ({ info: mocks.log, warn: vi.fn(), error: vi.fn() }) },
 }));
 vi.mock("../connection-lock", () => ({ acquireExternalConnectionLock: mocks.acquire }));
+vi.mock("../health", () => ({
+  HEALTH_HEARTBEAT_MS: 10_000,
+  flushSlackHealthNotice: vi.fn().mockResolvedValue(undefined),
+  recordSlackOutbound: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("../inbound", () => ({ InboundQueue: class {} }));
+vi.mock("../outbound-receipts", () => ({ reconcileOutboundReceipts: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../worker", () => ({
   InboundWorker: class {
     setConnected() {}

@@ -84,6 +84,7 @@ function makeStore() {
     comment: [] as Row[],
     proposal: [] as Row[],
     document: [] as Row[],
+    schedule: [] as Row[],
     // The wake bridge's pin reader resolves the wake entity's root Idea assignee (and an
     // agent_instance assignee to its place). The seeded idea has no assignee and there
     // are no task/instance rows, so these instruction flows have no pin.
@@ -471,6 +472,9 @@ function buildPrismaFake(store: Store) {
     },
     document: {
       findFirst: vi.fn(async (args: Row) => findFirst("document", args)),
+    },
+    schedule: {
+      findFirst: vi.fn(async (args: Row) => findFirst("schedule", args)),
     },
   };
   // advanceTurn claims status transitions inside prisma.$transaction (callback form) and

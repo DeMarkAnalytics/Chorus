@@ -27,6 +27,7 @@ const scheduleFields = z.object({
   timezone: z.string().describe("IANA time zone, e.g. America/Phoenix"),
   assigneeUuid: z.string().uuid().describe("Agent UUID with task:write and project editor access"),
   enabled: z.boolean().optional().describe("Whether the schedule fires automatically (defaults to true on create)"),
+  isDeploy: z.boolean().optional().describe("Mark this schedule and the tasks it creates as deployments"),
   template: z.object({
     title: z.string().describe("Task title, supports {{date}}, {{time}}, and {{datetime}}"),
     description: z.string().nullish(),
@@ -40,7 +41,7 @@ const scheduleFields = z.object({
 });
 
 const summaryFields = [
-  "uuid", "projectUuid", "name", "cron", "timezone", "assigneeUuid", "enabled",
+  "uuid", "projectUuid", "name", "cron", "timezone", "assigneeUuid", "enabled", "isDeploy",
   "nextRunAt", "lastRunAt", "lastRunOutcome", "lastTaskUuid",
 ] as const;
 

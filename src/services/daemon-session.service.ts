@@ -3214,13 +3214,13 @@ async function canAgentReceiveSessionTurn(
     return !!projectUuid && canActorAccessProject(companyUuid, actor, projectUuid, "viewer", db);
   }
 
-  // No idea ancestor does not mean no project: standalone task/comment wakes
+  // No idea ancestor does not mean no project: standalone entity wakes
   // keep their originating entity UUID as the session key. Older per-connection
   // sessions append ::connectionUuid to that same key.
   const entityUuid = turn.session.sessionId?.split("::")[0];
   if (!entityUuid) return false;
   const projects = await Promise.all(
-    ["task", "comment", "idea", "proposal", "document", "project"].map((type) =>
+    ["task", "comment", "idea", "proposal", "document", "project", "schedule"].map((type) =>
       resolveEntityProjectUuid(companyUuid, type, entityUuid, db)),
   );
   const projectUuids = [...new Set(projects.filter((uuid): uuid is string => !!uuid))];

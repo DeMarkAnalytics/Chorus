@@ -69,6 +69,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
     assignee = assigneeUuid,
     nextRunAt = tick,
     visibility = "public",
+    isDeploy = false,
   } = {}) {
     const { uuid: projectUuid } = await db.project.create({ data: { companyUuid, name, visibility } });
     return db.schedule.create({
@@ -82,6 +83,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
         cron: "* * * * *",
         timezone: "America/Phoenix",
         nextRunAt,
+        isDeploy,
         template: {
           title: "Sweep {{date}} {{time}} ({{datetime}}) {{unknown}}",
           description: "Review the queue",
@@ -109,7 +111,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
   }
 
   it("creates and assigns the rendered task and notifies its own creator as the agent assignee", async () => {
-    const schedule = await makeSchedule();
+    const schedule = await makeSchedule({ isDeploy: true });
     const run = await runner.runDueSchedule(schedule, tick);
     expect(run).toMatchObject({ outcome: "created", trigger: "cron", scheduledFor: tick, taskUuid: expect.any(String) });
 
@@ -123,6 +125,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
       description: "Review the queue",
       priority: "high",
       storyPoints: 2,
+      isDeploy: true,
       status: "assigned",
       assigneeType: "agent",
       assigneeUuid,

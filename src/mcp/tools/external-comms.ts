@@ -5,11 +5,14 @@ import {
   externalEntityTypes,
   postExternal,
   readExternal,
+  requireSlackDmAccess,
   resolveSlackRecipient,
   slackOutboundProvider,
   subscribeExternal,
   type ExternalAudit,
 } from "@/services/external-comms/outbound";
+import { writeExternalAudit } from "@/services/external-comms/audit";
+import { requireSlackWorkspace } from "@/services/external-comms/routing";
 import type { ExternalChannelProvider } from "@/services/external-comms/provider";
 import type { AgentAuthContext } from "@/types/auth";
 import {
@@ -71,20 +74,18 @@ export function registerExternalCommsTools(server: McpServer, auth: AgentAuthCon
         const provider = slackOutboundProvider();
         const input = inputSchema.safeParse(raw);
         if (!input.success) throw new Error(`Invalid arguments for chorus_external_${action}: ${z.prettifyError(input.error)}`);
+        await requireSlackWorkspace(auth.companyUuid);
+        const targetChannel = channel.safeParse(input.data.channel).data;
+        if (targetChannel?.startsWith("D")) {
+          await requireSlackDmAccess(provider, auth, targetChannel, threadTs.safeParse(input.data.threadTs).data);
+        }
         const result = await run(provider, audit, input.data);
         ok = true;
         return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
       } catch (error) {
         return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : "Slack tool failed" }] };
       } finally {
-        process.stdout.write(JSON.stringify({
-          event: "external_comms_audit",
-          agentUuid: auth.actorUuid,
-          action,
-          ...audit,
-          time: new Date().toISOString(),
-          ok,
-        }) + "\n");
+        writeExternalAudit(action, auth.actorUuid, audit, ok);
       }
     });
   }

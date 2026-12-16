@@ -11,6 +11,7 @@ const scheduleInput = cadenceInput.extend({
   name: z.string(),
   assigneeUuid: z.string(),
   enabled: z.boolean().optional(),
+  isDeploy: z.boolean().optional(),
   template: z.object({
     title: z.string(),
     description: z.string().nullable().optional(),

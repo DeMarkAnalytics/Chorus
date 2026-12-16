@@ -1,12 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
 import logger from "@/lib/logger";
 import { acquireExternalConnectionLock } from "./connection-lock";
-import { HEALTH_HEARTBEAT_MS, notifySlackHealth, recordSlackOutbound } from "./health";
+import { HEALTH_HEARTBEAT_MS, flushSlackHealthNotice, recordSlackOutbound } from "./health";
 import { SocketWatchdog, type HealthNotice } from "./watchdog";
 import { InboundQueue, type InboundHandler } from "./inbound";
 import { ProviderRegistry, type ReadRequest } from "./provider";
 import { SlackProvider } from "./slack";
 import { InboundWorker } from "./worker";
+import { configuredSlackCompany, createInboundRouter } from "./routing";
+import { drainAdminRelays } from "./admin-relay";
+import { reconcileOutboundReceipts } from "./outbound-receipts";
 
 const log = logger.child({ module: "external-comms" });
 const SLACK = "slack";
@@ -61,14 +64,20 @@ export function startExternalComms(): void {
     onOutbound: recordSlackOutbound,
   });
   state.registry.register(provider);
+  const route = createInboundRouter(provider, quietDays * DAY_MS);
   state.slack = supervise(provider, queue, {
-    adminConversation: async () => ({ channel: await provider.openDirectMessage(admin), after }),
+    adminConversation: {
+      user: admin,
+      open: async () => ({ channel: await provider.openDirectMessage(admin), after }),
+    },
     quietWindowMs: quietDays * DAY_MS,
+    route,
   });
 }
 
 interface ReplaySettings {
-  adminConversation: () => Promise<ReadRequest>;
+  route: InboundHandler;
+  adminConversation: { user: string; open: () => Promise<ReadRequest> };
   quietWindowMs: number;
 }
 
@@ -102,22 +111,24 @@ async function runOwnedSocket(
     replay.adminConversation,
     request => provider.readInbound(request),
     replay.quietWindowMs,
-    () => state.handlers.get(provider.id),
+    () => state.handlers.get(provider.id) ?? replay.route,
     () => !lock.signal.aborted,
+    request => provider.send(request),
   );
   const unsubscribe = provider.onInbound(async (message) => {
     if (lock.signal.aborted) throw new Error("External socket ownership lost");
-    await queue.persist(message);
+    if (message.directMessage || message.thread) await queue.persist(message);
   });
   const notices: HealthNotice[] = [];
   let publishingNotices: Promise<void> | undefined;
+  let publishingAdminRelays: Promise<void> | undefined;
+  let processingInbound: Promise<void> | undefined;
   const watchdog = new SocketWatchdog(provider, connected => {
     worker.setConnected(connected);
     if (connected) {
       log.info({ provider: provider.id, pid: process.pid }, "External socket connected");
-      void worker.tick();
     }
-  }, notice => { notices.push(notice); });
+  }, notice => { notices.push(notice); }, lock.initialHealth);
 
   let lastPublished = "";
   let publishAt = 0;
@@ -127,16 +138,34 @@ async function runOwnedSocket(
       if (lock.signal.aborted) break;
       const now = Date.now();
       void watchdog.tick(now);
-      void worker.tick();
+      if (!processingInbound) {
+        processingInbound = (async () => {
+          if (!provider.health().connected) return;
+          const receiptCompanyUuid = await configuredSlackCompany();
+          const recovered = await reconcileOutboundReceipts(provider, replay.quietWindowMs, () => !lock.signal.aborted).catch(() => {
+            log.warn("Could not reconcile Slack outbound receipts and will retry");
+            return undefined;
+          });
+          await worker.tick({ receiptCompanyUuid, recovered });
+        })().catch(() => {
+          log.warn("Could not process Slack inbound replies and will retry");
+        }).finally(() => { processingInbound = undefined; });
+      }
+      if (!publishingAdminRelays) {
+        publishingAdminRelays = drainAdminRelays(provider, () => !lock.signal.aborted).catch(() => {
+          log.warn("Could not drain Slack admin relays and will retry");
+        }).finally(() => { publishingAdminRelays = undefined; });
+      }
       const snapshot = { ...watchdog.snapshot(now), lastInboundAt: provider.health().lastInboundAt };
       const serialized = JSON.stringify(snapshot);
-      if (serialized !== lastPublished || now >= publishAt) {
-        await lock.publishHealth(snapshot);
+      if (serialized !== lastPublished || now >= publishAt || notices.length) {
+        const pending = notices.splice(0);
+        await lock.publishHealth(snapshot, pending);
         lastPublished = serialized;
         publishAt = now + HEALTH_HEARTBEAT_MS;
       }
-      if (!lock.signal.aborted && notices.length && !publishingNotices) {
-        publishingNotices = notifySlackHealth(notices[0]).then(() => { notices.shift(); }).catch(() => {
+      if (!lock.signal.aborted && !publishingNotices) {
+        publishingNotices = flushSlackHealthNotice(() => !lock.signal.aborted).catch(() => {
           log.warn("Could not send Slack health notifications and will retry");
         }).finally(() => { publishingNotices = undefined; });
       }
@@ -145,6 +174,6 @@ async function runOwnedSocket(
   } finally {
     unsubscribe();
     await watchdog.stop();
-    await publishingNotices;
+    await Promise.all([publishingNotices, publishingAdminRelays, processingInbound]);
   }
 }

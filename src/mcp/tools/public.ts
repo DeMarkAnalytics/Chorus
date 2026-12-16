@@ -828,7 +828,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     collectionToolConfig({
       description: "Get paginated comments, newest first. Comments have no separate single-resource get tool, so rows include content and author details.",
       inputSchema: z.object({
-        targetType: z.enum(["idea", "proposal", "task", "document"]).describe("Target type"),
+        targetType: z.enum(["idea", "proposal", "task", "document", "schedule"]).describe("Target type"),
         targetUuid: z.string().describe("Target UUID"),
         page: collectionPageSchema,
         pageSize: collectionPageSizeSchema,
@@ -1342,6 +1342,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           description: z.string().optional().describe("Task description"),
           priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
           storyPoints: z.number().optional().describe("Effort estimate (agent hours)"),
+          isDeploy: z.boolean().optional().describe("Mark the task as a deployment"),
           acceptanceCriteriaItems: zArray(z.object({
             description: z.string().describe("Criterion description"),
             required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
@@ -1398,6 +1399,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             description: task.description || null,
             priority: task.priority,
             storyPoints: task.storyPoints ?? null,
+            ...(task.isDeploy !== undefined && { isDeploy: task.isDeploy }),
             proposalUuid: proposalUuid || null,
             ideaUuid: ideaUuid || null,
             createdByUuid: auth.actorUuid,
@@ -1508,7 +1510,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     "chorus_update_task",
     {
       description:
-        "Update a task: edit fields (title, description, priority, storyPoints), manage dependencies, replace acceptance criteria, or change status. Field/AC/dependency edits are open to any role; status changes are assignee-only.",
+        "Update a task: edit fields (title, description, priority, storyPoints, isDeploy), manage dependencies, replace acceptance criteria, or change status. Field/AC/dependency edits are open to any role; status changes are assignee-only.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
         status: z.enum(["in_progress", "to_verify"]).optional().describe("New status (assignee only). `in_progress` requires all dependencies resolved; `to_verify` submits for verification."),
@@ -1517,6 +1519,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         description: z.string().optional().describe("New task description (supports @mentions)"),
         priority: z.enum(["low", "medium", "high"]).optional().describe("New priority"),
         storyPoints: z.number().optional().describe("New effort estimate (agent hours)"),
+        isDeploy: z.boolean().optional().describe("Mark or unmark the task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
           description: z.string().describe("Criterion description"),
           required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
@@ -1526,7 +1529,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         ideaUuid: z.string().nullable().optional().describe("Quick Tasks only: link to an Idea (same project, not a theme); null clears the link"),
       }),
     },
-    async ({ taskUuid, status, sessionUuid, title, description, priority, storyPoints, acceptanceCriteriaItems, addDependsOn, removeDependsOn, ideaUuid }) => {
+    async ({ taskUuid, status, sessionUuid, title, description, priority, storyPoints, isDeploy, acceptanceCriteriaItems, addDependsOn, removeDependsOn, ideaUuid }) => {
       const task = await taskService.getTaskByUuid(auth.companyUuid, taskUuid);
       if (!task) {
         return { content: [{ type: "text", text: "Task not found" }], isError: true };
@@ -1600,9 +1603,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       if (description !== undefined) updateData.description = description;
       if (priority !== undefined) updateData.priority = priority;
       if (storyPoints !== undefined) updateData.storyPoints = storyPoints;
+      if (isDeploy !== undefined) updateData.isDeploy = isDeploy;
       if (ideaUuid !== undefined) updateData.ideaUuid = ideaUuid || null;
 
-      const hasFieldUpdates = title !== undefined || description !== undefined || priority !== undefined || storyPoints !== undefined || status !== undefined || ideaUuid !== undefined;
+      const hasFieldUpdates = Object.keys(updateData).length > 0;
 
       let updatedStatus = task.status;
       if (hasFieldUpdates) {
@@ -1662,6 +1666,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       if (description !== undefined) activityValue.descriptionUpdated = true;
       if (priority !== undefined) activityValue.priority = priority;
       if (storyPoints !== undefined) activityValue.storyPoints = storyPoints;
+      if (isDeploy !== undefined) activityValue.isDeploy = isDeploy;
       if (ideaUuid !== undefined) activityValue.ideaUuid = ideaUuid || null;
       if (acReplaced) activityValue.acceptanceCriteriaReplaced = true;
       if (addDependsOn) activityValue.addedDependencies = addDependsOn.length;
@@ -1684,6 +1689,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       const result: Record<string, unknown> = { uuid: task.uuid, status: updatedStatus };
+      if (isDeploy !== undefined) result.isDeploy = isDeploy;
       if (warnings.length > 0) result.warnings = warnings;
 
       return {

@@ -29,7 +29,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
     const { uuid } = await context.params;
 
     const agent = await prisma.agent.findFirst({
-      where: { uuid, companyUuid: auth.companyUuid },
+      where: { uuid, companyUuid: auth.companyUuid, builtInKind: null },
       include: {
         apiKeys: {
           where: { revokedAt: null },
@@ -90,7 +90,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     const { uuid } = await context.params;
 
     const agent = await prisma.agent.findFirst({
-      where: { uuid, companyUuid: auth.companyUuid },
+      where: { uuid, companyUuid: auth.companyUuid, builtInKind: null },
     });
 
     if (!agent) {

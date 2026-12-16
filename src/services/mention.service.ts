@@ -15,6 +15,7 @@ import {
 // mention.service → lineage.service → idea/task.service → mention.service.
 import type { LineageEntityType } from "@/services/lineage.service";
 import * as notificationService from "@/services/notification.service";
+import { isLegacySlackMention } from "@/services/external-comms/legacy-mention";
 // Pure mention-markup codec, shared with the client editor so producer and
 // parser of the on-disk markup cannot drift (cwd-addressable instances, T3).
 import { decodePinSuffix } from "@/lib/mention-format";
@@ -397,42 +398,45 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
   );
   if (filteredMentions.length === 0) return [];
 
-  // Validate that mentioned targets exist in this company
+  const slackEnabled = process.env.EXTERNAL_COMMS_SLACK_ENABLED === "true";
   const existingMentions: MentionRef[] = [];
 
   for (const mention of filteredMentions) {
+    // The retired Slack alias addresses the relay and can outlive its agent record.
+    if (slackEnabled && isLegacySlackMention(mention)) continue;
     const exists = await validateMentionTarget(companyUuid, mention.type, mention.uuid);
     if (exists) {
       existingMentions.push(mention);
     }
   }
 
-  if (existingMentions.length === 0) return [];
-
   // Private-project isolation: drop targets without viewer access to the
   // entity's project (users must be members; agents need a member owner). Like
   // a non-existent target, an outsider is silently skipped — no Mention row, no
   // notification — while the rest of the content's mentions still go through.
   // One batched check for all targets (public projects pass every user/agent).
-  const validMentions = await filterMentionTargetsByProjectAccess(
+  const validMentions = existingMentions.length ? await filterMentionTargetsByProjectAccess(
     companyUuid,
     projectUuid,
     existingMentions,
-  );
-  if (validMentions.length === 0) return [];
+  ) : [];
 
   // Batch create Mention records
-  await prisma.mention.createMany({
-    data: validMentions.map((m) => ({
-      companyUuid,
-      sourceType,
-      sourceUuid,
-      mentionedType: m.type,
-      mentionedUuid: m.uuid,
-      actorType,
-      actorUuid,
-    })),
-  });
+  if (validMentions.length) {
+    await prisma.mention.createMany({
+      data: validMentions.map((m) => ({
+        companyUuid,
+        sourceType,
+        sourceUuid,
+        mentionedType: m.type,
+        mentionedUuid: m.uuid,
+        actorType,
+        actorUuid,
+      })),
+    });
+  }
+
+  if (!validMentions.length) return [];
 
   // Get actor name for notification message
   const actorName = (await getActorName(actorType, actorUuid)) ?? "Someone";
@@ -1056,12 +1060,14 @@ export async function searchMentionables(params: SearchMentionablesParams): Prom
   // Search agents with permission scoping
 
   const agentWhere: {
+    builtInKind: null;
     companyUuid: string;
     name: { contains: string; mode: "insensitive" };
     ownerUuid?: string | { in: string[] };
     OR: ({ ownerUuid: null } | { owner: { is: { companyUuid: string; status: string; deletedAt: null } } })[];
   } = {
     companyUuid,
+    builtInKind: null,
     name: { contains: query, mode: "insensitive" as const },
     OR: [{ ownerUuid: null }, { owner: { is: { companyUuid, status: "active", deletedAt: null } } }],
   };
@@ -1179,7 +1185,7 @@ async function validateMentionTarget(
     return !!user;
   } else {
     const agent = await prisma.agent.findFirst({
-      where: { uuid, companyUuid },
+      where: { uuid, companyUuid, builtInKind: null },
       select: { uuid: true },
     });
     return !!agent;

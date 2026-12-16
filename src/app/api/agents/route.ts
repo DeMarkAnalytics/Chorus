@@ -25,6 +25,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
 
   const where = {
     companyUuid: auth.companyUuid,
+    builtInKind: null,
   };
 
   const [agents, total] = await Promise.all([

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProviderRegistry,
+  ExternalThreadUnavailable,
   type Conversation,
   type ExternalChannelProvider,
   type ExternalMessage,
@@ -21,6 +22,7 @@ const dmChannel = "D012";
 const root = "1700000000.000001";
 const reply = "1700000001.123456";
 const botUser = "UBOT";
+const teamId = "TLOCAL";
 const alice = "UALICE";
 const subscription = { channel, thread: root };
 const noop = () => {};
@@ -99,8 +101,8 @@ class SocketMock extends EventEmitter {
   start = vi.fn(async () => { this.emit("connected"); });
   disconnect = vi.fn(async () => { this.emit("disconnected"); });
 
-  envelope(event: Record<string, unknown>, ack: () => Promise<void>) {
-    this.emit("slack_event", { type: "events_api", body: { event: { type: "message", ...event } }, ack });
+  envelope(event: Record<string, unknown>, ack: () => Promise<void>, installation: Record<string, unknown> = { team_id: teamId }) {
+    this.emit("slack_event", { type: "events_api", body: { ...installation, event: { type: "message", ...event } }, ack });
   }
 }
 
@@ -125,7 +127,7 @@ function slackFixture() {
     const params = new URLSearchParams(String(init?.body));
     calls.push({ route, params });
     const response = (data: Record<string, unknown>) => Response.json({ ok: true, ...data });
-    if (route === "auth.test") return response({ user_id: botUser });
+    if (route === "auth.test") return response({ user_id: botUser, team_id: teamId });
     if (route === "conversations.open") return response({ channel: { id: dmChannel } });
     if (route === "chat.postMessage") {
       const post = {
@@ -246,6 +248,60 @@ providerContract("Slack provider contract", async () => {
 
 describe("Slack-specific behavior", () => {
   afterEach(() => { vi.useRealTimers(); });
+
+  it("acknowledges messages outside the bot token's workspace without delivering them", async () => {
+    const { provider, socket } = slackFixture();
+    const receiver = vi.fn(async () => {});
+    provider.onInbound(receiver);
+    await provider.connect(lifecycle);
+    for (const installation of [
+      { team_id: "TOTHER" },
+      {},
+      { team_id: teamId, authorizations: [{ team_id: "TOTHER", user_id: botUser }] },
+    ]) {
+      const ack = vi.fn(async () => {});
+      socket.envelope({ channel: dmChannel, ts: reply, user: alice, text: "unrouted" }, ack, installation);
+      await vi.waitFor(() => expect(ack).toHaveBeenCalledOnce());
+    }
+    expect(receiver).not.toHaveBeenCalled();
+    expect(provider.health().lastInboundAt).toBeUndefined();
+
+    const ack = vi.fn(async () => {});
+    socket.envelope({ channel, ts: reply, user: alice, text: "shared" }, ack, {
+      team_id: "TOTHER",
+      context_team_id: teamId,
+      authorizations: [{ team_id: teamId, user_id: botUser }],
+    });
+    await vi.waitFor(() => expect(ack).toHaveBeenCalledOnce());
+    expect(receiver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ channel, text: "shared" }));
+  });
+
+  it("records a failed outbound DM open without counting the background DM lookup", async () => {
+    const { provider, fetch } = slackFixture();
+    await provider.send({ destination: subscription, text: "last successful send" });
+    const previous = provider.health().lastOutbound;
+    const denied = () => Promise.resolve(Response.json({ ok: false, error: "user_not_found" }));
+    fetch.mockImplementationOnce(denied);
+    await expect(provider.openDirectMessage(alice)).rejects.toThrow("user_not_found");
+    expect(provider.health().lastOutbound).toBe(previous);
+
+    fetch.mockImplementationOnce(denied);
+    await expect(provider.openDirectMessage(alice, { reportOutboundFailure: true })).rejects.toThrow("user_not_found");
+    expect(provider.health().lastOutbound).toEqual({ at: expect.any(Date), ok: false });
+  });
+
+  it("distinguishes an unavailable Slack thread from an uncertain send or receipt lookup", async () => {
+    const { provider, fetch } = slackFixture();
+    await provider.connect(lifecycle);
+    const missing = () => Promise.resolve(Response.json({ ok: false, error: "thread_not_found" }));
+    fetch.mockImplementationOnce(missing);
+    await expect(provider.send({ destination: subscription, text: "reply" })).rejects.toBeInstanceOf(ExternalThreadUnavailable);
+    const request = { ...subscription, after: root, relayUuid: "test-relay" };
+    fetch.mockImplementationOnce(missing);
+    await expect(provider.findRelayedMessage(request)).rejects.toBeInstanceOf(ExternalThreadUnavailable);
+    fetch.mockImplementationOnce(() => Promise.resolve(Response.json({ ok: false, error: "internal_error" })));
+    await expect(provider.findRelayedMessage(request)).rejects.toThrow("internal_error");
+  });
 
   it("forwards posting identity and metadata in Slack's format", async () => {
     const { provider, calls } = slackFixture();
@@ -388,7 +444,7 @@ describe("Slack-specific behavior", () => {
     const failure = expect(starting).rejects.toThrow(/cancelled/);
     await vi.waitFor(() => expect(auth).toHaveBeenCalledOnce());
     await provider.disconnect();
-    finishAuth(Response.json({ ok: true, user_id: botUser }));
+    finishAuth(Response.json({ ok: true, user_id: botUser, team_id: teamId }));
     await failure;
     expect(socket.start).not.toHaveBeenCalled();
   });

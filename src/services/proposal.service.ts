@@ -86,6 +86,7 @@ export interface TaskDraft {
   description?: string;
   storyPoints?: number;
   priority?: string;
+  isDeploy?: boolean;
   acceptanceCriteria?: string;  // legacy Markdown (read-only, kept for backward-compatible viewing of old data)
   acceptanceCriteriaItems?: AcceptanceCriteriaItem[];  // structured acceptance criteria items (primary format)
   dependsOnDraftUuids?: string[];  // list of dependent taskDraft UUIDs
@@ -901,7 +902,7 @@ export async function updateProposalContent(
 
 // Approve Proposal
 export interface ApprovalResult extends ProposalResponse {
-  materializedTasks?: Array<{ draftUuid: string; taskUuid: string; title: string }>;
+  materializedTasks?: Array<{ draftUuid: string; taskUuid: string; title: string; isDeploy: boolean }>;
   materializedDocuments?: Array<{ draftUuid: string; documentUuid: string; title: string }>;
 }
 
@@ -944,7 +945,7 @@ export async function approveProposal(
     const documentDrafts = proposal.documentDrafts as DocumentDraft[] | null;
     const taskDrafts = proposal.taskDrafts as TaskDraft[] | null;
 
-    const matTasks: Array<{ draftUuid: string; taskUuid: string; title: string }> = [];
+    const matTasks: NonNullable<ApprovalResult["materializedTasks"]> = [];
     const matDocs: Array<{ draftUuid: string; documentUuid: string; title: string }> = [];
 
     // 2. Batch create documents (1 SQL)
@@ -989,18 +990,21 @@ export async function approveProposal(
           status: "open",
           priority: draft.priority || "medium",
           storyPoints: draft.storyPoints || null,
+          isDeploy: draft.isDeploy === true,
           acceptanceCriteria: draft.acceptanceCriteria || null,
           proposalUuid: proposal.uuid,
           createdByUuid: proposal.createdByUuid,
         })),
-        select: { uuid: true, title: true },
+        select: { uuid: true, title: true, isDeploy: true },
       });
 
       // Build draftUuid -> taskUuid mapping
       const draftToTaskUuidMap = new Map<string, string>();
       for (let i = 0; i < taskDrafts.length; i++) {
-        draftToTaskUuidMap.set(taskDrafts[i].uuid, createdTasks[i].uuid);
-        matTasks.push({ draftUuid: taskDrafts[i].uuid, taskUuid: createdTasks[i].uuid, title: createdTasks[i].title });
+        const draftUuid = taskDrafts[i].uuid;
+        const { uuid: taskUuid, title, isDeploy } = createdTasks[i];
+        draftToTaskUuidMap.set(draftUuid, taskUuid);
+        matTasks.push({ draftUuid, taskUuid, title, isDeploy });
       }
 
       // 4. Batch create dependencies (1 SQL)

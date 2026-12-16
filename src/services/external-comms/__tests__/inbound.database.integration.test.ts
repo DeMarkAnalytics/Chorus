@@ -5,11 +5,12 @@ import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../../../generated/prisma/client";
 import { acquireExternalConnectionLock } from "../connection-lock";
-import { notifySlackHealth, recordSlackOutbound } from "../health";
+import { flushSlackHealthNotice, recordSlackOutbound } from "../health";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { InboundQueue, type InboundDelivery } from "../inbound";
+import { ReplayRateLimited } from "../provider";
 import { SlackProvider } from "../slack";
-import { SocketWatchdog } from "../watchdog";
+import { SocketWatchdog, type HealthNotice } from "../watchdog";
 import { InboundWorker } from "../worker";
 
 const database = vi.hoisted(() => ({ client: null as PrismaClient | null }));
@@ -46,7 +47,7 @@ function slack(queue: InboundQueue, socket: TestSocket, pages = new Map<string, 
   const request = vi.fn(async (url: string | URL | Request, options?: RequestInit) => {
     const method = String(url).split("/").at(-1);
     const args = new URLSearchParams(String(options?.body ?? ""));
-    const defaultResponse = method === "auth.test" ? { user_id: "UBOT" }
+    const defaultResponse = method === "auth.test" ? { user_id: "UBOT", bot_id: "BBOT", team_id: "TLOCAL" }
       : method === "conversations.open" ? { channel: { id: channel } }
       : { messages: [] };
     const apiResponse = pages.get(`${method}:${args.get("cursor") ?? ""}`) ?? defaultResponse;
@@ -60,7 +61,7 @@ function slack(queue: InboundQueue, socket: TestSocket, pages = new Map<string, 
 }
 
 function envelope(socket: TestSocket, event: Record<string, unknown>, ack = vi.fn(async () => {})) {
-  socket.emit("slack_event", { type: "events_api", body: { event }, ack });
+  socket.emit("slack_event", { type: "events_api", body: { team_id: "TLOCAL", event }, ack });
   return ack;
 }
 
@@ -101,12 +102,36 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     try {
       expect(owners).toHaveLength(1);
       expect(await acquireExternalConnectionLock(id, dedicatedClient())).toBeUndefined();
+      await owners[0]!.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined });
     } finally {
       await Promise.all(owners.map(lock => lock.close()));
     }
     const replacement = await acquireExternalConnectionLock(id, dedicatedClient());
-    expect(replacement).toBeDefined();
+    expect(replacement?.initialHealth).toBe("starting");
+    expect(await db.externalConnectionLock.findUnique({ where: { provider: id } }))
+      .toMatchObject({ pendingHealthNotices: [] });
     await replacement?.close();
+  });
+
+  it("recognizes a lost healthy owner on takeover", async () => {
+    const { id } = makeQueue();
+    const client = dedicatedClient();
+    const previous = (await acquireExternalConnectionLock(id, client))!;
+    try {
+      await previous.publishHealth({ state: "healthy", connected: true, errorCount: 0, lastRebuildAt: undefined });
+      const { rows: [{ pid }] } = await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      await db.$queryRaw`SELECT pg_terminate_backend(${pid}::int)`;
+      await vi.waitFor(() => expect(previous.signal.aborted).toBe(true));
+      const replacement = (await acquireExternalConnectionLock(id, dedicatedClient()))!;
+      try {
+        expect(await db.externalConnectionLock.findUnique({ where: { provider: id } }))
+          .toMatchObject({ inboundState: "unhealthy", inboundConnected: false, pendingHealthNotices: ["unhealthy"] });
+      } finally {
+        await replacement.close();
+      }
+    } finally {
+      await previous.close();
+    }
   });
 
   it("reports shared health through MCP and notifies both workspace admins on the ops entity", async () => {
@@ -123,16 +148,21 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     const member = await db.user.create({ data: { companyUuid: company.uuid, oidcSub: "member" } });
     await db.user.create({ data: { companyUuid: otherCompany.uuid, oidcSub: "other", workspaceAdmin: true } });
 
-    const lock = await acquireExternalConnectionLock("slack", dedicatedClient());
-    expect(lock).toBeDefined();
+    const client = dedicatedClient();
+    let lock = (await acquireExternalConnectionLock("slack", client))!;
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
     vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${ops.uuid}`);
     vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", `idea:${dm.uuid}`);
     try {
       const now = new Date();
-      await lock!.publishHealth({
-        state: "unhealthy", connected: false, errorCount: 20, lastInboundAt: now, lastRebuildAt: now,
+      await lock.publishHealth({
+        state: "healthy", connected: true, errorCount: 20, lastInboundAt: now, lastRebuildAt: now,
       });
+      const { rows: [{ pid }] } = await client.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      await db.$queryRaw`SELECT pg_terminate_backend(${pid}::int)`;
+      await vi.waitFor(() => expect(lock.signal.aborted).toBe(true));
+      await lock.close();
+      lock = (await acquireExternalConnectionLock("slack", dedicatedClient()))!;
       await recordSlackOutbound({ at: now, ok: true });
       await recordSlackOutbound({ at: new Date(+now - 1), ok: false });
 
@@ -154,8 +184,20 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       });
       expect((await callHealth(otherCompany.uuid)).isError).toBe(true);
 
-      await notifySlackHealth("unhealthy");
-      await notifySlackHealth("recovered");
+      const recovery: HealthNotice[] = [];
+      const watchdog = new SocketWatchdog({
+        connect: async lifecycle => { lifecycle.connected(); },
+        disconnect: async () => {},
+      }, () => {}, notice => { recovery.push(notice); }, lock.initialHealth);
+      const startedAt = Date.now();
+      await watchdog.tick(startedAt);
+      expect(watchdog.snapshot().state).toBe("unhealthy");
+      await watchdog.tick(startedAt + 31_000);
+      await lock.publishHealth(watchdog.snapshot(startedAt + 31_000), recovery);
+      await flushSlackHealthNotice(() => true);
+      expect(await db.notification.count({ where: { entityUuid: ops.uuid, action: "external_inbound_recovered" } })).toBe(0);
+      await Promise.all([flushSlackHealthNotice(() => true), flushSlackHealthNotice(() => true)]);
+      await watchdog.stop();
       const notifications = await db.notification.findMany({
         where: { entityUuid: ops.uuid },
         select: { action: true, projectUuid: true, recipientUuid: true },
@@ -168,10 +210,33 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
         ]));
       }
 
-      vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", undefined);
+      async function notifySlackHealth(notice: HealthNotice) {
+        await lock.publishHealth(watchdog.snapshot(), [notice]);
+        await flushSlackHealthNotice(() => true);
+      }
+
+      const otherProject = await db.project.create({ data: { companyUuid: otherCompany.uuid, name: "Other ops" } });
+      const otherOps = await db.idea.create({ data: {
+        companyUuid: otherCompany.uuid, projectUuid: otherProject.uuid, createdByUuid: agent.uuid, title: "Other workspace",
+      } });
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", company.uuid);
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${otherOps.uuid}`);
+      expect((await callHealth(otherCompany.uuid)).isError).toBe(true);
       await notifySlackHealth("rebuild_failed");
       expect(await db.notification.count({
         where: { entityUuid: dm.uuid, action: "external_inbound_rebuild_failed" },
+      })).toBe(2);
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", `idea:${otherOps.uuid}`);
+      expect((await callHealth()).isError).toBe(true);
+      await notifySlackHealth("rebuild_failed");
+      expect(await db.notification.count({ where: { companyUuid: otherCompany.uuid } })).toBe(0);
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", `idea:${dm.uuid}`);
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", undefined);
+      vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${otherOps.uuid}`);
+      expect((await callHealth()).isError).toBe(false);
+      await notifySlackHealth("recovered");
+      expect(await db.notification.count({
+        where: { entityUuid: dm.uuid, action: "external_inbound_recovered" },
       })).toBe(2);
       const privateProject = await db.project.create({
         data: { companyUuid: company.uuid, name: "Private ops", visibility: "private" },
@@ -282,7 +347,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     await provider.subscribe({ channel: threadChannel, thread: top });
     const delivered: InboundDelivery[] = [];
     const worker = new InboundWorker(
-      queue, async () => ({ channel: await provider.openDirectMessage("UADMIN"), after: top }),
+      queue, { user: "UADMIN", open: async () => ({ channel: await provider.openDirectMessage("UADMIN"), after: top }) },
       query => provider.readInbound(query),
       14 * 24 * 60 * 60 * 1000, () => async (event) => { delivered.push(event); }, () => true,
     );
@@ -342,17 +407,21 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     ]);
     const { provider, request } = slack(queue, socket, pages);
     await provider.subscribe({ channel: threadChannel, thread: top });
+    await queue.persist({ channel, ts: live, originalAt: new Date(Number(live) * 1_000),
+      user: "UADMIN", directMessage: true, text: live, raw: {} });
+    await queue.persist({ channel: "DOTHER", ts: next, originalAt: new Date(Number(next) * 1_000),
+      user: "UOTHER", directMessage: true, text: next, raw: {} });
     const workerStartedAt = Date.now();
     const deliver = vi.fn();
     const worker = new InboundWorker(
-      queue, async () => ({ channel: await provider.openDirectMessage("UADMIN") }),
+      queue, { user: "UADMIN", open: async () => ({ channel: await provider.openDirectMessage("UADMIN") }) },
       (query) => provider.readInbound(query), 14 * 24 * 60 * 60 * 1000, () => deliver, () => true,
     );
     worker.setConnected(true);
 
     await worker.tick();
     expect(deliver.mock.calls.map(([event]) => [event.message.channel, event.message.ts, event.late]))
-      .toEqual([[threadChannel, early, true]]);
+      .toEqual([[threadChannel, early, true], ["DOTHER", next, false]]);
     await worker.tick();
     expect(request.mock.calls.filter(([url]) => String(url).endsWith("conversations.open"))).toHaveLength(1);
 
@@ -365,7 +434,51 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       now.mockRestore();
     }
     expect(deliver.mock.calls.map(([event]) => [event.message.channel, event.message.ts]))
-      .toEqual([[threadChannel, early], [channel, later]]);
+      .toEqual([[threadChannel, early], ["DOTHER", next], [channel, later], [channel, live]]);
+  });
+
+  it("replays an older recovered receipt before live replies without lowering the thread checkpoint", async () => {
+    const { queue, id } = makeQueue();
+    const pages = new Map<string, object | Response>();
+    const { provider, request } = slack(queue, new TestSocket(), pages);
+    const delivered: InboundDelivery[] = [];
+    const worker = new InboundWorker(
+      queue, { user: "UADMIN", open: async () => ({ channel, after: top }) },
+      query => provider.readInbound(query),
+      14 * 86_400_000, () => async event => { delivered.push(event); }, () => true,
+    );
+    worker.setConnected(true);
+    await worker.tick();
+    expect(delivered).toEqual([]);
+
+    await queue.subscribe({ channel: threadChannel, thread: top });
+    const key = { provider: id, channel: threadChannel, thread: top };
+    await db.externalConversation.update({
+      where: { provider_channel_thread: key },
+      data: { backfilledThroughTs: next },
+    });
+    await queue.persist({ channel: threadChannel, thread: top, ts: live, originalAt: new Date(Number(live) * 1000),
+      user: "UOTHER", text: live, raw: {} });
+    pages.set("conversations.replies:", new Response(null, { status: 503 }));
+    await worker.tick({ recovered: { channel: threadChannel, thread: top, after: next } });
+    expect(delivered).toEqual([]);
+
+    pages.set("conversations.replies:", { messages: [message(later, { thread_ts: top })] });
+    const retryTime = Date.now() + 16_000;
+    const now = vi.spyOn(Date, "now").mockReturnValue(retryTime);
+    try {
+      await worker.tick({ recovered: { channel: threadChannel, thread: top, after: early } });
+    } finally {
+      now.mockRestore();
+    }
+
+    expect(delivered.map(event => [event.message.ts, event.late])).toEqual([[later, true], [live, false]]);
+    const replyReads = request.mock.calls.filter(([url]) => String(url).endsWith("conversations.replies"));
+    expect(replyReads.map(([, options]) => new URLSearchParams(String(options?.body)).get("oldest"))).toEqual([next, early]);
+    expect(await db.externalConversation.findUnique({
+      where: { provider_channel_thread: key },
+      select: { backfilledThroughTs: true },
+    })).toEqual({ backfilledThroughTs: next });
   });
 
   it("rolls back a failed delivery and delays its later replies while other threads progress", async () => {
@@ -384,7 +497,83 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     expect(attempted).toEqual([early, live]);
     expect(await db.externalConnectionLock.findUnique({ where: { provider: id } })).toBeNull();
     const resumed: string[] = [];
-    await queue.drain(async ({ message }) => { resumed.push(message.ts); }, [], () => true);
-    expect(resumed).toEqual([early, later]);
+    const deliver = async ({ message }: InboundDelivery) => { resumed.push(message.ts); };
+    await queue.drain(deliver, [], () => true);
+    expect(resumed).toEqual([]);
+
+    const realNow = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(realNow + 16_000);
+    try {
+      await queue.drain(deliver, [], () => true);
+      expect(resumed).toEqual([early, later]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("does not let 50 rate-limited conversations starve an unrelated reply", async () => {
+    const { queue } = makeQueue();
+    for (let index = 0; index <= 50; index++) {
+      const ts = String(Number(top.split(".")[0]) + index) + ".000001";
+      await queue.persist({ channel: threadChannel, thread: ts, ts, originalAt: new Date(Number(ts) * 1000),
+        text: String(index), raw: {} });
+    }
+
+    const retryAt = Date.now() + 120_000;
+    const restarted: string[] = [];
+    const deliver = async ({ message }: InboundDelivery) => {
+      restarted.push(message.text);
+      if (message.text !== "50") throw new ReplayRateLimited(retryAt);
+    };
+    await queue.drain(deliver, [], () => true);
+    expect(restarted).toHaveLength(50);
+
+    restarted.length = 0;
+    await queue.drain(deliver, [], () => true);
+    expect(restarted).toEqual(["50"]);
+  });
+
+  it("only recovers a relay receipt posted by the integration bot", async () => {
+    const { queue } = makeQueue();
+    const metadata = { event_type: "chorus_post", event_payload: { relayUuid: "queued-job" } };
+    const pages = new Map<string, object | Response>([
+      ["conversations.history:", {
+        messages: [message(early, { user: "UOTHER", bot_id: "BOTHER", metadata })],
+        response_metadata: { next_cursor: "next" },
+      }],
+      ["conversations.history:next", { messages: [message(later, { user: undefined, bot_id: "BBOT", metadata })] }],
+    ]);
+    const { provider } = slack(queue, new TestSocket(), pages);
+    const request = { channel, relayUuid: "queued-job", after: top };
+    await expect(provider.findRelayedMessage(request)).resolves.toEqual({ channel, ts: later });
+    pages.set("conversations.history:next", { messages: [] });
+    await expect(provider.findRelayedMessage(request)).resolves.toBeUndefined();
+  });
+
+  it("uses routing metadata only from a root authored by the integration bot", async () => {
+    const { queue } = makeQueue();
+    const payload = { agentUuid: "agent", entityType: "task", entityUuid: "entity" };
+    const metadata = { event_type: "chorus_post", event_payload: payload };
+    const pages = new Map<string, object | Response>([
+      ["conversations.replies:", { messages: [message(top, { user: undefined, bot_id: "BOTHER", metadata })] }],
+    ]);
+    const { provider } = slack(queue, new TestSocket(), pages);
+    const request = { channel, thread: top };
+    await expect(provider.ownThreadRoute(request)).resolves.toBeUndefined();
+
+    pages.set("conversations.replies:", { messages: [message(top, { user: undefined, bot_id: "BBOT", metadata })] });
+    await expect(provider.ownThreadRoute(request)).resolves.toEqual(payload);
+  });
+
+  it("distinguishes a permanently missing Slack root from a retryable Slack API error", async () => {
+    const { queue } = makeQueue();
+    const pages = new Map<string, object | Response>([
+      ["conversations.replies:", { ok: false, error: "thread_not_found" }],
+    ]);
+    const { provider } = slack(queue, new TestSocket(), pages);
+    const request = { channel: threadChannel, thread: top };
+    await expect(provider.ownThreadRoute(request)).resolves.toBeUndefined();
+    pages.set("conversations.replies:", new Response(null, { status: 503 }));
+    await expect(provider.ownThreadRoute(request)).rejects.toThrow();
   });
 });

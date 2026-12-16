@@ -27,7 +27,7 @@ function fixture(failedClients = new Set<number>()) {
       return socket;
     },
     webOptions: {
-      fetch: async () => Response.json({ ok: true, user_id: "UBOT", channel: "C123", ts: "1765850000.000001" }),
+      fetch: async () => Response.json({ ok: true, user_id: "UBOT", team_id: "TLOCAL", channel: "C123", ts: "1765850000.000001" }),
     },
   });
   return { provider, sockets, notify, setConnected, watchdog: new SocketWatchdog(provider, setConnected, notify) };

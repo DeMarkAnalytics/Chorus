@@ -57,6 +57,7 @@ const mockPrisma = vi.hoisted(() => {
       findFirst: vi.fn(),
     },
     user: { findFirst: vi.fn() },
+    agent: { findFirst: vi.fn() },
     $queryRaw: vi.fn().mockResolvedValue([]),
     activity: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn() },
     proposal: { findFirst: vi.fn() },

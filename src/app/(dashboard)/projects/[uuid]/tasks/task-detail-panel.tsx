@@ -6,11 +6,13 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { X, Pencil, CheckCircle, Play, Eye, User, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { DeploymentBadge } from "@/components/deployment-badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
@@ -118,6 +120,7 @@ interface Task {
   status: string;
   priority: string;
   storyPoints: number | null;
+  isDeploy?: boolean;
   acceptanceCriteria?: string | null;
   acceptanceCriteriaItems?: AcceptanceCriterionItem[];
   acceptanceStatus?: string;
@@ -326,6 +329,7 @@ export function TaskDetailPanel({
   const [editTitle, setEditTitle] = useState(task?.title || "");
   const [editDescription, setEditDescription] = useState(task?.description || "");
   const [editPriority, setEditPriority] = useState(task?.priority || "medium");
+  const [editIsDeploy, setEditIsDeploy] = useState(task?.isDeploy ?? false);
   const [editStoryPoints, setEditStoryPoints] = useState<string>(
     task?.storyPoints != null ? String(task.storyPoints) : ""
   );
@@ -462,6 +466,7 @@ export function TaskDetailPanel({
       setEditTitle(task.title);
       setEditDescription(task.description || "");
       setEditPriority(task.priority);
+      setEditIsDeploy(task.isDeploy ?? false);
       setEditStoryPoints(task.storyPoints != null ? String(task.storyPoints) : "");
       setEditCriteriaItems(
         (task.acceptanceCriteriaItems ?? []).map((item) => ({
@@ -472,7 +477,7 @@ export function TaskDetailPanel({
       setEditIdeaUuid(task.ideaUuid ?? "");
       setEditError(null);
     }
-  }, [task?.ideaUuid, task?.uuid, task?.title, task?.description, task?.priority, task?.storyPoints, task?.acceptanceCriteriaItems]);
+  }, [task?.ideaUuid, task?.uuid, task?.title, task?.description, task?.priority, task?.isDeploy, task?.storyPoints, task?.acceptanceCriteriaItems]);
 
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
 
@@ -505,6 +510,7 @@ export function TaskDetailPanel({
     setEditTitle(task.title);
     setEditDescription(task.description || "");
     setEditPriority(task.priority);
+    setEditIsDeploy(task.isDeploy ?? false);
     setEditStoryPoints(task.storyPoints != null ? String(task.storyPoints) : "");
     setEditCriteriaItems(
       (task.acceptanceCriteriaItems ?? []).map((item) => ({
@@ -527,6 +533,7 @@ export function TaskDetailPanel({
       setEditTitle(task.title);
       setEditDescription(task.description || "");
       setEditPriority(task.priority);
+      setEditIsDeploy(task.isDeploy ?? false);
       setEditStoryPoints(task.storyPoints != null ? String(task.storyPoints) : "");
       setEditCriteriaItems(
         (task.acceptanceCriteriaItems ?? []).map((item) => ({
@@ -557,6 +564,7 @@ export function TaskDetailPanel({
         description: editDescription.trim() || undefined,
         priority: editPriority,
         storyPoints: storyPointsValue,
+        isDeploy: editIsDeploy,
         acceptanceCriteria: null,
         ideaUuid: editIdeaUuid || null,
       });
@@ -611,6 +619,7 @@ export function TaskDetailPanel({
         description: editDescription.trim() || null,
         priority: editPriority,
         storyPoints: storyPointsValue,
+        ...(editIsDeploy !== (task!.isDeploy ?? false) ? { isDeploy: editIsDeploy } : {}),
         ...(ideaChanged ? { ideaUuid: nextIdeaUuid } : {}),
         ...(acChanged
           ? {
@@ -759,6 +768,22 @@ export function TaskDetailPanel({
           onChange={(e) => setEditStoryPoints(e.target.value)}
           className="border-border text-sm focus-visible:ring-primary"
         />
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2">
+          <Switch
+            id={`${panelId}-deployment`}
+            aria-describedby={`${panelId}-deployment-hint`}
+            checked={editIsDeploy}
+            onCheckedChange={setEditIsDeploy}
+            disabled={isSaving}
+          />
+          <Label htmlFor={`${panelId}-deployment`}>{t("common.deployment")}</Label>
+        </div>
+        <p id={`${panelId}-deployment-hint`} className="text-xs text-muted-foreground">
+          {t("tasks.deploymentHint")}
+        </p>
       </div>
 
       {canLinkIdea && (
@@ -918,13 +943,14 @@ export function TaskDetailPanel({
                 <h2 className="text-base font-semibold text-foreground truncate">
                   {task.title}
                 </h2>
-                <div className="mt-1.5 flex items-center gap-2">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   <Badge className={statusColors[task.status] || ""}>
                     {t(`status.${statusI18nKeys[task.status] || task.status}`)}
                   </Badge>
                   <Badge className={priorityColors[task.priority] || ""}>
                     {t(`priority.${priorityI18nKeys[task.priority] || task.priority}`)}
                   </Badge>
+                  {task.isDeploy && <DeploymentBadge />}
                   {task.storyPoints && (
                     <span className="rounded bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
                       {task.storyPoints}h

@@ -68,6 +68,7 @@ interface TaskForPanel {
   status: string;
   priority: string;
   storyPoints: number | null;
+  isDeploy?: boolean;
   acceptanceCriteria?: string | null;
   acceptanceCriteriaItems?: {
     uuid: string;

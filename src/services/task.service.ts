@@ -41,6 +41,7 @@ export interface TaskCreateParams {
   description?: string | null;
   priority?: string;
   storyPoints?: number | null;
+  isDeploy?: boolean;
   acceptanceCriteria?: string | null;  // acceptance criteria
   proposalUuid?: string | null;
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks only; see assertValidTaskIdeaLink)
@@ -73,6 +74,7 @@ export interface TaskUpdateParams {
   status?: string;
   priority?: string;
   storyPoints?: number | null;
+  isDeploy?: boolean;
   acceptanceCriteria?: string | null;  // acceptance criteria
   ideaUuid?: string | null;  // Set / change / clear the direct Idea link (Quick Tasks only)
 }
@@ -120,6 +122,7 @@ export interface TaskResponse {
   status: string;
   priority: string;
   storyPoints: number | null;
+  isDeploy: boolean;
   acceptanceCriteria: string | null;  // acceptance criteria (Markdown, legacy)
   acceptanceCriteriaItems: AcceptanceCriterionResponse[];
   acceptanceStatus: string;  // not_started | in_progress | passed | failed
@@ -311,6 +314,13 @@ export async function assertAssigneeProjectAccess(
     if (!instance) throw new AssigneeAccessError();
     actor = { type: "agent", uuid: instance.agentUuid };
   }
+  if (actor.type === "agent") {
+    const builtIn = await db.agent.findFirst({
+      where: { uuid: actor.uuid, companyUuid },
+      select: { builtInKind: true },
+    });
+    if (builtIn?.builtInKind) throw new AssigneeAccessError();
+  }
   const allowed = await canActorAccessProject(companyUuid, actor, projectUuid, "editor", db);
   if (!allowed) throw new AssigneeAccessError();
 }
@@ -377,6 +387,7 @@ async function formatTaskResponse(
     status: string;
     priority: string;
     storyPoints: number | null;
+    isDeploy: boolean;
     acceptanceCriteria: string | null;
     assigneeType: string | null;
     assigneeUuid: string | null;
@@ -431,6 +442,7 @@ async function formatTaskResponse(
     status: task.status,
     priority: task.priority,
     storyPoints: task.storyPoints,
+    isDeploy: task.isDeploy,
     acceptanceCriteria: task.acceptanceCriteria,
     acceptanceCriteriaItems: criteriaItems,
     acceptanceStatus,
@@ -457,6 +469,7 @@ type RawTaskForBatch = {
   status: string;
   priority: string;
   storyPoints: number | null;
+  isDeploy: boolean;
   acceptanceCriteria: string | null;
   assigneeType: string | null;
   assigneeUuid: string | null;
@@ -557,6 +570,7 @@ async function formatTaskResponsesBatch(
       status: task.status,
       priority: task.priority,
       storyPoints: task.storyPoints,
+      isDeploy: task.isDeploy,
       acceptanceCriteria: task.acceptanceCriteria,
       acceptanceCriteriaItems: criteriaItems,
       acceptanceStatus,
@@ -628,6 +642,7 @@ export async function listTasks({
         status: true,
         priority: true,
         storyPoints: true,
+        isDeploy: true,
         acceptanceCriteria: true,
         companyUuid: true,
         assigneeType: true,
@@ -741,6 +756,7 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea">, p
       status: "open",
       priority: params.priority || "medium",
       storyPoints: params.storyPoints,
+      ...(params.isDeploy !== undefined && { isDeploy: params.isDeploy }),
       acceptanceCriteria: params.acceptanceCriteria,
       proposalUuid: params.proposalUuid,
       ideaUuid: params.ideaUuid ?? null,
@@ -753,6 +769,7 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea">, p
       status: true,
       priority: true,
       storyPoints: true,
+      isDeploy: true,
       acceptanceCriteria: true,
       companyUuid: true,
       assigneeType: true,
@@ -1087,7 +1104,7 @@ export async function createTasksFromProposal(
   projectUuid: string,
   proposalUuid: string,
   createdByUuid: string,
-  tasks: Array<{ uuid?: string; title: string; description?: string; priority?: string; storyPoints?: number; acceptanceCriteria?: string }>,
+  tasks: Array<{ uuid?: string; title: string; description?: string; priority?: string; storyPoints?: number; isDeploy?: boolean; acceptanceCriteria?: string }>,
   tx?: TransactionClient
 ): Promise<{ tasks: TaskResponse[]; draftToTaskUuidMap: Map<string, string> }> {
   const db = tx ?? prisma;
@@ -1103,6 +1120,7 @@ export async function createTasksFromProposal(
         status: "open",
         priority: task.priority || "medium",
         storyPoints: task.storyPoints || null,
+        isDeploy: task.isDeploy === true,
         acceptanceCriteria: task.acceptanceCriteria || null,
         proposalUuid,
         createdByUuid,
@@ -1114,6 +1132,7 @@ export async function createTasksFromProposal(
         status: true,
         priority: true,
         storyPoints: true,
+        isDeploy: true,
         acceptanceCriteria: true,
         companyUuid: true,
         assigneeType: true,
@@ -1654,6 +1673,7 @@ export async function getUnblockedTasks({
         status: true,
         priority: true,
         storyPoints: true,
+        isDeploy: true,
         acceptanceCriteria: true,
         companyUuid: true,
         assigneeType: true,

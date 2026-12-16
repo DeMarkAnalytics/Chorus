@@ -67,6 +67,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       priority?: string;
       storyPoints?: number | null;
       ideaUuid?: string | null;
+      isDeploy?: boolean;
       force?: boolean;
     }>(request);
 
@@ -78,6 +79,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       priority?: string;
       storyPoints?: number | null;
       ideaUuid?: string | null;
+      isDeploy?: boolean;
     } = {};
 
     // Title validation
@@ -121,6 +123,13 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         return errors.badRequest("ideaUuid must be a string or null");
       }
       updateData.ideaUuid = body.ideaUuid || null;
+    }
+
+    if (body.isDeploy !== undefined) {
+      if (typeof body.isDeploy !== "boolean") {
+        return errors.validationError({ isDeploy: "isDeploy must be a boolean" });
+      }
+      updateData.isDeploy = body.isDeploy;
     }
 
     // Status update

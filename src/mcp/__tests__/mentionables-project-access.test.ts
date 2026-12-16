@@ -276,12 +276,12 @@ beforeEach(() => {
     { uuid: "orphan-agent", ownerUuid: null, name: "Visible Orphan" },
     { uuid: "quiet-agent", ownerUuid: VIEWER, name: "Unrelated" },
   ].map((row, index) => ({
-    ...row, companyUuid: COMPANY, roles: [],
+    ...row, companyUuid: COMPANY, roles: [], builtInKind: null,
     createdAt: new Date(Date.UTC(2026, 9, 1, 0, index)),
   }));
   fixture.rows.agent.push({
     uuid: "foreign-agent", companyUuid: "other-company", ownerUuid: VIEWER,
-    name: "Visible Foreign Agent", roles: [], createdAt: new Date(),
+    name: "Visible Foreign Agent", roles: [], builtInKind: null, createdAt: new Date(),
   });
 });
 
@@ -478,7 +478,7 @@ describe("real mention service recipient membership filtering", () => {
     expect(ids(results)).toEqual([...OWN_AGENTS, "editor-agent", VIEWER, EDITOR].sort());
     expect(fixture.prisma.agent.findMany).toHaveBeenCalledWith({
       where: {
-        companyUuid: COMPANY, name: { contains: "visible", mode: "insensitive" },
+        companyUuid: COMPANY, builtInKind: null, name: { contains: "visible", mode: "insensitive" },
         OR: [{ ownerUuid: null }, { owner: { is: { companyUuid: COMPANY, status: "active", deletedAt: null } } }],
         ownerUuid: { in: [VIEWER, EDITOR] },
       },
@@ -513,7 +513,7 @@ describe("real mention service recipient membership filtering", () => {
     fixture.rows.user = fixture.rows.user.map(row => ({ ...row, name: "Unrelated", email: "unrelated@example.test" }));
     fixture.rows.agent.unshift(...Array.from({ length: 12 }, (_, index) => ({
       uuid: `crowding-agent-${index}`, companyUuid: COMPANY, ownerUuid: OUTSIDER,
-      name: "Visible Outsider Agent", roles: [], createdAt: new Date(),
+      name: "Visible Outsider Agent", roles: [], builtInKind: null, createdAt: new Date(),
     })));
     const results = await mentionService.searchMentionables({
       companyUuid: COMPANY, actorType: "agent", actorUuid: "calling-agent",
@@ -584,7 +584,7 @@ describe("chorus_search_mentionables public and legacy scope", () => {
     expect(ids(results)).toEqual([...agents, VIEWER, EDITOR, OUTSIDER].sort());
     expect(fixture.prisma.agent.findMany).toHaveBeenCalledExactlyOnceWith({
       where: {
-        companyUuid: COMPANY, name: { contains: "visible", mode: "insensitive" },
+        companyUuid: COMPANY, builtInKind: null, name: { contains: "visible", mode: "insensitive" },
         OR: [{ ownerUuid: null }, { owner: { is: { companyUuid: COMPANY, status: "active", deletedAt: null } } }],
         ...(owner ? { ownerUuid: owner } : {}),
       },

@@ -7,6 +7,7 @@ export interface ExternalMessage extends Conversation {
   ts: string;
   originalAt: Date;
   user?: string;
+  directMessage?: boolean;
   text: string;
   raw: Record<string, unknown>;
 }
@@ -20,6 +21,12 @@ export interface ReadRequest extends Conversation {
 export class ReplayRateLimited extends Error {
   constructor(readonly retryAt: number) {
     super("External provider rate-limited replay");
+  }
+}
+
+export class ExternalThreadUnavailable extends Error {
+  constructor(readonly channel: string, readonly thread: string) {
+    super("External message thread is unavailable");
   }
 }
 
@@ -71,7 +78,14 @@ export interface ExternalChannelProvider {
   readonly id: string;
   send(request: SendRequest): Promise<SentMessage>;
   read(request: ReadRequest): Promise<ReadPage>;
-  openDirectMessage(user: string): Promise<string>;
+  openDirectMessage(user: string, options?: { reportOutboundFailure?: boolean }): Promise<string>;
+  ownThreadRoute?(conversation: Conversation & { thread: string }): Promise<{
+    agentUuid: string;
+    entityType: string;
+    entityUuid: string;
+  } | undefined>;
+  findRelayedMessage?(request: Conversation & { relayUuid: string; after: string }): Promise<SentMessage | undefined>;
+  userDisplayName?(user: string): Promise<string | undefined>;
   permalink(channel: string, ts: string): Promise<string>;
   subscribe(request: Subscription): Promise<void>;
   onInbound(receiver: InboundReceiver): () => void;

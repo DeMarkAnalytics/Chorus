@@ -222,6 +222,7 @@
   },
   "common": {
     "appName": "Chorus",
+    "deployment": "배포",
     "loading": "로딩 중...",
     "save": "저장",
     "cancel": "취소",
@@ -865,6 +866,7 @@
     "titleRequired": "제목은 필수입니다",
     "descriptionLabel": "설명",
     "priorityLabel": "우선순위",
+    "deploymentHint": "이 작업을 배포 작업으로 표시합니다.",
     "storyPointsLabel": "스토리 포인트 (시간)",
     "acceptanceCriteriaLabel": "수락 기준",
     "saveChanges": "변경사항 저장",

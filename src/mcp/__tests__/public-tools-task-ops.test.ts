@@ -109,7 +109,7 @@ describe("chorus_create_tasks", () => {
 
     const result = await toolHandlers["chorus_create_tasks"]({
       projectUuid: "project-1",
-      tasks: [{ title: "Fix bug", priority: "high", acceptanceCriteriaItems: AC }],
+      tasks: [{ title: "Fix bug", priority: "high", isDeploy: true, acceptanceCriteriaItems: AC }],
     });
 
     expect(mockTaskService.createTask).toHaveBeenCalledWith(
@@ -117,6 +117,7 @@ describe("chorus_create_tasks", () => {
         companyUuid: "company-1",
         projectUuid: "project-1",
         title: "Fix bug",
+        isDeploy: true,
         proposalUuid: null,
       }),
     );
@@ -241,6 +242,19 @@ describe("chorus_update_task", () => {
 
     const parsed = JSON.parse((result as { content: { text: string }[] }).content[0].text);
     expect(parsed.uuid).toBe("task-1");
+  });
+
+  it.each([true, false])("updates the deploy flag to %s by itself", async (isDeploy) => {
+    mockTaskService.getTaskByUuid.mockResolvedValue({ ...TASK, isDeploy: !isDeploy });
+    mockTaskService.updateTask.mockResolvedValue({ ...TASK, isDeploy });
+
+    const result = await toolHandlers["chorus_update_task"]({ taskUuid: TASK.uuid, isDeploy });
+
+    expect(mockTaskService.updateTask).toHaveBeenCalledWith(
+      TASK.uuid, { isDeploy }, { actorType: "agent", actorUuid: AUTH.actorUuid },
+    );
+    const parsed = JSON.parse((result as { content: { text: string }[] }).content[0].text);
+    expect(parsed).toMatchObject({ uuid: TASK.uuid, isDeploy });
   });
 
   it("checks assignee for status update", async () => {

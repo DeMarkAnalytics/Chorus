@@ -1,7 +1,7 @@
 import { SocketModeClient } from "@slack/socket-mode";
-import { WebAPIRateLimitedError, WebClient, type WebClientOptions } from "@slack/web-api";
+import { WebAPIPlatformError, WebAPIRateLimitedError, WebClient, type WebClientOptions } from "@slack/web-api";
 import logger from "@/lib/logger";
-import { ReplayRateLimited } from "./provider";
+import { ExternalThreadUnavailable, ReplayRateLimited } from "./provider";
 import type {
   ExternalChannelProvider,
   ExternalMessage,
@@ -15,10 +15,23 @@ import type {
   Subscription,
 } from "./provider";
 
+interface SlackEventBody {
+  event?: unknown;
+  team_id?: unknown;
+  context_team_id?: unknown;
+  authorizations?: unknown;
+}
+
 interface SlackEnvelope {
   type: string;
-  body?: { event?: unknown };
+  body?: SlackEventBody;
   ack(): Promise<void>;
+}
+
+interface SlackBotIdentity {
+  userId: string;
+  teamId: string;
+  botId?: string;
 }
 
 interface SlackSocket {
@@ -49,6 +62,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isBotAuthor(message: { user?: unknown; bot_id?: unknown }, bot: { userId: string; botId?: string }): boolean {
+  return message.user === bot.userId || (bot.botId !== undefined && message.bot_id === bot.botId);
+}
+
+function matchesBotInstallation(body: SlackEventBody, bot: SlackBotIdentity): boolean {
+  // In a shared channel, Slack's context workspace can differ from the event's origin.
+  if ((body.context_team_id ?? body.team_id) !== bot.teamId) return false;
+  if (body.authorizations === undefined) return true;
+  return Array.isArray(body.authorizations) && body.authorizations.some(entry =>
+    isRecord(entry) && entry.team_id === bot.teamId && entry.user_id === bot.userId,
+  );
+}
+
+function isMissingSlackThread(error: unknown): boolean {
+  return error instanceof WebAPIPlatformError &&
+    (error.data.error === "thread_not_found" || error.data.error === "message_not_found");
+}
+
+function throwThreadError(channel: string, thread: string | undefined, error: unknown): never {
+  if (thread && isMissingSlackThread(error)) throw new ExternalThreadUnavailable(channel, thread);
+  throw error;
+}
+
 function messageFromSlack(raw: Record<string, unknown>, channel: string, root?: string): ExternalMessage | undefined {
   const ts = raw.ts;
   if (typeof ts !== "string") return;
@@ -69,6 +105,7 @@ function messageFromSlack(raw: Record<string, unknown>, channel: string, root?: 
     channel, ts, originalAt,
     thread: thread === ts ? undefined : thread,
     user,
+    directMessage: raw.channel_type === "im" || channel.startsWith("D"),
     text: [text, ...links].filter(Boolean).join("\n"),
     raw,
   };
@@ -88,7 +125,7 @@ export class SlackProvider implements ExternalChannelProvider {
   private state: ExternalProviderHealth = { connected: false };
   private socket?: SlackSocket;
   private closing?: Promise<void>;
-  private botUser?: Promise<string>;
+  private botIdentity?: Promise<SlackBotIdentity>;
   private readonly retryAt = new Map<string, number>();
   private readonly onOutbound?: SlackProviderOptions["onOutbound"];
 
@@ -194,21 +231,69 @@ export class SlackProvider implements ExternalChannelProvider {
       const conversation = "user" in destination
         ? { channel: await this.resolveDirectMessage(destination.user) }
         : destination;
-      const sent = await this.web.chat.postMessage({
+      const sent = await this.replayCall("chat.postMessage", () => this.web.chat.postMessage({
         channel: conversation.channel,
         thread_ts: conversation.thread,
         text,
         username: displayName,
         icon_url: iconUrl,
         metadata: metadata && { event_type: metadata.type, event_payload: metadata.payload },
-      });
+      })).catch(error => throwThreadError(conversation.channel, conversation.thread, error));
       if (!sent.channel || !sent.ts) throw new Error("Slack did not return a posted message ID");
       return { channel: sent.channel, ts: sent.ts };
     });
   }
 
-  openDirectMessage(user: string): Promise<string> {
-    return this.replayCall("conversations.open", () => this.resolveDirectMessage(user));
+  async ownThreadRoute({ channel, thread }: { channel: string; thread: string }) {
+    const bot = await this.getBotIdentity();
+    const page = await this.replayCall("conversations.replies", () =>
+      this.web.conversations.replies({ channel, ts: thread, limit: 1, include_all_metadata: true }),
+    ).catch(error => {
+      if (isMissingSlackThread(error)) return;
+      throw error;
+    });
+    const root = page?.messages?.[0];
+    if (root?.ts !== thread || !isBotAuthor(root, bot) || root.metadata?.event_type !== "chorus_post") return;
+    const payload: unknown = root.metadata.event_payload;
+    if (!isRecord(payload)) return;
+    const { agentUuid, entityType, entityUuid } = payload;
+    if (typeof agentUuid === "string" && typeof entityType === "string" && typeof entityUuid === "string") {
+      return { agentUuid, entityType, entityUuid };
+    }
+  }
+
+  async findRelayedMessage({ channel, thread, after, relayUuid }: ReadRequest & { relayUuid: string }) {
+    const bot = await this.getBotIdentity();
+    const method = thread ? "conversations.replies" : "conversations.history";
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const page = await this.replayCall(method, () => this.readPage({ channel, thread, after, cursor }))
+        .catch(error => throwThreadError(channel, thread, error));
+      const receipt = page.messages.find(message => {
+        const metadata = message.raw.metadata;
+        return isBotAuthor(message.raw, bot) && isRecord(metadata) && metadata.event_type === "chorus_post" &&
+          isRecord(metadata.event_payload) && metadata.event_payload.relayUuid === relayUuid;
+      });
+      if (receipt) return { channel: receipt.channel, ts: receipt.ts };
+      cursor = page.cursor;
+      if (cursor && seen.has(cursor)) throw new Error("Slack relay history returned a repeated cursor");
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+  }
+
+  async userDisplayName(user: string): Promise<string | undefined> {
+    const result = await this.web.users.info({ user });
+    return result.user?.profile?.display_name || result.user?.real_name || result.user?.name;
+  }
+
+  async openDirectMessage(user: string, { reportOutboundFailure = false } = {}): Promise<string> {
+    try {
+      return await this.replayCall("conversations.open", () => this.resolveDirectMessage(user));
+    } catch (error) {
+      if (reportOutboundFailure) await this.setOutbound(false);
+      throw error;
+    }
   }
 
   read(request: ReadRequest): Promise<ReadPage> {
@@ -278,20 +363,30 @@ export class SlackProvider implements ExternalChannelProvider {
     return opened.channel.id;
   }
 
-  private getBotUser(): Promise<string> {
-    this.botUser ??= this.web.auth.test({}).then(({ user_id }) => {
-      if (!user_id) throw new Error("Slack did not return the bot user ID");
-      return user_id;
+  private async getBotUser(): Promise<string> {
+    return (await this.getBotIdentity()).userId;
+  }
+
+  private getBotIdentity() {
+    this.botIdentity ??= this.web.auth.test({}).then(({ user_id, team_id, bot_id }) => {
+      if (!user_id || !team_id) throw new Error("Slack did not identify the bot's workspace installation");
+      return { userId: user_id, teamId: team_id, botId: bot_id };
     }).catch(error => {
-      this.botUser = undefined;
+      this.botIdentity = undefined;
       throw error;
     });
-    return this.botUser;
+    return this.botIdentity;
   }
 
   private async receive(envelope: SlackEnvelope): Promise<void> {
-    const event = envelope.body?.event;
-    if (envelope.type !== "events_api" || !isRecord(event) || event.type !== "message" || typeof event.channel !== "string") {
+    const { body } = envelope;
+    const event = body?.event;
+    if (envelope.type !== "events_api" || !body || !isRecord(event) || event.type !== "message" || typeof event.channel !== "string") {
+      await envelope.ack();
+      return;
+    }
+    const bot = await this.getBotIdentity();
+    if (!matchesBotInstallation(body, bot)) {
       await envelope.ack();
       return;
     }
@@ -299,7 +394,7 @@ export class SlackProvider implements ExternalChannelProvider {
       log.info({ channel: event.channel, ts: event.ts }, "Ignored Slack message edit");
     }
 
-    const message = isInbound(event, await this.getBotUser()) && messageFromSlack(event, event.channel);
+    const message = isInbound(event, bot.userId) && messageFromSlack(event, event.channel);
     if (message) {
       if (!this.receivers.size) throw new Error("Slack inbound receiver is missing");
       await Promise.all(Array.from(this.receivers, receiver => receiver(message)));

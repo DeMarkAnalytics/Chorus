@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../../generated/prisma/client";
 import { createMcpServer } from "@/mcp/server";
@@ -9,6 +9,8 @@ import { GET as getAvatar } from "@/app/api/external-comms/avatar.png/route";
 import type { AgentAuthContext } from "@/types/auth";
 import { externalProviders } from "../index";
 import { InboundQueue } from "../inbound";
+import { reconcileOutboundReceipts } from "../outbound-receipts";
+import { createInboundRouter } from "../routing";
 import { SlackProvider } from "../slack";
 
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
@@ -22,6 +24,7 @@ const databaseUrl = process.env.RESEARCH_DATABASE_URL;
 const actionPrefix = "chorus_external_";
 const channel = "C0T3TEST";
 const dmChannel = "D0T3TEST";
+const unrelatedChannel = "C0T3OTHER";
 const root = "1765850000.000001";
 const reply = "1765850001.000002";
 const sentTs = "1765850002.000003";
@@ -88,6 +91,9 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
   let postFailure: string | undefined;
   let permalinkFailure: boolean;
   let historyText: string;
+  let afterPostAccepted: (() => void) | undefined;
+  let acceptedMetadata: unknown;
+  let receiptLookupFailure: boolean;
   const calls: { method: string; args: URLSearchParams }[] = [];
   const queue = new InboundQueue("slack");
   const request = vi.fn(async (url: string | URL, options?: { body?: unknown }) => {
@@ -97,14 +103,23 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     const rootMessage = { user: slackUserId, ts: root, text: historyText, reply_count: 1 };
     calls.push({ method, args });
     switch (method) {
+      case "auth.test":
+        return ok({ user_id: "UOWNBOT", bot_id: "BOWN", team_id: "TTEST" });
       case "conversations.open":
         return ok({ channel: { id: dmChannel } });
       case "chat.postMessage":
-        return postFailure ? Response.json({ ok: false, error: postFailure })
-          : ok({ channel: args.get("channel"), ts: sentTs });
+        if (postFailure) return Response.json({ ok: false, error: postFailure });
+        acceptedMetadata = JSON.parse(args.get("metadata")!);
+        afterPostAccepted?.();
+        return ok({ channel: args.get("channel"), ts: sentTs });
       case "conversations.history":
         return ok({ messages: [rootMessage], response_metadata: { next_cursor: "next-page" } });
       case "conversations.replies":
+        if (receiptLookupFailure) return Response.json({ ok: false, error: "internal_error" });
+        if (args.has("oldest")) return ok({ messages: [
+          { bot_id: "BOTHER", ts: reply, thread_ts: root, text: "untrusted receipt", metadata: acceptedMetadata },
+          { bot_id: "BOWN", ts: sentTs, thread_ts: root, text: "accepted", metadata: acceptedMetadata },
+        ] });
         return ok({ messages: args.get("limit") === "1" ? [rootMessage] : [
           rootMessage, { bot_id: "BOTHER", username: "A bot", ts: reply, text: "a reply", thread_ts: root },
         ] });
@@ -146,16 +161,26 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     postFailure = undefined;
     permalinkFailure = false;
     historyText = "thread root";
+    afterPostAccepted = undefined;
+    acceptedMetadata = undefined;
+    receiptLookupFailure = false;
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
     vi.stubEnv("NEXTAUTH_URL", fakeOrigin);
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", "task:" + taskUuid);
   });
 
   afterEach(async () => {
     vi.unstubAllEnvs();
     if (!auth) return;
     await prisma.externalPost.deleteMany({ where: { agentUuid: auth.actorUuid } });
+    await prisma.externalOutboundReceipt.deleteMany({ where: { agentUuid: auth.actorUuid } });
     await prisma.externalThreadSubscription.deleteMany({ where: { agentUuid: auth.actorUuid } });
-    await prisma.externalConversation.deleteMany({ where: { channel: { in: [channel, dmChannel] } } });
+    const testChannels = { channel: { in: [channel, dmChannel, unrelatedChannel] } };
+    await prisma.externalInboundEvent.deleteMany({ where: testChannels });
+    await prisma.externalConversation.deleteMany({ where: testChannels });
+    await prisma.mention.deleteMany({ where: { companyUuid: auth.companyUuid } });
+    await prisma.notification.deleteMany({ where: { companyUuid: auth.companyUuid } });
+    await prisma.comment.deleteMany({ where: { companyUuid: auth.companyUuid } });
   });
 
   afterAll(async () => {
@@ -168,6 +193,63 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     await prisma.user.deleteMany({ where: { companyUuid: auth.companyUuid } });
     await prisma.company.delete({ where: { uuid: auth.companyUuid } });
     await prisma.$disconnect();
+  });
+
+  it("blocks unowned Slack DM history before it reaches the provider", async () => {
+    expect(await call(client, "read_channel", { channel: dmChannel }))
+      .toMatchObject({ error: true, data: expect.stringContaining("outside the calling agent's access") });
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps DM thread access scoped to thread operations", async () => {
+    await prisma.externalPost.create({
+      data: {
+        provider: "slack", channel: dmChannel, ts: root,
+        companyUuid: auth.companyUuid, agentUuid: auth.actorUuid,
+        entityType: "task", entityUuid: taskUuid,
+      },
+    });
+
+    const allowed = await call(client, "read_thread", { channel: dmChannel, threadTs: root });
+    expect(allowed.error).toBeFalsy();
+    expect(calls.some(({ method }) => method === "conversations.replies")).toBe(true);
+    calls.length = 0;
+
+    const denied = await call(client, "read_channel", { channel: dmChannel, threadTs: root });
+    expect(denied).toMatchObject({
+      error: true, data: expect.stringContaining("outside the calling agent's access"),
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("does not authorize a non-owner DM read from an outbound reply record", async () => {
+    await prisma.externalPost.create({
+      data: {
+        provider: "slack", channel: dmChannel, ts: reply, thread: root,
+        companyUuid: auth.companyUuid, agentUuid: auth.actorUuid,
+      },
+    });
+    expect(await call(client, "read_thread", { channel: dmChannel, threadTs: reply }))
+      .toMatchObject({ error: true, data: expect.stringContaining("outside the calling agent's access") });
+    expect(calls).toEqual([]);
+  });
+
+  it("allows schedule comment reads through MCP with project admin permission", async () => {
+    const task = await prisma.task.findUniqueOrThrow({ where: { uuid: taskUuid } });
+    const schedule = await prisma.schedule.create({ data: {
+      companyUuid: auth.companyUuid, projectUuid: task.projectUuid, name: "Scheduled relay",
+      assigneeUuid: auth.actorUuid, createdByType: "agent", createdByUuid: auth.actorUuid,
+      cron: "0 1 * * *", timezone: "UTC", template: { title: "Deploy" },
+    } });
+    const adminClient = await connect({ ...auth, permissions: ["project:admin"] });
+    const request = { name: "chorus_get_comments", arguments: { targetType: "schedule", targetUuid: schedule.uuid } };
+    try {
+      expect((await adminClient.callTool(request)).isError).toBeFalsy();
+      expect((await client.callTool(request)).isError).toBe(true);
+    } finally {
+      await adminClient.close();
+      await prisma.schedule.delete({ where: { uuid: schedule.uuid } });
+    }
   });
 
   it("customizes the Slack post, saves its entity and enables replay and routing on the root", async () => {
@@ -183,7 +265,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
       expect(sent.get("thread_ts")).toBe(root);
       expect(JSON.parse(sent.get("metadata")!)).toEqual({
         event_type: "chorus_post",
-        event_payload: { agentUuid: auth.actorUuid, entityType: "task", entityUuid: taskUuid },
+        event_payload: { agentUuid: auth.actorUuid, entityType: "task", entityUuid: taskUuid, relayUuid: expect.any(String) },
       });
       expect(await prisma.externalPost.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
         { provider: "slack", channel, ts: sentTs, thread: root, companyUuid: auth.companyUuid, entityUuid: taskUuid },
@@ -192,6 +274,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
         { channel, thread: root, entityUuid: taskUuid },
       ]);
       expect(await queue.subscriptions(new Date(0))).toContainEqual({ channel, thread: root });
+      expect(await prisma.externalOutboundReceipt.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
       expect(audit.lines).toEqual([{
         event: "external_comms_audit", agentUuid: auth.actorUuid, action: "post",
         channel, ts: sentTs, permalink: slackPermalink(sentTs), entity, time: expect.stringMatching(/Z$/), ok: true,
@@ -199,6 +282,90 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     } finally {
       audit.restore();
     }
+  });
+
+  it("recovers a linked Slack receipt when recording the accepted reply failed", async () => {
+    const provider = externalProviders.get("slack")!;
+    const originalId = provider.id;
+    // Other PostgreSQL suites drain their own Slack events in parallel.
+    Object.defineProperty(provider, "id", { value: "slack-receipt-test" });
+    onTestFinished(() => { Object.defineProperty(provider, "id", { value: originalId }); });
+    const queue = new InboundQueue(provider.id);
+    const store = vi.spyOn(prisma, "$transaction");
+    afterPostAccepted = () => { store.mockRejectedValueOnce(new Error("database went away after Slack accepted")); };
+    try {
+      const entity = { type: "task", uuid: taskUuid };
+      await expect(call(client, "post", { channel, threadTs: root, entity, text: "status" }))
+        .resolves.toMatchObject({ error: true, data: expect.stringContaining("Message already sent") });
+      expect(acceptedMetadata).toMatchObject({ event_payload: { relayUuid: expect.any(String) } });
+      expect(await prisma.externalPost.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
+      expect(await prisma.externalThreadSubscription.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
+    } finally {
+      store.mockRestore();
+    }
+
+    const quietWindow = 14 * 86_400_000;
+    const inboundTs = "1765850003.000004";
+    const received = {
+      ts: inboundTs, originalAt: new Date(), user: slackUserId, text: "Reply while recording was unavailable", raw: {},
+    };
+    await queue.persist({ ...received, channel, thread: root });
+    await queue.persist({ ...received, channel: unrelatedChannel });
+    const status = (messageChannel: string) => prisma.externalInboundEvent.findUniqueOrThrow({
+      where: { provider_channel_ts: { provider: provider.id, channel: messageChannel, ts: inboundTs } },
+      select: { status: true },
+    });
+    const handler = createInboundRouter(provider, quietWindow);
+    const drain = () => queue.drain(handler, [], () => true, { receiptCompanyUuid: auth.companyUuid });
+
+    receiptLookupFailure = true;
+    await prisma.externalOutboundReceipt.updateMany({
+      where: { agentUuid: auth.actorUuid }, data: { createdAt: new Date(Date.now() - 60_000) },
+    });
+    await reconcileOutboundReceipts(provider, quietWindow, () => true);
+    await drain();
+    expect(await status(channel)).toEqual({ status: "pending" });
+    expect(await status(unrelatedChannel)).toEqual({ status: "delivered" });
+    expect(await prisma.externalOutboundReceipt.count({ where: { agentUuid: auth.actorUuid } })).toBe(1);
+    expect(await prisma.externalThreadSubscription.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
+
+    receiptLookupFailure = false;
+    await prisma.externalOutboundReceipt.updateMany({
+      where: { agentUuid: auth.actorUuid }, data: { nextAttemptAt: new Date(0) },
+    });
+    expect(await reconcileOutboundReceipts(provider, quietWindow, () => true))
+      .toEqual({ channel, thread: root, after: sentTs });
+    expect(await reconcileOutboundReceipts(provider, quietWindow, () => true)).toBeUndefined();
+    await drain();
+    expect(await status(channel)).toEqual({ status: "delivered" });
+    expect(await prisma.comment.findMany({ where: { companyUuid: auth.companyUuid, targetUuid: taskUuid } }))
+      .toMatchObject([{ content: expect.stringContaining(received.text) }]);
+    expect(await prisma.externalPost.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
+      { provider: provider.id, channel, ts: sentTs, thread: root, companyUuid: auth.companyUuid, entityUuid: taskUuid },
+    ]);
+    expect(await prisma.externalThreadSubscription.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
+      { channel, thread: root, entityUuid: taskUuid },
+    ]);
+    expect(await prisma.externalOutboundReceipt.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
+    expect(calls.filter(({ method }) => method === "chat.postMessage")).toHaveLength(1);
+  });
+
+  it("releases a linked intent after a settled complete read finds no receipt", async () => {
+    postFailure = "not_in_channel";
+    await call(client, "post", { channel, threadTs: root, entity: { type: "task", uuid: taskUuid }, text: "rejected" });
+    const where = { agentUuid: auth.actorUuid };
+    const provider = externalProviders.get("slack")!;
+    const quietWindow = 14 * 86_400_000;
+    expect(await reconcileOutboundReceipts(provider, quietWindow, () => true)).toBeUndefined();
+    expect(await prisma.externalOutboundReceipt.count({ where })).toBe(1);
+
+    await prisma.externalOutboundReceipt.updateMany({
+      where, data: { createdAt: new Date(Date.now() - 60_000), nextAttemptAt: new Date(0) },
+    });
+    expect(await reconcileOutboundReceipts(provider, quietWindow, () => true)).toBeUndefined();
+    expect(await prisma.externalOutboundReceipt.count({ where })).toBe(0);
+    expect(await prisma.externalPost.count({ where })).toBe(0);
+    expect(await prisma.externalThreadSubscription.count({ where })).toBe(0);
   });
 
   it("audits an invalid call exactly once without contacting Slack", async () => {
@@ -246,7 +413,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     const outsiderClient = await connect({ ...auth, companyUuid: "other-company" });
     try {
       expect(await call(outsiderClient, "dm", { recipient: { chorusUserUuid: userUuid }, text: "DM text" }))
-        .toMatchObject({ error: true, data: expect.stringContaining("No Slack user is mapped") });
+        .toMatchObject({ error: true, data: expect.stringContaining("unavailable in this workspace") });
       expect(await call(client, "post", { channel, text: "status", entity: { type: "task", uuid: privateTaskUuid } }))
         .toMatchObject({ error: true });
       expect(calls).toEqual([]);

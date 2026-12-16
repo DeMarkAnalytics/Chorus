@@ -38,6 +38,7 @@ const report: ScheduleDto = {
   timezone: "America/Phoenix",
   assigneeUuid: agent.uuid,
   enabled: true,
+  isDeploy: true,
   nextRunAt: upcoming[0],
   lastRunAt: "2026-12-05T22:00:00.000Z",
   lastRunOutcome: "created",
@@ -52,6 +53,7 @@ const audit: ScheduleDto = {
   name: "Daily audit",
   cron: "0 8 */1 * MON",
   enabled: false,
+  isDeploy: false,
   nextRunAt: null,
   lastRunAt: null,
   lastRunOutcome: null,
@@ -83,7 +85,11 @@ function mockSchedules(auditSchedule = audit) {
       { uuid: "failed-run", scheduledFor: upcoming[0], startedAt: upcoming[0], trigger: "cron", outcome: "failed",
         taskUuid: null, missedCount: null, error: "Could not create scheduled task" },
     ]);
-    if (path === "/api/schedules/daily-report" && init?.method === "PATCH") return success(report);
+    if (path === "/api/schedules/daily-report" && init?.method === "PATCH") {
+      const updated = { ...report, ...JSON.parse(String(init.body)) };
+      schedules = schedules.map((item) => item.uuid === report.uuid ? updated : item);
+      return success(updated);
+    }
     if (path === "/api/schedules/daily-report" && init?.method === "DELETE") {
       schedules = schedules.filter((item) => item.uuid !== report.uuid);
       return success(null);
@@ -325,6 +331,34 @@ describe("Schedules dashboard", () => {
     })));
   });
 
+  it("patches only the deployment flag and refreshes the displayed status", async () => {
+    const request = mockSchedules();
+    renderLocalized();
+    const row = await screen.findByRole("row", { name: /Daily report/ });
+    const status = () => within(row).queryByText(en.common.deployment);
+    expect(status()).toBeVisible();
+    const actions = within(row).getByRole("button", { name: en.schedules.rowActions.replace("{name}", report.name) });
+    fireEvent.keyDown(actions, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: en.schedules.edit }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: en.schedules.editor.editTitle }));
+    const deployment = dialog.getByRole("switch", { name: en.common.deployment });
+    expect(deployment).toBeChecked();
+    fireEvent.click(deployment);
+    const save = dialog.getByRole("button", { name: en.common.save });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+
+    await waitFor(() => expect(request).toHaveBeenCalledWith("/api/schedules/daily-report", expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ isDeploy: false }),
+    })));
+    await waitFor(() => {
+      const updatedRow = screen.getByRole("row", { name: /Daily report/ });
+      expect(within(updatedRow).queryByText(en.common.deployment)).not.toBeInTheDocument();
+    });
+  });
+
   it("defers deletion until confirmation and refreshes the list afterward", async () => {
     const request = mockSchedules();
     renderLocalized();
@@ -410,6 +444,7 @@ describe("Schedules grid view", () => {
     expect(reportCard.getByText(project.name)).toBeVisible();
     expect(reportCard.getByText(agent.name)).toBeVisible();
     expect(reportCard.getByText(en.schedules.enabled)).toBeVisible();
+    expect(reportCard.getByText(en.common.deployment)).toBeVisible();
     expect(reportCard.getByText(/At 06:00 AM and 03:00 PM/)).toBeVisible();
     expect(reportCard.getByText(report.cron)).toBeVisible();
     expect(reportCard.getByText(new RegExp(report.timezone))).toBeVisible();

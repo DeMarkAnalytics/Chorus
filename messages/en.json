@@ -222,6 +222,7 @@
   },
   "common": {
     "appName": "Chorus",
+    "deployment": "Deployment",
     "loading": "Loading...",
     "save": "Save",
     "cancel": "Cancel",
@@ -865,6 +866,7 @@
     "titleRequired": "Title is required",
     "descriptionLabel": "Description",
     "priorityLabel": "Priority",
+    "deploymentHint": "Marks this task as deployment work.",
     "storyPointsLabel": "Story Points (hours)",
     "acceptanceCriteriaLabel": "Acceptance Criteria",
     "saveChanges": "Save Changes",

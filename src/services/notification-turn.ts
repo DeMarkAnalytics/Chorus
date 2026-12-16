@@ -855,6 +855,7 @@ type StoreWake = (write: (
 export async function createTurnAndResolveTarget(
   ctx: WakeNotificationContext,
   storeWake?: StoreWake,
+  afterCommit?: (publish: () => void) => void,
 ): Promise<WakeTurnResult> {
   const empty: WakeTurnResult = {
     turn: null,
@@ -1202,12 +1203,14 @@ export async function createTurnAndResolveTarget(
     // broadcast → online-first, byte-identical to before.
     if (directed) {
       if (!await canReceive()) return { ...empty, suppressWake: true };
-      deliverTurnPing({
+      const ping = () => deliverTurnPing({
         companyUuid: ctx.companyUuid,
         originConnectionUuid: origin.uuid,
         turnUuid: turn.uuid,
         ...(effectiveRuntimeCwd ? { runtimeCwd: effectiveRuntimeCwd } : {}),
       });
+      if (afterCommit) afterCommit(ping);
+      else ping();
       return {
         turn,
         sessionId,

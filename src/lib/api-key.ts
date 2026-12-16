@@ -86,6 +86,8 @@ export async function validateApiKey(
       return { valid: false, error: "API key has expired" };
     }
 
+    if (apiKey.agent.builtInKind) return { valid: false, error: "Built-in agents cannot authenticate" };
+
     if (apiKey.agent.ownerUuid) {
       const owner = await getUserAccountState(apiKey.agent.companyUuid, apiKey.agent.ownerUuid);
       if (!owner || owner.companyUuid !== apiKey.agent.companyUuid || owner.deletedAt || owner.status !== "active" ||

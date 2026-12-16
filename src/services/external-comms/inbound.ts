@@ -1,9 +1,11 @@
-import type { Prisma } from "@/generated/prisma/client";
+import type { ExternalInboundEvent, Prisma } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
-import type { Conversation, ExternalMessage, ReadPage, ReadRequest, Subscription } from "./provider";
+import { writeExternalAudit } from "./audit";
+import { ReplayRateLimited, type Conversation, type ExternalMessage, type ReadPage, type ReadRequest, type SendRequest, type SentMessage, type Subscription } from "./provider";
 
 const log = logger.child({ module: "external-inbound" });
+const RETRY_DELAY_MS = 15_000;
 
 const conversationKey = ({ channel, thread = "" }: Conversation) => ({ channel, thread });
 
@@ -14,8 +16,14 @@ export interface InboundDelivery {
   late: boolean;
 }
 
+interface InboundDeliveryResult {
+  publish?: () => Promise<void>;
+  countAsActivity?: boolean;
+  feedback?: { text: string; thread?: string };
+}
+
 // Persist delivery effects through tx so a retry cannot repeat a committed event.
-export type InboundHandler = (event: InboundDelivery, tx: ExtendedTransactionClient) => Promise<void>;
+export type InboundHandler = (event: InboundDelivery, tx: ExtendedTransactionClient) => Promise<void | InboundDeliveryResult>;
 
 export interface BackfillProgress {
   start?: { after?: string };
@@ -84,6 +92,7 @@ export class InboundQueue {
     read: (request: ReadRequest) => Promise<ReadPage>,
     current: () => boolean,
     progress: BackfillProgress = { seen: new Set() },
+    rewindAfter?: string,
   ): Promise<void> {
     const key = { provider: this.provider, ...conversationKey(conversation) };
     if (!progress.start) {
@@ -91,7 +100,12 @@ export class InboundQueue {
         where: { provider_channel_thread: key },
         select: { backfilledThroughTs: true },
       });
-      progress.start = { after: checkpoint?.backfilledThroughTs ?? conversation.after ?? conversation.thread };
+      const saved = checkpoint?.backfilledThroughTs;
+      // A link recovered out of order can require history before the current checkpoint.
+      const after = rewindAfter && (!saved || rewindAfter < saved)
+        ? rewindAfter
+        : saved ?? conversation.after ?? conversation.thread;
+      progress.start = { after };
     }
     const { after } = progress.start;
     do {
@@ -119,61 +133,141 @@ export class InboundQueue {
       await prisma.externalConversation.upsert({
         where: { provider_channel_thread: key },
         create: { ...key, backfilledThroughTs },
-        update: { backfilledThroughTs },
+        update: {},
+      });
+      await prisma.externalConversation.updateMany({
+        where: { ...key, OR: [{ backfilledThroughTs: null }, { backfilledThroughTs: { lt: backfilledThroughTs } }] },
+        data: { backfilledThroughTs },
       });
     }
   }
 
-  async drain(handler: InboundHandler, blocked: Conversation[], current: () => boolean): Promise<void> {
+  async drain(
+    handler: InboundHandler,
+    blocked: Conversation[],
+    current: () => boolean,
+    options: { blockedDmSender?: string; receiptCompanyUuid?: string } = {},
+  ): Promise<void> {
     const excluded = blocked.map(conversationKey);
     for (let count = 0; count < 50 && current(); count++) {
-      const event = await prisma.externalInboundEvent.findFirst({
-        where: { provider: this.provider, status: { in: ["pending", "failed"] }, NOT: excluded },
-        orderBy: [{ originalAt: "asc" }, { ts: "asc" }],
-      });
-      if (!event || !current()) return;
-
-      const key = { provider: event.provider, channel: event.channel, ts: event.ts };
+      const attempt: { event?: ExternalInboundEvent } = {};
       try {
-        await prisma.$transaction(async (tx) => {
-          const [row] = await tx.$queryRaw<Array<{ status: string; late: boolean }>>`
-            SELECT "status", "late" FROM "ExternalInboundEvent"
-            WHERE "provider" = ${key.provider} AND "channel" = ${key.channel} AND "ts" = ${key.ts}
-            FOR UPDATE SKIP LOCKED
+        const deliveryResult = await prisma.$transaction(async (tx) => {
+          // An earlier undelivered reply blocks only its own conversation, even during backoff.
+          const [event] = await tx.$queryRaw<ExternalInboundEvent[]>`
+            SELECT candidate.*
+            FROM "ExternalInboundEvent" AS candidate
+            WHERE candidate."provider" = ${this.provider}
+              AND candidate."status" IN ('pending', 'failed')
+              AND (candidate."retryAt" IS NULL OR candidate."retryAt" <= ${new Date(Date.now())})
+              AND (
+                candidate."message"->>'user' = ${options.blockedDmSender ?? null}::text
+                AND (candidate."message"->>'directMessage' = 'true' OR candidate."channel" LIKE 'D%')
+              ) IS NOT TRUE
+              AND NOT EXISTS (
+                SELECT 1
+                FROM "ExternalOutboundReceipt" AS receipt
+                WHERE receipt."provider" = candidate."provider" AND receipt."companyUuid" = ${options.receiptCompanyUuid ?? null}
+                  AND receipt."channel" = candidate."channel" AND receipt."thread" = candidate."thread"
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM jsonb_to_recordset(${JSON.stringify(excluded)}::jsonb) AS blocked(channel text, thread text)
+                WHERE blocked.channel = candidate."channel" AND blocked.thread = candidate."thread"
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM "ExternalInboundEvent" AS earlier
+                WHERE earlier."provider" = candidate."provider"
+                  AND earlier."channel" = candidate."channel"
+                  AND earlier."thread" = candidate."thread"
+                  AND earlier."status" IN ('pending', 'failed')
+                  AND (earlier."originalAt", earlier."ts") < (candidate."originalAt", candidate."ts")
+              )
+            ORDER BY candidate."originalAt", candidate."ts"
+            LIMIT 1 FOR UPDATE OF candidate SKIP LOCKED
           `;
-          if (!row || row.status === "delivered" || !current()) return;
-          await handler({
-            provider: event.provider,
+          if (!event || !current()) return;
+          attempt.event = event;
+          const { provider, channel, ts } = event;
+          const delivery = await handler({
+            provider,
             message: { ...(event.message as unknown as Omit<ExternalMessage, "originalAt">), originalAt: event.originalAt },
             receivedAt: event.receivedAt,
-            late: row.late,
+            late: event.late,
           }, tx);
+          const feedback = delivery?.feedback;
           await tx.externalInboundEvent.update({
-            where: { provider_channel_ts: key },
-            data: { status: "delivered", attempts: { increment: 1 } },
+            where: { provider_channel_ts: { provider, channel, ts } },
+            data: {
+              status: "delivered", attempts: { increment: 1 }, retryAt: null,
+              ...(feedback ? {
+                feedbackText: feedback.text,
+                feedbackThread: feedback.thread,
+                feedbackRetryAt: new Date(),
+              } : {}),
+            },
           });
-          await this.markProcessed(tx, event);
-        });
-      } catch {
+          await this.markProcessed(tx, event, delivery?.countAsActivity !== false);
+          return { publish: delivery?.publish, key: { provider, channel, ts } };
+        }, { timeout: 20_000 });
+        if (!deliveryResult) return;
+        const { publish, key } = deliveryResult;
+        if (publish) {
+          await publish().catch(() => log.warn(key, "Could not publish external delivery effects"));
+        }
+      } catch (error) {
+        const event = attempt.event;
+        if (!event) throw error;
+        const { provider, channel, ts } = event;
         excluded.push(conversationKey(event));
+        const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
         await prisma.externalInboundEvent.updateMany({
-          where: { ...key, status: { not: "delivered" } },
-          data: { status: "failed", attempts: { increment: 1 } },
+          where: { provider, channel, ts, status: { not: "delivered" } },
+          data: { status: "failed", attempts: { increment: 1 }, retryAt: new Date(retryAt) },
         });
-        log.warn({ provider: key.provider, channel: key.channel, ts: key.ts }, "External inbound delivery failed");
+        log.warn({ provider, channel, ts }, "External inbound delivery failed and will retry");
       }
+    }
+  }
+
+  async flushFeedback(send: (request: SendRequest) => Promise<SentMessage>, current: () => boolean): Promise<void> {
+    const pending = await prisma.externalInboundEvent.findMany({
+      where: { provider: this.provider, feedbackRetryAt: { lte: new Date() }, feedbackText: { not: null } },
+      orderBy: { feedbackRetryAt: "asc" },
+      take: 20,
+    });
+    for (const row of pending) {
+      if (!current()) return;
+      const where = { provider_channel_ts: { provider: row.provider, channel: row.channel, ts: row.ts } };
+      const audit = { channel: row.channel, ts: null, permalink: null, entity: null };
+      let sent: SentMessage;
+      try {
+        sent = await send({ destination: { channel: row.channel, thread: row.feedbackThread ?? undefined }, text: row.feedbackText! });
+      } catch (error) {
+        writeExternalAudit("relay_feedback", null, audit, false);
+        const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
+        await prisma.externalInboundEvent.update({ where, data: { feedbackRetryAt: new Date(retryAt) } });
+        log.warn({ provider: this.provider, channel: row.channel, ts: row.ts }, "External relay feedback failed and will retry");
+        continue;
+      }
+      writeExternalAudit("relay_feedback", null, { ...audit, ...sent }, true);
+      await prisma.externalInboundEvent.update({
+        where, data: { feedbackText: null, feedbackThread: null, feedbackRetryAt: null },
+      });
     }
   }
 
   private async markProcessed(
     tx: ExtendedTransactionClient,
     event: { provider: string; channel: string; thread: string; ts: string; originalAt: Date },
+    countAsActivity: boolean,
   ): Promise<void> {
     const key = { provider: event.provider, ...conversationKey(event) };
-    const fields = { lastProcessedTs: event.ts, lastProcessedAt: event.originalAt, lastActivityAt: event.originalAt };
+    const fields = { lastProcessedTs: event.ts, lastProcessedAt: event.originalAt };
+    const activity = countAsActivity ? { lastActivityAt: event.originalAt } : {};
     await tx.externalConversation.upsert({
       where: { provider_channel_thread: key },
-      create: { ...key, ...fields },
+      create: { ...key, ...fields, ...activity },
       update: {},
     });
     await tx.externalConversation.updateMany({
@@ -185,7 +279,7 @@ export class InboundQueue {
           { lastProcessedAt: event.originalAt, lastProcessedTs: { lt: event.ts } },
         ],
       },
-      data: fields,
+      data: { ...fields, ...activity },
     });
   }
 }

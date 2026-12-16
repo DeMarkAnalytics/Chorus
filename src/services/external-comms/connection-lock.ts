@@ -1,5 +1,5 @@
 import { createDedicatedDatabaseClient } from "@/lib/prisma";
-import type { SocketWatchdog } from "./watchdog";
+import type { HealthNotice, SocketWatchdog } from "./watchdog";
 
 type InboundSnapshot = ReturnType<SocketWatchdog["snapshot"]> & { lastInboundAt?: Date };
 
@@ -28,8 +28,20 @@ export async function acquireExternalConnectionLock(
       return undefined;
     }
 
+    // An old healthy snapshot can only survive an unclean release of the previous owner.
+    const takeover = await client.query<{ inboundState: "starting" | "unhealthy" }>(`
+      UPDATE "ExternalConnectionLock"
+      SET "inboundState" = CASE WHEN "inboundState" IN ('healthy', 'unhealthy') THEN 'unhealthy' ELSE 'starting' END,
+          "inboundConnected" = false, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
+          "pendingHealthNotices" = CASE WHEN "inboundState" = 'healthy'
+            THEN array_append("pendingHealthNotices", 'unhealthy') ELSE "pendingHealthNotices" END
+      WHERE "provider" = $1
+      RETURNING "inboundState"
+    `, [provider]);
+
     return {
       signal: ownership.signal,
+      initialHealth: takeover.rows[0].inboundState,
       async check() {
         try {
           await client.query("SELECT 1");
@@ -37,22 +49,33 @@ export async function acquireExternalConnectionLock(
           loseOwnership();
         }
       },
-      async publishHealth(health: InboundSnapshot) {
+      async publishHealth(health: InboundSnapshot, notices: HealthNotice[] = []) {
         if (ownership.signal.aborted) return;
         try {
           await client.query(
             `UPDATE "ExternalConnectionLock"
              SET "inboundState" = $2, "inboundConnected" = $3, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
                  "lastInboundAt" = COALESCE($4, "lastInboundAt"), "socketErrorCount" = $5,
-                 "lastRebuildAt" = COALESCE($6, "lastRebuildAt")
+                 "lastRebuildAt" = COALESCE($6, "lastRebuildAt"),
+                 "pendingHealthNotices" = "pendingHealthNotices" || $7::text[]
              WHERE "provider" = $1`,
-            [provider, health.state, health.connected, health.lastInboundAt?.toISOString(), health.errorCount, health.lastRebuildAt?.toISOString()],
+            [provider, health.state, health.connected, health.lastInboundAt?.toISOString(), health.errorCount, health.lastRebuildAt?.toISOString(), notices],
           );
         } catch {
           loseOwnership();
         }
       },
-      close: () => client.end(),
+      async close() {
+        try {
+          if (!ownership.signal.aborted) await client.query(`
+            UPDATE "ExternalConnectionLock"
+            SET "inboundState" = 'starting', "inboundConnected" = false, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC'
+            WHERE "provider" = $1 AND "inboundState" = 'healthy'
+          `, [provider]);
+        } finally {
+          await client.end();
+        }
+      },
     };
   } catch (error) {
     await client.end();

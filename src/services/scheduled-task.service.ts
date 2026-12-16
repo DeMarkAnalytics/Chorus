@@ -21,7 +21,8 @@ export function localTime(date: Date, timeZone: string) {
 
 export async function createScheduledTaskInTx(
   tx: ScheduleTransaction,
-  source: Pick<Schedule, "uuid" | "companyUuid" | "projectUuid" | "assigneeUuid" | "createdByType" | "createdByUuid" | "timezone" | "template">,
+  source: Pick<Schedule, "uuid" | "companyUuid" | "projectUuid" | "assigneeUuid" | "createdByType" | "createdByUuid" | "timezone" | "template">
+    & Partial<Pick<Schedule, "isDeploy">>,
   runTime: Date,
   sourceName: { scheduleName: string } | { atJobName: string },
 ) {
@@ -40,6 +41,7 @@ export async function createScheduledTaskInTx(
     description: template.description,
     priority: template.priority,
     storyPoints: template.storyPoints,
+    ...(source.isDeploy !== undefined && { isDeploy: source.isDeploy }),
   });
   const taskUuid = created.task.uuid;
   await createAcceptanceCriteria(taskUuid, template.acceptanceCriteriaItems, tx);

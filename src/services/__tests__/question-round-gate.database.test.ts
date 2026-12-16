@@ -94,6 +94,43 @@ describe("open question rounds gate Task to_verify and Proposal submit", () => {
   const toVerify = () => tasks.updateTask(taskUuid, { status: "to_verify" }, actorContext());
   const submit = () => proposals.submitProposal(proposalUuid, company, actorContext());
 
+  it("materializes the deploy flag and defaults older proposal drafts to false", async () => {
+    await proposals.addTaskDraft(proposalUuid, company, {
+      uuid: "deploy",
+      title: "Release",
+      isDeploy: true,
+      acceptanceCriteriaItems: [{ description: "Released" }],
+      dependsOnDraftUuids: ["t1"],
+    });
+    await proposals.addTaskDraft(proposalUuid, company, {
+      uuid: "cleared",
+      title: "Plan",
+      isDeploy: true,
+      acceptanceCriteriaItems: [{ description: "Planned" }],
+      dependsOnDraftUuids: ["deploy"],
+    });
+    await proposals.updateTaskDraft(proposalUuid, company, "deploy", { title: "Roll out" });
+    await proposals.updateTaskDraft(proposalUuid, company, "cleared", { isDeploy: false });
+
+    await submit();
+    const approved = await proposals.approveProposal(proposalUuid, company, creator);
+    const materialized = await db.task.findMany({
+      where: { companyUuid: company, proposalUuid },
+      select: { title: true, isDeploy: true },
+      orderBy: { title: "asc" },
+    });
+
+    expect(materialized).toEqual([
+      { title: "Build it", isDeploy: false },
+      { title: "Plan", isDeploy: false },
+      { title: "Roll out", isDeploy: true },
+    ]);
+    expect(approved.materializedTasks).toEqual(expect.arrayContaining([
+      expect.objectContaining({ draftUuid: "deploy", title: "Roll out", isDeploy: true }),
+      expect.objectContaining({ draftUuid: "cleared", title: "Plan", isDeploy: false }),
+    ]));
+  });
+
   const gates = {
     task: { target: () => taskUuid, attempt: toVerify, status: async () => (await db.task.findUnique({ where: { uuid: taskUuid } }))!.status, passed: "to_verify", blocked: "in_progress" },
     proposal: { target: () => proposalUuid, attempt: submit, status: async () => (await db.proposal.findUnique({ where: { uuid: proposalUuid } }))!.status, passed: "pending", blocked: "draft" },

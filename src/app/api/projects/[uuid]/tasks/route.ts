@@ -77,6 +77,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       priority?: string;
       storyPoints?: number;
       ideaUuid?: string | null;
+      isDeploy?: boolean;
     }>(request);
 
     // Validate required fields
@@ -107,6 +108,10 @@ export const POST = withErrorHandler<{ uuid: string }>(
       return errors.badRequest("ideaUuid must be a string or null");
     }
 
+    if (body.isDeploy !== undefined && typeof body.isDeploy !== "boolean") {
+      return errors.validationError({ isDeploy: "isDeploy must be a boolean" });
+    }
+
     const task = await createTask({
       companyUuid: auth.companyUuid,
       projectUuid,
@@ -115,6 +120,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       priority,
       storyPoints: storyPoints || null,
       ideaUuid: body.ideaUuid || null,
+      ...(body.isDeploy !== undefined && { isDeploy: body.isDeploy }),
       createdByUuid: auth.actorUuid,
     });
 

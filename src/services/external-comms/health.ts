@@ -1,5 +1,5 @@
 import logger from "@/lib/logger";
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AgentAuthContext } from "@/types/auth";
 import { canActorAccessProject } from "@/services/project-access.service";
 import type { HealthNotice } from "./watchdog";
@@ -16,83 +16,102 @@ const messages: Record<HealthNotice, { action: string; message: string }> = {
   },
 };
 
-async function resolveHealthEntity(configured: string | undefined) {
+async function resolveHealthEntity(db: ExtendedTransactionClient, configured: string | undefined, companyUuid?: string) {
   if (!configured) return;
   const [entityType, uuid, extra] = configured.split(":");
   if (!uuid || extra !== undefined) return;
 
-  const query = { where: { uuid }, select: { uuid: true, companyUuid: true, projectUuid: true, title: true } } as const;
+  const query = { where: { uuid, companyUuid }, select: { uuid: true, companyUuid: true, projectUuid: true, title: true } } as const;
   switch (entityType) {
     case "task": {
-      const entity = await prisma.task.findUnique(query);
+      const entity = await db.task.findUnique(query);
       if (entity) return { ...entity, entityType };
       break;
     }
     case "idea": {
-      const entity = await prisma.idea.findUnique(query);
+      const entity = await db.idea.findUnique(query);
       if (entity) return { ...entity, entityType };
       break;
     }
   }
 }
 
-async function resolveHealthRoutes() {
-  const [configuredOps, defaultDm] = await Promise.all([
-    resolveHealthEntity(process.env.EXTERNAL_COMMS_SLACK_OPS_ENTITY),
-    resolveHealthEntity(process.env.EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY),
-  ]);
+async function resolveHealthRoutes(db: ExtendedTransactionClient = prisma) {
+  const configuredCompany = process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || undefined;
+  const defaultDm = await resolveHealthEntity(db, process.env.EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY, configuredCompany);
+  const companyUuid = configuredCompany ?? defaultDm?.companyUuid;
+  if (!companyUuid) return {};
+
+  const configuredOps = await resolveHealthEntity(db, process.env.EXTERNAL_COMMS_SLACK_OPS_ENTITY, companyUuid);
   return {
     entity: configuredOps ?? defaultDm,
-    fallback: configuredOps?.companyUuid === defaultDm?.companyUuid && configuredOps?.uuid !== defaultDm?.uuid
-      ? defaultDm : undefined,
+    fallback: configuredOps && configuredOps.uuid !== defaultDm?.uuid ? defaultDm : undefined,
   };
 }
 
-export async function notifySlackHealth(notice: HealthNotice): Promise<void> {
-  const { entity, fallback } = await resolveHealthRoutes();
+async function storeSlackHealthNotice(tx: ExtendedTransactionClient, notice: HealthNotice) {
+  const { entity, fallback } = await resolveHealthRoutes(tx);
   if (!entity) {
     log.warn({ notice }, "Set a valid Slack ops entity or default DM entity to receive health notifications");
-    return;
+    return [];
   }
   const { companyUuid } = entity;
   const routes = fallback ? [entity, fallback] : [entity];
-  const projects = await prisma.project.findMany({
+  const projects = await tx.project.findMany({
     where: { uuid: { in: routes.map(route => route.projectUuid) }, companyUuid },
     select: { uuid: true, name: true },
   });
-
   const { createInAppNotificationInTx } = await import("@/services/notification.service");
-  const deliveries = await prisma.$transaction(async tx => {
-    const admins = await tx.user.findMany({
-      where: { companyUuid, workspaceAdmin: true, status: "active", deletedAt: null },
-      select: { uuid: true },
-    });
-    return Promise.all(admins.map(async ({ uuid }) => {
-      const noticeParams = {
-        companyUuid,
-        recipientType: "user", recipientUuid: uuid,
-        actorType: "system", actorUuid: "external-comms.slack", actorName: "Slack",
-        ...messages[notice],
-      };
-      for (const route of routes) {
-        const project = projects.find(item => item.uuid === route.projectUuid);
-        if (!project) continue;
-        const delivery = await createInAppNotificationInTx(tx, {
-          ...noticeParams,
-          projectUuid: project.uuid, projectName: project.name,
-          entityType: route.entityType, entityUuid: route.uuid, entityTitle: route.title,
-        });
-        if (delivery) return delivery;
-      }
-
-      // The integration is workspace-wide. Keep a generic alert visible even if
-      // this admin cannot view either project's notification destination.
-      return createInAppNotificationInTx(tx, {
+  const admins = await tx.user.findMany({
+    where: { companyUuid, workspaceAdmin: true, status: "active", deletedAt: null },
+    select: { uuid: true },
+  });
+  return Promise.all(admins.map(async ({ uuid }) => {
+    const noticeParams = {
+      companyUuid,
+      recipientType: "user", recipientUuid: uuid,
+      actorType: "system", actorUuid: "external-comms.slack", actorName: "Slack",
+      ...messages[notice],
+    };
+    for (const route of routes) {
+      const project = projects.find(item => item.uuid === route.projectUuid);
+      if (!project) continue;
+      const delivery = await createInAppNotificationInTx(tx, {
         ...noticeParams,
-        projectUuid: "", projectName: "",
-        entityType: "system", entityUuid: "", entityTitle: "Slack",
+        projectUuid: project.uuid, projectName: project.name,
+        entityType: route.entityType, entityUuid: route.uuid, entityTitle: route.title,
       });
-    }));
+      if (delivery) return delivery;
+    }
+
+    // The integration is workspace-wide. Keep a generic alert visible even if
+    // this admin cannot view either project's notification destination.
+    return createInAppNotificationInTx(tx, {
+      ...noticeParams,
+      projectUuid: "", projectName: "",
+      entityType: "system", entityUuid: "", entityTitle: "Slack",
+    });
+  }));
+}
+
+export async function flushSlackHealthNotice(current: () => boolean): Promise<void> {
+  const deliveries = await prisma.$transaction(async tx => {
+    if (!current()) return [];
+    const [pending] = await tx.$queryRaw<{ notice: HealthNotice }[]>`
+      SELECT "pendingHealthNotices"[1] AS notice
+      FROM "ExternalConnectionLock"
+      WHERE "provider" = 'slack' AND cardinality("pendingHealthNotices") > 0
+      FOR UPDATE
+    `;
+    if (!pending || !current()) return [];
+    const created = await storeSlackHealthNotice(tx, pending.notice);
+    // Advance the queue with the notification rows so a takeover cannot lose or repeat a notice.
+    await tx.$executeRaw`
+      UPDATE "ExternalConnectionLock"
+      SET "pendingHealthNotices" = "pendingHealthNotices"[2:]
+      WHERE "provider" = 'slack'
+    `;
+    return created;
   });
   await Promise.allSettled(deliveries.map(delivery => delivery?.publish()));
 }

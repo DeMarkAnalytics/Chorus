@@ -112094,7 +112094,7 @@
                   "id": "sch00071",
                   "name": "Enabled badge",
                   "x": 702,
-                  "y": 15,
+                  "y": 6,
                   "width": 66,
                   "height": 22,
                   "layout": "none",
@@ -112114,6 +112114,42 @@
                   ],
                   "fill": "#F3F1ED",
                   "cornerRadius": 11
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0017",
+                  "x": 702,
+                  "y": 32,
+                  "name": "Deployment badge",
+                  "width": 88,
+                  "height": 22,
+                  "fill": "#F3F1ED",
+                  "cornerRadius": 11,
+                  "gap": 3,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dpf0018",
+                      "name": "rocket",
+                      "width": 11,
+                      "height": 11,
+                      "library": "lucide",
+                      "icon": "rocket",
+                      "fill": "#2C2C2C"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dpf0019",
+                      "name": "Deployment",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "500",
+                      "content": "Deployment"
+                    }
+                  ]
                 },
                 {
                   "type": "text",
@@ -115697,6 +115733,51 @@
                   "fontSize": 14,
                   "fontWeight": "400",
                   "content": "Enabled"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0001",
+              "x": 160,
+              "y": 1270,
+              "name": "Deployment switch",
+              "width": 132,
+              "height": 20,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "dpf0002",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Track",
+                  "width": 36,
+                  "height": 20,
+                  "fill": "#E5E2DC",
+                  "cornerRadius": 10
+                },
+                {
+                  "type": "ellipse",
+                  "id": "dpf0003",
+                  "x": 2,
+                  "y": 2,
+                  "name": "Thumb",
+                  "width": 16,
+                  "height": 16,
+                  "fill": "#F8F6F3"
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0004",
+                  "x": 44,
+                  "y": 1,
+                  "name": "Deployment",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "content": "Deployment"
                 }
               ]
             },
@@ -119417,6 +119498,51 @@
               ]
             },
             {
+              "type": "frame",
+              "id": "dpf0005",
+              "x": 160,
+              "y": 1270,
+              "name": "Deployment switch",
+              "width": 132,
+              "height": 20,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "dpf0006",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Track",
+                  "width": 36,
+                  "height": 20,
+                  "fill": "#C67A52",
+                  "cornerRadius": 10
+                },
+                {
+                  "type": "ellipse",
+                  "id": "dpf0007",
+                  "x": 18,
+                  "y": 2,
+                  "name": "Thumb",
+                  "width": 16,
+                  "height": 16,
+                  "fill": "#F8F6F3"
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0008",
+                  "x": 44,
+                  "y": 1,
+                  "name": "Deployment",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "content": "Deployment"
+                }
+              ]
+            },
+            {
               "type": "text",
               "id": "sch00402",
               "x": 24,
@@ -122691,7 +122817,7 @@
                   "id": "sch00662",
                   "name": "Enabled badge",
                   "x": 702,
-                  "y": 15,
+                  "y": 6,
                   "width": 66,
                   "height": 22,
                   "layout": "none",
@@ -122711,6 +122837,42 @@
                   ],
                   "fill": "#37322D",
                   "cornerRadius": 11
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0020",
+                  "x": 702,
+                  "y": 32,
+                  "name": "Deployment badge",
+                  "width": 88,
+                  "height": 22,
+                  "fill": "#37322D",
+                  "cornerRadius": 11,
+                  "gap": 3,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dpf0021",
+                      "name": "rocket",
+                      "width": 11,
+                      "height": 11,
+                      "library": "lucide",
+                      "icon": "rocket",
+                      "fill": "#F2EDE7"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dpf0022",
+                      "name": "Deployment",
+                      "fill": "#F2EDE7",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "500",
+                      "content": "Deployment"
+                    }
+                  ]
                 },
                 {
                   "type": "text",
@@ -126294,6 +126456,51 @@
                   "fontSize": 14,
                   "fontWeight": "400",
                   "content": "Enabled"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0009",
+              "x": 160,
+              "y": 1270,
+              "name": "Deployment switch",
+              "width": 132,
+              "height": 20,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "dpf0010",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Track",
+                  "width": 36,
+                  "height": 20,
+                  "fill": "#49413A",
+                  "cornerRadius": 10
+                },
+                {
+                  "type": "ellipse",
+                  "id": "dpf0011",
+                  "x": 2,
+                  "y": 2,
+                  "name": "Thumb",
+                  "width": 16,
+                  "height": 16,
+                  "fill": "#211E1B"
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0012",
+                  "x": 44,
+                  "y": 1,
+                  "name": "Deployment",
+                  "fill": "#F2EDE7",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "content": "Deployment"
                 }
               ]
             },
@@ -130010,6 +130217,51 @@
                   "fontSize": 14,
                   "fontWeight": "400",
                   "content": "Enabled"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0013",
+              "x": 160,
+              "y": 1270,
+              "name": "Deployment switch",
+              "width": 132,
+              "height": 20,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "dpf0014",
+                  "x": 0,
+                  "y": 0,
+                  "name": "Track",
+                  "width": 36,
+                  "height": 20,
+                  "fill": "#C47447",
+                  "cornerRadius": 10
+                },
+                {
+                  "type": "ellipse",
+                  "id": "dpf0015",
+                  "x": 18,
+                  "y": 2,
+                  "name": "Thumb",
+                  "width": 16,
+                  "height": 16,
+                  "fill": "#211E1B"
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0016",
+                  "x": 44,
+                  "y": 1,
+                  "name": "Deployment",
+                  "fill": "#F2EDE7",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "400",
+                  "content": "Deployment"
                 }
               ]
             },
@@ -155230,6 +155482,42 @@
               ]
             },
             {
+              "type": "frame",
+              "id": "dpf0023",
+              "x": 197,
+              "y": 16,
+              "name": "Deployment badge",
+              "width": 88,
+              "height": 22,
+              "fill": "#F3F1ED",
+              "cornerRadius": 11,
+              "gap": 3,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "dpf0024",
+                  "name": "rocket",
+                  "width": 11,
+                  "height": 11,
+                  "library": "lucide",
+                  "icon": "rocket",
+                  "fill": "#2C2C2C"
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0025",
+                  "name": "Deployment",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "content": "Deployment"
+                }
+              ]
+            },
+            {
               "type": "text",
               "id": "sgdL0080",
               "name": "Project",
@@ -157936,6 +158224,42 @@
                   "fontFamily": "IBM Plex Sans",
                   "fontSize": 12,
                   "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0026",
+              "x": 197,
+              "y": 16,
+              "name": "Deployment badge",
+              "width": 88,
+              "height": 22,
+              "fill": "#37322D",
+              "cornerRadius": 11,
+              "gap": 3,
+              "justifyContent": "center",
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "dpf0027",
+                  "name": "rocket",
+                  "width": 11,
+                  "height": 11,
+                  "library": "lucide",
+                  "icon": "rocket",
+                  "fill": "#F2EDE7"
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0028",
+                  "name": "Deployment",
+                  "fill": "#F2EDE7",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "content": "Deployment"
                 }
               ]
             },
@@ -178397,6 +178721,2010 @@
       "theme": {
         "Mode": "Dark"
       }
+    },
+    {
+      "type": "note",
+      "id": "dpf0029",
+      "x": 0,
+      "y": 46140,
+      "name": "NOTE Deployment flag (T4 099ff76a)",
+      "width": 1100,
+      "height": 0,
+      "content": "Deployment flag (Chorus task T4 099ff76a, PR #62). A generic boolean on tasks and schedules, with no workflow-specific logic.\n• Task edit/create (Overview tab): a shadcn Switch + Label 'Deployment' after Story points, before Linked idea / Acceptance criteria. Muted hint below. The terracotta outline here only marks the new field and is not part of the UI.\n• Task detail header: a secondary Badge with a Rocket icon after Status / Priority, before the story-point chip. Only shown when the flag is on.\n• Schedule create/edit: a Switch 'Deployment' beside Enabled on the same row, below the calendar and above Task template (Create = off, Edit = on). Flows to created tasks.\n• Schedules grid card: a Deployment badge left of Enabled/Paused in the header. Table: the Status cell stacks Enabled/Paused, then Deployment (wraps).\n• Strings: en 'Deployment' / zh '部署'. Hint: en 'Marks this task as deployment work.' / zh '将此任务标记为部署工作。' Tokens only: bg-secondary text-secondary-foreground, Switch checked=primary, unchecked=input."
+    },
+    {
+      "type": "frame",
+      "id": "dpf0069",
+      "x": 0,
+      "y": 46400,
+      "name": "Task Detail Panel — Edit task, Deployment switch — Light",
+      "theme": {
+        "Mode": "Light"
+      },
+      "width": 480,
+      "stroke": "#E5E0D8",
+      "strokeWidth": {
+        "left": 1
+      },
+      "strokeLinejoin": "round",
+      "strokeAlignment": "inner",
+      "fill": "#FFFFFF",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "dpf0073",
+          "name": "Panel Header",
+          "width": "fill_container",
+          "stroke": "#F5F2EC",
+          "strokeWidth": {
+            "bottom": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "padding": [
+            20,
+            24
+          ],
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0074",
+              "name": "Title Area",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0070",
+                  "name": "Edit task",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "content": "Edit task"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0075",
+              "name": "Header actions",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0071",
+                  "name": "closeBtn",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 6,
+                  "padding": 7,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dpf0072",
+                      "name": "x",
+                      "width": 16,
+                      "height": 16,
+                      "library": "lucide",
+                      "icon": "x",
+                      "fill": "#6B6B6B"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0076",
+          "name": "Tabs",
+          "width": "fill_container",
+          "stroke": "#F5F2EC",
+          "strokeWidth": {
+            "bottom": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "padding": [
+            10,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0077",
+              "name": "TabsList",
+              "width": "fill_container",
+              "fill": "#F5F2EC",
+              "cornerRadius": 8,
+              "padding": 3,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0078",
+                  "name": "Overview tab",
+                  "width": "fill_container",
+                  "height": 28,
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0079",
+                      "name": "Overview",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Overview"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0080",
+                  "name": "Activity · 4 tab",
+                  "width": "fill_container",
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0081",
+                      "name": "Activity · 4",
+                      "fill": "#6B6B6B",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Activity · 4"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0030",
+          "name": "Panel Body — edit form",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 20,
+          "padding": [
+            20,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0034",
+              "name": "Title field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0033",
+                  "name": "Title label",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Title"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0031",
+                  "name": "Title input",
+                  "width": "fill_container",
+                  "height": 36,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 6,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0032",
+                      "name": "Title value",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "Roll out the staging migration"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0038",
+              "name": "Description field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0037",
+                  "name": "Description label",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Description"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0035",
+                  "name": "Description input",
+                  "width": "fill_container",
+                  "height": 72,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 6,
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0036",
+                      "name": "Description value",
+                      "width": "fill_container",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "Apply migration 0042 on staging, then smoke-test the schedule runner.",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0043",
+              "name": "Priority field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0042",
+                  "name": "Priority label",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Priority"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0039",
+                  "name": "Priority input",
+                  "width": "fill_container",
+                  "height": 36,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 6,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0040",
+                      "name": "Priority value",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "High"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "dpf0041",
+                      "name": "chevron-down",
+                      "width": 16,
+                      "height": 16,
+                      "library": "lucide",
+                      "icon": "chevron-down",
+                      "fill": "#6B6B6B"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0047",
+              "name": "Story points (hours) field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0046",
+                  "name": "Story points (hours) label",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Story points (hours)"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0044",
+                  "name": "Story points (hours) input",
+                  "width": "fill_container",
+                  "height": 36,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 6,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0045",
+                      "name": "Story points (hours) value",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0052",
+              "name": "Deployment field (new)",
+              "width": "fill_container",
+              "stroke": "#C67A52",
+              "strokeWidth": 1,
+              "strokeAlignment": "outer",
+              "cornerRadius": 6,
+              "layout": "vertical",
+              "gap": 6,
+              "padding": 8,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0050",
+                  "name": "Deployment switch row",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dpf0048",
+                      "name": "Switch",
+                      "width": 36,
+                      "height": 20,
+                      "fill": "#C67A52",
+                      "cornerRadius": 10,
+                      "padding": 2,
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "dpf0049",
+                          "name": "Thumb",
+                          "width": 16,
+                          "height": 16,
+                          "fill": "#FAF8F4"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "dpf0051",
+                      "name": "Deployment label",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Deployment"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0053",
+                  "name": "Deployment hint",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "content": "Marks this task as deployment work."
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0059",
+              "name": "Linked idea field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0057",
+                  "name": "Linked idea label",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Linked idea"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0054",
+                  "name": "Linked idea input",
+                  "width": "fill_container",
+                  "height": 36,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 6,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0055",
+                      "name": "Linked idea value",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "Staging release hardening"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "dpf0056",
+                      "name": "chevron-down",
+                      "width": 16,
+                      "height": 16,
+                      "library": "lucide",
+                      "icon": "chevron-down",
+                      "fill": "#6B6B6B"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0058",
+                  "name": "Linked idea hint",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "content": "Linking an idea lets its reviewers see this task."
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0060",
+              "name": "Acceptance criteria field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0061",
+                  "name": "Acceptance criteria label",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Acceptance criteria"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0062",
+                  "name": "Criterion",
+                  "width": "fill_container",
+                  "height": 40,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 8,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0063",
+                      "name": "Criterion text",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "content": "Schedule runner smoke test passes on staging."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0064",
+          "name": "Panel Footer",
+          "width": "fill_container",
+          "stroke": "#F5F2EC",
+          "strokeWidth": {
+            "top": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "gap": 8,
+          "padding": [
+            16,
+            24
+          ],
+          "justifyContent": "end",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0065",
+              "name": "Cancel button",
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 6,
+              "padding": [
+                8,
+                14
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0066",
+                  "name": "Cancel",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Cancel"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0067",
+              "name": "Save button",
+              "fill": "#C67A52",
+              "cornerRadius": 6,
+              "padding": [
+                8,
+                14
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0068",
+                  "name": "Save",
+                  "fill": "#FFFFFF",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Save"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "dpf0121",
+      "x": 600,
+      "y": 46400,
+      "name": "Task Detail Panel — Edit task, Deployment switch — Dark",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "width": 480,
+      "stroke": "#40392F",
+      "strokeWidth": {
+        "left": 1
+      },
+      "strokeLinejoin": "round",
+      "strokeAlignment": "inner",
+      "fill": "#29231F",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "dpf0125",
+          "name": "Panel Header",
+          "width": "fill_container",
+          "stroke": "#332E29",
+          "strokeWidth": {
+            "bottom": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "padding": [
+            20,
+            24
+          ],
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0126",
+              "name": "Title Area",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0122",
+                  "name": "Edit task",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "content": "Edit task"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0127",
+              "name": "Header actions",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0123",
+                  "name": "closeBtn",
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 6,
+                  "padding": 7,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dpf0124",
+                      "name": "x",
+                      "width": 16,
+                      "height": 16,
+                      "library": "lucide",
+                      "icon": "x",
+                      "fill": "#ABA29A"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0128",
+          "name": "Tabs",
+          "width": "fill_container",
+          "stroke": "#332E29",
+          "strokeWidth": {
+            "bottom": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "padding": [
+            10,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0129",
+              "name": "TabsList",
+              "width": "fill_container",
+              "fill": "#332E29",
+              "cornerRadius": 8,
+              "padding": 3,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0130",
+                  "name": "Overview tab",
+                  "width": "fill_container",
+                  "height": 28,
+                  "fill": "#29231F",
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0131",
+                      "name": "Overview",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Overview"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0132",
+                  "name": "Activity · 4 tab",
+                  "width": "fill_container",
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0133",
+                      "name": "Activity · 4",
+                      "fill": "#ABA29A",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Activity · 4"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0082",
+          "name": "Panel Body — edit form",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 20,
+          "padding": [
+            20,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0086",
+              "name": "Title field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0085",
+                  "name": "Title label",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Title"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0083",
+                  "name": "Title input",
+                  "width": "fill_container",
+                  "height": 36,
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#29231F",
+                  "cornerRadius": 6,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0084",
+                      "name": "Title value",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "Roll out the staging migration"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0090",
+              "name": "Description field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0089",
+                  "name": "Description label",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Description"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0087",
+                  "name": "Description input",
+                  "width": "fill_container",
+                  "height": 72,
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#29231F",
+                  "cornerRadius": 6,
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0088",
+                      "name": "Description value",
+                      "width": "fill_container",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "Apply migration 0042 on staging, then smoke-test the schedule runner.",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0095",
+              "name": "Priority field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0094",
+                  "name": "Priority label",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Priority"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0091",
+                  "name": "Priority input",
+                  "width": "fill_container",
+                  "height": 36,
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#29231F",
+                  "cornerRadius": 6,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0092",
+                      "name": "Priority value",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "High"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "dpf0093",
+                      "name": "chevron-down",
+                      "width": 16,
+                      "height": 16,
+                      "library": "lucide",
+                      "icon": "chevron-down",
+                      "fill": "#ABA29A"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0099",
+              "name": "Story points (hours) field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0098",
+                  "name": "Story points (hours) label",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Story points (hours)"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0096",
+                  "name": "Story points (hours) input",
+                  "width": "fill_container",
+                  "height": 36,
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#29231F",
+                  "cornerRadius": 6,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0097",
+                      "name": "Story points (hours) value",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "3"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0104",
+              "name": "Deployment field (new)",
+              "width": "fill_container",
+              "stroke": "#BF6F40",
+              "strokeWidth": 1,
+              "strokeAlignment": "outer",
+              "cornerRadius": 6,
+              "layout": "vertical",
+              "gap": 6,
+              "padding": 8,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0102",
+                  "name": "Deployment switch row",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dpf0100",
+                      "name": "Switch",
+                      "width": 36,
+                      "height": 20,
+                      "fill": "#BF6F40",
+                      "cornerRadius": 10,
+                      "padding": 2,
+                      "justifyContent": "end",
+                      "children": [
+                        {
+                          "type": "ellipse",
+                          "id": "dpf0101",
+                          "name": "Thumb",
+                          "width": 16,
+                          "height": 16,
+                          "fill": "#211E1C"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "dpf0103",
+                      "name": "Deployment label",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Deployment"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0105",
+                  "name": "Deployment hint",
+                  "fill": "#ABA29A",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "content": "Marks this task as deployment work."
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0111",
+              "name": "Linked idea field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0109",
+                  "name": "Linked idea label",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Linked idea"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0106",
+                  "name": "Linked idea input",
+                  "width": "fill_container",
+                  "height": 36,
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "fill": "#29231F",
+                  "cornerRadius": 6,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0107",
+                      "name": "Linked idea value",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "400",
+                      "content": "Staging release hardening"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "dpf0108",
+                      "name": "chevron-down",
+                      "width": 16,
+                      "height": 16,
+                      "library": "lucide",
+                      "icon": "chevron-down",
+                      "fill": "#ABA29A"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "dpf0110",
+                  "name": "Linked idea hint",
+                  "fill": "#ABA29A",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "400",
+                  "content": "Linking an idea lets its reviewers see this task."
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0112",
+              "name": "Acceptance criteria field",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0113",
+                  "name": "Acceptance criteria label",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Acceptance criteria"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0114",
+                  "name": "Criterion",
+                  "width": "fill_container",
+                  "height": 40,
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 8,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0115",
+                      "name": "Criterion text",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "400",
+                      "content": "Schedule runner smoke test passes on staging."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0116",
+          "name": "Panel Footer",
+          "width": "fill_container",
+          "stroke": "#332E29",
+          "strokeWidth": {
+            "top": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "gap": 8,
+          "padding": [
+            16,
+            24
+          ],
+          "justifyContent": "end",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0117",
+              "name": "Cancel button",
+              "stroke": "#40392F",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 6,
+              "padding": [
+                8,
+                14
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0118",
+                  "name": "Cancel",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Cancel"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0119",
+              "name": "Save button",
+              "fill": "#BF6F40",
+              "cornerRadius": 6,
+              "padding": [
+                8,
+                14
+              ],
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0120",
+                  "name": "Save",
+                  "fill": "#FFFFFF",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500",
+                  "content": "Save"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "dpf0147",
+      "x": 1200,
+      "y": 46400,
+      "name": "Task Detail Panel — header with Deployment badge — Light",
+      "theme": {
+        "Mode": "Light"
+      },
+      "width": 480,
+      "stroke": "#E5E0D8",
+      "strokeWidth": {
+        "left": 1
+      },
+      "strokeLinejoin": "round",
+      "strokeAlignment": "inner",
+      "fill": "#FFFFFF",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "dpf0154",
+          "name": "Panel Header",
+          "width": "fill_container",
+          "stroke": "#F5F2EC",
+          "strokeWidth": {
+            "bottom": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "padding": [
+            20,
+            24
+          ],
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0155",
+              "name": "Title Area",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0148",
+                  "name": "titleText",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "content": "Roll out the staging migration"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0134",
+                  "name": "Meta",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dpf0136",
+                      "name": "statusBadge",
+                      "fill": "#E8F5E9",
+                      "cornerRadius": 6,
+                      "gap": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dpf0135",
+                          "name": "statusBadge text",
+                          "fill": "#5A9E6F",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "content": "In Progress"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dpf0138",
+                      "name": "priorityBadge",
+                      "fill": "#FEE2E2",
+                      "cornerRadius": 6,
+                      "gap": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dpf0137",
+                          "name": "priorityBadge text",
+                          "fill": "#D32F2F",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "content": "High"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dpf0141",
+                      "name": "Deployment badge (new, secondary)",
+                      "fill": "#F5F2EC",
+                      "cornerRadius": 6,
+                      "gap": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dpf0139",
+                          "name": "rocket",
+                          "width": 12,
+                          "height": 12,
+                          "library": "lucide",
+                          "icon": "rocket",
+                          "fill": "#2C2C2C"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dpf0140",
+                          "name": "Deployment badge (new, secondary) text",
+                          "fill": "#2C2C2C",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "content": "Deployment"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dpf0142",
+                      "name": "Story points",
+                      "fill": "#F5F2EC",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dpf0143",
+                          "name": "Story points text",
+                          "fill": "#6B6B6B",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "content": "3h"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0156",
+              "name": "Header actions",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0149",
+                  "name": "editBtn",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dpf0150",
+                      "name": "pencil",
+                      "width": 14,
+                      "height": 14,
+                      "library": "lucide",
+                      "icon": "pencil",
+                      "fill": "#6B6B6B"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dpf0151",
+                      "name": "Edit",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "400",
+                      "content": "Edit"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0152",
+                  "name": "closeBtn",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 6,
+                  "padding": 7,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dpf0153",
+                      "name": "x",
+                      "width": 16,
+                      "height": 16,
+                      "library": "lucide",
+                      "icon": "x",
+                      "fill": "#6B6B6B"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0157",
+          "name": "Tabs",
+          "width": "fill_container",
+          "stroke": "#F5F2EC",
+          "strokeWidth": {
+            "bottom": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "padding": [
+            10,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0158",
+              "name": "TabsList",
+              "width": "fill_container",
+              "fill": "#F5F2EC",
+              "cornerRadius": 8,
+              "padding": 3,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0159",
+                  "name": "Overview tab",
+                  "width": "fill_container",
+                  "height": 28,
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0160",
+                      "name": "Overview",
+                      "fill": "#2C2C2C",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Overview"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0161",
+                  "name": "Activity · 4 tab",
+                  "width": "fill_container",
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0162",
+                      "name": "Activity · 4",
+                      "fill": "#6B6B6B",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Activity · 4"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0144",
+          "name": "Panel Body (excerpt)",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "padding": [
+            20,
+            24
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "dpf0145",
+              "name": "Description label",
+              "fill": "#9A9A9A",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "content": "Description"
+            },
+            {
+              "type": "text",
+              "id": "dpf0146",
+              "name": "Description",
+              "width": "fill_container",
+              "fill": "#2C2C2C",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "content": "Apply migration 0042 on staging, then smoke-test the schedule runner.",
+              "textGrowth": "fixed-width"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "dpf0176",
+      "x": 1800,
+      "y": 46400,
+      "name": "Task Detail Panel — header with Deployment badge — Dark",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "width": 480,
+      "stroke": "#40392F",
+      "strokeWidth": {
+        "left": 1
+      },
+      "strokeLinejoin": "round",
+      "strokeAlignment": "inner",
+      "fill": "#29231F",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "dpf0183",
+          "name": "Panel Header",
+          "width": "fill_container",
+          "stroke": "#332E29",
+          "strokeWidth": {
+            "bottom": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "padding": [
+            20,
+            24
+          ],
+          "justifyContent": "space_between",
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0184",
+              "name": "Title Area",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dpf0177",
+                  "name": "titleText",
+                  "fill": "#F0EBE4",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "content": "Roll out the staging migration"
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0163",
+                  "name": "Meta",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dpf0165",
+                      "name": "statusBadge",
+                      "fill": "#14281A",
+                      "cornerRadius": 6,
+                      "gap": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dpf0164",
+                          "name": "statusBadge text",
+                          "fill": "#6FD19A",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "content": "In Progress"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dpf0167",
+                      "name": "priorityBadge",
+                      "fill": "#331619",
+                      "cornerRadius": 6,
+                      "gap": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dpf0166",
+                          "name": "priorityBadge text",
+                          "fill": "#F08078",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "content": "High"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dpf0170",
+                      "name": "Deployment badge (new, secondary)",
+                      "fill": "#332E29",
+                      "cornerRadius": 6,
+                      "gap": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dpf0168",
+                          "name": "rocket",
+                          "width": 12,
+                          "height": 12,
+                          "library": "lucide",
+                          "icon": "rocket",
+                          "fill": "#F0EBE4"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dpf0169",
+                          "name": "Deployment badge (new, secondary) text",
+                          "fill": "#F0EBE4",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "content": "Deployment"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dpf0171",
+                      "name": "Story points",
+                      "fill": "#332E29",
+                      "cornerRadius": 4,
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dpf0172",
+                          "name": "Story points text",
+                          "fill": "#ABA29A",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "500",
+                          "content": "3h"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dpf0185",
+              "name": "Header actions",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0178",
+                  "name": "editBtn",
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 6,
+                  "gap": 6,
+                  "padding": [
+                    6,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dpf0179",
+                      "name": "pencil",
+                      "width": 14,
+                      "height": 14,
+                      "library": "lucide",
+                      "icon": "pencil",
+                      "fill": "#ABA29A"
+                    },
+                    {
+                      "type": "text",
+                      "id": "dpf0180",
+                      "name": "Edit",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "400",
+                      "content": "Edit"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0181",
+                  "name": "closeBtn",
+                  "stroke": "#40392F",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 6,
+                  "padding": 7,
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "dpf0182",
+                      "name": "x",
+                      "width": 16,
+                      "height": 16,
+                      "library": "lucide",
+                      "icon": "x",
+                      "fill": "#ABA29A"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0186",
+          "name": "Tabs",
+          "width": "fill_container",
+          "stroke": "#332E29",
+          "strokeWidth": {
+            "bottom": 1
+          },
+          "strokeLinejoin": "round",
+          "strokeAlignment": "inner",
+          "padding": [
+            10,
+            24
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "dpf0187",
+              "name": "TabsList",
+              "width": "fill_container",
+              "fill": "#332E29",
+              "cornerRadius": 8,
+              "padding": 3,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dpf0188",
+                  "name": "Overview tab",
+                  "width": "fill_container",
+                  "height": 28,
+                  "fill": "#29231F",
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0189",
+                      "name": "Overview",
+                      "fill": "#F0EBE4",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Overview"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dpf0190",
+                  "name": "Activity · 4 tab",
+                  "width": "fill_container",
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dpf0191",
+                      "name": "Activity · 4",
+                      "fill": "#ABA29A",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 13,
+                      "fontWeight": "500",
+                      "content": "Activity · 4"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dpf0173",
+          "name": "Panel Body (excerpt)",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "padding": [
+            20,
+            24
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "dpf0174",
+              "name": "Description label",
+              "fill": "#8F877F",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 11,
+              "fontWeight": "500",
+              "content": "Description"
+            },
+            {
+              "type": "text",
+              "id": "dpf0175",
+              "name": "Description",
+              "width": "fill_container",
+              "fill": "#F0EBE4",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "400",
+              "content": "Apply migration 0042 on staging, then smoke-test the schedule runner.",
+              "textGrowth": "fixed-width"
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {

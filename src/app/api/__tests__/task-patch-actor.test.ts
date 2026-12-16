@@ -128,3 +128,17 @@ describe("REST task PATCH ideaUuid", () => {
     expect((await response.json()).error.message).toContain("cannot also link to an idea");
   });
 });
+
+describe("REST task PATCH isDeploy", () => {
+  it("preserves an explicit false when clearing the deploy flag", async () => {
+    expect((await patch({ isDeploy: false })).status).toBe(200);
+    expect(mocks.updateTask).toHaveBeenCalledWith("task", { isDeploy: false }, {
+      actorType: "user", actorUuid: "actor",
+    });
+  });
+
+  it("rejects a non-boolean deploy flag", async () => {
+    expect((await patch({ isDeploy: "false" })).status).toBe(422);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+  });
+});

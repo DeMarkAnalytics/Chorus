@@ -222,6 +222,7 @@
   },
   "common": {
     "appName": "Chorus",
+    "deployment": "デプロイ",
     "loading": "読み込み中...",
     "save": "保存",
     "cancel": "キャンセル",
@@ -865,6 +866,7 @@
     "titleRequired": "タイトルは必須です",
     "descriptionLabel": "説明",
     "priorityLabel": "優先度",
+    "deploymentHint": "このタスクをデプロイ作業としてマークします。",
     "storyPointsLabel": "ストーリーポイント（時間）",
     "acceptanceCriteriaLabel": "受け入れ基準",
     "saveChanges": "変更を保存",

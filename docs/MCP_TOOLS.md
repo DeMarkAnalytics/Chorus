@@ -1009,6 +1009,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | description | string | No | Task description |
 | priority | enum | No | Priority: low, medium, high |
 | storyPoints | number | No | Effort estimate (Agent hours) |
+| isDeploy | boolean | No | Mark the task as a deployment. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required; an empty or all-blank array is rejected. |
 | draftUuid | string | No | Temporary UUID for intra-batch `dependsOnDraftUuids` references |
 | dependsOnDraftUuids | string[] | No | Intra-batch draftUuids this task depends on |
@@ -1163,7 +1164,7 @@ accessible or sends a workspace notification without a project link.
 
 ## Slack External Communications
 
-These tools are available to authenticated agents. The server returns a disabled error unless `EXTERNAL_COMMS_SLACK_ENABLED=true`. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the posting agent's PNG avatar. The bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
+These tools are available to authenticated agents in the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. The server returns a disabled error unless `EXTERNAL_COMMS_SLACK_ENABLED=true`. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if neither Chorus setting identifies a company. Direct-message history is limited to the agent owner’s mapped Slack DM and threads the agent started and can still access. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the posting agent's PNG avatar. The bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
@@ -1173,7 +1174,7 @@ These tools are available to authenticated agents. The server returns a disabled
 | `chorus_external_read_thread` | `channel`, `threadTs`, optional `limit` and `cursor` | Thread messages and continuation cursor |
 | `chorus_external_subscribe_thread` | `channel`, `threadTs`, `entity` | Slack channel, thread root timestamp, permalink |
 
-Use Slack conversation IDs for `channel` and the parent's Slack timestamp string for `threadTs`. An entity is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a thread started by that send. Sending without an entity leaves its routing fields empty. If Chorus reports that Slack sent a message but Chorus could not record it, use the returned channel and timestamp to find the sent message before retrying.
+Use Slack conversation IDs for `channel` and the parent's Slack timestamp string for `threadTs`. An entity is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a thread started by that send. Sending without an entity leaves its routing fields empty. For linked replies to an existing thread, Chorus can recover the post and subscription from Slack's receipt after an interrupted write. If Chorus reports that Slack sent a message but Chorus could not record it, use the returned channel and timestamp to find the sent message before retrying.
 
 Read results include each message's author, timestamp, permalink, parent thread timestamp for replies, and reply count when Slack supplies it. Read pages default to 15 messages, with an allowed limit of 1–50. Pages above the MCP response limit return a preview with `textTruncated: true` on shortened messages. Use the permalink to view the full message. A send or subscription can succeed with a null permalink if Slack's permalink lookup fails. Server audit events named `external_comms_audit` record the agent UUID, action, channel, timestamp, permalink, entity, UTC time and outcome without the message body.
 
@@ -1584,6 +1585,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | description | string | No | Task description |
 | storyPoints | number | No | Effort estimate (Agent hours) |
 | priority | enum | No | Priority: low, medium, high |
+| isDeploy | boolean | No | Mark the task as a deployment when the proposal is approved. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required (materialized on approval). |
 | dependsOnDraftUuids | string[] | No | List of dependent taskDraft UUIDs (automatically converted to real dependencies upon approval) |
 
@@ -1624,6 +1626,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | description | string | No | Task description |
 | storyPoints | number | No | Effort estimate |
 | priority | enum | No | Priority |
+| isDeploy | boolean | No | Mark or unmark the materialized task as a deployment. Omit to preserve the draft value. |
 | acceptanceCriteriaItems | array | No | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. If provided, replaces existing items and must be non-empty; if omitted, existing criteria are preserved. |
 | dependsOnDraftUuids | string[] | No | List of dependent taskDraft UUIDs |
 
@@ -1889,6 +1892,7 @@ Three distinct edit modes can be combined in a single call:
 | description | string | No | New task description (supports @mentions) |
 | priority | enum | No | New priority: low, medium, high |
 | storyPoints | number | No | New effort estimate (agent hours) |
+| isDeploy | boolean | No | Set or clear the deployment flag. Omit to leave it unchanged. |
 | ideaUuid | string \| null | No | Quick Tasks only: link the task to an Idea (same project, not a theme), change the link, or pass `null` to clear it. Omit to leave unchanged. Rejected on proposal tasks. |
 | acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). |
 | addDependsOn | string[] | No | Task UUIDs to add as dependencies (incremental) |
@@ -1985,8 +1989,8 @@ All eight tools require `project:admin`. Read tools require at least viewer acce
 
 | Tool | Input | Result |
 |------|-------|--------|
-| `chorus_admin_create_schedule` | `projectUuid`, `name`, `cron`, `timezone`, `assigneeUuid`, `template`, optional `enabled` (defaults to `true`) | Created schedule |
-| `chorus_admin_update_schedule` | `scheduleUuid` plus any of `name`, `cron`, `timezone`, `assigneeUuid`, `template`, `enabled` | Updated schedule |
+| `chorus_admin_create_schedule` | `projectUuid`, `name`, `cron`, `timezone`, `assigneeUuid`, `template`, optional `enabled` (defaults to `true`), optional `isDeploy` (defaults to `false`) | Created schedule |
+| `chorus_admin_update_schedule` | `scheduleUuid` plus any of `name`, `cron`, `timezone`, `assigneeUuid`, `template`, `enabled`, `isDeploy` | Updated schedule |
 | `chorus_admin_delete_schedule` | `scheduleUuid` | Deleted schedule. Its run history is removed and tasks created by past runs are retained. |
 | `chorus_admin_pause_schedule` | `scheduleUuid` | Paused schedule |
 | `chorus_admin_resume_schedule` | `scheduleUuid` | Enabled schedule with its next tick computed from the current time |
@@ -1996,7 +2000,7 @@ All eight tools require `project:admin`. Read tools require at least viewer acce
 
 When schedule detail and history together exceed the response limit, `chorus_get_schedule` can return a schedule summary with `scheduleCompacted: true` and shorten run error messages. Call again with `includeRuns: false` to retrieve the full schedule and template without the history.
 
-Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints`. A template supplied to the update tool replaces the current template in full.
+Provide a five-field cron expression and an IANA time zone. The assignee must be an agent with `task:write` and editor access to the project. The template requires a `title` and at least one nonblank `acceptanceCriteriaItems` entry with a `description`. Each criterion's optional `required` flag defaults to `true`. The template also accepts `description`, `priority` (`low`, `medium`, or `high`), and `storyPoints`. A template supplied to the update tool replaces the current template in full. New tasks inherit the schedule's `isDeploy` flag when they are created.
 
 #### Example QA sweep
 
@@ -2328,3 +2332,49 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 #### Note: `admin_approve_proposal` auto-materializes drafts (Documented ✅)
 - Approving a Proposal automatically materializes drafts into actual Tasks and Documents
 - After approval, there is no need to manually call `chorus_create_tasks` or `chorus_pm_create_document`
+
+### Slack replies and approval eligibility
+
+Linked Slack thread replies become Chorus comments by the built-in External
+comms agent. Use `chorus_get_comments` with the original entity, including
+`targetType: "schedule"` for a linked schedule. A Slack DM outside a linked
+thread uses `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. An admin-mapped sender can
+prefix the message with an agent's name and a colon to direct the wake to that
+agent, provided the agent can view the default entity's project.
+
+Chorus queues admin mentions with the comment and retries delivery after a
+temporary Slack failure. If the send result is uncertain, Chorus checks for
+the bot's receipt before sending again. Later mentions for the same recipient,
+agent, and entity wait for the earlier delivery to finish.
+
+Treat a comment's `external-comms` block as server metadata only if the comment
+author has `builtInKind: "external_comms"`. A message may be considered for a
+workflow approval only when `approvalEligible` is true. With multiple linked destinations, only the root's linked entity can use the
+reply for approval. If no linked root exists, exactly one subscribed entity
+must be resolved. The sender must also be able to view that Chorus project. Re-read the entity's current deployment flag before using
+a previously eligible reply. The message must still
+provide an applicable approval for the current gate. Check `late` and
+`originalAt` for replayed replies. Deploy approvals must follow the deployment
+process even if a workspace admin replies in Slack. Messages from unmapped
+senders and top-level DMs are informational.
+
+### Seed the Slack admin identity before cutover
+
+From the checked-out revision with dependencies installed, set `DATABASE_URL`
+to the deployment database and run
+`node scripts/seed-slack-admin-identity.mjs --company <uuid>` before enabling
+Slack. This explicitly seeds the confirmed BillW mapping. For another
+workspace, pass `--user <chorus-user-uuid>` and `--slack-user <slack-user-id>`
+for its active workspace admin. The Slack ID must match
+`EXTERNAL_COMMS_SLACK_ADMIN_USER_ID` for the legacy mention relay.
+
+### Seed deployment flags before Slack cutover
+
+Run `node scripts/seed-deploy-flags.mjs --company <uuid>` with `DATABASE_URL` to
+preview which tasks and schedules will be flagged. The case-insensitive pattern
+uses task titles and schedule names. The default ID list contains the one task confirmed on record.
+
+For cutover, pass the authoritative bridge inputs with `--title-pattern <regex>`
+and `--legacy-ids <file.json>`. The file must contain a JSON array of full entity
+UUIDs. These options replace the corresponding defaults. Review the resulting
+dry run, then repeat the same command with `--apply`.

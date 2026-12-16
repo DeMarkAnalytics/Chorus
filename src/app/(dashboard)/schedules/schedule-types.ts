@@ -10,6 +10,7 @@ export interface ScheduleDto {
   cron: string;
   timezone: string;
   enabled: boolean;
+  isDeploy: boolean;
   template: ScheduleTemplate;
   nextRunAt: string | null;
   lastRunAt: string | null;

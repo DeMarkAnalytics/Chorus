@@ -163,6 +163,12 @@ describe("Schedules REST service contracts", () => {
     expect(mocks.createSchedule).toHaveBeenCalledWith("company", actor, scheduleInput);
   });
 
+  it("updates the deploy flag on its own", async () => {
+    const response = await update(request("PATCH", "/schedule", { isDeploy: false }), params);
+    expect(response.status).toBe(200);
+    expect(mocks.updateSchedule).toHaveBeenCalledWith("company", actor, "schedule", { isDeploy: false });
+  });
+
   it("updates the supplied fields only", async () => {
     const response = await update(request("PATCH", "/schedule", { name: "New name" }), params);
     expect(response.status).toBe(200);

@@ -86,6 +86,10 @@ export const POST = withErrorHandler<{ uuid: string }>(
       return errors.validationError({ inputUuids: "Input UUIDs are required" });
     }
 
+    if (body.taskDrafts?.some((draft) => draft?.isDeploy !== undefined && typeof draft.isDeploy !== "boolean")) {
+      return errors.validationError({ taskDrafts: "Task draft isDeploy must be a boolean" });
+    }
+
     // Inputs are client-supplied references: each must be readable by the caller
     // (a hidden private idea/document 404s exactly like a missing one).
     for (const inputUuid of body.inputUuids) {
