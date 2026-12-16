@@ -83,6 +83,14 @@ describe("project listings filter before pagination and counts", () => {
     expect(second.data[0]).toMatchObject({ uuid: "member", canManage: false });
   });
 
+  it("reports canManage false to an agent without project:write, true with it", async () => {
+    const agent = (permissions: string[]) => ({ type: "agent", companyUuid: "company", actorUuid: "agent", roles: [], permissions });
+    mockGetAuthContext.mockResolvedValue(agent(["project:read"]));
+    expect((await (await get()).json()).data[0]).toMatchObject({ uuid: "public", canManage: false });
+    mockGetAuthContext.mockResolvedValue(agent(["project:read", "project:write"]));
+    expect((await (await get()).json()).data[0]).toMatchObject({ uuid: "public", canManage: true });
+  });
+
   it("agents inherit only their owner's private memberships", async () => {
     mockGetAuthContext.mockResolvedValue({
       type: "agent", companyUuid: "company", actorUuid: "agent", ownerUuid: "owner",

@@ -65,7 +65,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     }),
   ]);
 
-  const manageable = await manageableProjectUuids(auth, projects);
+  // An agent also needs project:write, which the move endpoints demand, so canManage never promises a 403.
+  const manageable = isAgent(auth) && !hasPermission(auth, "project:write") ? new Set<string>() : await manageableProjectUuids(auth, projects);
 
   // Transform to API response format
   const data = projects.map((p) => ({
