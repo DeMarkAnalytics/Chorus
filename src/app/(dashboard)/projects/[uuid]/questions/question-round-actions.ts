@@ -5,7 +5,7 @@ import { getServerAuthContext } from "@/lib/auth-server";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
-import { areIds, areValidAnswers, INVALID_ARGS } from "@/lib/action-args";
+import { areIds, areValidAnswers } from "@/lib/action-args";
 import { resolveEntityProjectUuid } from "@/services/project-access.service";
 import {
   answerRound,
@@ -15,13 +15,26 @@ import {
   QuestionRoundError,
 } from "@/services/question-round.service";
 import { listOpenRoundTargetUuids } from "@/services/question-round-gate";
-import { isQuestionTargetType, type QuestionRoundResponse, type QuestionTargetType } from "@/types/question-round";
+import {
+  isQuestionTargetType,
+  type QuestionRoundActionErrorCode,
+  type QuestionRoundResponse,
+  type QuestionTargetType,
+} from "@/types/question-round";
 import type { AnswerInput } from "@/types/elaboration";
 
 // Idea rounds stay on the elaboration actions; these serve Task, Proposal and Document targets.
 export type PanelTargetType = Exclude<QuestionTargetType, "idea">;
 
-type ActionResult<T> = { success: true; data: T } | { success: false; error: string };
+// `error` is English for logs; clients translate `code`.
+type ActionFailure = { success: false; code: QuestionRoundActionErrorCode; error: string };
+type ActionResult<T> = { success: true; data: T } | ActionFailure;
+
+const fail = (code: QuestionRoundActionErrorCode, error: string): ActionFailure => ({ success: false, code, error });
+const UNAUTHORIZED = fail("UNAUTHORIZED", "Unauthorized");
+const INVALID_TARGET = fail("INVALID_TARGET", "Invalid target type");
+const INVALID_ARGS = fail("INVALID_ARGS", "Invalid arguments");
+const denial = (denied: { error: string }) => fail("ACCESS_DENIED", denied.error);
 
 export interface QuestionRoundsData {
   rounds: QuestionRoundResponse[];
@@ -34,10 +47,10 @@ function isPanelTarget(value: unknown): value is PanelTargetType {
   return isQuestionTargetType(value) && value !== "idea";
 }
 
-function failure(error: unknown, fallback: string): { success: false; error: string } {
-  if (error instanceof QuestionRoundError) return { success: false, error: error.message };
+function failure(error: unknown, fallback: string): ActionFailure {
+  if (error instanceof QuestionRoundError) return fail(error.code, error.message);
   logger.error({ err: error }, fallback);
-  return { success: false, error: fallback };
+  return fail("FAILED", fallback);
 }
 
 const DETAIL_PATHS: Record<PanelTargetType, (projectUuid: string, uuid: string) => string[]> = {
@@ -64,11 +77,11 @@ export async function getQuestionRoundsAction(
   targetUuid: string
 ): Promise<ActionResult<QuestionRoundsData>> {
   const auth = await getServerAuthContext();
-  if (!auth) return { success: false, error: "Unauthorized" };
-  if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!auth) return UNAUTHORIZED;
+  if (!isPanelTarget(targetType)) return INVALID_TARGET;
   if (!areIds(targetUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "viewer");
-  if (denied) return denied;
+  if (denied) return denial(denied);
   try {
     const state = await getQuestionState({ companyUuid: auth.companyUuid, targetType, targetUuid });
     return { success: true, data: { ...state, viewer: { type: auth.type, uuid: auth.actorUuid } } };
@@ -84,11 +97,11 @@ export async function answerQuestionRoundAction(
   answers: AnswerInput[]
 ): Promise<ActionResult<QuestionRoundResponse>> {
   const auth = await getServerAuthContext();
-  if (!auth) return { success: false, error: "Unauthorized" };
-  if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!auth) return UNAUTHORIZED;
+  if (!isPanelTarget(targetType)) return INVALID_TARGET;
   if (!areIds(targetUuid, roundUuid) || !areValidAnswers(answers)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
-  if (denied) return denied;
+  if (denied) return denial(denied);
   try {
     const { round } = await answerRound({
       companyUuid: auth.companyUuid,
@@ -115,7 +128,7 @@ async function closeRound(
 ): Promise<ActionResult<QuestionRoundResponse>> {
   try {
     if (!(await roundOnTarget(auth.companyUuid, targetType, targetUuid, roundUuid))) {
-      return { success: false, error: "Question round not found" };
+      return fail("ROUND_NOT_FOUND", "Question round not found");
     }
     const params = { companyUuid: auth.companyUuid, roundUuid, actor: { type: auth.type, uuid: auth.actorUuid } };
     const round = await close(params);
@@ -132,11 +145,11 @@ export async function resolveQuestionRoundAction(
   roundUuid: string
 ): Promise<ActionResult<QuestionRoundResponse>> {
   const auth = await getServerAuthContext();
-  if (!auth) return { success: false, error: "Unauthorized" };
-  if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!auth) return UNAUTHORIZED;
+  if (!isPanelTarget(targetType)) return INVALID_TARGET;
   if (!areIds(targetUuid, roundUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
-  if (denied) return denied;
+  if (denied) return denial(denied);
   return closeRound(resolveRound, "Failed to resolve question round", auth, targetType, targetUuid, roundUuid);
 }
 
@@ -146,11 +159,11 @@ export async function withdrawQuestionRoundAction(
   roundUuid: string
 ): Promise<ActionResult<QuestionRoundResponse>> {
   const auth = await getServerAuthContext();
-  if (!auth) return { success: false, error: "Unauthorized" };
-  if (!isPanelTarget(targetType)) return { success: false, error: "Invalid target type" };
+  if (!auth) return UNAUTHORIZED;
+  if (!isPanelTarget(targetType)) return INVALID_TARGET;
   if (!areIds(targetUuid, roundUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "editor");
-  if (denied) return denied;
+  if (denied) return denial(denied);
   return closeRound(withdrawRound, "Failed to withdraw question round", auth, targetType, targetUuid, roundUuid);
 }
 
@@ -160,11 +173,11 @@ export async function getOpenQuestionTargetsAction(
   targetType: QuestionTargetType
 ): Promise<ActionResult<string[]>> {
   const auth = await getServerAuthContext();
-  if (!auth) return { success: false, error: "Unauthorized" };
-  if (!isQuestionTargetType(targetType)) return { success: false, error: "Invalid target type" };
+  if (!auth) return UNAUTHORIZED;
+  if (!isQuestionTargetType(targetType)) return INVALID_TARGET;
   if (!areIds(projectUuid)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
-  if (denied) return denied;
+  if (denied) return denial(denied);
   try {
     return { success: true, data: await listOpenRoundTargetUuids(auth.companyUuid, projectUuid, targetType) };
   } catch (error) {

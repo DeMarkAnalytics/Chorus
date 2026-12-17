@@ -33,7 +33,7 @@ import type {
   ElaborationRoundResponse,
   AnswerInput,
 } from "@/types/elaboration";
-import type { QuestionTargetType } from "@/types/question-round";
+import type { QuestionRoundActionErrorCode, QuestionTargetType } from "@/types/question-round";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import { submitElaborationAnswersAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions";
 import {
@@ -46,6 +46,19 @@ import { isImeComposing } from "@/lib/ime";
 
 // Other option id prefix (when user picks "Other" and provides custom text)
 const OTHER_OPTION_ID = "__other__";
+
+// `questions` keys for action failures a user can act on; other codes show the action's generic message.
+const ACTION_ERROR_KEYS: Partial<Record<QuestionRoundActionErrorCode, string>> = {
+  UNAUTHORIZED: "errorUnauthorized",
+  ACCESS_DENIED: "errorAccessDenied",
+  NOT_OWNER: "errorNotOwner",
+  ROUND_NOT_FOUND: "errorRoundNotFound",
+  ROUND_CLOSED: "errorRoundClosed",
+};
+
+function actionErrorKey(code: QuestionRoundActionErrorCode): string | undefined {
+  return ACTION_ERROR_KEYS[code];
+}
 
 // Category i18n key mapping
 const categoryI18nKeys: Record<string, string> = {
@@ -327,6 +340,7 @@ function PendingRoundContent({
   onAnswered,
 }: PendingRoundContentProps) {
   const t = useTranslations("elaboration");
+  const tQuestions = useTranslations("questions");
   const [currentIndex, setCurrentIndex] = useState(0);
   const currentIndexRef = useRef(currentIndex);
   const [enterFrom, setEnterFrom] = useState<"left" | "right">("right");
@@ -419,17 +433,20 @@ function PendingRoundContent({
     setError(null);
 
     const answerList: AnswerInput[] = Object.values(answers);
-    const result =
-      targetType === "idea"
-        ? await submitElaborationAnswersAction(targetUuid, round.uuid, answerList)
-        : await answerQuestionRoundAction(targetType, targetUuid, round.uuid, answerList);
-
+    if (targetType === "idea") {
+      const result = await submitElaborationAnswersAction(targetUuid, round.uuid, answerList);
+      setIsSubmitting(false);
+      if (result.success) await onAnswered();
+      else setError(result.error || t("submitFailed"));
+      return;
+    }
+    const result = await answerQuestionRoundAction(targetType, targetUuid, round.uuid, answerList);
+    setIsSubmitting(false);
     if (result.success) {
       await onAnswered();
-      setIsSubmitting(false);
     } else {
-      setIsSubmitting(false);
-      setError(result.error || t("submitFailed"));
+      const key = actionErrorKey(result.code);
+      setError(key ? tQuestions(key) : t("submitFailed"));
     }
   };
 
@@ -659,7 +676,7 @@ function RoundOwnerActions({ round, targetType, targetUuid, onClosed }: RoundOwn
     if (result.success) {
       await onClosed();
     } else {
-      setError(result.error || t(kind === "resolve" ? "resolveFailed" : "withdrawFailed"));
+      setError(t(actionErrorKey(result.code) ?? (kind === "resolve" ? "resolveFailed" : "withdrawFailed")));
     }
   };
 
