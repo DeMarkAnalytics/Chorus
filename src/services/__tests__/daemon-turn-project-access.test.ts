@@ -12,17 +12,20 @@ const fixture = vi.hoisted(() => {
     localRole: null as string | null,
     ownerUuid: "owner" as string | null,
     taskExists: true,
+    scheduleExists: true,
     notifications: [] as Array<{ entityUuid: string; projectUuid: string }>,
   };
   const sessions = [
     { uuid: "task-session", sessionId: "standalone-task", directIdeaUuid: null, runtimeCwd: "/private/task", companyUuid: "company", agentUuid: "agent", originConnectionUuid: "connection", continuable: true },
     { uuid: "comment-session", sessionId: "project-comment", directIdeaUuid: null, runtimeCwd: "/private/comment", companyUuid: "company", agentUuid: "agent", originConnectionUuid: "connection", continuable: true },
     { uuid: "adhoc-session", sessionId: "adhoc-key", directIdeaUuid: null, runtimeCwd: null, companyUuid: "company", agentUuid: "agent", originConnectionUuid: "connection", continuable: true },
+    { uuid: "schedule-session", sessionId: "standalone-schedule", directIdeaUuid: null, runtimeCwd: "/private/schedule", companyUuid: "company", agentUuid: "agent", originConnectionUuid: "connection", continuable: true },
   ];
   const turns = [
     { uuid: "task-turn", sessionUuid: "task-session", seq: 1, trigger: "task_assigned", promptText: null, operationPayload: null, status: "pending", session: sessions[0] },
     { uuid: "comment-turn", sessionUuid: "comment-session", seq: 1, trigger: "mentioned", promptText: null, operationPayload: null, status: "pending", session: sessions[1] },
     { uuid: "adhoc-turn", sessionUuid: "adhoc-session", seq: 1, trigger: "human_instruction", promptText: "Hello", operationPayload: null, status: "pending", session: sessions[2] },
+    { uuid: "schedule-turn", sessionUuid: "schedule-session", seq: 1, trigger: "mentioned", promptText: null, operationPayload: null, status: "pending", session: sessions[3] },
   ];
   const sessionMatches = (session: typeof sessions[number], where: Record<string, unknown>) =>
     // `OR` is the isCliLeased gate (notCliLeasedWhere); these fixture sessions hold no CLI lease.
@@ -35,6 +38,8 @@ const fixture = vi.hoisted(() => {
     idea: { findFirst: vi.fn(async () => null) },
     proposal: { findFirst: vi.fn(async () => null) },
     document: { findFirst: vi.fn(async () => null) },
+    schedule: { findFirst: vi.fn(async ({ where }: { where: { uuid: string; companyUuid: string } }) =>
+      state.scheduleExists && where.companyUuid === "company" && where.uuid === "standalone-schedule" ? { projectUuid: "private-project" } : null) },
     project: { findFirst: vi.fn(async ({ where }: { where: { uuid: string; companyUuid: string } }) =>
       where.companyUuid === "company" && where.uuid === "private-project"
         ? { uuid: "private-project", companyUuid: "company", visibility: "private", groupUuid: "private-group" } : null) },
@@ -82,8 +87,8 @@ import { GET } from "@/app/api/events/notifications/route";
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.bus.removeAllListeners();
-  fixture.turns.length = 3;
-  Object.assign(fixture.state, { groupRole: "editor", localRole: null, ownerUuid: "owner", taskExists: true, notifications: [] });
+  fixture.turns.length = 4;
+  Object.assign(fixture.state, { groupRole: "editor", localRole: null, ownerUuid: "owner", taskExists: true, scheduleExists: true, notifications: [] });
   fixture.prisma.projectGroupMember.findFirst.mockImplementation(async ({ where }: { where: { role?: string } }) =>
     fixture.state.groupRole && (!where.role || where.role === fixture.state.groupRole)
       ? { role: fixture.state.groupRole } : null);
@@ -110,7 +115,7 @@ const ping = (turnUuid: string) => fixture.bus.emit("control:connection", {
   type: "control", command: "deliver_turn", targetConnectionUuid: "connection", turnUuid, runtimeCwd: "/private/work",
 });
 
-describe.each(["task-turn", "comment-turn"])("%s standalone project provenance", (turnUuid) => {
+describe.each(["task-turn", "comment-turn", "schedule-turn"])("%s standalone project provenance", (turnUuid) => {
   it("checks real inherited owner access for live and reconnect delivery without an idea", async () => {
     expect(await canAgentReceiveTurn("company", "agent", turnUuid)).toBe(true);
     expect((await pending()).map((t) => t.turnUuid)).toContain(turnUuid);
@@ -150,6 +155,7 @@ describe.each(["task-turn", "comment-turn"])("%s standalone project provenance",
     const followup = { ...source, uuid: `${turnUuid}-followup`, seq: 2, trigger: "human_instruction", promptText: "Private follow-up" };
     fixture.turns.push(followup);
     fixture.state.taskExists = false;
+    fixture.state.scheduleExists = false;
     expect(await canAgentReceiveTurn("company", "agent", followup.uuid)).toBe(false);
     expect((await pending()).map((t) => t.turnUuid)).not.toContain(followup.uuid);
   });
@@ -191,10 +197,12 @@ describe("unanchored session classification", () => {
     expect((await pending()).map((t) => t.turnUuid)).toEqual(["adhoc-turn"]);
   });
 
-  it("does not reinterpret deleted standalone task/comment wakes as projectless", async () => {
+  it("does not reinterpret deleted standalone entity wakes as projectless", async () => {
     fixture.state.taskExists = false;
+    fixture.state.scheduleExists = false;
     expect(await canAgentReceiveTurn("company", "agent", "task-turn")).toBe(false);
     expect(await canAgentReceiveTurn("company", "agent", "comment-turn")).toBe(false);
+    expect(await canAgentReceiveTurn("company", "agent", "schedule-turn")).toBe(false);
     expect((await pending()).map((t) => t.turnUuid)).toEqual(["adhoc-turn"]);
   });
 
@@ -210,4 +218,14 @@ describe("unanchored session classification", () => {
     expect(await canAgentReceiveTurn("company", "agent", "comment-turn")).toBe(false);
     expect((await pending()).map((t) => t.turnUuid)).toEqual(["adhoc-turn"]);
   });
+});
+
+it("sends a schedule-linked wake through the live control stream", async () => {
+  const live = await stream();
+  try {
+    ping("schedule-turn");
+    await flush();
+    expect(live.text()).toContain("schedule-turn");
+    expect(live.text()).toContain("/private/work");
+  } finally { live.abort.abort(); }
 });

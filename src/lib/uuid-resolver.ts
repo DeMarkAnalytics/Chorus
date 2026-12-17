@@ -22,6 +22,7 @@ export interface AssignmentActorInfo {
 }
 
 export interface ActorIdentity {
+  builtInKind?: string;
   type: string;
   uuid: string;
   name: string;
@@ -33,6 +34,7 @@ export type ActorIdentityMap = ReadonlyMap<string, ActorIdentity>;
 export async function batchResolveActorIdentities(
   companyUuid: string,
   actors: Array<{ type: string; uuid: string }>,
+  includeBuiltInKind = false,
 ): Promise<Map<string, ActorIdentity>> {
   const identities = new Map<string, ActorIdentity>();
   const uuids = (type: string) => [...new Set(actors.filter(actor => actor.type === type).map(actor => actor.uuid))];
@@ -46,7 +48,7 @@ export async function batchResolveActorIdentities(
     }) : [],
     agentUuids.length ? prisma.agent.findMany({
       where: { companyUuid, uuid: { in: agentUuids } },
-      select: { uuid: true, name: true },
+      select: { uuid: true, name: true, ...(includeBuiltInKind ? { builtInKind: true } : {}) },
     }) : [],
     instanceUuids.length ? prisma.agentInstance.findMany({
       where: { companyUuid, uuid: { in: instanceUuids } },
@@ -57,7 +59,9 @@ export async function batchResolveActorIdentities(
     identities.set(`user:${user.uuid}`, { type: "user", uuid: user.uuid, name: user.name || user.email || "Unknown", avatarSeed: user.avatarSeed ?? null });
   }
   for (const agent of agents) {
-    identities.set(`agent:${agent.uuid}`, { type: "agent", uuid: agent.uuid, name: agent.name });
+    identities.set(`agent:${agent.uuid}`, {
+      type: "agent", uuid: agent.uuid, name: agent.name, ...(agent.builtInKind ? { builtInKind: agent.builtInKind } : {}),
+    });
   }
   for (const instance of instances) {
     if (instance.agent) identities.set(`agent_instance:${instance.uuid}`, { type: "agent_instance", uuid: instance.uuid, name: instance.agent.name });

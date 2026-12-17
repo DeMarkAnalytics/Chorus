@@ -12,6 +12,20 @@ const connectionString =
     ? `postgresql://${process.env.DB_USERNAME}:${encodeURIComponent(process.env.DB_PASSWORD || "")}@${process.env.DB_HOST}:${process.env.DB_PORT || "5432"}/${process.env.DB_NAME || "chorus"}`
     : undefined);
 
+const connectionSettings = {
+  connectionString,
+  ...(process.env.DB_HOST ? { ssl: { rejectUnauthorized: false } } : {}),
+};
+
+export function createDedicatedDatabaseClient() {
+  return new pg.Client({
+    ...connectionSettings,
+    connectionTimeoutMillis: 5_000,
+    query_timeout: 5_000,
+    keepAlive: true,
+  });
+}
+
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
   pool: pg.Pool | undefined;
@@ -29,9 +43,8 @@ const usingPGlite = process.env.CHORUS_USE_PGLITE === "1";
 const pool =
   globalForPrisma.pool ??
   new pg.Pool({
-    connectionString,
+    ...connectionSettings,
     ...(usingPGlite ? { max: 1 } : {}),
-    ...(process.env.DB_HOST ? { ssl: { rejectUnauthorized: false } } : {}),
   });
 
 // Silently evict broken connections instead of crashing the process

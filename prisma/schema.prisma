@@ -122,6 +122,7 @@ model Agent {
   companyUuid  String
   company      Company   @relation(fields: [companyUuid], references: [uuid])
   name         String
+  builtInKind  String?
   roles        String[]  @default(["developer"]) // pm | developer (multi-select)
   permissions  String[]  @default([]) // Custom permission bits (resource:action); merged with role presets at auth time
   // Agent persona definition (Zero Context Injection)
@@ -143,6 +144,7 @@ model Agent {
   projectAgentCwdPreferences ProjectAgentCwdPreference[]
   daemonDirectoryRequests    DaemonDirectoryRequest[]
 
+  @@unique([companyUuid, builtInKind])
   @@index([companyUuid])
   @@index([ownerUuid])
 }
@@ -419,6 +421,7 @@ model Task {
   status                  String                @default("open") // open | assigned | in_progress | to_verify | done | closed
   priority                String                @default("medium") // low | medium | high
   storyPoints             Float? // Effort estimate (unit: Agent hours)
+  isDeploy                Boolean               @default(false)
   acceptanceCriteria      String? // Acceptance criteria (Markdown)
   // Polymorphic assignee: user | agent | agent_instance. A pinned assignment is
   // assigneeType="agent_instance" with assigneeUuid = AgentInstance.uuid (the
@@ -466,6 +469,7 @@ model Schedule {
   cron           String
   timezone       String
   enabled        Boolean       @default(true)
+  isDeploy       Boolean       @default(false)
   assigneeUuid   String
   template       Json
   nextRunAt      DateTime?
@@ -1277,4 +1281,145 @@ model AgentPlanLimitSample {
   @@unique([turnUuid, credentialKind, window])
   @@index([agentUuid, credentialKey, window, observedAt])
   @@index([companyUuid, observedAt])
+}
+
+model ExternalConnectionLock {
+  provider         String    @id
+  inboundState     String?
+  inboundConnected Boolean   @default(false)
+  inboundUpdatedAt DateTime?
+  lastInboundAt    DateTime?
+  socketErrorCount Int       @default(0)
+  lastRebuildAt    DateTime?
+  pendingHealthNotices String[] @default([])
+  outboundOk       Boolean?
+  lastOutboundAt   DateTime?
+}
+
+model ExternalInboundEvent {
+  provider   String
+  channel    String
+  ts         String
+  thread     String   @default("")
+  message    Json
+  receivedAt DateTime @default(now())
+  originalAt DateTime
+  late       Boolean  @default(false)
+  status     String   @default("pending")
+  attempts   Int      @default(0)
+
+  retryAt DateTime?
+
+  feedbackText    String?
+  feedbackThread  String?
+  feedbackRetryAt DateTime?
+
+  @@id([provider, channel, ts])
+  @@index([provider, status, channel, thread, originalAt, ts])
+  @@index([provider, feedbackRetryAt])
+}
+
+model ExternalConversation {
+  provider            String
+  channel             String
+  thread              String    @default("")
+  subscribedAt        DateTime?
+  lastActivityAt      DateTime?
+  lastProcessedTs     String?
+  lastProcessedAt     DateTime?
+  backfilledThroughTs String?
+  replayAfterTs       String?
+
+  @@id([provider, channel, thread])
+  @@index([provider, subscribedAt, lastActivityAt])
+}
+
+model ExternalPost {
+  provider    String
+  channel     String
+  ts          String
+  thread      String?
+  companyUuid String
+  agentUuid   String
+  entityType  String?
+  entityUuid  String?
+  createdAt   DateTime @default(now())
+
+  @@id([provider, channel, ts])
+}
+
+model ExternalThreadSubscription {
+  provider     String
+  channel      String
+  thread       String
+  companyUuid  String
+  agentUuid    String
+  entityType   String
+  entityUuid   String
+  subscribedAt DateTime @default(now())
+
+  @@id([provider, channel, thread, agentUuid, entityType, entityUuid])
+}
+
+model ExternalUserIdentity {
+  provider     String
+  companyUuid  String
+  userUuid     String
+  externalUser String
+
+  @@id([provider, companyUuid, userUuid])
+  @@unique([provider, companyUuid, externalUser])
+}
+
+model ExternalAdminThread {
+  provider    String
+  channel     String
+  companyUuid String
+  agentUuid   String
+  entityType  String
+  entityUuid  String
+  thread      String
+  lastSentAt  DateTime
+
+  @@id([provider, channel, companyUuid, agentUuid, entityType, entityUuid])
+}
+
+model ExternalAdminRelay {
+  uuid          String    @id @default(uuid())
+  position      BigInt    @default(autoincrement())
+  provider      String
+  companyUuid   String
+  commentUuid   String
+  agentUuid     String
+  entityType    String
+  entityUuid    String
+  userUuid      String
+  externalUser  String
+  legacyAlias   Boolean
+  createdAt     DateTime  @default(now())
+  nextAttemptAt DateTime? @default(now())
+  attemptedAt   DateTime?
+  channel       String?
+  thread        String?
+
+  @@unique([provider, commentUuid, userUuid])
+  @@index([provider, nextAttemptAt, position])
+  @@index([provider, companyUuid, userUuid, agentUuid, entityType, entityUuid, position], map: "ExternalAdminRelay_stream_position_idx")
+}
+
+model ExternalOutboundReceipt {
+  uuid          String   @id @default(uuid())
+  provider      String
+  companyUuid   String
+  channel       String
+  thread        String
+  agentUuid     String
+  entityType    String
+  entityUuid    String
+  createdAt     DateTime @default(now())
+  nextAttemptAt DateTime
+
+  @@index([provider, companyUuid, nextAttemptAt], map: "ExternalOutboundReceipt_due_idx")
+  @@index([provider, companyUuid, channel, thread], map: "ExternalOutboundReceipt_thread_idx")
+  @@index([provider, createdAt])
 }

@@ -58,6 +58,9 @@ export function enableToolCallLogging(server: McpServer, auth: AgentAuthContext)
     const originalHandler = handler as (params: Record<string, unknown>, extra: unknown) => Promise<unknown>;
 
     const wrappedHandler = async (params: Record<string, unknown>, extra: unknown) => {
+      // External communication gets a separate audit. Keep Slack message bodies
+      // out of the generic debug and rejection logs.
+      const logParams = name.startsWith("chorus_external_") ? {} : truncateParams(params);
       const start = Date.now();
       let result: unknown;
 
@@ -66,7 +69,7 @@ export function enableToolCallLogging(server: McpServer, auth: AgentAuthContext)
       } catch (err) {
         const durationMs = Date.now() - start;
         toolLogger.error(
-          { tool: name, agent, params: truncateParams(params), err, durationMs },
+          { tool: name, agent, params: logParams, err, durationMs },
           "MCP tool unhandled exception"
         );
         throw err;
@@ -77,12 +80,12 @@ export function enableToolCallLogging(server: McpServer, auth: AgentAuthContext)
       if (typeof result === "object" && result !== null && (result as { isError?: boolean }).isError) {
         const errorText = extractErrorText(result);
         toolLogger.warn(
-          { tool: name, agent, params: truncateParams(params), error: errorText, durationMs },
+          { tool: name, agent, params: logParams, error: errorText, durationMs },
           "MCP tool business rejection"
         );
       } else {
         toolLogger.debug(
-          { tool: name, agent, params: truncateParams(params), durationMs },
+          { tool: name, agent, params: logParams, durationMs },
           "MCP tool call"
         );
       }

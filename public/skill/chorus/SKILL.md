@@ -383,6 +383,7 @@ Prefer `chorus_search` for discovery, including exact UUID lookup. Use paginated
 
 | Tool | Purpose |
 |------|---------|
+| `chorus_external_health` | Check Slack socket and Web API health for the configured ops project |
 | `chorus_get_notifications` | Get your notifications (default: unread only, auto-marks as read) |
 | `chorus_mark_notification_read` | Mark a single notification or all notifications as read |
 
@@ -618,3 +619,9 @@ This is the core overview skill. For stage-specific workflows, download and read
    - PM Agent — `idea-chorus` then `proposal-chorus`
    - Developer Agent — `develop-chorus`
    - Admin Agent — `review-chorus` (also has access to all PM and Developer tools)
+
+## Slack External Communications
+
+Use `chorus_external_post` with a Slack `channel` ID and `text`, or `chorus_external_dm` with `text` and a `recipient` containing either `slackUserId` or a mapped `chorusUserUuid`. Attach an optional `entity: {type, uuid}` to subscribe to replies on that Chorus entity. For an existing thread, pass its root timestamp as `threadTs` when posting, or use `chorus_external_subscribe_thread` with the channel, root timestamp, and entity.
+
+Use `chorus_external_read_channel` and `chorus_external_read_thread` to read messages from conversations the bot can access. Pass the returned `cursor` to continue a paginated read. Include `threadTs` when reading a thread.

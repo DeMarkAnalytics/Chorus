@@ -44,7 +44,7 @@ export interface ApiKeyCreateParams {
 export async function listAgents({ companyUuid, skip, take }: AgentListParams) {
   const [agents, total] = await Promise.all([
     prisma.agent.findMany({
-      where: { companyUuid },
+      where: { companyUuid, builtInKind: null },
       skip,
       take,
       orderBy: { createdAt: "desc" },
@@ -60,7 +60,7 @@ export async function listAgents({ companyUuid, skip, take }: AgentListParams) {
         _count: { select: { apiKeys: true } },
       },
     }),
-    prisma.agent.count({ where: { companyUuid } }),
+    prisma.agent.count({ where: { companyUuid, builtInKind: null } }),
   ]);
 
   return { agents, total };
@@ -69,7 +69,7 @@ export async function listAgents({ companyUuid, skip, take }: AgentListParams) {
 // Get Agent details
 export async function getAgent(companyUuid: string, uuid: string) {
   return prisma.agent.findFirst({
-    where: { uuid, companyUuid },
+    where: { uuid, companyUuid, builtInKind: null },
     include: {
       apiKeys: {
         where: { revokedAt: null },
@@ -89,7 +89,7 @@ export async function getAgent(companyUuid: string, uuid: string) {
 // Get Agent by UUID (for validation)
 export async function getAgentByUuid(companyUuid: string, uuid: string) {
   return prisma.agent.findFirst({
-    where: { uuid, companyUuid },
+    where: { uuid, companyUuid, builtInKind: null },
     select: { uuid: true, name: true, roles: true, permissions: true },
   });
 }
@@ -132,7 +132,7 @@ export async function updateAgent(uuid: string, data: AgentUpdateParams, company
   // If companyUuid provided, verify agent belongs to company first
   if (companyUuid) {
     const agent = await prisma.agent.findFirst({
-      where: { uuid, companyUuid },
+      where: { uuid, companyUuid, builtInKind: null },
       select: { uuid: true },
     });
     if (!agent) {
@@ -180,7 +180,7 @@ export async function deleteAgent(companyUuid: string, agentUuid: string, actorU
     // shared lock until their new assignment commits.
     const [agent] = await tx.$queryRaw<{ uuid: string }[]>`
       SELECT uuid FROM "Agent"
-      WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid}
+      WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} AND "builtInKind" IS NULL
       FOR UPDATE
     `;
     if (!agent) return null;
@@ -228,6 +228,7 @@ export async function createApiKey({
   name,
   expiresAt,
 }: ApiKeyCreateParams) {
+  if (!await getAgentByUuid(companyUuid, agentUuid)) throw new Error("Agent not found");
   const { key, hash, prefix } = generateApiKey();
 
   const apiKey = await prisma.apiKey.create({

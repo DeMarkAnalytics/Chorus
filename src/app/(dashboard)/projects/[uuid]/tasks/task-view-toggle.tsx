@@ -29,6 +29,7 @@ interface Task {
   status: string;
   priority: string;
   storyPoints: number | null;
+  isDeploy?: boolean;
   proposalUuid: string | null;
   ideaUuid?: string | null;
   assignee: {

@@ -1,0 +1,68 @@
+import type { ExtendedTransactionClient } from "@/lib/prisma";
+import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { isLegacySlackMention } from "./legacy-mention";
+import { hasSlackWorkspace } from "./routing";
+
+interface SlackMention {
+  type: string;
+  uuid: string;
+}
+
+interface RelayComment {
+  companyUuid: string;
+  commentUuid: string;
+  targetType: string;
+  targetUuid: string;
+  authorUuid: string;
+}
+
+export function isAdminRelayCandidate(mention: SlackMention): boolean {
+  return mention.type === "user" || isLegacySlackMention(mention);
+}
+
+export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment: RelayComment, mentions: SlackMention[]) {
+  const { companyUuid, commentUuid, targetType, targetUuid, authorUuid } = comment;
+  const candidateUsers = mentions.filter(mention => mention.type === "user").map(mention => mention.uuid);
+  const defaultAdmin = mentions.some(isLegacySlackMention) && process.env.EXTERNAL_COMMS_SLACK_ADMIN_USER_ID;
+  if (!candidateUsers.length && !defaultAdmin) return;
+
+  const identities = await tx.externalUserIdentity.findMany({
+    where: {
+      provider: "slack", companyUuid,
+      OR: [
+        { userUuid: { in: candidateUsers } },
+        ...(defaultAdmin ? [{ externalUser: defaultAdmin }] : []),
+      ],
+    },
+    select: { userUuid: true, externalUser: true },
+  });
+  if (!identities.length || !await hasSlackWorkspace(companyUuid, tx)) return;
+
+  const admins = await tx.user.findMany({
+    where: {
+      companyUuid, uuid: { in: identities.map(identity => identity.userUuid) },
+      workspaceAdmin: true, status: "active", deletedAt: null,
+    },
+    select: { uuid: true },
+  });
+  if (!admins.length) return;
+  const projectUuid = await resolveEntityProjectUuid(companyUuid, targetType, targetUuid, tx);
+  if (!projectUuid || !await canActorAccessProject(companyUuid, { type: "agent", uuid: authorUuid }, projectUuid, "viewer", tx)) return;
+
+  const mappedAdmins = new Set(admins.map(admin => admin.uuid));
+  const rows = [];
+  for (const { userUuid, externalUser } of identities) {
+    if (!mappedAdmins.has(userUuid) ||
+        !await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, projectUuid, "viewer", tx)) continue;
+    rows.push({
+      provider: "slack", companyUuid, commentUuid, userUuid, externalUser,
+      agentUuid: authorUuid, entityType: targetType, entityUuid: targetUuid,
+      legacyAlias: !candidateUsers.includes(userUuid),
+    });
+  }
+  if (!rows.length) return;
+  // Allocate queue positions in commit order for concurrent comments in this conversation.
+  const conversation = JSON.stringify(["slack-admin-relay", companyUuid, authorUuid, targetType, targetUuid]);
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${conversation}, 0))`;
+  await tx.externalAdminRelay.createMany({ data: rows, skipDuplicates: true });
+}

@@ -319,7 +319,7 @@ describe("claimIdea", () => {
 
   it("pins to an instance → persists agent_instance + the instance uuid", async () => {
     mockPrisma.idea.findFirst.mockResolvedValue(makeIdeaRecord({ status: "open", assigneeUuid: null }));
-    mockPrisma.agentInstance.findFirst.mockResolvedValue({ uuid: INSTANCE_UUID });
+    mockPrisma.agentInstance.findFirst.mockResolvedValue({ uuid: INSTANCE_UUID, agentUuid: ACTOR_UUID });
     mockPrisma.idea.update.mockResolvedValue(
       makeIdeaRecord({ status: "elaborating", assigneeType: "agent_instance", assigneeUuid: INSTANCE_UUID }),
     );
@@ -678,7 +678,7 @@ describe("assignIdea", () => {
     mockPrisma.idea.findFirst.mockResolvedValue(
       makeIdeaRecord({ status: "elaborating", assigneeType: "agent_instance", assigneeUuid: INSTANCE_A }),
     );
-    mockPrisma.agentInstance.findFirst.mockResolvedValue({ uuid: INSTANCE_B });
+    mockPrisma.agentInstance.findFirst.mockResolvedValue({ uuid: INSTANCE_B, agentUuid: ACTOR_UUID });
     mockPrisma.idea.update.mockResolvedValue(
       makeIdeaRecord({ status: "elaborating", assigneeType: "agent_instance", assigneeUuid: INSTANCE_B }),
     );
@@ -733,7 +733,7 @@ describe("assignIdea", () => {
     mockPrisma.idea.findFirst.mockResolvedValue(
       makeIdeaRecord({ status: "elaborated", assigneeType: "agent", assigneeUuid: AGENT_X }),
     );
-    mockPrisma.agentInstance.findFirst.mockResolvedValue({ uuid: INSTANCE_A });
+    mockPrisma.agentInstance.findFirst.mockResolvedValue({ uuid: INSTANCE_A, agentUuid: AGENT_X });
     mockPrisma.idea.update.mockResolvedValue(
       makeIdeaRecord({ status: "elaborated", assigneeType: "agent_instance", assigneeUuid: INSTANCE_A }),
     );

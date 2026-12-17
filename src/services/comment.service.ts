@@ -2,7 +2,7 @@
 // Comment Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
-import { prisma } from "@/lib/prisma";
+import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { resolveEntityProjectUuid } from "@/services/project-access.service";
 import {
   batchResolveActorIdentities,
@@ -13,10 +13,11 @@ import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
+import { enqueueAdminRelays, isAdminRelayCandidate } from "./external-comms/admin-relay-enqueue";
 
 export interface CommentListParams {
   companyUuid: string;
-  targetType: TargetType;
+  targetType: TargetType | "schedule";
   targetUuid: string;
   // Offset mode (used by the MCP `chorus_get_comments` tool and the offset REST
   // path): both present, newest-first.
@@ -65,7 +66,7 @@ async function toCommentResponses(
   rawComments: RawComment[],
   companyUuid: string,
 ): Promise<CommentResponse[]> {
-  const identities = await batchResolveActorIdentities(companyUuid, rawComments.map(comment => ({ type: comment.authorType, uuid: comment.authorUuid })));
+  const identities = await batchResolveActorIdentities(companyUuid, rawComments.map(comment => ({ type: comment.authorType, uuid: comment.authorUuid })), true);
   return Promise.all(
     rawComments.map(async (c) => {
       const author = identities.get(`${c.authorType}:${c.authorUuid}`);
@@ -78,6 +79,7 @@ async function toCommentResponses(
           type: c.authorType,
           uuid: c.authorUuid,
           name: author?.name ?? "Unknown",
+          ...(author?.builtInKind ? { builtInKind: author.builtInKind } : {}),
           ...(c.authorType === "user" ? { avatarSeed: author?.avatarSeed ?? null } : {}),
         },
         createdAt: c.createdAt.toISOString(),
@@ -115,6 +117,7 @@ export interface CommentResponse {
     uuid: string;
     name: string;
     avatarSeed?: string | null;
+    builtInKind?: string;
   };
   createdAt: string;
   updatedAt: string;
@@ -141,7 +144,9 @@ export async function listComments(
   const { companyUuid, targetType, targetUuid, limit } = params;
 
   // Validate target exists
-  const exists = await validateTargetExists(targetType, targetUuid, companyUuid);
+  const exists = targetType === "schedule"
+    ? await resolveEntityProjectUuid(companyUuid, targetType, targetUuid)
+    : await validateTargetExists(targetType, targetUuid, companyUuid);
   if (!exists) {
     return limit !== undefined
       ? { comments: [], total: 0, nextCursor: null, hasMore: false }
@@ -211,9 +216,11 @@ async function listCommentsCursor(
   return { comments, total, nextCursor, hasMore };
 }
 
+type StoredCommentParams = Omit<CommentCreateParams, "targetType"> & { targetType: TargetType | "schedule" };
+
 async function insertComment(
   db: Pick<typeof prisma, "comment">,
-  { companyUuid, targetType, targetUuid, content, authorType, authorUuid }: CommentCreateParams,
+  { companyUuid, targetType, targetUuid, content, authorType, authorUuid }: StoredCommentParams,
 ) {
   return db.comment.create({
     data: { companyUuid, targetType, targetUuid, content, authorType, authorUuid },
@@ -222,7 +229,7 @@ async function insertComment(
 }
 
 function publishCommentChange(
-  { companyUuid, targetType, targetUuid, authorUuid }: CommentCreateParams,
+  { companyUuid, targetType, targetUuid, authorUuid }: StoredCommentParams,
   projectUuid: string,
 ) {
   eventBus.emitChange({
@@ -247,6 +254,15 @@ export async function createGeneratedTaskCommentInTx(
   return { publish: () => publishCommentChange(taskComment, projectUuid) };
 }
 
+export async function storeExternalCommentInTx(
+  tx: ExtendedTransactionClient,
+  params: StoredCommentParams,
+  projectUuid: string,
+) {
+  const comment = await insertComment(tx, params);
+  return { uuid: comment.uuid, publish: () => publishCommentChange(params, projectUuid) };
+}
+
 export async function createComment(params: CommentCreateParams): Promise<CommentResponse> {
   const { companyUuid, targetType, targetUuid, content, authorType, authorUuid, reviewAnchor } = params;
   const exists = await validateTargetExists(targetType, targetUuid, companyUuid);
@@ -254,7 +270,15 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
-  const comment = await insertComment(prisma, params);
+  const slackMentions = authorType === "agent" && process.env.EXTERNAL_COMMS_SLACK_ENABLED === "true"
+    ? mentionService.parseMentions(content).filter(isAdminRelayCandidate) : [];
+  const comment = slackMentions.length ? await prisma.$transaction(async tx => {
+    const row = await insertComment(tx, params);
+    await enqueueAdminRelays(tx, {
+      companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid,
+    }, slackMentions);
+    return row;
+  }) : await insertComment(prisma, params);
   const [response] = await toCommentResponses([comment], companyUuid);
 
   resolveProjectUuid(targetType, targetUuid, companyUuid).then((projectUuid) => {

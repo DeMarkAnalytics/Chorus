@@ -204,6 +204,14 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_get_project_group: { scope: "filtered" },
   chorus_get_group_dashboard: { scope: "filtered" },
 
+  // Slack enforces bot membership. The outbound service checks project access
+  // for any Chorus entity linked to a send or subscription.
+  chorus_external_post: { scope: "filtered" },
+  chorus_external_dm: { scope: "filtered" },
+  chorus_external_read_channel: { scope: "company" },
+  chorus_external_read_thread: { scope: "company" },
+  chorus_external_subscribe_thread: { scope: "filtered" },
+  chorus_external_health: { scope: "company" },
   chorus_get_notifications: { scope: "company" },
   chorus_mark_notification_read: { scope: "company" },
   chorus_list_sessions: { scope: "company" },

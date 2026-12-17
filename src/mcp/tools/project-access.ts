@@ -65,7 +65,7 @@ const ENTITY_FIELDS = {
 
 function isEntityType(value: unknown): value is AccessEntityType {
   return typeof value === "string" &&
-    ["project", "idea", "task", "proposal", "document", "comment"].includes(value);
+    ["project", "idea", "task", "proposal", "document", "comment", "schedule"].includes(value);
 }
 
 
@@ -92,7 +92,7 @@ export async function authorizeToolProjectAccess(
     const resource = entity === "comment" ? "document" : entity;
     // Collaboration tools remain available to agents that can read the target,
     // including developer_agent; the project Editor gate below controls writes.
-    capability = `${resource}:read` as Permission;
+    capability = resource === "schedule" ? "project:admin" : `${resource}:read` as Permission;
   }
   if (toolName === "chorus_update_task" || toolName === "chorus_create_tasks") capability = "task:write";
   if (toolName === "chorus_answer_elaboration") capability = "idea:read";

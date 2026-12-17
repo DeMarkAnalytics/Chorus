@@ -4,6 +4,7 @@ import { useId, type Ref } from "react";
 import { Ellipsis, Pause, Play, Zap } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
+import { DeploymentBadge } from "@/components/deployment-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -113,7 +114,10 @@ export function ScheduleCard({
       <CardHeader className="px-4">
         <div className="flex items-start justify-between gap-2">
           <CardTitle id={titleId} className="min-w-0 break-words">{schedule.name}</CardTitle>
-          <ScheduleStatusBadge enabled={schedule.enabled} />
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            {schedule.isDeploy && <DeploymentBadge compact />}
+            <ScheduleStatusBadge enabled={schedule.enabled} />
+          </div>
         </div>
       </CardHeader>
       <CardContent className="flex-1 px-4 text-sm">

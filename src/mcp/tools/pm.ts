@@ -9,7 +9,7 @@ import type { AgentAuthContext } from "@/types/auth";
 import { projectExists } from "@/services/project.service";
 import * as ideaService from "@/services/idea.service";
 import * as proposalService from "@/services/proposal.service";
-import { TASK_DRAFT_KINDS, type TaskDraftKind } from "@/types/task-draft";
+import { TASK_DRAFT_KINDS } from "@/types/task-draft";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
@@ -576,6 +576,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         description: z.string().optional().describe("Task description"),
         storyPoints: z.number().optional().describe("Effort estimate (agent hours)"),
         priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
+        isDeploy: z.boolean().optional().describe("Mark the materialized task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
           description: z.string().describe("Criterion description"),
           required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
@@ -584,12 +585,12 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         kind: z.enum(TASK_DRAFT_KINDS).optional().describe("What this task is for: implementation | verification | docs | other. Drives the implementation-coverage check in validate."),
       }),
     },
-    async ({ proposalUuid, title, description, storyPoints, priority, acceptanceCriteriaItems, dependsOnDraftUuids, kind }) => {
+    async ({ proposalUuid, title, description, storyPoints, priority, isDeploy, acceptanceCriteriaItems, dependsOnDraftUuids, kind }) => {
       try {
         const proposal = await proposalService.addTaskDraft(
           proposalUuid,
           auth.companyUuid,
-          { title, description, storyPoints, priority, acceptanceCriteriaItems, dependsOnDraftUuids, kind }
+          { title, description, storyPoints, priority, ...(isDeploy !== undefined && { isDeploy }), acceptanceCriteriaItems, dependsOnDraftUuids, kind }
         );
         const taskDrafts = proposal.taskDrafts as Array<{ uuid: string; title: string }> | null;
         const newDraft = taskDrafts?.[taskDrafts.length - 1];
@@ -661,6 +662,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         description: z.string().optional().describe("Task description"),
         storyPoints: z.number().optional().describe("Effort estimate (agent hours)"),
         priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
+        isDeploy: z.boolean().optional().describe("Mark or unmark the materialized task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
           description: z.string().describe("Criterion description"),
           required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
@@ -669,13 +671,14 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         kind: z.enum(TASK_DRAFT_KINDS).optional().describe("What this task is for: implementation | verification | docs | other."),
       }),
     },
-    async ({ proposalUuid, draftUuid, title, description, storyPoints, priority, acceptanceCriteriaItems, dependsOnDraftUuids, kind }) => {
+    async ({ proposalUuid, draftUuid, title, description, storyPoints, priority, isDeploy, acceptanceCriteriaItems, dependsOnDraftUuids, kind }) => {
       try {
-        const updates: { title?: string; description?: string; storyPoints?: number; priority?: string; acceptanceCriteriaItems?: Array<{ description: string; required?: boolean }>; dependsOnDraftUuids?: string[]; kind?: TaskDraftKind } = {};
+        const updates: Partial<Omit<proposalService.TaskDraft, "uuid">> = {};
         if (title !== undefined) updates.title = title;
         if (description !== undefined) updates.description = description;
         if (storyPoints !== undefined) updates.storyPoints = storyPoints;
         if (priority !== undefined) updates.priority = priority;
+        if (isDeploy !== undefined) updates.isDeploy = isDeploy;
         if (acceptanceCriteriaItems !== undefined) updates.acceptanceCriteriaItems = acceptanceCriteriaItems;
         if (dependsOnDraftUuids !== undefined) updates.dependsOnDraftUuids = dependsOnDraftUuids;
         if (kind !== undefined) updates.kind = kind;

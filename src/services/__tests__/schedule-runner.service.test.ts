@@ -58,6 +58,7 @@ const schedule: Schedule = {
   timezone: "America/Phoenix",
   template: { title: "Sweep {{date}} {{time}} {{datetime}}", acceptanceCriteriaItems: [{ description: "Check queue" }] },
   enabled: true,
+  isDeploy: false,
   nextRunAt: tick,
   lastRunAt: null,
   lastTaskUuid: null,

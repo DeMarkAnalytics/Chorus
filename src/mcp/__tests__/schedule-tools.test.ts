@@ -66,6 +66,7 @@ const publicSchedule: Schedule = {
   uuid: scheduleUuid,
   companyUuid,
   enabled: true,
+  isDeploy: false,
   nextRunAt: nextRun,
   lastRunAt: null,
   lastRunOutcome: null,
@@ -186,6 +187,18 @@ describe("MCP schedule tools", () => {
       const visibleNames = tools.map(({ name }) => name);
       for (const name of toolNames) expect(visibleNames).not.toContain(name);
     });
+  });
+
+  it("sets and clears the deploy flag via MCP without changing cadence", async () => {
+    db.schedule.create.mockImplementationOnce(async ({ data }) => ({ uuid: scheduleUuid, ...data }));
+    db.schedule.update.mockImplementationOnce(async ({ data }) => ({ ...publicSchedule, ...data }));
+    await withClient(admin(), async (client) => {
+      expect(await callJson(client, "chorus_admin_create_schedule", { ...input, isDeploy: true }))
+        .toMatchObject({ isDeploy: true });
+      expect(await callJson(client, "chorus_admin_update_schedule", { scheduleUuid, isDeploy: false }))
+        .toMatchObject({ isDeploy: false, nextRunAt: nextRun.toISOString() });
+    });
+    expect(db.schedule.update.mock.calls[0]?.[0].data).not.toHaveProperty("nextRunAt");
   });
 
   it("creates a schedule using service defaults and the authenticated creator", async () => {

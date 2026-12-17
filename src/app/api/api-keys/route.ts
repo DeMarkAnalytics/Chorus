@@ -89,7 +89,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
 
   // Validate Agent exists (query by UUID)
   const agent = await prisma.agent.findFirst({
-    where: { uuid: body.agentUuid, companyUuid: auth.companyUuid },
+    where: { uuid: body.agentUuid, companyUuid: auth.companyUuid, builtInKind: null },
     select: { uuid: true, name: true, roles: true },
   });
 

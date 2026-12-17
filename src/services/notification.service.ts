@@ -630,21 +630,37 @@ export async function createAssignmentNotification(
   publishNotification(params, result.notification.uuid, unreadCount, wake, !result.created);
 }
 
-// Persist an in-app-only notification in the same transaction as its source event.
-export async function createInAppNotificationInTx(
+// Publish only after the transaction that stores the notification commits.
+export async function storeNotificationInTx(
   tx: ExtendedTransactionClient,
   params: NotificationCreateParams,
+  wakeAgent: boolean,
 ) {
   const { companyUuid, projectUuid, recipientType, recipientUuid } = params;
   const recipient = { type: recipientType, uuid: recipientUuid };
-  if (!await canActorAccessProject(companyUuid, recipient, projectUuid, "viewer", tx)) return;
+  if (projectUuid && !await canActorAccessProject(companyUuid, recipient, projectUuid, "viewer", tx)) return;
   const notification = await tx.notification.create({ data: notificationData(params) });
+  let publishDirectedWake: (() => void) | undefined;
+  const wakeContext = wakeAgent ? createWakeContext(notification) : null;
+  const wake = wakeContext
+    ? await createTurnAndResolveTarget(params, write => write(tx, wakeContext), publish => { publishDirectedWake = publish; })
+    : { suppressWake: !wakeAgent };
   return {
     publish: async () => {
+      publishDirectedWake?.();
+      if ("turn" in wake && wake.turn) {
+        publishTranscriptEvent({
+          companyUuid, sessionUuid: wake.turn.sessionUuid, trigger: "turn_created", turn: wake.turn, messages: [],
+        });
+      }
       const unreadCount = await getUnreadCount(companyUuid, recipientType, recipientUuid);
-      publishNotification(params, notification.uuid, unreadCount, { suppressWake: true });
+      publishNotification(params, notification.uuid, unreadCount, wake);
     },
   };
+}
+
+export function createInAppNotificationInTx(tx: ExtendedTransactionClient, params: NotificationCreateParams) {
+  return storeNotificationInTx(tx, params, false);
 }
 
 function publishNotification(

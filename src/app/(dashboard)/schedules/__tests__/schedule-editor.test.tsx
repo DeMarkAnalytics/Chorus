@@ -34,6 +34,7 @@ const existing: ScheduleDto = {
   cron: "0 9 * * MON-FRI",
   timezone: "America/Phoenix",
   enabled: true,
+  isDeploy: false,
   nextRunAt: null,
   lastRunAt: null,
   lastRunOutcome: null,
@@ -150,6 +151,10 @@ describe("ScheduleEditor builder", () => {
     fireEvent.click(chip(dialog, "dayOfWeek", "Fri"));
     await fillRequired(dialog);
 
+    const deployment = dialog.getByRole("switch", { name: en.common.deployment });
+    expect(deployment).not.toBeChecked();
+    fireEvent.click(deployment);
+
     const expected = serializeCronModel({
       minute: { kind: "values", values: [0] },
       hour: { kind: "values", values: [14] },
@@ -161,7 +166,7 @@ describe("ScheduleEditor builder", () => {
     await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
     fireEvent.click(save(dialog));
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
-    expect(onSave.mock.calls[0][0].cron).toBe(expected);
+    expect(onSave.mock.calls[0][0]).toMatchObject({ cron: expected, isDeploy: true });
   }, SLOW_TEST);
 
   it("covers steps, months and days of the month, and keeps the day fields exclusive", async () => {
@@ -368,6 +373,7 @@ describe("ScheduleEditor validation", () => {
 
   it("shows the localized message instead of the English detail outside English", () => {
     const { dialog } = renderEditor(null, { locale: "zh", messages: zh });
+    expect(dialog.getByRole("switch", { name: zh.common.deployment })).toBeVisible();
     fireEvent.click(dialog.getByRole("switch", { name: zh.schedules.editor.advanced }));
     fireEvent.change(dialog.getByLabelText(zh.schedules.editor.cron), { target: { value: "61 * * * *" } });
     expect(dialog.getByRole("alert")).toHaveTextContent(zh.schedules.editor.validation.cron);

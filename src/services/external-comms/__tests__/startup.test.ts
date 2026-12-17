@@ -1,0 +1,133 @@
+import { afterEach, expect, it, vi } from "vitest";
+import type { ExternalMessage } from "../provider";
+
+const mocks = vi.hoisted(() => ({
+  connect: vi.fn(),
+  acquire: vi.fn(),
+  log: vi.fn(),
+  construct: vi.fn(),
+  onInbound: vi.fn(),
+  persist: vi.fn(),
+  workerTick: vi.fn(),
+}));
+
+vi.mock("node:timers/promises", () => ({
+  setTimeout: (_duration: number, _value: unknown, { signal }: { signal?: AbortSignal } = {}) =>
+    new Promise<void>(resolve => {
+      if (signal?.aborted) resolve();
+      else signal?.addEventListener("abort", () => resolve(), { once: true });
+    }),
+}));
+vi.mock("@/lib/logger", () => ({
+  default: { child: () => ({ info: mocks.log, warn: vi.fn(), error: vi.fn() }) },
+}));
+vi.mock("../connection-lock", () => ({ acquireExternalConnectionLock: mocks.acquire }));
+vi.mock("../health", () => ({
+  HEALTH_HEARTBEAT_MS: 10_000,
+  flushSlackHealthNotice: vi.fn().mockResolvedValue(undefined),
+  recordSlackOutbound: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../inbound", () => ({ InboundQueue: class { persist = mocks.persist; } }));
+vi.mock("../routing", () => ({ configuredSlackCompany: vi.fn(), createInboundRouter: vi.fn() }));
+vi.mock("../outbound-receipts", () => ({ reconcileOutboundReceipts: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../worker", () => ({
+  InboundWorker: class {
+    setConnected() {}
+    tick = mocks.workerTick;
+  },
+}));
+vi.mock("../slack", () => ({
+  SlackProvider: class {
+    id = "slack";
+    connect = mocks.connect;
+    async disconnect() {}
+    health() { return {}; }
+    constructor() { mocks.construct(); }
+    onInbound = mocks.onInbound.mockReturnValue(() => {});
+  },
+}));
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, "chorusExternalComms");
+  vi.unstubAllEnvs();
+  vi.resetModules();
+  vi.clearAllMocks();
+});
+
+it("leaves the socket and owner election idle when disabled", async () => {
+  vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false");
+  const { startExternalComms } = await import("../index");
+  startExternalComms();
+  expect(mocks.acquire).not.toHaveBeenCalled();
+  expect(mocks.construct).not.toHaveBeenCalled();
+});
+
+function enableSlack() {
+  vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+  vi.stubEnv("EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", "UADMIN");
+  vi.stubEnv("EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS", undefined);
+  vi.stubEnv("CHORUS_USE_PGLITE", undefined);
+  vi.stubEnv("SLACK_APP_TOKEN", "test-app");
+  vi.stubEnv("SLACK_BOT_TOKEN", "test-bot");
+}
+
+it("keeps one connection across startup calls and a module reload", async () => {
+  enableSlack();
+  mocks.acquire.mockResolvedValue({
+    signal: new AbortController().signal,
+    check: vi.fn().mockResolvedValue(undefined),
+    publishHealth: vi.fn().mockResolvedValue(undefined),
+  });
+  mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
+
+  const first = await import("../index");
+  first.startExternalComms();
+  first.startExternalComms();
+  vi.resetModules();
+  const reloaded = await import("../index");
+  reloaded.startExternalComms();
+
+  expect(reloaded.externalProviders).toBe(first.externalProviders);
+  expect(mocks.acquire).toHaveBeenCalledOnce();
+  expect(mocks.construct).toHaveBeenCalledOnce();
+  await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
+  expect(mocks.log).toHaveBeenCalledWith({ provider: "slack", pid: process.pid }, "External socket connected");
+});
+
+it("queues a non-admin DM without acknowledging it when the initial health publish loses its owner", async () => {
+  enableSlack();
+  const owner = new AbortController();
+  const publishStarted = Promise.withResolvers<void>();
+  const finishPublish = Promise.withResolvers<void>();
+  const close = vi.fn().mockResolvedValue(undefined);
+  mocks.acquire.mockResolvedValue({
+    signal: owner.signal,
+    check: vi.fn().mockResolvedValue(undefined),
+    publishHealth: vi.fn(async () => {
+      publishStarted.resolve();
+      await finishPublish.promise;
+    }),
+    close,
+  });
+  mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
+
+  const { startExternalComms } = await import("../index");
+  startExternalComms();
+  await publishStarted.promise;
+  const receive = mocks.onInbound.mock.calls[0][0] as (message: ExternalMessage) => Promise<void>;
+  const message = {
+    channel: "D123", ts: "1000.000001", originalAt: new Date(), directMessage: true, user: "UOTHER", text: "hello", raw: {},
+  };
+  try {
+    await expect(receive(message)).rejects.toThrow();
+    expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(message);
+    expect(mocks.workerTick).not.toHaveBeenCalled();
+  } finally {
+    owner.abort();
+    finishPublish.resolve();
+  }
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(mocks.log).not.toHaveBeenCalledWith({ provider: "slack", pid: process.pid }, "External socket connected");
+  expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(message);
+  expect(mocks.workerTick).not.toHaveBeenCalled();
+});

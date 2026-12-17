@@ -1,0 +1,215 @@
+import type { ExternalAdminRelay } from "@/generated/prisma/client";
+import logger from "@/lib/logger";
+import { prisma } from "@/lib/prisma";
+import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { writeExternalAudit } from "./audit";
+import { InboundQueue } from "./inbound";
+import { agentIconUrl, externalEntityTypes, type ExternalAudit } from "./outbound";
+import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type SentMessage } from "./provider";
+import { DEPLOY_REMINDER, configuredSlackCompany } from "./routing";
+
+const log = logger.child({ module: "external-admin-relay" });
+const THREAD_WINDOW_MS = 24 * 60 * 60_000;
+const LEASE_MS = 120_000;
+const SEND_BUDGET_MS = 15_000;
+const RETRY_DELAY_MS = 15_000;
+
+function slackText(content: string) {
+  return content.replace(/@\[([^\]\r\n]*)\]\((?:agent|user):[^)]+\)/g, "@$1")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+type RelayLease = { uuid: string; nextAttemptAt: Date };
+
+async function authorizedComment(job: ExternalAdminRelay) {
+  const { companyUuid, commentUuid, userUuid, externalUser, provider, agentUuid, entityType, entityUuid } = job;
+  if (job.legacyAlias && externalUser !== process.env.EXTERNAL_COMMS_SLACK_ADMIN_USER_ID) return;
+  const [identity, admin, comment] = await Promise.all([
+    prisma.externalUserIdentity.findUnique({
+      where: { provider_companyUuid_userUuid: { provider, companyUuid, userUuid }, externalUser },
+      select: { userUuid: true },
+    }),
+    prisma.user.findFirst({
+      where: { companyUuid, uuid: userUuid, workspaceAdmin: true, status: "active", deletedAt: null },
+      select: { uuid: true },
+    }),
+    prisma.comment.findFirst({
+      where: {
+        uuid: commentUuid, companyUuid, authorType: "agent",
+        authorUuid: agentUuid, targetType: entityType, targetUuid: entityUuid,
+      },
+      select: { content: true },
+    }),
+  ]);
+  if (!identity || !admin || !comment) return;
+
+  const [agent, projectUuid] = await Promise.all([
+    prisma.agent.findFirst({ where: { uuid: agentUuid, companyUuid, builtInKind: null }, select: { name: true } }),
+    resolveEntityProjectUuid(companyUuid, entityType, entityUuid),
+  ]);
+  if (!agent || !projectUuid) return;
+  if (!await canActorAccessProject(companyUuid, { type: "agent", uuid: agentUuid }, projectUuid, "viewer") ||
+      !await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, projectUuid, "viewer")) return;
+  return { agent, agentUuid, entityType, entityUuid, content: comment.content };
+}
+
+function threadKey(job: ExternalAdminRelay, channel: string, comment: NonNullable<Awaited<ReturnType<typeof authorizedComment>>>) {
+  const { provider, companyUuid } = job;
+  const { agentUuid, entityType, entityUuid } = comment;
+  return { provider, channel, companyUuid, agentUuid, entityType, entityUuid };
+}
+
+async function threadFor(key: ReturnType<typeof threadKey>) {
+  const existing = await prisma.externalAdminThread.findUnique({
+    where: { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key },
+  });
+  if (!existing) return;
+  const conversation = await prisma.externalConversation.findUnique({
+    where: { provider_channel_thread: { provider: key.provider, channel: key.channel, thread: existing.thread } },
+    select: { lastActivityAt: true },
+  });
+  if (Math.max(+existing.lastSentAt, +(conversation?.lastActivityAt ?? 0)) >= Date.now() - THREAD_WINDOW_MS) {
+    return existing.thread;
+  }
+}
+
+async function finishRelay(
+  lease: RelayLease,
+  key: ReturnType<typeof threadKey>,
+  thread: string | undefined,
+  sent: SentMessage,
+) {
+  await prisma.$transaction(async tx => {
+    const completed = await tx.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
+    if (!completed.count) return;
+
+    await tx.externalPost.createMany({ data: { ...key, ...sent, thread }, skipDuplicates: true });
+    const root = thread ?? sent.ts;
+    const where = { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key };
+    const lastSentAt = new Date(Number(sent.ts) * 1_000);
+    await tx.externalAdminThread.upsert({ where, create: { ...key, thread: root, lastSentAt }, update: {} });
+    // A recovered older send must not replace a newer open thread.
+    await tx.externalAdminThread.updateMany({
+      where: { ...key, lastSentAt: { lt: lastSentAt } }, data: { thread: root, lastSentAt },
+    });
+    const { companyUuid, agentUuid, entityType, entityUuid } = key;
+    await new InboundQueue(key.provider).subscribe({
+      channel: key.channel, thread: root, route: { companyUuid, agentUuid, entityType, entityUuid },
+    }, tx);
+  });
+}
+
+async function deliverAdminRelay(
+  provider: ExternalChannelProvider, companyUuid: string, job: ExternalAdminRelay, lease: RelayLease, current: () => boolean,
+) {
+  const comment = job.companyUuid === companyUuid ? await authorizedComment(job) : undefined;
+  if (!comment) {
+    await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
+    return;
+  }
+  const { agent, agentUuid, entityType, entityUuid, content } = comment;
+  const auditedType = externalEntityTypes.find(type => type === entityType);
+  const audit: ExternalAudit = {
+    entity: auditedType ? { type: auditedType, uuid: entityUuid } : null,
+    channel: null, ts: null, permalink: null,
+  };
+
+  let ok = false;
+  try {
+    const channel = job.channel ?? await provider.openDirectMessage(job.externalUser);
+    audit.channel = channel;
+    const key = threadKey(job, channel, comment);
+    const thread = job.attemptedAt ? job.thread ?? undefined : await threadFor(key);
+    let sent: SentMessage | undefined;
+    if (job.attemptedAt) {
+      // A transport failure can follow a successful send. Look up our own receipt before retrying.
+      if (!provider.findRelayedMessage) throw new Error("Slack relay recovery is unavailable");
+      const after = String(Math.floor(+job.attemptedAt / 1_000) - 60);
+      sent = await provider.findRelayedMessage({ channel, thread, after, relayUuid: job.uuid });
+    }
+
+    if (!sent) {
+      const deployWhere = { uuid: entityUuid, companyUuid: job.companyUuid };
+      const deploySelect = { isDeploy: true } as const;
+      const deploy = entityType === "task" ? await prisma.task.findFirst({ where: deployWhere, select: deploySelect })
+        : entityType === "schedule" ? await prisma.schedule.findFirst({ where: deployWhere, select: deploySelect })
+        : null;
+      const body = slackText(content);
+      const text = deploy?.isDeploy ? body + "\n\n" + DEPLOY_REMINDER : body;
+      if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
+      if (!job.attemptedAt) {
+        const prepared = await prisma.externalAdminRelay.updateMany({
+          where: lease, data: { channel, thread: thread ?? null, attemptedAt: new Date(Date.now()) },
+        });
+        if (!prepared.count || !current()) return;
+      }
+      sent = await provider.send({
+        destination: { channel, thread },
+        displayName: agent.name,
+        iconUrl: agentIconUrl(agent.name),
+        text,
+        metadata: { type: "chorus_post", payload: { agentUuid, entityType, entityUuid, relayUuid: job.uuid } },
+      });
+    }
+    if (sent.channel !== channel) throw new Error("Slack returned a receipt for a different DM channel");
+    Object.assign(audit, sent);
+    await finishRelay(lease, key, thread, sent);
+    ok = true;
+  } finally {
+    writeExternalAudit("relay_admin_mention", agentUuid, audit, ok);
+  }
+}
+
+export async function drainAdminRelays(provider: ExternalChannelProvider, current: () => boolean) {
+  const companyUuid = await configuredSlackCompany();
+  if (!companyUuid) return;
+  const now = new Date(Date.now());
+  // An earlier send can still establish the thread, even while leased or backing off.
+  const due = await prisma.$queryRaw<ExternalAdminRelay[]>`
+    SELECT job.* FROM "ExternalAdminRelay" job
+    WHERE job."provider" = ${provider.id} AND job."nextAttemptAt" <= ${now}
+      AND NOT EXISTS (
+        SELECT 1 FROM "ExternalAdminRelay" earlier
+        WHERE (earlier."provider", earlier."companyUuid", earlier."userUuid", earlier."agentUuid",
+               earlier."entityType", earlier."entityUuid") =
+              (job."provider", job."companyUuid", job."userUuid", job."agentUuid",
+               job."entityType", job."entityUuid")
+          AND earlier."position" < job."position"
+          AND earlier."nextAttemptAt" IS NOT NULL
+      )
+    ORDER BY job."nextAttemptAt", job."position"
+    LIMIT 10
+  `;
+  for (const job of due) {
+    if (!current()) return;
+    const lease = { uuid: job.uuid, nextAttemptAt: new Date(Date.now() + LEASE_MS) };
+    const claimed = await prisma.externalAdminRelay.updateMany({
+      where: { uuid: job.uuid, nextAttemptAt: job.nextAttemptAt }, data: { nextAttemptAt: lease.nextAttemptAt },
+    });
+    if (!claimed.count) continue;
+    try {
+      await deliverAdminRelay(provider, companyUuid, job, lease, current);
+    } catch (error) {
+      if (error instanceof ExternalThreadUnavailable) {
+        const { channel, thread } = error;
+        const { provider, companyUuid, agentUuid, entityType, entityUuid } = job;
+        const reset = await prisma.$transaction(async tx => {
+          const pending = await tx.externalAdminRelay.updateMany({
+            where: { ...lease, channel, thread },
+            data: { attemptedAt: null, thread: null, nextAttemptAt: new Date() },
+          });
+          if (pending.count) {
+            await tx.externalAdminThread.deleteMany({
+              where: { provider, companyUuid, channel, agentUuid, entityType, entityUuid, thread },
+            });
+          }
+          return pending.count > 0;
+        });
+        if (reset) continue;
+      }
+      const retryAt = error instanceof ReplayRateLimited ? error.retryAt : Date.now() + RETRY_DELAY_MS;
+      await prisma.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: new Date(retryAt) } });
+      log.warn({ relayUuid: job.uuid }, "Could not relay Chorus mention to Slack and will retry");
+    }
+  }
+}

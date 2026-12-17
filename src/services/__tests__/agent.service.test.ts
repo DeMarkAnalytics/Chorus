@@ -286,7 +286,7 @@ describe("updateAgent", () => {
     await updateAgent(agentUuid, { name: "New Name" }, companyUuid);
 
     expect(mockPrisma.agent.findFirst).toHaveBeenCalledWith({
-      where: { uuid: agentUuid, companyUuid },
+      where: { uuid: agentUuid, companyUuid, builtInKind: null },
       select: { uuid: true },
     });
   });
@@ -428,6 +428,7 @@ describe("listApiKeys", () => {
 
 // ===== createApiKey =====
 describe("createApiKey", () => {
+  beforeEach(() => mockPrisma.agent.findFirst.mockResolvedValue(makeAgent()));
   it("should create API key and return plaintext key", async () => {
     const apiKey = makeApiKey();
     mockPrisma.apiKey.create.mockResolvedValue(apiKey);

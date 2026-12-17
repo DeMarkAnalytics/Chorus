@@ -14,6 +14,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { DeploymentBadge } from "@/components/deployment-badge";
 import { ScheduleEditor } from "./schedule-editor";
 import { ScheduleHistory } from "./schedule-history";
 import { CronSummary } from "./schedule-display";
@@ -93,6 +94,9 @@ export function SchedulesDashboard({
       const changes: UpdateScheduleInput = {};
       for (const field of ["name", "cron", "timezone", "assigneeUuid", "enabled"] as const) {
         if (input[field] !== original[field]) Object.assign(changes, { [field]: input[field] });
+      }
+      if (input.isDeploy !== undefined && input.isDeploy !== (original.isDeploy ?? false)) {
+        changes.isDeploy = input.isDeploy;
       }
       if (JSON.stringify(templateValues(input.template)) !== JSON.stringify(templateValues(original.template))) {
         changes.template = input.template;
@@ -265,7 +269,12 @@ export function SchedulesDashboard({
                     <TableCell>{project?.name ?? t("unavailable")}</TableCell>
                     <TableCell><CronSummary cron={schedule.cron} timezone={schedule.timezone} /></TableCell>
                     <TableCell>{assignee?.name ?? t("unavailable")}</TableCell>
-                    <TableCell><ScheduleStatusBadge enabled={schedule.enabled} /></TableCell>
+                    <TableCell>
+                      <div className="flex flex-col items-start gap-1">
+                        <ScheduleStatusBadge enabled={schedule.enabled} />
+                        {schedule.isDeploy && <DeploymentBadge compact />}
+                      </div>
+                    </TableCell>
                     <TableCell><ScheduleNextRun schedule={schedule} /></TableCell>
                     <TableCell><ScheduleLastRun schedule={schedule} /></TableCell>
                     <TableCell className="text-right">

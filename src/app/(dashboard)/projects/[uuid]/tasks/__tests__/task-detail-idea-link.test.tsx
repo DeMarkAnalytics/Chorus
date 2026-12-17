@@ -65,6 +65,7 @@ const quickTask = {
   status: "open",
   priority: "medium",
   storyPoints: null,
+  isDeploy: false,
   proposalUuid: null as string | null,
   ideaUuid: "idea-1" as string | null,
   acceptanceCriteriaItems: [],
@@ -166,5 +167,36 @@ describe("TaskDetailPanel — Quick Task Idea link", () => {
     await user.click(screen.getByRole("button", { name: en.tasks.saveChanges }));
     await waitFor(() => expect(mocks.updateFields).toHaveBeenCalled());
     expect(mocks.updateFields.mock.calls[0][0]).not.toHaveProperty("ideaUuid");
+  });
+});
+
+describe("TaskDetailPanel deployment flag", () => {
+  it("sets the flag while creating a task", async () => {
+    const user = userEvent.setup();
+    renderPanel(null);
+    const deployment = screen.getByRole("switch", {
+      name: en.common.deployment,
+      description: en.tasks.deploymentHint,
+    });
+    expect(deployment.getAttribute("aria-checked")).toBe("false");
+    await user.click(deployment);
+    await user.type(screen.getByLabelText(en.tasks.titleLabel), "New deployment");
+    await user.click(screen.getByRole("button", { name: en.common.create }));
+    expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({ isDeploy: true }));
+  });
+
+  it("displays the stored flag and sends it on edit only when changed", async () => {
+    const user = userEvent.setup();
+    renderPanel({ ...quickTask, isDeploy: true });
+    expect(screen.getByText(en.common.deployment)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: en.common.edit }));
+    expect(screen.getByRole("switch", { name: en.common.deployment }).getAttribute("aria-checked")).toBe("true");
+    await user.click(screen.getByRole("button", { name: en.tasks.saveChanges }));
+    expect(mocks.updateFields.mock.calls[0][0]).not.toHaveProperty("isDeploy");
+
+    await user.click(screen.getByRole("button", { name: en.common.edit }));
+    await user.click(screen.getByRole("switch", { name: en.common.deployment }));
+    await user.click(screen.getByRole("button", { name: en.tasks.saveChanges }));
+    expect(mocks.updateFields).toHaveBeenLastCalledWith(expect.objectContaining({ isDeploy: false }));
   });
 });

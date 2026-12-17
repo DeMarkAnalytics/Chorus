@@ -43,6 +43,7 @@ export interface CreateScheduleInput {
   timezone: string;
   assigneeUuid: string;
   enabled?: boolean;
+  isDeploy?: boolean;
   template: ScheduleTemplate;
 }
 
@@ -174,6 +175,7 @@ export async function createSchedule(companyUuid: string, actor: ScheduleActor, 
         cron,
         timezone,
         enabled,
+        ...(input.isDeploy !== undefined && { isDeploy: input.isDeploy }),
         nextRunAt: enabled ? nextRunAt : null,
         createdByType: actor.type,
         createdByUuid: actor.uuid,
@@ -393,7 +395,10 @@ export async function updateSchedule(
     const timezone = input.timezone?.trim() ?? current.timezone;
     const enabled = input.enabled ?? current.enabled;
     await validateScheduleAssignee(companyUuid, current.projectUuid, assigneeUuid, tx);
-    const data = { name, template, assigneeUuid, cron, timezone, enabled };
+    const data = {
+      name, template, assigneeUuid, cron, timezone, enabled,
+      ...(input.isDeploy !== undefined && { isDeploy: input.isDeploy }),
+    };
     if (cron === current.cron && timezone === current.timezone && enabled === current.enabled) {
       return presentSchedule(auth, await tx.schedule.update({ where: { uuid, companyUuid }, data }), tx);
     }
