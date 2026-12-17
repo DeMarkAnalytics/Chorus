@@ -521,6 +521,48 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     })).toEqual({ backfilledThroughTs: later, replayAfterTs: null });
   });
 
+  it("keeps the page cursor when a later receipt arrives during rate-limited thread replay", async () => {
+    const { queue, id } = makeQueue();
+    const pages = new Map<string, object | Response>([
+      ["conversations.replies:", {
+        messages: [message(later, { thread_ts: top })],
+        response_metadata: { next_cursor: "remaining" },
+      }],
+      ["conversations.replies:remaining", new Response(null, { status: 429, headers: { "Retry-After": "1" } })],
+    ]);
+    const { provider, request } = slack(queue, new TestSocket(), pages);
+    await queue.subscribe({ channel: threadChannel, thread: top });
+    await db.externalConversation.update({
+      where: { provider_channel_thread: { provider: id, channel: threadChannel, thread: top } },
+      data: { replayAfterTs: early },
+    });
+    await queue.persist({ channel: threadChannel, thread: top, ts: next, originalAt: new Date(Number(next) * 1000),
+      user: "UOTHER", text: next, raw: {} });
+    const delivered: InboundDelivery[] = [];
+    const worker = new InboundWorker(
+      queue, { user: "UADMIN", open: async () => ({ channel, after: top }) },
+      query => provider.readInbound(query),
+      14 * 86_400_000, () => async event => { delivered.push(event); }, () => true,
+    );
+    worker.setConnected(true);
+    await worker.tick();
+    expect(delivered).toEqual([]);
+
+    pages.set("conversations.replies:remaining", { messages: [message(live, { thread_ts: top })] });
+    const retryTime = Date.now() + 2_000;
+    const now = vi.spyOn(Date, "now").mockReturnValue(retryTime);
+    try {
+      await worker.tick({ recovered: { channel: threadChannel, thread: top, after: live } });
+    } finally {
+      now.mockRestore();
+    }
+
+    const replies = request.mock.calls.filter(([url]) => String(url).endsWith("conversations.replies"));
+    expect(replies.map(([, options]) => new URLSearchParams(String(options?.body)).get("cursor")))
+      .toEqual([null, "remaining", "remaining"]);
+    expect(delivered.map(event => [event.message.ts, event.late])).toEqual([[later, true], [live, true], [next, false]]);
+  });
+
   it("rolls back a failed delivery and delays its later replies while other threads progress", async () => {
     const { queue, id } = makeQueue();
     for (const [ts, thread] of [[early, top], [later, top], [live, "other"]]) {

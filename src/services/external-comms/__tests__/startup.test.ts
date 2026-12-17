@@ -94,7 +94,7 @@ it("keeps one connection across startup calls and a module reload", async () => 
   expect(mocks.log).toHaveBeenCalledWith({ provider: "slack", pid: process.pid }, "External socket connected");
 });
 
-it("withholds inbound persistence and replay if the initial health publish loses its owner", async () => {
+it("queues a non-admin DM without acknowledging it when the initial health publish loses its owner", async () => {
   enableSlack();
   const owner = new AbortController();
   const publishStarted = Promise.withResolvers<void>();
@@ -116,11 +116,11 @@ it("withholds inbound persistence and replay if the initial health publish loses
   await publishStarted.promise;
   const receive = mocks.onInbound.mock.calls[0][0] as (message: ExternalMessage) => Promise<void>;
   const message = {
-    channel: "D123", ts: "1000.000001", originalAt: new Date(), directMessage: true, text: "hello", raw: {},
+    channel: "D123", ts: "1000.000001", originalAt: new Date(), directMessage: true, user: "UOTHER", text: "hello", raw: {},
   };
   try {
     await expect(receive(message)).rejects.toThrow();
-    expect(mocks.persist).not.toHaveBeenCalled();
+    expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(message);
     expect(mocks.workerTick).not.toHaveBeenCalled();
   } finally {
     owner.abort();
@@ -128,6 +128,6 @@ it("withholds inbound persistence and replay if the initial health publish loses
   }
   await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(mocks.log).not.toHaveBeenCalledWith({ provider: "slack", pid: process.pid }, "External socket connected");
-  expect(mocks.persist).not.toHaveBeenCalled();
+  expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(message);
   expect(mocks.workerTick).not.toHaveBeenCalled();
 });

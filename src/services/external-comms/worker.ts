@@ -59,8 +59,9 @@ export class InboundWorker {
         if (!queued) {
           this.targets.push({ request: recovered });
         } else {
-          // Reload the durable replay bound, which could have moved earlier.
-          queued.progress = undefined;
+          const previousBound = queued.progress?.start?.replayAfterTs;
+          // A later receipt leaves the durable minimum and the paginated replay cursor intact.
+          if (recovered.after && (!previousBound || recovered.after < previousBound)) queued.progress = undefined;
         }
       }
 

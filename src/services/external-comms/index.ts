@@ -122,7 +122,7 @@ async function runOwnedSocket(
     if (lock.signal.aborted) throw new Error("External socket ownership lost");
     if (!message.directMessage && !message.thread) return;
     const generation = socketGeneration;
-    if (!isReady(generation)) throw new Error("External socket has not published its health");
+    // Save early DMs that a replacement owner may not be able to backfill.
     await queue.persist(message);
     if (!isReady(generation)) throw new Error("External socket changed before acknowledging delivery");
   });

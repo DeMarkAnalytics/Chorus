@@ -381,7 +381,10 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     expect(await prisma.externalThreadSubscription.count({ where })).toBe(0);
   });
 
-  it("continues delivering an existing subscription after Slack definitively rejects another linked post", async () => {
+  it.each([
+    "not_in_channel",
+    "send_on_behalf_not_allowed",
+  ])("continues delivering an existing subscription after Slack rejects another linked post with %s", async (rejection) => {
     const provider = externalProviders.get("slack")!;
     const originalId = provider.id;
     Object.defineProperty(provider, "id", { value: "slack-rejected-send-test" });
@@ -397,10 +400,10 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
       text: "A reply for the existing subscriber", raw: {},
     });
 
-    postFailure = "not_in_channel";
+    postFailure = rejection;
     receiptLookupFailure = true;
     expect(await call(client, "post", { channel, threadTs: root, entity, text: "rejected" }))
-      .toMatchObject({ error: true, data: expect.stringContaining("not_in_channel") });
+      .toMatchObject({ error: true, data: expect.stringContaining(rejection) });
     expect(await reconcileOutboundReceipts(provider, quietWindow, () => true)).toBeUndefined();
     await isolatedQueue.drain(createInboundRouter(provider, quietWindow), [], () => true, { receiptCompanyUuid: auth.companyUuid });
 

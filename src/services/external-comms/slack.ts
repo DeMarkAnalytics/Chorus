@@ -68,7 +68,7 @@ const definitePostRejections = new Set([
   "no_permission", "no_text", "not_allowed_token_type", "not_authed", "not_in_channel",
   "rate_limited", "ratelimited", "restricted_action", "restricted_action_non_threadable_channel",
   "restricted_action_read_only_channel", "restricted_action_thread_locked", "restricted_action_thread_only_channel",
-  "team_access_not_granted", "token_expired", "token_revoked",
+  "send_on_behalf_not_allowed", "team_access_not_granted", "token_expired", "token_revoked",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
