@@ -19,11 +19,7 @@ const atJobIdentitySchema = z.object({
   atJobUuid: z.string().uuid().describe("At job UUID"),
 });
 // Run time is text; the server resolves it with resolveAtTime. Clients never send an instant.
-const atTimeFields = z.object({
-  when: z.string().optional().describe('Relative or natural phrase, e.g. "tomorrow 9am" or "in 2 hours". Give exactly one of when and local.'),
-  local: z.string().optional().describe("ISO date-time, e.g. 2026-12-18T09:00. Wall clock in timezone unless it ends in Z or an offset."),
-  timezone: z.string().describe("IANA time zone, e.g. America/Phoenix"),
-});
+}).strict();
 const atJobFields = atTimeFields.extend({
   name: z.string().describe("At job name"),
   assigneeUuid: z.string().uuid().describe("Agent UUID with task:write and project editor access"),
