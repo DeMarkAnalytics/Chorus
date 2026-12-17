@@ -1574,7 +1574,7 @@
     "withdrawFailed": "撤回问题轮次失败",
     "errorUnauthorized": "会话已过期，请重新登录。",
     "errorAccessDenied": "你没有权限修改此问题轮次。",
-    "errorTargetNotFound": "此项目已不存在。请刷新查看最新内容。",
+    "errorTargetNotFound": "此内容已不存在。请刷新查看最新内容。",
     "errorNotOwner": "只有本轮的发起者才能解决或撤回它。",
     "errorRoundNotFound": "此问题轮次已不存在。请刷新查看最新内容。",
     "errorRoundClosed": "此问题轮次已关闭。请刷新查看最新内容。",
