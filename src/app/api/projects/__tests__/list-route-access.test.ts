@@ -26,10 +26,10 @@ vi.mock("@/services/project-agent-cwd.service", () => ({
 import { GET } from "@/app/api/projects/route";
 
 const projects = [
-  { uuid: "hidden", visibility: "private", companyUuid: "company" },
-  { uuid: "public", visibility: "public", companyUuid: "company" },
-  { uuid: "member", visibility: "private", companyUuid: "company" },
-  { uuid: "other-company", visibility: "public", companyUuid: "other" },
+  { uuid: "hidden", visibility: "private", companyUuid: "company", sortOrder: null },
+  { uuid: "public", visibility: "public", companyUuid: "company", sortOrder: null },
+  { uuid: "member", visibility: "private", companyUuid: "company", sortOrder: 2 },
+  { uuid: "other-company", visibility: "public", companyUuid: "other", sortOrder: null },
 ].map(p => ({
   ...p, name: p.uuid, description: null, groupUuid: null,
   createdAt: new Date("2026-10-01"), updatedAt: new Date("2026-10-01"),
@@ -71,6 +71,24 @@ describe("project listings filter before pagination and counts", () => {
     expect(body.data[0]).toMatchObject({ visibility: "public", counts: { ideas: 1, documents: 2, tasks: 3, doneTasks: 1, proposals: 4 } });
     const secondPage = await (await get(2)).json();
     expect(secondPage.data).toEqual([]);
+  });
+
+  it("returns each project's sortOrder and canManage, keeping the updatedAt-desc order", async () => {
+    const body = await (await get()).json();
+    expect(body.data[0]).toMatchObject({ uuid: "public", sortOrder: null, canManage: true });
+    expect(mockFindProjects).toHaveBeenCalledWith(expect.objectContaining({ orderBy: [{ updatedAt: "desc" }, { id: "asc" }] }));
+    mockGetAuthContext.mockResolvedValue({ type: "user", companyUuid: "company", actorUuid: "owner" } satisfies AuthContext);
+    mockFindMemberships.mockImplementation(({ where }) => Promise.resolve(where.userUuid === "owner" && !where.role ? [{ projectUuid: "member", role: "editor" }] : []));
+    const second = await (await get(2)).json();
+    expect(second.data[0]).toMatchObject({ uuid: "member", canManage: false });
+  });
+
+  it("reports canManage false to an agent without project:write, true with it", async () => {
+    const agent = (permissions: string[]) => ({ type: "agent", companyUuid: "company", actorUuid: "agent", roles: [], permissions });
+    mockGetAuthContext.mockResolvedValue(agent(["project:read"]));
+    expect((await (await get()).json()).data[0]).toMatchObject({ uuid: "public", canManage: false });
+    mockGetAuthContext.mockResolvedValue(agent(["project:read", "project:write"]));
+    expect((await (await get()).json()).data[0]).toMatchObject({ uuid: "public", canManage: true });
   });
 
   it("agents inherit only their owner's private memberships", async () => {

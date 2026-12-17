@@ -158,7 +158,7 @@ export function groupMember(groupUuid: string, userUuid: string, role: string) {
   fixture.state.projectGroupMember.push({ uuid: `${groupUuid}-${userUuid}`, companyUuid: "c", groupUuid, userUuid, role, addedByUuid: "admin", createdAt: new Date(), updatedAt: new Date() });
 }
 export function project(uuid = "p", groupUuid: string | null = "g", visibility = "private") {
-  fixture.state.project.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "project", visibility, groupUuid, createdByUuid: null, createdAt: new Date(), updatedAt: new Date() });
+  fixture.state.project.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "project", visibility, groupUuid, createdByUuid: null, sortOrder: null, createdAt: new Date(), updatedAt: new Date() });
   return uuid;
 }
 export function localMember(projectUuid: string, userUuid: string, role: string) {

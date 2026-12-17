@@ -1691,6 +1691,7 @@
       "project_member_removed": "プロジェクトメンバーを削除",
       "project_visibility_changed": "プロジェクトの公開範囲を変更",
       "project_group_changed": "プロジェクトのグループを移動",
+      "project_reordered": "プロジェクトの並び順を変更",
       "group_created": "グループを作成",
       "group_updated": "グループの設定または公開範囲を更新",
       "group_deleted": "グループを削除",

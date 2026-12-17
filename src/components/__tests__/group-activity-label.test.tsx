@@ -35,10 +35,21 @@ describe("localized group activity", () => {
     ["group_member_removed", "Group member removed"],
     ["group_updated", "Group settings or visibility updated"],
     ["project_group_changed", "Project moved between groups"],
+    ["project_reordered", "Project reordered within its group"],
     ["project_visibility_changed", "Project visibility changed"],
   ])("renders the %s audit action", (action, expected) => {
     label("en", en, "project_group", action);
     expect(screen.getByTestId("activity")).toHaveTextContent(expected);
+  });
+
+  it.each([
+    ["zh", zh, "已调整项目顺序"],
+    ["ja", ja, "プロジェクトの並び順を変更"],
+    ["ko", ko, "프로젝트 순서 변경됨"],
+  ] as const)("localizes the project_reordered label in %s", (locale, messages, expected) => {
+    label(locale, messages, "project", "project_reordered");
+    expect(screen.getByTestId("activity")).toHaveTextContent(expected);
+    expect(screen.getByTestId("activity")).not.toHaveTextContent("project_reordered");
   });
 
   it("localizes entity names and falls back without exposing unknown machine keys", () => {

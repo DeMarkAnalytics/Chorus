@@ -6,7 +6,7 @@ const ACTIONS = new Set([
   "created", "updated", "approved", "rejected", "claimed", "completed",
   "verified", "submitted", "assigned", "deleted", "status_changed",
   "project_member_added", "project_member_role_changed", "project_member_removed",
-  "project_visibility_changed", "project_group_changed", "group_created",
+  "project_visibility_changed", "project_group_changed", "project_reordered", "group_created",
   "group_updated", "group_deleted", "group_access_initialized",
   "group_member_removed", "group_member_changed",
 ]);

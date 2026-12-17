@@ -13,7 +13,7 @@ import {
   errors,
 } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
-import { accessibleProjectWhere, isProjectVisibility, membershipPrincipal } from "@/services/project-access.service";
+import { accessibleProjectWhere, isProjectVisibility, manageableProjectUuids, membershipPrincipal } from "@/services/project-access.service";
 import {
   CwdServiceError,
   createProjectWithAgentCwds,
@@ -36,13 +36,14 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
       where,
       skip,
       take,
-      orderBy: { updatedAt: "desc" },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       select: {
         uuid: true,
         name: true,
         description: true,
         groupUuid: true,
         visibility: true,
+        sortOrder: true,
         createdAt: true,
         updatedAt: true,
         _count: {
@@ -64,6 +65,9 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     }),
   ]);
 
+  // An agent also needs project:write, which the move endpoints demand, so canManage never promises a 403.
+  const manageable = isAgent(auth) && !hasPermission(auth, "project:write") ? new Set<string>() : await manageableProjectUuids(auth, projects);
+
   // Transform to API response format
   const data = projects.map((p) => ({
     uuid: p.uuid,
@@ -71,6 +75,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     description: p.description,
     groupUuid: p.groupUuid,
     visibility: p.visibility,
+    sortOrder: p.sortOrder,
+    canManage: manageable.has(p.uuid),
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
     counts: {
