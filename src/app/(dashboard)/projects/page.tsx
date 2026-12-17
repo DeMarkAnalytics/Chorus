@@ -45,6 +45,7 @@ import { MoveProjectConfirmDialog } from "@/components/move-project-confirm-dial
 import { CreateProjectGroupDialog } from "@/components/create-project-group-dialog";
 import { CreateProjectDialog } from "@/components/create-project-dialog";
 import { getProjectInitials, getProjectIconColor, projectIconStyle } from "@/lib/project-colors";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useProjectQuickAccess } from "@/contexts/project-quick-access-context";
 import { ProjectLockIndicator } from "@/components/project-lock-indicator";
 import { readExpandedGroups, writeExpandedGroups } from "./group-expansion-preference";
@@ -690,7 +691,7 @@ interface PendingMove {
   sourceGroupName: string;
   targetGroupUuid: string | null;
   targetGroupName: string;
-  afterProjectUuid: string | null;
+  afterProjectUuid?: string | null; // unset: leave the project unpositioned (grid view has no drop position)
 }
 
 export default function ProjectsPage() {
@@ -701,6 +702,7 @@ export default function ProjectsPage() {
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const groupReorderInFlight = useRef(false);
   const projectReorderInFlight = useRef(false);
+  const isMobile = useIsMobile();
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("chorus_projects_view_mode");
@@ -856,6 +858,9 @@ export default function ProjectsPage() {
     }
   }
 
+  // Grid view renders rows on mobile, so only a wide grid lacks a one-axis drop position.
+  const listLayout = viewMode === "list" || isMobile;
+
   function projectsIn(droppableId: string): ProjectData[] {
     return droppableId === UNGROUPED_DROPPABLE_ID ? ungroupedProjects : projectsByGroup.get(droppableId) ?? [];
   }
@@ -896,7 +901,8 @@ export default function ProjectsPage() {
         applyOrder(new Map(json.data.projects.map((p: { uuid: string; sortOrder: number | null }) => [p.uuid, p.sortOrder])));
       }
     } catch {
-      applyOrder(previous); // touches only this group's rows, so a refetch that landed meanwhile is kept
+      applyOrder(previous); // instant rollback; the refetch below replaces it with the server's order
+      void fetchData(); // a rejected save (409, 404) or a refetch that landed mid-save leaves this view stale
       toast.error(t("projectGroups.projectReorderFailed"));
     } finally {
       projectReorderInFlight.current = false;
@@ -913,9 +919,9 @@ export default function ProjectsPage() {
     // Dropped outside a droppable
     if (!destination) return;
 
-    // Dropped in the same group: reorder in list view; grid view cannot show a one-axis drop
+    // Dropped in the same group: reorder in a list layout; a grid has no one-axis drop position
     if (destination.droppableId === source.droppableId) {
-      if (viewMode === "list") void handleProjectReorder(result);
+      if (listLayout) void handleProjectReorder(result);
       return;
     }
 
@@ -935,7 +941,7 @@ export default function ProjectsPage() {
       sourceGroupName: getGroupName(sourceGroupUuid),
       targetGroupUuid,
       targetGroupName: getGroupName(targetGroupUuid),
-      afterProjectUuid: afterUuidAt(projectsIn(destination.droppableId), destination.index),
+      afterProjectUuid: listLayout ? afterUuidAt(projectsIn(destination.droppableId), destination.index) : undefined,
     });
   }
 

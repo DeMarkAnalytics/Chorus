@@ -21,6 +21,8 @@ vi.mock("@hello-pangea/dnd", () => ({
   },
 }));
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
+const viewport = vi.hoisted(() => ({ mobile: false }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => viewport.mobile }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: (_types: unknown, cb: () => void) => { dnd.refetch = cb; } }));
@@ -95,6 +97,7 @@ const three = () => [project("p1", "a", 0), project("p2", "a", 1), project("p3",
 beforeEach(() => {
   vi.clearAllMocks();
   dnd.disabled.clear();
+  viewport.mobile = false;
   localStorage.clear();
   localStorage.setItem("chorus_projects_expanded_groups", JSON.stringify(["a", "b", "__ungrouped__"]));
 });
@@ -154,6 +157,34 @@ describe("ProjectsPage same-group project reorder (list view)", () => {
     expect(toast.error).toHaveBeenCalledWith("projectGroups.projectReorderFailed");
   });
 
+  it("restores a failed save on Ungrouped too", async () => {
+    await renderPage([group("a")], [project("u1", null, 0), project("u2", null, 1), project("u3", null, 2)], () => new Error("offline"));
+    await drop("u3", "__ungrouped__", 2, "__ungrouped__", 0);
+    await waitFor(() => expect(names()).toEqual(["Project u1", "Project u2", "Project u3"]));
+    expect(toast.error).toHaveBeenCalledWith("projectGroups.projectReorderFailed");
+  });
+
+  it("refetches after a rejected save and keeps positions the refetch already refreshed", async () => {
+    const rows = three();
+    await renderPage([group("a")], rows, async () => {
+      // someone else reordered the group while the save was in flight
+      rows.splice(0, rows.length, project("p1", "a", 2), project("p2", "a", 0), project("p3", "a", 1));
+      dnd.refetch!();
+      await waitFor(() => expect(names()).toEqual(["Project p2", "Project p3", "Project p1"]));
+      return { success: false, error: { code: "CONFLICT" } };
+    });
+    await drop("p1", "a", 0, "a", 2);
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(names()).toEqual(["Project p2", "Project p3", "Project p1"]);
+  });
+
+  it("refetches the list when the save is rejected", async () => {
+    await renderPage([group("a")], three(), () => ({ success: false, error: { code: "CONFLICT" } }));
+    const before = vi.mocked(globalThis.fetch).mock.calls.filter(([u]) => String(u).startsWith("/api/projects?")).length;
+    await drop("p1", "a", 0, "a", 2);
+    await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.filter(([u]) => String(u).startsWith("/api/projects?")).length).toBe(before + 1));
+  });
+
   it("keeps a project a refetch added while the save was in flight when it rolls back", async () => {
     const rows = three();
     await renderPage([group("a")], rows, async () => {
@@ -211,6 +242,14 @@ describe("ProjectsPage grid view and permissions", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("reorders in grid view on a narrow screen, where the grid renders as a list", async () => {
+    localStorage.setItem("chorus_projects_view_mode", "grid");
+    viewport.mobile = true;
+    await renderPage([group("a")], three());
+    await drop("p1", "a", 0, "a", 1);
+    expect(calls).toEqual([{ url: "/api/projects/p1/position", method: "PATCH", body: { afterProjectUuid: "p2" } }]);
+  });
+
   it("disables dragging for projects the user cannot manage", async () => {
     await renderPage([group("a")], [project("p1", "a", 0), project("p2", "a", 1, false), project("u1", null, 0, false)]);
     expect(dnd.disabled.get("p1")).toBe(false);
@@ -237,6 +276,15 @@ describe("ProjectsPage cross-group project drop", () => {
     expect(calls.map((c) => c.url)).toEqual(["/api/projects/p1/group"]);
     expect(moveBody().body).toEqual({ groupUuid: "b", confirmationToken: "tok", afterProjectUuid: after });
     expect(calls.some((c) => c.url.includes("/position"))).toBe(false);
+  });
+
+  it("sends no anchor from grid view, which has no drop position", async () => {
+    localStorage.setItem("chorus_projects_view_mode", "grid");
+    await renderPage([group("a"), group("b")], [project("p1", "a", 0), project("t1", "b", 0), project("t2", "b", 1)]);
+    await drop("p1", "a", 0, "b", 1);
+    await screen.findByTestId("move-dialog");
+    await act(async () => { screen.getByText("confirm").click(); });
+    expect(moveBody().body).toEqual({ groupUuid: "b", confirmationToken: "tok" });
   });
 
   it("drops into an empty Ungrouped at the first slot", async () => {

@@ -28,6 +28,7 @@ vi.mock("@hello-pangea/dnd", () => ({
 }));
 const toast = vi.hoisted(() => ({ error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: (_types: unknown, cb: () => void) => { dnd.refetch = cb; } }));
 vi.mock("@/contexts/project-quick-access-context", () => ({
