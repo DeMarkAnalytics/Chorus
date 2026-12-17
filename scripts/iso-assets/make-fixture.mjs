@@ -1,6 +1,7 @@
 // Synthetic test input for the iso tooling: a textured sphere on a plinth, over the optimize caps (>3000 tris, 2048px texture). Not a Meshy asset.
 import { Document } from '@gltf-transform/core';
 import sharp from 'sharp';
+import { rng } from './rng.mjs';
 import { makeIO } from './lib.mjs';
 
 function sphere(radius, cy, segW, segH) {
@@ -16,12 +17,12 @@ function sphere(radius, cy, segW, segH) {
   }
   for (let y = 0; y < segH; y++) for (let x = 0; x < segW; x++) {
     const a = y * (segW + 1) + x, b = a + segW + 1;
-    idx.push(a, b, a + 1, b, b + 1, a + 1);
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
   }
   return { pos, nor, uv, idx };
 }
 
-function box(w, h, d, cy) {
+export function box(w, h, d, cy) {
   const pos = [], nor = [], uv = [], idx = [];
   const faces = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [0, 0, -1], [1, 0, 0]], [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
   const half = [w / 2, h / 2, d / 2];
@@ -32,15 +33,9 @@ function box(w, h, d, cy) {
       nor.push(...n);
       uv.push((s + 1) / 2, (t + 1) / 2);
     }
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
   }
   return { pos, nor, uv, idx };
-}
-
-// Mulberry32: a seeded PRNG so the texture, and with it the committed fixture, is reproducible.
-function rng(seed) {
-  let a = seed;
-  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
 async function texture(size, noisy) {

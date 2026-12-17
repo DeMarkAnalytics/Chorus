@@ -21,7 +21,7 @@
         "w": 1,
         "d": 1
       },
-      "glb": "d6aa7dd7d147d784efe77b4a6e142b9d56e40c3751657c11668af3bb1cea9242",
+      "glb": "7b1949ff4e077aba97081e20584b8c252d23ecb7c5ff23fb4e8239478e1ab619",
       "frames": {
         "0@1": {
           "src": "fixture-orb/0@1x.png",
@@ -31,8 +31,8 @@
             "x": 128,
             "y": 190
           },
-          "bytes": 29444,
-          "sha256": "878c1d32f035ff0db51f1090db222052b0de678b5c0af615261650f3ec379881"
+          "bytes": 34506,
+          "sha256": "418b643cadc720ed698f8c194e6e41066f644b7a3a1e7f7d7f7a6a013e2530d0"
         },
         "90@1": {
           "src": "fixture-orb/90@1x.png",
@@ -42,8 +42,8 @@
             "x": 128,
             "y": 190
           },
-          "bytes": 29622,
-          "sha256": "19543aa63cfea29242568ce1ac5ae8f6f1fb1220f600c0adaba836db75d8ea97"
+          "bytes": 34166,
+          "sha256": "e289ecd16bac73e7bd7ee35bd3bbaea1054c72bd70b12748da1c671643cbc0e5"
         },
         "180@1": {
           "src": "fixture-orb/180@1x.png",
@@ -53,8 +53,8 @@
             "x": 128,
             "y": 190
           },
-          "bytes": 29920,
-          "sha256": "d508cd07d6fb60f8c0abeca27fc3494ee503be59da52d9bf56f64d7390db9548"
+          "bytes": 34023,
+          "sha256": "2b7b5408b1cebe2853c3c0560433a3aab508ac6cf678940816355f2dacc1d0ae"
         },
         "270@1": {
           "src": "fixture-orb/270@1x.png",
@@ -64,8 +64,8 @@
             "x": 128,
             "y": 190
           },
-          "bytes": 29447,
-          "sha256": "4dbd7233838c9eaff6737214f7c75f4de6b0c9628930fc7d4d05f0426a991c1f"
+          "bytes": 34285,
+          "sha256": "53db07513a299af736fd604b5801f3f7fd6d79e9c6974f7d9479044e21f4a17e"
         },
         "0@2": {
           "src": "fixture-orb/0@2x.png",
@@ -75,8 +75,8 @@
             "x": 256,
             "y": 380
           },
-          "bytes": 93429,
-          "sha256": "cb38266ebe29bbb58c4a9a5bd5f089aaefe90bf55895d8931d5f4ed6ea1037a3"
+          "bytes": 111033,
+          "sha256": "e430269905ddda184745f954072721f399fef4fccbc51eceb9f6af54099544a7"
         },
         "90@2": {
           "src": "fixture-orb/90@2x.png",
@@ -86,8 +86,8 @@
             "x": 256,
             "y": 380
           },
-          "bytes": 93594,
-          "sha256": "6bebc825cc91b4fbc3a61bc55d3c25490a1ae9399cebe7dad12191728e84c8f3"
+          "bytes": 109814,
+          "sha256": "62dd3aa4c4acba510859355e9109ade3557cf383eca01f96f6c0ce325cf8f646"
         },
         "180@2": {
           "src": "fixture-orb/180@2x.png",
@@ -97,8 +97,8 @@
             "x": 256,
             "y": 380
           },
-          "bytes": 94343,
-          "sha256": "939ccc06d4aea78cbb5e624760f49035cdd0ac85c19bc72580089c695c9a690a"
+          "bytes": 109282,
+          "sha256": "7281e2d049eb039d38c176c2fe5d9e3b53ca7ae953cb91da2ecf9a5e5215710e"
         },
         "270@2": {
           "src": "fixture-orb/270@2x.png",
@@ -108,8 +108,8 @@
             "x": 256,
             "y": 380
           },
-          "bytes": 93065,
-          "sha256": "31d3a88494587956f54bd2ecd9cd7fb2a4e087db0aa980d039ba33bc4434a89a"
+          "bytes": 110307,
+          "sha256": "3c1c6de06ce011c94c0c3345ebe41408e6f4f6200a5eb9970fc810795b01dca3"
         }
       }
     }

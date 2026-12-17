@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Server } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
+import sharp from 'sharp';
+import { Vector3 } from 'three';
 import { bakeProps } from '../bake.mjs';
+import { makeCamera } from '../camera.mjs';
 import { checkProps } from '../check.mjs';
 import { FIXTURE_META, buildFixtureGlb } from '../make-fixture.mjs';
-import { glbStats, makeIO, readJson, sha256 } from '../lib.mjs';
+import { frameOf, glbStats, makeIO, readJson, sha256 } from '../lib.mjs';
 import { optimizeToManifest } from '../optimize.mjs';
-import { copyFixture, editJson, flipByte } from './helpers.mjs';
+import { buildCubeGlb, copyFixture, editJson, flipByte } from './helpers.mjs';
 
 describe('iso:optimize', () => {
   it('shrinks an over-cap GLB to the caps and writes a schema-valid manifest entry', async () => {
@@ -105,6 +108,30 @@ describe.runIf(process.env.ISO_BAKE_TESTS === '1')('iso:bake and the re-bake che
     expect(ihdr(join(out, 'fixture-orb/270@2x.png'))).toEqual([512, 512]);
     expect(ihdr(sheetPath)[0]).toBeGreaterThanOrEqual(4 * 256); // four whole DPR-1 frames side by side
     expect(readJson(join(out, 'sprites.json')).props['fixture-orb'].frames['0@2'].anchor).toEqual({ x: 256, y: 380 });
+  }, 120_000);
+
+  // Faces at facing 0: +z is the left one on screen (lit by the key), +x the right one (key-shadowed, hemisphere only).
+  it('keeps a key-shadowed face at about 70% of its lit value (linear light) under the light rig and AO', async () => {
+    const d = copyFixture();
+    const glb = await buildCubeGlb();
+    writeFileSync(join(d.assetsDir, 'cube.glb'), glb);
+    editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets = { cube: { ...m.assets['fixture-orb'], committed: { ...m.assets['fixture-orb'].committed, sha256: sha256(glb) } } }; });
+    const out = join(d.root, 'out');
+    await bakeProps({ assetsDir: d.assetsDir, outDir: out, sheetPath: null });
+    const { data, info } = await sharp(join(out, 'cube/0@1x.png')).raw().toBuffer({ resolveWithObject: true });
+    const lin = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const { w, h, anchorY } = frameOf(readJson(join(d.assetsDir, 'manifest.json')).assets.cube);
+    const cam = makeCamera({ dpr: 1, frameW: w, frameH: h, anchorY });
+    cam.updateMatrixWorld();
+    const at = (p) => {
+      const ndc = new Vector3(...p).project(cam);
+      const i = (Math.round(((1 - ndc.y) / 2) * h - 0.5) * info.width + Math.round(((ndc.x + 1) / 2) * w - 0.5)) * 4;
+      return 0.2126 * lin(data[i]) + 0.7152 * lin(data[i + 1]) + 0.0722 * lin(data[i + 2]);
+    };
+    const lit = at([0, 0.3, 0.3]), shadowed = at([0.3, 0.3, 0]), top = at([0, 0.6, 0]);
+    expect(shadowed / lit).toBeGreaterThan(0.65);
+    expect(shadowed / lit).toBeLessThan(0.75);
+    expect(top).toBeGreaterThan(lit);
   }, 120_000);
 
   it('refuses a frame the asset does not fit in, and a GLB with an external image URI', async () => {
