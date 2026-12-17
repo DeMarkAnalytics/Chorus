@@ -15,17 +15,20 @@ export function isQuestionTargetType(value: unknown): value is QuestionTargetTyp
   return typeof value === "string" && (QUESTION_TARGET_TYPES as readonly string[]).includes(value);
 }
 
-// Failure codes the question-round server actions return; the panel translates them.
-export type QuestionRoundActionErrorCode =
-  | "UNAUTHORIZED"
-  | "INVALID_TARGET"
-  | "INVALID_ARGS"
-  | "ACCESS_DENIED"
+export type QuestionRoundErrorCode =
   | "NOT_OWNER"
   | "ROUND_NOT_FOUND"
   | "ROUND_CLOSED"
   | "INVALID_QUESTIONS"
-  | "INVALID_PARAM"
+  | "INVALID_PARAM";
+
+// Failure codes the question-round server actions return; the panel translates them.
+export type QuestionRoundActionErrorCode =
+  | QuestionRoundErrorCode
+  | "UNAUTHORIZED"
+  | "INVALID_TARGET"
+  | "INVALID_ARGS"
+  | "ACCESS_DENIED"
   | "FAILED";
 
 export type QuestionRoundStatus = "pending_answers" | "answered" | "resolved" | "withdrawn";

@@ -24,17 +24,13 @@ import {
   type OpenRoundState,
   type QuestionActor,
   type QuestionResponse,
+  type QuestionRoundErrorCode,
   type QuestionRoundResponse,
   type QuestionRoundStatus,
   type QuestionTargetType,
 } from "@/types/question-round";
 
-export type QuestionRoundErrorCode =
-  | "NOT_OWNER"
-  | "ROUND_NOT_FOUND"
-  | "ROUND_CLOSED"
-  | "INVALID_QUESTIONS"
-  | "INVALID_PARAM";
+export type { QuestionRoundErrorCode };
 
 export class QuestionRoundError extends Error {
   constructor(public readonly code: QuestionRoundErrorCode, message: string) {

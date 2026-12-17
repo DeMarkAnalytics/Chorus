@@ -56,10 +56,6 @@ const ACTION_ERROR_KEYS: Partial<Record<QuestionRoundActionErrorCode, string>> =
   ROUND_CLOSED: "errorRoundClosed",
 };
 
-function actionErrorKey(code: QuestionRoundActionErrorCode): string | undefined {
-  return ACTION_ERROR_KEYS[code];
-}
-
 // Category i18n key mapping
 const categoryI18nKeys: Record<string, string> = {
   functional: "functional",
@@ -433,20 +429,23 @@ function PendingRoundContent({
     setError(null);
 
     const answerList: AnswerInput[] = Object.values(answers);
-    if (targetType === "idea") {
-      const result = await submitElaborationAnswersAction(targetUuid, round.uuid, answerList);
-      setIsSubmitting(false);
-      if (result.success) await onAnswered();
-      else setError(result.error || t("submitFailed"));
-      return;
-    }
-    const result = await answerQuestionRoundAction(targetType, targetUuid, round.uuid, answerList);
-    setIsSubmitting(false);
+    const result =
+      targetType === "idea"
+        ? await submitElaborationAnswersAction(targetUuid, round.uuid, answerList)
+        : await answerQuestionRoundAction(targetType, targetUuid, round.uuid, answerList);
+
     if (result.success) {
       await onAnswered();
+      setIsSubmitting(false);
     } else {
-      const key = actionErrorKey(result.code);
-      setError(key ? tQuestions(key) : t("submitFailed"));
+      setIsSubmitting(false);
+      if ("code" in result) {
+        const key = ACTION_ERROR_KEYS[result.code];
+        setError(key ? tQuestions(key) : t("submitFailed"));
+      } else {
+        // Idea answers go through the elaboration action, which returns no code.
+        setError(result.error || t("submitFailed"));
+      }
     }
   };
 
@@ -676,7 +675,7 @@ function RoundOwnerActions({ round, targetType, targetUuid, onClosed }: RoundOwn
     if (result.success) {
       await onClosed();
     } else {
-      setError(t(actionErrorKey(result.code) ?? (kind === "resolve" ? "resolveFailed" : "withdrawFailed")));
+      setError(t(ACTION_ERROR_KEYS[result.code] ?? (kind === "resolve" ? "resolveFailed" : "withdrawFailed")));
     }
   };
 
