@@ -37,7 +37,8 @@ interface ResourceInput {
 export class McpResourceNotFoundError extends Error {}
 
 function notFound(toolName: string, entityType: string, entityUuid: string): never {
-  let text = `${entityType[0].toUpperCase()}${entityType.slice(1)} not found`;
+  const label = entityType.replaceAll("_", " ");
+  let text = `${label[0].toUpperCase()}${label.slice(1)} not found`;
   if (toolName === "chorus_add_comment" || toolName === "chorus_request_review") text = `${entityType} not found`;
   if (toolName === "chorus_admin_move_project_to_group") text = "Project or project group not found";
   if (toolName === "chorus_admin_delete_project_group") text = "Project group not found";
@@ -60,6 +61,7 @@ const ENTITY_FIELDS = {
   proposalUuid: "proposal",
   documentUuid: "document",
   scheduleUuid: "schedule",
+  atJobUuid: "at_job",
   commentUuid: "comment",
 } as const;
 

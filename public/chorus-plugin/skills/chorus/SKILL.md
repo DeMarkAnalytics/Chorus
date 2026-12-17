@@ -409,6 +409,7 @@ The table below shows default tool availability for each preset (no custom permi
 | `chorus_add_reference` / `chorus_update_reference` / `chorus_remove_reference` | `document:write` | No | Yes | Yes |
 | `chorus_admin_create_project` / `chorus_admin_*_project_group` / `chorus_admin_move_project_to_group` | `project:write` | No | **Yes** (0.7.0+) | Yes |
 | `chorus_admin_*_schedule*` / `chorus_list_schedules` / `chorus_get_schedule` | `project:admin` | No | No | Yes |
+| `chorus_preview_at_time` / `chorus_admin_*_at_job*` / `chorus_list_at_jobs` / `chorus_get_at_job` | `project:admin` | No | No | Yes |
 | `chorus_admin_approve_proposal` / `chorus_admin_close_proposal` | `proposal:admin` | No | No | Yes |
 | `chorus_admin_verify_task` / `chorus_admin_reopen_task` / `chorus_admin_close_task` / `chorus_mark_acceptance_criteria` / `chorus_admin_delete_task` | `task:admin` | No | No | Yes |
 | `chorus_admin_delete_idea` | `idea:admin` | No | No | Yes |

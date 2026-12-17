@@ -30,10 +30,10 @@ const rel = (file: string) => relative(ROOT, file).split(sep).join("/");
 // Any of these in a route file counts as an access check.
 const ROUTE_ACCESS = /\b(requireProjectAccess|requireEntityAccess|requireProjectOperation|getProjectAccess)\b|project-member\.service|project-group(-preview)?\.service/;
 
-// Schedule handlers gate dashboard access, then delegate project authorization to their services.
-const SCHEDULE_ROUTE = /^src\/app\/api\/schedules\//;
+// Schedule and at-job handlers gate dashboard access, then delegate project authorization to their services.
+const SCHEDULE_ROUTE = /^src\/app\/api\/(?:schedules|at-jobs)\//;
 const SCHEDULE_ACCESS = /withScheduleAccess\b/;
-const SCHEDULE_SERVICE = /@\/services\/schedule(?:-runner)?\.service/;
+const SCHEDULE_SERVICE = /@\/services\/(?:schedule|at-job)(?:-runner)?\.service/;
 
 const GROUP_ROUTE = /^src\/app\/api\/project-groups(?:\/|\/\[uuid\]\/)/;
 const GROUP_ACCESS = /\b(requireGroupOperation|getGroupAccess)\b|project-group(-member|-preview)?\.service/;
@@ -157,7 +157,7 @@ describe("API route access inventory", () => {
       .map((r) => r.path)).toEqual([]);
   });
 
-  it("every schedule route gates dashboard access and calls a schedule service", () => {
+  it("every schedule and at-job route gates dashboard access and calls its service", () => {
     expect(routes.filter((r) => SCHEDULE_ROUTE.test(r.path))
       .filter((r) => {
         const source = readFileSync(r.file, "utf8");

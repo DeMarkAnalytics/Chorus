@@ -71,6 +71,15 @@ export function resolveAtTimeForApi(input: Omit<AtTimeInput, "now">): ResolvedAt
   }
 }
 
+/** Preview for REST and MCP: the same resolution create and update store, without saving. */
+export function resolveAtJobTime(
+  _companyUuid: string,
+  _actor: AtJobActor,
+  input: AtJobTimeInput & { timezone: string },
+): ResolvedAtTime {
+  return resolveAtTimeForApi({ when: input.when, local: input.local, timezone: input.timezone });
+}
+
 function validateName(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) throw badRequest("name", "At job name is required");

@@ -340,6 +340,32 @@ chorus_admin_create_schedule({
 })
 ```
 
+#### One-time at jobs
+
+An at job creates one task from a template at a single future time, then deletes itself. A job more than 90 seconds overdue (for example, after downtime) is marked `missed` and its creator is notified. It is not run automatically.
+
+All nine tools require `project:admin`. Listing and reading respect viewer access. Mutations require project management access.
+
+| Tool | Purpose |
+|------|---------|
+| `chorus_preview_at_time` | Resolve `timezone` plus `when` (phrase) or `local` (ISO date-time) without saving. The result shows the instant and any DST `adjustment`. |
+| `chorus_admin_create_at_job` | Create a job: `projectUuid`, `name`, `timezone`, `when` or `local`, `assigneeUuid`, `template` |
+| `chorus_admin_update_at_job` | Pass `atJobUuid` and the fields to change. A new `when`/`local` re-arms a missed job. |
+| `chorus_admin_delete_at_job` | Cancel a pending or paused job, or dismiss a missed one |
+| `chorus_admin_pause_at_job` / `chorus_admin_resume_at_job` | Pause or resume a pending job |
+| `chorus_admin_run_at_job_now` | Run now, or run a missed job late. On success the task is created and the job deleted. |
+| `chorus_list_at_jobs` | List accessible jobs, soonest first (optional `projectUuid`, `state` of `pending`/`paused`/`missed`, `page`, `pageSize` up to 20) |
+| `chorus_get_at_job` | Read one job with its template using `atJobUuid` |
+
+Never compute the instant yourself. Send the user's text as `when` or `local` and let the server resolve it. Preview first when the phrase is ambiguous. Past times and invalid zones are rejected. From a shell, use `chorus mcp call`:
+
+```bash
+chorus mcp call chorus_preview_at_time '{"when": "tomorrow 9am", "timezone": "America/Phoenix"}'
+chorus mcp call chorus_admin_create_at_job '{"projectUuid": "<project-uuid>", "name": "Release check", "when": "tomorrow 9am", "timezone": "America/Phoenix", "assigneeUuid": "<agent-uuid>", "template": {"title": "Release check {{date}}", "acceptanceCriteriaItems": [{"description": "Release notes are verified."}]}}'
+chorus mcp call chorus_list_at_jobs '{"state": "missed"}'
+chorus mcp call chorus_admin_run_at_job_now '{"atJobUuid": "<at-job-uuid>"}'
+```
+
 #### Create Project
 
 ```

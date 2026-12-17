@@ -183,6 +183,8 @@ vi.mock("@/services/elaboration.service", () => fixture.services.elaboration);
 vi.mock("@/services/question-round.service", () => fixture.services.question);
 vi.mock("@/services/mention.service", () => ({}));
 vi.mock("@/services/agent.service", () => ({}));
+// The runner subscribes the notification listener at import; at-job tools are covered in at-job-tools.test.ts.
+vi.mock("@/services/at-job-runner.service", () => ({ runAtJobNow: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ default: { child: () => ({ warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) } }));
 
 // Access service is deliberately REAL: principal inheritance, visibility,

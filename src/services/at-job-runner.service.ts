@@ -114,6 +114,14 @@ export async function executeAtJob(atJobUuid: string, trigger: Trigger): Promise
   return completed?.result ?? null;
 }
 
+/** Run now on a pending job, or run late on a missed one. Skips the lateness rule. */
+export async function runAtJobNow(companyUuid: string, actor: AtJobActor, uuid: string): Promise<RunResult> {
+  const result = await executeAtJob(uuid, { type: "manual", companyUuid, actor });
+  // Only reachable if a claim for this run time already exists, i.e. another run won.
+  if (!result) throw new ApiError("CONFLICT", "At job has already run", 409);
+  return result;
+}
+
 const DUE_ORDER = [{ runAt: "asc" }, { uuid: "asc" }] as const;
 type Cursor = Pick<AtJob, "runAt" | "uuid">;
 type PollLane = { cursor?: Cursor; work?: Promise<void> };

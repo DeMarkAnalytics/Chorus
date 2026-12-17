@@ -7,6 +7,7 @@ import { registerPmTools } from "./tools/pm";
 import { registerDeveloperTools } from "./tools/developer";
 import { registerAdminTools } from "./tools/admin";
 import { registerScheduleTools } from "./tools/schedule";
+import { registerAtJobTools } from "./tools/at-job";
 import { registerExternalCommsTools } from "./tools/external-comms";
 import { registerSessionTools } from "./tools/session";
 import { enableToolCallLogging } from "./tools/tool-logger";
@@ -37,6 +38,7 @@ export function createMcpServer(auth: AgentAuthContext): McpServer {
   registerDeveloperTools(server, auth);
   registerAdminTools(server, auth);
   registerScheduleTools(server, auth);
+  registerAtJobTools(server, auth);
 
   return server;
 }
