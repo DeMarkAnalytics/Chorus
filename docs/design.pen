@@ -180725,6 +180725,1004 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "isoz000",
+      "name": "Iso art direction — sample zone",
+      "x": 0,
+      "y": 48000,
+      "width": 1550,
+      "layout": "vertical",
+      "gap": 24,
+      "padding": 32,
+      "fill": "#FFFFFF",
+      "cornerRadius": 12,
+      "stroke": "#E5E0D8",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "isoz068",
+          "name": "Title",
+          "content": "Iso art direction — sample zone",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 22,
+          "fontWeight": "600"
+        },
+        {
+          "type": "text",
+          "id": "isoz069",
+          "name": "Subtitle",
+          "content": "Style-mock approval gate for idea 4b3998ec (task 138e4541). One workstation zone: a 2×2 desk cluster (desk-a/b, chair-a/b) with four waiting seats (wait-a/b) on carpet tiles, a wall-full north/west corner, a wall-half divider, a plant, contact shadows and one placeholder agent. 10 Meshy meshy-t2.5 previews (target 3,000 tris, 50 credits), scaled to the PRD sizes, then iso:optimize → iso:bake from demark/main ed1460c6 (light rig #65: warm key upper-left, hemisphere fill, GTAO), 4 facings × DPR 1 and 2.",
+          "fill": "#6B6B6B",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "normal",
+          "textGrowth": "fixed-width",
+          "width": 1486
+        },
+        {
+          "type": "text",
+          "id": "isoz070",
+          "name": "Caveat",
+          "content": "Preview only — no Meshy texture. Each model is rendered in ONE flat matte palette colour (“palette clay”) so the palette and light rig can be judged; refine (≈10 credits per model) would add Meshy’s own texture. Contact shadows (charcoal #3A3A3C at 30%) and the agent are composited here the way the renderer will draw them; they are not in the baked PNGs.",
+          "fill": "#B4532A",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "textGrowth": "fixed-width",
+          "width": 1486
+        },
+        {
+          "type": "frame",
+          "id": "isoz073",
+          "name": "DPR 1 panel",
+          "layout": "vertical",
+          "gap": 8,
+          "padding": 16,
+          "fill": "#FAF8F4",
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "isoz071",
+              "name": "DPR 1 panel label",
+              "content": "DPR 1 · light canvas (#FAF8F4) · 1486 × 1129 px",
+              "fill": "#2C2C2C",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "isoz072",
+              "name": "DPR 1 panel image",
+              "width": 1486,
+              "height": 1129,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/iso-art-sample-zone-dpr1.png",
+                "mode": "fit"
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "isoz076",
+          "name": "DPR 2 panel",
+          "layout": "vertical",
+          "gap": 8,
+          "padding": 16,
+          "fill": "#211E1C",
+          "cornerRadius": 8,
+          "stroke": "#49413A",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "isoz074",
+              "name": "DPR 2 panel label",
+              "content": "DPR 2 · dark canvas (#211E1C) · same 1486 × 1129 CSS box, 2972 × 2261 px from the @2x sprites · furniture colours are fixed in both themes",
+              "fill": "#EDE6DC",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "isoz075",
+              "name": "DPR 2 panel image",
+              "width": 1486,
+              "height": 1129,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/iso-art-sample-zone-dpr2.png",
+                "mode": "fit"
+              }
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "isoz090",
+          "name": "DPR detail",
+          "layout": "horizontal",
+          "gap": 24,
+          "children": [
+            {
+              "type": "frame",
+              "id": "isoz079",
+              "name": "Detail DPR 1",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "isoz077",
+                  "name": "Detail DPR 1 label",
+                  "content": "Detail · DPR 1 (shown 2×, nearest)",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "frame",
+                  "id": "isoz078",
+                  "name": "Detail DPR 1 image",
+                  "width": 600,
+                  "height": 480,
+                  "fill": {
+                    "type": "image",
+                    "enabled": true,
+                    "url": "images/iso-art-sample-crop-dpr1.png",
+                    "mode": "fit"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz082",
+              "name": "Detail DPR 2",
+              "layout": "vertical",
+              "gap": 6,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "isoz080",
+                  "name": "Detail DPR 2 label",
+                  "content": "Detail · DPR 2 (native)",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "frame",
+                  "id": "isoz081",
+                  "name": "Detail DPR 2 image",
+                  "width": 600,
+                  "height": 480,
+                  "fill": {
+                    "type": "image",
+                    "enabled": true,
+                    "url": "images/iso-art-sample-crop-dpr2.png",
+                    "mode": "fit"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz089",
+              "name": "Legend",
+              "layout": "vertical",
+              "gap": 10,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "isoz083",
+                  "name": "Legend title",
+                  "content": "Legend",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "frame",
+                  "id": "isoz086",
+                  "name": "Shadow legend",
+                  "layout": "horizontal",
+                  "gap": 12,
+                  "children": [
+                    {
+                      "type": "ellipse",
+                      "id": "isoz084",
+                      "name": "Contact shadow",
+                      "fill": "#3A3A3C4D",
+                      "width": 120,
+                      "height": 60
+                    },
+                    {
+                      "type": "text",
+                      "id": "isoz085",
+                      "name": "Shadow note",
+                      "content": "Contact shadow: charcoal #3A3A3C at 30%, ellipse sized to the footprint, drawn by the renderer at runtime.",
+                      "fill": "#6B6B6B",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "textGrowth": "fixed-width",
+                      "width": 180
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "isoz087",
+                  "name": "Agent note",
+                  "content": "Placeholder agent: 1.7 m tall, 0.42 m wide, light grey with charcoal outline — scale reference only (the base character from d275e815 is not baked here).",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal",
+                  "textGrowth": "fixed-width",
+                  "width": 312
+                },
+                {
+                  "type": "text",
+                  "id": "isoz088",
+                  "name": "Frame note",
+                  "content": "Frame classes used: S 256×256/190 (desk-a, wait, floor), T 256×448/384 (chair, plant, wall-half, and desk-b — its 1.06 m monitor clips the S frame), X 384×512/416 (wall-full).",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal",
+                  "textGrowth": "fixed-width",
+                  "width": 312
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "isoz091",
+          "name": "Palette title",
+          "content": "Palette (fixed, same in light and dark)",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "isoz092",
+          "name": "Palette swatches",
+          "layout": "horizontal",
+          "gap": 12,
+          "children": [
+            {
+              "type": "frame",
+              "id": "isoz005",
+              "name": "Swatch Oak",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz001",
+                  "name": "Oak chip",
+                  "fill": "#C99A66",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz002",
+                  "name": "Oak name",
+                  "content": "Oak",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz003",
+                  "name": "Oak role",
+                  "content": "Primary wood",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz004",
+                  "name": "Oak hex",
+                  "content": "#C99A66",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz010",
+              "name": "Swatch Walnut",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz006",
+                  "name": "Walnut chip",
+                  "fill": "#8A5A3B",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz007",
+                  "name": "Walnut name",
+                  "content": "Walnut",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz008",
+                  "name": "Walnut role",
+                  "content": "Dark wood / trim",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz009",
+                  "name": "Walnut hex",
+                  "content": "#8A5A3B",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz015",
+              "name": "Swatch Cream",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz011",
+                  "name": "Cream chip",
+                  "fill": "#EFE6D4",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz012",
+                  "name": "Cream name",
+                  "content": "Cream",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz013",
+                  "name": "Cream role",
+                  "content": "Walls, light surfaces",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz014",
+                  "name": "Cream hex",
+                  "content": "#EFE6D4",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz020",
+              "name": "Swatch Warm grey",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz016",
+                  "name": "Warm grey chip",
+                  "fill": "#A39E93",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz017",
+                  "name": "Warm grey name",
+                  "content": "Warm grey",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz018",
+                  "name": "Warm grey role",
+                  "content": "Carpet",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz019",
+                  "name": "Warm grey hex",
+                  "content": "#A39E93",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz025",
+              "name": "Swatch Charcoal",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz021",
+                  "name": "Charcoal chip",
+                  "fill": "#3A3A3C",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz022",
+                  "name": "Charcoal name",
+                  "content": "Charcoal",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz023",
+                  "name": "Charcoal role",
+                  "content": "Metal, plastic, frames",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz024",
+                  "name": "Charcoal hex",
+                  "content": "#3A3A3C",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz030",
+              "name": "Swatch Muted teal",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz026",
+                  "name": "Muted teal chip",
+                  "fill": "#3F8F8A",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz027",
+                  "name": "Muted teal name",
+                  "content": "Muted teal",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz028",
+                  "name": "Muted teal role",
+                  "content": "Accent 1",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz029",
+                  "name": "Muted teal hex",
+                  "content": "#3F8F8A",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz035",
+              "name": "Swatch Coral",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz031",
+                  "name": "Coral chip",
+                  "fill": "#D0705A",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz032",
+                  "name": "Coral name",
+                  "content": "Coral",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz033",
+                  "name": "Coral role",
+                  "content": "Accent 2",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz034",
+                  "name": "Coral hex",
+                  "content": "#D0705A",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz040",
+              "name": "Swatch Mustard",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz036",
+                  "name": "Mustard chip",
+                  "fill": "#D9A441",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz037",
+                  "name": "Mustard name",
+                  "content": "Mustard",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz038",
+                  "name": "Mustard role",
+                  "content": "Accent 3",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz039",
+                  "name": "Mustard hex",
+                  "content": "#D9A441",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz045",
+              "name": "Swatch Leaf",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz041",
+                  "name": "Leaf chip",
+                  "fill": "#5F9A5A",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz042",
+                  "name": "Leaf name",
+                  "content": "Leaf",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz043",
+                  "name": "Leaf role",
+                  "content": "Plants",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz044",
+                  "name": "Leaf hex",
+                  "content": "#5F9A5A",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz050",
+              "name": "Swatch Screen teal",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz046",
+                  "name": "Screen teal chip",
+                  "fill": "#22403E",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz047",
+                  "name": "Screen teal name",
+                  "content": "Screen teal",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz048",
+                  "name": "Screen teal role",
+                  "content": "Screens",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz049",
+                  "name": "Screen teal hex",
+                  "content": "#22403E",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "isoz055",
+              "name": "Swatch Pale blue",
+              "layout": "vertical",
+              "gap": 4,
+              "width": 120,
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "isoz051",
+                  "name": "Pale blue chip",
+                  "fill": "#A9CFE0",
+                  "width": 120,
+                  "height": 64,
+                  "cornerRadius": 6,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1
+                },
+                {
+                  "type": "text",
+                  "id": "isoz052",
+                  "name": "Pale blue name",
+                  "content": "Pale blue",
+                  "fill": "#2C2C2C",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz053",
+                  "name": "Pale blue role",
+                  "content": "Glass, water",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "isoz054",
+                  "name": "Pale blue hex",
+                  "content": "#A9CFE0",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "isoz093",
+          "name": "Arch title",
+          "content": "Meshy floor and wall previews — 4 facings (0° / 90° / 180° / 270°) at DPR 1. Do they line up?",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "isoz059",
+          "name": "Arch floor-carpet",
+          "layout": "vertical",
+          "gap": 6,
+          "children": [
+            {
+              "type": "text",
+              "id": "isoz056",
+              "name": "floor-carpet label",
+              "content": "floor-carpet · S frame",
+              "fill": "#2C2C2C",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "isoz057",
+              "name": "floor-carpet facings",
+              "width": 1088,
+              "height": 128,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/iso-art-arch-floor-carpet.png",
+                "mode": "fit"
+              }
+            },
+            {
+              "type": "text",
+              "id": "isoz058",
+              "name": "floor-carpet finding",
+              "content": "Came out STANDING (a vertical panel); rotated −90° about X and squashed 0.065→0.02 m to lie flat. Tiles meet edge to edge, but each shows a bevelled rim, so the grid reads as visible seams. Flat colour only (no carpet texture at preview).",
+              "fill": "#6B6B6B",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "textGrowth": "fixed-width",
+              "width": 1454
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "isoz063",
+          "name": "Arch wall-full",
+          "layout": "vertical",
+          "gap": 6,
+          "children": [
+            {
+              "type": "text",
+              "id": "isoz060",
+              "name": "wall-full label",
+              "content": "wall-full · X frame",
+              "fill": "#2C2C2C",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "isoz061",
+              "name": "wall-full facings",
+              "width": 656,
+              "height": 446,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/iso-art-arch-wall-full.png",
+                "mode": "fit"
+              }
+            },
+            {
+              "type": "text",
+              "id": "isoz062",
+              "name": "wall-full finding",
+              "content": "Paper-thin shell (0.55 × 0.95 × 0.006 raw); stretched 24× to 0.15 m deep. Edges speckle, adjacent segments step at the top, and the north/west corner leaves a gap. No walnut skirting in the geometry.",
+              "fill": "#6B6B6B",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "textGrowth": "fixed-width",
+              "width": 1454
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "isoz067",
+          "name": "Arch wall-half",
+          "layout": "vertical",
+          "gap": 6,
+          "children": [
+            {
+              "type": "text",
+              "id": "isoz064",
+              "name": "wall-half label",
+              "content": "wall-half · T frame",
+              "fill": "#2C2C2C",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "600"
+            },
+            {
+              "type": "frame",
+              "id": "isoz065",
+              "name": "wall-half facings",
+              "width": 656,
+              "height": 228,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/iso-art-arch-wall-half.png",
+                "mode": "fit"
+              }
+            },
+            {
+              "type": "text",
+              "id": "isoz066",
+              "name": "wall-half finding",
+              "content": "Open one-sided shell: at 0° and 90° (the facings that show the room side) only the cap and one edge render. The mock uses 270° as a workaround. No oak cap colour without refine.",
+              "fill": "#6B6B6B",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "textGrowth": "fixed-width",
+              "width": 1454
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {
