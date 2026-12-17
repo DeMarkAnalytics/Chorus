@@ -181596,7 +181596,7 @@
           "type": "text",
           "id": "isoz093",
           "name": "Arch title",
-          "content": "Meshy floor and wall previews — 4 facings (0° / 90° / 180° / 270°) at DPR 1. Answered: BillW chose renderer-drawn floors and walls, so these previews are not used.",
+          "content": "Meshy floor and wall previews — 4 facings (0° / 90° / 180° / 270°) at DPR 1. Answered: BillW chose renderer-drawn floors and walls, so these Meshy pieces won't be used for the final asset set.",
           "fill": "#2C2C2C",
           "fontFamily": "IBM Plex Sans",
           "fontSize": 14,
