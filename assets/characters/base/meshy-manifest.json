@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "character": "base",
+  "generatedAt": "2026-12-17",
+  "generatedBy": "Marvin (Chorus task d275e815-4134-4cf6-9e6f-b999c5821659)",
+  "creditCap": 200,
+  "creditsSpent": 105,
+  "creditBreakdown": {
+    "preview": 5,
+    "refine": 10,
+    "rigCheck": 1,
+    "rig": 5,
+    "textToMotion": 60,
+    "animate": 24
+  },
+  "balance": {
+    "before": 1275,
+    "after": 1170
+  },
+  "generation": {
+    "preview": {
+      "taskId": "01a284f8-0378-77c2-856d-366d7bab8192",
+      "model": "meshy-t2.5",
+      "topology": "triangle",
+      "targetPolycount": 6000,
+      "poseMode": "t-pose",
+      "credits": 5,
+      "prompt": "Stylized low-poly adult office worker, full body, standing in a T-pose, gender-neutral, average build, realistic proportions with a slightly large head. Short dark brown hair, plain friendly face. Wears a plain long-sleeved crew-neck top and straight trousers, both flat light grey with no pattern, and simple charcoal shoes. Clearly separated arms, legs and fingers. Simple bevelled shapes, soft matte materials. No accessories, no text, no logos, no hat, no glasses, no backpack, no floor or background."
+    },
+    "refine": {
+      "taskId": "01a284f8-c62f-743d-8715-13ed111e6e8a",
+      "textureModel": "meshy-7",
+      "textureResolution": "2k",
+      "credits": 10,
+      "texturePrompt": "Stylized, smooth flat colours, soft matte. Top and trousers: one uniform flat light grey (#D9D9D9), no pattern, no folds painted in, no logos or text. Shoes: charcoal #3A3A3C. Skin: warm medium tone, even. Hair: dark brown #4A3528. Simple friendly face with small dark eyes and a neutral mouth. No baked shadows, no dirt, no fine detail."
+    },
+    "rigCheck": {
+      "taskId": "01a284f9-7198-7426-b79b-a7aaaab7dad4",
+      "riggable": true,
+      "animatable": true,
+      "animationType": "biped",
+      "credits": 1
+    },
+    "rig": {
+      "taskId": "01a284f9-a556-7630-bf52-58546a7bbe3e",
+      "animationType": "biped",
+      "skeletonTemplate": "mixamo (default)",
+      "heightMeters": 1.7,
+      "attempts": 1,
+      "credits": 5,
+      "joints": 28
+    }
+  },
+  "mesh": {
+    "triangles": 6265,
+    "joints": 28,
+    "textureCommitted": 1024,
+    "textureRaw": 2048
+  },
+  "files": {
+    "model": {
+      "file": "model.glb",
+      "bytes": 384936,
+      "sha256": "7b73bc7478756602d77326440b66acc05231e1608a1b043a26ea3f5f93cadc90",
+      "rawBytes": 3294148
+    },
+    "rigged": {
+      "file": "rigged.glb",
+      "bytes": 451680,
+      "sha256": "ec2a32f2cc980d0488a9d20b05e120c22374f7da72e40cf4bfdf63ed4e743849",
+      "rawBytes": 3439984
+    }
+  },
+  "clips": {
+    "walk": {
+      "file": "anim-walk.glb",
+      "source": "preset",
+      "actionIds": [
+        30
+      ],
+      "actionName": "Casual Walk",
+      "animationTaskId": "01a284f9-d2e7-76f4-8786-3c0a5cb3495b",
+      "durationSec": 4.17,
+      "credits": 3,
+      "bytes": 563492,
+      "sha256": "ce30ced4a0c9844a37ce10254d52b700c9f3f4f99000d6298fa3ea90731e72b9"
+    },
+    "idle-wait": {
+      "file": "anim-idle-wait.glb",
+      "source": "preset",
+      "actionIds": [
+        0
+      ],
+      "actionName": "Idle",
+      "animationTaskId": "01a284f9-d676-70da-bed7-c654e316e641",
+      "durationSec": 4,
+      "credits": 3,
+      "bytes": 559440,
+      "sha256": "5bb7f79c6d33d884a972b5056ef2e3ff86353c48e31464c2d79103285e43981c"
+    },
+    "type": {
+      "file": "anim-type.glb",
+      "source": "text-to-motion",
+      "motionTaskId": "01a284f9-ac1a-7397-b7ab-0dd08c3eaa37",
+      "motionMode": "prime",
+      "animationTaskId": "01a284fa-33d0-77f3-9817-e468dc909221",
+      "durationSec": 3.97,
+      "credits": 13,
+      "motionPrompt": "A person sits upright on an office chair at a desk, both forearms forward and hands low in front of the chest, fingers typing steadily on a keyboard, head still and looking slightly down at a monitor. Seamless loop.",
+      "bytes": 558716,
+      "sha256": "84ffbb18f819fdcd72b0e22e2a8c99d937ab435f5f2aacb99196fee8a91d758d"
+    },
+    "read": {
+      "file": "anim-read.glb",
+      "source": "text-to-motion",
+      "motionTaskId": "01a284fd-82e0-72c3-9600-e2391d0bbfaa",
+      "motionMode": "prime",
+      "animationTaskId": "01a284fd-f6a1-77c7-b1d7-0e7a5eaa3bce",
+      "durationSec": 3.97,
+      "credits": 13,
+      "attempt": 2,
+      "motionPrompt": "A person sits upright on a chair, back straight, both elbows bent and both hands close together in front of the chest as if holding an open book, head bowed looking down into the hands. Small breathing motion, the head nods slightly as eyes move across lines. Hands stay together the whole time.",
+      "bytes": 558716,
+      "sha256": "b552176a05be2cfa3eca0630368b653c7e76957cfc04fa2d4f145bbf417cb582"
+    },
+    "write": {
+      "file": "anim-write.glb",
+      "source": "text-to-motion",
+      "motionTaskId": "01a284fd-8909-77ff-a79f-0cb3b4c8a95f",
+      "motionMode": "prime",
+      "animationTaskId": "01a284fd-fa4f-7293-b017-960bdd735316",
+      "durationSec": 3.97,
+      "credits": 13,
+      "attempt": 2,
+      "motionPrompt": "A person stands and writes on a whiteboard in front of them: the right hand, fingers closed as if gripping a marker, moves left to right in small up-and-down zigzag strokes at head height, then lifts back to the left to start a new line. The left arm hangs relaxed. Feet stay planted.",
+      "note": "Weakest clip: seen from the front the raised sweeping hand reads a little like a wave. Agents face the board, so in the scene it is seen mostly from behind or at 3/4.",
+      "bytes": 558716,
+      "sha256": "124a0ee86aa212e8a0e5621dab6bcfc946e547bd78d9facb752fcd882a46aeb1"
+    },
+    "play": {
+      "file": "anim-play.glb",
+      "source": "text-to-motion",
+      "motionTaskId": "01a284f9-bb31-7106-8a74-0515c586fd37",
+      "motionMode": "prime",
+      "animationTaskId": "01a284fa-75de-77ef-8a57-19dc4b237d99",
+      "durationSec": 3.97,
+      "credits": 13,
+      "motionPrompt": "A person stands close in front of an upright arcade cabinet, left hand on a joystick moving it around, right hand tapping buttons quickly, knees slightly bent, body bobbing a little with excitement. Seamless loop.",
+      "bytes": 558716,
+      "sha256": "8723547bcbb8476e50de3a085894e08f8b0f2f25683b9a72878b0782d68e2baf"
+    }
+  },
+  "substitutions": {
+    "type": "text-to-motion: the live library (2026-12-17) has no typing preset (searches: typ, button, keyboard-adjacent). Closest preset, not used: 33 Chair Sit Idle Male.",
+    "read": "text-to-motion: no reading preset (searches: read, book). Closest preset, not used: 32/33 Chair Sit Idle.",
+    "write": "text-to-motion: no writing/whiteboard preset (searches: writ, point). Closest preset, not used: 310 Talk with Left Hand Raised.",
+    "play": "text-to-motion: no arcade preset (searches: play, game). Only match was 45 Indoor Play (not arcade-specific), not used."
+  },
+  "rejectedAttempts": [
+    {
+      "clip": "read",
+      "attempt": 1,
+      "motionTaskId": "01a284f9-b0da-7571-b1d0-aeab1dcebe86",
+      "animationTaskId": "01a284fa-4615-7455-8de2-72928caf3088",
+      "credits": 13,
+      "reason": "Reclined far back with hands apart; did not read as holding a book."
+    },
+    {
+      "clip": "write",
+      "attempt": 1,
+      "motionTaskId": "01a284f9-b64b-7650-b588-417c3a5d3e7d",
+      "animationTaskId": "01a284fa-4a0a-711b-95cb-ad6e8301c584",
+      "credits": 13,
+      "reason": "Open palm raised and almost static across the clip; read as \"stop\" rather than writing."
+    }
+  ],
+  "optimize": {
+    "script": "scripts/iso-assets/optimize-character.mjs",
+    "what": "Base-colour texture resized 2048 -> 1024 px (JPEG q85), dedup + prune. No simplify or weld, so mesh, skin weights, skeleton and animation are byte-for-byte what Meshy produced apart from the texture. Raw GLBs (3.3-3.7 MB each) never entered git."
+  },
+  "docs": {
+    "checkedAt": "2026-12-17",
+    "accessRoute": "Meshy MCP server (OAuth, Pro plan), which wraps the REST endpoints below.",
+    "endpoints": {
+      "textTo3d": {
+        "method": "POST",
+        "path": "/openapi/v2/text-to-3d",
+        "note": "mode preview / refine (mode is deprecated, stops working 2027-03-15); pose_mode a-pose|t-pose; meshy-t2.5 target_polycount 100-30000",
+        "url": "https://docs.meshy.ai/en/api/text-to-3d"
+      },
+      "rigging": {
+        "method": "POST",
+        "path": "/openapi/v1/rigging",
+        "note": "textured humanoid or quadruped; up to 380k triangles",
+        "url": "https://docs.meshy.ai/en/api/rigging-and-animation"
+      },
+      "animation": {
+        "method": "POST",
+        "path": "/openapi/v1/animations",
+        "note": "1-10 action_ids per request, no repeats; or motion_task_id from Text to Motion",
+        "url": "https://docs.meshy.ai/en/api/animation"
+      },
+      "animationLibrary": {
+        "method": "GET",
+        "path": "/openapi/v1/animations/library",
+        "note": "query: search, category, sub_category, action_ids; free",
+        "url": "https://docs.meshy.ai/en/api/animation"
+      }
+    },
+    "corrections": [
+      "The tech design gave the library as GET /openapi/v2/animations/library; the official docs give /openapi/v1/animations/library, with no rig_type query parameter (rig_type is a field on each result).",
+      "Retention confirmed: result URLs expire at expires_at, 3 days after the task finishes (14 days on a Studio team). Every GLB was downloaded the same hour.",
+      "Credits per call came from the account price list (get_balance), not the docs pages, which defer to Pricing: rig 5, animate 3 per action, text-to-motion prime 10, check_rigging 1."
+    ]
+  }
+}
