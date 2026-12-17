@@ -702,6 +702,7 @@ export default function ProjectsPage() {
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const groupReorderInFlight = useRef(false);
   const projectReorderInFlight = useRef(false);
+  const projectsVersion = useRef(0); // bumps whenever a fetch replaces `projects`
   const isMobile = useIsMobile();
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     if (typeof window !== "undefined") {
@@ -750,6 +751,7 @@ export default function ProjectsPage() {
       const projectsJson = await projectsRes.json();
       const groupsJson = await groupsRes.json();
       if (projectsJson.success) {
+        projectsVersion.current += 1;
         setProjects(projectsJson.data.data || projectsJson.data || []);
       }
       if (groupsJson.success) {
@@ -879,19 +881,18 @@ export default function ProjectsPage() {
 
     // Rewriting sortOrder over the whole visible group makes the comparator reproduce `next`.
     const previous = new Map(list.map((p) => [p.uuid, p.sortOrder]));
-    // With `onlyIf`, a row is rewritten only while it still holds that value (a refetch may have replaced it).
-    const applyOrder = (order: Map<string, number | null>, onlyIf?: Map<string, number | null>) =>
+    const applyOrder = (order: Map<string, number | null>) =>
       setProjects((current) =>
         current.map((p) => {
           const sortOrder = order.get(p.uuid);
-          if (sortOrder === undefined || (onlyIf && onlyIf.get(p.uuid) !== p.sortOrder)) return p;
-          return { ...p, sortOrder };
+          return sortOrder === undefined ? p : { ...p, sortOrder };
         }),
       );
 
-    const optimistic = new Map<string, number | null>(next.map((p, i) => [p.uuid, i]));
+    // A fetch that lands during the save carries newer server data than this save's rollback or response.
+    const version = projectsVersion.current;
     projectReorderInFlight.current = true;
-    applyOrder(optimistic);
+    applyOrder(new Map(next.map((p, i) => [p.uuid, i])));
     try {
       const res = await fetch(`/api/projects/${draggableId}/position`, {
         method: "PATCH",
@@ -900,11 +901,11 @@ export default function ProjectsPage() {
       });
       const json = await res.json();
       if (!json.success) throw new Error("reorder rejected");
-      if (Array.isArray(json.data?.projects)) {
+      if (Array.isArray(json.data?.projects) && projectsVersion.current === version) {
         applyOrder(new Map(json.data.projects.map((p: { uuid: string; sortOrder: number | null }) => [p.uuid, p.sortOrder])));
       }
     } catch {
-      applyOrder(previous, optimistic); // rows a refetch already refreshed keep their server value
+      if (projectsVersion.current === version) applyOrder(previous);
       toast.error(t("projectGroups.projectReorderFailed"));
       await fetchData(); // a rejected save (409, 404) leaves this view stale; the guard stays held until it lands
     } finally {

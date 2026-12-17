@@ -184,14 +184,28 @@ describe("ProjectsPage same-group project reorder (list view)", () => {
   it("keeps refreshed positions when the follow-up refetch fails too", async () => {
     const rows = three();
     await renderPage([group("a")], rows, async () => {
-      rows.splice(0, rows.length, project("p3", "a", 0), project("p1", "a", 1), project("p2", "a", 2));
+      rows.splice(0, rows.length, project("p1", "a", 2), project("p2", "a", 0), project("p3", "a", 1));
       dnd.refetch!();
-      await waitFor(() => expect(names()).toEqual(["Project p3", "Project p1", "Project p2"]));
-      failGets.on = true; // the reconciliation read after the rejection fails
+      await waitFor(() => expect(names()).toEqual(["Project p2", "Project p3", "Project p1"]));
+      failGets.on = true; // the reconciliation read after the rejection fails; the refreshed ranks equal the optimistic ones
       return { success: false, error: { code: "CONFLICT" } };
     });
     await drop("p1", "a", 0, "a", 2);
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(names()).toEqual(["Project p2", "Project p3", "Project p1"]);
+  });
+
+  it("does not let a delayed save response overwrite a newer order a refetch loaded", async () => {
+    const rows = three();
+    await renderPage([group("a")], rows, async () => {
+      rows.splice(0, rows.length, project("p3", "a", 0), project("p1", "a", 1), project("p2", "a", 2)); // another user's order
+      dnd.refetch!();
+      await waitFor(() => expect(names()).toEqual(["Project p3", "Project p1", "Project p2"]));
+      return { success: true, data: { projects: [{ uuid: "p2", sortOrder: 0 }, { uuid: "p1", sortOrder: 1 }, { uuid: "p3", sortOrder: 2 }] } };
+    });
+    await drop("p1", "a", 0, "a", 2);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => {});
     expect(names()).toEqual(["Project p3", "Project p1", "Project p2"]);
   });
 
