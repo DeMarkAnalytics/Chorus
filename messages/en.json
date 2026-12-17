@@ -1636,6 +1636,7 @@
     "confirmMove": "Confirm Move",
     "moveFailed": "Failed to move project",
     "reorderFailed": "Failed to reorder project groups",
+    "projectReorderFailed": "Failed to reorder projects",
     "reorderHandle": "Drag to reorder {name}",
     "manageGroup": "Manage Group",
     "saveChanges": "Save Changes",

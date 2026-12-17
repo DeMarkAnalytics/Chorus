@@ -1636,6 +1636,7 @@
     "confirmMove": "确认移动",
     "moveFailed": "移动项目失败",
     "reorderFailed": "调整项目组顺序失败",
+    "projectReorderFailed": "调整项目顺序失败",
     "reorderHandle": "拖动以调整“{name}”的顺序",
     "manageGroup": "管理分组",
     "saveChanges": "保存更改",

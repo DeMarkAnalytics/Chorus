@@ -9,3 +9,9 @@ export function compareProjectsInGroup(a: ProjectOrderKey, b: ProjectOrderKey): 
 }
 
 const byRecency = (a: ProjectOrderKey, b: ProjectOrderKey) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+
+// The uuid a drop at `index` follows: null for the first slot, else the item above it (index clamped to the list).
+export function afterUuidAt(list: readonly { uuid: string }[], index: number): string | null {
+  const slot = Math.min(index, list.length);
+  return slot === 0 ? null : list[slot - 1].uuid;
+}
