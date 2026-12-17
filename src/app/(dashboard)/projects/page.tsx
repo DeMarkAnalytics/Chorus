@@ -48,7 +48,7 @@ import { getProjectInitials, getProjectIconColor, projectIconStyle } from "@/lib
 import { useProjectQuickAccess } from "@/contexts/project-quick-access-context";
 import { ProjectLockIndicator } from "@/components/project-lock-indicator";
 import { readExpandedGroups, writeExpandedGroups } from "./group-expansion-preference";
-import { compareProjectsInGroup } from "@/lib/project-order";
+import { afterUuidAt, compareProjectsInGroup } from "@/lib/project-order";
 
 // Types
 interface ProjectData {
@@ -870,12 +870,17 @@ export default function ProjectsPage() {
     const to = Math.min(destination.index, next.length); // the list may have shrunk mid-drag
     if (to === from) return;
     next.splice(to, 0, list[from]);
-    const afterProjectUuid = to === 0 ? null : next[to - 1].uuid;
+    const afterProjectUuid = afterUuidAt(next, to);
 
     // Rewriting sortOrder over the whole visible group makes the comparator reproduce `next`.
     const previous = new Map(list.map((p) => [p.uuid, p.sortOrder]));
     const applyOrder = (order: Map<string, number | null>) =>
-      setProjects((current) => current.map((p) => (order.has(p.uuid) ? { ...p, sortOrder: order.get(p.uuid) ?? null } : p)));
+      setProjects((current) =>
+        current.map((p) => {
+          const sortOrder = order.get(p.uuid);
+          return sortOrder === undefined ? p : { ...p, sortOrder };
+        }),
+      );
 
     projectReorderInFlight.current = true;
     applyOrder(new Map(next.map((p, i) => [p.uuid, i])));
@@ -923,8 +928,6 @@ export default function ProjectsPage() {
         ? null
         : destination.droppableId;
     const sourceGroupUuid = project.groupUuid;
-    const targetList = projectsIn(destination.droppableId);
-    const slot = Math.min(destination.index, targetList.length);
 
     setPendingMove({
       projectUuid: project.uuid,
@@ -932,7 +935,7 @@ export default function ProjectsPage() {
       sourceGroupName: getGroupName(sourceGroupUuid),
       targetGroupUuid,
       targetGroupName: getGroupName(targetGroupUuid),
-      afterProjectUuid: slot === 0 ? null : targetList[slot - 1].uuid,
+      afterProjectUuid: afterUuidAt(projectsIn(destination.droppableId), destination.index),
     });
   }
 
