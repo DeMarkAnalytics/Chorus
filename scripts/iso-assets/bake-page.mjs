@@ -1,16 +1,39 @@
 // Runs inside the pinned Chromium (loaded by bake.mjs): renders one GLB per call, then the labelled contact sheet.
 import { Box3, Group, Scene, Vector3, WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { addLights, makeCamera } from './camera.mjs';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { AO, addLights, makeCamera } from './camera.mjs';
 
 const dpr1 = []; // { id, deg, frame, imageData } kept for the contact sheet
+
+// GTAOPass builds its denoise noise with SimplexNoise, whose permutation table comes from Math.random; a fixed seed keeps the bake byte-reproducible.
+function seeded(fn) {
+  const real = Math.random;
+  let a = 0x2f6e2b1;
+  Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  try { return fn(); } finally { Math.random = real; }
+}
 
 function renderFrame(renderer, scene, holder, deg, dpr, frame) {
   const camera = makeCamera({ dpr, frameW: frame.w, frameH: frame.h, anchorY: frame.anchorY });
   const { widthPx, heightPx } = camera.userData;
   renderer.setSize(widthPx, heightPx, false);
   holder.rotation.y = (deg * Math.PI) / 180;
-  renderer.render(scene, camera);
+  const composer = new EffectComposer(renderer);
+  composer.setPixelRatio(1);
+  composer.setSize(widthPx, heightPx);
+  const ao = seeded(() => new GTAOPass(scene, camera, widthPx, heightPx));
+  ao.updateGtaoMaterial({ radius: AO.radius, distanceExponent: AO.distanceExponent, thickness: AO.thickness, scale: AO.scale, samples: AO.samples, distanceFallOff: AO.distanceFallOff });
+  ao.blendIntensity = AO.blendIntensity;
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(ao);
+  composer.addPass(new OutputPass());
+  composer.render();
+  composer.dispose();
+  ao.dispose();
   const gl = renderer.getContext();
   const raw = new Uint8Array(widthPx * heightPx * 4);
   gl.readPixels(0, 0, widthPx, heightPx, gl.RGBA, gl.UNSIGNED_BYTE, raw);

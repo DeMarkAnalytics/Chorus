@@ -16,7 +16,7 @@ function sphere(radius, cy, segW, segH) {
   }
   for (let y = 0; y < segH; y++) for (let x = 0; x < segW; x++) {
     const a = y * (segW + 1) + x, b = a + segW + 1;
-    idx.push(a, b, a + 1, b, b + 1, a + 1);
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
   }
   return { pos, nor, uv, idx };
 }
@@ -32,7 +32,7 @@ function box(w, h, d, cy) {
       nor.push(...n);
       uv.push((s + 1) / 2, (t + 1) / 2);
     }
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
   }
   return { pos, nor, uv, idx };
 }
