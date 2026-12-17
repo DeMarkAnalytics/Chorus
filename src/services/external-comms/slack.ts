@@ -57,6 +57,19 @@ const messageSubtypes = new Set(["file_share", "me_message", "thread_broadcast",
 const timeCursorPrefix = "time:";
 const requestTimeoutMs = 10_000;
 const connectionTimeoutMs = 20_000;
+// Slack can partially succeed on internal or fatal errors. Only documented
+// request rejections are safe to discard without checking for a receipt.
+const definitePostRejections = new Set([
+  "access_denied", "accesslimited", "account_inactive", "app_access_restricted",
+  "cannot_reply_to_message", "channel_not_found", "ekm_access_denied", "enterprise_is_restricted",
+  "invalid_arg_name", "invalid_arguments", "invalid_array_arg", "invalid_auth", "invalid_form_data",
+  "invalid_metadata_format", "invalid_metadata_schema", "invalid_post_type",
+  "is_archived", "message_limit_exceeded", "metadata_too_large", "missing_argument", "missing_scope",
+  "no_permission", "no_text", "not_allowed_token_type", "not_authed", "not_in_channel",
+  "rate_limited", "ratelimited", "restricted_action", "restricted_action_non_threadable_channel",
+  "restricted_action_read_only_channel", "restricted_action_thread_locked", "restricted_action_thread_only_channel",
+  "team_access_not_granted", "token_expired", "token_revoked",
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -244,6 +257,13 @@ export class SlackProvider implements ExternalChannelProvider {
     });
   }
 
+  isDefinitiveSendRejection(error: unknown): boolean {
+    return error instanceof ReplayRateLimited || error instanceof WebAPIRateLimitedError ||
+      error instanceof ExternalThreadUnavailable ||
+      (error instanceof WebAPIPlatformError && typeof error.data.error === "string" &&
+        definitePostRejections.has(error.data.error));
+  }
+
   async ownThreadRoute({ channel, thread }: { channel: string; thread: string }) {
     const bot = await this.getBotIdentity();
     const page = await this.replayCall("conversations.replies", () =>
@@ -303,7 +323,8 @@ export class SlackProvider implements ExternalChannelProvider {
   async readInbound(request: ReadRequest): Promise<ReadPage> {
     const botUser = await this.getBotUser();
     const method = request.thread ? "conversations.replies" : "conversations.history";
-    return this.replayCall(method, () => this.readPage(request, botUser));
+    return this.replayCall(method, () => this.readPage(request, botUser))
+      .catch(error => throwThreadError(request.channel, request.thread, error));
   }
 
   private async replayCall<T>(method: string, operation: () => Promise<T>): Promise<T> {

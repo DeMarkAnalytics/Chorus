@@ -9,7 +9,6 @@ interface ReplayTarget {
   request: ReadRequest;
   progress?: BackfillProgress;
   retryAt?: number;
-  rewindAfter?: string;
 }
 
 export class InboundWorker {
@@ -58,9 +57,9 @@ export class InboundWorker {
       if (recovered) {
         const queued = this.targets.find(({ request }) => request.channel === recovered.channel && request.thread === recovered.thread);
         if (!queued) {
-          this.targets.push({ request: recovered, rewindAfter: recovered.after });
-        } else if (recovered.after && (!queued.rewindAfter || recovered.after < queued.rewindAfter)) {
-          queued.rewindAfter = recovered.after;
+          this.targets.push({ request: recovered });
+        } else {
+          // Reload the durable replay bound, which could have moved earlier.
           queued.progress = undefined;
         }
       }
@@ -87,7 +86,7 @@ export class InboundWorker {
         }
         try {
           target.progress ??= { seen: new Set() };
-          await this.queue.backfill(target.request, this.read, current, target.progress, target.rewindAfter);
+          await this.queue.backfill(target.request, this.read, current, target.progress);
         } catch (error) {
           if (!current()) return;
           if (error instanceof ReplayRateLimited) {

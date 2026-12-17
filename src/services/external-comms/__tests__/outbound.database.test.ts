@@ -89,6 +89,8 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
   let privateTaskUuid: string;
   let userUuid: string;
   let postFailure: string | undefined;
+  let postRetryAfter: number | undefined;
+  let openFailure: string | undefined;
   let permalinkFailure: boolean;
   let historyText: string;
   let afterPostAccepted: (() => void) | undefined;
@@ -96,6 +98,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
   let receiptLookupFailure: boolean;
   const calls: { method: string; args: URLSearchParams }[] = [];
   const queue = new InboundQueue("slack");
+  const reportOutbound = vi.fn(async () => {});
   const request = vi.fn(async (url: string | URL, options?: { body?: unknown }) => {
     const method = String(url).split("/").at(-1)!;
     const args = new URLSearchParams(String(options?.body));
@@ -106,8 +109,10 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
       case "auth.test":
         return ok({ user_id: "UOWNBOT", bot_id: "BOWN", team_id: "TTEST" });
       case "conversations.open":
+        if (openFailure) return Response.json({ ok: false, error: openFailure });
         return ok({ channel: { id: dmChannel } });
       case "chat.postMessage":
+        if (postRetryAfter) return new Response(null, { status: 429, headers: { "Retry-After": String(postRetryAfter) } });
         if (postFailure) return Response.json({ ok: false, error: postFailure });
         acceptedMetadata = JSON.parse(args.get("metadata")!);
         afterPostAccepted?.();
@@ -151,7 +156,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     });
     externalProviders.register(new SlackProvider({
       appToken: "app-test", botToken: "bot-test", subscribe: item => queue.subscribe(item),
-      webOptions: { fetch: request },
+      webOptions: { fetch: request }, onOutbound: reportOutbound,
     }));
     client = await connect(auth);
   });
@@ -159,6 +164,9 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
   beforeEach(() => {
     calls.length = 0;
     postFailure = undefined;
+    postRetryAfter = undefined;
+    openFailure = undefined;
+    reportOutbound.mockClear();
     permalinkFailure = false;
     historyText = "thread root";
     afterPostAccepted = undefined;
@@ -336,6 +344,11 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     expect(await reconcileOutboundReceipts(provider, quietWindow, () => true))
       .toEqual({ channel, thread: root, after: sentTs });
     expect(await reconcileOutboundReceipts(provider, quietWindow, () => true)).toBeUndefined();
+    const conversation = { provider: provider.id, channel, thread: root };
+    expect(await prisma.externalConversation.findUnique({
+      where: { provider_channel_thread: conversation }, select: { replayAfterTs: true },
+    })).toEqual({ replayAfterTs: sentTs });
+    await queue.backfill({ channel, thread: root }, async () => ({ messages: [] }), () => true);
     await drain();
     expect(await status(channel)).toEqual({ status: "delivered" });
     expect(await prisma.comment.findMany({ where: { companyUuid: auth.companyUuid, targetUuid: taskUuid } }))
@@ -351,7 +364,7 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
   });
 
   it("releases a linked intent after a settled complete read finds no receipt", async () => {
-    postFailure = "not_in_channel";
+    postFailure = "internal_error";
     await call(client, "post", { channel, threadTs: root, entity: { type: "task", uuid: taskUuid }, text: "rejected" });
     const where = { agentUuid: auth.actorUuid };
     const provider = externalProviders.get("slack")!;
@@ -366,6 +379,47 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     expect(await prisma.externalOutboundReceipt.count({ where })).toBe(0);
     expect(await prisma.externalPost.count({ where })).toBe(0);
     expect(await prisma.externalThreadSubscription.count({ where })).toBe(0);
+  });
+
+  it("continues delivering an existing subscription after Slack definitively rejects another linked post", async () => {
+    const provider = externalProviders.get("slack")!;
+    const originalId = provider.id;
+    Object.defineProperty(provider, "id", { value: "slack-rejected-send-test" });
+    onTestFinished(() => { Object.defineProperty(provider, "id", { value: originalId }); });
+    const isolatedQueue = new InboundQueue(provider.id);
+    const entity = { type: "task", uuid: taskUuid };
+    const quietWindow = 14 * 86_400_000;
+    await isolatedQueue.subscribe({ channel, thread: root, route: {
+      companyUuid: auth.companyUuid, agentUuid: auth.actorUuid, entityType: entity.type, entityUuid: entity.uuid,
+    } });
+    await isolatedQueue.persist({
+      channel, thread: root, ts: "1765850003.000004", originalAt: new Date(), user: slackUserId,
+      text: "A reply for the existing subscriber", raw: {},
+    });
+
+    postFailure = "not_in_channel";
+    receiptLookupFailure = true;
+    expect(await call(client, "post", { channel, threadTs: root, entity, text: "rejected" }))
+      .toMatchObject({ error: true, data: expect.stringContaining("not_in_channel") });
+    expect(await reconcileOutboundReceipts(provider, quietWindow, () => true)).toBeUndefined();
+    await isolatedQueue.drain(createInboundRouter(provider, quietWindow), [], () => true, { receiptCompanyUuid: auth.companyUuid });
+
+    expect(await prisma.comment.findMany({ where: { companyUuid: auth.companyUuid, targetUuid: taskUuid } }))
+      .toMatchObject([{ content: expect.stringContaining("A reply for the existing subscriber") }]);
+    expect(await prisma.externalOutboundReceipt.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
+  });
+
+  it("discards linked receipts for Slack 429s and locally throttled sends", async () => {
+    // The real clock moves beyond this fixture's retry deadline at the end of the test.
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() - 120_000);
+    onTestFinished(() => { now.mockRestore(); });
+    postRetryAfter = 60;
+    const args = { channel, threadTs: root, entity: { type: "task", uuid: taskUuid }, text: "throttled" };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await call(client, "post", args)).toMatchObject({ error: true, data: expect.stringContaining("rate-limited") });
+      expect(await prisma.externalOutboundReceipt.count({ where: { agentUuid: auth.actorUuid } })).toBe(0);
+    }
+    expect(calls.filter(({ method }) => method === "chat.postMessage")).toHaveLength(1);
   });
 
   it("audits an invalid call exactly once without contacting Slack", async () => {
@@ -407,6 +461,21 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     expect(await prisma.externalPost.findMany({ where: { agentUuid: auth.actorUuid } })).toMatchObject([
       { channel: dmChannel, entityUuid: null, entityType: null },
     ]);
+  });
+
+  it("reports failed MCP owner DM access checks as outbound failures", async () => {
+    const ownerClient = await connect({ ...auth, ownerUuid: userUuid });
+    try {
+      expect((await call(ownerClient, "read_channel", { channel: dmChannel })).error).toBeFalsy();
+      expect(reportOutbound).toHaveBeenLastCalledWith({ at: expect.any(Date), ok: true });
+      openFailure = "user_not_found";
+      expect(await call(ownerClient, "read_channel", { channel: dmChannel }))
+        .toMatchObject({ error: true, data: expect.stringContaining("user_not_found") });
+      expect(reportOutbound).toHaveBeenLastCalledWith({ at: expect.any(Date), ok: false });
+      expect(calls.filter(({ method }) => method === "conversations.history")).toHaveLength(1);
+    } finally {
+      await ownerClient.close();
+    }
   });
 
   it("rejects mappings outside the calling company and private entities before contacting Slack", async () => {

@@ -52,7 +52,7 @@ export async function acquireExternalConnectionLock(
       async publishHealth(health: InboundSnapshot, notices: HealthNotice[] = []) {
         if (ownership.signal.aborted) return;
         try {
-          await client.query(
+          const result = await client.query(
             `UPDATE "ExternalConnectionLock"
              SET "inboundState" = $2, "inboundConnected" = $3, "inboundUpdatedAt" = CURRENT_TIMESTAMP AT TIME ZONE 'UTC',
                  "lastInboundAt" = COALESCE($4, "lastInboundAt"), "socketErrorCount" = $5,
@@ -61,6 +61,7 @@ export async function acquireExternalConnectionLock(
              WHERE "provider" = $1`,
             [provider, health.state, health.connected, health.lastInboundAt?.toISOString(), health.errorCount, health.lastRebuildAt?.toISOString(), notices],
           );
+          if (!result.rowCount) loseOwnership();
         } catch {
           loseOwnership();
         }

@@ -1328,6 +1328,7 @@ model ExternalConversation {
   lastProcessedTs     String?
   lastProcessedAt     DateTime?
   backfilledThroughTs String?
+  replayAfterTs       String?
 
   @@id([provider, channel, thread])
   @@index([provider, subscribedAt, lastActivityAt])

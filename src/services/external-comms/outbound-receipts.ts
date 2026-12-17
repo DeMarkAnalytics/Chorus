@@ -63,9 +63,19 @@ export async function reconcileOutboundReceipts(
     if (!current()) return;
     if (sent) {
       if (sent.channel !== channel) throw new Error("External provider returned a receipt for a different channel");
-      await prisma.$transaction(tx => storeOutboundPost(tx, {
-        provider: provider.id, channel, ts: sent.ts, thread, companyUuid, agentUuid, entityType, entityUuid,
-      }, relayUuid));
+      await prisma.$transaction(async tx => {
+        await storeOutboundPost(tx, {
+          provider: provider.id, channel, ts: sent.ts, thread, companyUuid, agentUuid, entityType, entityUuid,
+        }, relayUuid);
+        // Preserve the earliest repair bound even if this owner dies before starting replay.
+        await tx.externalConversation.updateMany({
+          where: {
+            provider: provider.id, channel, thread,
+            OR: [{ replayAfterTs: null }, { replayAfterTs: { gt: sent.ts } }],
+          },
+          data: { replayAfterTs: sent.ts },
+        });
+      });
       return { channel, thread, after: sent.ts };
     }
     // A complete read can discard an unaccepted send after the send timeout has passed.

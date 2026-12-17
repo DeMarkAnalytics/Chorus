@@ -1,9 +1,12 @@
+import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, requireEntityAccess, resolveEntityProjectUuid } from "@/services/project-access.service";
 import type { AgentAuthContext } from "@/types/auth";
 import { externalProviders } from "./index";
 import { storeOutboundPost } from "./outbound-receipts";
 import type { ExternalChannelProvider, ReadRequest, SendRequest } from "./provider";
+
+const log = logger.child({ module: "external-comms.outbound" });
 
 export const externalEntityTypes = ["idea", "proposal", "task", "document", "schedule"] as const;
 export interface ExternalEntity {
@@ -42,7 +45,7 @@ export async function requireSlackDmAccess(provider: ExternalChannelProvider, au
     const identity = await prisma.externalUserIdentity.findUnique({
       where: { provider_companyUuid_userUuid: { provider: provider.id, companyUuid: auth.companyUuid, userUuid: auth.ownerUuid } },
     });
-    if (identity && await provider.openDirectMessage(identity.externalUser) === channel) return;
+    if (identity && await provider.openDirectMessage(identity.externalUser, { reportOutboundFailure: true }) === channel) return;
   }
   throw new Error("This Slack DM is outside the calling agent's access");
 }
@@ -129,6 +132,13 @@ export async function postExternal(
         ...(receipt && { relayUuid: receipt.uuid }),
       },
     },
+  }).catch(async error => {
+    if (receipt && provider.isDefinitiveSendRejection?.(error)) {
+      await prisma.externalOutboundReceipt.deleteMany({
+        where: { uuid: receipt.uuid, provider: provider.id, companyUuid: auth.companyUuid },
+      }).catch(() => log.warn({ receiptUuid: receipt.uuid }, "Could not clear the rejected outbound receipt"));
+    }
+    throw error;
   });
   Object.assign(audit, sent);
 

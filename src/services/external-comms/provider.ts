@@ -77,6 +77,7 @@ export interface ProviderLifecycle {
 export interface ExternalChannelProvider {
   readonly id: string;
   send(request: SendRequest): Promise<SentMessage>;
+  isDefinitiveSendRejection?(error: unknown): boolean;
   read(request: ReadRequest): Promise<ReadPage>;
   openDirectMessage(user: string, options?: { reportOutboundFailure?: boolean }): Promise<string>;
   ownThreadRoute?(conversation: Conversation & { thread: string }): Promise<{

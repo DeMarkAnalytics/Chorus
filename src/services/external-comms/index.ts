@@ -115,19 +115,25 @@ async function runOwnedSocket(
     () => !lock.signal.aborted,
     request => provider.send(request),
   );
+  let socketGeneration = 0;
+  let readyGeneration: number | undefined;
+  const isReady = (generation: number) => readyGeneration === generation && !lock.signal.aborted;
   const unsubscribe = provider.onInbound(async (message) => {
     if (lock.signal.aborted) throw new Error("External socket ownership lost");
-    if (message.directMessage || message.thread) await queue.persist(message);
+    if (!message.directMessage && !message.thread) return;
+    const generation = socketGeneration;
+    if (!isReady(generation)) throw new Error("External socket has not published its health");
+    await queue.persist(message);
+    if (!isReady(generation)) throw new Error("External socket changed before acknowledging delivery");
   });
   const notices: HealthNotice[] = [];
   let publishingNotices: Promise<void> | undefined;
   let publishingAdminRelays: Promise<void> | undefined;
   let processingInbound: Promise<void> | undefined;
   const watchdog = new SocketWatchdog(provider, connected => {
-    worker.setConnected(connected);
-    if (connected) {
-      log.info({ provider: provider.id, pid: process.pid }, "External socket connected");
-    }
+    socketGeneration++;
+    readyGeneration = undefined;
+    if (!connected) worker.setConnected(false);
   }, notice => { notices.push(notice); }, lock.initialHealth);
 
   let lastPublished = "";
@@ -138,31 +144,39 @@ async function runOwnedSocket(
       if (lock.signal.aborted) break;
       const now = Date.now();
       void watchdog.tick(now);
-      if (!processingInbound) {
-        processingInbound = (async () => {
-          if (!provider.health().connected) return;
-          const receiptCompanyUuid = await configuredSlackCompany();
-          const recovered = await reconcileOutboundReceipts(provider, replay.quietWindowMs, () => !lock.signal.aborted).catch(() => {
-            log.warn("Could not reconcile Slack outbound receipts and will retry");
-            return undefined;
-          });
-          await worker.tick({ receiptCompanyUuid, recovered });
-        })().catch(() => {
-          log.warn("Could not process Slack inbound replies and will retry");
-        }).finally(() => { processingInbound = undefined; });
-      }
-      if (!publishingAdminRelays) {
-        publishingAdminRelays = drainAdminRelays(provider, () => !lock.signal.aborted).catch(() => {
-          log.warn("Could not drain Slack admin relays and will retry");
-        }).finally(() => { publishingAdminRelays = undefined; });
-      }
+      const generation = socketGeneration;
       const snapshot = { ...watchdog.snapshot(now), lastInboundAt: provider.health().lastInboundAt };
       const serialized = JSON.stringify(snapshot);
-      if (serialized !== lastPublished || now >= publishAt || notices.length) {
+      const opening = snapshot.connected && readyGeneration !== generation;
+      if (opening || serialized !== lastPublished || now >= publishAt || notices.length) {
         const pending = notices.splice(0);
         await lock.publishHealth(snapshot, pending);
         lastPublished = serialized;
         publishAt = now + HEALTH_HEARTBEAT_MS;
+        // Only a committed snapshot from this socket can open its delivery gate.
+        if (opening && generation === socketGeneration && !lock.signal.aborted) {
+          readyGeneration = generation;
+          worker.setConnected(true);
+          log.info({ provider: provider.id, pid: process.pid }, "External socket connected");
+        }
+      }
+      if (!processingInbound && isReady(generation)) {
+        const current = () => isReady(generation);
+        processingInbound = (async () => {
+          const receiptCompanyUuid = await configuredSlackCompany();
+          const recovered = await reconcileOutboundReceipts(provider, replay.quietWindowMs, current).catch(() => {
+            log.warn("Could not reconcile Slack outbound receipts and will retry");
+            return undefined;
+          });
+          if (current()) await worker.tick({ receiptCompanyUuid, recovered });
+        })().catch(() => {
+          log.warn("Could not process Slack inbound replies and will retry");
+        }).finally(() => { processingInbound = undefined; });
+      }
+      if (!lock.signal.aborted && !publishingAdminRelays) {
+        publishingAdminRelays = drainAdminRelays(provider, () => !lock.signal.aborted).catch(() => {
+          log.warn("Could not drain Slack admin relays and will retry");
+        }).finally(() => { publishingAdminRelays = undefined; });
       }
       if (!lock.signal.aborted && !publishingNotices) {
         publishingNotices = flushSlackHealthNotice(() => !lock.signal.aborted).catch(() => {

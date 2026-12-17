@@ -2,7 +2,7 @@ import type { ExternalInboundEvent, Prisma } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { writeExternalAudit } from "./audit";
-import { ReplayRateLimited, type Conversation, type ExternalMessage, type ReadPage, type ReadRequest, type SendRequest, type SentMessage, type Subscription } from "./provider";
+import { ExternalThreadUnavailable, ReplayRateLimited, type Conversation, type ExternalMessage, type ReadPage, type ReadRequest, type SendRequest, type SentMessage, type Subscription } from "./provider";
 
 const log = logger.child({ module: "external-inbound" });
 const RETRY_DELAY_MS = 15_000;
@@ -26,7 +26,7 @@ interface InboundDeliveryResult {
 export type InboundHandler = (event: InboundDelivery, tx: ExtendedTransactionClient) => Promise<void | InboundDeliveryResult>;
 
 export interface BackfillProgress {
-  start?: { after?: string };
+  start?: { after?: string; replayAfterTs?: string };
   cursor?: string;
   newest?: ExternalMessage;
   seen: Set<string>;
@@ -81,7 +81,7 @@ export class InboundQueue {
       where: {
         provider: this.provider,
         subscribedAt: { not: null },
-        OR: [{ subscribedAt: { gte: since } }, { lastActivityAt: { gte: since } }],
+        OR: [{ subscribedAt: { gte: since } }, { lastActivityAt: { gte: since } }, { replayAfterTs: { not: null } }],
       },
       select: { channel: true, thread: true },
     });
@@ -92,25 +92,31 @@ export class InboundQueue {
     read: (request: ReadRequest) => Promise<ReadPage>,
     current: () => boolean,
     progress: BackfillProgress = { seen: new Set() },
-    rewindAfter?: string,
   ): Promise<void> {
     const key = { provider: this.provider, ...conversationKey(conversation) };
     if (!progress.start) {
       const checkpoint = await prisma.externalConversation.findUnique({
         where: { provider_channel_thread: key },
-        select: { backfilledThroughTs: true },
+        select: { backfilledThroughTs: true, replayAfterTs: true },
       });
       const saved = checkpoint?.backfilledThroughTs;
+      const replayAfterTs = checkpoint?.replayAfterTs ?? undefined;
       // A link recovered out of order can require history before the current checkpoint.
-      const after = rewindAfter && (!saved || rewindAfter < saved)
-        ? rewindAfter
+      const after = replayAfterTs && (!saved || replayAfterTs < saved)
+        ? replayAfterTs
         : saved ?? conversation.after ?? conversation.thread;
-      progress.start = { after };
+      progress.start = { after, replayAfterTs };
     }
     const { after } = progress.start;
     do {
       if (!current()) return;
-      const page = await read({ ...conversation, after, cursor: progress.cursor });
+      const page = await read({ ...conversation, after, cursor: progress.cursor }).catch(error => {
+        // There is no remaining history when Slack definitively reports the root missing.
+        if (error instanceof ExternalThreadUnavailable && error.channel === key.channel && error.thread === key.thread) {
+          return { messages: [], cursor: undefined };
+        }
+        throw error;
+      });
       for (const message of page.messages) {
         if (!current()) return;
         if (message.channel !== key.channel || (message.thread ?? "") !== key.thread) continue;
@@ -127,19 +133,29 @@ export class InboundQueue {
     } while (progress.cursor);
 
     const { newest } = progress;
+    const { replayAfterTs } = progress.start;
     // A live event can land beyond a reconnect gap. Only a complete history scan certifies a checkpoint.
-    if (newest && current()) {
-      const backfilledThroughTs = newest.ts;
-      await prisma.externalConversation.upsert({
-        where: { provider_channel_thread: key },
-        create: { ...key, backfilledThroughTs },
-        update: {},
-      });
-      await prisma.externalConversation.updateMany({
-        where: { ...key, OR: [{ backfilledThroughTs: null }, { backfilledThroughTs: { lt: backfilledThroughTs } }] },
-        data: { backfilledThroughTs },
-      });
-    }
+    if (!current() || (!newest && !replayAfterTs)) return;
+    await prisma.$transaction(async tx => {
+      if (newest) {
+        const backfilledThroughTs = newest.ts;
+        await tx.externalConversation.upsert({
+          where: { provider_channel_thread: key },
+          create: { ...key, backfilledThroughTs },
+          update: {},
+        });
+        await tx.externalConversation.updateMany({
+          where: { ...key, OR: [{ backfilledThroughTs: null }, { backfilledThroughTs: { lt: backfilledThroughTs } }] },
+          data: { backfilledThroughTs },
+        });
+      }
+      if (replayAfterTs && current()) {
+        // An earlier repair arriving during this scan must survive for the next one.
+        await tx.externalConversation.updateMany({
+          where: { ...key, replayAfterTs }, data: { replayAfterTs: null },
+        });
+      }
+    });
   }
 
   async drain(
@@ -169,6 +185,12 @@ export class InboundQueue {
                 FROM "ExternalOutboundReceipt" AS receipt
                 WHERE receipt."provider" = candidate."provider" AND receipt."companyUuid" = ${options.receiptCompanyUuid ?? null}
                   AND receipt."channel" = candidate."channel" AND receipt."thread" = candidate."thread"
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM "ExternalConversation" AS conversation
+                WHERE conversation."provider" = candidate."provider" AND conversation."channel" = candidate."channel"
+                  AND conversation."thread" = candidate."thread" AND conversation."replayAfterTs" IS NOT NULL
               )
               AND NOT EXISTS (
                 SELECT 1

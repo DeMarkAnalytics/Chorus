@@ -437,16 +437,17 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
       .toEqual([[threadChannel, early], ["DOTHER", next], [channel, later], [channel, live]]);
   });
 
-  it("replays an older recovered receipt before live replies without lowering the thread checkpoint", async () => {
+  it.each(["retry", "worker restart"])("replays an older recovered receipt before live replies after %s", async (resume) => {
     const { queue, id } = makeQueue();
     const pages = new Map<string, object | Response>();
     const { provider, request } = slack(queue, new TestSocket(), pages);
     const delivered: InboundDelivery[] = [];
-    const worker = new InboundWorker(
+    const makeWorker = () => new InboundWorker(
       queue, { user: "UADMIN", open: async () => ({ channel, after: top }) },
       query => provider.readInbound(query),
       14 * 86_400_000, () => async event => { delivered.push(event); }, () => true,
     );
+    let worker = makeWorker();
     worker.setConnected(true);
     await worker.tick();
     expect(delivered).toEqual([]);
@@ -455,7 +456,7 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     const key = { provider: id, channel: threadChannel, thread: top };
     await db.externalConversation.update({
       where: { provider_channel_thread: key },
-      data: { backfilledThroughTs: next },
+      data: { backfilledThroughTs: next, replayAfterTs: next },
     });
     await queue.persist({ channel: threadChannel, thread: top, ts: live, originalAt: new Date(Number(live) * 1000),
       user: "UOTHER", text: live, raw: {} });
@@ -463,11 +464,21 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     await worker.tick({ recovered: { channel: threadChannel, thread: top, after: next } });
     expect(delivered).toEqual([]);
 
+    await db.externalConversation.update({
+      where: { provider_channel_thread: key }, data: { replayAfterTs: early },
+    });
+    await queue.drain(async event => { delivered.push(event); }, [], () => true);
+    expect(delivered).toEqual([]);
+    if (resume === "worker restart") {
+      worker = makeWorker();
+      worker.setConnected(true);
+    }
     pages.set("conversations.replies:", { messages: [message(later, { thread_ts: top })] });
     const retryTime = Date.now() + 16_000;
     const now = vi.spyOn(Date, "now").mockReturnValue(retryTime);
     try {
-      await worker.tick({ recovered: { channel: threadChannel, thread: top, after: early } });
+      if (resume === "worker restart") await worker.tick();
+      else await worker.tick({ recovered: { channel: threadChannel, thread: top, after: early } });
     } finally {
       now.mockRestore();
     }
@@ -477,8 +488,37 @@ describe.skipIf(!databaseUrl)("external inbound on PostgreSQL", () => {
     expect(replyReads.map(([, options]) => new URLSearchParams(String(options?.body)).get("oldest"))).toEqual([next, early]);
     expect(await db.externalConversation.findUnique({
       where: { provider_channel_thread: key },
-      select: { backfilledThroughTs: true },
-    })).toEqual({ backfilledThroughTs: next });
+      select: { backfilledThroughTs: true, replayAfterTs: true },
+    })).toEqual({ backfilledThroughTs: next, replayAfterTs: null });
+  });
+
+  it("clears a recovered replay bound after Slack definitively reports the root deleted", async () => {
+    const { queue, id } = makeQueue();
+    const pages = new Map<string, object>([
+      ["conversations.replies:", { ok: false, error: "thread_not_found" }],
+    ]);
+    const { provider } = slack(queue, new TestSocket(), pages);
+    await queue.subscribe({ channel: threadChannel, thread: top });
+    const key = { provider: id, channel: threadChannel, thread: top };
+    await db.externalConversation.update({
+      where: { provider_channel_thread: key },
+      data: { backfilledThroughTs: later, replayAfterTs: early },
+    });
+    await queue.persist({ channel: threadChannel, thread: top, ts: live, originalAt: new Date(Number(live) * 1000),
+      user: "UOTHER", text: live, raw: {} });
+    const handler = vi.fn();
+    const worker = new InboundWorker(
+      queue, { user: "UADMIN", open: async () => ({ channel, after: top }) },
+      query => provider.readInbound(query), 14 * 86_400_000, () => handler, () => true,
+    );
+    worker.setConnected(true);
+    await worker.tick();
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(await db.externalConversation.findUnique({
+      where: { provider_channel_thread: key },
+      select: { backfilledThroughTs: true, replayAfterTs: true },
+    })).toEqual({ backfilledThroughTs: later, replayAfterTs: null });
   });
 
   it("rolls back a failed delivery and delays its later replies while other threads progress", async () => {
