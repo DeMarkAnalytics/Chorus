@@ -4,18 +4,18 @@
   "generatedAt": "2026-12-17",
   "generatedBy": "Marvin (Chorus task d275e815-4134-4cf6-9e6f-b999c5821659)",
   "creditCap": 200,
-  "creditsSpent": 105,
+  "creditsSpent": 130,
   "creditBreakdown": {
     "preview": 5,
     "refine": 10,
     "rigCheck": 1,
     "rig": 5,
-    "textToMotion": 60,
-    "animate": 24
+    "textToMotion": 70,
+    "animate": 39
   },
   "balance": {
     "before": 1275,
-    "after": 1170
+    "after": 1145
   },
   "generation": {
     "preview": {
@@ -32,7 +32,11 @@
       "textureModel": "meshy-7",
       "textureResolution": "2k",
       "credits": 10,
-      "texturePrompt": "Stylized, smooth flat colours, soft matte. Top and trousers: one uniform flat light grey (#D9D9D9), no pattern, no folds painted in, no logos or text. Shoes: charcoal #3A3A3C. Skin: warm medium tone, even. Hair: dark brown #4A3528. Simple friendly face with small dark eyes and a neutral mouth. No baked shadows, no dirt, no fine detail."
+      "texturePrompt": "Stylized, smooth flat colours, soft matte. Top and trousers: one uniform flat light grey (#D9D9D9), no pattern, no folds painted in, no logos or text. Shoes: charcoal #3A3A3C. Skin: warm medium tone, even. Hair: dark brown #4A3528. Simple friendly face with small dark eyes and a neutral mouth. No baked shadows, no dirt, no fine detail.",
+      "measuredClothingGrey": {
+        "raw": "#858585 (mean 133 of the neutral-grey cluster; meshy-7 did not honour the #D9D9D9 texture prompt)",
+        "committed": "#D8D8D8 (mean 216 after --lift-grey 217)"
+      }
     },
     "rigCheck": {
       "taskId": "01a284f9-7198-7426-b79b-a7aaaab7dad4",
@@ -55,19 +59,20 @@
     "triangles": 6265,
     "joints": 28,
     "textureCommitted": 1024,
-    "textureRaw": 2048
+    "textureRaw": 2048,
+    "trianglesNote": "6,265 triangles against the art-direction PRD target of 3,000 per model. Kept on purpose: the 3k cap is for props, characters deform at elbows/knees and are pre-rendered to sprites, so triangles never reach the runtime. Each GLB is still under 1 MB."
   },
   "files": {
     "model": {
       "file": "model.glb",
-      "bytes": 384936,
-      "sha256": "7b73bc7478756602d77326440b66acc05231e1608a1b043a26ea3f5f93cadc90",
+      "bytes": 436360,
+      "sha256": "4729a05d6978fabcffd35f5b282c943a90cbfcd89fe091c0902cde46854636cb",
       "rawBytes": 3294148
     },
     "rigged": {
       "file": "rigged.glb",
-      "bytes": 451680,
-      "sha256": "ec2a32f2cc980d0488a9d20b05e120c22374f7da72e40cf4bfdf63ed4e743849",
+      "bytes": 503104,
+      "sha256": "b213d58628ffb57653af489496f405aac83466fec70ddedeee8b3e3611576e86",
       "rawBytes": 3439984
     }
   },
@@ -82,21 +87,29 @@
       "animationTaskId": "01a284f9-d2e7-76f4-8786-3c0a5cb3495b",
       "durationSec": 4.17,
       "credits": 3,
-      "bytes": 563492,
-      "sha256": "ce30ced4a0c9844a37ce10254d52b700c9f3f4f99000d6298fa3ea90731e72b9"
+      "bytes": 614916,
+      "sha256": "1b7a47fd221523064056c5070d1363dd7c4118667b548442e0a985cd63771586"
     },
     "idle-wait": {
       "file": "anim-idle-wait.glb",
       "source": "preset",
       "actionIds": [
-        0
+        243
       ],
-      "actionName": "Idle",
-      "animationTaskId": "01a284f9-d676-70da-bed7-c654e316e641",
-      "durationSec": 4,
+      "actionName": "Idle 3",
+      "animationTaskId": "01a28507-d73b-76eb-9042-503cc40bf803",
+      "durationSec": 9.97,
       "credits": 3,
-      "bytes": 559440,
-      "sha256": "5bb7f79c6d33d884a972b5056ef2e3ff86353c48e31464c2d79103285e43981c"
+      "attempt": 4,
+      "motionMeasured": {
+        "hipsYawDeg": [
+          -4,
+          6
+        ],
+        "maxArmDeg": 21
+      },
+      "bytes": 754432,
+      "sha256": "d4548c1e383b86308b917efc89fc36c8204e73654727e77fb28b654af027aa8b"
     },
     "type": {
       "file": "anim-type.glb",
@@ -107,8 +120,8 @@
       "durationSec": 3.97,
       "credits": 13,
       "motionPrompt": "A person sits upright on an office chair at a desk, both forearms forward and hands low in front of the chest, fingers typing steadily on a keyboard, head still and looking slightly down at a monitor. Seamless loop.",
-      "bytes": 558716,
-      "sha256": "84ffbb18f819fdcd72b0e22e2a8c99d937ab435f5f2aacb99196fee8a91d758d"
+      "bytes": 610140,
+      "sha256": "a323e71d7e8796ccb2d96ea8bec285b5f4d1abd39f97a013f577d67e3f20ad90"
     },
     "read": {
       "file": "anim-read.glb",
@@ -120,22 +133,39 @@
       "credits": 13,
       "attempt": 2,
       "motionPrompt": "A person sits upright on a chair, back straight, both elbows bent and both hands close together in front of the chest as if holding an open book, head bowed looking down into the hands. Small breathing motion, the head nods slightly as eyes move across lines. Hands stay together the whole time.",
-      "bytes": 558716,
-      "sha256": "b552176a05be2cfa3eca0630368b653c7e76957cfc04fa2d4f145bbf417cb582"
+      "bytes": 610140,
+      "sha256": "83eb3528af7a78c41cbf9e1ca0ca0e8b7596f7eb88dd688ea862d49365c333d1",
+      "motionMeasured": {
+        "rightForeArmDeg": 1,
+        "hipsYawDeg": [
+          3,
+          3
+        ],
+        "note": "Held pose (book at chest, head bowed); stillness is intended for reading."
+      }
     },
     "write": {
       "file": "anim-write.glb",
       "source": "text-to-motion",
-      "motionTaskId": "01a284fd-8909-77ff-a79f-0cb3b4c8a95f",
+      "motionTaskId": "01a28506-3bf7-757b-8c76-d2c2b604869f",
       "motionMode": "prime",
-      "animationTaskId": "01a284fd-fa4f-7293-b017-960bdd735316",
-      "durationSec": 3.97,
+      "animationTaskId": "01a28507-1679-7241-965e-d8341334d424",
+      "durationSec": 4.97,
       "credits": 13,
-      "attempt": 2,
-      "motionPrompt": "A person stands and writes on a whiteboard in front of them: the right hand, fingers closed as if gripping a marker, moves left to right in small up-and-down zigzag strokes at head height, then lifts back to the left to start a new line. The left arm hangs relaxed. Feet stay planted.",
-      "note": "Weakest clip: seen from the front the raised sweeping hand reads a little like a wave. Agents face the board, so in the scene it is seen mostly from behind or at 3/4.",
-      "bytes": 558716,
-      "sha256": "124a0ee86aa212e8a0e5621dab6bcfc946e547bd78d9facb752fcd882a46aeb1"
+      "attempt": 3,
+      "motionPrompt": "A person stands facing a wall and writes big letters on it with the right hand: the whole right arm sweeps widely, the elbow bending and straightening, the hand tracing large loops and long horizontal lines from left to right at shoulder to head height, then moving back to the left for the next line. The left hand rests still. Feet stay planted, torso faces the wall.",
+      "motionMeasured": {
+        "rightArmDeg": 45,
+        "rightForeArmDeg": 121,
+        "rightHandDeg": 51,
+        "hipsYawDeg": [
+          -45,
+          18
+        ]
+      },
+      "note": "Big whole-arm strokes at board height rather than fine writing; the torso also turns with the strokes (hips yaw -45..+18). Reads as working at the board from behind or 3/4.",
+      "bytes": 634196,
+      "sha256": "ef3ba60c208c95897d80f525e0d95ffbdcec3018454a324ad5ee17f49eeb66cb"
     },
     "play": {
       "file": "anim-play.glb",
@@ -146,15 +176,16 @@
       "durationSec": 3.97,
       "credits": 13,
       "motionPrompt": "A person stands close in front of an upright arcade cabinet, left hand on a joystick moving it around, right hand tapping buttons quickly, knees slightly bent, body bobbing a little with excitement. Seamless loop.",
-      "bytes": 558716,
-      "sha256": "8723547bcbb8476e50de3a085894e08f8b0f2f25683b9a72878b0782d68e2baf"
+      "bytes": 610140,
+      "sha256": "2bbf4b3341ddd986a4b9168f595483e186b7035df011de1e7bef34adb8710c66"
     }
   },
   "substitutions": {
     "type": "text-to-motion: the live library (2026-12-17) has no typing preset (searches: typ, button, keyboard-adjacent). Closest preset, not used: 33 Chair Sit Idle Male.",
     "read": "text-to-motion: no reading preset (searches: read, book). Closest preset, not used: 32/33 Chair Sit Idle.",
-    "write": "text-to-motion: no writing/whiteboard preset (searches: writ, point). Closest preset, not used: 310 Talk with Left Hand Raised.",
-    "play": "text-to-motion: no arcade preset (searches: play, game). Only match was 45 Indoor Play (not arcade-specific), not used."
+    "write": "text-to-motion (take 3): no writing/whiteboard preset (searches: writ, point, draw, paint, wip, clean, knock, and the 45 DailyActions/Interacting presets). Closest preset, not used: 310 Talk with Left Hand Raised.",
+    "play": "text-to-motion: no arcade preset (searches: play, game). Only match was 45 Indoor Play (not arcade-specific), not used.",
+    "idle-wait": "preset 243 Idle 3 replaces preset 0 Idle, which turned the hips -82..+12 deg and showed its back mid-loop; presets 11 (arm held out stiffly) and 244 (14 s, head-down fidget) were also tried."
   },
   "rejectedAttempts": [
     {
@@ -172,11 +203,60 @@
       "animationTaskId": "01a284fa-4a0a-711b-95cb-ad6e8301c584",
       "credits": 13,
       "reason": "Open palm raised and almost static across the clip; read as \"stop\" rather than writing."
+    },
+    {
+      "clip": "write",
+      "attempt": 2,
+      "motionTaskId": "01a284fd-8909-77ff-a79f-0cb3b4c8a95f",
+      "animationTaskId": "01a284fd-fa4f-7293-b017-960bdd735316",
+      "credits": 13,
+      "reason": "Right arm moved 4 deg, forearm 9 deg, hand 7 deg over the clip: a raised open palm, not strokes (task review round 1)."
+    },
+    {
+      "clip": "idle-wait",
+      "attempt": 1,
+      "actionIds": [
+        0
+      ],
+      "animationTaskId": "01a284f9-d676-70da-bed7-c654e316e641",
+      "credits": 3,
+      "reason": "Hips yaw -82..+12 deg; shows its back by 75% of the loop, clashing with fixed atlas views."
+    },
+    {
+      "clip": "idle-wait",
+      "attempt": 2,
+      "actionIds": [
+        11
+      ],
+      "animationTaskId": "01a28506-414e-7345-b75f-6753f195097b",
+      "credits": 3,
+      "reason": "Steady but holds the left arm stiffly out to the side."
+    },
+    {
+      "clip": "idle-wait",
+      "attempt": 3,
+      "actionIds": [
+        12
+      ],
+      "animationTaskId": "01a28506-43d0-7106-b836-e0874a4aa72f",
+      "credits": 3,
+      "reason": "Large stretching arm motion (arms up to 145 deg)."
+    },
+    {
+      "clip": "idle-wait",
+      "attempt": 5,
+      "actionIds": [
+        244
+      ],
+      "animationTaskId": "01a28507-dab4-705d-bfad-ae7a319374a4",
+      "credits": 3,
+      "reason": "Usable, but 14 s with a head-down fidget; 243 is calmer and faces forward."
     }
   ],
   "optimize": {
     "script": "scripts/iso-assets/optimize-character.mjs",
-    "what": "Base-colour texture resized 2048 -> 1024 px (JPEG q85), dedup + prune. No simplify or weld, so mesh, skin weights, skeleton and animation are byte-for-byte what Meshy produced apart from the texture. Raw GLBs (3.3-3.7 MB each) never entered git."
+    "what": "Base-colour texture: neutral-grey (clothing) texels lifted to a #D9D9D9 mean (--lift-grey 217, scale 1.6287, soft ramp at the skin/hair/shoe thresholds; saturated and dark texels untouched), then resized 2048 -> 1024 px (JPEG q85); dedup + prune. No simplify or weld, so mesh, skin weights, skeleton and animation are what Meshy produced. Raw GLBs (3.3-4.0 MB each) never entered git.",
+    "command": "node scripts/iso-assets/optimize-character.mjs --in <raw.glb> --out <file> --lift-grey 217"
   },
   "docs": {
     "checkedAt": "2026-12-17",
@@ -212,5 +292,10 @@
       "Retention confirmed: result URLs expire at expires_at, 3 days after the task finishes (14 days on a Studio team). Every GLB was downloaded the same hour.",
       "Credits per call came from the account price list (get_balance), not the docs pages, which defer to Pricing: rig 5, animate 3 per action, text-to-motion prime 10, check_rigging 1."
     ]
+  },
+  "revision": {
+    "round": 2,
+    "date": "2026-12-17",
+    "reason": "Task review round 1 (VERDICT FAIL): clothing albedo was mid grey (~#858585), write clip had no stroke motion, idle-wait swung the hips -82..+12 deg."
   }
 }
