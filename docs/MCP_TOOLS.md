@@ -695,7 +695,10 @@ Structured question rounds work on Ideas, Proposals, Tasks and Documents. A roun
   resolving the Idea's elaboration closes it.
 
 `chorus_get_task`, `chorus_get_proposal` and `chorus_get_document` include
-`questionRounds: { open, pendingRoundUuid }`. On Ideas the elaboration tools above keep their legacy
+`questionRounds: { open, pendingRoundUuid }`. `pendingRoundUuid` names the open round, preferring
+one still `pending_answers`. On a Proposal, Task or Document it can therefore name an `answered` round
+that is waiting for its opener to resolve or withdraw it, not for answers. On Ideas the elaboration
+tools above keep their legacy
 statuses (`pending_answers`, `answered`, `validated`). A round resolved while required questions were
 still unanswered (a skipped Idea) reads `pending_answers`, but it stays closed. Answering it fails with
 `ROUND_CLOSED` and a message saying the Idea's elaboration is already resolved.
@@ -755,7 +758,7 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 **Input**: `{ targetType, targetUuid }`
 
-**Output**: `{ targetType, targetUuid, open, pendingRoundUuid, rounds: [...] }`
+**Output**: `{ targetType, targetUuid, open, pendingRoundUuid, rounds: [...] }`. On a Proposal, Task or Document, `pendingRoundUuid` can name an `answered` round that is waiting for its opener to resolve it (see [Question rounds](#question-rounds)).
 
 ### chorus_resolve_question_round
 

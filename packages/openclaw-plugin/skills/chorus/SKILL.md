@@ -241,7 +241,7 @@ also need `<target>:write`, and answering and reading need `<target>:read`.
 |------|---------|
 | `chorus_ask_questions` | Open a round on `targetType` + `targetUuid` (1-15 questions, 2-5 options each; do not add "Other", the UI adds it) |
 | `chorus_answer_questions` | Answer an open round. Without `roundUuid` the target's single pending round (else its single answered one) is used; pass `roundUuid` when several match, or you get `INVALID_PARAM` |
-| `chorus_get_questions` | Read every round on a target, with answers, plus `open` and `pendingRoundUuid` |
+| `chorus_get_questions` | Read every round on a target, with answers, plus `open` and `pendingRoundUuid`. On a Proposal, Task or Document, `pendingRoundUuid` can name an `answered` round that is waiting for its opener to resolve it, not for answers |
 | `chorus_resolve_question_round` | The opener closes an answered Proposal, Task or Document round after using the answers |
 | `chorus_withdraw_question_round` | The opener withdraws a round that is no longer needed (on an Idea, its current owner or an `idea:admin` gateway instead) |
 
