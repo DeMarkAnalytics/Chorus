@@ -698,9 +698,10 @@ Structured question rounds work on Ideas, Proposals, Tasks and Documents. A roun
 `questionRounds: { open, pendingRoundUuid }`. `pendingRoundUuid` names the open round, preferring
 one still `pending_answers`. On a Proposal, Task or Document it can therefore name an `answered` round
 that is waiting for its opener to resolve or withdraw it, not for answers. On Ideas the elaboration
-tools above keep their legacy statuses (`pending_answers`, `answered`, `validated`). A round resolved while required questions were
-still unanswered (a skipped Idea) reads `pending_answers`, but it stays closed. Answering it fails with
-`ROUND_CLOSED` and a message saying the Idea's elaboration is already resolved.
+tools above keep their legacy statuses (`pending_answers`, `answered`, `validated`). A round
+resolved while required questions were still unanswered (a skipped Idea) reads `pending_answers`,
+but it stays closed. Answering it fails with `ROUND_CLOSED` and a message saying the Idea's
+elaboration is already resolved.
 
 Service refusals come back with `isError: true` and the text
 `{"error": {"code", "message"}}`. The code is one of `NOT_OWNER`, `ROUND_NOT_FOUND`, `ROUND_CLOSED`,
