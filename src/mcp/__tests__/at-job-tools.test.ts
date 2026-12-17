@@ -232,6 +232,19 @@ describe("MCP at job tools", () => {
     expect(db.atJob.create).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["chorus_admin_create_at_job", () => ({ ...input, runAt: tomorrowNine.toISOString() })],
+    ["chorus_admin_update_at_job", () => ({ atJobUuid, name: "Renamed", runAt: tomorrowNine.toISOString() })],
+    ["chorus_preview_at_time", () => ({ when: "tomorrow 9am", timezone: "America/Phoenix", runAt: tomorrowNine.toISOString() })],
+  ])("rejects a client-computed runAt on %s instead of stripping it", async (name, args) => {
+    await withClient(admin(), async (client) => {
+      expect(errorText(await callTool(client, name, args()))).toContain("runAt");
+    });
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.atJob.create).not.toHaveBeenCalled();
+    expect(db.atJob.update).not.toHaveBeenCalled();
+  });
+
   it("rejects a past time on update and leaves the job unchanged", async () => {
     await withClient(admin(), async (client) => {
       const result = await callTool(client, "chorus_admin_update_at_job", { atJobUuid, local: "2026-12-04T09:00" });

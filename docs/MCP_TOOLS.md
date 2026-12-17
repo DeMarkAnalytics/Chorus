@@ -2043,7 +2043,7 @@ An at job creates one task from a template at a single future time, then deletes
 
 All nine tools require `project:admin`. `chorus_get_at_job` requires viewer access to the job's project, and `chorus_list_at_jobs` returns only jobs in accessible projects. Mutations require project management access. `chorus_preview_at_time` does not read any project.
 
-The run time is always text that the server resolves, so clients never compute an instant. Give exactly one of:
+The run time is always text that the server resolves, so clients never compute an instant. The tools, like the REST routes, reject unknown fields such as `runAt`. Give exactly one of:
 
 - `when`: a phrase such as `"tomorrow 9am"`, `"friday 17:00"` or `"in 2 hours"`, read against the current wall clock in `timezone`. Phrases resolve forward, so `"9am"` after 9am means tomorrow.
 - `local`: an ISO date-time such as `"2026-12-18T09:00"`. It is a wall clock in `timezone` unless it ends in `Z` or an offset.

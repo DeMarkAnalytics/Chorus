@@ -19,7 +19,11 @@ const atJobIdentitySchema = z.object({
   atJobUuid: z.string().uuid().describe("At job UUID"),
 });
 // Run time is text; the server resolves it with resolveAtTime. Clients never send an instant.
-}).strict();
+const atTimeFields = z.object({
+  when: z.string().optional().describe('Relative or natural phrase, e.g. "tomorrow 9am" or "in 2 hours". Give exactly one of when and local.'),
+  local: z.string().optional().describe("ISO date-time, e.g. 2026-12-18T09:00. Wall clock in timezone unless it ends in Z or an offset."),
+  timezone: z.string().describe("IANA time zone, e.g. America/Phoenix"),
+});
 const atJobFields = atTimeFields.extend({
   name: z.string().describe("At job name"),
   assigneeUuid: z.string().uuid().describe("Agent UUID with task:write and project editor access"),
@@ -64,17 +68,18 @@ export function registerAtJobTools(server: McpServer, auth: AgentAuthContext): v
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_preview_at_time", {
     description: "Resolve a one-time run time (phrase or ISO date-time in a time zone) without saving. Returns the instant, wall clock, and any DST adjustment. Use before creating or retiming an at job.",
-    inputSchema: atTimeFields,
+    // Strict like REST: an unknown key such as a client-computed runAt is rejected, not stripped.
+    inputSchema: atTimeFields.strict(),
   }, async (input) => jsonResult(atJobService.resolveAtJobTime(companyUuid, actor, input)));
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_admin_create_at_job", {
     description: "Create a one-time at job that creates a task from the template once at the resolved run time, then deletes itself. Rejects a past time.",
-    inputSchema: atJobFields.extend({ projectUuid: projectUuidSchema }),
+    inputSchema: atJobFields.extend({ projectUuid: projectUuidSchema }).strict(),
   }, async (input) => jsonResult(await atJobService.createAtJob(companyUuid, managingActor, input)));
 
   registerPermissionedTool(server, auth, "project:admin", "chorus_admin_update_at_job", {
     description: "Update supplied fields on an at job. A new when or local re-resolves the run time and re-arms a missed job; changing timezone requires a new run time. A supplied template replaces the existing one.",
-    inputSchema: atJobFields.partial().extend(atJobIdentitySchema.shape),
+    inputSchema: atJobFields.partial().extend(atJobIdentitySchema.shape).strict(),
   }, async ({ atJobUuid, ...updates }) =>
     jsonResult(await atJobService.updateAtJob(companyUuid, managingActor, atJobUuid, updates)));
 
