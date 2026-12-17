@@ -2,7 +2,7 @@ import { Document } from '@gltf-transform/core';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { glbStats, makeIO } from '../lib.mjs';
-import { optimizeCharacterGlb } from '../optimize-character.mjs';
+import { liftGrey, optimizeCharacterGlb } from '../optimize-character.mjs';
 
 // A tiny skinned, animated character stand-in: a fan of triangles bound to two joints, a rotation clip
 // on the child joint, and a patterned 2048 px base-colour texture for the resize to act on.
@@ -58,5 +58,29 @@ describe('optimize-character', () => {
     const [prim] = doc.getRoot().listMeshes()[0].listPrimitives();
     expect(prim.getAttribute('JOINTS_0').getCount()).toBe(1200);
     expect(doc.getRoot().listAnimations()[0].listChannels()[0].getTargetNode().getName()).toBe('Spine');
+  }, 60_000);
+
+  it('lifts mid-grey clothing texels to the target mean and leaves skin and dark texels alone', async () => {
+    // Three bands: clothing grey #808080, skin #F8B088, hair/shoes #111111.
+    const w = 64, h = 48, px = Buffer.alloc(w * h * 3);
+    const bands = [[128, 128, 128], [248, 176, 136], [17, 17, 17]];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set(bands[Math.floor(y / 16)], (y * w + x) * 3);
+    const png = await sharp(px, { raw: { width: w, height: h, channels: 3 } }).png().toBuffer();
+    const r = await liftGrey(png, 217);
+    expect(r.meanBefore).toBe(128);
+    expect(r.meanAfter).toBeGreaterThanOrEqual(216);
+    expect(r.meanAfter).toBeLessThanOrEqual(218);
+    const { data } = await sharp(Buffer.from(r.image)).raw().toBuffer({ resolveWithObject: true });
+    const at = (y) => [...data.subarray((y * w + 5) * 3, (y * w + 5) * 3 + 3)];
+    expect(at(8)).toEqual([217, 217, 217]);
+    expect(at(24)).toEqual([248, 176, 136]);
+    expect(at(40)).toEqual([17, 17, 17]);
+  });
+
+  it('applies --lift-grey to the GLB base colour and reports the means', async () => {
+    const { lift, problems } = await optimizeCharacterGlb(await buildSkinnedGlb({ textureSize: 256 }), { liftGreyTo: 217 });
+    expect(problems).toEqual([]);
+    expect(lift).toMatchObject({ target: 217 });
+    await expect(optimizeCharacterGlb(await buildSkinnedGlb({ textureSize: 64 }), { liftGreyTo: 400 })).rejects.toThrow(/1-255/);
   }, 60_000);
 });
