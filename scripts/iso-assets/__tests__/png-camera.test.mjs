@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Scene } from 'three';
+import { Color, Scene, Vector3 } from 'three';
 import sharp from 'sharp';
 import { CAMERA, LIGHTS, addLights, makeCamera } from '../camera.mjs';
 import { sha256 } from '../lib.mjs';
@@ -46,5 +46,15 @@ describe('camera module', () => {
     expect([key.color.getHexString(), ...key.position.toArray()]).toEqual(['fff4e0', -4, 8, 5]);
     expect(key.castShadow).toBe(false);
     expect(fill.intensity).toBe(LIGHTS.fill.intensity);
+  });
+
+  it('leaves a key-shadowed side face at about 70% of the key-lit one in linear light', () => {
+    const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    const { key, fill } = LIGHTS;
+    const side = lum(new Color(fill.sky).add(new Color(fill.ground)).multiplyScalar(0.5)) * fill.intensity; // a vertical face sees half sky, half ground
+    const dir = new Vector3(...key.position).normalize();
+    const ratio = side / (side + lum(new Color(key.color)) * key.intensity * dir.z); // the +z face is the one the key lights
+    expect(ratio).toBeGreaterThan(0.68);
+    expect(ratio).toBeLessThan(0.72);
   });
 });

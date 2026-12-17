@@ -1,7 +1,7 @@
 // Synthetic test input for the iso tooling: a textured sphere on a plinth, over the optimize caps (>3000 tris, 2048px texture). Not a Meshy asset.
 import { Document } from '@gltf-transform/core';
 import sharp from 'sharp';
-import { rng } from './camera.mjs';
+import { rng } from './rng.mjs';
 import { makeIO } from './lib.mjs';
 
 function sphere(radius, cy, segW, segH) {

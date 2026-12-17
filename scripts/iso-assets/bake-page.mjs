@@ -5,7 +5,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { AO, addLights, makeCamera, rng } from './camera.mjs';
+import { AO, addLights, makeCamera } from './camera.mjs';
+import { rng } from './rng.mjs';
 
 const dpr1 = []; // { id, deg, frame, imageData } kept for the contact sheet
 
