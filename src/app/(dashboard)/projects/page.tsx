@@ -879,16 +879,19 @@ export default function ProjectsPage() {
 
     // Rewriting sortOrder over the whole visible group makes the comparator reproduce `next`.
     const previous = new Map(list.map((p) => [p.uuid, p.sortOrder]));
-    const applyOrder = (order: Map<string, number | null>) =>
+    // With `onlyIf`, a row is rewritten only while it still holds that value (a refetch may have replaced it).
+    const applyOrder = (order: Map<string, number | null>, onlyIf?: Map<string, number | null>) =>
       setProjects((current) =>
         current.map((p) => {
           const sortOrder = order.get(p.uuid);
-          return sortOrder === undefined ? p : { ...p, sortOrder };
+          if (sortOrder === undefined || (onlyIf && onlyIf.get(p.uuid) !== p.sortOrder)) return p;
+          return { ...p, sortOrder };
         }),
       );
 
+    const optimistic = new Map<string, number | null>(next.map((p, i) => [p.uuid, i]));
     projectReorderInFlight.current = true;
-    applyOrder(new Map(next.map((p, i) => [p.uuid, i])));
+    applyOrder(optimistic);
     try {
       const res = await fetch(`/api/projects/${draggableId}/position`, {
         method: "PATCH",
@@ -901,9 +904,9 @@ export default function ProjectsPage() {
         applyOrder(new Map(json.data.projects.map((p: { uuid: string; sortOrder: number | null }) => [p.uuid, p.sortOrder])));
       }
     } catch {
-      applyOrder(previous); // instant rollback; the refetch below replaces it with the server's order
-      void fetchData(); // a rejected save (409, 404) or a refetch that landed mid-save leaves this view stale
+      applyOrder(previous, optimistic); // rows a refetch already refreshed keep their server value
       toast.error(t("projectGroups.projectReorderFailed"));
+      await fetchData(); // a rejected save (409, 404) leaves this view stale; the guard stays held until it lands
     } finally {
       projectReorderInFlight.current = false;
     }
@@ -918,6 +921,9 @@ export default function ProjectsPage() {
 
     // Dropped outside a droppable
     if (!destination) return;
+
+    // A cross-group move would race the pending save's positions
+    if (destination.droppableId !== source.droppableId && projectReorderInFlight.current) return;
 
     // Dropped in the same group: reorder in a list layout; a grid has no one-axis drop position
     if (destination.droppableId === source.droppableId) {

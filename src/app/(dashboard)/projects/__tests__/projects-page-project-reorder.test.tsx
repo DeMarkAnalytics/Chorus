@@ -56,6 +56,7 @@ const project = (uuid: string, groupUuid: string | null, sortOrder: number | nul
 
 type Call = { url: string; method: string; body: Record<string, unknown> };
 let calls: Call[];
+const failGets = { on: false };
 type Respond = (call: Call) => unknown;
 const okPosition = () => ({ success: true, data: {} });
 
@@ -69,6 +70,7 @@ function mockFetch(groups: unknown[], projects: unknown[], respond: Respond) {
       if (out instanceof Error) throw out;
       return { json: async () => out } as Response;
     }
+    if (failGets.on && !init?.method) throw new Error("offline");
     const data = url.startsWith("/api/projects") ? { data: projects }
       : url.startsWith("/api/project-groups") ? { groups }
       : { data: [] };
@@ -98,6 +100,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   dnd.disabled.clear();
   viewport.mobile = false;
+  failGets.on = false;
   localStorage.clear();
   localStorage.setItem("chorus_projects_expanded_groups", JSON.stringify(["a", "b", "__ungrouped__"]));
 });
@@ -168,14 +171,44 @@ describe("ProjectsPage same-group project reorder (list view)", () => {
     const rows = three();
     await renderPage([group("a")], rows, async () => {
       // someone else reordered the group while the save was in flight
-      rows.splice(0, rows.length, project("p1", "a", 2), project("p2", "a", 0), project("p3", "a", 1));
+      rows.splice(0, rows.length, project("p3", "a", 0), project("p1", "a", 1), project("p2", "a", 2));
       dnd.refetch!();
-      await waitFor(() => expect(names()).toEqual(["Project p2", "Project p3", "Project p1"]));
+      await waitFor(() => expect(names()).toEqual(["Project p3", "Project p1", "Project p2"]));
       return { success: false, error: { code: "CONFLICT" } };
     });
     await drop("p1", "a", 0, "a", 2);
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(names()).toEqual(["Project p2", "Project p3", "Project p1"]);
+    expect(names()).toEqual(["Project p3", "Project p1", "Project p2"]);
+  });
+
+  it("keeps refreshed positions when the follow-up refetch fails too", async () => {
+    const rows = three();
+    await renderPage([group("a")], rows, async () => {
+      rows.splice(0, rows.length, project("p3", "a", 0), project("p1", "a", 1), project("p2", "a", 2));
+      dnd.refetch!();
+      await waitFor(() => expect(names()).toEqual(["Project p3", "Project p1", "Project p2"]));
+      failGets.on = true; // the reconciliation read after the rejection fails
+      return { success: false, error: { code: "CONFLICT" } };
+    });
+    await drop("p1", "a", 0, "a", 2);
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(names()).toEqual(["Project p3", "Project p1", "Project p2"]);
+  });
+
+  it("holds the in-flight guard until the reconciliation refetch lands", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await renderPage([group("a")], three(), () => ({ success: false, error: { code: "CONFLICT" } }));
+    const get = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (!init?.method && String(url).startsWith("/api/projects?")) await gate;
+      return get(url, init);
+    }) as unknown as typeof fetch;
+    await drop("p1", "a", 0, "a", 2);
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await drop("p2", "a", 1, "a", 0); // the refetch is still pending
+    expect(calls).toHaveLength(1);
+    await act(async () => { release(); });
   });
 
   it("refetches the list when the save is rejected", async () => {
@@ -259,6 +292,16 @@ describe("ProjectsPage grid view and permissions", () => {
 });
 
 describe("ProjectsPage cross-group project drop", () => {
+  it("ignores a cross-group drop while a reorder save is in flight", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await renderPage([group("a"), group("b")], [project("p1", "a", 0), project("p2", "a", 1), project("t1", "b", 0)], async () => { await gate; return okPosition(); });
+    await drop("p1", "a", 0, "a", 1);
+    await drop("p2", "a", 0, "b", 0);
+    expect(screen.queryByTestId("move-dialog")).toBeNull();
+    await act(async () => { release(); });
+  });
+
   const moveBody = () => calls.find((c) => c.url.endsWith("/group"))!;
 
   it.each([
