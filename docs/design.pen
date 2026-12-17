@@ -180769,6 +180769,18 @@
         },
         {
           "type": "text",
+          "id": "isoz095",
+          "name": "Decision",
+          "content": "Decision (BillW, 2026-12-17): look approved. Floors and walls (floor-carpet, floor-wood, wall-full, wall-half) switch to renderer-drawn (idea 3a028748); the Meshy list is 23 models. Desks use frame class T. Full Meshy textures come at final creation; this mock stays preview-only.",
+          "fill": "#2F7A4F",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "600",
+          "textGrowth": "fixed-width",
+          "width": 1486
+        },
+        {
+          "type": "text",
           "id": "isoz070",
           "name": "Caveat",
           "content": "Preview only — no Meshy texture. Each model is rendered in ONE flat matte palette colour (“palette clay”) so the palette and light rig can be judged; refine (≈10 credits per model) would add Meshy’s own texture. Contact shadows (charcoal #3A3A3C at 30%) and the agent are composited here the way the renderer will draw them; they are not in the baked PNGs.",
