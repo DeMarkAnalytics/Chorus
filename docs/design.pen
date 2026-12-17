@@ -180771,7 +180771,7 @@
           "type": "text",
           "id": "isoz095",
           "name": "Decision",
-          "content": "Decision (BillW, 2026-12-17): look approved. Floors and walls (floor-carpet, floor-wood, wall-full, wall-half) switch to renderer-drawn (idea 3a028748); the Meshy list is 23 models. Desks use frame class T. Full Meshy textures come at final creation; this mock stays preview-only.",
+          "content": "Decision (BillW, 2026-12-17): look approved. Floors and walls (floor-carpet, floor-wood, wall-full, wall-half) switch to renderer-drawn (idea 3a028748); the Meshy list is 23 models. Full Meshy textures come at final creation; this mock stays preview-only. Proposed (Marvin, awaiting BillW): desks use frame class T.",
           "fill": "#2F7A4F",
           "fontFamily": "IBM Plex Sans",
           "fontSize": 13,
