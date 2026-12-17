@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Document } from '@gltf-transform/core';
+import { box } from '../make-fixture.mjs';
 import { makeIO } from '../lib.mjs';
 
 export const FIXTURE = fileURLToPath(new URL('../__fixtures__/', import.meta.url));
@@ -26,16 +27,7 @@ export function flipByte(path) {
 
 // A 0.6 m flat-grey cube standing on y = 0, for measuring light ratios per face.
 export async function buildCubeGlb(albedo = 0.5) {
-  const faces = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [0, 0, -1], [1, 0, 0]], [[0, 0, 1], [0, 1, 0], [-1, 0, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
-  const pos = [], nor = [], idx = [];
-  for (const [n, up, right] of faces) {
-    const base = pos.length / 3;
-    for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-      pos.push(...[0, 1, 2].map((i) => (n[i] + up[i] * t + right[i] * s) * 0.3 + (i === 1 ? 0.3 : 0)));
-      nor.push(...n);
-    }
-    idx.push(base, base + 2, base + 1, base, base + 3, base + 2); // counter-clockwise seen from outside
-  }
+  const { pos, nor, idx } = box(0.6, 0.6, 0.6, 0.3);
   const doc = new Document();
   const buffer = doc.createBuffer();
   const acc = (type, array) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);

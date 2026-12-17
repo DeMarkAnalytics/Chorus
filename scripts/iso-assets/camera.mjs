@@ -24,8 +24,14 @@ export const LIGHTS = Object.freeze({
   fill: { sky: 0xefe6d4, ground: 0xa39e93, intensity: 2.8 },
 });
 
-// GTAO parameters for the bake page's AO pass, in metres (the camera is 180 px per metre); radius/blend are the tuned softness.
-export const AO = Object.freeze({ radius: 0.25, distanceExponent: 1, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1, blendIntensity: 0.8 });
+// Tuned GTAO softness for the bake page's AO pass; radius is in metres, the rest stays at three's defaults.
+export const AO = Object.freeze({ radius: 0.25, blendIntensity: 0.8 });
+
+// Mulberry32: a seeded PRNG for reproducible bakes and fixtures (browser-safe, so the bake page can share it).
+export function rng(seed) {
+  let a = seed;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
 
 export function addLights(scene) {
   scene.add(new HemisphereLight(LIGHTS.fill.sky, LIGHTS.fill.ground, LIGHTS.fill.intensity));

@@ -5,35 +5,41 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { AO, addLights, makeCamera } from './camera.mjs';
+import { AO, addLights, makeCamera, rng } from './camera.mjs';
 
 const dpr1 = []; // { id, deg, frame, imageData } kept for the contact sheet
 
-// GTAOPass builds its denoise noise with SimplexNoise, whose permutation table comes from Math.random; a fixed seed keeps the bake byte-reproducible.
+// GTAOPass seeds its denoise noise from Math.random; a fixed seed keeps the bake byte-reproducible.
 function seeded(fn) {
   const real = Math.random;
-  let a = 0x2f6e2b1;
-  Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  Math.random = rng(0x2f6e2b1);
   try { return fn(); } finally { Math.random = real; }
 }
 
-function renderFrame(renderer, scene, holder, deg, dpr, frame) {
+// One render pipeline (lit scene -> GTAO -> sRGB) per frame size; the caller turns `holder` between renders.
+function makePipeline(renderer, scene, dpr, frame) {
   const camera = makeCamera({ dpr, frameW: frame.w, frameH: frame.h, anchorY: frame.anchorY });
   const { widthPx, heightPx } = camera.userData;
   renderer.setSize(widthPx, heightPx, false);
-  holder.rotation.y = (deg * Math.PI) / 180;
   const composer = new EffectComposer(renderer);
   composer.setPixelRatio(1);
   composer.setSize(widthPx, heightPx);
   const ao = seeded(() => new GTAOPass(scene, camera, widthPx, heightPx));
-  ao.updateGtaoMaterial({ radius: AO.radius, distanceExponent: AO.distanceExponent, thickness: AO.thickness, scale: AO.scale, samples: AO.samples, distanceFallOff: AO.distanceFallOff });
+  ao.updateGtaoMaterial({ radius: AO.radius });
   ao.blendIntensity = AO.blendIntensity;
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(ao);
   composer.addPass(new OutputPass());
-  composer.render();
-  composer.dispose();
-  ao.dispose();
+  return {
+    render() {
+      composer.render();
+      return readFrame(renderer, widthPx, heightPx);
+    },
+    dispose() { composer.dispose(); ao.dispose(); },
+  };
+}
+
+function readFrame(renderer, widthPx, heightPx) {
   const gl = renderer.getContext();
   const raw = new Uint8Array(widthPx * heightPx * 4);
   gl.readPixels(0, 0, widthPx, heightPx, gl.RGBA, gl.UNSIGNED_BYTE, raw);
@@ -67,8 +73,10 @@ window.iso = {
     scene.add(holder);
     const frames = [];
     for (const dpr of job.dprs) {
+      const pipeline = makePipeline(renderer, scene, dpr, job.frame);
       for (const deg of job.facings) {
-        const { width, height, rgba } = renderFrame(renderer, scene, holder, deg, dpr, job.frame);
+        holder.rotation.y = (deg * Math.PI) / 180;
+        const { width, height, rgba } = pipeline.render();
         const edge = (x, y) => rgba[(y * width + x) * 4 + 3] !== 0;
         let clipped = false;
         for (let x = 0; x < width && !clipped; x++) clipped = edge(x, 0) || edge(x, height - 1);
@@ -76,6 +84,7 @@ window.iso = {
         frames.push({ deg, dpr, width, height, rgba, clipped });
         if (dpr === 1 && job.keepForSheet) dpr1.push({ id: job.id, deg, frame: job.frame, imageData: new ImageData(new Uint8ClampedArray(rgba), width, height) });
       }
+      pipeline.dispose();
     }
     renderer.dispose();
     renderer.forceContextLoss();
