@@ -29,6 +29,7 @@ export type QuestionRoundActionErrorCode =
   | "INVALID_TARGET"
   | "INVALID_ARGS"
   | "ACCESS_DENIED"
+  | "NOT_FOUND"
   | "FAILED";
 
 export type QuestionRoundStatus = "pending_answers" | "answered" | "resolved" | "withdrawn";

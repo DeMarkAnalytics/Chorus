@@ -96,6 +96,13 @@ describe("question round server actions", () => {
     expect(mocks.withdrawRound).not.toHaveBeenCalled();
   });
 
+  it("reports a missing target as NOT_FOUND, not ACCESS_DENIED", async () => {
+    mocks.denyEntity.mockResolvedValueOnce({ success: false, error: "Task not found" });
+    expect(await resolveQuestionRoundAction("task", "t1", "r1")).toEqual({
+      success: false, code: "NOT_FOUND", error: "Task not found",
+    });
+  });
+
   const OBJ = { not: "x" } as never;
   it.each([
     ["get", () => getQuestionRoundsAction("task", OBJ)],

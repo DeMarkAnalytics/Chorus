@@ -34,7 +34,9 @@ const fail = (code: QuestionRoundActionErrorCode, error: string): ActionFailure 
 const UNAUTHORIZED = fail("UNAUTHORIZED", "Unauthorized");
 const INVALID_TARGET = fail("INVALID_TARGET", "Invalid target type");
 const INVALID_ARGS = fail("INVALID_ARGS", "Invalid arguments");
-const denial = (denied: { error: string }) => fail("ACCESS_DENIED", denied.error);
+// Project access reports a missing target as "<Entity> not found".
+const denial = (denied: { error: string }) =>
+  fail(denied.error.endsWith("not found") ? "NOT_FOUND" : "ACCESS_DENIED", denied.error);
 
 export interface QuestionRoundsData {
   rounds: QuestionRoundResponse[];

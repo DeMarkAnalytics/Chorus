@@ -1574,6 +1574,7 @@
     "withdrawFailed": "Failed to withdraw the question round",
     "errorUnauthorized": "Your session has expired. Sign in again.",
     "errorAccessDenied": "You don't have permission to change this question round.",
+    "errorTargetNotFound": "This item no longer exists. Refresh to see the latest.",
     "errorNotOwner": "Only the opener of this round can resolve or withdraw it.",
     "errorRoundNotFound": "This question round no longer exists. Refresh to see the latest.",
     "errorRoundClosed": "This question round is already closed. Refresh to see the latest.",

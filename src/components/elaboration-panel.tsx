@@ -43,14 +43,16 @@ import {
 } from "@/app/(dashboard)/projects/[uuid]/questions/question-round-actions";
 import { MAX_CUSTOM_TEXT } from "@/lib/action-args";
 import { isImeComposing } from "@/lib/ime";
+import type enMessages from "../../messages/en.json";
 
 // Other option id prefix (when user picks "Other" and provides custom text)
 const OTHER_OPTION_ID = "__other__";
 
 // `questions` keys for action failures a user can act on; other codes show the action's generic message.
-const ACTION_ERROR_KEYS: Partial<Record<QuestionRoundActionErrorCode, string>> = {
+const ACTION_ERROR_KEYS: Partial<Record<QuestionRoundActionErrorCode, keyof (typeof enMessages)["questions"]>> = {
   UNAUTHORIZED: "errorUnauthorized",
   ACCESS_DENIED: "errorAccessDenied",
+  NOT_FOUND: "errorTargetNotFound",
   NOT_OWNER: "errorNotOwner",
   ROUND_NOT_FOUND: "errorRoundNotFound",
   ROUND_CLOSED: "errorRoundClosed",

@@ -162,6 +162,9 @@ describe("QuestionRoundsSection on a Task", () => {
   });
 
   it.each([
+    ["UNAUTHORIZED", zhMessages.questions.errorUnauthorized],
+    ["ACCESS_DENIED", zhMessages.questions.errorAccessDenied],
+    ["NOT_FOUND", zhMessages.questions.errorTargetNotFound],
     ["NOT_OWNER", zhMessages.questions.errorNotOwner],
     ["ROUND_CLOSED", zhMessages.questions.errorRoundClosed],
     ["FAILED", zhMessages.questions.resolveFailed],
