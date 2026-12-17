@@ -20,7 +20,7 @@ Discovery and collaboration tools (`chorus_get_*`, `chorus_list_*`, `chorus_chec
 
 Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` requires `project:read`, plus project `viewer` access and personal-owner scoping at read time. Team membership never grants permissions or project access.
 
-`chorus_list_schedules` and `chorus_get_schedule` are also permission-gated. They require `project:admin` and respect project access.
+`chorus_list_schedules`, `chorus_get_schedule`, `chorus_list_at_jobs`, `chorus_get_at_job` and `chorus_preview_at_time` are also permission-gated. They require `project:admin`. The list and get tools respect project access.
 
 > Note: `chorus_create_tasks` and `chorus_update_task` field edits are public because handler-level assignee / authorship guards enforce who can actually mutate state. Operational status transitions (`in_progress`, `to_verify`) still require the caller to be the task's assignee at the service layer — the permission gate is about tool visibility, not operation authorization.
 
@@ -79,6 +79,15 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_admin_run_schedule_now` | `project:admin` |
 | `chorus_list_schedules` | `project:admin` |
 | `chorus_get_schedule` | `project:admin` |
+| `chorus_preview_at_time` | `project:admin` |
+| `chorus_admin_create_at_job` | `project:admin` |
+| `chorus_admin_update_at_job` | `project:admin` |
+| `chorus_admin_delete_at_job` | `project:admin` |
+| `chorus_admin_pause_at_job` | `project:admin` |
+| `chorus_admin_resume_at_job` | `project:admin` |
+| `chorus_admin_run_at_job_now` | `project:admin` |
+| `chorus_list_at_jobs` | `project:admin` |
+| `chorus_get_at_job` | `project:admin` |
 | `chorus_admin_approve_proposal` | `proposal:admin` |
 | `chorus_admin_close_proposal` | `proposal:admin` |
 | `chorus_admin_verify_task` | `task:admin` |
@@ -2027,6 +2036,76 @@ Call `chorus_admin_create_schedule` with the following arguments to schedule a Q
 ```
 
 Use the returned schedule UUID with `chorus_get_schedule` to inspect its next tick and recent runs. The schedule's time zone is also used to render `{{date}}`, `{{time}}`, and `{{datetime}}` in the task title.
+
+### One-time at jobs
+
+An at job creates one task from a template at a single future time, then deletes itself. If Chorus was down at the run time and the job is more than 90 seconds overdue, it is marked `missed` instead, and its creator is notified. A missed job can be run late or dismissed.
+
+All nine tools require `project:admin`. `chorus_get_at_job` requires viewer access to the job's project, and `chorus_list_at_jobs` returns only jobs in accessible projects. Mutations require project management access. `chorus_preview_at_time` does not read any project.
+
+The run time is always text that the server resolves, so clients never compute an instant. The tools, like the REST routes, reject unknown fields such as `runAt`. Give exactly one of:
+
+- `when`: a phrase such as `"tomorrow 9am"`, `"friday 17:00"` or `"in 2 hours"`, read against the current wall clock in `timezone`. Phrases resolve forward, so `"9am"` after 9am means tomorrow.
+- `local`: an ISO date-time such as `"2026-12-18T09:00"`. It is a wall clock in `timezone` unless it ends in `Z` or an offset.
+
+`timezone` is an IANA zone and is required. Each create, update and preview response includes `resolved`: `{ instant, timezone, wallClock, requestedWallClock, adjustment }`. `adjustment` is `gap-shifted` when the time fell in a DST gap and was moved forward (then `requestedWallClock` holds the time you asked for), `overlap-earlier` when it fell in a DST overlap and the earlier offset was used, and `none` otherwise. A rejected time returns an error message and saves nothing. Over REST the 400 response also carries `error.details.reason`: `past` when the time is more than 5 seconds in the past, `timezone` when the zone is not a valid IANA zone, and `when` when the text could not be parsed, is longer than 200 characters, or both or neither of `when` and `local` were given.
+
+| Tool | Input | Result |
+|------|-------|--------|
+| `chorus_preview_at_time` | `timezone` and one of `when` / `local` | The resolved time, without saving. Use it to confirm a phrase before creating. |
+| `chorus_admin_create_at_job` | `projectUuid`, `name`, `timezone`, one of `when` / `local`, `assigneeUuid`, `template`, optional `enabled` (defaults to `true`; `false` creates it paused) | `{ atJob, resolved }` |
+| `chorus_admin_update_at_job` | `atJobUuid` plus any of `name`, `assigneeUuid`, `template`, `enabled`, `timezone`, `when` / `local` | `{ atJob, resolved }`. `resolved` is `null` unless the time changed. A new time re-arms a missed job to pending and clears `lastError`. Changing `timezone` requires a new `when` or `local`. |
+| `chorus_admin_delete_at_job` | `atJobUuid` | The deleted job. Cancels a pending or paused job, or dismisses a missed one. |
+| `chorus_admin_pause_at_job` | `atJobUuid` | The job with `enabled: false`. A missed job cannot be paused. |
+| `chorus_admin_resume_at_job` | `atJobUuid` | The job with `enabled: true`. If its time passed more than 90 seconds ago, the next tick marks it missed. |
+| `chorus_admin_run_at_job_now` | `atJobUuid` | `{ outcome: "created", taskUuid, taskProjectUuid }` (the job is deleted), or `{ outcome: "failed", error }` (the job is kept with `lastError`). Runs a pending or paused job now, or a missed job late. |
+| `chorus_list_at_jobs` | Optional `projectUuid`, `state` (`pending`, `paused` or `missed`), `page` (default 1), `pageSize` (default and maximum 20) | `{ atJobs, page, pageSize, returned, total }`, soonest run time first. Each row is a summary without the template. |
+| `chorus_get_at_job` | `atJobUuid` | The full job, including its template |
+
+The assignee and template rules are the same as for recurring schedules. The assignee must be an agent with `task:write` and editor access to the project. The template needs a `title` and at least one acceptance criterion, and the job's time zone renders `{{date}}`, `{{time}}` and `{{datetime}}` in the title. The same operations are available over REST under `/api/at-jobs` (`preview`, `[uuid]`, `[uuid]/pause`, `[uuid]/resume`, `[uuid]/run`) for allow-listed dashboard users.
+
+#### Example: from the command line with `chorus mcp call`
+
+There is no separate `chorus` command family for at jobs. Call the tools through the CLI. First preview the phrase:
+
+```bash
+chorus mcp call chorus_preview_at_time '{"when": "tomorrow 9am", "timezone": "America/Phoenix"}'
+```
+
+```json
+{
+  "instant": "2026-12-18T16:00:00.000Z",
+  "timezone": "America/Phoenix",
+  "wallClock": "2026-12-18T09:00:00",
+  "requestedWallClock": "2026-12-18T09:00:00",
+  "adjustment": "none"
+}
+```
+
+Then create the job with the same `when` and `timezone`, and replace the two UUID placeholders:
+
+```bash
+chorus mcp call chorus_admin_create_at_job '{
+  "projectUuid": "<project-uuid>",
+  "name": "Release check",
+  "when": "tomorrow 9am",
+  "timezone": "America/Phoenix",
+  "assigneeUuid": "<agent-uuid>",
+  "template": {
+    "title": "Release check {{date}}",
+    "acceptanceCriteriaItems": [{ "description": "Release notes are verified against the deployed build." }]
+  }
+}'
+```
+
+The response holds `atJob.uuid`. Use it to manage the job:
+
+```bash
+chorus mcp call chorus_list_at_jobs '{"state": "missed"}'
+chorus mcp call chorus_admin_update_at_job '{"atJobUuid": "<at-job-uuid>", "when": "monday 10am"}'
+chorus mcp call chorus_admin_run_at_job_now '{"atJobUuid": "<at-job-uuid>"}'
+chorus mcp call chorus_admin_delete_at_job '{"atJobUuid": "<at-job-uuid>"}'
+```
 
 ### chorus_admin_create_project
 

@@ -15,11 +15,12 @@ describe.skipIf(!databaseUrl)("at job execution on PostgreSQL", () => {
   let assigneeUuid: string;
   let actor: { type: "user"; uuid: string };
   let executeAtJob: typeof import("../at-job-runner.service").executeAtJob;
+  let runAtJobNow: typeof import("../at-job-runner.service").runAtJobNow;
 
   beforeAll(async () => {
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
     state.db = db;
-    ({ executeAtJob } = await import("../at-job-runner.service"));
+    ({ executeAtJob, runAtJobNow } = await import("../at-job-runner.service"));
     companyUuid = (await db.company.create({ data: { name: "at-job-runner-test" } })).uuid;
     const user = await db.user.create({
       data: { companyUuid, oidcSub: companyUuid, email: `${companyUuid}@test.local`, name: "Creator" },
@@ -141,6 +142,21 @@ describe.skipIf(!databaseUrl)("at job execution on PostgreSQL", () => {
     await expect(manual(job.uuid)).resolves.toMatchObject({ outcome: "created" });
     await expect(db.atJob.findUnique({ where: { uuid: job.uuid } })).resolves.toBeNull();
     await expect(manual(job.uuid)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("runs a paused job through the API-facing runAtJobNow and hides another company's job", async () => {
+    const job = await enqueue("Run now API", 60_000, false);
+    await expect(runAtJobNow(companyUuid, actor, job.uuid)).resolves.toEqual({
+      outcome: "created", taskUuid: expect.any(String), taskProjectUuid: projectUuid,
+    });
+    await expect(db.atJob.findUnique({ where: { uuid: job.uuid } })).resolves.toBeNull();
+    const again = await enqueue("Run now API foreign", 60_000);
+    try {
+      await expect(runAtJobNow("00000000-0000-4000-8000-000000000000", actor, again.uuid))
+        .rejects.toMatchObject({ status: 404 });
+    } finally {
+      await db.atJob.delete({ where: { uuid: again.uuid } });
+    }
   });
 
   it("rolls back the created task and claim if recording project activity fails", async () => {
