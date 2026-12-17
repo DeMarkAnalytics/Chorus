@@ -23,8 +23,11 @@ export const PATCH = withErrorHandler(
 
     const { uuid } = await context.params;
     await requireProjectOperation(auth, uuid, "manage_project");
-    const body = await parseBody<{ groupUuid: string | null; confirmationToken?: string }>(request);
+    const body = await parseBody<{ groupUuid: string | null; confirmationToken?: string; afterProjectUuid?: string | null }>(request);
     if (body.groupUuid !== null && (typeof body.groupUuid !== "string" || !body.groupUuid)) return errors.validationError({ groupUuid: "A group UUID or null is required" });
+
+    const after = body.afterProjectUuid;
+    if (after !== undefined && after !== null && (typeof after !== "string" || !after)) return errors.validationError({ afterProjectUuid: "A project UUID or null is required" });
 
     const result = await moveProjectToGroup(
       auth.companyUuid,
@@ -32,6 +35,7 @@ export const PATCH = withErrorHandler(
       body.groupUuid,
       auth,
       body.confirmationToken,
+      after,
     );
 
     if (!result) return errors.notFound("Project or group");

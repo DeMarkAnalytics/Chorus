@@ -297,6 +297,45 @@ export async function accessibleProjectWhere(auth: AuthContext): Promise<Prisma.
   };
 }
 
+// Batch twin of requireProjectOperation(auth, uuid, "manage_project"): the uuids of `projects` the actor may manage,
+// in a fixed number of queries. Keep it in step with computeProjectAccess (parity-tested).
+export async function manageableProjectUuids(
+  auth: AuthContext, projects: { uuid: string; groupUuid: string | null; visibility: string }[],
+): Promise<Set<string>> {
+  const { companyUuid } = auth;
+  const principal = membershipPrincipal(auth);
+  const uuids = projects.map((p) => p.uuid);
+  const groupUuids = [...new Set(projects.flatMap((p) => (p.groupUuid ? [p.groupUuid] : [])))];
+  const [direct, groupRoles, first] = await Promise.all([
+    principal && uuids.length ? prisma.projectMember.findMany({ where: { companyUuid, userUuid: principal, projectUuid: { in: uuids } }, select: { projectUuid: true, role: true } }) : [],
+    principal && groupUuids.length ? prisma.projectGroupMember.findMany({ where: { companyUuid, userUuid: principal, groupUuid: { in: groupUuids } }, select: { groupUuid: true, role: true } }) : [],
+    principal ? firstCompanyUser(companyUuid, prisma, auth) : null,
+  ]);
+  // The automatic-admin fallbacks apply to the company's first user only, so nobody else needs these reads.
+  const isFirst = principal !== null && principal === first;
+  const [adminProjects, adminGroups, liveGroups] = await Promise.all([
+    isFirst && uuids.length ? prisma.projectMember.findMany({ where: { companyUuid, role: "admin", projectUuid: { in: uuids } }, select: { projectUuid: true } }) : [],
+    isFirst && groupUuids.length ? prisma.projectGroupMember.findMany({ where: { companyUuid, role: "admin", groupUuid: { in: groupUuids } }, select: { groupUuid: true } }) : [],
+    isFirst && groupUuids.length ? prisma.projectGroup.findMany({ where: { companyUuid, uuid: { in: groupUuids } }, select: { uuid: true } }) : [],
+  ]);
+  const directRole = new Map(direct.map((m) => [m.projectUuid, m.role]));
+  const hasProjectAdmin = new Set(adminProjects.map((m) => m.projectUuid));
+  const groupRole = new Map(groupRoles.map((m) => [m.groupUuid, m.role]));
+  const hasGroupAdmin = new Set(adminGroups.map((m) => m.groupUuid));
+  const live = new Set(liveGroups.map((g) => g.uuid));
+  const manageable = new Set<string>();
+  for (const p of projects) {
+    const automaticGroupAdmin = p.groupUuid && live.has(p.groupUuid) && !hasGroupAdmin.has(p.groupUuid) && isFirst;
+    const group = automaticGroupAdmin ? "admin" : (p.groupUuid && groupRole.get(p.groupUuid)) || null;
+    const local = directRole.get(p.uuid) ?? null;
+    const automaticProjectAdmin = isFirst && group !== "admin" && local !== "admin"
+      && !hasProjectAdmin.has(p.uuid) && !(p.groupUuid && live.has(p.groupUuid));
+    const level = resolveInheritedAccessLevel(p.visibility, automaticProjectAdmin ? "admin" : local, group);
+    if (levelAtLeast(level, requiredLevelForOperation("manage_project", p.visibility))) manageable.add(p.uuid);
+  }
+  return manageable;
+}
+
 // UUIDs of every project the actor can see — for filtering non-Project tables.
 export async function accessibleProjectUuids(auth: AuthContext): Promise<string[]> {
   const projects = await prisma.project.findMany({

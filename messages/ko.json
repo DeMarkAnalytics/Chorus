@@ -1696,6 +1696,7 @@
       "project_member_removed": "프로젝트 구성원 제거됨",
       "project_visibility_changed": "프로젝트 공개 범위 변경됨",
       "project_group_changed": "프로젝트 그룹 이동됨",
+      "project_reordered": "프로젝트 순서 변경됨",
       "group_created": "그룹 생성됨",
       "group_updated": "그룹 설정 또는 공개 범위 업데이트됨",
       "group_deleted": "그룹 삭제됨",

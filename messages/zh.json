@@ -1696,6 +1696,7 @@
       "project_member_removed": "已移除项目成员",
       "project_visibility_changed": "已修改项目可见性",
       "project_group_changed": "已移动项目分组",
+      "project_reordered": "已调整项目顺序",
       "group_created": "已创建项目组",
       "group_updated": "已更新组设置或可见性",
       "group_deleted": "已删除项目组",

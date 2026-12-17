@@ -74,7 +74,7 @@ function projectRow(overrides: Partial<Project> = {}): Project {
   return {
     id: 1, uuid: PROJECT, companyUuid: COMPANY, name: "Private child",
     description: "Only explicit grants may expose this project", groupUuid: GROUP,
-    visibility: "private", createdByUuid: DIRECT_USER, createdAt: NOW, updatedAt: NOW,
+    visibility: "private", createdByUuid: DIRECT_USER, sortOrder: null, createdAt: NOW, updatedAt: NOW,
     ...overrides,
   };
 }
