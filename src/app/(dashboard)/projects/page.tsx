@@ -48,6 +48,7 @@ import { getProjectInitials, getProjectIconColor, projectIconStyle } from "@/lib
 import { useProjectQuickAccess } from "@/contexts/project-quick-access-context";
 import { ProjectLockIndicator } from "@/components/project-lock-indicator";
 import { readExpandedGroups, writeExpandedGroups } from "./group-expansion-preference";
+import { compareProjectsInGroup } from "@/lib/project-order";
 
 // Types
 interface ProjectData {
@@ -56,6 +57,8 @@ interface ProjectData {
   description: string | null;
   groupUuid: string | null;
   visibility?: string;
+  sortOrder: number | null;
+  canManage?: boolean;
   createdAt: string;
   updatedAt: string;
   counts: {
@@ -492,6 +495,7 @@ function GroupSection({
                           key={project.uuid}
                           draggableId={project.uuid}
                           index={index}
+                          isDragDisabled={project.canManage !== true}
                         >
                           {(provided, snapshot) => (
                             <div
@@ -631,6 +635,7 @@ function UngroupedSection({ projects, onNewProject, viewMode, open, onOpenChange
                             key={project.uuid}
                             draggableId={project.uuid}
                             index={index}
+                            isDragDisabled={project.canManage !== true}
                           >
                             {(provided, snapshot) => (
                               <div
@@ -685,6 +690,7 @@ interface PendingMove {
   sourceGroupName: string;
   targetGroupUuid: string | null;
   targetGroupName: string;
+  afterProjectUuid: string | null;
 }
 
 export default function ProjectsPage() {
@@ -694,6 +700,7 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const groupReorderInFlight = useRef(false);
+  const projectReorderInFlight = useRef(false);
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("chorus_projects_view_mode");
@@ -780,11 +787,12 @@ export default function ProjectsPage() {
     fetchData();
   });
 
-  // Group projects by groupUuid
+  // Group projects by groupUuid, each group in the shared order. The sort is stable and `projects`
+  // keeps the API order (updatedAt desc, id asc), which settles ties.
   const projectsByGroup = new Map<string, ProjectData[]>();
   const ungroupedProjects: ProjectData[] = [];
 
-  for (const project of projects) {
+  for (const project of [...projects].sort(compareProjectsInGroup)) {
     if (project.groupUuid) {
       const existing = projectsByGroup.get(project.groupUuid) || [];
       existing.push(project);
@@ -848,6 +856,48 @@ export default function ProjectsPage() {
     }
   }
 
+  function projectsIn(droppableId: string): ProjectData[] {
+    return droppableId === UNGROUPED_DROPPABLE_ID ? ungroupedProjects : projectsByGroup.get(droppableId) ?? [];
+  }
+
+  async function handleProjectReorder({ destination, draggableId }: DropResult) {
+    if (!destination || projectReorderInFlight.current) return;
+    const list = projectsIn(destination.droppableId);
+    // Find by id: a realtime refetch mid-drag can shift the indexes dnd reports.
+    const from = list.findIndex((p) => p.uuid === draggableId);
+    if (from < 0) return;
+    const next = list.filter((p) => p.uuid !== draggableId);
+    const to = Math.min(destination.index, next.length); // the list may have shrunk mid-drag
+    if (to === from) return;
+    next.splice(to, 0, list[from]);
+    const afterProjectUuid = to === 0 ? null : next[to - 1].uuid;
+
+    // Rewriting sortOrder over the whole visible group makes the comparator reproduce `next`.
+    const previous = new Map(list.map((p) => [p.uuid, p.sortOrder]));
+    const applyOrder = (order: Map<string, number | null>) =>
+      setProjects((current) => current.map((p) => (order.has(p.uuid) ? { ...p, sortOrder: order.get(p.uuid) ?? null } : p)));
+
+    projectReorderInFlight.current = true;
+    applyOrder(new Map(next.map((p, i) => [p.uuid, i])));
+    try {
+      const res = await fetch(`/api/projects/${draggableId}/position`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ afterProjectUuid }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error("reorder rejected");
+      if (Array.isArray(json.data?.projects)) {
+        applyOrder(new Map(json.data.projects.map((p: { uuid: string; sortOrder: number | null }) => [p.uuid, p.sortOrder])));
+      }
+    } catch {
+      applyOrder(previous); // touches only this group's rows, so a refetch that landed meanwhile is kept
+      toast.error(t("projectGroups.projectReorderFailed"));
+    } finally {
+      projectReorderInFlight.current = false;
+    }
+  }
+
   function handleDragEnd(result: DropResult) {
     if (result.type === GROUP_DRAG_TYPE) {
       void handleGroupDragEnd(result);
@@ -858,8 +908,11 @@ export default function ProjectsPage() {
     // Dropped outside a droppable
     if (!destination) return;
 
-    // Dropped in the same group
-    if (destination.droppableId === source.droppableId) return;
+    // Dropped in the same group: reorder in list view; grid view cannot show a one-axis drop
+    if (destination.droppableId === source.droppableId) {
+      if (viewMode === "list") void handleProjectReorder(result);
+      return;
+    }
 
     // Find the project that was dragged
     const project = projects.find((p) => p.uuid === draggableId);
@@ -870,6 +923,8 @@ export default function ProjectsPage() {
         ? null
         : destination.droppableId;
     const sourceGroupUuid = project.groupUuid;
+    const targetList = projectsIn(destination.droppableId);
+    const slot = Math.min(destination.index, targetList.length);
 
     setPendingMove({
       projectUuid: project.uuid,
@@ -877,6 +932,7 @@ export default function ProjectsPage() {
       sourceGroupName: getGroupName(sourceGroupUuid),
       targetGroupUuid,
       targetGroupName: getGroupName(targetGroupUuid),
+      afterProjectUuid: slot === 0 ? null : targetList[slot - 1].uuid,
     });
   }
 
@@ -885,7 +941,7 @@ export default function ProjectsPage() {
     const res = await fetch(`/api/projects/${pendingMove.projectUuid}/group`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ groupUuid: pendingMove.targetGroupUuid, confirmationToken }),
+      body: JSON.stringify({ groupUuid: pendingMove.targetGroupUuid, confirmationToken, afterProjectUuid: pendingMove.afterProjectUuid }),
     });
     const json = await res.json();
     if (!json.success) {
