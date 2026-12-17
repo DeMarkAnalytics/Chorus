@@ -5,6 +5,7 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../messages/en.json";
+import zhMessages from "../../../messages/zh.json";
 import { ProjectAccessProvider } from "@/contexts/project-access-context";
 
 const mocks = vi.hoisted(() => ({
@@ -59,9 +60,9 @@ function loaded(rounds: ReturnType<typeof round>[], viewer = "user-1") {
   return { success: true, data: { rounds, open: !!open, pendingRoundUuid: open?.uuid ?? null, viewer: { type: "user", uuid: viewer } } };
 }
 
-function renderSection(onOpenRoundChange = vi.fn(), level: "editor" | "viewer" = "editor") {
+function renderSection(onOpenRoundChange = vi.fn(), level: "editor" | "viewer" = "editor", locale: "en" | "zh" = "en") {
   render(
-    <NextIntlClientProvider locale="en" messages={messages}>
+    <NextIntlClientProvider locale={locale} messages={locale === "zh" ? zhMessages : messages}>
       <ProjectAccessProvider accessLevel={level}>
         <QuestionRoundsSection targetType="task" targetUuid="task-1" onOpenRoundChange={onOpenRoundChange} />
       </ProjectAccessProvider>
@@ -160,12 +161,44 @@ describe("QuestionRoundsSection on a Task", () => {
     expect(onState).not.toHaveBeenCalledWith(2);
   });
 
-  it("shows the refusal when resolving fails", async () => {
+  it.each([
+    ["UNAUTHORIZED", zhMessages.questions.errorUnauthorized],
+    ["ACCESS_DENIED", zhMessages.questions.errorAccessDenied],
+    ["NOT_FOUND", zhMessages.questions.errorTargetNotFound],
+    ["NOT_OWNER", zhMessages.questions.errorNotOwner],
+    ["ROUND_CLOSED", zhMessages.questions.errorRoundClosed],
+    ["FAILED", zhMessages.questions.resolveFailed],
+    ["INVALID_PARAM", zhMessages.questions.resolveFailed],
+  ])("translates a %s resolve refusal instead of showing the server's English", async (code, shown) => {
     mocks.getRounds.mockResolvedValue(loaded([round("answered")], OPENER));
-    mocks.resolve.mockResolvedValue({ success: false, error: "Only the opener can resolve this question round" });
-    renderSection();
-    await userEvent.click(await screen.findByRole("button", { name: messages.questions.resolve }));
-    expect(await screen.findByText("Only the opener can resolve this question round")).toBeTruthy();
+    mocks.resolve.mockResolvedValue({ success: false, code, error: "English server text" });
+    renderSection(vi.fn(), "editor", "zh");
+    await userEvent.click(await screen.findByRole("button", { name: zhMessages.questions.resolve }));
+    expect(await screen.findByText(shown)).toBeTruthy();
+    expect(screen.queryByText("English server text")).toBeNull();
+  });
+
+  it("translates a withdraw refusal", async () => {
+    mocks.getRounds.mockResolvedValue(loaded([round("pending_answers")], OPENER));
+    mocks.withdraw.mockResolvedValue({ success: false, code: "ROUND_NOT_FOUND", error: "English server text" });
+    renderSection(vi.fn(), "editor", "zh");
+    await userEvent.click(await screen.findByRole("button", { name: zhMessages.questions.withdraw }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(dialog.querySelector("button:last-of-type") as HTMLElement);
+    expect(await screen.findByText(zhMessages.questions.errorRoundNotFound)).toBeTruthy();
+  });
+
+  it.each([
+    ["ROUND_CLOSED", zhMessages.questions.errorRoundClosed],
+    ["INVALID_PARAM", zhMessages.elaboration.submitFailed],
+  ])("translates a %s answer refusal", async (code, shown) => {
+    mocks.getRounds.mockResolvedValue(loaded([round("pending_answers")]));
+    mocks.answer.mockResolvedValue({ success: false, code, error: "English server text" });
+    renderSection(vi.fn(), "editor", "zh");
+    await userEvent.click(await screen.findByText("Three"));
+    await userEvent.click(screen.getByRole("button", { name: zhMessages.elaboration.submitAnswers }));
+    expect(await screen.findByText(shown)).toBeTruthy();
+    expect(screen.queryByText("English server text")).toBeNull();
   });
 
   it("hides resolve and withdraw from anyone but the opener", async () => {

@@ -1572,6 +1572,12 @@
     "withdrawConfirmDescription": "이 라운드의 답변되지 않은 질문이 닫히고 더 이상 제출을 막지 않습니다. 이미 입력된 답변은 유지됩니다.",
     "resolveFailed": "질문 라운드를 해결하지 못했습니다",
     "withdrawFailed": "질문 라운드를 철회하지 못했습니다",
+    "errorUnauthorized": "세션이 만료되었습니다. 다시 로그인하세요.",
+    "errorAccessDenied": "이 질문 라운드를 변경할 권한이 없습니다.",
+    "errorTargetNotFound": "이 항목이 더 이상 존재하지 않습니다. 새로 고쳐 최신 상태를 확인하세요.",
+    "errorNotOwner": "이 라운드를 연 사람만 해결하거나 철회할 수 있습니다.",
+    "errorRoundNotFound": "이 질문 라운드가 더 이상 존재하지 않습니다. 새로 고쳐 최신 상태를 확인하세요.",
+    "errorRoundClosed": "이 질문 라운드는 이미 닫혔습니다. 새로 고쳐 최신 상태를 확인하세요.",
     "pendingBadge": "답변 대기 질문",
     "submitBlocked": "질문 {number}라운드가 아직 열려 있습니다. 제출하려면 먼저 작성자가 해결하거나 철회해야 합니다."
   },

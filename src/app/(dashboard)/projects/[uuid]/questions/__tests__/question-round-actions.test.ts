@@ -68,7 +68,7 @@ describe("question round server actions", () => {
     ["resolve", () => resolveQuestionRoundAction("idea" as never, "i1", "r1")],
     ["withdraw", () => withdrawQuestionRoundAction("bogus" as never, "x", "r1")],
   ])("%s refuses Idea and unknown targets", async (_name, act) => {
-    expect(await act()).toEqual({ success: false, error: "Invalid target type" });
+    expect(await act()).toEqual({ success: false, code: "INVALID_TARGET", error: "Invalid target type" });
     expect(mocks.denyEntity).not.toHaveBeenCalled();
   });
 
@@ -80,7 +80,7 @@ describe("question round server actions", () => {
     ["open targets", () => getOpenQuestionTargetsAction("p", "task")],
   ])("%s refuses without a session", async (_name, act) => {
     mocks.auth = null;
-    expect(await act()).toEqual({ success: false, error: "Unauthorized" });
+    expect(await act()).toEqual({ success: false, code: "UNAUTHORIZED", error: "Unauthorized" });
   });
 
   it.each([
@@ -89,11 +89,18 @@ describe("question round server actions", () => {
     ["withdraw", () => withdrawQuestionRoundAction("document", "d1", "r1")],
   ])("%s needs editor access to the target", async (_name, act) => {
     mocks.denyEntity.mockResolvedValueOnce({ success: false, error: "denied" });
-    expect(await act()).toEqual({ success: false, error: "denied" });
+    expect(await act()).toEqual({ success: false, code: "ACCESS_DENIED", error: "denied" });
     expect(mocks.denyEntity).toHaveBeenCalledWith(mocks.auth, "document", "d1", "editor");
     expect(mocks.answerRound).not.toHaveBeenCalled();
     expect(mocks.resolveRound).not.toHaveBeenCalled();
     expect(mocks.withdrawRound).not.toHaveBeenCalled();
+  });
+
+  it("reports a missing target as NOT_FOUND, not ACCESS_DENIED", async () => {
+    mocks.denyEntity.mockResolvedValueOnce({ success: false, error: "Task not found" });
+    expect(await resolveQuestionRoundAction("task", "t1", "r1")).toEqual({
+      success: false, code: "NOT_FOUND", error: "Task not found",
+    });
   });
 
   const OBJ = { not: "x" } as never;
@@ -108,7 +115,7 @@ describe("question round server actions", () => {
     ["withdraw", () => withdrawQuestionRoundAction("task", OBJ, "r1")],
     ["open targets", () => getOpenQuestionTargetsAction(OBJ, "task")],
   ])("%s refuses an object-shaped or oversized argument before any lookup", async (_name, act) => {
-    expect(await act()).toEqual({ success: false, error: "Invalid arguments" });
+    expect(await act()).toEqual({ success: false, code: "INVALID_ARGS", error: "Invalid arguments" });
     expect(mocks.denyEntity).not.toHaveBeenCalled();
     expect(mocks.denyProject).not.toHaveBeenCalled();
     expect(mocks.roundFindFirst).not.toHaveBeenCalled();
@@ -140,18 +147,18 @@ describe("question round server actions", () => {
     ["withdraw", withdrawQuestionRoundAction, mocks.withdrawRound],
   ] as const)("%s refuses a round that belongs to another target", async (_name, action, service) => {
     mocks.roundFindFirst.mockResolvedValue(null);
-    expect(await action("task", "t1", "r-elsewhere")).toEqual({ success: false, error: "Question round not found" });
+    expect(await action("task", "t1", "r-elsewhere")).toEqual({ success: false, code: "ROUND_NOT_FOUND", error: "Question round not found" });
     expect(service).not.toHaveBeenCalled();
   });
 
-  it("passes a round-service refusal through and hides unexpected errors", async () => {
+  it("passes a round-service refusal and its code through, and hides unexpected errors", async () => {
     mocks.resolveRound.mockRejectedValueOnce(new QuestionRoundError("NOT_OWNER", "Only the opener can resolve this question round"));
     expect(await resolveQuestionRoundAction("task", "t1", "r1")).toEqual({
-      success: false, error: "Only the opener can resolve this question round",
+      success: false, code: "NOT_OWNER", error: "Only the opener can resolve this question round",
     });
     mocks.withdrawRound.mockRejectedValueOnce(new Error("db down"));
     expect(await withdrawQuestionRoundAction("task", "t1", "r1")).toEqual({
-      success: false, error: "Failed to withdraw question round",
+      success: false, code: "FAILED", error: "Failed to withdraw question round",
     });
   });
 
@@ -160,6 +167,6 @@ describe("question round server actions", () => {
     expect(await getOpenQuestionTargetsAction("p", "idea")).toEqual({ success: true, data: ["t1"] });
     expect(mocks.denyProject).toHaveBeenCalledWith(mocks.auth, "p", "viewer");
     expect(mocks.listOpen).toHaveBeenCalledWith("c", "p", "idea");
-    expect(await getOpenQuestionTargetsAction("p", "comment" as never)).toEqual({ success: false, error: "Invalid target type" });
+    expect(await getOpenQuestionTargetsAction("p", "comment" as never)).toEqual({ success: false, code: "INVALID_TARGET", error: "Invalid target type" });
   });
 });

@@ -1572,6 +1572,12 @@
     "withdrawConfirmDescription": "本轮未回答的问题将被关闭，并且不再阻止提交。已给出的回答会保留。",
     "resolveFailed": "解决问题轮次失败",
     "withdrawFailed": "撤回问题轮次失败",
+    "errorUnauthorized": "会话已过期，请重新登录。",
+    "errorAccessDenied": "你没有权限修改此问题轮次。",
+    "errorTargetNotFound": "此内容已不存在。请刷新查看最新内容。",
+    "errorNotOwner": "只有本轮的发起者才能解决或撤回它。",
+    "errorRoundNotFound": "此问题轮次已不存在。请刷新查看最新内容。",
+    "errorRoundClosed": "此问题轮次已关闭。请刷新查看最新内容。",
     "pendingBadge": "有待答问题",
     "submitBlocked": "第 {number} 轮问题仍未关闭。发起者必须先解决或撤回它，才能提交。"
   },

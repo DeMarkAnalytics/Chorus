@@ -1572,6 +1572,12 @@
     "withdrawConfirmDescription": "Unanswered questions in this round will be closed, and it will stop blocking submission. Answers already given are kept.",
     "resolveFailed": "Failed to resolve the question round",
     "withdrawFailed": "Failed to withdraw the question round",
+    "errorUnauthorized": "Your session has expired. Sign in again.",
+    "errorAccessDenied": "You don't have permission to change this question round.",
+    "errorTargetNotFound": "This item no longer exists. Refresh to see the latest.",
+    "errorNotOwner": "Only the opener of this round can resolve or withdraw it.",
+    "errorRoundNotFound": "This question round no longer exists. Refresh to see the latest.",
+    "errorRoundClosed": "This question round is already closed. Refresh to see the latest.",
     "pendingBadge": "Questions pending",
     "submitBlocked": "Question round {number} is still open. Its opener must resolve or withdraw it before this can be submitted."
   },
