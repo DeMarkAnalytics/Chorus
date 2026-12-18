@@ -75,6 +75,25 @@ describe.each([
   });
 });
 
+describe("POST /api/daemon-sessions/cli/:uuid/release — final backendSessionId", () => {
+  const base = { leaseHolder: "h", continuable: true };
+  it("passes a string or null through and omits it when absent", async () => {
+    svc.releaseCliSession.mockResolvedValue({ released: true });
+    expect((await release(req({ ...base, backendSessionId: "conv-B" }), ctx)).status).toBe(200);
+    expect(svc.releaseCliSession).toHaveBeenLastCalledWith(agentAuth, "s-1", { ...base, backendSessionId: "conv-B", usage: null });
+    expect((await release(req({ ...base, backendSessionId: null }), ctx)).status).toBe(200);
+    expect(svc.releaseCliSession).toHaveBeenLastCalledWith(agentAuth, "s-1", { ...base, backendSessionId: null, usage: null });
+    expect((await release(req(base), ctx)).status).toBe(200);
+    expect(svc.releaseCliSession.mock.calls.at(-1)?.[2]).not.toHaveProperty("backendSessionId");
+  });
+  it("422 for an empty, over-long or non-string id (same rules as heartbeat)", async () => {
+    for (const bad of ["", "x".repeat(256), 42]) {
+      expect((await release(req({ ...base, backendSessionId: bad }), ctx)).status).toBe(422);
+    }
+    expect(svc.releaseCliSession).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/daemon-sessions/cli/:uuid/release — usage", () => {
   const body = { leaseHolder: "h", continuable: true, reason: "exit" };
   const usage = { inputTokens: 13, outputTokens: 93, cacheCreationTokens: 1200, cacheReadTokens: 15400, model: "claude-opus-5-5", source: "claude_code" };

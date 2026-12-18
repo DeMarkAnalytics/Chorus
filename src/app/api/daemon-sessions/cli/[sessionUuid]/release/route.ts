@@ -1,7 +1,9 @@
 // src/app/api/daemon-sessions/cli/[sessionUuid]/release/route.ts
 // POST — release the CLI lease on exit (cli-agent-session-sync D2/D4): ends the CLI turn,
 // clears the lease and immediately drains queued instructions to the origin daemon.
-// Agent API key only. Body: { leaseHolder, continuable, reason?, usage? }
+// Agent API key only. Body: { leaseHolder, continuable, reason?, backendSessionId?, usage? }
+// `backendSessionId` (optional): the CLI's authoritative final backend id — a string
+// overwrites the session's (write-once-on-heartbeat) id, null clears it, omitted keeps it.
 // An invalid `usage` is ignored (logged) so CLI version skew never fails a release.
 // 200 → { released: true, continuable, originBound, deliveredTurnUuids }
 // 404 → unknown / foreign session (non-disclosure); 409 → stale leaseHolder / already released.
@@ -23,6 +25,8 @@ const bodySchema = z.object({
   leaseHolder: z.string().min(1).max(128),
   continuable: z.boolean(),
   reason: z.string().max(500).nullish(),
+  // Same format rules as the heartbeat report; null is meaningful here (clear), so not nullish.
+  backendSessionId: z.string().min(1).max(255).nullable().optional(),
   usage: z.unknown().optional(),
 });
 

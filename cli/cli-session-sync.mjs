@@ -476,6 +476,14 @@ export class CliSessionSync {
     const continuable = this.continuable && verdict?.continuable === true;
     const releaseReason = reason ?? (this.signal ? `signal:${this.signal}` : "exit");
     const body = { leaseHolder: this.session.leaseHolder, continuable, reason: continuable ? releaseReason : `${releaseReason}; not continuable: ${verdict?.reason ?? this.ctx.inspection?.reason ?? "unknown"}` };
+    // Authoritative final backend id (adapter opt-in, e.g. agy after `/new` or a failed
+    // ownership recheck): replaces (string) / clears (null) the server's write-once id.
+    const finalId = verdict && Object.prototype.hasOwnProperty.call(verdict, "backendSessionId") ? verdict.backendSessionId : undefined;
+    if (finalId === null || (typeof finalId === "string" && finalId)) {
+      const reported = this.backendIdReported ? this.ctx.backendSessionId : null;
+      if (finalId !== this.ctx.backendSessionId || finalId !== reported) body.backendSessionId = finalId;
+      this.ctx.backendSessionId = finalId;
+    }
     try {
       const usage = this.adapter.turnUsage(this.ctx);
       if (usage) body.usage = usage;
