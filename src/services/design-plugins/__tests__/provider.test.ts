@@ -11,6 +11,18 @@ describe("toDesignResult", () => {
     expect(r).toEqual({ ok: false, code: "editor_not_open", message: "open it" });
   });
 
+  it("recognises a DesignProviderError thrown from another copy of the class", async () => {
+    class OtherBundleError extends Error {
+      name = "DesignProviderError";
+      constructor(readonly code: string, message: string) { super(message); }
+    }
+    expect(await toDesignResult(async () => { throw new OtherBundleError("auth", "bad token"); }))
+      .toEqual({ ok: false, code: "auth", message: "bad token" });
+    // An unknown code is not a provider error.
+    expect(await toDesignResult(async () => { throw new OtherBundleError("weird", "x"); }))
+      .toEqual({ ok: false, code: "upstream", message: "Design provider failed" });
+  });
+
   it("keeps ok:true when the payload carries its own ok key", async () => {
     const r = await toDesignResult(async () => ({ ok: false as const, v: 1 }));
     expect(r).toEqual({ ok: true, v: 1 });

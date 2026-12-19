@@ -47,6 +47,18 @@ export class DesignProviderError extends Error {
   }
 }
 
+const ERROR_CODES: ReadonlySet<string> = new Set<DesignProviderErrorCode>([
+  "unsupported", "auth", "not_found", "editor_not_open", "timeout", "upstream",
+]);
+
+// Structural, not instanceof: instrumentation and route bundles each hold their own copy of the class.
+function isDesignProviderError(e: unknown): e is DesignProviderError {
+  if (e instanceof DesignProviderError) return true;
+  const o = e as { name?: unknown; code?: unknown; message?: unknown } | null;
+  return typeof o === "object" && o !== null && o.name === "DesignProviderError" &&
+    typeof o.code === "string" && ERROR_CODES.has(o.code) && typeof o.message === "string";
+}
+
 export type ConfigValidation =
   | { ok: true; config: Record<string, unknown> }
   | { ok: false; error: string };
@@ -79,7 +91,7 @@ export async function toDesignResult<T extends object>(run: () => Promise<T>): P
   try {
     return { ...(await run()), ok: true };
   } catch (e) {
-    if (e instanceof DesignProviderError) return { ok: false, code: e.code, message: e.message };
+    if (isDesignProviderError(e)) return { ok: false, code: e.code, message: e.message };
     const name = (e as { name?: unknown } | null)?.name;
     if (name === "AbortError" || name === "TimeoutError") {
       return { ok: false, code: "timeout", message: "Design provider timed out" };
