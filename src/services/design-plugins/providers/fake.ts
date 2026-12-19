@@ -110,7 +110,8 @@ export function createFakeProvider(): FakeDesignProvider {
     },
 
     agentConnection(ctx): AgentConnectionHint {
-      const url = typeof ctx.config.mcpUrl === "string" ? ctx.config.mcpUrl : `${baseUrl(ctx.config)}/mcp`;
+      const base = baseUrl(ctx.config);
+      const url = typeof ctx.config.mcpUrl === "string" ? ctx.config.mcpUrl : `${base}/mcp`;
       return {
         serverName: "fake-design",
         transport: "http",
@@ -122,7 +123,7 @@ export function createFakeProvider(): FakeDesignProvider {
           claudeCode: `claude mcp add --transport http fake-design ${url} --header "Authorization: Bearer <YOUR_DESIGN_TOKEN>"`,
           codex: `codex mcp add fake-design --url ${url} --bearer-token-env-var DESIGN_TOKEN`,
         },
-        docsUrl: `${baseUrl(ctx.config)}/docs/mcp`,
+        docsUrl: `${base}/docs/mcp`,
       };
     },
   };

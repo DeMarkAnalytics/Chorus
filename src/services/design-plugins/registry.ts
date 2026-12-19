@@ -1,6 +1,6 @@
 import logger from "@/lib/logger";
 import type { DesignProvider } from "./provider";
-import { createFakeProvider, FAKE_PROVIDER_ID } from "./providers/fake";
+import { createFakeProvider } from "./providers/fake";
 
 const log = logger.child({ module: "design-plugins" });
 
@@ -63,5 +63,3 @@ export function resetDesignProvidersForTests(): void {
   state.factories.clear();
   state.initialized = false;
 }
-
-export { FAKE_PROVIDER_ID };

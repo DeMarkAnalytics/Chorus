@@ -16,21 +16,23 @@ export class SecretBoxError extends Error {
 
 export type SecretBoxStatus = { available: true } | { available: false; reason: "key_missing" | "key_invalid" };
 
-function loadKey(): Buffer {
+function readKey(): { key: Buffer } | { reason: "key_missing" | "key_invalid"; message: string } {
   const raw = process.env[KEY_ENV]?.trim();
-  if (!raw) throw new SecretBoxError("key_missing", `${KEY_ENV} is not set; credential storage is disabled`);
+  if (!raw) return { reason: "key_missing", message: `${KEY_ENV} is not set; credential storage is disabled` };
   const key = Buffer.from(raw, "base64");
-  if (key.length !== 32) throw new SecretBoxError("key_invalid", `${KEY_ENV} must be 32 bytes, base64-encoded`);
-  return key;
+  if (key.length !== 32) return { reason: "key_invalid", message: `${KEY_ENV} must be 32 bytes, base64-encoded` };
+  return { key };
+}
+
+function loadKey(): Buffer {
+  const result = readKey();
+  if ("key" in result) return result.key;
+  throw new SecretBoxError(result.reason, result.message);
 }
 
 export function getSecretBoxStatus(): SecretBoxStatus {
-  try {
-    loadKey();
-    return { available: true };
-  } catch (e) {
-    return { available: false, reason: (e as SecretBoxError).code as "key_missing" | "key_invalid" };
-  }
+  const result = readKey();
+  return "key" in result ? { available: true } : { available: false, reason: result.reason };
 }
 
 // Stored form: v1:<iv>:<tag>:<ciphertext>, each part base64.
@@ -45,12 +47,13 @@ export function encryptSecret(plaintext: string): string {
 export function decryptSecret(stored: string): string {
   const key = loadKey();
   const parts = stored.split(":");
-  if (parts.length !== 4) throw new SecretBoxError("malformed", "Stored secret is malformed");
+  const malformed = () => new SecretBoxError("malformed", "Stored secret is malformed");
+  if (parts.length !== 4) throw malformed();
   const [version, ivB64, tagB64, bodyB64] = parts;
   if (version !== VERSION) throw new SecretBoxError("unsupported_version", `Unsupported secret version ${version}`);
   const iv = Buffer.from(ivB64, "base64");
   const tag = Buffer.from(tagB64, "base64");
-  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) throw new SecretBoxError("malformed", "Stored secret is malformed");
+  if (iv.length !== IV_BYTES || tag.length !== TAG_BYTES) throw malformed();
   try {
     const decipher = createDecipheriv("aes-256-gcm", key, iv);
     decipher.setAuthTag(tag);
