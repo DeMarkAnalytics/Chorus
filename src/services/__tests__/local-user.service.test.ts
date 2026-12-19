@@ -283,6 +283,7 @@ describe("admin, tenant, state, and last-admin guards", () => {
     expectLocked();
     expect(fixture.tx.user.update).toHaveBeenCalledWith({ where: { uuid: "target-a" }, data: { status: "deleted", deletedAt: expect.any(Date), username: null, localEmail: null, passwordHash: null, workspaceAdmin: false, sessionVersion: { increment: 1 } } });
     expect(fixture.tx.userCredentialToken.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: "tenant-a", userUuid: "target-a" } });
+    expect(fixture.tx.designCredential.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: "tenant-a", actorType: "user", actorUuid: "target-a" } });
     expect(result.user.uuid).toBe("target-a");
     expect(result.user.status).toBe("deleted");
     expectNoSecrets(result);

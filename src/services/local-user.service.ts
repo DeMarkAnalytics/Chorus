@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
 import type { User } from "@/generated/prisma/client";
+import { deleteActorCredentials } from "@/services/design-plugins/credential-cleanup";
 import type { AuthContext, SuperAdminAuthContext } from "@/types/auth";
 import type { CredentialLink, CredentialPurpose, InitialAdminMutationResult, InitialAdminState, LocalUserDto, LocalUserMutationResult, LocalUserStatus } from "@/types/local-user";
 
@@ -196,6 +197,7 @@ export async function manageInitialAdmin(auth: SuperAdminAuthContext, companyUui
         passwordHash: null, workspaceAdmin: false, sessionVersion: { increment: 1 },
       } });
       await tx.userCredentialToken.deleteMany({ where: { companyUuid, userUuid: state.user.uuid } });
+      await deleteActorCredentials(tx, companyUuid, { actorType: "user", actorUuid: state.user.uuid });
       await audit(tx, companyUuid, "super_admin", auth.email, state.user.uuid, revokedAction);
     }
     if (body.action === "revoke") return { user: null, manageable: true };
@@ -267,6 +269,7 @@ export async function removeLocalUser(auth: AuthContext, uuid: string): Promise<
     // this deleted UUID. A later invitation always inserts a fresh account.
     const user = await tx.user.update({ where: { uuid }, data: { status: "deleted", deletedAt: new Date(), username: null, localEmail: null, passwordHash: null, workspaceAdmin: false, sessionVersion: { increment: 1 } } });
     await tx.userCredentialToken.deleteMany({ where: { companyUuid: auth.companyUuid, userUuid: uuid } });
+    await deleteActorCredentials(tx, auth.companyUuid, { actorType: "user", actorUuid: uuid });
     await audit(tx, auth.companyUuid, "user", auth.actorUuid, uuid, "local_user_removed");
     return { user: publicLocalUser(user) };
   }, uuid);

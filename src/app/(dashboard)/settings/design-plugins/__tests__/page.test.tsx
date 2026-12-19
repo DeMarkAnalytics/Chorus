@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "../../../../../../messages/en.json";
+import zh from "../../../../../../messages/zh.json";
+
+const { authFetch } = vi.hoisted(() => ({ authFetch: vi.fn() }));
+vi.mock("@/lib/auth-client", () => ({ authFetch }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
+import DesignPluginsSettingsPage from "../page";
+
+const MCP = "https://mcp.example.com/override";
+const hint = {
+  serverName: "fake-design", transport: "http", url: MCP, auth: "bearer", credential: "design-credential",
+  preconditions: ["The document must be open in a signed-in editor"],
+  setup: { claudeCode: `claude mcp add --transport http fake-design '${MCP}' --header "Authorization: Bearer <YOUR_DESIGN_TOKEN>"`, codex: `codex mcp add fake-design --url '${MCP}'` },
+  docsUrl: "https://fake-design.example/docs/mcp",
+};
+const none = { linked: false, scope: null, expiresAt: null, updatedAt: null };
+
+function ok(data: unknown) { return new Response(JSON.stringify({ success: true, data })); }
+function providers(over: Record<string, unknown> = {}, provider: Record<string, unknown> = {}) {
+  return { canConfigure: true, credentialStorage: true, providers: [{ id: "fake", displayName: "Fake design provider", enabled: true, config: { mcpUrl: MCP }, credential: none, connection: hint, ...provider }], ...over };
+}
+function setup(data = providers()) {
+  authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method) return ok(none);
+    if (String(url).endsWith("actors=all")) return ok({ credentials: [{ ...none, linked: true, scope: "read", actorType: "agent", actorUuid: "a1", actorName: "Builder" }] });
+    return ok(data);
+  });
+  return userEvent.setup();
+}
+const messages = { en, zh };
+function mount(locale: keyof typeof messages = "en") {
+  return render(<NextIntlClientProvider locale={locale} messages={messages[locale]}><DesignPluginsSettingsPage /></NextIntlClientProvider>);
+}
+const writes = () => authFetch.mock.calls.filter(([, init]) => init?.method);
+
+beforeEach(() => authFetch.mockReset());
+afterEach(cleanup);
+
+describe("design plugins settings page", () => {
+  it("renders the fake provider in all three sections for a workspace admin", async () => {
+    setup();
+    mount();
+    expect(await screen.findByRole("heading", { name: "Providers (workspace admin)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Disable Fake design provider" })).toBeInTheDocument();
+    expect(screen.getByLabelText("MCP URL override (optional)")).toHaveValue(MCP);
+    expect(await screen.findByText("Builder")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "My design tokens" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Connect your agent" })).toBeInTheDocument();
+  });
+
+  it("shows a clear needs-admin message instead of the admin controls for everyone else", async () => {
+    setup(providers({ canConfigure: false }, { config: undefined }));
+    mount();
+    expect(await screen.findByRole("note")).toHaveTextContent("needs a workspace admin");
+    expect(screen.queryByLabelText("MCP URL override (optional)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Disable/ })).not.toBeInTheDocument();
+  });
+
+  it("renders the connection hint with the mcpUrl override and copyable lines, without any token", async () => {
+    setup();
+    mount();
+    const section = within((await screen.findByRole("heading", { name: "Connect your agent" })).closest("section")!);
+    expect(section.getByText("MCP server: fake-design")).toBeInTheDocument();
+    expect(section.getByTestId("setup-Claude Code")).toHaveTextContent(MCP);
+    expect(section.getByTestId("setup-Claude Code")).toHaveTextContent("<YOUR_DESIGN_TOKEN>");
+    expect(section.getByTestId("setup-Codex")).toHaveTextContent("codex mcp add");
+    expect(section.getByRole("button", { name: "Copy Claude Code" })).toBeInTheDocument();
+    expect(section.getByRole("link", { name: "Provider documentation" })).toHaveAttribute("href", hint.docsUrl);
+  });
+
+  it("saves a token, then clears the field and never renders it back", async () => {
+    const user = setup();
+    mount();
+    const field = await screen.findByLabelText("Token");
+    await user.type(field, "sk-secret-value");
+    await user.click(screen.getByRole("button", { name: "Save token" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    const [url, init] = writes()[0];
+    expect(url).toBe("/api/design/credentials/fake");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(init.body)).toEqual({ token: "sk-secret-value", scope: "read" });
+    await waitFor(() => expect(screen.getByLabelText("Token")).toHaveValue(""));
+    expect(document.body.textContent).not.toContain("sk-secret-value");
+  });
+
+  it("disables token saving with a message when credential storage is not configured", async () => {
+    setup(providers({ credentialStorage: false }));
+    mount();
+    expect(await screen.findByText(/DESIGN_CREDENTIALS_KEY is not set/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save token" })).toBeDisabled();
+  });
+
+  it("revokes another actor's token from the admin section and saves config through the API", async () => {
+    const user = setup();
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Revoke Builder" }));
+    await waitFor(() => expect(writes()[0][0]).toBe("/api/design/credentials/fake?actorType=agent&actorUuid=a1"));
+    expect(writes()[0][1].method).toBe("DELETE");
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(writes().at(-1)![0]).toBe("/api/design/config/fake"));
+    expect(JSON.parse(writes().at(-1)![1].body)).toEqual({ config: { mcpUrl: MCP } });
+  });
+
+  it("rejects invalid JSON locally and renders in Chinese", async () => {
+    const user = setup();
+    mount("zh");
+    const other = await screen.findByLabelText("其他设置（JSON）");
+    await user.click(other);
+    await user.paste("[1]");
+    await user.click(screen.getByRole("button", { name: "保存设置" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("其他设置必须是 JSON 对象");
+    expect(writes()).toHaveLength(0);
+  });
+});

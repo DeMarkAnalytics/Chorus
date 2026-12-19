@@ -1,0 +1,184 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
+
+vi.mock("@/lib/prisma", async () => ({ prisma: (await import("./memory-prisma")).memoryPrisma }));
+const logLines = vi.hoisted(() => [] as unknown[][]);
+vi.mock("@/lib/logger", () => {
+  const record = (...args: unknown[]) => { logLines.push(args); };
+  const log = { info: record, warn: record, error: record, debug: record, child: () => log };
+  return { default: log, createRequestLogger: () => log };
+});
+
+import { memoryPrisma, resetMemoryPrisma } from "./memory-prisma";
+import { resetDesignProvidersForTests } from "../registry";
+import { getConfigForAdmin, updateProviderConfig, isProviderEnabled } from "../config.service";
+import { agentConnectionFor } from "../connection.service";
+import {
+  getCredentialForActor, getOwnCredentialStatus, listProviderCredentials, revokeCredential, setOwnCredential,
+} from "../credential.service";
+import { deleteActorCredentials } from "../credential-cleanup";
+
+const company = "company-1";
+const KEY = Buffer.alloc(32, 7).toString("base64");
+const TOKEN = "sk-design-PLAINTEXT-token-123";
+
+const admin: UserAuthContext = { type: "user", companyUuid: company, actorUuid: "admin-1", workspaceAdmin: true };
+const projectAdmin: UserAuthContext = { type: "user", companyUuid: company, actorUuid: "padmin-1", workspaceAdmin: false };
+const regular: UserAuthContext = { type: "user", companyUuid: company, actorUuid: "user-1" };
+const agent: AgentAuthContext = {
+  type: "agent", companyUuid: company, actorUuid: "agent-1", roles: ["admin_agent"], permissions: [], agentName: "A",
+};
+const forbidden = { status: 403 };
+
+beforeEach(() => {
+  resetMemoryPrisma();
+  resetDesignProvidersForTests();
+  logLines.length = 0;
+  vi.stubEnv("DESIGN_CREDENTIALS_KEY", KEY);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const enable = () => updateProviderConfig(admin, "fake", { enabled: true });
+const dump = (v: unknown) => JSON.stringify(v);
+
+describe("config.service permissions", () => {
+  it.each([["agent", agent], ["project admin without workspaceAdmin", projectAdmin], ["regular user", regular]])(
+    "refuses %s with 403 and stores nothing", async (_name, auth: AuthContext) => {
+      await expect(updateProviderConfig(auth, "fake", { enabled: true })).rejects.toMatchObject(forbidden);
+      await expect(updateProviderConfig(auth, "fake", { config: {} })).rejects.toMatchObject(forbidden);
+      await expect(getConfigForAdmin(auth, "fake")).rejects.toMatchObject(forbidden);
+      expect(memoryPrisma.designPluginConfig.all()).toEqual([]);
+    });
+
+  it("lets a workspace admin enable, disable and edit config", async () => {
+    expect(await enable()).toMatchObject({ providerId: "fake", enabled: true, config: {} });
+    expect(await isProviderEnabled(company, "fake")).toBe(true);
+    const saved = await updateProviderConfig(admin, "fake", { config: { mcpUrl: "https://mcp.example.com/x/" } });
+    expect(saved).toMatchObject({ enabled: true, config: { mcpUrl: "https://mcp.example.com/x" } });
+    expect(await updateProviderConfig(admin, "fake", { enabled: false })).toMatchObject({ enabled: false, config: { mcpUrl: "https://mcp.example.com/x" } });
+    expect(await isProviderEnabled(company, "fake")).toBe(false);
+    expect(memoryPrisma.designPluginConfig.all()[0]).toMatchObject({ updatedByUuid: "admin-1" });
+  });
+
+  it("validates through the provider before saving", async () => {
+    await expect(updateProviderConfig(admin, "fake", { config: { mcpUrl: "javascript:alert(1)" } })).rejects.toMatchObject({ status: 422 });
+    await expect(updateProviderConfig(admin, "fake", { config: { surprise: "x" } })).rejects.toMatchObject({ status: 422 });
+    await expect(updateProviderConfig(admin, "fake", { enabled: "yes" })).rejects.toMatchObject({ status: 422 });
+    await expect(updateProviderConfig(admin, "fake", {})).rejects.toMatchObject({ status: 422 });
+    expect(memoryPrisma.designPluginConfig.all()).toEqual([]);
+  });
+
+  it("404s an unknown provider", async () => {
+    await expect(updateProviderConfig(admin, "nope", { enabled: true })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe("credential.service", () => {
+  it("lets users and agents set, replace and revoke their own token; responses carry status only", async () => {
+    await enable();
+    for (const auth of [regular, agent]) {
+      const first = await setOwnCredential(auth, "fake", { token: TOKEN, scope: "read" });
+      expect(Object.keys(first).sort()).toEqual(["expiresAt", "linked", "scope", "updatedAt"]);
+      expect(first).toMatchObject({ linked: true, scope: "read" });
+      expect(await setOwnCredential(auth, "fake", { token: `${TOKEN}-2`, scope: "write" })).toMatchObject({ scope: "write" });
+      expect(await getOwnCredentialStatus(auth, "fake")).toMatchObject({ linked: true, scope: "write" });
+      expect(await revokeCredential(auth, "fake")).toEqual({ linked: false, scope: null, expiresAt: null, updatedAt: null });
+      expect(await getOwnCredentialStatus(auth, "fake")).toMatchObject({ linked: false });
+    }
+  });
+
+  it("stores ciphertext only and decrypts for the owning actor", async () => {
+    await enable();
+    await setOwnCredential(agent, "fake", { token: TOKEN, scope: "read" });
+    const [row] = memoryPrisma.designCredential.all();
+    expect(row.secret).toMatch(/^v1:/);
+    expect(row.secret).not.toContain(TOKEN);
+    expect(await getCredentialForActor(company, "fake", { actorType: "agent", actorUuid: "agent-1" })).toBe(TOKEN);
+    expect(await getCredentialForActor(company, "fake", { actorType: "user", actorUuid: "agent-1" })).toBeUndefined();
+  });
+
+  it("never lets the plaintext reach a response, a listing or a log line", async () => {
+    await enable();
+    const results = [
+      await setOwnCredential(regular, "fake", { token: TOKEN, scope: "write" }),
+      await getOwnCredentialStatus(regular, "fake"),
+      await listProviderCredentials(admin, "fake"),
+      await agentConnectionFor(company, "fake"),
+    ];
+    await revokeCredential(admin, "fake", { actorType: "user", actorUuid: "user-1" });
+    expect(dump(results)).not.toContain(TOKEN);
+    expect(dump(logLines)).not.toContain(TOKEN);
+    expect(dump(results)).not.toContain("secret");
+  });
+
+  it("fails clearly and stores nothing when DESIGN_CREDENTIALS_KEY is unset", async () => {
+    await enable();
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", "");
+    await expect(setOwnCredential(regular, "fake", { token: TOKEN, scope: "read" }))
+      .rejects.toMatchObject({ status: 503, message: expect.stringContaining("DESIGN_CREDENTIALS_KEY") });
+    expect(memoryPrisma.designCredential.all()).toEqual([]);
+  });
+
+  it("lets only a workspace admin revoke another actor's token", async () => {
+    await enable();
+    await setOwnCredential(regular, "fake", { token: TOKEN, scope: "read" });
+    const other = { actorType: "user" as const, actorUuid: "user-1" };
+    for (const auth of [agent, projectAdmin]) {
+      await expect(revokeCredential(auth, "fake", other)).rejects.toMatchObject(forbidden);
+      await expect(listProviderCredentials(auth, "fake")).rejects.toMatchObject(forbidden);
+    }
+    expect(memoryPrisma.designCredential.all()).toHaveLength(1);
+    expect(await listProviderCredentials(admin, "fake")).toMatchObject([{ actorType: "user", actorUuid: "user-1", scope: "read" }]);
+    await revokeCredential(admin, "fake", other);
+    expect(memoryPrisma.designCredential.all()).toEqual([]);
+  });
+
+  it("rejects bad input and disabled or unknown providers without storing", async () => {
+    await expect(setOwnCredential(regular, "fake", { token: TOKEN, scope: "read" })).rejects.toMatchObject({ status: 409 });
+    await expect(setOwnCredential(regular, "nope", { token: TOKEN, scope: "read" })).rejects.toMatchObject({ status: 404 });
+    await enable();
+    for (const input of [
+      { token: "", scope: "read" }, { token: "has space", scope: "read" }, { token: 5, scope: "read" },
+      { token: TOKEN, scope: "admin" }, { token: TOKEN, scope: "read", expiresAt: "2001-01-01" },
+      { token: TOKEN, scope: "read", expiresAt: "garbage" },
+    ]) {
+      await expect(setOwnCredential(regular, "fake", input)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(memoryPrisma.designCredential.all()).toEqual([]);
+  });
+
+  it("treats an expired token as not linked for provider calls", async () => {
+    await enable();
+    await setOwnCredential(regular, "fake", { token: TOKEN, scope: "read", expiresAt: new Date(Date.now() + 60_000).toISOString() });
+    memoryPrisma.designCredential.all()[0].expiresAt = new Date(Date.now() - 1000);
+    expect(await getCredentialForActor(company, "fake", { actorType: "user", actorUuid: "user-1" })).toBeUndefined();
+  });
+
+  it("removes an actor's rows on delete and leaves others", async () => {
+    await enable();
+    await setOwnCredential(regular, "fake", { token: TOKEN, scope: "read" });
+    await setOwnCredential(agent, "fake", { token: TOKEN, scope: "read" });
+    await deleteActorCredentials(memoryPrisma, company, { actorType: "agent", actorUuid: "agent-1" });
+    expect(memoryPrisma.designCredential.all().map((r) => r.actorUuid)).toEqual(["user-1"]);
+  });
+});
+
+describe("connection.service", () => {
+  it("returns nothing until the provider is enabled, then honours the admin mcpUrl override", async () => {
+    expect(await agentConnectionFor(company, "fake")).toBeNull();
+    await enable();
+    expect(await agentConnectionFor(company, "fake")).toMatchObject({ serverName: "fake-design", url: "https://fake-design.example/mcp" });
+    await updateProviderConfig(admin, "fake", { config: { mcpUrl: "https://mcp.example.com/custom" } });
+    const hint = await agentConnectionFor(company, "fake");
+    expect(hint?.url).toBe("https://mcp.example.com/custom");
+    expect(hint?.setup?.claudeCode).toContain("https://mcp.example.com/custom");
+    expect(hint?.setup?.claudeCode).toContain("<YOUR_DESIGN_TOKEN>");
+  });
+
+  it("never contains a stored credential", async () => {
+    await enable();
+    await setOwnCredential(regular, "fake", { token: TOKEN, scope: "write" });
+    await setOwnCredential(agent, "fake", { token: `${TOKEN}-agent`, scope: "read" });
+    expect(dump(await agentConnectionFor(company, "fake"))).not.toContain("PLAINTEXT");
+  });
+});
