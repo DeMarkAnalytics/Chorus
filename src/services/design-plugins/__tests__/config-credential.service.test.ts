@@ -60,6 +60,12 @@ describe("config.service permissions", () => {
     expect(memoryPrisma.designPluginConfig.all()[0]).toMatchObject({ updatedByUuid: "admin-1" });
   });
 
+  it("an enabled-only save writes only enabled and never re-validates the stored config", async () => {
+    await updateProviderConfig(admin, "fake", { enabled: true, config: { mcpUrl: "https://mcp.example.com/a" } });
+    memoryPrisma.designPluginConfig.all()[0].config = { legacyKey: "no longer valid" };
+    expect(await updateProviderConfig(admin, "fake", { enabled: false })).toMatchObject({ enabled: false, config: { legacyKey: "no longer valid" } });
+  });
+
   it("validates through the provider before saving", async () => {
     await expect(updateProviderConfig(admin, "fake", { config: { mcpUrl: "javascript:alert(1)" } })).rejects.toMatchObject({ status: 422 });
     await expect(updateProviderConfig(admin, "fake", { config: { surprise: "x" } })).rejects.toMatchObject({ status: 422 });
@@ -147,11 +153,29 @@ describe("credential.service", () => {
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 
-  it("treats an expired token as not linked for provider calls", async () => {
+  it("treats an expired token as not linked, in status and for provider calls", async () => {
     await enable();
     await setOwnCredential(regular, "fake", { token: TOKEN, scope: "read", expiresAt: new Date(Date.now() + 60_000).toISOString() });
     memoryPrisma.designCredential.all()[0].expiresAt = new Date(Date.now() - 1000);
     expect(await getCredentialForActor(company, "fake", { actorType: "user", actorUuid: "user-1" })).toBeUndefined();
+    expect(await getOwnCredentialStatus(regular, "fake")).toMatchObject({ linked: false });
+  });
+
+  it("does not hand out a credential while the provider is disabled", async () => {
+    await enable();
+    await setOwnCredential(regular, "fake", { token: TOKEN, scope: "read" });
+    const actor = { actorType: "user" as const, actorUuid: "user-1" };
+    expect(await getCredentialForActor(company, "fake", actor)).toBe(TOKEN);
+    await updateProviderConfig(admin, "fake", { enabled: false });
+    expect(await getCredentialForActor(company, "fake", actor)).toBeUndefined();
+  });
+
+  it("names an invalid key distinctly from a missing one and 404s an unknown provider's actor list", async () => {
+    await enable();
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", "not-a-key");
+    await expect(setOwnCredential(regular, "fake", { token: TOKEN, scope: "read" }))
+      .rejects.toMatchObject({ status: 503, message: expect.stringContaining("is invalid") });
+    await expect(listProviderCredentials(admin, "nope")).rejects.toMatchObject({ status: 404 });
   });
 
   it("removes an actor's rows on delete and leaves others", async () => {

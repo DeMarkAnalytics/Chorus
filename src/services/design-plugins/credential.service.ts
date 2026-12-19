@@ -28,9 +28,12 @@ export const UNLINKED: CredentialStatus = { linked: false, scope: null, expiresA
 
 type CredentialRow = { scope: string; expiresAt: Date | null; updatedAt: Date };
 
+const isExpired = (row: { expiresAt: Date | null }) => !!row.expiresAt && row.expiresAt.getTime() <= Date.now();
+
+// An expired token reads as unlinked, matching getCredentialForActor.
 function toStatus(row: CredentialRow | null): CredentialStatus {
   if (!row) return UNLINKED;
-  return { linked: true, scope: row.scope as CredentialScope, expiresAt: row.expiresAt?.toISOString() ?? null, updatedAt: row.updatedAt.toISOString() };
+  return { linked: !isExpired(row), scope: row.scope as CredentialScope, expiresAt: row.expiresAt?.toISOString() ?? null, updatedAt: row.updatedAt.toISOString() };
 }
 
 // Super admins have no design identity; only users and agents hold tokens.
@@ -64,6 +67,7 @@ export async function listOwnCredentialStatuses(auth: AuthContext): Promise<Map<
 // Workspace admin only: every linked actor for a provider, so a token can be revoked by anyone.
 export async function listProviderCredentials(auth: AuthContext, providerId: string): Promise<CredentialStatusWithActor[]> {
   requireWorkspaceAdmin(auth);
+  requireProvider(providerId);
   const rows = await prisma.designCredential.findMany({
     where: { companyUuid: auth.companyUuid, providerId },
     orderBy: { updatedAt: "desc" },
@@ -113,8 +117,10 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
   }
   const expiresAt = parseExpiresAt(input.expiresAt);
 
-  if (!getSecretBoxStatus().available) {
-    throw new ApiError("SERVICE_UNAVAILABLE", "Credential storage is not configured: set DESIGN_CREDENTIALS_KEY on the server. Nothing was stored.", 503);
+  const storage = getSecretBoxStatus();
+  if (!storage.available) {
+    const problem = storage.reason === "key_invalid" ? "DESIGN_CREDENTIALS_KEY is invalid (it must be 32 bytes, base64-encoded)" : "DESIGN_CREDENTIALS_KEY is not set";
+    throw new ApiError("SERVICE_UNAVAILABLE", `Credential storage is not configured: ${problem}. Nothing was stored.`, 503);
   }
   const secret = encryptSecret(token, aadFor(auth.companyUuid, providerId, actor));
   const data = { secret, scope: input.scope, expiresAt };
@@ -137,10 +143,11 @@ export async function revokeCredential(auth: AuthContext, providerId: string, ta
   return UNLINKED;
 }
 
-// Internal: the plaintext for provider calls. Missing, expired or undecryptable rows read as "not linked".
+// Internal: the plaintext for provider calls. Missing, expired, undecryptable or disabled-provider rows read as "not linked".
 export async function getCredentialForActor(companyUuid: string, providerId: string, actor: CredentialActor): Promise<string | undefined> {
+  if (!(await isProviderEnabled(companyUuid, providerId))) return undefined;
   const row = await prisma.designCredential.findUnique({ where: key(companyUuid, providerId, actor) });
-  if (!row || (row.expiresAt && row.expiresAt.getTime() <= Date.now())) return undefined;
+  if (!row || isExpired(row)) return undefined;
   try {
     return decryptSecret(row.secret, aadFor(companyUuid, providerId, actor));
   } catch (err) {

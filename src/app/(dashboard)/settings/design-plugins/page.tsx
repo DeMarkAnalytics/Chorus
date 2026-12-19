@@ -162,7 +162,7 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
     try {
       await request(`/api/design/credentials/${provider.id}`, {
         method: "PUT", headers: JSON_HEADERS,
-        body: JSON.stringify({ token, scope, ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}) }),
+        body: JSON.stringify({ token, scope, ...(expiresAt ? { expiresAt: new Date(`${expiresAt}T23:59:59`).toISOString() } : {}) }),
       });
       setToken("");
       setExpiresAt("");
@@ -269,7 +269,7 @@ function ConnectCard({ provider }: { provider: ProviderView }) {
         ) : null}
         {hint.setup?.claudeCode && <CopyLine label="Claude Code" text={hint.setup.claudeCode} />}
         {hint.setup?.codex && <CopyLine label="Codex" text={hint.setup.codex} />}
-        {hint.docsUrl && <a href={hint.docsUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("docs")}</a>}
+        {hint.docsUrl && /^https?:\/\//i.test(hint.docsUrl) && <a href={hint.docsUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("docs")}</a>}
       </CardContent>
     </Card>
   );

@@ -68,14 +68,26 @@ export async function updateProviderConfig(
   }
 
   const { companyUuid } = auth;
-  const current = await getProviderConfig(companyUuid, providerId);
-  const validation = provider.validateConfig(input.config === undefined ? current.config : input.config);
-  if (!validation.ok) throw new ApiError("VALIDATION_ERROR", validation.error, 422);
+  // An enabled-only save never reads or rewrites config, so a toggle cannot clobber a concurrent config edit.
+  let config: object | undefined;
+  if (input.config !== undefined) {
+    const validation = provider.validateConfig(input.config);
+    if (!validation.ok) throw new ApiError("VALIDATION_ERROR", validation.error, 422);
+    config = validation.config;
+  } else if (!(await getProviderConfig(companyUuid, providerId)).updatedAt) {
+    const validation = provider.validateConfig({});
+    if (!validation.ok) throw new ApiError("VALIDATION_ERROR", validation.error, 422);
+    config = validation.config;
+  }
 
-  const data = { enabled: input.enabled ?? current.enabled, config: validation.config as object, updatedByUuid: auth.actorUuid };
+  const data = {
+    ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+    ...(config === undefined ? {} : { config }),
+    updatedByUuid: auth.actorUuid,
+  };
   const row = await prisma.designPluginConfig.upsert({
     where: { companyUuid_providerId: { companyUuid, providerId } },
-    create: { companyUuid, providerId, ...data },
+    create: { companyUuid, providerId, enabled: false, config: {}, ...data },
     update: data,
   });
   return toDto(providerId, row);
