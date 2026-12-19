@@ -1,0 +1,67 @@
+import logger from "@/lib/logger";
+import type { DesignProvider } from "./provider";
+import { createFakeProvider, FAKE_PROVIDER_ID } from "./providers/fake";
+
+const log = logger.child({ module: "design-plugins" });
+
+type RegistryState = {
+  providers: Map<string, DesignProvider>;
+  factories: Map<string, () => DesignProvider>;
+  initialized: boolean;
+};
+
+// globalThis so the instrumentation bundle and route bundles share one registry.
+const globalState = globalThis as typeof globalThis & { chorusDesignPlugins?: RegistryState };
+const state: RegistryState = globalState.chorusDesignPlugins ??= {
+  providers: new Map(),
+  factories: new Map(),
+  initialized: false,
+};
+
+export function enabledEnvName(providerId: string): string {
+  return `DESIGN_PLUGIN_${providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_ENABLED`;
+}
+
+export function registerDesignProvider(provider: DesignProvider): void {
+  state.providers.set(provider.id, provider);
+}
+
+// A real provider ships a factory here; it is instantiated only when its env flag is "true".
+export function registerDesignProviderFactory(id: string, factory: () => DesignProvider): void {
+  state.factories.set(id, factory);
+  if (state.initialized) activateFactory(id, factory);
+}
+
+function activateFactory(id: string, factory: () => DesignProvider) {
+  if (process.env[enabledEnvName(id)] === "true") registerDesignProvider(factory());
+}
+
+function fakeEnabled() {
+  return process.env.NODE_ENV !== "production" || process.env.DESIGN_PLUGIN_FAKE === "1";
+}
+
+export function initDesignProviders(): void {
+  if (state.initialized) return;
+  state.initialized = true;
+  if (fakeEnabled()) registerDesignProvider(createFakeProvider());
+  for (const [id, factory] of state.factories) activateFactory(id, factory);
+  log.info({ providers: [...state.providers.keys()] }, "Design providers registered");
+}
+
+export function getDesignProvider(id: string): DesignProvider | undefined {
+  initDesignProviders();
+  return state.providers.get(id);
+}
+
+export function listDesignProviders(): DesignProvider[] {
+  initDesignProviders();
+  return [...state.providers.values()];
+}
+
+export function resetDesignProvidersForTests(): void {
+  state.providers.clear();
+  state.factories.clear();
+  state.initialized = false;
+}
+
+export { FAKE_PROVIDER_ID };
