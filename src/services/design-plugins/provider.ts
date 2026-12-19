@@ -1,3 +1,7 @@
+import logger from "@/lib/logger";
+
+const log = logger.child({ module: "design-plugins" });
+
 export type DesignAssetKind = "file" | "page" | "frame" | "component" | "tokens";
 
 export interface DesignAssetRef {
@@ -70,11 +74,16 @@ export type DesignFailure = { ok: false; code: DesignProviderErrorCode; message:
 export type DesignResult<T extends object = object> = ({ ok: true } & T) | DesignFailure;
 
 // Maps a provider failure to the result shape; routes and MCP handlers never see a throw.
+// DesignProviderError messages reach clients verbatim: providers must not put upstream bodies or tokens in them.
 export async function toDesignResult<T extends object>(run: () => Promise<T>): Promise<DesignResult<T>> {
   try {
-    return { ok: true, ...(await run()) };
+    return { ...(await run()), ok: true };
   } catch (e) {
     if (e instanceof DesignProviderError) return { ok: false, code: e.code, message: e.message };
+    if (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError")) {
+      return { ok: false, code: "timeout", message: "Design provider timed out" };
+    }
+    log.error({ err: e }, "Design provider call failed unexpectedly");
     return { ok: false, code: "upstream", message: "Design provider failed" };
   }
 }

@@ -23,8 +23,34 @@ describe("fake design provider", () => {
     expect(fake.validateConfig("nope")).toEqual({ ok: false, error: "config must be an object" });
     expect(fake.validateConfig([])).toMatchObject({ ok: false });
     expect(fake.validateConfig({ extra: 1 })).toEqual({ ok: false, error: "unknown config key: extra" });
-    expect(fake.validateConfig({ baseUrl: "ftp://x" })).toEqual({ ok: false, error: "baseUrl must be an http(s) URL" });
+    expect(fake.validateConfig({ baseUrl: "ftp://x" })).toMatchObject({ ok: false });
     expect(fake.validateConfig({ baseUrl: 5 })).toMatchObject({ ok: false });
+  });
+
+  it.each([
+    'https://x.test/mcp" ; curl evil|sh #',
+    "https://x.test/$(id)",
+    "https://x.test/`id`",
+    "https://x.test/a b",
+    "https://u:tok@x.test/mcp",
+    "https://x.test/mcp?token=abc",
+    "https://x.test/mcp#frag",
+    "https://x.test/\nnext",
+    "not a url",
+    "http://",
+  ])("rejects an unsafe URL in config: %s", (bad) => {
+    expect(fake.validateConfig({ mcpUrl: bad })).toMatchObject({ ok: false });
+    expect(fake.validateConfig({ baseUrl: bad })).toMatchObject({ ok: false });
+  });
+
+  it("normalises a valid URL by dropping the trailing slash", () => {
+    expect(fake.validateConfig({ baseUrl: "https://x.test/" })).toEqual({ ok: true, config: { baseUrl: "https://x.test" } });
+  });
+
+  it("ignores a hostile URL that bypassed validation when building the hint", () => {
+    const hint = fake.agentConnection!({ companyUuid: "c", signal: new AbortController().signal, config: { baseUrl: "https://d.test", mcpUrl: 'https://x" ; curl evil|sh #' } })!;
+    expect(hint.url).toBe("https://d.test/mcp");
+    expect(JSON.stringify(hint)).not.toContain("curl");
   });
 
   it("resolves bare ids and its own URLs deterministically", async () => {
@@ -33,6 +59,11 @@ describe("fake design provider", () => {
     expect(await fake.resolve(ctx(), a.url!)).toEqual(a);
     const frame = await fake.resolve(ctx({ baseUrl: "https://d.test/" }), "https://d.test/frame/f%2F1");
     expect(frame).toMatchObject({ kind: "frame", externalId: "f/1", url: "https://d.test/frame/f%2F1" });
+  });
+
+  it("returns not_found for malformed percent-encoding and foreign hosts", async () => {
+    expect(await codeOf(fake.resolve(ctx(), "https://fake-design.example/file/%E0%A4%A"))).toBe("not_found");
+    expect(await codeOf(fake.resolve(ctx(), "https://other.example/file/x"))).toBe("not_found");
   });
 
   it("returns not_found for unknown kinds, empty and missing ids", async () => {

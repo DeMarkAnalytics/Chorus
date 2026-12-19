@@ -32,8 +32,16 @@ export function registerDesignProviderFactory(id: string, factory: () => DesignP
   if (state.initialized) activateFactory(id, factory);
 }
 
+// A broken provider is logged and skipped; it must not fail startup or a page render.
 function activateFactory(id: string, factory: () => DesignProvider) {
-  if (process.env[enabledEnvName(id)] === "true") registerDesignProvider(factory());
+  if (process.env[enabledEnvName(id)] !== "true") return;
+  try {
+    const provider = factory();
+    if (provider.id !== id) throw new Error(`factory for "${id}" returned provider "${provider.id}"`);
+    registerDesignProvider(provider);
+  } catch (err) {
+    log.error({ err, providerId: id }, "Design provider failed to start");
+  }
 }
 
 function fakeEnabled() {

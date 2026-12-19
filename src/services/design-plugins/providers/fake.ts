@@ -23,8 +23,22 @@ export type FakeDesignProvider = DesignProvider & {
   setFailureMode(mode: FakeFailureMode | null): void;
 };
 
+const UNSAFE_URL = /[\s"'`$\\;|&<>(){}*!^]/;
+
+// Admin-supplied URLs end up in copy-paste shell lines, so accept only a plain http(s) URL without credentials or query.
+function safeUrl(value: unknown): string | null {
+  if (typeof value !== "string" || UNSAFE_URL.test(value)) return null;
+  try {
+    const url = new URL(value);
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.search || url.hash) return null;
+    return url.href.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
 function baseUrl(config: Record<string, unknown>) {
-  return typeof config.baseUrl === "string" ? config.baseUrl.replace(/\/+$/, "") : DEFAULT_BASE_URL;
+  return safeUrl(config.baseUrl) ?? DEFAULT_BASE_URL;
 }
 
 function assetUrl(config: Record<string, unknown>, kind: DesignAssetKind, id: string) {
@@ -62,8 +76,9 @@ export function createFakeProvider(): FakeDesignProvider {
       const out: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(config)) {
         if (key !== "baseUrl" && key !== "mcpUrl") return { ok: false, error: `unknown config key: ${key}` };
-        if (typeof value !== "string" || !/^https?:\/\//.test(value)) return { ok: false, error: `${key} must be an http(s) URL` };
-        out[key] = value;
+        const url = safeUrl(value);
+        if (!url) return { ok: false, error: `${key} must be a plain http(s) URL without credentials, query or special characters` };
+        out[key] = url;
       }
       return { ok: true, config: out };
     },
@@ -74,11 +89,15 @@ export function createFakeProvider(): FakeDesignProvider {
       const prefix = `${baseUrl(ctx.config)}/`;
       let kind: DesignAssetKind = "file";
       let id = input;
-      if (input.startsWith(prefix)) {
-        const [k, ...rest] = input.slice(prefix.length).split("/");
+      if (/^https?:\/\//.test(input)) {
+        const [k, ...rest] = input.startsWith(prefix) ? input.slice(prefix.length).split("/") : [];
         if (!KINDS.includes(k as DesignAssetKind) || !rest.length) throw new DesignProviderError("not_found", `Not a fake design URL: ${input}`);
         kind = k as DesignAssetKind;
-        id = decodeURIComponent(rest.join("/"));
+        try {
+          id = decodeURIComponent(rest.join("/"));
+        } catch {
+          throw new DesignProviderError("not_found", `Not a fake design URL: ${input}`);
+        }
       }
       if (!id || id.startsWith("missing")) throw new DesignProviderError("not_found", `No fake design asset ${id || "(empty)"}`);
       return ref(ctx, kind, id, `Fake ${kind} ${id}`);
@@ -111,7 +130,7 @@ export function createFakeProvider(): FakeDesignProvider {
 
     agentConnection(ctx): AgentConnectionHint {
       const base = baseUrl(ctx.config);
-      const url = typeof ctx.config.mcpUrl === "string" ? ctx.config.mcpUrl : `${base}/mcp`;
+      const url = safeUrl(ctx.config.mcpUrl) ?? `${base}/mcp`;
       return {
         serverName: "fake-design",
         transport: "http",

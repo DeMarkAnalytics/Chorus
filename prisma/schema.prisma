@@ -1468,6 +1468,7 @@ model DesignLink {
   createdAt     DateTime         @default(now())
   snapshots     DesignSnapshot[]
 
+  @@index([companyUuid])
   @@index([proposalUuid])
   @@index([documentUuid])
   @@index([projectUuid])

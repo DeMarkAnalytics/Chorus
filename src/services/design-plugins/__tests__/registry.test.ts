@@ -60,6 +60,23 @@ describe("design provider registry", () => {
     expect(ids()).toEqual(["figma"]);
   });
 
+  it("logs and skips a factory that throws, still registering the others", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DESIGN_PLUGIN_BAD_ENABLED", "true");
+    vi.stubEnv("DESIGN_PLUGIN_GOOD_ENABLED", "true");
+    registerDesignProviderFactory("bad", () => { throw new Error("bad config"); });
+    registerDesignProviderFactory("good", () => stub("good"));
+    expect(() => initDesignProviders()).not.toThrow();
+    expect(ids()).toEqual(["good"]);
+  });
+
+  it("skips a factory whose provider id differs from the id it was registered under", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("DESIGN_PLUGIN_ALPHA_ENABLED", "true");
+    registerDesignProviderFactory("alpha", () => stub("beta"));
+    expect(ids()).toEqual([]);
+  });
+
   it("maps provider ids to env names", () => {
     expect(enabledEnvName("openpencil")).toBe("DESIGN_PLUGIN_OPENPENCIL_ENABLED");
     expect(enabledEnvName("my-tool")).toBe("DESIGN_PLUGIN_MY_TOOL_ENABLED");

@@ -69,6 +69,9 @@ CREATE UNIQUE INDEX "DesignPluginConfig_companyUuid_providerId_key" ON "DesignPl
 CREATE UNIQUE INDEX "DesignCredential_companyUuid_providerId_actorType_actorUuid_key" ON "DesignCredential"("companyUuid", "providerId", "actorType", "actorUuid");
 
 -- CreateIndex
+CREATE INDEX "DesignLink_companyUuid_idx" ON "DesignLink"("companyUuid");
+
+-- CreateIndex
 CREATE INDEX "DesignLink_proposalUuid_idx" ON "DesignLink"("proposalUuid");
 
 -- CreateIndex

@@ -37,6 +37,28 @@ describe("secret-box", () => {
     expect(codeOf(() => decryptSecret([v, flip(iv), tag, body].join(":")))).toBe("tampered");
   });
 
+  it("binds the ciphertext to its aad", () => {
+    const stored = encryptSecret("secret", "c1|figma|user|u1");
+    expect(decryptSecret(stored, "c1|figma|user|u1")).toBe("secret");
+    expect(codeOf(() => decryptSecret(stored, "c1|figma|user|u2"))).toBe("tampered");
+    expect(codeOf(() => decryptSecret(stored))).toBe("tampered");
+    expect(codeOf(() => decryptSecret(encryptSecret("secret"), "c1|figma|user|u1"))).toBe("tampered");
+  });
+
+  it.each([
+    ["base64url alphabet", randomBytes(32).toString("base64url")],
+    ["stray characters", `${randomBytes(32).toString("base64").slice(0, 43)}!=`],
+    ["trailing garbage", `${randomBytes(32).toString("base64")}AAAA`],
+  ])("rejects a key with %s", (_name, key) => {
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", key);
+    expect(getSecretBoxStatus()).toEqual({ available: false, reason: "key_invalid" });
+  });
+
+  it("does not echo the stored version in the error", () => {
+    expect(() => decryptSecret(encryptSecret("x").replace(/^v1/, "v9-evil"))).toThrow("Unsupported secret version");
+    expect(() => decryptSecret(encryptSecret("x").replace(/^v1/, "v9-evil"))).not.toThrow(/evil/);
+  });
+
   it("rejects a different key", () => {
     const stored = encryptSecret("secret");
     vi.stubEnv("DESIGN_CREDENTIALS_KEY", randomBytes(32).toString("base64"));
