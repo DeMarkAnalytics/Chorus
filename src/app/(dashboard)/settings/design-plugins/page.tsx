@@ -219,7 +219,7 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
           {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
           <div className="flex gap-2 sm:col-span-2">
             <Button type="submit" size="sm" disabled={saving || !token.trim() || !storageAvailable}>{status.linked ? t("replaceToken") : t("saveToken")}</Button>
-            {status.linked && <Button type="button" size="sm" variant="outline" onClick={() => void revoke()}>{t("revokeToken")}</Button>}
+            {status.scope !== null && <Button type="button" size="sm" variant="outline" onClick={() => void revoke()}>{t("revokeToken")}</Button>}
           </div>
         </form>
       </CardContent>

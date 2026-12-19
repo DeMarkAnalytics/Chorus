@@ -89,6 +89,14 @@ describe("design plugins settings page", () => {
     expect(document.body.textContent).not.toContain("sk-secret-value");
   });
 
+  it("keeps Revoke available for an expired token that reads as not linked", async () => {
+    setup(providers({}, { credential: { linked: false, scope: "read", expiresAt: "2020-01-01T00:00:00.000Z", updatedAt: "2019-01-01T00:00:00.000Z" } }));
+    mount();
+    const section = within((await screen.findByRole("heading", { name: "My design tokens" })).closest("section")!);
+    expect(await section.findByRole("button", { name: "Revoke" })).toBeInTheDocument();
+    expect(section.getByText(/Not linked/)).toBeInTheDocument();
+  });
+
   it("disables token saving with a message when credential storage is not configured", async () => {
     setup(providers({ credentialStorage: false }));
     mount();
