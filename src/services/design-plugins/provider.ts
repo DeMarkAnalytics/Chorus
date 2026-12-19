@@ -80,7 +80,8 @@ export async function toDesignResult<T extends object>(run: () => Promise<T>): P
     return { ...(await run()), ok: true };
   } catch (e) {
     if (e instanceof DesignProviderError) return { ok: false, code: e.code, message: e.message };
-    if (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError")) {
+    const name = (e as { name?: unknown } | null)?.name;
+    if (name === "AbortError" || name === "TimeoutError") {
       return { ok: false, code: "timeout", message: "Design provider timed out" };
     }
     log.error({ err: e }, "Design provider call failed unexpectedly");

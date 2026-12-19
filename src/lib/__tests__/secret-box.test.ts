@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decryptSecret, encryptSecret, getSecretBoxStatus, SecretBoxError } from "../secret-box";
+import { decryptSecret, encryptSecret, getSecretBoxStatus, secretAad, SecretBoxError } from "../secret-box";
+
+const AAD = secretAad("c1", "figma", "user", "u1");
+const enc = (plain: string) => encryptSecret(plain, AAD);
+const dec = (stored: string) => decryptSecret(stored, AAD);
 
 const KEY = randomBytes(32).toString("base64");
 
@@ -14,35 +18,38 @@ describe("secret-box", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("round-trips and uses the v1:<iv>:<tag>:<ciphertext> format", () => {
-    const stored = encryptSecret("tok-123 ✓");
+    const stored = enc("tok-123 ✓");
     expect(stored.split(":")).toHaveLength(4);
     expect(stored.startsWith("v1:")).toBe(true);
     expect(stored).not.toContain("tok-123");
-    expect(decryptSecret(stored)).toBe("tok-123 ✓");
+    expect(dec(stored)).toBe("tok-123 ✓");
   });
 
   it("uses a fresh IV per encryption", () => {
-    expect(encryptSecret("same")).not.toBe(encryptSecret("same"));
+    expect(enc("same")).not.toBe(enc("same"));
   });
 
   it("rejects tampered ciphertext, tag and iv", () => {
-    const [v, iv, tag, body] = encryptSecret("secret").split(":");
+    const [v, iv, tag, body] = enc("secret").split(":");
     const flip = (b64: string) => {
       const buf = Buffer.from(b64, "base64");
       buf[0] ^= 1;
       return buf.toString("base64");
     };
-    expect(codeOf(() => decryptSecret([v, iv, tag, flip(body)].join(":")))).toBe("tampered");
-    expect(codeOf(() => decryptSecret([v, iv, flip(tag), body].join(":")))).toBe("tampered");
-    expect(codeOf(() => decryptSecret([v, flip(iv), tag, body].join(":")))).toBe("tampered");
+    expect(codeOf(() => dec([v, iv, tag, flip(body)].join(":")))).toBe("tampered");
+    expect(codeOf(() => dec([v, iv, flip(tag), body].join(":")))).toBe("tampered");
+    expect(codeOf(() => dec([v, flip(iv), tag, body].join(":")))).toBe("tampered");
   });
 
   it("binds the ciphertext to its aad", () => {
-    const stored = encryptSecret("secret", "c1|figma|user|u1");
-    expect(decryptSecret(stored, "c1|figma|user|u1")).toBe("secret");
-    expect(codeOf(() => decryptSecret(stored, "c1|figma|user|u2"))).toBe("tampered");
-    expect(codeOf(() => decryptSecret(stored))).toBe("tampered");
-    expect(codeOf(() => decryptSecret(encryptSecret("secret"), "c1|figma|user|u1"))).toBe("tampered");
+    const stored = enc("secret");
+    expect(dec(stored)).toBe("secret");
+    expect(codeOf(() => decryptSecret(stored, secretAad("c1", "figma", "user", "u2")))).toBe("tampered");
+    expect(codeOf(() => decryptSecret(stored, ""))).toBe("tampered");
+  });
+
+  it("builds an unambiguous aad from its parts", () => {
+    expect(secretAad("a|b", "c")).not.toBe(secretAad("a", "b|c"));
   });
 
   it.each([
@@ -55,34 +62,34 @@ describe("secret-box", () => {
   });
 
   it("does not echo the stored version in the error", () => {
-    expect(() => decryptSecret(encryptSecret("x").replace(/^v1/, "v9-evil"))).toThrow("Unsupported secret version");
-    expect(() => decryptSecret(encryptSecret("x").replace(/^v1/, "v9-evil"))).not.toThrow(/evil/);
+    expect(() => dec(enc("x").replace(/^v1/, "v9-evil"))).toThrow("Unsupported secret version");
+    expect(() => dec(enc("x").replace(/^v1/, "v9-evil"))).not.toThrow(/evil/);
   });
 
   it("rejects a different key", () => {
-    const stored = encryptSecret("secret");
+    const stored = enc("secret");
     vi.stubEnv("DESIGN_CREDENTIALS_KEY", randomBytes(32).toString("base64"));
-    expect(codeOf(() => decryptSecret(stored))).toBe("tampered");
+    expect(codeOf(() => dec(stored))).toBe("tampered");
   });
 
   it("rejects malformed and unsupported-version input", () => {
-    expect(codeOf(() => decryptSecret("garbage"))).toBe("malformed");
-    expect(codeOf(() => decryptSecret("v1:AA:AA:AA"))).toBe("malformed");
-    expect(codeOf(() => decryptSecret(encryptSecret("x").replace(/^v1/, "v2")))).toBe("unsupported_version");
+    expect(codeOf(() => dec("garbage"))).toBe("malformed");
+    expect(codeOf(() => dec("v1:AA:AA:AA"))).toBe("malformed");
+    expect(codeOf(() => dec(enc("x").replace(/^v1/, "v2")))).toBe("unsupported_version");
   });
 
   it("reports key_missing clearly when the key is unset", () => {
     vi.stubEnv("DESIGN_CREDENTIALS_KEY", "");
     expect(getSecretBoxStatus()).toEqual({ available: false, reason: "key_missing" });
-    expect(codeOf(() => encryptSecret("x"))).toBe("key_missing");
-    expect(() => encryptSecret("x")).toThrow(/DESIGN_CREDENTIALS_KEY is not set/);
-    expect(codeOf(() => decryptSecret("v1:a:b:c"))).toBe("key_missing");
+    expect(codeOf(() => enc("x"))).toBe("key_missing");
+    expect(() => enc("x")).toThrow(/DESIGN_CREDENTIALS_KEY is not set/);
+    expect(codeOf(() => dec("v1:a:b:c"))).toBe("key_missing");
   });
 
   it("reports key_invalid for a key that is not 32 bytes", () => {
     vi.stubEnv("DESIGN_CREDENTIALS_KEY", Buffer.alloc(16).toString("base64"));
     expect(getSecretBoxStatus()).toEqual({ available: false, reason: "key_invalid" });
-    expect(codeOf(() => encryptSecret("x"))).toBe("key_invalid");
+    expect(codeOf(() => enc("x"))).toBe("key_invalid");
   });
 
   it("reports available with a valid key", () => {

@@ -35,18 +35,23 @@ export function getSecretBoxStatus(): SecretBoxStatus {
   return "key" in result ? { available: true } : { available: false, reason: result.reason };
 }
 
-// Stored form: v1:<iv>:<tag>:<ciphertext>, each part base64. `aad` (for example the owning row's
-// company|provider|actor) binds the ciphertext to its row; pass the same value to decryptSecret.
-export function encryptSecret(plaintext: string, aad?: string): string {
+// Unambiguous AAD from the parts that identify the owning row, e.g. secretAad(company, provider, actorType, actorUuid).
+export function secretAad(...parts: string[]): string {
+  return JSON.stringify(parts);
+}
+
+// Stored form: v1:<iv>:<tag>:<ciphertext>, each part base64. `aad` binds the ciphertext to its row,
+// so a copied value fails to decrypt elsewhere; decryptSecret needs the same value.
+export function encryptSecret(plaintext: string, aad: string): string {
   const key = loadKey();
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
-  if (aad !== undefined) cipher.setAAD(Buffer.from(aad, "utf8"));
+  cipher.setAAD(Buffer.from(aad, "utf8"));
   const body = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   return [VERSION, iv.toString("base64"), cipher.getAuthTag().toString("base64"), body.toString("base64")].join(":");
 }
 
-export function decryptSecret(stored: string, aad?: string): string {
+export function decryptSecret(stored: string, aad: string): string {
   const key = loadKey();
   const parts = stored.split(":");
   const malformed = () => new SecretBoxError("malformed", "Stored secret is malformed");
@@ -59,7 +64,7 @@ export function decryptSecret(stored: string, aad?: string): string {
   try {
     const decipher = createDecipheriv("aes-256-gcm", key, iv);
     decipher.setAuthTag(tag);
-    if (aad !== undefined) decipher.setAAD(Buffer.from(aad, "utf8"));
+    decipher.setAAD(Buffer.from(aad, "utf8"));
     return Buffer.concat([decipher.update(Buffer.from(bodyB64, "base64")), decipher.final()]).toString("utf8");
   } catch {
     throw new SecretBoxError("tampered", "Stored secret failed authentication");

@@ -25,13 +25,16 @@ export type FakeDesignProvider = DesignProvider & {
 
 const UNSAFE_URL = /[\s"'`$\\;|&<>(){}*!^]/;
 
+// Allowlist on the normalised href: URL parsing maps fullwidth characters (e.g. U+FF1B) to ASCII shell metacharacters.
+const SAFE_HREF = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?(\/[A-Za-z0-9._~%/-]*)?$/;
+
 // Admin-supplied URLs end up in copy-paste shell lines, so accept only a plain http(s) URL without credentials or query.
 function safeUrl(value: unknown): string | null {
   if (typeof value !== "string" || UNSAFE_URL.test(value)) return null;
   try {
     const url = new URL(value);
-    if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.search || url.hash) return null;
-    return url.href.replace(/\/+$/, "");
+    const href = url.href.replace(/\/+$/, "");
+    return SAFE_HREF.test(href) && !url.username && !url.password ? href : null;
   } catch {
     return null;
   }
@@ -91,15 +94,15 @@ export function createFakeProvider(): FakeDesignProvider {
       let id = input;
       if (/^https?:\/\//.test(input)) {
         const [k, ...rest] = input.startsWith(prefix) ? input.slice(prefix.length).split("/") : [];
-        if (!KINDS.includes(k as DesignAssetKind) || !rest.length) throw new DesignProviderError("not_found", `Not a fake design URL: ${input}`);
+        if (!KINDS.includes(k as DesignAssetKind) || !rest.length) throw new DesignProviderError("not_found", "Not a fake design URL");
         kind = k as DesignAssetKind;
         try {
           id = decodeURIComponent(rest.join("/"));
         } catch {
-          throw new DesignProviderError("not_found", `Not a fake design URL: ${input}`);
+          throw new DesignProviderError("not_found", "Not a fake design URL");
         }
       }
-      if (!id || id.startsWith("missing")) throw new DesignProviderError("not_found", `No fake design asset ${id || "(empty)"}`);
+      if (!id || id.startsWith("missing")) throw new DesignProviderError("not_found", "No such fake design asset");
       return ref(ctx, kind, id, `Fake ${kind} ${id}`);
     },
 
@@ -139,8 +142,8 @@ export function createFakeProvider(): FakeDesignProvider {
         credential: "design-credential",
         preconditions: ["The document must be open in a signed-in editor"],
         setup: {
-          claudeCode: `claude mcp add --transport http fake-design ${url} --header "Authorization: Bearer <YOUR_DESIGN_TOKEN>"`,
-          codex: `codex mcp add fake-design --url ${url} --bearer-token-env-var DESIGN_TOKEN`,
+          claudeCode: `claude mcp add --transport http fake-design '${url}' --header "Authorization: Bearer <YOUR_DESIGN_TOKEN>"`,
+          codex: `codex mcp add fake-design --url '${url}' --bearer-token-env-var DESIGN_TOKEN`,
         },
         docsUrl: `${base}/docs/mcp`,
       };
