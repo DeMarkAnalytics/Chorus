@@ -117,7 +117,7 @@ export function createFakeProvider(): FakeDesignProvider {
       return {
         image: { mime: "image/png", bytes: Buffer.from(PNG_1X1) },
         tokens: { source: asset.externalId, color: { primary: "#336699" }, space: { md: 16 } },
-        code: { lang: "tsx", text: `export const Design = () => <div data-design="${asset.externalId}" />;\n` },
+        code: { lang: "tsx", text: `export const Design = () => <div data-design={${JSON.stringify(asset.externalId)}} />;\n` },
       };
     },
 

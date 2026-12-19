@@ -106,6 +106,13 @@ describe("fake design provider", () => {
     expect(await fake.snapshot(ctx(), ref)).toEqual(s);
   });
 
+  it("emits the id as a JSON-encoded JSX expression so odd ids cannot break the generated code", async () => {
+    const ref = { providerId: "fake", externalId: 'a"b\nc</div>', kind: "file" as const };
+    const { code } = await fake.snapshot(ctx(), ref);
+    expect(code?.text).toBe('export const Design = () => <div data-design={"a\\"b\\nc</div>"} />;\n');
+    expect(code?.text.split("\n")).toHaveLength(2);
+  });
+
   it("builds editor and embed URLs", async () => {
     const ref = await fake.resolve(ctx(), "abc");
     expect(await fake.editorUrl(ctx(), ref)).toBe("https://fake-design.example/file/abc/edit");
