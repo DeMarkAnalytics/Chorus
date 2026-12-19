@@ -9,8 +9,8 @@ import {
   listProviderCredentials,
   revokeCredential,
   setOwnCredential,
-  type CredentialActorType,
 } from "@/services/design-plugins/credential.service";
+import type { CredentialActorType } from "@/services/design-plugins/credential-cleanup";
 
 type Params = { providerId: string };
 

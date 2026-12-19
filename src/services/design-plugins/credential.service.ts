@@ -3,14 +3,12 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret, getSecretBoxStatus, secretAad, SecretBoxError } from "@/lib/secret-box";
 import type { AuthContext } from "@/types/auth";
-import { isProviderEnabled } from "./config.service";
+import { isProviderEnabled, requireProvider } from "./config.service";
 import type { CredentialActor, CredentialActorType } from "./credential-cleanup";
 import { requireWorkspaceAdmin } from "./permissions";
-import { getDesignProvider } from "./registry";
 
 const log = logger.child({ module: "design-plugins" });
 
-export type { CredentialActor, CredentialActorType };
 export type CredentialScope = "read" | "write";
 
 // Never carries the secret.
@@ -26,7 +24,7 @@ export interface CredentialStatusWithActor extends CredentialStatus, CredentialA
 }
 
 const MAX_TOKEN_LENGTH = 4096;
-const UNLINKED: CredentialStatus = { linked: false, scope: null, expiresAt: null, updatedAt: null };
+export const UNLINKED: CredentialStatus = { linked: false, scope: null, expiresAt: null, updatedAt: null };
 
 type CredentialRow = { scope: string; expiresAt: Date | null; updatedAt: Date };
 
@@ -87,12 +85,21 @@ export async function listProviderCredentials(auth: AuthContext, providerId: str
   }));
 }
 
+function parseExpiresAt(value: unknown): Date | null {
+  if (value === undefined || value === null) return null;
+  const date = typeof value === "string" ? new Date(value) : new Date(NaN);
+  if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) {
+    throw new ApiError("VALIDATION_ERROR", "expiresAt must be a future ISO date", 422);
+  }
+  return date;
+}
+
 export interface SetCredentialInput { token?: unknown; scope?: unknown; expiresAt?: unknown }
 
 // Sets or replaces the caller's own token. The plaintext is only ever passed to encryptSecret.
 export async function setOwnCredential(auth: AuthContext, providerId: string, input: SetCredentialInput): Promise<CredentialStatus> {
   const actor = credentialActorOf(auth);
-  if (!getDesignProvider(providerId)) throw new ApiError("NOT_FOUND", "Unknown design provider", 404);
+  requireProvider(providerId);
   if (!(await isProviderEnabled(auth.companyUuid, providerId))) {
     throw new ApiError("CONFLICT", "This design provider is not enabled for the workspace", 409);
   }
@@ -104,16 +111,9 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
   if (input.scope !== "read" && input.scope !== "write") {
     throw new ApiError("VALIDATION_ERROR", 'scope must be "read" or "write"', 422);
   }
-  let expiresAt: Date | null = null;
-  if (input.expiresAt !== undefined && input.expiresAt !== null) {
-    expiresAt = typeof input.expiresAt === "string" ? new Date(input.expiresAt) : new Date(NaN);
-    if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
-      throw new ApiError("VALIDATION_ERROR", "expiresAt must be a future ISO date", 422);
-    }
-  }
+  const expiresAt = parseExpiresAt(input.expiresAt);
 
-  const status = getSecretBoxStatus();
-  if (!status.available) {
+  if (!getSecretBoxStatus().available) {
     throw new ApiError("SERVICE_UNAVAILABLE", "Credential storage is not configured: set DESIGN_CREDENTIALS_KEY on the server. Nothing was stored.", 503);
   }
   const secret = encryptSecret(token, aadFor(auth.companyUuid, providerId, actor));

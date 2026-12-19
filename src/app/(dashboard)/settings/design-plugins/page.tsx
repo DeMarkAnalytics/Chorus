@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { ArrowLeft, Copy, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth-client";
@@ -12,10 +12,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { CredentialStatus, CredentialStatusWithActor as LinkedActor } from "@/services/design-plugins/credential.service";
 import type { AgentConnectionHint } from "@/services/design-plugins/provider";
 
-interface CredentialStatus { linked: boolean; scope: "read" | "write" | null; expiresAt: string | null; updatedAt: string | null }
-interface LinkedActor extends CredentialStatus { actorType: "user" | "agent"; actorUuid: string; actorName: string | null }
 interface ProviderView {
   id: string;
   displayName: string;
@@ -48,7 +47,7 @@ function useErrorText() {
   };
 }
 
-function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; onChanged: () => void }) {
+function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; onChanged: () => unknown }) {
   const t = useTranslations("designPlugins");
   const errorText = useErrorText();
   const { mcpUrl: storedMcpUrl, ...storedRest } = provider.config ?? {};
@@ -144,8 +143,9 @@ function ProviderAdminCard({ provider, onChanged }: { provider: ProviderView; on
   );
 }
 
-function TokenCard({ provider, storageAvailable, onChanged }: { provider: ProviderView; storageAvailable: boolean; onChanged: () => void }) {
+function TokenCard({ provider, storageAvailable, onChanged }: { provider: ProviderView; storageAvailable: boolean; onChanged: () => unknown }) {
   const t = useTranslations("designPlugins");
+  const locale = useLocale();
   const errorText = useErrorText();
   const [token, setToken] = useState("");
   const [scope, setScope] = useState<"read" | "write">(provider.credential.scope ?? "read");
@@ -194,7 +194,7 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
           {status.linked
             ? t("linkedAs", { scope: status.scope === "write" ? t("scopeWrite") : t("scopeRead") })
             : t("notLinked")}
-          {status.expiresAt ? ` · ${t("expiresOn", { date: new Date(status.expiresAt).toLocaleDateString() })}` : ""}
+          {status.expiresAt ? ` · ${t("expiresOn", { date: new Date(status.expiresAt).toLocaleDateString(locale) })}` : ""}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -320,14 +320,14 @@ export default function DesignPluginsSettingsPage() {
                   <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t("needsAdmin")}
                 </p>
               ) : data.providers.length === 0 ? <p className="text-sm text-muted-foreground">{t("noProviders")}</p>
-                : data.providers.map((p) => <ProviderAdminCard key={p.id} provider={p} onChanged={() => void load()} />)}
+                : data.providers.map((p) => <ProviderAdminCard key={p.id} provider={p} onChanged={load} />)}
             </section>
 
             <section className="space-y-3" aria-labelledby="dp-tokens">
               <h2 id="dp-tokens" className="text-lg font-semibold">{t("tokensTitle")}</h2>
               <p className="text-sm text-muted-foreground">{t("tokensDesc")}</p>
               {enabled.length === 0 ? <p className="text-sm text-muted-foreground">{t("noEnabled")}</p>
-                : enabled.map((p) => <TokenCard key={p.id} provider={p} storageAvailable={data.credentialStorage} onChanged={() => void load()} />)}
+                : enabled.map((p) => <TokenCard key={p.id} provider={p} storageAvailable={data.credentialStorage} onChanged={load} />)}
             </section>
 
             <section className="space-y-3" aria-labelledby="dp-connect">

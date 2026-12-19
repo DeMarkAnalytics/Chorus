@@ -24,7 +24,7 @@ function toDto(providerId: string, row: { enabled: boolean; config: unknown; upd
   };
 }
 
-function requireProvider(providerId: string) {
+export function requireProvider(providerId: string) {
   const provider = getDesignProvider(providerId);
   if (!provider) throw new ApiError("NOT_FOUND", "Unknown design provider", 404);
   return provider;

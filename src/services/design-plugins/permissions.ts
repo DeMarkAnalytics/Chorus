@@ -9,8 +9,12 @@ export const DESIGN_PERMISSIONS: { read: Permission; write: Permission } = {
 };
 
 // Company-wide actions: only a user context with workspaceAdmin passes; agents and project admins get 403.
+export function isWorkspaceAdmin(auth: AuthContext): auth is UserAuthContext & { workspaceAdmin: true } {
+  return auth.type === "user" && (auth as UserAuthContext).workspaceAdmin === true;
+}
+
 export function requireWorkspaceAdmin(auth: AuthContext): asserts auth is UserAuthContext & { workspaceAdmin: true } {
-  if (auth.type !== "user" || (auth as UserAuthContext).workspaceAdmin !== true) {
+  if (!isWorkspaceAdmin(auth)) {
     throw new ApiError("FORBIDDEN", "Workspace admin access required", 403);
   }
 }
