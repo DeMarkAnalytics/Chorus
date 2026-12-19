@@ -183,6 +183,11 @@ export async function deleteCompany(id: number) {
     });
     await tx.idea.deleteMany({ where: { companyUuid } });
     await tx.project.deleteMany({ where: { companyUuid } });
+    // Design plugins: snapshots have no companyUuid, so go through their link; credentials hold ciphertext.
+    await tx.designSnapshot.deleteMany({ where: { link: { companyUuid } } });
+    await tx.designLink.deleteMany({ where: { companyUuid } });
+    await tx.designCredential.deleteMany({ where: { companyUuid } });
+    await tx.designPluginConfig.deleteMany({ where: { companyUuid } });
     await tx.apiKey.deleteMany({ where: { companyUuid } });
     await tx.agent.deleteMany({ where: { companyUuid } });
     // After the agents: an in-flight sample write holds FOR SHARE on its agent until it commits.

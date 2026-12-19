@@ -596,6 +596,10 @@ describe("deleteCompany", () => {
     const txMock = {
       $queryRaw: vi.fn(),
       userCredentialToken: { deleteMany: vi.fn() },
+      designSnapshot: { deleteMany: vi.fn() },
+      designLink: { deleteMany: vi.fn() },
+      designCredential: { deleteMany: vi.fn() },
+      designPluginConfig: { deleteMany: vi.fn() },
       localUserAudit: { deleteMany: vi.fn() },
       company: {
         findUnique: vi.fn().mockResolvedValue(company),
@@ -635,6 +639,13 @@ describe("deleteCompany", () => {
     expect(txMock.agentPlanLimitSample.deleteMany.mock.invocationCallOrder[0]).toBeGreaterThan(
       txMock.agent.deleteMany.mock.invocationCallOrder[0],
     );
+    expect(txMock.designSnapshot.deleteMany).toHaveBeenCalledWith({ where: { link: { companyUuid } } });
+    expect(txMock.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
+    expect(txMock.designCredential.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
+    expect(txMock.designPluginConfig.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
+    expect(txMock.designSnapshot.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+      txMock.designLink.deleteMany.mock.invocationCallOrder[0],
+    );
     expect(txMock.company.delete).toHaveBeenCalledWith({ where: { id: 1 } });
   });
 
@@ -644,6 +655,10 @@ describe("deleteCompany", () => {
     const txMock = {
       $queryRaw: vi.fn(),
       userCredentialToken: { deleteMany: vi.fn() },
+      designSnapshot: { deleteMany: vi.fn() },
+      designLink: { deleteMany: vi.fn() },
+      designCredential: { deleteMany: vi.fn() },
+      designPluginConfig: { deleteMany: vi.fn() },
       localUserAudit: { deleteMany: vi.fn() },
       company: {
         findUnique: vi.fn().mockResolvedValue(company),
@@ -681,6 +696,10 @@ describe("deleteCompany", () => {
     const txMock = {
       $queryRaw: vi.fn(),
       userCredentialToken: { deleteMany: vi.fn() },
+      designSnapshot: { deleteMany: vi.fn() },
+      designLink: { deleteMany: vi.fn() },
+      designCredential: { deleteMany: vi.fn() },
+      designPluginConfig: { deleteMany: vi.fn() },
       localUserAudit: { deleteMany: vi.fn() },
       company: {
         findUnique: vi.fn().mockResolvedValue(null),

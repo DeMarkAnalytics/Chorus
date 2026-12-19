@@ -84,4 +84,33 @@ describe("company deletion with idea lineage against isolated in-memory PostgreS
       [kept.d]: kept.a,
     });
   });
+
+  it("deletes design plugin rows with the company and keeps another company's", async () => {
+    const doomed = await seed("doomed-design");
+    const kept = await seed("kept-design");
+    const design = async (companyUuid: string) => {
+      const link = await db.designLink.create({
+        data: { companyUuid, projectUuid: "p", proposalUuid: "pr", providerId: "fake", externalId: "e", kind: "file", createdByUuid: "u" },
+      });
+      await db.designSnapshot.create({ data: { linkUuid: link.uuid, trigger: "manual", createdByUuid: "u" } });
+      await db.designCredential.create({
+        data: { companyUuid, providerId: "fake", actorType: "user", actorUuid: "u", secret: "v1:a:b:c", scope: "read" },
+      });
+      await db.designPluginConfig.create({ data: { companyUuid, providerId: "fake", config: {}, updatedByUuid: "u" } });
+    };
+    await design(doomed.companyUuid);
+    await design(kept.companyUuid);
+
+    await companies.deleteCompany(doomed.company.id);
+
+    const counts = (companyUuid: string) => Promise.all([
+      db.designLink.count({ where: { companyUuid } }),
+      db.designSnapshot.count({ where: { link: { companyUuid } } }),
+      db.designCredential.count({ where: { companyUuid } }),
+      db.designPluginConfig.count({ where: { companyUuid } }),
+    ]);
+    expect(await counts(doomed.companyUuid)).toEqual([0, 0, 0, 0]);
+    expect(await counts(kept.companyUuid)).toEqual([1, 1, 1, 1]);
+    expect(await db.designSnapshot.count()).toBe(1);
+  });
 });
