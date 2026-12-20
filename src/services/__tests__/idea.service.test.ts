@@ -1152,7 +1152,8 @@ describe("moveIdea", () => {
       data: { projectUuid: TARGET_PROJECT_UUID },
     });
 
-    // Design links copy the project, so they follow the proposal and its documents.
+    // Design links copy the project, so they follow the proposal and its documents (set re-read after the move).
+    expect(mockPrisma.document.findMany.mock.invocationCallOrder.at(-1)).toBeGreaterThan(mockPrisma.document.updateMany.mock.invocationCallOrder[0]);
     expect(mockPrisma.designLink.updateMany).toHaveBeenCalledWith({
       where: { companyUuid: COMPANY_UUID, OR: [{ proposalUuid: { in: [PROPOSAL_A] } }, { documentUuid: { in: [DOC_UUID] } }] },
       data: { projectUuid: TARGET_PROJECT_UUID },

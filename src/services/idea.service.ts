@@ -1368,9 +1368,10 @@ export async function moveIdea(
       });
       documentCount = documentUpdate.count;
 
-      // A design link copies its project; refresh/session/unlink authorize against it.
+      // A design link copies its project; the document set is re-read after the update so a late document is included.
+      const movedDocs = await tx.document.findMany({ where: { companyUuid, proposalUuid: { in: proposalUuids } }, select: { uuid: true } });
       await tx.designLink.updateMany({
-        where: { companyUuid, OR: [{ proposalUuid: { in: proposalUuids } }, { documentUuid: { in: documentUuids } }] },
+        where: { companyUuid, OR: [{ proposalUuid: { in: proposalUuids } }, { documentUuid: { in: movedDocs.map((d) => d.uuid) } }] },
         data: { projectUuid: targetProjectUuid },
       });
     }
