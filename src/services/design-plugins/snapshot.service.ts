@@ -95,7 +95,9 @@ function prepareArtifacts(artifacts: SnapshotArtifacts): Prepared {
   if (tokens !== undefined && tokens !== null) {
     let size: number;
     try {
-      size = Buffer.byteLength(JSON.stringify(tokens) ?? "");
+      const json = JSON.stringify(tokens);
+      if (json === undefined) throw new Error("not JSON");
+      size = Buffer.byteLength(json);
     } catch {
       return { ok: false, message: "Snapshot tokens are not valid JSON" };
     }
@@ -111,13 +113,19 @@ function prepareArtifacts(artifacts: SnapshotArtifacts): Prepared {
   return { ok: true, data };
 }
 
+// Inserts under the link's row lock; null when an unlink won the race (the snapshot would be an orphan).
+async function insertSnapshot<S extends Prisma.DesignSnapshotSelect>(link: LinkRow, data: Omit<Prisma.DesignSnapshotUncheckedCreateInput, "linkUuid">, select: S) {
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<unknown[]>`SELECT "uuid" FROM "DesignLink" WHERE "uuid" = ${link.uuid} FOR UPDATE`;
+    if (!locked.length) return null;
+    return tx.designSnapshot.create({ data: { linkUuid: link.uuid, ...data }, select });
+  });
+}
+
 // A failed bookkeeping write must not hide the provider failure it records.
 async function writeErrorRow(link: LinkRow, createdBy: CredentialActor, trigger: SnapshotTrigger, pinned: boolean, code: DesignProviderErrorCode, message: string) {
   try {
-    await prisma.designSnapshot.create({
-      data: { linkUuid: link.uuid, trigger, pinned, error: `${code}: ${message}`, createdByUuid: createdBy.actorUuid },
-      select: { uuid: true },
-    });
+    await insertSnapshot(link, { trigger, pinned, error: `${code}: ${message}`, createdByUuid: createdBy.actorUuid }, { uuid: true });
   } catch (err) {
     log.error({ err, linkUuid: link.uuid }, "Design snapshot error row could not be saved");
   }
@@ -145,10 +153,8 @@ async function snapshotLinkRow(
     await writeErrorRow(link, createdBy, trigger, pinned, "upstream", prepared.message);
     return { ok: false, code: "upstream", message: prepared.message };
   }
-  const row = await prisma.designSnapshot.create({
-    data: { linkUuid: link.uuid, trigger, pinned, createdByUuid: createdBy.actorUuid, ...prepared.data },
-    select: META_SELECT,
-  });
+  const row = await insertSnapshot(link, { trigger, pinned, createdByUuid: createdBy.actorUuid, ...prepared.data }, META_SELECT);
+  if (!row) return { ok: false, code: "not_found", message: "The design link was removed" };
   return { ok: true, snapshot: toSnapshotDto(row) };
 }
 

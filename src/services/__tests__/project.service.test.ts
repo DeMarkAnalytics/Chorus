@@ -297,7 +297,7 @@ describe("deleteProject", () => {
     });
     // Design links hold no project FK, so the service removes them (snapshots cascade).
     expect(mockPrisma.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid, projectUuid } });
-    expect(mockPrisma.designLink.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.project.delete.mock.invocationCallOrder[0]);
+    expect(mockPrisma.project.delete.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.designLink.deleteMany.mock.invocationCallOrder[0]);
   });
 
   it("detaches lineage of ideas whose parent is in the project before deleting it", async () => {

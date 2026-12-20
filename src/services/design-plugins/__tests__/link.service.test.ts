@@ -6,7 +6,7 @@ vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () =
 
 import { ApiError } from "@/lib/api-handler";
 import { MAX_LINKS_PER_TARGET, createAndLink, linkDesign, listLinks, unlinkDesign } from "../link.service";
-import { memoryPrisma } from "./memory-prisma";
+import { lockedProject, memoryPrisma } from "./memory-prisma";
 import { access, agent, COMPANY, customProvider, fakeProvider, otherUser, PROJECT, readOnlyAgent, resetWorld, seedLink, superAdmin, user } from "./design-test-kit";
 
 const auth = (a: unknown) => a as Parameters<typeof linkDesign>[0];
@@ -103,6 +103,13 @@ describe("linkDesign", () => {
     expect(memoryPrisma.designLink.all()).toEqual([]);
   });
 
+  it("refuses to link when the target moved to another project after the access check", async () => {
+    fakeProvider();
+    lockedProject.uuid = "proj-moved";
+    expect(await status(linkDesign(auth(user), { proposalUuid: "p1", providerId: "fake", urlOrId: "a" }))).toBe(409);
+    expect(memoryPrisma.designLink.all()).toEqual([]);
+  });
+
   it("caps the links on one target", async () => {
     fakeProvider();
     for (let i = 0; i < MAX_LINKS_PER_TARGET; i++) seedLink({ externalId: `a${i}` });
@@ -164,6 +171,13 @@ describe("unlinkDesign and listLinks", () => {
     expect(await unlinkDesign(auth(user), onProposal.uuid)).toEqual({ uuid: onProposal.uuid });
     expect((await listLinks(auth(user), { projectUuid: PROJECT })).map((l) => l.uuid)).toEqual([onDocument.uuid]);
     expect(memoryPrisma.designSnapshot.all()).toEqual([]);
+  });
+
+  it("locks the link row before deleting it", async () => {
+    const link = seedLink();
+    const raw = vi.spyOn(memoryPrisma, "$queryRaw");
+    await unlinkDesign(auth(user), link.uuid);
+    expect(String((raw.mock.calls[0] as unknown[][])[0])).toContain("DesignLink");
   });
 
   it("requires exactly one scope and respects project access", async () => {

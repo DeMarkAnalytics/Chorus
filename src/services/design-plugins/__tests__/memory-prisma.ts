@@ -93,13 +93,22 @@ const tables = {
   agent: table(),
 };
 
+type RawQuery = { $queryRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<{ uuid: string; projectUuid: string }[]> };
+
 export const memoryPrisma = {
   ...tables,
   // Single-threaded, so a transaction is just the callback over the same tables and a row lock is a no-op.
-  async $transaction<T>(fn: (tx: typeof tables & { $queryRaw(): Promise<{ uuid: string }[]> }) => Promise<T>) { return fn(memoryPrisma); },
-  async $queryRaw(): Promise<{ uuid: string }[]> { return [{ uuid: "locked" }]; },
+  async $transaction<T>(fn: (tx: typeof tables & RawQuery) => Promise<T>) { return fn(memoryPrisma); },
+  // A DesignLink lock finds the row only while it exists; a Proposal/Document lock reports `lockedProjectUuid`.
+  async $queryRaw(strings: TemplateStringsArray, ...values: unknown[]): Promise<{ uuid: string; projectUuid: string }[]> {
+    if (strings.join("?").includes('"DesignLink"')) return designLink.all().filter((l) => l.uuid === values[0]).map((l) => ({ uuid: l.uuid as string, projectUuid: l.projectUuid as string }));
+    return [{ uuid: String(values[0]), projectUuid: lockedProject.uuid }];
+  },
 };
 
+export const lockedProject = { uuid: "proj-1" };
+
 export function resetMemoryPrisma() {
+  lockedProject.uuid = "proj-1";
   for (const t of Object.values(tables)) t.reset();
 }

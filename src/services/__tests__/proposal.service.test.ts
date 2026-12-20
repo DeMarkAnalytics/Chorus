@@ -58,7 +58,7 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockRes
     },
     // Draft mutators run inside prisma.$transaction with a row lock (#555); the
     // transaction client is this same mock so their reads/writes stay observable.
-    $queryRaw: vi.fn(async () => []),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma)),
   };
   const mockEventBus = { emitChange: vi.fn() };
@@ -1629,6 +1629,7 @@ describe("revokeProposal", () => {
 
     const result = await revokeProposal(proposal.uuid, COMPANY_UUID, ACTOR_UUID, "Revoking due to scope change");
     expect(txMock.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: COMPANY_UUID, documentUuid: { in: ["doc-uuid-1"] } } });
+    expect(txMock.document.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(txMock.designLink.deleteMany.mock.invocationCallOrder[0]);
 
     expect(result.proposalUuid).toBe(proposal.uuid);
     expect(result.closedTasks).toEqual([
@@ -2639,6 +2640,7 @@ describe("design pinning on submit and approve", () => {
   beforeEach(() => {
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
     mockPrisma.designLink.findMany.mockResolvedValue([LINK]);
+    mockPrisma.$queryRaw.mockResolvedValue([{ uuid: LINK.uuid }]);
     mockPrisma.designPluginConfig.findUnique.mockResolvedValue({ enabled: true, config: {}, updatedAt: new Date() });
     mockPrisma.designCredential.findUnique.mockResolvedValue(null);
     mockPrisma.designSnapshot.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ uuid: "snap-1", createdAt: new Date(), ...data }));
@@ -2655,7 +2657,7 @@ describe("design pinning on submit and approve", () => {
   function arrangeApprove() {
     const proposal = dbProposal({ uuid: "proposal-uuid", status: "pending", documentDrafts: null, taskDrafts: null, inputType: "manual", inputUuids: ["source-1"], createdByType: "agent" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
-    const txMock = { proposal: { update: vi.fn().mockResolvedValue(dbProposal({ ...proposal, status: "approved" })) } };
+    const txMock = { ...mockPrisma, proposal: { update: vi.fn().mockResolvedValue(dbProposal({ ...proposal, status: "approved" })) } };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
     return proposal;
   }

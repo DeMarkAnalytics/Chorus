@@ -304,9 +304,9 @@ export async function deleteProject(companyUuid: string, uuid: string, auth?: Au
     await lockProjectManagement(tx, companyUuid, uuid, auth);
     const locked = await tx.project.findFirst({ where: { companyUuid, uuid }, select: { groupUuid: true } });
     await detachIdeaLineageForProjects(tx, companyUuid, [project.uuid]);
-    // DesignLink has no project FK; its snapshots go with it (onDelete: Cascade).
-    await tx.designLink.deleteMany({ where: { companyUuid, projectUuid: project.uuid } });
     await tx.project.delete({ where: { uuid: project.uuid } });
+    // No project FK, so links go after the project: the delete waits out an in-flight link insert (Chorus PR #71).
+    await tx.designLink.deleteMany({ where: { companyUuid, projectUuid: project.uuid } });
     if (locked?.groupUuid) {
       await tx.projectGroup.update({ where: { uuid: locked.groupUuid }, data: { accessVersion: { increment: 1 } } });
     }

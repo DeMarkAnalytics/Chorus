@@ -78,10 +78,12 @@ async function store(auth: AuthContext, scope: Awaited<ReturnType<typeof resolve
   // The target row lock serializes concurrent links to it, so the duplicate and cap checks cannot both pass.
   const row = await prisma.$transaction(async (tx) => {
     const locked = scope.proposalUuid
-      ? await tx.$queryRaw<unknown[]>`SELECT "uuid" FROM "Proposal" WHERE "uuid" = ${scope.proposalUuid} FOR UPDATE`
-      : await tx.$queryRaw<unknown[]>`SELECT "uuid" FROM "Document" WHERE "uuid" = ${scope.documentUuid} FOR UPDATE`;
+      ? await tx.$queryRaw<{ projectUuid: string }[]>`SELECT "projectUuid" FROM "Proposal" WHERE "uuid" = ${scope.proposalUuid} FOR UPDATE`
+      : await tx.$queryRaw<{ projectUuid: string }[]>`SELECT "projectUuid" FROM "Document" WHERE "uuid" = ${scope.documentUuid} FOR UPDATE`;
     // Deleted after the access check and before the lock: linking to it would leave an orphan.
     if (!locked.length) throw new ApiError("NOT_FOUND", "The proposal or document no longer exists", 404);
+    // A move committed after the access check: the project that was authorized is no longer the target's.
+    if (locked[0].projectUuid !== scope.projectUuid) throw new ApiError("CONFLICT", "The target moved to another project; try again", 409);
     const existing = await tx.designLink.findFirst({ where, select: LINK_SELECT });
     if (existing) return existing;
     const count = await tx.designLink.count({ where: { companyUuid: auth.companyUuid, ...(scope.proposalUuid ? { proposalUuid: scope.proposalUuid } : { documentUuid: scope.documentUuid }) } });
@@ -141,7 +143,11 @@ export async function unlinkDesign(auth: AuthContext, linkUuid: string): Promise
   requireDesignPermission(auth, "write");
   const link = await loadLink(auth.companyUuid, linkUuid);
   await requireProjectAccess(auth, link.projectUuid, "editor");
-  await prisma.designLink.deleteMany({ where: { uuid: link.uuid, companyUuid: auth.companyUuid } });
+  // Lock first so a snapshot insert in flight lands before the cascade, not after it.
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "uuid" FROM "DesignLink" WHERE "uuid" = ${link.uuid} FOR UPDATE`;
+    await tx.designLink.deleteMany({ where: { uuid: link.uuid, companyUuid: auth.companyUuid } });
+  });
   return { uuid: link.uuid };
 }
 

@@ -1142,10 +1142,11 @@ export async function revokeProposal(
         where: { targetType: "document", targetUuid: { in: docUuids } },
       });
 
-      await tx.designLink.deleteMany({ where: { companyUuid: proposal.companyUuid, documentUuid: { in: docUuids } } });
       await tx.document.deleteMany({
         where: { proposalUuid: proposal.uuid },
       });
+      // Links go after their documents so the delete waits out an in-flight link insert.
+      await tx.designLink.deleteMany({ where: { companyUuid: proposal.companyUuid, documentUuid: { in: docUuids } } });
     }
 
     // 4h. Update proposal: revert to draft, clear review info, set reviewNote

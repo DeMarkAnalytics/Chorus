@@ -530,7 +530,7 @@ describe("protected moves and retained grants", () => {
   it("deleteProjects explicitly removes children before deleting the group", async () => {
     group(); project(); await deleteProjectGroup("c", "g", true, auth());
     expect(fixture.state.project).toEqual([]); expect(fixture.state.projectGroup).toEqual([]);
-    expect(fixture.writes.filter((w) => w.data.delete).map((w) => w.table)).toEqual(["designLink", "project", "projectGroup"]);
+    expect(fixture.writes.filter((w) => w.data.delete).map((w) => w.table)).toEqual(["project", "designLink", "projectGroup"]);
   });
   it("deleteProjects removes the design links of the deleted projects only", async () => {
     group(); project("p1"); project("p2"); project("outside", null);

@@ -45,6 +45,20 @@ describe("refreshLink (manual snapshot)", () => {
     expect(await refreshLink(auth(user), seedLink().uuid)).toMatchObject({ ok: true });
   });
 
+  it("writes no snapshot when the link is unlinked while the provider is fetching", async () => {
+    customProvider({ snapshot: async () => { memoryPrisma.designLink.reset(); return { tokens: { a: 1 } }; } });
+    const link = seedLink();
+    expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: false, code: "not_found" });
+    expect(memoryPrisma.designSnapshot.all()).toEqual([]);
+  });
+
+  it("records an error row for tokens that are not JSON", async () => {
+    customProvider({ snapshot: async () => ({ tokens: (() => 1) as unknown as object }) });
+    const link = seedLink();
+    expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: false, code: "upstream", message: expect.stringContaining("not valid JSON") });
+    expect(memoryPrisma.designSnapshot.all()).toHaveLength(1);
+  });
+
   it.each([
     ["image", { image: { mime: "image/png", bytes: Buffer.alloc(SNAPSHOT_LIMITS.image + 1) } }, /image is .* cap is 5\.0 MB/],
     ["tokens", { tokens: { pad: "x".repeat(SNAPSHOT_LIMITS.tokens) } }, /tokens are .* cap is 1\.0 MB/],
