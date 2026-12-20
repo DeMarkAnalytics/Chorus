@@ -32,15 +32,21 @@ function jsonResult(value: unknown, isError = false) {
 
 const REQUIRE_CREDENTIAL = { requireCredential: true };
 
-// Credential-bearing query parameters and fragments never reach an agent; other parameters (such as a node id) stay.
-const SENSITIVE_URL_PART = /token|secret|passw|credential|auth|sig|^key$|api[-_]?key|access[-_]?key/i;
+// Credential-bearing query/fragment parameters never reach an agent; others (node-id, design, assignee) stay.
+const SENSITIVE_PARAM = /(token|secret|passw(or)?d|credentials?|signature|apikey|authorization)$|(^|[-_.])(sig|key|auth)$/i;
 
 function scrubUrl<T extends string | null | undefined>(value: T): T {
   if (typeof value !== "string") return value;
   try {
     const url = new URL(value);
-    for (const key of [...url.searchParams.keys()]) if (SENSITIVE_URL_PART.test(key)) url.searchParams.delete(key);
-    if ([...new URLSearchParams(url.hash.slice(1)).keys()].some((key) => SENSITIVE_URL_PART.test(key))) url.hash = "";
+    const sensitive = (params: URLSearchParams) => [...params.keys()].filter((key) => SENSITIVE_PARAM.test(key));
+    const hash = new URLSearchParams(url.hash.slice(1));
+    const dirtyQuery = sensitive(url.searchParams);
+    const dirtyHash = sensitive(hash);
+    if (!dirtyQuery.length && !dirtyHash.length) return value;
+    for (const key of dirtyQuery) url.searchParams.delete(key);
+    for (const key of dirtyHash) hash.delete(key);
+    url.hash = hash.toString();
     return url.toString() as T;
   } catch {
     return null as T;

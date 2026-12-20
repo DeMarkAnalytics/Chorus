@@ -201,6 +201,14 @@ describe("tools against the fake provider with the calling agent's credential", 
     expect(JSON.stringify([linked.body, listed.body, session.body])).not.toContain("SECRET-");
   });
 
+  it("leaves URLs without credential-like parameters byte-for-byte unchanged", async () => {
+    const clean = "https://fake-design.example/frame/f1?design=7&assignee=a%20b&node-id=1-2#design-section";
+    const fake = fakeProvider();
+    customProvider({ resolve: async (ctx, id) => ({ ...(await fake.resolve(ctx, id)), url: clean }) });
+    const { body } = await tools().call("chorus_design_link", { providerId: "fake", urlOrId: "f1", proposalUuid: "p1" });
+    expect(body.link.url).toBe(clean);
+  });
+
   it("chorus_design_create creates a new file and links it", async () => {
     const { body } = await tools().call("chorus_design_create", { providerId: "fake", title: "Login screen", documentUuid: "d1" });
     expect(body).toMatchObject({ ok: true, link: { kind: "file", documentUuid: "d1", providerId: "fake" } });
