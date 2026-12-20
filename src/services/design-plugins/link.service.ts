@@ -77,8 +77,11 @@ async function store(auth: AuthContext, scope: Awaited<ReturnType<typeof resolve
   const where = { companyUuid: auth.companyUuid, providerId, externalId: clean.externalId, proposalUuid: scope.proposalUuid ?? null, documentUuid: scope.documentUuid ?? null };
   // The target row lock serializes concurrent links to it, so the duplicate and cap checks cannot both pass.
   const row = await prisma.$transaction(async (tx) => {
-    if (scope.proposalUuid) await tx.$queryRaw`SELECT "uuid" FROM "Proposal" WHERE "uuid" = ${scope.proposalUuid} FOR UPDATE`;
-    else await tx.$queryRaw`SELECT "uuid" FROM "Document" WHERE "uuid" = ${scope.documentUuid} FOR UPDATE`;
+    const locked = scope.proposalUuid
+      ? await tx.$queryRaw<unknown[]>`SELECT "uuid" FROM "Proposal" WHERE "uuid" = ${scope.proposalUuid} FOR UPDATE`
+      : await tx.$queryRaw<unknown[]>`SELECT "uuid" FROM "Document" WHERE "uuid" = ${scope.documentUuid} FOR UPDATE`;
+    // Deleted after the access check and before the lock: linking to it would leave an orphan.
+    if (!locked.length) throw new ApiError("NOT_FOUND", "The proposal or document no longer exists", 404);
     const existing = await tx.designLink.findFirst({ where, select: LINK_SELECT });
     if (existing) return existing;
     const count = await tx.designLink.count({ where: { companyUuid: auth.companyUuid, ...(scope.proposalUuid ? { proposalUuid: scope.proposalUuid } : { documentUuid: scope.documentUuid }) } });

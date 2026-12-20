@@ -96,8 +96,8 @@ const tables = {
 export const memoryPrisma = {
   ...tables,
   // Single-threaded, so a transaction is just the callback over the same tables and a row lock is a no-op.
-  async $transaction<T>(fn: (tx: typeof tables & { $queryRaw(): Promise<never[]> }) => Promise<T>) { return fn(memoryPrisma); },
-  async $queryRaw(): Promise<never[]> { return []; },
+  async $transaction<T>(fn: (tx: typeof tables & { $queryRaw(): Promise<{ uuid: string }[]> }) => Promise<T>) { return fn(memoryPrisma); },
+  async $queryRaw(): Promise<{ uuid: string }[]> { return [{ uuid: "locked" }]; },
 };
 
 export function resetMemoryPrisma() {

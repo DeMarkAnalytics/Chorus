@@ -1228,8 +1228,9 @@ export async function deleteProposal(
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.designLink.deleteMany({ where: { companyUuid, proposalUuid } });
+    // Parent first: a concurrent link holds the proposal row lock, and its link must be gone once we proceed.
     await tx.proposal.delete({ where: { uuid: proposalUuid } });
+    await tx.designLink.deleteMany({ where: { companyUuid, proposalUuid } });
   });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "deleted" });

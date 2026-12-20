@@ -96,6 +96,13 @@ describe("linkDesign", () => {
     expect(queries[1]).toContain("Document");
   });
 
+  it("refuses to link to a target that vanished before the lock", async () => {
+    fakeProvider();
+    vi.spyOn(memoryPrisma, "$queryRaw").mockResolvedValue([]);
+    expect(await status(linkDesign(auth(user), { proposalUuid: "p1", providerId: "fake", urlOrId: "a" }))).toBe(404);
+    expect(memoryPrisma.designLink.all()).toEqual([]);
+  });
+
   it("caps the links on one target", async () => {
     fakeProvider();
     for (let i = 0; i < MAX_LINKS_PER_TARGET; i++) seedLink({ externalId: `a${i}` });

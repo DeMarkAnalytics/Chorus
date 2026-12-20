@@ -241,6 +241,7 @@ export async function pinForProposal(
     if (failure) failures.push({ linkUuid: link.uuid, title: link.title, code: failure.code, message: failure.message });
   });
 
+  failures.sort((a, b) => links.findIndex((l) => l.uuid === a.linkUuid) - links.findIndex((l) => l.uuid === b.linkUuid));
   if (failures.length) {
     try {
       await createActivity({
