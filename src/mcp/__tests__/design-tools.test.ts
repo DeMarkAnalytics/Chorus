@@ -183,6 +183,24 @@ describe("tools against the fake provider with the calling agent's credential", 
     expect(JSON.stringify(body)).not.toContain("agent-secret-token");
   });
 
+  it("scrubs credential-bearing URL parts from link, list and session output but keeps other parameters", async () => {
+    const dirty = "https://fake-design.example/frame/f1?node-id=1-2&access_token=SECRET-URL-TOKEN#sig=SECRET-FRAGMENT";
+    const fake = fakeProvider();
+    customProvider({
+      resolve: async (ctx, id) => ({ ...(await fake.resolve(ctx, id)), url: dirty }),
+      editorUrl: async () => "https://fake-design.example/edit?file=f1&token=SECRET-URL-TOKEN",
+      embedUrl: async () => "https://fake-design.example/embed?key=SECRET-URL-TOKEN&view=1",
+    });
+    const { call } = tools();
+    const linked = await call("chorus_design_link", { providerId: "fake", urlOrId: "f1", proposalUuid: "p1" });
+    expect(linked.body.link.url).toBe("https://fake-design.example/frame/f1?node-id=1-2");
+    const listed = await call("chorus_design_list_links", { proposalUuid: "p1", page: 1, pageSize: 20 });
+    expect(listed.body.links[0].url).toBe("https://fake-design.example/frame/f1?node-id=1-2");
+    const session = await call("chorus_design_open_session", { linkUuid: linked.body.link.uuid });
+    expect(session.body.editorUrl).toBe("https://fake-design.example/edit?file=f1");
+    expect(JSON.stringify([linked.body, listed.body, session.body])).not.toContain("SECRET-");
+  });
+
   it("chorus_design_create creates a new file and links it", async () => {
     const { body } = await tools().call("chorus_design_create", { providerId: "fake", title: "Login screen", documentUuid: "d1" });
     expect(body).toMatchObject({ ok: true, link: { kind: "file", documentUuid: "d1", providerId: "fake" } });

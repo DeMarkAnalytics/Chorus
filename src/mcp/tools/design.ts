@@ -1,15 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
-import { requireProjectAccess } from "@/services/project-access.service";
-import { isProviderEnabled, listProviderConfigs } from "@/services/design-plugins/config.service";
+import { listProviderConfigs } from "@/services/design-plugins/config.service";
 import { connectionHintFor } from "@/services/design-plugins/connection.service";
-import { UNLINKED, credentialActorOf, getCredentialForActor, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
+import { UNLINKED, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
 import { createAndLink, linkDesign, listLinks, unlinkDesign } from "@/services/design-plugins/link.service";
-import { loadLink } from "@/services/design-plugins/link-row";
 import { DESIGN_PERMISSIONS, requireDesignPermission } from "@/services/design-plugins/permissions";
 import type { DesignFailure, DesignResult } from "@/services/design-plugins/provider";
-import { getDesignProvider, listDesignProviders } from "@/services/design-plugins/registry";
+import { listDesignProviders } from "@/services/design-plugins/registry";
 import { openSession } from "@/services/design-plugins/session.service";
 import { refreshLink } from "@/services/design-plugins/snapshot.service";
 import { collectionPageSchema, collectionToolConfig, enforceToolClassification, serializeBoundedCollection } from "./collection-contract";
@@ -32,36 +30,39 @@ function jsonResult(value: unknown, isError = false) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) };
 }
 
-function authFailure(providerId: string, message: string): DesignFailure {
-  return { ok: false, code: "auth", message: `${message.replace(/[.\s]*$/, "")}. A user or admin must store this agent's token for provider "${providerId}" with PUT /api/design/credentials/[providerId]; the token is never passed through MCP tools.` };
+const REQUIRE_CREDENTIAL = { requireCredential: true };
+
+// Credential-bearing query parameters and fragments never reach an agent; other parameters (such as a node id) stay.
+const SENSITIVE_URL_PART = /token|secret|passw|credential|auth|sig|^key$|api[-_]?key|access[-_]?key/i;
+
+function scrubUrl<T extends string | null | undefined>(value: T): T {
+  if (typeof value !== "string") return value;
+  try {
+    const url = new URL(value);
+    for (const key of [...url.searchParams.keys()]) if (SENSITIVE_URL_PART.test(key)) url.searchParams.delete(key);
+    if ([...new URLSearchParams(url.hash.slice(1)).keys()].some((key) => SENSITIVE_URL_PART.test(key))) url.hash = "";
+    return url.toString() as T;
+  } catch {
+    return null as T;
+  }
 }
 
-// The tool acts with the calling agent's own stored credential; without one nothing reaches the provider.
-async function missingCredential(auth: AgentAuthContext, providerId: string): Promise<DesignFailure | null> {
-  if (!getDesignProvider(providerId)) return { ok: false, code: "not_found", message: "Unknown design provider" };
-  if (!(await isProviderEnabled(auth.companyUuid, providerId))) return { ok: false, code: "unsupported", message: "This design provider is not enabled for the workspace" };
-  // Decrypts to prove the stored token is usable (expired and undecryptable rows read as absent); the value is not kept.
-  const usable = (await getCredentialForActor(auth.companyUuid, providerId, credentialActorOf(auth))) !== undefined;
-  return usable ? null : authFailure(providerId, `This agent has no usable ${providerId} design credential.`);
+const scrubLink = <L extends { url: string | null }>(link: L): L => ({ ...link, url: scrubUrl(link.url) });
+
+function scrubOutput(result: Record<string, unknown>) {
+  const out = { ...result };
+  if (out.link) out.link = scrubLink(out.link as { url: string | null });
+  for (const key of ["editorUrl", "embedUrl"]) if (typeof out[key] === "string") out[key] = scrubUrl(out[key] as string);
+  return out;
 }
 
-function present<T extends object>(result: DesignResult<T>, providerId: string) {
-  if (result.ok) return jsonResult(result);
-  return jsonResult(result.code === "auth" ? authFailure(providerId, result.message) : result, true);
-}
-
-// Runs a provider-calling service only when the agent has a credential for it.
-async function withCredential<T extends object>(auth: AgentAuthContext, providerId: string, run: () => Promise<DesignResult<T>>) {
-  const missing = await missingCredential(auth, providerId);
-  return missing ? jsonResult(missing, true) : present(await run(), providerId);
-}
-
-// Same checks the service repeats, run early so the credential check cannot reveal a hidden link.
-async function linkProvider(auth: AgentAuthContext, linkUuid: string): Promise<string> {
-  requireDesignPermission(auth, "write");
-  const link = await loadLink(auth.companyUuid, linkUuid);
-  await requireProjectAccess(auth, link.projectUuid, "editor");
-  return link.providerId;
+// Provider failures come back as results; `auth` also names where a human stores the agent's token.
+function present<T extends object>(result: DesignResult<T>) {
+  if (result.ok) return jsonResult(scrubOutput(result));
+  const failure: DesignFailure = result.code === "auth"
+    ? { ...result, message: `${result.message.replace(/[.\s]*$/, "")}. A user or admin must store this agent's token with PUT /api/design/credentials/[providerId]; the token is never passed through MCP tools.` }
+    : result;
+  return jsonResult(failure, true);
 }
 
 export function registerDesignTools(server: McpServer, auth: AgentAuthContext): void {
@@ -105,7 +106,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
     }),
   }), async ({ page, pageSize, ...scope }) => {
     const links = await listLinks(auth, scope);
-    const rows = links.slice((page - 1) * pageSize, page * pageSize);
+    const rows = links.slice((page - 1) * pageSize, page * pageSize).map(scrubLink);
     return { content: [{ type: "text" as const, text: serializeBoundedCollection({ collectionKey: "links", rows, total: links.length, page, pageSize }) }] };
   });
 
@@ -118,7 +119,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
       urlOrId: z.string().min(1).max(2048).describe("Design URL or id"),
       ...targetFields,
     }),
-  }, async (input) => withCredential(auth, input.providerId, () => linkDesign(auth, input)));
+  }, async (input) => present(await linkDesign(auth, input, REQUIRE_CREDENTIAL)));
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_create", {
     description:
@@ -129,7 +130,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
       title: z.string().min(1).max(200).describe("Title of the new design file"),
       ...targetFields,
     }),
-  }, async (input) => withCredential(auth, input.providerId, () => createAndLink(auth, input)));
+  }, async (input) => present(await createAndLink(auth, input, REQUIRE_CREDENTIAL)));
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_unlink", {
     description: "Remove a design link and its snapshots from Chorus. The design file in the provider's tool is untouched.",
@@ -140,12 +141,12 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
     description:
       "Take a new unpinned snapshot of a linked design with this agent's own credential. Returns metadata and an imageUrl REST path, never bytes.",
     inputSchema: z.object({ linkUuid: linkUuidSchema }),
-  }, async ({ linkUuid }) => withCredential(auth, await linkProvider(auth, linkUuid), () => refreshLink(auth, linkUuid)));
+  }, async ({ linkUuid }) => present(await refreshLink(auth, linkUuid, REQUIRE_CREDENTIAL)));
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_open_session", {
     description:
       "Open a linked design for live editing: returns editorUrl, embedUrl (null when the provider cannot embed) and the provider's " +
       "agentConnection hint (null when none). " + CANVAS_NOTE,
     inputSchema: z.object({ linkUuid: linkUuidSchema }),
-  }, async ({ linkUuid }) => withCredential(auth, await linkProvider(auth, linkUuid), () => openSession(auth, linkUuid)));
+  }, async ({ linkUuid }) => present(await openSession(auth, linkUuid, REQUIRE_CREDENTIAL)));
 }

@@ -100,6 +100,7 @@ async function store(auth: AuthContext, scope: Awaited<ReturnType<typeof resolve
 export async function linkDesign(
   auth: AuthContext,
   input: DesignTarget & { providerId?: unknown; urlOrId?: unknown },
+  opts: { requireCredential?: boolean } = {},
 ): Promise<DesignResult<{ link: DesignLinkDto }>> {
   requireDesignPermission(auth, "write");
   const actor = credentialActorOf(auth);
@@ -109,7 +110,7 @@ export async function linkDesign(
   const urlOrId = input.urlOrId;
   const providerId = input.providerId;
 
-  const resolved = await callDesignProvider({ companyUuid: auth.companyUuid, providerId, actors: [actor] }, async (provider, ctx) => ({ ref: await provider.resolve(ctx, urlOrId) }));
+  const resolved = await callDesignProvider({ companyUuid: auth.companyUuid, providerId, actors: [actor], requireCredential: opts.requireCredential }, async (provider, ctx) => ({ ref: await provider.resolve(ctx, urlOrId) }));
   if (!resolved.ok) return resolved;
   return store(auth, scope, providerId, resolved.ref);
 }
@@ -118,6 +119,7 @@ export async function linkDesign(
 export async function createAndLink(
   auth: AuthContext,
   input: DesignTarget & { providerId?: unknown; title?: unknown },
+  opts: { requireCredential?: boolean } = {},
 ): Promise<DesignResult<{ link: DesignLinkDto }>> {
   requireDesignPermission(auth, "write");
   const actor = credentialActorOf(auth);
@@ -127,7 +129,7 @@ export async function createAndLink(
   if (!title || title.length > 200) throw validation("title must be 1-200 characters");
   const providerId = input.providerId;
 
-  const created = await callDesignProvider({ companyUuid: auth.companyUuid, providerId, actors: [actor] }, async (provider, ctx) => {
+  const created = await callDesignProvider({ companyUuid: auth.companyUuid, providerId, actors: [actor], requireCredential: opts.requireCredential }, async (provider, ctx) => {
     if (!provider.capabilities.create || !provider.createFile) throw new DesignProviderError("unsupported", "This design provider cannot create files");
     return { ref: await provider.createFile(ctx, title) };
   });

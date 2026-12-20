@@ -15,6 +15,18 @@ const status = async (p: Promise<unknown>) => ((await p.then(() => null, (e) => 
 beforeEach(resetWorld);
 afterEach(() => vi.unstubAllEnvs());
 
+describe("requireCredential", () => {
+  it("fails with auth before the provider runs when the actor has no usable credential, and only when asked", async () => {
+    const resolve = vi.fn(async () => ({ providerId: "fake", externalId: "x", kind: "file" as const }));
+    customProvider({ resolve });
+    const input = { proposalUuid: "p1", providerId: "fake", urlOrId: "x" };
+    expect(await linkDesign(auth(agent), input, { requireCredential: true })).toMatchObject({ ok: false, code: "auth" });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(await linkDesign(auth(agent), input)).toMatchObject({ ok: true });
+    expect(resolve).toHaveBeenCalledOnce();
+  });
+});
+
 describe("linkDesign", () => {
   it("links a pasted URL to a proposal and fills kind, title and url from the provider", async () => {
     fakeProvider();

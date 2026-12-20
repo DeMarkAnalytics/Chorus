@@ -11,6 +11,8 @@ export interface ProviderCallScope {
   providerId: string;
   // Credential candidates in order; the first one with a usable token wins.
   actors: CredentialActor[];
+  // Fail with `auth`, before the provider runs, when no actor has a usable credential.
+  requireCredential?: boolean;
 }
 
 // One provider call with the company config and the actor's credential, bounded by DESIGN_PROVIDER_TIMEOUT_MS
@@ -28,6 +30,10 @@ export async function callDesignProvider<T extends object>(
   for (const actor of scope.actors) {
     credential = await getCredentialForActor(scope.companyUuid, scope.providerId, actor);
     if (credential) break;
+  }
+
+  if (scope.requireCredential && !credential) {
+    return { ok: false, code: "auth", message: `No usable credential is stored for the ${scope.providerId} design provider` };
   }
 
   const controller = new AbortController();
