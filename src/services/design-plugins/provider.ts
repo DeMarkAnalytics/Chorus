@@ -2,7 +2,8 @@ import logger from "@/lib/logger";
 
 const log = logger.child({ module: "design-plugins" });
 
-export type DesignAssetKind = "file" | "page" | "frame" | "component" | "tokens";
+export const DESIGN_ASSET_KINDS = ["file", "page", "frame", "component", "tokens"] as const;
+export type DesignAssetKind = (typeof DESIGN_ASSET_KINDS)[number];
 
 export interface DesignAssetRef {
   providerId: string;

@@ -7,7 +7,7 @@ import { requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { credentialActorOf } from "./credential.service";
 import type { CredentialActor } from "./credential-cleanup";
-import { LINK_SELECT, refOfLink, type LinkRow } from "./link-row";
+import { LINK_SELECT, loadLink, refOfLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { callDesignProvider } from "./provider-call";
 import { DesignProviderError, type DesignFailure, type DesignProviderErrorCode, type DesignResult, type SnapshotArtifacts } from "./provider";
@@ -146,12 +146,6 @@ export async function snapshotLinkRow(
   return { ok: true, snapshot: toSnapshotDto(row) };
 }
 
-async function loadLink(companyUuid: string, linkUuid: string): Promise<LinkRow> {
-  const link = await prisma.designLink.findFirst({ where: { uuid: linkUuid, companyUuid }, select: LINK_SELECT });
-  if (!link) throw new ApiError("NOT_FOUND", "Design link not found", 404);
-  return link;
-}
-
 // Manual refresh: a new unpinned snapshot with the caller's own credential.
 export async function refreshLink(auth: AuthContext, linkUuid: string): Promise<DesignResult<{ snapshot: DesignSnapshotDto }>> {
   requireDesignPermission(auth, "write");
@@ -188,7 +182,7 @@ export async function getSnapshot(auth: AuthContext, snapshotUuid: string): Prom
 export async function getSnapshotImage(auth: AuthContext, snapshotUuid: string): Promise<{ mime: string; bytes: Buffer }> {
   const row = (await loadSnapshotForRead(auth, snapshotUuid, { imageMime: true, image: true })) as unknown as { imageMime: string | null; image: Uint8Array | null };
   if (!row.image || !row.imageMime) throw new ApiError("NOT_FOUND", "This snapshot has no image", 404);
-  return { mime: row.imageMime, bytes: Buffer.from(row.image) };
+  return { mime: row.imageMime, bytes: Buffer.from(row.image.buffer, row.image.byteOffset, row.image.byteLength) };
 }
 
 export interface PinFailure { linkUuid: string; title: string | null; code: DesignProviderErrorCode; message: string }

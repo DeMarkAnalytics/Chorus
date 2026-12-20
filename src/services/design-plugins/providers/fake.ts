@@ -1,4 +1,5 @@
 import {
+  DESIGN_ASSET_KINDS,
   DesignProviderError,
   type AgentConnectionHint,
   type DesignAssetKind,
@@ -12,7 +13,6 @@ export type FakeFailureMode = "auth" | "timeout" | "editor_not_open";
 
 export const FAKE_PROVIDER_ID = "fake";
 const DEFAULT_BASE_URL = "https://fake-design.example";
-const KINDS: readonly DesignAssetKind[] = ["file", "page", "frame", "component", "tokens"];
 // 1x1 transparent PNG.
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -97,7 +97,7 @@ export function createFakeProvider(): FakeDesignProvider {
         // Ids are percent-encoded, so one segment is the id; our own editor/embed URLs add a trailing verb.
         while (rest.length && rest[rest.length - 1] === "") rest.pop();
         if (rest.length === 2 && (rest[1] === "edit" || rest[1] === "embed")) rest.pop();
-        if (!KINDS.includes(k as DesignAssetKind) || rest.length !== 1) throw new DesignProviderError("not_found", "Not a fake design URL");
+        if (!DESIGN_ASSET_KINDS.includes(k as DesignAssetKind) || rest.length !== 1) throw new DesignProviderError("not_found", "Not a fake design URL");
         kind = k as DesignAssetKind;
         try {
           id = decodeURIComponent(rest[0]);

@@ -1,10 +1,8 @@
-import { ApiError } from "@/lib/api-handler";
-import { prisma } from "@/lib/prisma";
 import { requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { agentConnectionFor } from "./connection.service";
 import { credentialActorOf } from "./credential.service";
-import { LINK_SELECT, refOfLink } from "./link-row";
+import { loadLink, refOfLink } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { callDesignProvider, httpUrlOrNull } from "./provider-call";
 import { DesignProviderError, type AgentConnectionHint, type DesignResult } from "./provider";
@@ -21,8 +19,7 @@ export interface DesignSession {
 export async function openSession(auth: AuthContext, linkUuid: string): Promise<DesignResult<DesignSession>> {
   requireDesignPermission(auth, "write");
   const actor = credentialActorOf(auth);
-  const link = await prisma.designLink.findFirst({ where: { uuid: linkUuid, companyUuid: auth.companyUuid }, select: LINK_SELECT });
-  if (!link) throw new ApiError("NOT_FOUND", "Design link not found", 404);
+  const link = await loadLink(auth.companyUuid, linkUuid);
   await requireProjectAccess(auth, link.projectUuid, "editor");
   const ref = refOfLink(link);
 

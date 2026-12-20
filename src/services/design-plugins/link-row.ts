@@ -1,3 +1,5 @@
+import { ApiError } from "@/lib/api-handler";
+import { prisma } from "@/lib/prisma";
 import type { DesignAssetKind, DesignAssetRef } from "./provider";
 
 // Explicit select everywhere: DesignSnapshot rows carry image bytes and must never ride along by default.
@@ -29,4 +31,10 @@ export function refOfLink(link: LinkRow): DesignAssetRef {
     url: link.url ?? undefined,
     title: link.title ?? undefined,
   };
+}
+
+export async function loadLink(companyUuid: string, linkUuid: string): Promise<LinkRow> {
+  const link = await prisma.designLink.findFirst({ where: { uuid: linkUuid, companyUuid }, select: LINK_SELECT });
+  if (!link) throw new ApiError("NOT_FOUND", "Design link not found", 404);
+  return link;
 }

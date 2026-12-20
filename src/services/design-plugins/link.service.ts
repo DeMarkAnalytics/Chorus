@@ -4,16 +4,15 @@ import { prisma } from "@/lib/prisma";
 import { requireEntityAccess, requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { credentialActorOf } from "./credential.service";
-import { LINK_SELECT, type LinkRow } from "./link-row";
+import { LINK_SELECT, loadLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { callDesignProvider, httpUrlOrNull } from "./provider-call";
-import type { DesignAssetKind, DesignAssetRef, DesignResult } from "./provider";
+import { DESIGN_ASSET_KINDS, DesignProviderError, type DesignAssetKind, type DesignAssetRef, type DesignResult } from "./provider";
 import { snapshotSummariesFor, type DesignSnapshotDto } from "./snapshot.service";
 
 const log = logger.child({ module: "design-plugins" });
 
 export const MAX_LINKS_PER_TARGET = 50;
-const KINDS: readonly string[] = ["file", "page", "frame", "component", "tokens"];
 
 export interface DesignTarget { proposalUuid?: string; documentUuid?: string }
 export type DesignLinkScope = DesignTarget & { projectUuid?: string };
@@ -67,7 +66,7 @@ async function resolveTarget(auth: AuthContext, target: DesignTarget, level: "vi
 // The provider is untrusted: kind, id and url are checked before they are stored.
 function cleanRef(ref: DesignAssetRef): { externalId: string; kind: DesignAssetKind; url: string | null; title: string | null } | null {
   if (!ref || typeof ref.externalId !== "string" || !ref.externalId || ref.externalId.length > 512) return null;
-  if (!KINDS.includes(ref.kind)) return null;
+  if (!DESIGN_ASSET_KINDS.includes(ref.kind)) return null;
   const title = typeof ref.title === "string" && ref.title.trim() ? ref.title.trim().slice(0, 300) : null;
   return { externalId: ref.externalId, kind: ref.kind, url: httpUrlOrNull(ref.url), title };
 }
@@ -119,29 +118,19 @@ export async function createAndLink(
   const providerId = input.providerId;
 
   const created = await callDesignProvider({ companyUuid: auth.companyUuid, providerId, actors: [actor] }, async (provider, ctx) => {
-    if (!provider.capabilities.create || !provider.createFile) {
-      return { unsupported: true as const };
-    }
-    return { unsupported: false as const, ref: await provider.createFile(ctx, title) };
+    if (!provider.capabilities.create || !provider.createFile) throw new DesignProviderError("unsupported", "This design provider cannot create files");
+    return { ref: await provider.createFile(ctx, title) };
   });
   if (!created.ok) return created;
-  if (created.unsupported) return { ok: false, code: "unsupported", message: "This design provider cannot create files" };
   const stored = await store(auth, scope, providerId, created.ref);
   // The file now exists in the design tool; a failed save leaves it unlinked, so make that findable.
-  if (!stored.ok) log.error({ providerId, externalId: created.ref?.externalId }, "Design file created but not linked");
+  if (!stored.ok) log.error({ providerId, externalId: created.ref.externalId }, "Design file created but not linked");
   return stored;
-}
-
-async function loadLink(companyUuid: string, linkUuid: string): Promise<LinkRow> {
-  const link = await prisma.designLink.findFirst({ where: { uuid: linkUuid, companyUuid }, select: LINK_SELECT });
-  if (!link) throw new ApiError("NOT_FOUND", "Design link not found", 404);
-  return link;
 }
 
 // Snapshots go with the link (onDelete: Cascade).
 export async function unlinkDesign(auth: AuthContext, linkUuid: string): Promise<{ uuid: string }> {
   requireDesignPermission(auth, "write");
-  credentialActorOf(auth);
   const link = await loadLink(auth.companyUuid, linkUuid);
   await requireProjectAccess(auth, link.projectUuid, "editor");
   await prisma.designLink.deleteMany({ where: { uuid: link.uuid, companyUuid: auth.companyUuid } });
@@ -150,7 +139,6 @@ export async function unlinkDesign(auth: AuthContext, linkUuid: string): Promise
 
 export async function listLinks(auth: AuthContext, scope: DesignLinkScope): Promise<DesignLinkDto[]> {
   requireDesignPermission(auth, "read");
-  credentialActorOf(auth);
   const projectUuid = optionalUuid(scope.projectUuid, "projectUuid");
   const given = [scope.proposalUuid, scope.documentUuid, projectUuid].filter((v) => v !== undefined && v !== null);
   if (given.length !== 1) throw validation("Provide exactly one of proposalUuid, documentUuid or projectUuid");
