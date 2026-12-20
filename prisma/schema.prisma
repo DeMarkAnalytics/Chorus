@@ -1423,3 +1423,70 @@ model ExternalOutboundReceipt {
   @@index([provider, companyUuid, channel, thread], map: "ExternalOutboundReceipt_thread_idx")
   @@index([provider, createdAt])
 }
+
+// Design-system plugins: per-company provider config.
+model DesignPluginConfig {
+  uuid          String   @id @default(uuid())
+  companyUuid   String
+  providerId    String
+  enabled       Boolean  @default(false)
+  config        Json
+  updatedByUuid String
+  updatedAt     DateTime @updatedAt
+
+  @@unique([companyUuid, providerId])
+}
+
+// Per-actor provider token; `secret` is secret-box ciphertext (src/lib/secret-box.ts).
+model DesignCredential {
+  uuid        String    @id @default(uuid())
+  companyUuid String
+  providerId  String
+  actorType   String // user | agent
+  actorUuid   String
+  secret      String
+  scope       String // read | write
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([companyUuid, providerId, actorType, actorUuid])
+}
+
+model DesignLink {
+  uuid          String           @id @default(uuid())
+  companyUuid   String
+  projectUuid   String
+  proposalUuid  String?
+  documentUuid  String?
+  providerId    String
+  externalId    String
+  kind          String
+  url           String?
+  title         String?
+  createdByUuid String
+  createdAt     DateTime         @default(now())
+  snapshots     DesignSnapshot[]
+
+  @@index([companyUuid])
+  @@index([proposalUuid])
+  @@index([documentUuid])
+  @@index([projectUuid])
+}
+
+model DesignSnapshot {
+  uuid          String     @id @default(uuid())
+  linkUuid      String
+  link          DesignLink @relation(fields: [linkUuid], references: [uuid], onDelete: Cascade)
+  trigger       String // manual | proposal_submit | proposal_approve
+  pinned        Boolean    @default(false)
+  imageMime     String?
+  image         Bytes? // cap 5 MB
+  tokens        Json? // cap 1 MB serialized
+  code          String? // cap 1 MB
+  error         String? // set when the provider failed; artifacts null
+  createdByUuid String
+  createdAt     DateTime   @default(now())
+
+  @@index([linkUuid, createdAt])
+}

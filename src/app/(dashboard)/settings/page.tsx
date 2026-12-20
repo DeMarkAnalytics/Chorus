@@ -291,6 +291,18 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle>{t("designPlugins.title")}</CardTitle>
+          <CardDescription>{t("designPlugins.manageDesc")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="outline" asChild>
+            <Link href="/settings/design-plugins">{t("designPlugins.manage")}</Link>
+          </Button>
+        </CardContent>
+      </Card>
+
       {/* Language Section */}
       <div className="mb-8 space-y-4">
         <div className="flex items-center gap-2">

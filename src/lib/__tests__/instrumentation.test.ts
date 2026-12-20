@@ -11,6 +11,7 @@ const startScheduler = vi.fn();
 const startTaskAssignmentRecovery = vi.fn();
 const startPendingDigestScheduler = vi.fn();
 const startExternalComms = vi.fn();
+const startDesignPlugins = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({
   warnOnInsecureNextAuthSecret,
@@ -27,6 +28,7 @@ vi.mock("@/services/pending-digest.service", () => ({
 }));
 
 vi.mock("@/services/external-comms", () => ({ startExternalComms }));
+vi.mock("@/services/design-plugins", () => ({ startDesignPlugins }));
 
 const originalSlackFlag = process.env.EXTERNAL_COMMS_SLACK_ENABLED;
 const originalRuntime = process.env.NEXT_RUNTIME;
@@ -84,6 +86,18 @@ describe("instrumentation.register", () => {
     process.env.EXTERNAL_COMMS_SLACK_ENABLED = "true";
     await register();
     expect(startExternalComms).toHaveBeenCalledOnce();
+  });
+
+  it("starts the design plugin registry on Node.js only", async () => {
+    process.env.NEXT_RUNTIME = "nodejs";
+    const { register } = await import("@/instrumentation");
+    await register();
+    expect(startDesignPlugins).toHaveBeenCalledOnce();
+
+    startDesignPlugins.mockClear();
+    process.env.NEXT_RUNTIME = "edge";
+    await register();
+    expect(startDesignPlugins).not.toHaveBeenCalled();
   });
 
   it("does nothing under the edge runtime", async () => {

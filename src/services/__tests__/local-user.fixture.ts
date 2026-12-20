@@ -49,6 +49,7 @@ export function makeLocalTx() {
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    designCredential: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     localUserAudit: { create: vi.fn().mockResolvedValue({ uuid: "audit-a" }) },
   };
   return { tx, actor, target, token };

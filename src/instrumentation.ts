@@ -12,6 +12,8 @@ export async function register() {
     // advisory-locked so one instance produces digests.
     const { startPendingDigestScheduler } = await import("./services/pending-digest.service");
     startPendingDigestScheduler();
+    const { startDesignPlugins } = await import("./services/design-plugins");
+    startDesignPlugins();
     if (process.env.EXTERNAL_COMMS_SLACK_ENABLED === "true") {
       const { startExternalComms } = await import("./services/external-comms");
       startExternalComms();
