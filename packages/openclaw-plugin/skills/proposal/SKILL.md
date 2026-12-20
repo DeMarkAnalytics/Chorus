@@ -209,6 +209,22 @@ chorus_pm_remove_task_draft({
 })
 ```
 
+### Linking designs during proposal generation (optional)
+
+When the idea or PRD has a UI, attach the design to the proposal (or a document draft's document) so build tasks can follow it.
+
+```
+chorus_design_list_providers({})                 # enabled providers, your credential status, agentConnection hint
+chorus_design_link({ providerId: "<id>", urlOrId: "<design URL>", proposalUuid: "<proposal-uuid>" })
+chorus_design_create({ providerId: "<id>", title: "<name>", proposalUuid: "<proposal-uuid>" })   # new file, linked
+chorus_design_open_session({ linkUuid: "<link-uuid>" })   # editorUrl + agentConnection
+chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # pinnedSnapshot = the approved snapshot
+```
+
+- These tools act with **your own** stored design credential and never take or return a token. A `code: "auth"` error means none is stored: ask a human to store it with `PUT /api/design/credentials/[providerId]`; do not ask them to paste it into chat.
+- **Chorus only records links and snapshots. Edit the canvas through the design tool's own MCP.** Read `agentConnection` from `chorus_design_list_providers` or `chorus_design_open_session` (`null` means the provider offers none): `serverName`, `transport`, `url` or `command`, `auth`, and `preconditions` (for example "the file must be open in a signed-in editor"). Connect with its `setup` line for your client (for example `claude mcp add --transport http <serverName> <url> ...`), authenticate as `auth` says, then use that server's tools.
+- Submitting and approving the proposal snapshots each linked design, and approval pins it. Build tasks find the approved snapshot as `pinnedSnapshot` in `chorus_design_list_links`; fetch its `imageUrl` (a REST path, never inline bytes).
+
 ### Step 5: Validate and Submit
 
 Before submitting, validate to preview issues:

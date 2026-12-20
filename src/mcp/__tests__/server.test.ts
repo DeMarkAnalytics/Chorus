@@ -36,6 +36,7 @@ import { registerPublicTools } from "@/mcp/tools/public";
 import { registerScheduleTools } from "@/mcp/tools/schedule";
 import { registerAtJobTools } from "@/mcp/tools/at-job";
 import { registerSessionTools } from "@/mcp/tools/session";
+import { registerDesignTools } from "@/mcp/tools/design";
 import { registerExternalCommsTools } from "@/mcp/tools/external-comms";
 import {
   TOOL_PERMISSIONS,
@@ -83,6 +84,7 @@ function registeredTools(): Array<{ name: string; collection: boolean }> {
   registerAdminTools(server as any, auth);
   registerScheduleTools(server as never, auth);
   registerAtJobTools(server as never, auth);
+  registerDesignTools(server as never, auth);
   registerExternalCommsTools(server as never, auth);
 
   return tools;
@@ -116,6 +118,7 @@ function registeredFor(permissions: Permission[]): Set<string> {
   registerAdminTools(server as any, auth);
   registerScheduleTools(server as never, auth);
   registerAtJobTools(server as never, auth);
+  registerDesignTools(server as never, auth);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerPublicTools(server as any, auth);
   const gated = new Set(Object.keys(TOOL_PERMISSIONS));
@@ -281,6 +284,15 @@ const AT_JOB_TOOLS = [
   "chorus_get_at_job",
 ];
 
+const DESIGN_READ_TOOLS = ["chorus_design_list_providers", "chorus_design_list_links"];
+const DESIGN_WRITE_TOOLS = [
+  "chorus_design_link",
+  "chorus_design_create",
+  "chorus_design_unlink",
+  "chorus_design_snapshot",
+  "chorus_design_open_session",
+];
+
 describe("MCP tool permission wiring", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -299,7 +311,8 @@ describe("MCP tool permission wiring", () => {
   describe("backward-compat: developer_agent preset (AC4)", () => {
     it("developer_agent with empty custom permissions sees exactly the 0.6.x developer tool set", () => {
       const registered = registeredFor([...ROLE_PRESETS.developer_agent]);
-      expect(registered).toEqual(new Set(OLD_DEVELOPER_TOOLS));
+      // document:read also exposes the two design read tools.
+      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, ...DESIGN_READ_TOOLS]));
     });
   });
 
@@ -373,6 +386,9 @@ describe("MCP tool permission wiring", () => {
         // idea:admin-gated (a directed reassignment/takeover). admin_agent
         // carries idea:admin; pm_agent (idea:write only) does not.
         "chorus_pm_assign_idea",
+        // Design plugins: document:read / document:write gated.
+        ...DESIGN_READ_TOOLS,
+        ...DESIGN_WRITE_TOOLS,
       ]);
       expect(registered).toEqual(expected);
     });
@@ -387,6 +403,19 @@ describe("MCP tool permission wiring", () => {
     it("adding task:write exposes exactly the 5 developer.ts tools", () => {
       const registered = registeredFor(["task:read", "task:write"]);
       expect(registered).toEqual(new Set(OLD_DEVELOPER_TOOLS));
+    });
+  });
+
+  describe("design tools", () => {
+    it("reads need document:read and writes need document:write", () => {
+      for (const name of DESIGN_READ_TOOLS) expect(TOOL_PERMISSIONS[name as keyof typeof TOOL_PERMISSIONS]).toBe("document:read");
+      for (const name of DESIGN_WRITE_TOOLS) expect(TOOL_PERMISSIONS[name as keyof typeof TOOL_PERMISSIONS]).toBe("document:write");
+    });
+
+    it("a document:read agent sees only the read tools; document:write adds the rest", () => {
+      expect(registeredFor(["document:read"])).toEqual(new Set(DESIGN_READ_TOOLS));
+      const both = registeredFor(["document:read", "document:write"]);
+      expect([...both].filter((n) => n.startsWith("chorus_design_")).sort()).toEqual([...DESIGN_READ_TOOLS, ...DESIGN_WRITE_TOOLS].sort());
     });
   });
 

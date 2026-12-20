@@ -22,6 +22,8 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 `chorus_list_schedules`, `chorus_get_schedule`, `chorus_list_at_jobs`, `chorus_get_at_job` and `chorus_preview_at_time` are also permission-gated. They require `project:admin`. The list and get tools respect project access.
 
+The seven `chorus_design_*` tools are gated by `document:read` (the two list tools) and `document:write` (the rest); see [Design Tools](#design-tools).
+
 > Note: `chorus_create_tasks` and `chorus_update_task` field edits are public because handler-level assignee / authorship guards enforce who can actually mutate state. Operational status transitions (`in_progress`, `to_verify`) still require the caller to be the task's assignee at the service layer — the permission gate is about tool visibility, not operation authorization.
 
 ### Gated Tool → Required Permission Matrix
@@ -88,6 +90,13 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_admin_run_at_job_now` | `project:admin` |
 | `chorus_list_at_jobs` | `project:admin` |
 | `chorus_get_at_job` | `project:admin` |
+| `chorus_design_list_providers` | `document:read` |
+| `chorus_design_list_links` | `document:read` |
+| `chorus_design_link` | `document:write` |
+| `chorus_design_create` | `document:write` |
+| `chorus_design_unlink` | `document:write` |
+| `chorus_design_snapshot` | `document:write` |
+| `chorus_design_open_session` | `document:write` |
 | `chorus_admin_approve_proposal` | `proposal:admin` |
 | `chorus_admin_close_proposal` | `proposal:admin` |
 | `chorus_admin_verify_task` | `task:admin` |
@@ -2331,6 +2340,24 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 ```
 
 ---
+
+## Design Tools
+
+Link design-tool files (Figma, OpenPencil and similar providers) to proposals and documents, snapshot them, and open them for editing. The permissions are interim (`document:read` / `document:write`) until a `design:*` permission lands.
+
+Every tool acts with the **calling agent's own** stored design credential. A human or admin stores it with `PUT /api/design/credentials/[providerId]`; no tool accepts or returns a token. Without a usable credential, the tools that call a provider (`chorus_design_link`, `chorus_design_create`, `chorus_design_snapshot`, `chorus_design_open_session`) return an error result with `code: "auth"` and a message naming that route. Other failure codes are `not_found`, `unsupported`, `editor_not_open`, `timeout` and `upstream`.
+
+Chorus records links and snapshots only. To edit the canvas, connect to the design tool's own MCP server with the provider's `agentConnection` hint: `{ serverName, transport, url | command, auth, credential?, preconditions?, setup?, docsUrl? }`, or `null` when the provider has none. The hint is built from the workspace config and never contains a credential.
+
+| Tool | Input | Result |
+|------|-------|--------|
+| `chorus_design_list_providers` | none | `{ providers }`: each with `id`, `displayName`, `capabilities`, `enabled`, `credential` (status only: `linked`, `scope`, `expiresAt`) and `agentConnection` (`null` unless enabled and the provider publishes one) |
+| `chorus_design_list_links` | exactly one of `proposalUuid`, `documentUuid`, `projectUuid` | `{ links }`: each with `latestSnapshot` and `pinnedSnapshot` (the approved snapshot) as metadata plus `imageUrl`, a REST path such as `/api/design/snapshots/<uuid>/image`. Image, token and code bytes are never inline. |
+| `chorus_design_link` | `providerId`, `urlOrId`, `proposalUuid` and/or `documentUuid` | `{ ok, link }`. Linking the same asset twice returns the existing link. |
+| `chorus_design_create` | `providerId`, `title`, `proposalUuid` and/or `documentUuid` | `{ ok, link }` for a new file the provider created. `unsupported` when the provider cannot create files. |
+| `chorus_design_unlink` | `linkUuid` | `{ ok, uuid }`. Removes the link and its snapshots; the file in the design tool is untouched. |
+| `chorus_design_snapshot` | `linkUuid` | `{ ok, snapshot }`: a new unpinned manual snapshot (metadata and `imageUrl`) |
+| `chorus_design_open_session` | `linkUuid` | `{ ok, editorUrl, embedUrl, agentConnection }`; `embedUrl` is `null` when the provider cannot embed |
 
 ## Test Records
 

@@ -1,0 +1,234 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/prisma", async () => ({ prisma: (await import("@/services/design-plugins/__tests__/memory-prisma")).memoryPrisma }));
+vi.mock("@/services/project-access.service", async () => (await import("@/services/design-plugins/__tests__/design-test-kit")).accessMock);
+vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () => ({})) }));
+
+import type { z } from "zod";
+import type { AgentAuthContext } from "@/types/auth";
+import { setOwnCredential } from "@/services/design-plugins/credential.service";
+import { memoryPrisma } from "@/services/design-plugins/__tests__/memory-prisma";
+import { COMPANY, customProvider, fakeProvider, resetWorld, seedLink } from "@/services/design-plugins/__tests__/design-test-kit";
+import { registerDesignTools } from "../tools/design";
+
+type Handler = (input: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+interface Registered { handler: Handler; inputSchema: z.ZodObject<z.ZodRawShape>; description: string }
+
+const AGENT_UUID = "11111111-1111-4111-8111-111111111111";
+const agentAuth = (permissions: AgentAuthContext["permissions"] = ["document:read", "document:write"]): AgentAuthContext => ({
+  type: "agent", companyUuid: COMPANY, actorUuid: AGENT_UUID, agentName: "A", roles: [], permissions,
+});
+const asService = (a: AgentAuthContext) => a as never;
+
+function tools(auth = agentAuth()) {
+  const registered = new Map<string, Registered>();
+  const server = {
+    registerTool: (name: string, config: { description: string; inputSchema: Registered["inputSchema"] }, handler: Handler) => {
+      registered.set(name, { handler, inputSchema: config.inputSchema, description: config.description });
+    },
+  };
+  registerDesignTools(server as never, auth);
+  const call = async (name: string, input: Record<string, unknown> = {}) => {
+    const result = await registered.get(name)!.handler(input);
+    return { isError: result.isError ?? false, body: JSON.parse(result.content[0].text) as Record<string, any> };
+  };
+  return { registered, call };
+}
+
+const linkCredential = () => setOwnCredential(asService(agentAuth()), "fake", { token: "agent-secret-token", scope: "write" });
+
+beforeEach(() => {
+  resetWorld();
+  fakeProvider();
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("registration", () => {
+  it("registers the five write tools only with document:write, and the two reads with document:read", () => {
+    expect([...tools().registered.keys()].sort()).toEqual([
+      "chorus_design_create", "chorus_design_link", "chorus_design_list_links", "chorus_design_list_providers",
+      "chorus_design_open_session", "chorus_design_snapshot", "chorus_design_unlink",
+    ]);
+    expect([...tools(agentAuth(["document:read"])).registered.keys()].sort()).toEqual(["chorus_design_list_links", "chorus_design_list_providers"]);
+    expect(tools(agentAuth(["task:write"])).registered.size).toBe(0);
+  });
+
+  it("accepts no token, secret or credential input", () => {
+    for (const [name, { inputSchema }] of tools().registered) {
+      for (const key of Object.keys(inputSchema.shape)) expect(`${name}.${key}`).not.toMatch(/token|secret|credential|password/i);
+    }
+  });
+
+  it("tells agents to edit the canvas through the design tool's MCP using the hint", () => {
+    const { registered } = tools();
+    for (const name of ["chorus_design_list_providers", "chorus_design_link", "chorus_design_create", "chorus_design_open_session"]) {
+      expect(registered.get(name)!.description).toMatch(/design tool's own MCP server using the agentConnection hint/);
+    }
+  });
+});
+
+describe("chorus_design_list_providers", () => {
+  it("returns the agentConnection hint and the agent's credential status, never a token", async () => {
+    await linkCredential();
+    const { call } = tools();
+    const { body } = await call("chorus_design_list_providers");
+    expect(body.providers).toHaveLength(1);
+    expect(body.providers[0]).toMatchObject({
+      id: "fake", enabled: true, credential: { linked: true, scope: "write" },
+      agentConnection: { serverName: "fake-design", url: "https://fake-design.example/mcp", credential: "design-credential" },
+    });
+    expect(JSON.stringify(body)).not.toContain("agent-secret-token");
+    expect(JSON.stringify(body)).not.toContain("secret\"");
+  });
+
+  it("returns agentConnection null when the provider has no hint or is disabled", async () => {
+    customProvider({ agentConnection: undefined });
+    const { call } = tools();
+    expect((await call("chorus_design_list_providers")).body.providers[0]).toMatchObject({ enabled: true, agentConnection: null, credential: { linked: false } });
+
+    memoryPrisma.designPluginConfig.reset();
+    expect((await call("chorus_design_list_providers")).body.providers[0]).toMatchObject({ enabled: false, agentConnection: null });
+  });
+
+  it("passes the hint builder no credential", async () => {
+    await linkCredential();
+    const seen: unknown[] = [];
+    customProvider({ agentConnection: (ctx) => { seen.push(ctx); return null; } });
+    await tools().call("chorus_design_list_providers");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toHaveProperty("credential");
+  });
+});
+
+describe("credential handling", () => {
+  it.each([
+    ["chorus_design_link", { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" }],
+    ["chorus_design_create", { providerId: "fake", title: "New", proposalUuid: "p1" }],
+    ["chorus_design_snapshot", () => ({ linkUuid: seedLink().uuid })],
+    ["chorus_design_open_session", () => ({ linkUuid: seedLink().uuid })],
+  ] as const)("%s without a credential returns an auth error naming the credentials route and calls no provider", async (name, input) => {
+    const resolve = vi.fn();
+    customProvider({ resolve, createFile: resolve, snapshot: resolve, editorUrl: resolve });
+    const { isError, body } = await tools().call(name, typeof input === "function" ? input() : { ...input });
+    expect(isError).toBe(true);
+    expect(body).toMatchObject({ ok: false, code: "auth" });
+    expect(body.message).toContain("PUT /api/design/credentials/[providerId]");
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("treats an expired credential as missing", async () => {
+    await setOwnCredential(asService(agentAuth()), "fake", { token: "t", scope: "write", expiresAt: new Date(Date.now() + 60_000).toISOString() });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3_600_000 });
+    try {
+      const { body } = await tools().call("chorus_design_link", { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" });
+      expect(body).toMatchObject({ ok: false, code: "auth" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names the route when the provider itself rejects the token", async () => {
+    await linkCredential();
+    fakeProvider().setFailureMode("auth");
+    const { isError, body } = await tools().call("chorus_design_link", { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" });
+    expect(isError).toBe(true);
+    expect(body.code).toBe("auth");
+    expect(body.message).toContain("PUT /api/design/credentials/[providerId]");
+    expect(JSON.stringify(body)).not.toContain("agent-secret-token");
+  });
+
+  it("reports an unknown provider as not_found rather than a credential problem", async () => {
+    const { body } = await tools().call("chorus_design_link", { providerId: "nope", urlOrId: "abc", proposalUuid: "p1" });
+    expect(body).toMatchObject({ ok: false, code: "not_found" });
+  });
+});
+
+describe("tools against the fake provider with the calling agent's credential", () => {
+  beforeEach(linkCredential);
+
+  it("chorus_design_link links an existing asset", async () => {
+    const seen: (string | undefined)[] = [];
+    const fake = fakeProvider();
+    customProvider({ resolve: async (ctx, id) => { seen.push(ctx.credential); return fake.resolve(ctx, id); } });
+    const { body } = await tools().call("chorus_design_link", { providerId: "fake", urlOrId: "https://fake-design.example/frame/f1", proposalUuid: "p1" });
+    expect(body).toMatchObject({ ok: true, link: { externalId: "f1", kind: "frame", proposalUuid: "p1" } });
+    expect(seen).toEqual(["agent-secret-token"]);
+    expect(JSON.stringify(body)).not.toContain("agent-secret-token");
+  });
+
+  it("chorus_design_create creates a new file and links it", async () => {
+    const { body } = await tools().call("chorus_design_create", { providerId: "fake", title: "Login screen", documentUuid: "d1" });
+    expect(body).toMatchObject({ ok: true, link: { kind: "file", documentUuid: "d1", providerId: "fake" } });
+    expect(memoryPrisma.designLink.all()).toHaveLength(1);
+    expect(memoryPrisma.designLink.all()[0]).toMatchObject({ externalId: body.link.externalId, createdByUuid: AGENT_UUID });
+  });
+
+  it("chorus_design_create reports unsupported when the provider cannot create", async () => {
+    customProvider({ capabilities: { ...fakeProvider().capabilities, create: false } });
+    const { isError, body } = await tools().call("chorus_design_create", { providerId: "fake", title: "X", proposalUuid: "p1" });
+    expect(isError).toBe(true);
+    expect(body.code).toBe("unsupported");
+  });
+
+  it("chorus_design_snapshot stores an unpinned manual snapshot and returns a REST path, not bytes", async () => {
+    const link = seedLink();
+    const { body } = await tools().call("chorus_design_snapshot", { linkUuid: link.uuid });
+    expect(body).toMatchObject({ ok: true, snapshot: { trigger: "manual", pinned: false, imageMime: "image/png", createdByUuid: AGENT_UUID } });
+    expect(body.snapshot.imageUrl).toMatch(/^\/api\/design\/snapshots\/.+\/image$/);
+    expect(body.snapshot).not.toHaveProperty("image");
+  });
+
+  it("chorus_design_open_session returns the editor URL and the agentConnection hint", async () => {
+    const { body } = await tools().call("chorus_design_open_session", { linkUuid: seedLink().uuid });
+    expect(body).toMatchObject({
+      ok: true,
+      editorUrl: "https://fake-design.example/file/abc/edit",
+      embedUrl: "https://fake-design.example/file/abc/embed",
+      agentConnection: { serverName: "fake-design", transport: "http", auth: "bearer" },
+    });
+  });
+
+  it("chorus_design_open_session returns agentConnection null when the provider has no hint", async () => {
+    customProvider({ agentConnection: undefined });
+    const { body } = await tools().call("chorus_design_open_session", { linkUuid: seedLink().uuid });
+    expect(body).toMatchObject({ ok: true, agentConnection: null });
+  });
+
+  it("chorus_design_open_session surfaces a provider timeout as an error result", async () => {
+    fakeProvider().setFailureMode("timeout");
+    const { isError, body } = await tools().call("chorus_design_open_session", { linkUuid: seedLink().uuid });
+    expect(isError).toBe(true);
+    expect(body.code).toBe("timeout");
+  });
+
+  it("chorus_design_unlink removes the link without needing a credential", async () => {
+    const link = seedLink();
+    const { body } = await tools().call("chorus_design_unlink", { linkUuid: link.uuid });
+    expect(body).toEqual({ ok: true, uuid: link.uuid });
+    expect(memoryPrisma.designLink.all()).toHaveLength(0);
+  });
+
+  it("chorus_design_list_links exposes the pinned snapshot with an artifact URL and no inline bytes", async () => {
+    const link = seedLink();
+    const png = Buffer.from("not-really-a-png");
+    const pinned = memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "proposal_approve", pinned: true, imageMime: "image/png", image: png, tokens: { a: 1 }, code: "export {}", createdByUuid: "u" });
+    memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "manual", pinned: false, imageMime: "image/png", image: png, createdByUuid: "u" });
+
+    const { body } = await tools().call("chorus_design_list_links", { proposalUuid: "p1" });
+    expect(body.links).toHaveLength(1);
+    expect(body.links[0].pinnedSnapshot).toMatchObject({ uuid: pinned.uuid, pinned: true, imageUrl: `/api/design/snapshots/${pinned.uuid}/image`, imageMime: "image/png" });
+    expect(body.links[0].latestSnapshot).toMatchObject({ pinned: false });
+
+    const text = JSON.stringify(body);
+    expect(text).not.toContain(png.toString("base64"));
+    expect(text).not.toContain("not-really-a-png");
+    expect(text).not.toContain("export {}");
+    for (const snap of [body.links[0].pinnedSnapshot, body.links[0].latestSnapshot]) {
+      for (const key of ["image", "tokens", "code"]) expect(snap).not.toHaveProperty(key);
+    }
+  });
+
+  it("chorus_design_list_links rejects an ambiguous scope", async () => {
+    await expect(tools().call("chorus_design_list_links", { proposalUuid: "p1", documentUuid: "d1" })).rejects.toMatchObject({ status: 422 });
+  });
+});
