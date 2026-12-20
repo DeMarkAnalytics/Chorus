@@ -38,6 +38,7 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
       updateMany: vi.fn(),
       count: vi.fn(),
     },
+    designLink: { updateMany: vi.fn() },
     // AgentInstance lookups back the optional instance pin on claim/assign.
     agentInstance: {
       findFirst: vi.fn(),
@@ -902,6 +903,7 @@ describe("moveIdea", () => {
     mockPrisma.document.updateMany.mockResolvedValue({ count: opts.documentCount ?? documents.length });
     mockPrisma.task.updateMany.mockResolvedValue({ count: opts.taskCount ?? tasks.length });
     mockPrisma.activity.updateMany.mockResolvedValue({ count: opts.activityCount ?? 0 });
+    mockPrisma.designLink.updateMany.mockResolvedValue({ count: 0 });
   }
 
   const txPassthrough = () =>
@@ -1147,6 +1149,12 @@ describe("moveIdea", () => {
     // Document updateMany via proposalUuid.
     expect(mockPrisma.document.updateMany).toHaveBeenCalledWith({
       where: { companyUuid: COMPANY_UUID, proposalUuid: { in: [PROPOSAL_A] } },
+      data: { projectUuid: TARGET_PROJECT_UUID },
+    });
+
+    // Design links copy the project, so they follow the proposal and its documents.
+    expect(mockPrisma.designLink.updateMany).toHaveBeenCalledWith({
+      where: { companyUuid: COMPANY_UUID, OR: [{ proposalUuid: { in: [PROPOSAL_A] } }, { documentUuid: { in: expect.any(Array) } }] },
       data: { projectUuid: TARGET_PROJECT_UUID },
     });
 

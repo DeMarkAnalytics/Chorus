@@ -26,6 +26,7 @@ const {
     document: { findMany: vi.fn(), updateMany: vi.fn() },
     task: { findMany: vi.fn(), updateMany: vi.fn() },
     activity: { updateMany: vi.fn(), count: vi.fn() },
+    designLink: { updateMany: vi.fn() },
     referenceArtifact: { groupBy: vi.fn() },
     $transaction: vi.fn(),
   },

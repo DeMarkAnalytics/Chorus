@@ -1367,6 +1367,12 @@ export async function moveIdea(
         data: { projectUuid: targetProjectUuid },
       });
       documentCount = documentUpdate.count;
+
+      // A design link copies its project; refresh/session/unlink authorize against it.
+      await tx.designLink.updateMany({
+        where: { companyUuid, OR: [{ proposalUuid: { in: proposalUuids } }, { documentUuid: { in: documentUuids } }] },
+        data: { projectUuid: targetProjectUuid },
+      });
     }
 
     if (taskUuids.length > 0) {

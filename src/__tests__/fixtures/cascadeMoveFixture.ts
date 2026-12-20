@@ -318,6 +318,7 @@ export function buildMockPrisma() {
     document: documentModel,
     task: taskModel,
     activity: activityModel,
+    designLink: { updateMany: vi.fn(async () => ({ count: 0 })) },
     project: projectModel,
     agent: agentModel,
     // This cascade fixture models explicit grants but no registered-user
