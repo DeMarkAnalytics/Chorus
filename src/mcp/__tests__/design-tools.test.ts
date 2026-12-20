@@ -209,6 +209,20 @@ describe("tools against the fake provider with the calling agent's credential", 
     expect(body.link.url).toBe(clean);
   });
 
+  it("scrubbing a query parameter leaves a plain or hash-routed fragment exactly as it was", async () => {
+    const fake = fakeProvider();
+    const urls = [
+      ["https://fake-design.example/f/1?token=a&node-id=1-2#design-section", "https://fake-design.example/f/1?node-id=1-2#design-section"],
+      ["https://fake-design.example/f/1?accessKey=a#/page/2", "https://fake-design.example/f/1#/page/2"],
+      ["https://fake-design.example/f/1#/page/2&sig=a&view=1", "https://fake-design.example/f/1#/page/2&view=1"],
+    ] as const;
+    for (const [i, [dirty, clean]] of urls.entries()) {
+      customProvider({ resolve: async (ctx, id) => ({ ...(await fake.resolve(ctx, id)), url: dirty }) });
+      const { body } = await tools().call("chorus_design_link", { providerId: "fake", urlOrId: `f${i}`, proposalUuid: "p1" });
+      expect(body.link.url).toBe(clean);
+    }
+  });
+
   it("chorus_design_create creates a new file and links it", async () => {
     const { body } = await tools().call("chorus_design_create", { providerId: "fake", title: "Login screen", documentUuid: "d1" });
     expect(body).toMatchObject({ ok: true, link: { kind: "file", documentUuid: "d1", providerId: "fake" } });
