@@ -35,6 +35,8 @@ function tools(auth = agentAuth()) {
   return { registered, call };
 }
 
+const LINK_INPUT = { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" };
+const AUTH_ROUTE = "PUT /api/design/credentials/[providerId]";
 const linkCredential = () => setOwnCredential(asService(agentAuth()), "fake", { token: "agent-secret-token", scope: "write" });
 
 beforeEach(() => {
@@ -54,8 +56,8 @@ describe("registration", () => {
   });
 
   it("accepts no token, secret or credential input", () => {
-    for (const [name, { inputSchema }] of tools().registered) {
-      for (const key of Object.keys(inputSchema.shape)) expect(`${name}.${key}`).not.toMatch(/token|secret|credential|password/i);
+    for (const { inputSchema } of tools().registered.values()) {
+      expect(Object.keys(inputSchema.shape).filter((key) => /token|secret|credential|password/i.test(key))).toEqual([]);
     }
   });
 
@@ -102,17 +104,17 @@ describe("chorus_design_list_providers", () => {
 
 describe("credential handling", () => {
   it.each([
-    ["chorus_design_link", { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" }],
-    ["chorus_design_create", { providerId: "fake", title: "New", proposalUuid: "p1" }],
+    ["chorus_design_link", () => LINK_INPUT],
+    ["chorus_design_create", () => ({ providerId: "fake", title: "New", proposalUuid: "p1" })],
     ["chorus_design_snapshot", () => ({ linkUuid: seedLink().uuid })],
     ["chorus_design_open_session", () => ({ linkUuid: seedLink().uuid })],
-  ] as const)("%s without a credential returns an auth error naming the credentials route and calls no provider", async (name, input) => {
+  ])("%s without a credential returns an auth error naming the credentials route and calls no provider", async (name, input) => {
     const resolve = vi.fn();
     customProvider({ resolve, createFile: resolve, snapshot: resolve, editorUrl: resolve });
-    const { isError, body } = await tools().call(name, typeof input === "function" ? input() : { ...input });
+    const { isError, body } = await tools().call(name, input());
     expect(isError).toBe(true);
     expect(body).toMatchObject({ ok: false, code: "auth" });
-    expect(body.message).toContain("PUT /api/design/credentials/[providerId]");
+    expect(body.message).toContain(AUTH_ROUTE);
     expect(resolve).not.toHaveBeenCalled();
   });
 
@@ -120,7 +122,7 @@ describe("credential handling", () => {
     await setOwnCredential(asService(agentAuth()), "fake", { token: "t", scope: "write", expiresAt: new Date(Date.now() + 60_000).toISOString() });
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3_600_000 });
     try {
-      const { body } = await tools().call("chorus_design_link", { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" });
+      const { body } = await tools().call("chorus_design_link", LINK_INPUT);
       expect(body).toMatchObject({ ok: false, code: "auth" });
     } finally {
       vi.useRealTimers();
@@ -130,10 +132,10 @@ describe("credential handling", () => {
   it("names the route when the provider itself rejects the token", async () => {
     await linkCredential();
     fakeProvider().setFailureMode("auth");
-    const { isError, body } = await tools().call("chorus_design_link", { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" });
+    const { isError, body } = await tools().call("chorus_design_link", LINK_INPUT);
     expect(isError).toBe(true);
     expect(body.code).toBe("auth");
-    expect(body.message).toContain("PUT /api/design/credentials/[providerId]");
+    expect(body.message).toContain(AUTH_ROUTE);
     expect(JSON.stringify(body)).not.toContain("agent-secret-token");
   });
 

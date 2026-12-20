@@ -26,14 +26,12 @@ const CANVAS_NOTE =
   "To edit the canvas itself, connect to the design tool's own MCP server using the agentConnection hint " +
   "(serverName, url, auth, setup); Chorus only records links and snapshots.";
 
-const credentialRoute = (providerId: string) => `PUT /api/design/credentials/[providerId] (here /api/design/credentials/${providerId})`;
-
 function jsonResult(value: unknown, isError = false) {
   return { content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }], ...(isError ? { isError: true } : {}) };
 }
 
 function authFailure(providerId: string, message: string): DesignFailure {
-  return { ok: false, code: "auth", message: `${message} A user or admin must store this agent's token with ${credentialRoute(providerId)}; the token is never passed through MCP tools.` };
+  return { ok: false, code: "auth", message: `${message} A user or admin must store this agent's token for provider "${providerId}" with PUT /api/design/credentials/[providerId]; the token is never passed through MCP tools.` };
 }
 
 // The tool acts with the calling agent's own stored credential; without one nothing reaches the provider.
@@ -46,6 +44,12 @@ async function missingCredential(auth: AgentAuthContext, providerId: string): Pr
 function present<T extends object>(result: DesignResult<T>, providerId: string) {
   if (result.ok) return jsonResult(result);
   return jsonResult(result.code === "auth" ? authFailure(providerId, result.message) : result, true);
+}
+
+// Runs a provider-calling service only when the agent has a credential for it.
+async function withCredential<T extends object>(auth: AgentAuthContext, providerId: string, run: () => Promise<DesignResult<T>>) {
+  const missing = await missingCredential(auth, providerId);
+  return missing ? jsonResult(missing, true) : present(await run(), providerId);
 }
 
 // Same checks the service repeats, run early so the credential check cannot reveal a hidden link.
@@ -104,11 +108,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
       urlOrId: z.string().min(1).max(2048).describe("Design URL or id"),
       ...targetFields,
     }),
-  }, async (input) => {
-    const missing = await missingCredential(auth, input.providerId);
-    if (missing) return jsonResult(missing, true);
-    return present(await linkDesign(auth, input), input.providerId);
-  });
+  }, async (input) => withCredential(auth, input.providerId, () => linkDesign(auth, input)));
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_create", {
     description:
@@ -119,11 +119,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
       title: z.string().min(1).max(200).describe("Title of the new design file"),
       ...targetFields,
     }),
-  }, async (input) => {
-    const missing = await missingCredential(auth, input.providerId);
-    if (missing) return jsonResult(missing, true);
-    return present(await createAndLink(auth, input), input.providerId);
-  });
+  }, async (input) => withCredential(auth, input.providerId, () => createAndLink(auth, input)));
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_unlink", {
     description: "Remove a design link and its snapshots from Chorus. The design file in the provider's tool is untouched.",
@@ -134,22 +130,12 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
     description:
       "Take a new unpinned snapshot of a linked design with this agent's own credential. Returns metadata and an imageUrl REST path, never bytes.",
     inputSchema: z.object({ linkUuid: linkUuidSchema }),
-  }, async ({ linkUuid }) => {
-    const providerId = await linkProvider(auth, linkUuid);
-    const missing = await missingCredential(auth, providerId);
-    if (missing) return jsonResult(missing, true);
-    return present(await refreshLink(auth, linkUuid), providerId);
-  });
+  }, async ({ linkUuid }) => withCredential(auth, await linkProvider(auth, linkUuid), () => refreshLink(auth, linkUuid)));
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_open_session", {
     description:
       "Open a linked design for live editing: returns editorUrl, embedUrl (null when the provider cannot embed) and the provider's " +
       "agentConnection hint (null when none). " + CANVAS_NOTE,
     inputSchema: z.object({ linkUuid: linkUuidSchema }),
-  }, async ({ linkUuid }) => {
-    const providerId = await linkProvider(auth, linkUuid);
-    const missing = await missingCredential(auth, providerId);
-    if (missing) return jsonResult(missing, true);
-    return present(await openSession(auth, linkUuid), providerId);
-  });
+  }, async ({ linkUuid }) => withCredential(auth, await linkProvider(auth, linkUuid), () => openSession(auth, linkUuid)));
 }
