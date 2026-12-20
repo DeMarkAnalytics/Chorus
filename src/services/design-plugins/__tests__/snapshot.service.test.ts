@@ -214,6 +214,19 @@ describe("pinForProposal", () => {
     }));
   });
 
+  it("reports failures in link order even when a later link fails first", async () => {
+    customProvider({ snapshot: async (_ctx: ProviderContext, ref: { externalId: string }) => {
+      if (ref.externalId === "a") await new Promise((r) => setTimeout(r, 20));
+      throw new (await import("../provider")).DesignProviderError("auth", "rejected");
+    } });
+    await setOwnCredential(auth(agent), "fake", { token: "t", scope: "write" });
+    const first = seedLink({ externalId: "a", title: "First" });
+    const second = seedLink({ externalId: "b", title: "Second" });
+    await pinForProposal("p1", "proposal_approve");
+    const call = vi.mocked(createActivity).mock.calls[0][0] as unknown as { value: { failures: { linkUuid: string }[] } };
+    expect(call.value.failures.map((f) => f.linkUuid)).toEqual([first.uuid, second.uuid]);
+  });
+
   it("fetches each link with its creator's credential only, never the reviewer's or the author's", async () => {
     const seen: (string | undefined)[] = [];
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });

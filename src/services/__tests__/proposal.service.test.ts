@@ -1780,6 +1780,7 @@ describe("deleteProposal", () => {
     await deleteProposal("proposal-uuid", COMPANY_UUID);
 
     expect(mockPrisma.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: COMPANY_UUID, proposalUuid: "proposal-uuid" } });
+    expect(mockPrisma.proposal.delete.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.designLink.deleteMany.mock.invocationCallOrder[0]);
     expect(mockPrisma.proposal.findFirst).toHaveBeenCalledWith({
       where: { uuid: "proposal-uuid", companyUuid: COMPANY_UUID },
     });
