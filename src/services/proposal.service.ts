@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
 import { createActivity } from "./activity.service";
+import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
@@ -916,7 +917,8 @@ export async function approveProposal(
   proposalUuid: string,
   companyUuid: string,
   reviewedByUuid: string,
-  reviewNote?: string | null
+  reviewNote?: string | null,
+  reviewerType?: string
 ): Promise<ApprovalResult> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, companyUuid },
@@ -1043,6 +1045,7 @@ export async function approveProposal(
   }, { timeout: 15000 });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
 
   // Note: We do NOT auto-complete input Ideas here.
   // The Idea's derived status is computed from its linked Tasks' progress:
@@ -1112,7 +1115,8 @@ export async function revokeProposal(
   // 3. Execute all cleanup within a transaction
   await prisma.$transaction(async (tx) => {
     const taskUuids = closedTasks.map((t) => t.uuid);
-    const docUuids = deletedDocuments.map((d) => d.uuid);
+    // Re-read inside the transaction so a document created after the pre-read is cleaned up with its links.
+    const docUuids = (await tx.document.findMany({ where: { proposalUuid: proposal.uuid }, select: { uuid: true } })).map((d) => d.uuid);
 
     if (taskUuids.length > 0) {
       await tx.sessionTaskCheckin.deleteMany({
@@ -1140,8 +1144,10 @@ export async function revokeProposal(
       });
 
       await tx.document.deleteMany({
-        where: { proposalUuid: proposal.uuid },
+        where: { proposalUuid: proposal.uuid, uuid: { in: docUuids } },
       });
+      // Links go after their documents so the delete waits out an in-flight link insert.
+      await tx.designLink.deleteMany({ where: { companyUuid: proposal.companyUuid, documentUuid: { in: docUuids } } });
     }
 
     // 4h. Update proposal: revert to draft, clear review info, set reviewNote
@@ -1223,7 +1229,11 @@ export async function deleteProposal(
     throw new Error("Proposal not found");
   }
 
-  await prisma.proposal.delete({ where: { uuid: proposalUuid } });
+  await prisma.$transaction(async (tx) => {
+    // Parent first: a concurrent link holds the proposal row lock, and its link must be gone once we proceed.
+    await tx.proposal.delete({ where: { uuid: proposalUuid } });
+    await tx.designLink.deleteMany({ where: { companyUuid, proposalUuid } });
+  });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "deleted" });
 }
@@ -1280,6 +1290,7 @@ export async function submitProposal(
   });
 
   eventBus.emitChange({ companyUuid: updated.companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: updated.uuid, action: "updated" });
+  pinForProposalInBackground(updated.uuid, "proposal_submit", actorContext);
 
   // Lifecycle event: drives the `proposal_submitted` notification to the
   // Proposal's user handlers (which also refreshes their Pending badge) and, in

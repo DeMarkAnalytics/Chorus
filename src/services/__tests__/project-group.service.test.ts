@@ -530,7 +530,16 @@ describe("protected moves and retained grants", () => {
   it("deleteProjects explicitly removes children before deleting the group", async () => {
     group(); project(); await deleteProjectGroup("c", "g", true, auth());
     expect(fixture.state.project).toEqual([]); expect(fixture.state.projectGroup).toEqual([]);
-    expect(fixture.writes.filter((w) => w.data.delete).map((w) => w.table)).toEqual(["project", "projectGroup"]);
+    expect(fixture.writes.filter((w) => w.data.delete).map((w) => w.table)).toEqual(["project", "designLink", "projectGroup"]);
+  });
+  it("deleteProjects removes the design links of the deleted projects only", async () => {
+    group(); project("p1"); project("p2"); project("outside", null);
+    fixture.state.designLink.push(
+      { uuid: "l1", companyUuid: "c", projectUuid: "p1" }, { uuid: "l2", companyUuid: "c", projectUuid: "p2" },
+      { uuid: "l3", companyUuid: "c", projectUuid: "outside" }, { uuid: "l4", companyUuid: "other-company", projectUuid: "p1" },
+    );
+    await deleteProjectGroup("c", "g", true, auth());
+    expect(fixture.state.designLink.map((l) => l.uuid)).toEqual(["l3", "l4"]);
   });
   it("deleteProjects detaches idea lineage so projects with idea trees delete (no IdeaLineage P2014)", async () => {
     group(); project("p1"); project("p2"); project("outside", null);

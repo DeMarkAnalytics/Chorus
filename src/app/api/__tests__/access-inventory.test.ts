@@ -35,6 +35,11 @@ const SCHEDULE_ROUTE = /^src\/app\/api\/(?:schedules|at-jobs)\//;
 const SCHEDULE_ACCESS = /withScheduleAccess\b/;
 const SCHEDULE_SERVICE = /@\/services\/(?:schedule|at-job)(?:-runner)?\.service/;
 
+// Design link, snapshot and session routes delegate project authorization to the design services.
+const DESIGN_ROUTE = /^src\/app\/api\/design\/(?:links|snapshots)\//;
+const DESIGN_SERVICE = /@\/services\/design-plugins\/(?:link|snapshot|session)\.service/;
+const DESIGN_SERVICE_FILES = ["link", "snapshot", "session"].map((n) => `src/services/design-plugins/${n}.service.ts`);
+
 const GROUP_ROUTE = /^src\/app\/api\/project-groups(?:\/|\/\[uuid\]\/)/;
 const GROUP_ACCESS = /\b(requireGroupOperation|getGroupAccess)\b|project-group(-member|-preview)?\.service/;
 
@@ -149,6 +154,7 @@ describe("API route access inventory", () => {
       .filter((r) => !PROJECT_OR_ENTITY_ROUTE.some((re) => re.test(r.path)))
       .filter((r) => !GROUP_ROUTE.test(r.path))
       .filter((r) => !SCHEDULE_ROUTE.test(r.path))
+      .filter((r) => !DESIGN_ROUTE.test(r.path))
       .filter((r) => !(r.path in NON_PROJECT_ROUTES))
       .map((r) => r.path);
     expect(unclassified).toEqual([]);
@@ -167,6 +173,13 @@ describe("API route access inventory", () => {
         return !SCHEDULE_ACCESS.test(source) || !SCHEDULE_SERVICE.test(source);
       })
       .map((r) => r.path)).toEqual([]);
+  });
+
+  it("every design link/snapshot route calls a design service that checks project access", () => {
+    expect(routes.filter((r) => DESIGN_ROUTE.test(r.path))
+      .filter((r) => !DESIGN_SERVICE.test(readFileSync(r.file, "utf8")))
+      .map((r) => r.path)).toEqual([]);
+    expect(DESIGN_SERVICE_FILES.filter((f) => !ROUTE_ACCESS.test(readFileSync(join(ROOT, f), "utf8")))).toEqual([]);
   });
 
   it("the allowlist has no stale entries", () => {

@@ -11,6 +11,7 @@ const mockPrisma = vi.hoisted(() => ({
     update: vi.fn(),
     delete: vi.fn(),
   },
+  designLink: { deleteMany: vi.fn() },
   task: {
     count: vi.fn(),
     groupBy: vi.fn(),
@@ -294,6 +295,9 @@ describe("deleteProject", () => {
     expect(mockPrisma.project.delete).toHaveBeenCalledWith({
       where: { uuid: projectUuid },
     });
+    // Design links hold no project FK, so the service removes them (snapshots cascade).
+    expect(mockPrisma.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid, projectUuid } });
+    expect(mockPrisma.project.delete.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.designLink.deleteMany.mock.invocationCallOrder[0]);
   });
 
   it("detaches lineage of ideas whose parent is in the project before deleting it", async () => {

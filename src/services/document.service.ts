@@ -368,7 +368,11 @@ export async function updateDocument(
 
 // Delete Document
 export async function deleteDocument(uuid: string) {
-  return prisma.document.delete({ where: { uuid } });
+  return prisma.$transaction(async (tx) => {
+    const deleted = await tx.document.delete({ where: { uuid } });
+    await tx.designLink.deleteMany({ where: { companyUuid: deleted.companyUuid, documentUuid: uuid } });
+    return deleted;
+  });
 }
 
 // Create Document from Proposal

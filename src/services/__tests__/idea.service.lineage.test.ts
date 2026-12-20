@@ -26,6 +26,7 @@ const {
     document: { findMany: vi.fn(), updateMany: vi.fn() },
     task: { findMany: vi.fn(), updateMany: vi.fn() },
     activity: { updateMany: vi.fn(), count: vi.fn() },
+    designLink: { updateMany: vi.fn() },
     referenceArtifact: { groupBy: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -697,7 +698,7 @@ describe("moveIdea lineage cascade", () => {
     mockPrisma.idea.updateMany.mockResolvedValueOnce({ count: 2 }); // R + C1
     // The child's proposal is matched by the OR-of-array_contains over [R, C1].
     mockPrisma.proposal.findMany.mockResolvedValueOnce([{ uuid: "PC1" }]);
-    mockPrisma.document.findMany.mockResolvedValueOnce([{ uuid: "DC1" }]);
+    mockPrisma.document.findMany.mockResolvedValue([{ uuid: "DC1" }]);
     mockPrisma.task.findMany.mockResolvedValueOnce([{ uuid: "TC1" }]);
     mockPrisma.proposal.updateMany.mockResolvedValueOnce({ count: 1 });
     mockPrisma.document.updateMany.mockResolvedValueOnce({ count: 1 });

@@ -46,6 +46,10 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockRes
       findMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    designLink: { deleteMany: vi.fn(), findMany: vi.fn(async (): Promise<unknown[]> => []) },
+    designSnapshot: { create: vi.fn() },
+    designPluginConfig: { findUnique: vi.fn() },
+    designCredential: { findUnique: vi.fn(async () => null) },
     sessionTaskCheckin: {
       deleteMany: vi.fn(),
     },
@@ -54,7 +58,7 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockRes
     },
     // Draft mutators run inside prisma.$transaction with a row lock (#555); the
     // transaction client is this same mock so their reads/writes stay observable.
-    $queryRaw: vi.fn(async () => []),
+    $queryRaw: vi.fn(async (): Promise<unknown[]> => []),
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma)),
   };
   const mockEventBus = { emitChange: vi.fn() };
@@ -1617,12 +1621,16 @@ describe("revokeProposal", () => {
       taskDependency: { deleteMany: vi.fn() },
       comment: { deleteMany: vi.fn() },
       task: { updateMany: vi.fn() },
-      document: { deleteMany: vi.fn() },
+      document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-uuid-1" }]), deleteMany: vi.fn() },
+      designLink: { deleteMany: vi.fn() },
       proposal: { update: vi.fn() },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
 
     const result = await revokeProposal(proposal.uuid, COMPANY_UUID, ACTOR_UUID, "Revoking due to scope change");
+    expect(txMock.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: COMPANY_UUID, documentUuid: { in: ["doc-uuid-1"] } } });
+    expect(txMock.document.deleteMany).toHaveBeenCalledWith({ where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-uuid-1"] } } });
+    expect(txMock.document.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(txMock.designLink.deleteMany.mock.invocationCallOrder[0]);
 
     expect(result.proposalUuid).toBe(proposal.uuid);
     expect(result.closedTasks).toEqual([
@@ -1640,7 +1648,7 @@ describe("revokeProposal", () => {
       data: { status: "closed" },
     });
     expect(txMock.document.deleteMany).toHaveBeenCalledWith({
-      where: { proposalUuid: proposal.uuid },
+      where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-uuid-1"] } },
     });
     expect(txMock.proposal.update).toHaveBeenCalledWith({
       where: { uuid: proposal.uuid },
@@ -1680,6 +1688,27 @@ describe("revokeProposal", () => {
     ).rejects.toThrow("Only approved proposals can be revoked");
   });
 
+  it("cleans the links of a document created after the pre-read", async () => {
+    const proposal = dbProposal({ status: "approved" });
+    mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
+    mockPrisma.task.findMany.mockResolvedValue([]);
+    mockPrisma.document.findMany.mockResolvedValue([{ uuid: "doc-early", title: "Early" }]);
+    const txMock = {
+      sessionTaskCheckin: { deleteMany: vi.fn() },
+      acceptanceCriterion: { deleteMany: vi.fn() },
+      taskDependency: { deleteMany: vi.fn() },
+      comment: { deleteMany: vi.fn() },
+      task: { updateMany: vi.fn() },
+      document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-early" }, { uuid: "doc-late" }]), deleteMany: vi.fn() },
+      designLink: { deleteMany: vi.fn() },
+      proposal: { update: vi.fn() },
+    };
+    mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
+    await revokeProposal(proposal.uuid, COMPANY_UUID, ACTOR_UUID, "scope change");
+    expect(txMock.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: COMPANY_UUID, documentUuid: { in: ["doc-early", "doc-late"] } } });
+    expect(txMock.document.deleteMany).toHaveBeenCalledWith({ where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-early", "doc-late"] } } });
+  });
+
   it("should return closedTasks and deletedDocuments with uuid and title", async () => {
     const proposal = dbProposal({ status: "approved" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
@@ -1697,7 +1726,8 @@ describe("revokeProposal", () => {
       taskDependency: { deleteMany: vi.fn() },
       comment: { deleteMany: vi.fn() },
       task: { updateMany: vi.fn() },
-      document: { deleteMany: vi.fn() },
+      document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-a" }, { uuid: "doc-b" }]), deleteMany: vi.fn() },
+      designLink: { deleteMany: vi.fn() },
       proposal: { update: vi.fn() },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
@@ -1724,7 +1754,8 @@ describe("revokeProposal", () => {
       taskDependency: { deleteMany: vi.fn() },
       comment: { deleteMany: vi.fn() },
       task: { updateMany: vi.fn() },
-      document: { deleteMany: vi.fn() },
+      document: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
+      designLink: { deleteMany: vi.fn() },
       proposal: { update: vi.fn() },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
@@ -1760,6 +1791,10 @@ describe("revokeProposal", () => {
 // ====================================================================
 
 describe("deleteProposal", () => {
+  beforeEach(() => {
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
+  });
+
   it("should delete a draft proposal", async () => {
     const proposal = dbProposal({ status: "draft" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
@@ -1767,6 +1802,8 @@ describe("deleteProposal", () => {
 
     await deleteProposal("proposal-uuid", COMPANY_UUID);
 
+    expect(mockPrisma.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: COMPANY_UUID, proposalUuid: "proposal-uuid" } });
+    expect(mockPrisma.proposal.delete.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.designLink.deleteMany.mock.invocationCallOrder[0]);
     expect(mockPrisma.proposal.findFirst).toHaveBeenCalledWith({
       where: { uuid: "proposal-uuid", companyUuid: COMPANY_UUID },
     });
@@ -2606,5 +2643,104 @@ describe("getProposalSection", () => {
     expect(result.taskDraftCount).toBe(0);
     expect(result.documentDraftIndex).toEqual([]);
     expect(result.taskDraftIndex).toEqual([]);
+  });
+});
+
+// ====================================================================
+// Design snapshots pinned after submit / approve (design-system plugin interface)
+// ====================================================================
+
+describe("design pinning on submit and approve", () => {
+  const LINK = { uuid: "link-1", companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, proposalUuid: "proposal-uuid", documentUuid: null, providerId: "fake", externalId: "abc", kind: "file", url: null, title: "Login", createdByUuid: ACTOR_UUID, createdAt: new Date() };
+
+  async function fake() {
+    const { getDesignProvider, resetDesignProvidersForTests } = await import("@/services/design-plugins/registry");
+    resetDesignProvidersForTests();
+    return getDesignProvider("fake") as import("@/services/design-plugins/providers/fake").FakeDesignProvider;
+  }
+
+  beforeEach(() => {
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
+    mockPrisma.designLink.findMany.mockResolvedValue([LINK]);
+    mockPrisma.$queryRaw.mockResolvedValue([{ uuid: LINK.uuid }]);
+    mockPrisma.designPluginConfig.findUnique.mockResolvedValue({ enabled: true, config: {}, updatedAt: new Date() });
+    mockPrisma.designCredential.findUnique.mockResolvedValue(null);
+    mockPrisma.designSnapshot.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ uuid: "snap-1", createdAt: new Date(), ...data }));
+  });
+
+  function arrangeSubmit() {
+    const proposal = dbProposal({ uuid: "proposal-uuid", status: "draft", inputType: "idea", inputUuids: ["idea-1"], documentDrafts: [validDocDraft()], taskDrafts: [validTaskDraft()], description: "Good proposal", createdByType: "agent" });
+    mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
+    mockPrisma.idea.findMany.mockResolvedValue([{ uuid: "idea-1", title: "Idea", elaborationStatus: "resolved" }]);
+    mockPrisma.proposal.update.mockResolvedValue(dbProposal({ ...proposal, status: "pending" }));
+    return proposal;
+  }
+
+  function arrangeApprove() {
+    const proposal = dbProposal({ uuid: "proposal-uuid", status: "pending", documentDrafts: null, taskDrafts: null, inputType: "manual", inputUuids: ["source-1"], createdByType: "agent" });
+    mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
+    const txMock = { ...mockPrisma, proposal: { update: vi.fn().mockResolvedValue(dbProposal({ ...proposal, status: "approved" })) } };
+    mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
+    return proposal;
+  }
+
+  it("submit pins a proposal_submit snapshot of every link, after the status change committed", async () => {
+    await fake();
+    const proposal = arrangeSubmit();
+    const result = await submitProposal(proposal.uuid, COMPANY_UUID, { actorType: "agent", actorUuid: "agent-1" });
+    expect(result.status).toBe("pending");
+    await vi.waitFor(() => expect(mockPrisma.designSnapshot.create).toHaveBeenCalledTimes(1));
+    expect(mockPrisma.designSnapshot.create.mock.calls[0][0].data).toMatchObject({ linkUuid: "link-1", trigger: "proposal_submit", pinned: true, createdByUuid: "agent-1" });
+    expect(mockPrisma.designSnapshot.create.mock.calls[0][0].data.error).toBeUndefined();
+    expect(mockPrisma.proposal.update.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.designLink.findMany.mock.invocationCallOrder[0]);
+  });
+
+  it("approve pins a proposal_approve snapshot attributed to the reviewer", async () => {
+    await fake();
+    const proposal = arrangeApprove();
+    const result = await approveProposal(proposal.uuid, COMPANY_UUID, "reviewer-1", "ok", "user");
+    expect(result.status).toBe("approved");
+    await vi.waitFor(() => expect(mockPrisma.designSnapshot.create).toHaveBeenCalledTimes(1));
+    expect(mockPrisma.designSnapshot.create.mock.calls[0][0].data).toMatchObject({ trigger: "proposal_approve", pinned: true, createdByUuid: "reviewer-1" });
+  });
+
+  it("a failing provider does not change the submit result; the failure is an error row and a proposal activity", async () => {
+    const provider = await fake();
+    provider.setFailureMode("auth");
+    const { createActivity } = await import("@/services/activity.service");
+    vi.mocked(createActivity).mockClear();
+    const proposal = arrangeSubmit();
+    const result = await submitProposal(proposal.uuid, COMPANY_UUID, { actorType: "agent", actorUuid: "agent-1" });
+    expect(result.status).toBe("pending");
+    await vi.waitFor(() => expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({ targetType: "proposal", action: "design_snapshot_failed", value: expect.objectContaining({ trigger: "proposal_submit" }) })));
+    expect(mockPrisma.designSnapshot.create.mock.calls[0][0].data).toMatchObject({ pinned: true, error: expect.stringContaining("auth: ") });
+  });
+
+  it("a failing provider does not change the approve result", async () => {
+    const provider = await fake();
+    provider.setFailureMode("timeout");
+    const proposal = arrangeApprove();
+    const result = await approveProposal(proposal.uuid, COMPANY_UUID, "reviewer-1", null, "user");
+    expect(result.status).toBe("approved");
+    await vi.waitFor(() => expect(mockPrisma.designSnapshot.create).toHaveBeenCalled());
+    expect(mockPrisma.designSnapshot.create.mock.calls[0][0].data.error).toMatch(/^timeout: /);
+  });
+
+  it("a database failure while pinning changes neither outcome", async () => {
+    await fake();
+    mockPrisma.designLink.findMany.mockRejectedValue(new Error("db down"));
+    const submitted = await submitProposal(arrangeSubmit().uuid, COMPANY_UUID, { actorType: "user", actorUuid: "u1" });
+    expect(submitted.status).toBe("pending");
+    const approved = await approveProposal(arrangeApprove().uuid, COMPANY_UUID, "reviewer-1", null, "user");
+    expect(approved.status).toBe("approved");
+    await vi.waitFor(() => expect(mockPrisma.designLink.findMany).toHaveBeenCalledTimes(2));
+  });
+
+  it("does nothing when the proposal has no design links", async () => {
+    await fake();
+    mockPrisma.designLink.findMany.mockResolvedValue([]);
+    await submitProposal(arrangeSubmit().uuid, COMPANY_UUID);
+    await vi.waitFor(() => expect(mockPrisma.designLink.findMany).toHaveBeenCalled());
+    expect(mockPrisma.designSnapshot.create).not.toHaveBeenCalled();
   });
 });

@@ -44,7 +44,7 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       return { success: false, error: "Proposal is not pending review" };
     }
 
-    await approveProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote || null);
+    await approveProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote || null, auth.type);
 
     await createActivity({
       companyUuid: auth.companyUuid,
