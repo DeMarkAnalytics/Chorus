@@ -113,6 +113,8 @@ function prepareArtifacts(artifacts: SnapshotArtifacts): Prepared {
   return { ok: true, data };
 }
 
+const LINK_REMOVED = "The design link was removed";
+
 // Inserts under the link's row lock; null when an unlink won the race (the snapshot would be an orphan).
 async function insertSnapshot<S extends Prisma.DesignSnapshotSelect>(link: LinkRow, data: Omit<Prisma.DesignSnapshotUncheckedCreateInput, "linkUuid">, select: S) {
   return prisma.$transaction(async (tx) => {
@@ -154,7 +156,7 @@ async function snapshotLinkRow(
     return { ok: false, code: "upstream", message: prepared.message };
   }
   const row = await insertSnapshot(link, { trigger, pinned, createdByUuid: createdBy.actorUuid, ...prepared.data }, META_SELECT);
-  if (!row) return { ok: false, code: "not_found", message: "The design link was removed" };
+  if (!row) return { ok: false, code: "not_found", message: LINK_REMOVED };
   return { ok: true, snapshot: toSnapshotDto(row) };
 }
 
@@ -233,13 +235,15 @@ export async function pinForProposal(
 
   const by: CredentialActor = actor ?? { actorType: proposal.createdByType === "user" ? "user" : "agent", actorUuid: proposal.createdByUuid };
   const failures: PinFailure[] = [];
+  let removed = 0;
   await forEachLimited(links, PIN_CONCURRENCY, async (link) => {
     let failure: DesignFailure | null = null;
     try {
       // The link row stores no actor type; a uuid belongs to exactly one of them.
       const creators: CredentialActor[] = [{ actorType: "user", actorUuid: link.createdByUuid }, { actorType: "agent", actorUuid: link.createdByUuid }];
       const result = await snapshotLinkRow(link, creators, by, trigger, true);
-      if (!result.ok) failure = result;
+      if (!result.ok && result.message === LINK_REMOVED) removed++;
+      else if (!result.ok) failure = result;
     } catch (err) {
       log.error({ err, linkUuid: link.uuid }, "Design snapshot could not be saved");
       failure = { ok: false, code: "upstream", message: "Snapshot could not be saved" };
@@ -258,7 +262,7 @@ export async function pinForProposal(
       log.error({ err, proposalUuid }, "Design snapshot failure activity could not be recorded");
     }
   }
-  return { pinned: links.length - failures.length, failed: failures.length };
+  return { pinned: links.length - failures.length - removed, failed: failures.length };
 }
 
 // Fire-and-forget for the proposal flow: runs after the commit and never throws or rejects, so a design-tool outage

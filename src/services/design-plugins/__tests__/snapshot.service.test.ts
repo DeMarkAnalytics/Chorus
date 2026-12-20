@@ -241,6 +241,15 @@ describe("pinForProposal", () => {
     expect(call.value.failures.map((f) => f.linkUuid)).toEqual([first.uuid, second.uuid]);
   });
 
+  it("does not count or report a link that was removed mid-pin", async () => {
+    customProvider({ snapshot: async () => { memoryPrisma.designLink.reset(); return { tokens: { a: 1 } }; } });
+    await setOwnCredential(auth(agent), "fake", { token: "t", scope: "write" });
+    seedLink({ externalId: "a" });
+    expect(await pinForProposal("p1", "proposal_approve")).toEqual({ pinned: 0, failed: 0 });
+    expect(createActivity).not.toHaveBeenCalled();
+    expect(memoryPrisma.designSnapshot.all()).toEqual([]);
+  });
+
   it("fetches each link with its creator's credential only, never the reviewer's or the author's", async () => {
     const seen: (string | undefined)[] = [];
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
