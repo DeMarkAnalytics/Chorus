@@ -205,7 +205,7 @@ chorus_design_open_session({ linkUuid: "<link-uuid>" })   # editorUrl + agentCon
 chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # pinnedSnapshot = the approved snapshot
 ```
 
-- These tools act with **your own** stored design credential and never take or return a token. A `code: "auth"` error means none is stored: ask a human to store it with `PUT /api/design/credentials/[providerId]`; do not ask them to paste it into chat.
+- These tools act with **your own** stored design credential and never take or return a token. A `code: "auth"` error means none is stored: store one by calling `PUT /api/design/credentials/[providerId]` with your own Chorus API key (there is deliberately no MCP tool for it), using a design token your human gives you outside chat; never paste a token into chat or a tool call.
 - **Chorus only records links and snapshots. Edit the canvas through the design tool's own MCP.** Read `agentConnection` from `chorus_design_list_providers` or `chorus_design_open_session` (`null` means the provider offers none): `serverName`, `transport`, `url` or `command`, `auth`, and `preconditions` (for example "the file must be open in a signed-in editor"). Connect with its `setup` line for your client (for example `claude mcp add --transport http <serverName> <url> ...`), authenticate as `auth` says, then use that server's tools.
 - Submitting and approving the proposal snapshots each linked design, and approval pins it. Build tasks find the approved snapshot as `pinnedSnapshot` in `chorus_design_list_links`; fetch its `imageUrl` (a REST path, never inline bytes).
 

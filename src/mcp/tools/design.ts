@@ -65,7 +65,7 @@ function scrubOutput(result: Record<string, unknown>) {
 function present<T extends object>(result: DesignResult<T>) {
   if (result.ok) return jsonResult(scrubOutput(result));
   const failure: DesignFailure = result.code === "auth"
-    ? { ...result, message: `${result.message.replace(/[.\s]*$/, "")}. A user or admin must store this agent's token with PUT /api/design/credentials/[providerId]; the token is never passed through MCP tools.` }
+    ? { ...result, message: `${result.message.replace(/[.\s]*$/, "")}. Store one by calling PUT /api/design/credentials/[providerId] with this agent's own Chorus API key (there is no MCP tool for it); a token is never passed through MCP tools.` }
     : result;
   return jsonResult(failure, true);
 }
