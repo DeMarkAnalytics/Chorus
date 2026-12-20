@@ -1,0 +1,218 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/prisma", async () => ({ prisma: (await import("./memory-prisma")).memoryPrisma }));
+vi.mock("@/services/project-access.service", async () => (await import("./design-test-kit")).accessMock);
+vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () => ({})) }));
+
+import { ApiError } from "@/lib/api-handler";
+import { createActivity } from "@/services/activity.service";
+import { DESIGN_PROVIDER_TIMEOUT_MS } from "../provider-call";
+import { setOwnCredential } from "../credential.service";
+import type { ProviderContext, SnapshotArtifacts } from "../provider";
+import { SNAPSHOT_LIMITS, getSnapshot, getSnapshotImage, pinForProposal, pinForProposalInBackground, refreshLink } from "../snapshot.service";
+import { memoryPrisma } from "./memory-prisma";
+import { access, agent, COMPANY, customProvider, fakeProvider, PROJECT, readOnlyAgent, resetWorld, seedLink, user } from "./design-test-kit";
+
+const auth = (a: unknown) => a as Parameters<typeof refreshLink>[0];
+const status = async (p: Promise<unknown>) => ((await p.then(() => null, (e) => e)) as ApiError | null)?.status ?? null;
+const PNG = Buffer.from("89504e470d0a1a0a", "hex");
+
+beforeEach(resetWorld);
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+describe("refreshLink (manual snapshot)", () => {
+  it("stores image, tokens and code from the provider as an unpinned manual snapshot", async () => {
+    fakeProvider();
+    const link = seedLink();
+    const result = await refreshLink(auth(user), link.uuid);
+    expect(result).toMatchObject({ ok: true, snapshot: { linkUuid: link.uuid, trigger: "manual", pinned: false, error: null, imageMime: "image/png" } });
+    const [row] = memoryPrisma.designSnapshot.all();
+    expect(row).toMatchObject({ trigger: "manual", pinned: false, createdByUuid: "user-1", imageMime: "image/png" });
+    expect(Buffer.from(row.image).length).toBeGreaterThan(0);
+    expect(row.tokens).toMatchObject({ source: "abc" });
+    expect(row.code).toContain("data-design");
+    expect(JSON.stringify(result)).not.toContain("image\":{");
+    expect(result.ok && result.snapshot).not.toHaveProperty("image");
+  });
+
+  it("accepts artifacts exactly at the caps", async () => {
+    const tokens = { pad: "x".repeat(SNAPSHOT_LIMITS.tokens - 10) };
+    expect(Buffer.byteLength(JSON.stringify(tokens))).toBeLessThanOrEqual(SNAPSHOT_LIMITS.tokens);
+    customProvider({ snapshot: async () => ({ image: { mime: "image/svg+xml", bytes: Buffer.alloc(SNAPSHOT_LIMITS.image) }, tokens, code: { lang: "txt", text: "y".repeat(SNAPSHOT_LIMITS.code) } }) });
+    expect(await refreshLink(auth(user), seedLink().uuid)).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    ["image", { image: { mime: "image/png", bytes: Buffer.alloc(SNAPSHOT_LIMITS.image + 1) } }, /image is .* cap is 5\.0 MB/],
+    ["tokens", { tokens: { pad: "x".repeat(SNAPSHOT_LIMITS.tokens) } }, /tokens are .* cap is 1\.0 MB/],
+    ["code", { code: { lang: "txt", text: "y".repeat(SNAPSHOT_LIMITS.code + 1) } }, /code is .* cap is 1\.0 MB/],
+  ])("rejects an oversize %s artifact as a whole and records an error row", async (_name, artifacts, message) => {
+    customProvider({ snapshot: async () => ({ ...artifacts, tokens: (artifacts as { tokens?: unknown }).tokens ?? { small: true } }) as SnapshotArtifacts });
+    const link = seedLink();
+    const result = await refreshLink(auth(user), link.uuid);
+    expect(result).toMatchObject({ ok: false, code: "upstream" });
+    expect(!result.ok && result.message).toMatch(message);
+    const rows = memoryPrisma.designSnapshot.all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].error).toMatch(/^upstream: /);
+    for (const key of ["image", "imageMime", "tokens", "code"]) expect(rows[0][key]).toBeUndefined();
+  });
+
+  it("rejects an unsupported image type and tokens that are not JSON", async () => {
+    customProvider({ snapshot: async () => ({ image: { mime: "text/html" as never, bytes: PNG } }) });
+    expect(await refreshLink(auth(user), seedLink().uuid)).toMatchObject({ ok: false, code: "upstream", message: "Snapshot image must be a PNG or SVG" });
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    customProvider({ snapshot: async () => ({ tokens: circular }) });
+    expect(await refreshLink(auth(user), seedLink({ externalId: "b" }).uuid)).toMatchObject({ ok: false, message: "Snapshot tokens are not valid JSON" });
+    expect(memoryPrisma.designSnapshot.all().every((r) => r.error)).toBe(true);
+  });
+
+  it.each(["auth", "timeout"] as const)("records an error row when the provider fails with %s", async (mode) => {
+    fakeProvider().setFailureMode(mode);
+    const link = seedLink();
+    expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: false, code: mode });
+    expect(memoryPrisma.designSnapshot.all()).toHaveLength(1);
+    expect(memoryPrisma.designSnapshot.all()[0]).toMatchObject({ linkUuid: link.uuid, trigger: "manual", pinned: false, error: expect.stringContaining(`${mode}: `) });
+  });
+
+  it("times out a provider that never answers after 30 s and records an error row", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    customProvider({ snapshot: (ctx: ProviderContext) => { signal = ctx.signal; return new Promise(() => {}); } });
+    const pending = refreshLink(auth(user), seedLink().uuid);
+    await vi.advanceTimersByTimeAsync(DESIGN_PROVIDER_TIMEOUT_MS - 1);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pending).toMatchObject({ ok: false, code: "timeout" });
+    expect(signal?.aborted).toBe(true);
+    expect(memoryPrisma.designSnapshot.all()[0].error).toMatch(/^timeout: /);
+  });
+
+  it("maps an unexpected provider throw to upstream without leaking its message", async () => {
+    customProvider({ snapshot: async () => { throw new Error("secret-token-in-upstream-body"); } });
+    const result = await refreshLink(auth(user), seedLink().uuid);
+    expect(result).toMatchObject({ ok: false, code: "upstream", message: "Design provider failed" });
+    expect(JSON.stringify(memoryPrisma.designSnapshot.all())).not.toContain("secret-token");
+  });
+
+  it("uses the caller's own credential", async () => {
+    const seen: (string | undefined)[] = [];
+    customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
+    await setOwnCredential(auth(user), "fake", { token: "user-token", scope: "write" });
+    await refreshLink(auth(user), seedLink().uuid);
+    await refreshLink(auth(agent), seedLink({ externalId: "b" }).uuid);
+    expect(seen).toEqual(["user-token", undefined]);
+  });
+
+  it("enforces access and permission", async () => {
+    fakeProvider();
+    const link = seedLink();
+    expect(await status(refreshLink(auth(user), "nope"))).toBe(404);
+    access.viewOnly.add(PROJECT);
+    expect(await status(refreshLink(auth(user), link.uuid))).toBe(403);
+    access.viewOnly.clear();
+    expect(await status(refreshLink(auth(readOnlyAgent), link.uuid))).toBe(403);
+    access.hidden.add(PROJECT);
+    expect(await status(refreshLink(auth(user), link.uuid))).toBe(404);
+    expect(memoryPrisma.designSnapshot.all()).toEqual([]);
+  });
+});
+
+describe("snapshot reads", () => {
+  const withImage = () => {
+    const link = seedLink();
+    const row = memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "manual", pinned: false, imageMime: "image/png", image: PNG, tokens: { a: 1 }, code: "x", createdByUuid: "u" });
+    return row.uuid as string;
+  };
+
+  it("serves the stored bytes and MIME type, and nothing else, to a project reader", async () => {
+    const uuid = withImage();
+    const find = vi.spyOn(memoryPrisma.designSnapshot, "findFirst");
+    const { mime, bytes } = await getSnapshotImage(auth(user), uuid);
+    expect(mime).toBe("image/png");
+    expect(bytes.equals(PNG)).toBe(true);
+    expect(find.mock.calls[0][0]?.select).toMatchObject({ image: true, imageMime: true });
+  });
+
+  it("checks project read access and the read permission", async () => {
+    const uuid = withImage();
+    access.hidden.add(PROJECT);
+    expect(await status(getSnapshotImage(auth(user), uuid))).toBe(404);
+    access.hidden.clear();
+    expect(await status(getSnapshotImage(auth({ ...agent, permissions: [] }), uuid))).toBe(403);
+    expect(await status(getSnapshotImage(auth({ ...user, companyUuid: "company-2" }), uuid))).toBe(404);
+    expect(await status(getSnapshotImage(auth(user), "nope"))).toBe(404);
+    expect(await getSnapshotImage(auth(readOnlyAgent), uuid)).toMatchObject({ mime: "image/png" });
+  });
+
+  it("answers 404 for a snapshot without an image, and the detail carries tokens and code but not the image", async () => {
+    const link = seedLink();
+    const noImage = memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "manual", pinned: false, tokens: { a: 1 }, code: "x", createdByUuid: "u" });
+    expect(await status(getSnapshotImage(auth(user), noImage.uuid))).toBe(404);
+    const detail = await getSnapshot(auth(user), withImage());
+    expect(detail).toMatchObject({ tokens: { a: 1 }, code: "x", imageUrl: expect.stringContaining("/image") });
+    expect(detail).not.toHaveProperty("image");
+    expect(detail).not.toHaveProperty("link");
+  });
+});
+
+describe("pinForProposal", () => {
+  it.each(["proposal_submit", "proposal_approve"] as const)("pins a snapshot of every link on the proposal on %s", async (trigger) => {
+    fakeProvider();
+    seedLink({ externalId: "a" });
+    seedLink({ externalId: "b" });
+    seedLink({ externalId: "elsewhere", proposalUuid: "p2" });
+    expect(await pinForProposal("p1", trigger, { actorType: "user", actorUuid: "user-1" })).toEqual({ pinned: 2, failed: 0 });
+    const rows = memoryPrisma.designSnapshot.all();
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.trigger === trigger && r.pinned === true && !r.error && r.createdByUuid === "user-1")).toBe(true);
+    expect(createActivity).not.toHaveBeenCalled();
+  });
+
+  it("records an activity naming the failed links and still pins the rest", async () => {
+    let calls = 0;
+    customProvider({ snapshot: async () => { if (++calls === 1) throw new (await import("../provider")).DesignProviderError("auth", "Fake provider rejected the credential"); return {}; } });
+    const bad = seedLink({ externalId: "a", title: "Login screen" });
+    seedLink({ externalId: "b" });
+    expect(await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" })).toEqual({ pinned: 1, failed: 1 });
+    expect(memoryPrisma.designSnapshot.all().map((r) => [r.pinned, !!r.error])).toEqual([[true, true], [true, false]]);
+    expect(createActivity).toHaveBeenCalledOnce();
+    expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({
+      companyUuid: COMPANY, projectUuid: PROJECT, targetType: "proposal", targetUuid: "p1", action: "design_snapshot_failed",
+      actorType: "user", actorUuid: "reviewer-1",
+      value: { trigger: "proposal_approve", failures: [{ linkUuid: bad.uuid, title: "Login screen", code: "auth", message: "Fake provider rejected the credential" }] },
+    }));
+  });
+
+  it("uses the acting actor's credential first, then falls back to the proposal author's", async () => {
+    const seen: (string | undefined)[] = [];
+    customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
+    await setOwnCredential(auth(agent), "fake", { token: "author-token", scope: "write" });
+    seedLink();
+    await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
+    await setOwnCredential(auth({ ...user, actorUuid: "reviewer-1" }), "fake", { token: "reviewer-token", scope: "read" });
+    await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
+    await pinForProposal("p1", "proposal_submit");
+    expect(seen).toEqual(["author-token", "reviewer-token", "author-token"]);
+  });
+
+  it("is a no-op without links or for an unknown proposal, and survives a failing row write", async () => {
+    fakeProvider();
+    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 0, failed: 0 });
+    expect(await pinForProposal("nope", "proposal_submit")).toEqual({ pinned: 0, failed: 0 });
+    seedLink();
+    vi.spyOn(memoryPrisma.designSnapshot, "create").mockRejectedValue(new Error("db down"));
+    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 0, failed: 1 });
+    expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({ value: expect.objectContaining({ failures: [expect.objectContaining({ code: "upstream", message: "Snapshot could not be saved" })] }) }));
+  });
+
+  it("pinForProposalInBackground never throws or rejects, even when the database fails", async () => {
+    vi.spyOn(memoryPrisma.proposal, "findFirst").mockRejectedValue(new Error("db down"));
+    expect(() => pinForProposalInBackground("p1", "proposal_submit", { actorType: "agent", actorUuid: "a" })).not.toThrow();
+    await new Promise((r) => setTimeout(r, 5));
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api-handler";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
-import { DESIGN_PERMISSIONS, requireWorkspaceAdmin } from "../permissions";
+import { DESIGN_PERMISSIONS, requireDesignPermission, requireWorkspaceAdmin } from "../permissions";
 
 const user = (workspaceAdmin?: boolean): UserAuthContext => ({ type: "user", companyUuid: "c", actorUuid: "u", workspaceAdmin });
 const agent: AgentAuthContext = { type: "agent", companyUuid: "c", actorUuid: "a", roles: ["admin"], permissions: ["project:admin"], agentName: "x" };
@@ -28,5 +28,33 @@ describe("design permissions", () => {
       expect((e as ApiError).status).toBe(403);
       expect((e as ApiError).code).toBe("FORBIDDEN");
     }
+  });
+});
+
+describe("requireDesignPermission", () => {
+  const refuses = (auth: Parameters<typeof requireDesignPermission>[0], kind: "read" | "write") => {
+    try {
+      requireDesignPermission(auth, kind);
+      return null;
+    } catch (e) {
+      return (e as ApiError).status;
+    }
+  };
+
+  it("lets any user through; project access is checked separately", () => {
+    expect(refuses(user(false), "read")).toBeNull();
+    expect(refuses(user(), "write")).toBeNull();
+  });
+
+  it("requires the mapped permission for an agent", () => {
+    const withPerms = (permissions: AgentAuthContext["permissions"]) => ({ ...agent, permissions });
+    expect(refuses(withPerms(["document:read"]), "read")).toBeNull();
+    expect(refuses(withPerms(["document:read"]), "write")).toBe(403);
+    expect(refuses(withPerms(["document:write"]), "write")).toBeNull();
+    expect(refuses(withPerms(["project:admin"]), "read")).toBe(403);
+  });
+
+  it("refuses a super admin", () => {
+    expect(refuses({ type: "super_admin", companyUuid: "c", actorUuid: "s" }, "read")).toBe(403);
   });
 });

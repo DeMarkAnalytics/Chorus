@@ -216,6 +216,7 @@ export async function deleteProjectGroup(companyUuid: string, groupUuid: string,
     await auditGroup(tx, actor, groupUuid, projects.map((p) => p.uuid), "group_deleted", { deleteProjects });
     if (deleteProjects) {
       await detachIdeaLineageForProjects(tx, companyUuid, projects.map((p) => p.uuid));
+      await tx.designLink.deleteMany({ where: { companyUuid, projectUuid: { in: projects.map((p) => p.uuid) } } });
       await tx.project.deleteMany({ where: { companyUuid, groupUuid } });
     } else await tx.project.updateMany({ where: { companyUuid, groupUuid }, data: { groupUuid: null, sortOrder: null } });
     await tx.projectGroup.delete({ where: { uuid: groupUuid } });

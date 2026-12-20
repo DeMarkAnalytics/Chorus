@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const mockGetAuthContext = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth", () => ({ getAuthContext: (...a: unknown[]) => mockGetAuthContext(...a) }));
+vi.mock("@/lib/prisma", async () => ({ prisma: (await import("@/services/design-plugins/__tests__/memory-prisma")).memoryPrisma }));
+vi.mock("@/services/project-access.service", async () => (await import("@/services/design-plugins/__tests__/design-test-kit")).accessMock);
+vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () => ({})) }));
+
+import { memoryPrisma } from "@/services/design-plugins/__tests__/memory-prisma";
+import { access, agent, fakeProvider, PROJECT, readOnlyAgent, resetWorld, seedLink, user } from "@/services/design-plugins/__tests__/design-test-kit";
+import { GET as listLinks, POST as postLink } from "../links/route";
+import { POST as postCreate } from "../links/create/route";
+import { DELETE as deleteLink } from "../links/[uuid]/route";
+import { POST as postSnapshot } from "../links/[uuid]/snapshot/route";
+import { POST as postSession } from "../links/[uuid]/session/route";
+import { GET as getSnapshot } from "../snapshots/[uuid]/route";
+import { GET as getImage } from "../snapshots/[uuid]/image/route";
+
+const req = (url: string, method = "GET", body?: unknown) =>
+  new NextRequest(new URL(url, "http://localhost:3000"), { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }) });
+const withId = (uuid: string) => ({ params: Promise.resolve({ uuid }) });
+const noCtx = { params: Promise.resolve({}) };
+const as = (auth: unknown) => mockGetAuthContext.mockResolvedValue(auth);
+const PNG = Buffer.from("89504e470d0a1a0a", "hex");
+
+beforeEach(() => {
+  resetWorld();
+  fakeProvider();
+  as(user);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("link routes", () => {
+  it("401 without authentication on every route", async () => {
+    as(null);
+    const id = withId("x");
+    const statuses = [
+      (await listLinks(req("/api/design/links?projectUuid=p"), noCtx)).status,
+      (await postLink(req("/api/design/links", "POST", {}), noCtx)).status,
+      (await postCreate(req("/api/design/links/create", "POST", {}), noCtx)).status,
+      (await deleteLink(req("/api/design/links/x", "DELETE"), id)).status,
+      (await postSnapshot(req("/api/design/links/x/snapshot", "POST"), id)).status,
+      (await postSession(req("/api/design/links/x/session", "POST"), id)).status,
+      (await getSnapshot(req("/api/design/snapshots/x"), id)).status,
+      (await getImage(req("/api/design/snapshots/x/image"), id)).status,
+    ];
+    expect(statuses).toEqual(Array(8).fill(401));
+  });
+
+  it("links a URL (201), lists it, and unlinks it", async () => {
+    const created = await postLink(req("/api/design/links", "POST", { proposalUuid: "p1", providerId: "fake", url: "https://fake-design.example/frame/f1" }), noCtx);
+    expect(created.status).toBe(201);
+    const { data } = await created.json();
+    expect(data).toMatchObject({ link: { kind: "frame", externalId: "f1", title: "Fake frame f1" } });
+    expect(data).not.toHaveProperty("ok");
+
+    const list = await (await listLinks(req("/api/design/links?proposalUuid=p1"), noCtx)).json();
+    expect(list.data.links).toHaveLength(1);
+    expect((await deleteLink(req(`/api/design/links/${data.link.uuid}`, "DELETE"), withId(data.link.uuid))).status).toBe(200);
+    expect((await listLinks(req("/api/design/links?projectUuid=" + PROJECT), noCtx)).status).toBe(200);
+    expect(memoryPrisma.designLink.all()).toEqual([]);
+  });
+
+  it("422 for a link without a target or with a bad scope, 404 for a hidden project", async () => {
+    expect((await postLink(req("/api/design/links", "POST", { providerId: "fake", url: "x" }), noCtx)).status).toBe(422);
+    expect((await listLinks(req("/api/design/links"), noCtx)).status).toBe(422);
+    access.hidden.add(PROJECT);
+    expect((await listLinks(req("/api/design/links?projectUuid=" + PROJECT), noCtx)).status).toBe(404);
+  });
+
+  it("maps provider failures to DESIGN_* codes without a Chorus 401", async () => {
+    fakeProvider().setFailureMode("auth");
+    const auth = await postLink(req("/api/design/links", "POST", { proposalUuid: "p1", providerId: "fake", url: "x" }), noCtx);
+    expect(auth.status).toBe(403);
+    expect((await auth.json()).error).toMatchObject({ code: "DESIGN_AUTH" });
+    fakeProvider().setFailureMode("timeout");
+    expect((await postLink(req("/api/design/links", "POST", { proposalUuid: "p1", providerId: "fake", url: "x" }), noCtx)).status).toBe(504);
+    fakeProvider().setFailureMode(null);
+    const missing = await postLink(req("/api/design/links", "POST", { proposalUuid: "p1", providerId: "fake", url: "missing-1" }), noCtx);
+    expect(missing.status).toBe(404);
+    expect((await missing.json()).error.code).toBe("DESIGN_NOT_FOUND");
+  });
+
+  it("creates and links a file, and answers 422 DESIGN_UNSUPPORTED when the provider cannot create", async () => {
+    const created = await postCreate(req("/api/design/links/create", "POST", { proposalUuid: "p1", providerId: "fake", title: "Checkout" }), noCtx);
+    expect(created.status).toBe(201);
+    expect((await created.json()).data.link).toMatchObject({ title: "Checkout", externalId: "fake-file-1" });
+    const { customProvider } = await import("@/services/design-plugins/__tests__/design-test-kit");
+    customProvider({ capabilities: { ...fakeProvider().capabilities, create: false } });
+    const refused = await postCreate(req("/api/design/links/create", "POST", { proposalUuid: "p1", providerId: "fake", title: "Checkout" }), noCtx);
+    expect(refused.status).toBe(422);
+    expect((await refused.json()).error.code).toBe("DESIGN_UNSUPPORTED");
+  });
+
+  it("refreshes (201) and opens a session", async () => {
+    const link = seedLink();
+    const snap = await postSnapshot(req(`/api/design/links/${link.uuid}/snapshot`, "POST"), withId(link.uuid));
+    expect(snap.status).toBe(201);
+    expect((await snap.json()).data.snapshot).toMatchObject({ trigger: "manual", pinned: false, imageMime: "image/png" });
+    const session = await postSession(req(`/api/design/links/${link.uuid}/session`, "POST"), withId(link.uuid));
+    expect(session.status).toBe(200);
+    expect((await session.json()).data).toMatchObject({ editorUrl: expect.stringContaining("/edit"), embedUrl: expect.stringContaining("/embed"), agentConnection: { serverName: "fake-design" } });
+  });
+
+  it("answers 403 for an agent without document:write on mutating routes, and lets a reader list", async () => {
+    const link = seedLink();
+    as(readOnlyAgent);
+    expect((await postLink(req("/api/design/links", "POST", { proposalUuid: "p1", providerId: "fake", url: "x" }), noCtx)).status).toBe(403);
+    expect((await deleteLink(req("/x", "DELETE"), withId(link.uuid))).status).toBe(403);
+    expect((await postSnapshot(req("/x", "POST"), withId(link.uuid))).status).toBe(403);
+    expect((await listLinks(req("/api/design/links?proposalUuid=p1"), noCtx)).status).toBe(200);
+    as(agent);
+    expect((await postSnapshot(req("/x", "POST"), withId(link.uuid))).status).toBe(201);
+  });
+});
+
+describe("snapshot image route", () => {
+  const seedImage = (over: Record<string, unknown> = {}) => {
+    const link = seedLink();
+    return memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "manual", pinned: false, imageMime: "image/png", image: PNG, createdByUuid: "u", ...over }).uuid as string;
+  };
+
+  it("serves the bytes with the stored MIME type and hardening headers", async () => {
+    const uuid = seedImage();
+    const res = await getImage(req(`/api/design/snapshots/${uuid}/image`), withId(uuid));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("content-length")).toBe(String(PNG.length));
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(Buffer.from(await res.arrayBuffer()).equals(PNG)).toBe(true);
+  });
+
+  it("serves SVG with its own MIME type", async () => {
+    const svg = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>");
+    const uuid = seedImage({ imageMime: "image/svg+xml", image: svg });
+    const res = await getImage(req("/x"), withId(uuid));
+    expect(res.headers.get("content-type")).toBe("image/svg+xml");
+    expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
+  });
+
+  it("enforces project read access: 404 when the project is hidden, 404 for a missing snapshot, 403 without document:read", async () => {
+    const uuid = seedImage();
+    access.hidden.add(PROJECT);
+    expect((await getImage(req("/x"), withId(uuid))).status).toBe(404);
+    access.hidden.clear();
+    expect((await getImage(req("/x"), withId("nope"))).status).toBe(404);
+    as({ ...agent, permissions: [] });
+    expect((await getImage(req("/x"), withId(uuid))).status).toBe(403);
+    as(readOnlyAgent);
+    expect((await getImage(req("/x"), withId(uuid))).status).toBe(200);
+  });
+
+  it("the detail route returns tokens and code and never the image", async () => {
+    const uuid = seedImage({ tokens: { a: 1 }, code: "x" });
+    const body = await (await getSnapshot(req("/x"), withId(uuid))).text();
+    expect(JSON.parse(body).data.snapshot).toMatchObject({ tokens: { a: 1 }, code: "x" });
+    expect(body).not.toContain("iVBOR");
+    expect(JSON.parse(body).data.snapshot).not.toHaveProperty("image");
+  });
+});

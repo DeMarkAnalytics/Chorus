@@ -3,7 +3,7 @@ import { vi } from "vitest";
 // Stateful query/transaction fixture. Services, permission resolution, previews,
 // API wrappers and mutations remain real; only persistence/event adapters vary.
 type Row = Record<string, any>;
-const tables = ["projectGroup", "projectGroupMember", "project", "projectMember", "user", "task", "idea", "proposal", "activity", "comment", "agentInstance", "projectAgentCwdPreference"] as const;
+const tables = ["projectGroup", "projectGroupMember", "project", "projectMember", "user", "task", "idea", "proposal", "activity", "comment", "agentInstance", "projectAgentCwdPreference", "designLink"] as const;
 type Table = typeof tables[number];
 type State = Record<Table, Row[]>;
 const empty = () => Object.fromEntries(tables.map((t) => [t, []])) as unknown as State;

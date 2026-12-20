@@ -78,6 +78,18 @@ describe("fake design provider", () => {
     expect(frame).toMatchObject({ kind: "frame", externalId: "f/1", url: "https://d.test/frame/f%2F1" });
   });
 
+  it("reads back its own editor and embed URLs and ignores a trailing slash", async () => {
+    const a = await fake.resolve(ctx(), "abc");
+    expect(await fake.resolve(ctx(), await fake.editorUrl(ctx(), a))).toEqual(a);
+    expect(await fake.resolve(ctx(), (await fake.embedUrl!(ctx(), a))!)).toEqual(a);
+    expect(await fake.resolve(ctx(), "https://fake-design.example/file/abc/")).toEqual(a);
+    expect(await fake.resolve(ctx(), "https://fake-design.example/file/abc/edit/")).toEqual(a);
+    const slashed = await fake.resolve(ctx(), "https://fake-design.example/frame/f%2F1/edit");
+    expect(slashed).toMatchObject({ kind: "frame", externalId: "f/1" });
+    expect(await codeOf(fake.resolve(ctx(), "https://fake-design.example/file/a/b"))).toBe("not_found");
+    expect(await codeOf(fake.resolve(ctx(), "https://fake-design.example/file/a/edit/x"))).toBe("not_found");
+  });
+
   it("returns not_found for malformed percent-encoding and foreign hosts", async () => {
     expect(await codeOf(fake.resolve(ctx(), "https://fake-design.example/file/%E0%A4%A"))).toBe("not_found");
     expect(await codeOf(fake.resolve(ctx(), "https://other.example/file/x"))).toBe("not_found");

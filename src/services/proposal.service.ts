@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
 import { createActivity } from "./activity.service";
+import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
@@ -916,7 +917,8 @@ export async function approveProposal(
   proposalUuid: string,
   companyUuid: string,
   reviewedByUuid: string,
-  reviewNote?: string | null
+  reviewNote?: string | null,
+  reviewerType?: string
 ): Promise<ApprovalResult> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, companyUuid },
@@ -1043,6 +1045,7 @@ export async function approveProposal(
   }, { timeout: 15000 });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
 
   // Note: We do NOT auto-complete input Ideas here.
   // The Idea's derived status is computed from its linked Tasks' progress:
@@ -1139,6 +1142,7 @@ export async function revokeProposal(
         where: { targetType: "document", targetUuid: { in: docUuids } },
       });
 
+      await tx.designLink.deleteMany({ where: { companyUuid: proposal.companyUuid, documentUuid: { in: docUuids } } });
       await tx.document.deleteMany({
         where: { proposalUuid: proposal.uuid },
       });
@@ -1224,6 +1228,7 @@ export async function deleteProposal(
   }
 
   await prisma.proposal.delete({ where: { uuid: proposalUuid } });
+  await prisma.designLink.deleteMany({ where: { companyUuid, proposalUuid } });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "deleted" });
 }
@@ -1280,6 +1285,7 @@ export async function submitProposal(
   });
 
   eventBus.emitChange({ companyUuid: updated.companyUuid, projectUuid: updated.projectUuid, entityType: "proposal", entityUuid: updated.uuid, action: "updated" });
+  pinForProposalInBackground(updated.uuid, "proposal_submit", actorContext);
 
   // Lifecycle event: drives the `proposal_submitted` notification to the
   // Proposal's user handlers (which also refreshes their Pending badge) and, in

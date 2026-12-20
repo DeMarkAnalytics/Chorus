@@ -13,6 +13,7 @@ const mockPrisma = vi.hoisted(() => ({
   proposal: {
     findFirst: vi.fn(),
   },
+  designLink: { deleteMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
@@ -624,13 +625,14 @@ describe("updateDocument", () => {
 // ===== deleteDocument =====
 describe("deleteDocument", () => {
   it("should delete document by uuid", async () => {
-    mockPrisma.document.delete.mockResolvedValue(makeDocRecord());
+    mockPrisma.document.delete.mockResolvedValue(makeDocRecord({ companyUuid }));
 
     await deleteDocument(docUuid);
 
     expect(mockPrisma.document.delete).toHaveBeenCalledWith({
       where: { uuid: docUuid },
     });
+    expect(mockPrisma.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid, documentUuid: docUuid } });
   });
 
   it("should throw error if document not found during delete", async () => {

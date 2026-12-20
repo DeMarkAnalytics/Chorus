@@ -99,7 +99,7 @@ describe("inline approve keeps the editor-role check", () => {
   it("approves and logs activity for an editor", async () => {
     mockGetProposal.mockResolvedValue({ uuid: "p1", projectUuid: "pr1", status: "pending", updatedAt: new Date(V1) });
     expect(await approveProposalFromPending("p1", V1, "ok")).toEqual({ success: true });
-    expect(mockApproveProposal).toHaveBeenCalledWith("p1", "c1", "u1", "ok");
+    expect(mockApproveProposal).toHaveBeenCalledWith("p1", "c1", "u1", "ok", "user");
     expect(mockCreateActivity).toHaveBeenCalledWith(expect.objectContaining({ action: "approved", targetUuid: "p1" }));
   });
 });
