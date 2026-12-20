@@ -1768,6 +1768,10 @@ describe("revokeProposal", () => {
 // ====================================================================
 
 describe("deleteProposal", () => {
+  beforeEach(() => {
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
+  });
+
   it("should delete a draft proposal", async () => {
     const proposal = dbProposal({ status: "draft" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);

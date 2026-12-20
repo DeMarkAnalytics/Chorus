@@ -46,12 +46,12 @@ export async function callDesignProvider<T extends object>(
   }
 }
 
-// Provider-supplied URLs become hrefs and iframe sources, so only plain http(s) survives.
+// Provider-supplied URLs become hrefs and iframe sources, so only plain http(s) without credentials survives.
 export function httpUrlOrNull(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 2048) return null;
   try {
-    const { protocol } = new URL(value);
-    return protocol === "https:" || protocol === "http:" ? value : null;
+    const { protocol, username, password } = new URL(value);
+    return (protocol === "https:" || protocol === "http:") && !username && !password ? value : null;
   } catch {
     return null;
   }

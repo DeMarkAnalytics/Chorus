@@ -32,6 +32,7 @@ export const accessMock = {
 };
 
 export function resetWorld() {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   resetMemoryPrisma();
   resetDesignProvidersForTests();

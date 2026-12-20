@@ -17,4 +17,3 @@ export function designResponse<T extends object>(result: DesignResult<T>, succes
     { status: STATUS[result.code] },
   );
 }
-

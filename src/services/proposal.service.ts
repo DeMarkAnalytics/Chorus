@@ -1227,8 +1227,10 @@ export async function deleteProposal(
     throw new Error("Proposal not found");
   }
 
-  await prisma.proposal.delete({ where: { uuid: proposalUuid } });
-  await prisma.designLink.deleteMany({ where: { companyUuid, proposalUuid } });
+  await prisma.$transaction(async (tx) => {
+    await tx.designLink.deleteMany({ where: { companyUuid, proposalUuid } });
+    await tx.proposal.delete({ where: { uuid: proposalUuid } });
+  });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "deleted" });
 }

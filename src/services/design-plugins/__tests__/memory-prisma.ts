@@ -83,7 +83,7 @@ const designLink: ReturnType<typeof table> = table(undefined, {}, (gone) => {
   if (doomed.length) void designSnapshot.deleteMany({ where: { uuid: { in: doomed.map((s) => s.uuid) } } });
 });
 
-export const memoryPrisma = {
+const tables = {
   designPluginConfig: table(["companyUuid", "providerId"]),
   designCredential: table(["companyUuid", "providerId", "actorType", "actorUuid"]),
   designLink,
@@ -93,6 +93,13 @@ export const memoryPrisma = {
   agent: table(),
 };
 
+export const memoryPrisma = {
+  ...tables,
+  // Single-threaded, so a transaction is just the callback over the same tables and a row lock is a no-op.
+  async $transaction<T>(fn: (tx: typeof tables & { $queryRaw(): Promise<never[]> }) => Promise<T>) { return fn(memoryPrisma); },
+  async $queryRaw(): Promise<never[]> { return []; },
+};
+
 export function resetMemoryPrisma() {
-  for (const t of Object.values(memoryPrisma)) t.reset();
+  for (const t of Object.values(tables)) t.reset();
 }

@@ -92,6 +92,19 @@ describe("refreshLink (manual snapshot)", () => {
     expect(memoryPrisma.designSnapshot.all()[0].error).toMatch(/^timeout: /);
   });
 
+  it("still returns the provider failure when the error row cannot be saved", async () => {
+    fakeProvider().setFailureMode("auth");
+    vi.spyOn(memoryPrisma.designSnapshot, "create").mockRejectedValue(new Error("db down"));
+    expect(await refreshLink(auth(user), seedLink().uuid)).toMatchObject({ ok: false, code: "auth" });
+  });
+
+  it("caps a long provider message", async () => {
+    customProvider({ snapshot: async () => { throw new (await import("../provider")).DesignProviderError("upstream", "x".repeat(5000)); } });
+    const result = await refreshLink(auth(user), seedLink().uuid);
+    expect(!result.ok && result.message.length).toBe(300);
+    expect(memoryPrisma.designSnapshot.all()[0].error.length).toBeLessThan(320);
+  });
+
   it("maps an unexpected provider throw to upstream without leaking its message", async () => {
     customProvider({ snapshot: async () => { throw new Error("secret-token-in-upstream-body"); } });
     const result = await refreshLink(auth(user), seedLink().uuid);
@@ -135,7 +148,17 @@ describe("snapshot reads", () => {
     const { mime, bytes } = await getSnapshotImage(auth(user), uuid);
     expect(mime).toBe("image/png");
     expect(bytes.equals(PNG)).toBe(true);
-    expect(find.mock.calls[0][0]?.select).toMatchObject({ image: true, imageMime: true });
+    // Metadata and the access check come first; only the second query loads the bytes.
+    expect(find.mock.calls[0][0]?.select).not.toHaveProperty("image");
+    expect(find.mock.calls[1][0]?.select).toEqual({ image: true });
+  });
+
+  it("never loads the bytes for a caller without access", async () => {
+    const uuid = withImage();
+    access.hidden.add(PROJECT);
+    const find = vi.spyOn(memoryPrisma.designSnapshot, "findFirst");
+    await status(getSnapshotImage(auth(user), uuid));
+    expect(find.mock.calls.every(([args]) => !(args?.select as Record<string, unknown>)?.image)).toBe(true);
   });
 
   it("checks project read access and the read permission", async () => {
@@ -179,7 +202,10 @@ describe("pinForProposal", () => {
     const bad = seedLink({ externalId: "a", title: "Login screen" });
     seedLink({ externalId: "b" });
     expect(await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" })).toEqual({ pinned: 1, failed: 1 });
-    expect(memoryPrisma.designSnapshot.all().map((r) => [r.pinned, !!r.error])).toEqual([[true, true], [true, false]]);
+    const rows = memoryPrisma.designSnapshot.all();
+    expect(rows.every((r) => r.pinned === true)).toBe(true);
+    expect(rows.filter((r) => r.error)).toHaveLength(1);
+    expect(rows.filter((r) => !r.error)).toHaveLength(1);
     expect(createActivity).toHaveBeenCalledOnce();
     expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({
       companyUuid: COMPANY, projectUuid: PROJECT, targetType: "proposal", targetUuid: "p1", action: "design_snapshot_failed",
@@ -188,16 +214,48 @@ describe("pinForProposal", () => {
     }));
   });
 
-  it("uses the acting actor's credential first, then falls back to the proposal author's", async () => {
+  it("fetches each link with its creator's credential only, never the reviewer's or the author's", async () => {
     const seen: (string | undefined)[] = [];
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
+    await setOwnCredential(auth(user), "fake", { token: "linker-token", scope: "write" });
     await setOwnCredential(auth(agent), "fake", { token: "author-token", scope: "write" });
-    seedLink();
-    await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
     await setOwnCredential(auth({ ...user, actorUuid: "reviewer-1" }), "fake", { token: "reviewer-token", scope: "read" });
+    seedLink({ createdByUuid: "user-1" });
     await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
+    expect(seen).toEqual(["linker-token"]);
+
+    seen.length = 0;
+    memoryPrisma.designLink.reset();
+    seedLink({ createdByUuid: "user-9" });
+    await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
+    expect(seen).toEqual([undefined]);
+    expect(memoryPrisma.designSnapshot.all().at(-1)).toMatchObject({ createdByUuid: "reviewer-1", pinned: true });
+  });
+
+  it("finds an agent creator's credential and attributes the snapshot to the proposal author when no actor is given", async () => {
+    const seen: (string | undefined)[] = [];
+    customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
+    await setOwnCredential(auth(agent), "fake", { token: "agent-token", scope: "write" });
+    seedLink({ createdByUuid: "agent-1" });
     await pinForProposal("p1", "proposal_submit");
-    expect(seen).toEqual(["author-token", "reviewer-token", "author-token"]);
+    expect(seen).toEqual(["agent-token"]);
+    expect(memoryPrisma.designSnapshot.all()[0]).toMatchObject({ createdByUuid: "agent-1" });
+  });
+
+  it("pins with at most four fetches in flight", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    customProvider({ snapshot: async () => { peak = Math.max(peak, ++inFlight); await new Promise((r) => setTimeout(r, 2)); inFlight--; return {}; } });
+    for (let i = 0; i < 10; i++) seedLink({ externalId: `l${i}` });
+    expect(await pinForProposal("p1", "proposal_submit", { actorType: "user", actorUuid: "u" })).toEqual({ pinned: 10, failed: 0 });
+    expect(peak).toBe(4);
+  });
+
+  it("records the failure activity even when no actor is passed and the author is the only identity", async () => {
+    fakeProvider().setFailureMode("auth");
+    seedLink();
+    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 0, failed: 1 });
+    expect(createActivity).toHaveBeenCalledWith(expect.objectContaining({ actorType: "agent", actorUuid: "agent-1", action: "design_snapshot_failed" }));
   });
 
   it("is a no-op without links or for an unknown proposal, and survives a failing row write", async () => {

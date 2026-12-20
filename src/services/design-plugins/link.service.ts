@@ -75,13 +75,18 @@ async function store(auth: AuthContext, scope: Awaited<ReturnType<typeof resolve
   const clean = cleanRef(ref);
   if (!clean) return { ok: false, code: "upstream", message: "The design provider returned an unusable asset" };
   const where = { companyUuid: auth.companyUuid, providerId, externalId: clean.externalId, proposalUuid: scope.proposalUuid ?? null, documentUuid: scope.documentUuid ?? null };
-  const existing = await prisma.designLink.findFirst({ where, select: LINK_SELECT });
-  if (existing) return { ok: true, link: toDto(existing) };
-  const count = await prisma.designLink.count({ where: { companyUuid: auth.companyUuid, ...(scope.proposalUuid ? { proposalUuid: scope.proposalUuid } : { documentUuid: scope.documentUuid }) } });
-  if (count >= MAX_LINKS_PER_TARGET) throw new ApiError("CONFLICT", `A target can hold at most ${MAX_LINKS_PER_TARGET} design links`, 409);
-  const row = await prisma.designLink.create({
-    data: { projectUuid: scope.projectUuid, ...where, kind: clean.kind, url: clean.url, title: clean.title, createdByUuid: auth.actorUuid },
-    select: LINK_SELECT,
+  // The target row lock serializes concurrent links to it, so the duplicate and cap checks cannot both pass.
+  const row = await prisma.$transaction(async (tx) => {
+    if (scope.proposalUuid) await tx.$queryRaw`SELECT "uuid" FROM "Proposal" WHERE "uuid" = ${scope.proposalUuid} FOR UPDATE`;
+    else await tx.$queryRaw`SELECT "uuid" FROM "Document" WHERE "uuid" = ${scope.documentUuid} FOR UPDATE`;
+    const existing = await tx.designLink.findFirst({ where, select: LINK_SELECT });
+    if (existing) return existing;
+    const count = await tx.designLink.count({ where: { companyUuid: auth.companyUuid, ...(scope.proposalUuid ? { proposalUuid: scope.proposalUuid } : { documentUuid: scope.documentUuid }) } });
+    if (count >= MAX_LINKS_PER_TARGET) throw new ApiError("CONFLICT", `A target can hold at most ${MAX_LINKS_PER_TARGET} design links`, 409);
+    return tx.designLink.create({
+      data: { projectUuid: scope.projectUuid, ...where, kind: clean.kind, url: clean.url, title: clean.title, createdByUuid: auth.actorUuid },
+      select: LINK_SELECT,
+    });
   });
   return { ok: true, link: toDto(row) };
 }

@@ -111,36 +111,42 @@ function prepareArtifacts(artifacts: SnapshotArtifacts): Prepared {
   return { ok: true, data };
 }
 
-async function writeErrorRow(link: LinkRow, actor: CredentialActor, trigger: SnapshotTrigger, pinned: boolean, code: DesignProviderErrorCode, message: string) {
-  await prisma.designSnapshot.create({
-    data: { linkUuid: link.uuid, trigger, pinned, error: `${code}: ${message}`, createdByUuid: actor.actorUuid },
-    select: { uuid: true },
-  });
+// A failed bookkeeping write must not hide the provider failure it records.
+async function writeErrorRow(link: LinkRow, createdBy: CredentialActor, trigger: SnapshotTrigger, pinned: boolean, code: DesignProviderErrorCode, message: string) {
+  try {
+    await prisma.designSnapshot.create({
+      data: { linkUuid: link.uuid, trigger, pinned, error: `${code}: ${message}`, createdByUuid: createdBy.actorUuid },
+      select: { uuid: true },
+    });
+  } catch (err) {
+    log.error({ err, linkUuid: link.uuid }, "Design snapshot error row could not be saved");
+  }
 }
 
-// Takes one snapshot of a link. A provider failure or a rejected artifact is recorded as an error row and returned as a failure.
-export async function snapshotLinkRow(
+// Takes one snapshot of a link with the first usable credential of `credentialActors`; `createdBy` is only recorded on the row.
+// A provider failure or a rejected artifact is recorded as an error row and returned as a failure.
+async function snapshotLinkRow(
   link: LinkRow,
-  actors: CredentialActor[],
+  credentialActors: CredentialActor[],
+  createdBy: CredentialActor,
   trigger: SnapshotTrigger,
   pinned: boolean,
 ): Promise<DesignResult<{ snapshot: DesignSnapshotDto }>> {
-  const creator = actors[0];
-  const fetched = await callDesignProvider({ companyUuid: link.companyUuid, providerId: link.providerId, actors }, async (provider, ctx) => {
+  const fetched = await callDesignProvider({ companyUuid: link.companyUuid, providerId: link.providerId, actors: credentialActors }, async (provider, ctx) => {
     if (!provider.capabilities.snapshot.length) throw new DesignProviderError("unsupported", "This design provider does not support snapshots");
     return { artifacts: await provider.snapshot(ctx, refOfLink(link)) };
   });
   if (!fetched.ok) {
-    await writeErrorRow(link, creator, trigger, pinned, fetched.code, fetched.message);
+    await writeErrorRow(link, createdBy, trigger, pinned, fetched.code, fetched.message);
     return fetched;
   }
   const prepared = prepareArtifacts(fetched.artifacts);
   if (!prepared.ok) {
-    await writeErrorRow(link, creator, trigger, pinned, "upstream", prepared.message);
+    await writeErrorRow(link, createdBy, trigger, pinned, "upstream", prepared.message);
     return { ok: false, code: "upstream", message: prepared.message };
   }
   const row = await prisma.designSnapshot.create({
-    data: { linkUuid: link.uuid, trigger, pinned, createdByUuid: creator.actorUuid, ...prepared.data },
+    data: { linkUuid: link.uuid, trigger, pinned, createdByUuid: createdBy.actorUuid, ...prepared.data },
     select: META_SELECT,
   });
   return { ok: true, snapshot: toSnapshotDto(row) };
@@ -152,17 +158,18 @@ export async function refreshLink(auth: AuthContext, linkUuid: string): Promise<
   const actor = credentialActorOf(auth);
   const link = await loadLink(auth.companyUuid, linkUuid);
   await requireProjectAccess(auth, link.projectUuid, "editor");
-  return snapshotLinkRow(link, [actor], "manual", false);
+  return snapshotLinkRow(link, [actor], actor, "manual", false);
 }
 
-async function loadSnapshotForRead<S extends object>(auth: AuthContext, snapshotUuid: string, select: S) {
+// Metadata-only lookup plus the read checks; bytes, tokens and code are loaded only after access is confirmed.
+async function authorizeSnapshotRead(auth: AuthContext, snapshotUuid: string) {
   requireDesignPermission(auth, "read");
   const row = await prisma.designSnapshot.findFirst({
     where: { uuid: snapshotUuid, link: { companyUuid: auth.companyUuid } },
-    select: { ...select, link: { select: { projectUuid: true } } },
+    select: { ...META_SELECT, link: { select: { projectUuid: true } } },
   });
   if (!row) throw new ApiError("NOT_FOUND", "Design snapshot not found", 404);
-  await requireProjectAccess(auth, (row as unknown as { link: { projectUuid: string } }).link.projectUuid, "viewer");
+  await requireProjectAccess(auth, row.link.projectUuid, "viewer");
   return row;
 }
 
@@ -173,22 +180,34 @@ export interface DesignSnapshotDetail extends DesignSnapshotDto {
 
 // Metadata plus tokens and code; the image bytes stay behind getSnapshotImage.
 export async function getSnapshot(auth: AuthContext, snapshotUuid: string): Promise<DesignSnapshotDetail> {
-  const row = await loadSnapshotForRead(auth, snapshotUuid, { ...META_SELECT, tokens: true, code: true });
-  const meta = row as unknown as SnapshotMetaRow & { tokens: unknown; code: string | null };
-  return { ...toSnapshotDto(meta), tokens: meta.tokens ?? null, code: meta.code ?? null };
+  const meta = await authorizeSnapshotRead(auth, snapshotUuid);
+  const body = await prisma.designSnapshot.findFirst({ where: { uuid: snapshotUuid }, select: { tokens: true, code: true } });
+  return { ...toSnapshotDto(meta), tokens: body?.tokens ?? null, code: body?.code ?? null };
 }
 
 // The only reader of `image`; called by the image route.
 export async function getSnapshotImage(auth: AuthContext, snapshotUuid: string): Promise<{ mime: string; bytes: Buffer }> {
-  const row = (await loadSnapshotForRead(auth, snapshotUuid, { imageMime: true, image: true })) as unknown as { imageMime: string | null; image: Uint8Array | null };
-  if (!row.image || !row.imageMime) throw new ApiError("NOT_FOUND", "This snapshot has no image", 404);
-  return { mime: row.imageMime, bytes: Buffer.from(row.image.buffer, row.image.byteOffset, row.image.byteLength) };
+  const meta = await authorizeSnapshotRead(auth, snapshotUuid);
+  const row = meta.imageMime ? await prisma.designSnapshot.findFirst({ where: { uuid: snapshotUuid }, select: { image: true } }) : null;
+  if (!row?.image || !meta.imageMime) throw new ApiError("NOT_FOUND", "This snapshot has no image", 404);
+  return { mime: meta.imageMime, bytes: Buffer.from(row.image.buffer, row.image.byteOffset, row.image.byteLength) };
 }
 
 export interface PinFailure { linkUuid: string; title: string | null; code: DesignProviderErrorCode; message: string }
 
-// Pins a snapshot of every link on the proposal. Uses the acting actor's credential, then the proposal author's,
-// so a reviewer without a design token still pins what the author linked. Never throws for a provider or row failure.
+const PIN_CONCURRENCY = 4;
+
+// Runs `work` over `items` with at most `limit` in flight.
+async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) await work(items[next++]);
+  }));
+}
+
+// Pins a snapshot of every link on the proposal. Each link is fetched with its creator's own credential only (the
+// reviewer's or author's token must never read a file someone else linked); `actor` is just who the snapshot is
+// attributed to. Never throws for a provider or row failure.
 export async function pinForProposal(
   proposalUuid: string,
   trigger: Exclude<SnapshotTrigger, "manual">,
@@ -206,27 +225,23 @@ export async function pinForProposal(
   });
   if (!links.length) return { pinned: 0, failed: 0 };
 
-  const author: CredentialActor | undefined =
-    proposal.createdByType === "user" || proposal.createdByType === "agent" ? { actorType: proposal.createdByType, actorUuid: proposal.createdByUuid } : undefined;
-  const actors = [actor, author].filter((a): a is CredentialActor => !!a)
-    .filter((a, i, all) => all.findIndex((b) => b.actorType === a.actorType && b.actorUuid === a.actorUuid) === i);
-  if (!actors.length) return { pinned: 0, failed: links.length };
-
+  const by: CredentialActor = actor ?? { actorType: proposal.createdByType === "user" ? "user" : "agent", actorUuid: proposal.createdByUuid };
   const failures: PinFailure[] = [];
-  for (const link of links) {
+  await forEachLimited(links, PIN_CONCURRENCY, async (link) => {
     let failure: DesignFailure | null = null;
     try {
-      const result = await snapshotLinkRow(link, actors, trigger, true);
+      // The link row stores no actor type; a uuid belongs to exactly one of them.
+      const creators: CredentialActor[] = [{ actorType: "user", actorUuid: link.createdByUuid }, { actorType: "agent", actorUuid: link.createdByUuid }];
+      const result = await snapshotLinkRow(link, creators, by, trigger, true);
       if (!result.ok) failure = result;
     } catch (err) {
       log.error({ err, linkUuid: link.uuid }, "Design snapshot could not be saved");
       failure = { ok: false, code: "upstream", message: "Snapshot could not be saved" };
     }
     if (failure) failures.push({ linkUuid: link.uuid, title: link.title, code: failure.code, message: failure.message });
-  }
+  });
 
   if (failures.length) {
-    const by = actors[0];
     try {
       await createActivity({
         companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, targetType: "proposal", targetUuid: proposal.uuid,

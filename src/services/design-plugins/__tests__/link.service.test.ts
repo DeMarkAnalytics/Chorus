@@ -85,6 +85,17 @@ describe("linkDesign", () => {
     expect(memoryPrisma.designLink.all()).toHaveLength(1);
   });
 
+  it("locks the target row while it links", async () => {
+    fakeProvider();
+    const raw = vi.spyOn(memoryPrisma, "$queryRaw");
+    await linkDesign(auth(user), { proposalUuid: "p1", providerId: "fake", urlOrId: "a" });
+    await linkDesign(auth(user), { documentUuid: "d1", providerId: "fake", urlOrId: "b" });
+    expect(raw).toHaveBeenCalledTimes(2);
+    const queries = (raw.mock.calls as unknown[][]).map((call) => String(call[0]));
+    expect(queries[0]).toContain("Proposal");
+    expect(queries[1]).toContain("Document");
+  });
+
   it("caps the links on one target", async () => {
     fakeProvider();
     for (let i = 0; i < MAX_LINKS_PER_TARGET; i++) seedLink({ externalId: `a${i}` });

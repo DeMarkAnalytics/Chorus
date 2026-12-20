@@ -59,6 +59,13 @@ describe("openSession", () => {
     expect(await openSession(auth(user), seedLink({ externalId: "b" }).uuid)).toMatchObject({ ok: true, embedUrl: null });
   });
 
+  it("drops editor and embed URLs that carry credentials", async () => {
+    customProvider({ editorUrl: async () => "https://user:pw@ed.example/x" });
+    expect(await openSession(auth(user), seedLink().uuid)).toMatchObject({ ok: false, code: "upstream" });
+    customProvider({ editorUrl: async () => "https://ed.example/x", embedUrl: async () => "https://u:p@em.example/x" });
+    expect(await openSession(auth(user), seedLink({ externalId: "b" }).uuid)).toMatchObject({ ok: true, embedUrl: null });
+  });
+
   it("never exposes a stored credential in the session", async () => {
     fakeProvider();
     memoryPrisma.designCredential.seed({ companyUuid: "company-1", providerId: "fake", actorType: "user", actorUuid: "user-1", secret: "v1:ciphertext", scope: "write" });
