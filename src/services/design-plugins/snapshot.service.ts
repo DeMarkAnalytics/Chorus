@@ -213,9 +213,8 @@ async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => P
   }));
 }
 
-// Pins a snapshot of every link on the proposal. Each link is fetched with its creator's own credential only (the
-// reviewer's or author's token must never read a file someone else linked); `actor` is just who the snapshot is
-// attributed to. Never throws for a provider or row failure.
+// Pins every link on the proposal with its creator's credential only; `actor` is attribution. Never throws on a
+// provider or row failure.
 export async function pinForProposal(
   proposalUuid: string,
   trigger: Exclude<SnapshotTrigger, "manual">,

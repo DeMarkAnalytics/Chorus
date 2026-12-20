@@ -1621,7 +1621,7 @@ describe("revokeProposal", () => {
       taskDependency: { deleteMany: vi.fn() },
       comment: { deleteMany: vi.fn() },
       task: { updateMany: vi.fn() },
-      document: { deleteMany: vi.fn() },
+      document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-uuid-1" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
       proposal: { update: vi.fn() },
     };
@@ -1629,6 +1629,7 @@ describe("revokeProposal", () => {
 
     const result = await revokeProposal(proposal.uuid, COMPANY_UUID, ACTOR_UUID, "Revoking due to scope change");
     expect(txMock.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: COMPANY_UUID, documentUuid: { in: ["doc-uuid-1"] } } });
+    expect(txMock.document.deleteMany).toHaveBeenCalledWith({ where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-uuid-1"] } } });
     expect(txMock.document.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(txMock.designLink.deleteMany.mock.invocationCallOrder[0]);
 
     expect(result.proposalUuid).toBe(proposal.uuid);
@@ -1647,7 +1648,7 @@ describe("revokeProposal", () => {
       data: { status: "closed" },
     });
     expect(txMock.document.deleteMany).toHaveBeenCalledWith({
-      where: { proposalUuid: proposal.uuid },
+      where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-uuid-1"] } },
     });
     expect(txMock.proposal.update).toHaveBeenCalledWith({
       where: { uuid: proposal.uuid },
@@ -1687,6 +1688,27 @@ describe("revokeProposal", () => {
     ).rejects.toThrow("Only approved proposals can be revoked");
   });
 
+  it("cleans the links of a document created after the pre-read", async () => {
+    const proposal = dbProposal({ status: "approved" });
+    mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
+    mockPrisma.task.findMany.mockResolvedValue([]);
+    mockPrisma.document.findMany.mockResolvedValue([{ uuid: "doc-early", title: "Early" }]);
+    const txMock = {
+      sessionTaskCheckin: { deleteMany: vi.fn() },
+      acceptanceCriterion: { deleteMany: vi.fn() },
+      taskDependency: { deleteMany: vi.fn() },
+      comment: { deleteMany: vi.fn() },
+      task: { updateMany: vi.fn() },
+      document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-early" }, { uuid: "doc-late" }]), deleteMany: vi.fn() },
+      designLink: { deleteMany: vi.fn() },
+      proposal: { update: vi.fn() },
+    };
+    mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
+    await revokeProposal(proposal.uuid, COMPANY_UUID, ACTOR_UUID, "scope change");
+    expect(txMock.designLink.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: COMPANY_UUID, documentUuid: { in: ["doc-early", "doc-late"] } } });
+    expect(txMock.document.deleteMany).toHaveBeenCalledWith({ where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-early", "doc-late"] } } });
+  });
+
   it("should return closedTasks and deletedDocuments with uuid and title", async () => {
     const proposal = dbProposal({ status: "approved" });
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
@@ -1704,7 +1726,7 @@ describe("revokeProposal", () => {
       taskDependency: { deleteMany: vi.fn() },
       comment: { deleteMany: vi.fn() },
       task: { updateMany: vi.fn() },
-      document: { deleteMany: vi.fn() },
+      document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-a" }, { uuid: "doc-b" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
       proposal: { update: vi.fn() },
     };
@@ -1732,7 +1754,7 @@ describe("revokeProposal", () => {
       taskDependency: { deleteMany: vi.fn() },
       comment: { deleteMany: vi.fn() },
       task: { updateMany: vi.fn() },
-      document: { deleteMany: vi.fn() },
+      document: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
       proposal: { update: vi.fn() },
     };

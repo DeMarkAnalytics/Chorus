@@ -1115,7 +1115,8 @@ export async function revokeProposal(
   // 3. Execute all cleanup within a transaction
   await prisma.$transaction(async (tx) => {
     const taskUuids = closedTasks.map((t) => t.uuid);
-    const docUuids = deletedDocuments.map((d) => d.uuid);
+    // Re-read inside the transaction so a document created after the pre-read is cleaned up with its links.
+    const docUuids = (await tx.document.findMany({ where: { proposalUuid: proposal.uuid }, select: { uuid: true } })).map((d) => d.uuid);
 
     if (taskUuids.length > 0) {
       await tx.sessionTaskCheckin.deleteMany({
@@ -1143,7 +1144,7 @@ export async function revokeProposal(
       });
 
       await tx.document.deleteMany({
-        where: { proposalUuid: proposal.uuid },
+        where: { proposalUuid: proposal.uuid, uuid: { in: docUuids } },
       });
       // Links go after their documents so the delete waits out an in-flight link insert.
       await tx.designLink.deleteMany({ where: { companyUuid: proposal.companyUuid, documentUuid: { in: docUuids } } });
