@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
 import { requireProjectAccess } from "@/services/project-access.service";
-import { listProviderConfigs } from "@/services/design-plugins/config.service";
+import { isProviderEnabled, listProviderConfigs } from "@/services/design-plugins/config.service";
 import { connectionHintFor } from "@/services/design-plugins/connection.service";
 import { UNLINKED, getOwnCredentialStatus, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
 import { createAndLink, linkDesign, listLinks, unlinkDesign } from "@/services/design-plugins/link.service";
@@ -12,7 +12,7 @@ import type { DesignFailure, DesignResult } from "@/services/design-plugins/prov
 import { getDesignProvider, listDesignProviders } from "@/services/design-plugins/registry";
 import { openSession } from "@/services/design-plugins/session.service";
 import { refreshLink } from "@/services/design-plugins/snapshot.service";
-import { enforceToolClassification } from "./collection-contract";
+import { collectionPageSchema, collectionToolConfig, enforceToolClassification, serializeBoundedCollection } from "./collection-contract";
 import { registerPermissionedTool } from "./register-helpers";
 
 const providerIdSchema = z.string().min(1).describe("Design provider id from chorus_design_list_providers");
@@ -21,6 +21,8 @@ const targetFields = {
   proposalUuid: z.string().uuid().optional().describe("Proposal to attach the design to"),
   documentUuid: z.string().uuid().optional().describe("Document to attach the design to"),
 };
+
+const LINK_PAGE_SIZE = 20;
 
 const CANVAS_NOTE =
   "To edit the canvas itself, connect to the design tool's own MCP server using the agentConnection hint " +
@@ -31,12 +33,13 @@ function jsonResult(value: unknown, isError = false) {
 }
 
 function authFailure(providerId: string, message: string): DesignFailure {
-  return { ok: false, code: "auth", message: `${message} A user or admin must store this agent's token for provider "${providerId}" with PUT /api/design/credentials/[providerId]; the token is never passed through MCP tools.` };
+  return { ok: false, code: "auth", message: `${message.replace(/[.\s]*$/, "")}. A user or admin must store this agent's token for provider "${providerId}" with PUT /api/design/credentials/[providerId]; the token is never passed through MCP tools.` };
 }
 
 // The tool acts with the calling agent's own stored credential; without one nothing reaches the provider.
 async function missingCredential(auth: AgentAuthContext, providerId: string): Promise<DesignFailure | null> {
   if (!getDesignProvider(providerId)) return { ok: false, code: "not_found", message: "Unknown design provider" };
+  if (!(await isProviderEnabled(auth.companyUuid, providerId))) return { ok: false, code: "unsupported", message: "This design provider is not enabled for the workspace" };
   const status = await getOwnCredentialStatus(auth, providerId);
   return status.linked ? null : authFailure(providerId, `This agent has no usable ${providerId} design credential.`);
 }
@@ -87,7 +90,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
     return jsonResult({ providers });
   });
 
-  registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.read, "chorus_design_list_links", {
+  registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.read, "chorus_design_list_links", collectionToolConfig({
     description:
       "List design links on a proposal, a document or a whole project (give exactly one). Each link carries snapshot metadata " +
       "(latestSnapshot, and pinnedSnapshot = the approved snapshot build tasks should follow) with imageUrl as a REST path to fetch " +
@@ -96,8 +99,14 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
       proposalUuid: z.string().uuid().optional().describe("Proposal UUID"),
       documentUuid: z.string().uuid().optional().describe("Document UUID"),
       projectUuid: z.string().uuid().optional().describe("Project UUID"),
+      page: collectionPageSchema,
+      pageSize: z.number().int().positive().max(LINK_PAGE_SIZE).default(LINK_PAGE_SIZE),
     }),
-  }, async (input) => jsonResult({ links: await listLinks(auth, input) }));
+  }), async ({ page, pageSize, ...scope }) => {
+    const links = await listLinks(auth, scope);
+    const rows = links.slice((page - 1) * pageSize, page * pageSize);
+    return { content: [{ type: "text" as const, text: serializeBoundedCollection({ collectionKey: "links", rows, total: links.length, page, pageSize }) }] };
+  });
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_link", {
     description:

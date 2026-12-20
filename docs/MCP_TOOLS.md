@@ -2352,7 +2352,7 @@ Chorus records links and snapshots only. To edit the canvas, connect to the desi
 | Tool | Input | Result |
 |------|-------|--------|
 | `chorus_design_list_providers` | none | `{ providers }`: each with `id`, `displayName`, `capabilities`, `enabled`, `credential` (status only: `linked`, `scope`, `expiresAt`) and `agentConnection` (`null` unless enabled and the provider publishes one) |
-| `chorus_design_list_links` | exactly one of `proposalUuid`, `documentUuid`, `projectUuid` | `{ links }`: each with `latestSnapshot` and `pinnedSnapshot` (the approved snapshot) as metadata plus `imageUrl`, a REST path such as `/api/design/snapshots/<uuid>/image`. Image, token and code bytes are never inline. |
+| `chorus_design_list_links` | exactly one of `proposalUuid`, `documentUuid`, `projectUuid`; optional `page` (default 1), `pageSize` (default and maximum 20) | `{ links, page, pageSize, returned, total }`: each link with `latestSnapshot` and `pinnedSnapshot` (the approved snapshot) as metadata plus `imageUrl`, a REST path such as `/api/design/snapshots/<uuid>/image`. Image, token and code bytes are never inline. |
 | `chorus_design_link` | `providerId`, `urlOrId`, `proposalUuid` and/or `documentUuid` | `{ ok, link }`. Linking the same asset twice returns the existing link. |
 | `chorus_design_create` | `providerId`, `title`, `proposalUuid` and/or `documentUuid` | `{ ok, link }` for a new file the provider created. `unsupported` when the provider cannot create files. |
 | `chorus_design_unlink` | `linkUuid` | `{ ok, uuid }`. Removes the link and its snapshots; the file in the design tool is untouched. |

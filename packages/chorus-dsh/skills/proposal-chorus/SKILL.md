@@ -214,7 +214,7 @@ chorus_pm_remove_task_draft({
 
 ### Linking designs during proposal generation (optional)
 
-When the idea or PRD has a UI, attach the design to the proposal (or a document draft's document) so build tasks can follow it.
+When the idea or PRD has a UI, attach the design to the proposal (or to an existing document) so build tasks can follow it.
 
 ```
 chorus_design_list_providers({})                 # enabled providers, your credential status, agentConnection hint

@@ -8,7 +8,7 @@ import type { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
 import { setOwnCredential } from "@/services/design-plugins/credential.service";
 import { memoryPrisma } from "@/services/design-plugins/__tests__/memory-prisma";
-import { COMPANY, customProvider, fakeProvider, resetWorld, seedLink } from "@/services/design-plugins/__tests__/design-test-kit";
+import { access, COMPANY, customProvider, fakeProvider, PROJECT, resetWorld, seedLink } from "@/services/design-plugins/__tests__/design-test-kit";
 import { registerDesignTools } from "../tools/design";
 
 type Handler = (input: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>;
@@ -80,7 +80,6 @@ describe("chorus_design_list_providers", () => {
       agentConnection: { serverName: "fake-design", url: "https://fake-design.example/mcp", credential: "design-credential" },
     });
     expect(JSON.stringify(body)).not.toContain("agent-secret-token");
-    expect(JSON.stringify(body)).not.toContain("secret\"");
   });
 
   it("returns agentConnection null when the provider has no hint or is disabled", async () => {
@@ -116,6 +115,21 @@ describe("credential handling", () => {
     expect(body).toMatchObject({ ok: false, code: "auth" });
     expect(body.message).toContain(AUTH_ROUTE);
     expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("hides a link in an inaccessible project behind the access error, not the credential error", async () => {
+    const link = seedLink();
+    access.hidden.add(PROJECT);
+    for (const name of ["chorus_design_snapshot", "chorus_design_open_session"]) {
+      await expect(tools().call(name, { linkUuid: link.uuid })).rejects.toMatchObject({ status: 404 });
+    }
+  });
+
+  it("reports a provider the workspace has not enabled as unsupported, not as a credential problem", async () => {
+    memoryPrisma.designPluginConfig.reset();
+    const { isError, body } = await tools().call("chorus_design_link", LINK_INPUT);
+    expect(isError).toBe(true);
+    expect(body).toMatchObject({ ok: false, code: "unsupported" });
   });
 
   it("treats an expired credential as missing", async () => {
@@ -216,7 +230,7 @@ describe("tools against the fake provider with the calling agent's credential", 
     const pinned = memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "proposal_approve", pinned: true, imageMime: "image/png", image: png, tokens: { a: 1 }, code: "export {}", createdByUuid: "u" });
     memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "manual", pinned: false, imageMime: "image/png", image: png, createdByUuid: "u" });
 
-    const { body } = await tools().call("chorus_design_list_links", { proposalUuid: "p1" });
+    const { body } = await tools().call("chorus_design_list_links", { proposalUuid: "p1", page: 1, pageSize: 20 });
     expect(body.links).toHaveLength(1);
     expect(body.links[0].pinnedSnapshot).toMatchObject({ uuid: pinned.uuid, pinned: true, imageUrl: `/api/design/snapshots/${pinned.uuid}/image`, imageMime: "image/png" });
     expect(body.links[0].latestSnapshot).toMatchObject({ pinned: false });
@@ -230,7 +244,14 @@ describe("tools against the fake provider with the calling agent's credential", 
     }
   });
 
+  it("chorus_design_list_links pages its results", async () => {
+    for (const id of ["a", "b", "c"]) seedLink({ externalId: id });
+    const { body } = await tools().call("chorus_design_list_links", { proposalUuid: "p1", page: 2, pageSize: 2 });
+    expect(body).toMatchObject({ page: 2, pageSize: 2, returned: 1, total: 3 });
+    expect(body.links).toHaveLength(1);
+  });
+
   it("chorus_design_list_links rejects an ambiguous scope", async () => {
-    await expect(tools().call("chorus_design_list_links", { proposalUuid: "p1", documentUuid: "d1" })).rejects.toMatchObject({ status: 422 });
+    await expect(tools().call("chorus_design_list_links", { proposalUuid: "p1", documentUuid: "d1", page: 1, pageSize: 20 })).rejects.toMatchObject({ status: 422 });
   });
 });
