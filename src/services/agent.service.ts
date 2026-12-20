@@ -8,6 +8,7 @@ import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
+import { deleteActorCredentials } from "@/services/design-plugins/credential-cleanup";
 
 export interface AgentListParams {
   companyUuid: string;
@@ -187,6 +188,7 @@ export async function deleteAgent(companyUuid: string, agentUuid: string, actorU
 
     const release = await releaseAgentAssignments(companyUuid, agent.uuid, actorUuid, tx);
     await tx.agentPlanLimitSample.deleteMany({ where: { companyUuid, agentUuid: agent.uuid } });
+    await deleteActorCredentials(tx, companyUuid, { actorType: "agent", actorUuid: agent.uuid });
     const deleted = await tx.agent.delete({ where: { uuid: agent.uuid } });
     return { deleted, release };
   });

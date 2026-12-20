@@ -56,6 +56,7 @@ const tx = {
     findFirst: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(),
   },
   userCredentialToken: { findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() },
+  designCredential: { deleteMany: vi.fn() },
   localUserAudit: { create: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
   projectMember: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
   projectGroupMember: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
@@ -169,6 +170,7 @@ describe("preactivation first admin recovery", () => {
     expect(await recover("revoke")).toEqual({ user: null, manageable: true });
     expect(target).toMatchObject({ status: "deleted", username: null, localEmail: null, workspaceAdmin: false, passwordHash: null });
     expect(tokens).toEqual([]);
+    expect(tx.designCredential.deleteMany).toHaveBeenCalledWith({ where: { companyUuid: company, actorType: "user", actorUuid: target.uuid } });
     expect(await getInitialAdmin(root, company)).toEqual({ user: null, manageable: true });
     await expect(acceptLocalCredential({ token: rawToken, password })).rejects.toMatchObject({ status: 400 });
     const result = await manageInitialAdmin(root, company, { action: "replace", expectedUserUuid: null, initialAdmin: identity });

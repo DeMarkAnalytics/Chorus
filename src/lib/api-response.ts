@@ -67,6 +67,7 @@ export const ErrorCode = {
   // Server errors (5xx)
   INTERNAL_ERROR: "INTERNAL_ERROR",
   DATABASE_ERROR: "DATABASE_ERROR",
+  SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -85,6 +86,7 @@ const statusCodeMap: Record<ErrorCodeType, number> = {
   [ErrorCode.PERMISSION_DENIED]: 403,
   [ErrorCode.INTERNAL_ERROR]: 500,
   [ErrorCode.DATABASE_ERROR]: 500,
+  [ErrorCode.SERVICE_UNAVAILABLE]: 503,
 };
 
 // Error response utility function
