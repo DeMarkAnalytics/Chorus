@@ -125,6 +125,17 @@ describe("credential handling", () => {
     }
   });
 
+  it("treats a stored token that no longer decrypts as missing and calls no provider", async () => {
+    await linkCredential();
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", Buffer.alloc(32, 9).toString("base64"));
+    const resolve = vi.fn();
+    customProvider({ resolve });
+    const { isError, body } = await tools().call("chorus_design_link", LINK_INPUT);
+    expect(isError).toBe(true);
+    expect(body).toMatchObject({ ok: false, code: "auth" });
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
   it("reports a provider the workspace has not enabled as unsupported, not as a credential problem", async () => {
     memoryPrisma.designPluginConfig.reset();
     const { isError, body } = await tools().call("chorus_design_link", LINK_INPUT);

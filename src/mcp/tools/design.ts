@@ -4,7 +4,7 @@ import type { AgentAuthContext } from "@/types/auth";
 import { requireProjectAccess } from "@/services/project-access.service";
 import { isProviderEnabled, listProviderConfigs } from "@/services/design-plugins/config.service";
 import { connectionHintFor } from "@/services/design-plugins/connection.service";
-import { UNLINKED, getOwnCredentialStatus, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
+import { UNLINKED, credentialActorOf, getCredentialForActor, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
 import { createAndLink, linkDesign, listLinks, unlinkDesign } from "@/services/design-plugins/link.service";
 import { loadLink } from "@/services/design-plugins/link-row";
 import { DESIGN_PERMISSIONS, requireDesignPermission } from "@/services/design-plugins/permissions";
@@ -40,8 +40,9 @@ function authFailure(providerId: string, message: string): DesignFailure {
 async function missingCredential(auth: AgentAuthContext, providerId: string): Promise<DesignFailure | null> {
   if (!getDesignProvider(providerId)) return { ok: false, code: "not_found", message: "Unknown design provider" };
   if (!(await isProviderEnabled(auth.companyUuid, providerId))) return { ok: false, code: "unsupported", message: "This design provider is not enabled for the workspace" };
-  const status = await getOwnCredentialStatus(auth, providerId);
-  return status.linked ? null : authFailure(providerId, `This agent has no usable ${providerId} design credential.`);
+  // Decrypts to prove the stored token is usable (expired and undecryptable rows read as absent); the value is not kept.
+  const usable = (await getCredentialForActor(auth.companyUuid, providerId, credentialActorOf(auth))) !== undefined;
+  return usable ? null : authFailure(providerId, `This agent has no usable ${providerId} design credential.`);
 }
 
 function present<T extends object>(result: DesignResult<T>, providerId: string) {
