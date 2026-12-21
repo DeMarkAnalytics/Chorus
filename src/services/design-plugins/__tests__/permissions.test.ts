@@ -67,9 +67,15 @@ describe("requireDesignPermission", () => {
 describe("canWriteDesign", () => {
   const writer: AgentAuthContext = { ...agent, permissions: [DESIGN_PERMISSIONS.write] };
 
-  it("lets an editor user write and keeps a project viewer read-only", () => {
-    expect(canWriteDesign(user(), true)).toBe(true);
-    expect(canWriteDesign(user(), false)).toBe(false);
+  it("lets a workspace admin or designer write, and keeps a plain user read-only", () => {
+    expect(canWriteDesign(user(true), true)).toBe(true);
+    const designer: UserAuthContext = { ...user(), designer: true };
+    expect(canWriteDesign(designer, true)).toBe(true);
+    expect(canWriteDesign(user(), true)).toBe(false);
+  });
+
+  it("keeps a project viewer read-only even with design:write", () => {
+    expect(canWriteDesign(user(true), false)).toBe(false);
   });
 
   it("requires the mapped write permission for an agent", () => {
