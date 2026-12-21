@@ -6,8 +6,11 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch } from "@/lib/auth-client";
 import en from "../../../../../messages/en.json";
+import SchedulesPage from "../page";
 import { SchedulesDashboard } from "../schedules-dashboard";
 
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+vi.mock("@/contexts/auth-context", () => ({ useAuth: () => ({ canViewAgentDashboard: true }) }));
 vi.mock("@/lib/auth-client", () => ({ authFetch: vi.fn() }));
 
 const s = en.schedules;
@@ -85,6 +88,28 @@ afterEach(() => {
 });
 
 describe("At jobs", () => {
+  it("opens At jobs again after switching away from a missed notification", async () => {
+    vi.mocked(authFetch).mockImplementation(async (path) =>
+      success(String(path).includes("/options") ? { projects: [project], assignees: [agent] } : []));
+    const page = () => <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <SchedulesPage />
+    </NextIntlClientProvider>;
+    window.history.replaceState(null, "", "/schedules?tab=at-jobs&keep=1");
+    const view = render(page());
+    try {
+      expect(await screen.findByRole("heading", { name: at.tab })).toBeVisible();
+      fireEvent.mouseDown(screen.getByRole("tab", { name: at.recurring }), { button: 0 });
+      expect(window.location.search).toBe("?keep=1");
+      view.rerender(page());
+      expect(screen.getByRole("heading", { name: s.title })).toBeVisible();
+      window.history.pushState(null, "", "/schedules?tab=at-jobs");
+      view.rerender(page());
+      expect(screen.getByRole("heading", { name: at.tab })).toBeVisible();
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("combines the project and state filters", async () => {
     const request = await openJobs();
     change(screen.getByLabelText(s.filterProject), project.uuid);
@@ -136,6 +161,11 @@ describe("At jobs", () => {
     change(when, "tomorrow at 2:30am");
     expect(save).toBeDisabled();
     expect(await form.findByText(at["gap-shifted"], {}, { timeout: 5000 })).toBeVisible();
+    change(when, "");
+    change(when, "tomorrow at 2:30am");
+    expect(save).toBeDisabled();
+    expect(form.queryByText(at["gap-shifted"])).toBeNull();
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 5000 });
     expect(form.getByText(/2099-03-08 03:30:00/)).toHaveAttribute("datetime", resolved.instant);
     expect(request).toHaveBeenCalledWith("/api/at-jobs/preview", expect.objectContaining({
       body: expect.stringContaining('"when":"tomorrow at 2:30am"'),

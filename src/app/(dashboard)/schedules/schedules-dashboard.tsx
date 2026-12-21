@@ -36,11 +36,12 @@ type Action = "run" | "pause" | "resume" | "delete";
 const ALL_PROJECTS = "all";
 export const SCHEDULES_VIEW_MODE_KEY = "chorus_schedules_view_mode";
 export function SchedulesDashboard({
-  canViewSchedules, checkingAccess, refreshSession, initialAtJobs = false,
+  canViewSchedules, checkingAccess, refreshSession, activeTab, onTabChange,
 }: {
   canViewSchedules: boolean;
   checkingAccess: boolean;
-  initialAtJobs?: boolean;
+  activeTab?: "at-jobs" | "recurring";
+  onTabChange?: (value: string) => void;
   refreshSession?: () => Promise<boolean>;
 }) {
   const t = useTranslations("schedules");
@@ -173,7 +174,7 @@ export function SchedulesDashboard({
 
   return (
     <section className="min-w-0 space-y-5 p-4 md:p-6" aria-labelledby="schedules-heading">
-      <Tabs defaultValue={initialAtJobs ? "at-jobs" : "recurring"}>
+      <Tabs value={activeTab} defaultValue="recurring" onValueChange={onTabChange}>
         <TabsList aria-label={t("title")}>
           <TabsTrigger value="recurring">{t("at.recurring")}</TabsTrigger>
           <TabsTrigger value="at-jobs">{t("at.tab")}</TabsTrigger>

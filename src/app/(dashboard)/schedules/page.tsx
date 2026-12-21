@@ -15,8 +15,14 @@ function Dashboard() {
 
   return (
     <SchedulesDashboard
-      initialAtJobs={tab === "at-jobs"}
-      key={`${tab}:${user?.uuid ?? ""}:${canViewAgentDashboard === false}`}
+      activeTab={tab === "at-jobs" ? "at-jobs" : "recurring"}
+      onTabChange={(value) => {
+        const url = new URL(window.location.href);
+        if (value === "at-jobs") url.searchParams.set("tab", value);
+        else url.searchParams.delete("tab");
+        window.history.replaceState(null, "", url);
+      }}
+      key={`${user?.uuid ?? ""}:${canViewAgentDashboard === false}`}
       canViewSchedules={!loading && canViewAgentDashboard !== false}
       checkingAccess={loading}
       refreshSession={refreshSession}

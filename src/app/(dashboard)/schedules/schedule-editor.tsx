@@ -122,6 +122,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     ? { [/^\d{4}-\d{2}-\d{2}[T ]/.test(timeText) ? "local" : "when"]: timeText, timezone: previewTimezone }
     : { cron: previewCron, timezone: previewTimezone });
   const valid = oneTime ? Boolean(timeText && previewTimezone && timezoneValid) : cadenceValid;
+  // Returning to the same relative phrase must wait for a fresh server resolution.
+  if (oneTime && previewResult && previewResult.key !== previewKey) setPreviewResult(null);
   const preview = previewResult?.key === previewKey ? previewResult : null;
   const previewRejected = Boolean(preview && "error" in preview &&
     preview.error instanceof ScheduleRequestError && preview.error.reason);
