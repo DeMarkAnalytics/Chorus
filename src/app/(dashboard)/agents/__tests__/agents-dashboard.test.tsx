@@ -703,9 +703,11 @@ describe("Custom capabilities", () => {
       { ...AGENTS[0], capabilities: [...items] },
       { ...AGENTS[1], capabilities: [] },
       { ...AGENTS[2], capabilities: null },
+      { ...AGENTS[3], capabilities: "unavailable" },
     ]));
     renderLocalized();
     expect(await screen.findByText("Skills 2")).toBeVisible();
+    expect(screen.getByText(/Inventory unavailable/)).toBeVisible();
     expect(screen.getByText(/Not reported/)).toBeVisible();
     expect(screen.getByText(/No custom capabilities/)).toBeVisible();
     const search = screen.getByRole("searchbox");
@@ -722,7 +724,8 @@ describe("Custom capabilities", () => {
     fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     expect(within(screen.getByTestId("agent-card")).getByText("Tools 1")).toBeVisible();
     await chooseType("All capability types");
-    expect(screen.getAllByTestId("agent-card")).toHaveLength(3);
+    expect(screen.getAllByTestId("agent-card")).toHaveLength(4);
+    expect(screen.getAllByText(/Inventory unavailable/)).toHaveLength(2);
   });
 
   it("groups names and sources under the report time", () => {

@@ -199,7 +199,7 @@ describe("getAgentDashboard", () => {
       { uuid: "agent-b", name: "Bob", capabilitySnapshot: { ...metadata, items: [skill] } },
     ]);
     const { agents } = await getAgentDashboard(auth, now);
-    expect(agents.map(agent => agent.capabilities)).toEqual([null, [{ type: "skill", name: "triage" }]]);
+    expect(agents.map(agent => agent.capabilities)).toEqual(["unavailable", [{ type: "skill", name: "triage" }]]);
   });
 
   it("returns the exact contract for multiple agents", async () => {

@@ -9,7 +9,7 @@ export const capabilityTypes = ["skill", "workflow", "plugin", "mcp_server", "su
 
 export function CapabilityChips({ items }: { items: DashboardAgent["capabilities"] }) {
   const t = useTranslations("agentCapabilities");
-  if (!items?.length) return <p className="whitespace-normal text-xs text-muted-foreground">{t("title")} · {t(items ? "empty" : "missing")}</p>;
+  if (items === "unavailable" || !items?.length) return <p className="whitespace-normal text-xs text-muted-foreground">{t("title")} · {t(items === "unavailable" ? "unavailable" : items ? "empty" : "missing")}</p>;
   return (
     <div aria-label={t("title")} role="group" className="mt-1 flex flex-wrap gap-1">
       {capabilityTypes.map(type => {

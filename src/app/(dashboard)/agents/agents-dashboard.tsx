@@ -257,7 +257,7 @@ export function AgentsDashboard({
   const needle = query.trim().toLowerCase();
   const allAgents = dashboard?.agents ?? [];
   const agents = allAgents.filter(agent => tab === "usage" || (!needle && type === "all") ||
-    agent.capabilities?.some(item => (type === "all" || item.type === type) && item.name.toLowerCase().includes(needle))
+    Array.isArray(agent.capabilities) && agent.capabilities.some(item => (type === "all" || item.type === type) && item.name.toLowerCase().includes(needle))
   ).sort((a, b) => compareAgents(a, b, sort, locale));
   // Seeded "list" so the server render and first client paint match; the stored choice applies after mount.
   const [viewMode, setViewMode] = useState<ViewMode>("list");
