@@ -636,7 +636,8 @@ describe("deleteCompany", () => {
       where: { companyUuid },
     });
     expect(txMock.$queryRaw.mock.calls[1][0].join("")).toContain('FROM "Agent" WHERE "companyUuid" =  ORDER BY uuid FOR UPDATE');
-    expect(txMock.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(txMock.agent.deleteMany.mock.invocationCallOrder[0]);
+    expect(txMock.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(txMock.designCredential.deleteMany.mock.invocationCallOrder[0]);
+    expect(txMock.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(txMock.apiKey.deleteMany.mock.invocationCallOrder[0]);
     expect(txMock.agentPlanLimitSample.deleteMany).toHaveBeenCalledWith({ where: { companyUuid } });
     expect(txMock.agentPlanLimitSample.deleteMany.mock.invocationCallOrder[0]).toBeGreaterThan(
       txMock.agent.deleteMany.mock.invocationCallOrder[0],

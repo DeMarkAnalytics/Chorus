@@ -7,7 +7,7 @@ import { isBuiltIn } from "./claude-code-builtins";
 const identifier = z.string().min(1).max(256)
   .regex(/^[^\p{Cc}=?#]+$/u)
   .refine(value => value.trim() === value && !value.includes("://") &&
-    !/\b(?:cho_[\w-]{43}|sk-[\w-]{20,}|gh[pousr]_[\w-]{20,}|Bearer\s)/i.test(value));
+    !/\b(?:cho_[\w-]{43}|sk-[\w-]{20,}|(?:github_pat_|xox[baprs]-|glpat-)[\w-]{20,}|gh[pousr]_[\w-]{20,}|Bearer\s)/i.test(value));
 const capability = z.looseObject({
   type: z.enum(["skill", "workflow", "plugin", "mcp_server", "subagent", "hook", "setting", "tool"]),
   name: identifier,

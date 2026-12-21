@@ -28,7 +28,7 @@ describe("agent inventory", () => {
   });
 
   it("allows ordinary task-prefixed identifiers", () => {
-    const items = [{ ...tool, name: "task-acceptance-criteria-review" }];
+    const items = ["task-acceptance-criteria-review", "github_pat_enabled", "glpat-helper"].map(name => ({ ...tool, name }));
     expect(capabilityReport.safeParse({ ...report, items }).success).toBe(true);
   });
 
@@ -39,6 +39,9 @@ describe("agent inventory", () => {
       { ...tool, type: "setting", name: "KEY=value" },
       { ...tool, type: "setting", name: "key: value" },
       { ...tool, name: "cho_" + "a".repeat(43) },
+      { ...tool, source: "github_pat_" + "a".repeat(82) },
+      { ...tool, name: "xoxb-" + "1".repeat(25) },
+      { ...tool, source: "glpat-" + "a".repeat(20) },
       { ...tool, extra: "x".repeat(1024 * 1024) },
     ]) expect(capabilityReport.safeParse({ ...report, items: [item] }).success).toBe(false);
     expect(capabilityReport.safeParse({ ...report, claude_code_version: " ".repeat(100000) + "x" }).success).toBe(false);
