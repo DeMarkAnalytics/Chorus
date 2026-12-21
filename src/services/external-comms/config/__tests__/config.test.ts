@@ -440,5 +440,7 @@ describe("review follow-ups", () => {
     vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
     const loaded = await loadSlackSettings();
     expect(loaded?.settings.watchdog.errorStormCount).toBe(20);
+    // The sync loop keys on the saved row, so an ignored row is not re-read every tick.
+    expect(loaded?.updatedAt).toBe(+(mocks.rows.get("slack")!.updatedAt as Date));
   });
 });

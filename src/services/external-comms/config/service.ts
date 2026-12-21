@@ -239,8 +239,9 @@ export async function slackConfigUpdatedAt(db: Db = prisma): Promise<number> {
 export async function loadSlackSettings(db: Db = prisma) {
   const saved = await readRow("slack", db);
   // A row saved for a workspace the deployment is no longer bound to is not applied (nor shown to the new workspace's admins).
-  const bound = await declaration("slack").boundCompany?.();
+  const bound = saved ? await declaration("slack").boundCompany?.() : undefined;
   const row = saved && bound && saved.companyUuid !== bound ? null : saved;
+  if (saved && !row) log.warn({ saved: saved.companyUuid }, "Stored Slack configuration belongs to another workspace and is ignored");
   const stored = storedConfig("slack", row);
   // Entities decide which workspace Slack routes into; ignore any that is not in the row's own workspace.
   const decl = declaration("slack");
