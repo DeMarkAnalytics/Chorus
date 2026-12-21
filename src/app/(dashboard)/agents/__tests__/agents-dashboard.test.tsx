@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import en from "../../../../../messages/en.json";
+import { CapabilityDetail } from "../capabilities";
 import AgentsPage from "../page";
 import { AgentsDashboard, LIST_MIN_TABLE_WIDTH, LIST_MODE_HYSTERESIS, LIST_WRAP_MIN_WIDTH, listOverflow } from "../agents-dashboard";
 
@@ -99,7 +100,7 @@ function renderLocalized(children = <AgentsDashboard canViewAgents />) {
 }
 
 function rowNames() {
-  return screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
+  return screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("link")[0].textContent);
 }
 
 beforeEach(() => {
@@ -688,5 +689,55 @@ describe("Agents list cell overflow", () => {
   it("starts the first measurement from the painted wrap mode, so a load just under 1024px does not flip", async () => {
     const { wrapper } = await renderList(1010);
     expect(wrapper()).toHaveAttribute("data-overflow", "wrap");
+  });
+});
+
+describe("Custom capabilities", () => {
+  const items = [
+    { type: "skill", name: "triage", source: "support" },
+    { type: "skill", name: "inspect", source: "support" },
+    { type: "tool", name: "capture", source: "browser" },
+  ] as const;
+  afterEach(() => localStorage.clear());
+
+  it("counts both views and combines name and type on the same item", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response([
+      { ...AGENTS[0], capabilities: [...items] },
+      { ...AGENTS[1], capabilities: [] },
+      { ...AGENTS[2], capabilities: null },
+    ]));
+    renderLocalized();
+    expect(await screen.findByText("Skills 2")).toBeVisible();
+    expect(screen.getByText(/Not reported/)).toBeVisible();
+    expect(screen.getByText(/No custom capabilities/)).toBeVisible();
+    const search = screen.getByRole("searchbox");
+    const type = screen.getByLabelText("All capability types");
+    fireEvent.change(search, { target: { value: " TRIAG " } });
+    expect(rowNames()).toEqual(["Abe"]);
+    fireEvent.change(type, { target: { value: "tool" } });
+    expect(screen.getByText("No matching agents")).toBeVisible();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(rowNames()).toEqual(["Abe"]);
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    expect(within(screen.getByTestId("agent-card")).getByText("Tools 1")).toBeVisible();
+    fireEvent.change(type, { target: { value: "" } });
+    expect(screen.getAllByTestId("agent-card")).toHaveLength(3);
+  });
+
+  it("groups names and sources under the report time", () => {
+    renderLocalized(<CapabilityDetail snapshot={{ status: "reported", reportedAt: new Date(GENERATED_AT), items: [...items] }} />);
+    expect(screen.getByText(/As of/)).toHaveAttribute("datetime", GENERATED_AT);
+    expect(screen.getByRole("heading", { name: "Skills" }).parentElement).toHaveTextContent("triage support");
+    expect(screen.getByRole("heading", { name: "Tools" }).parentElement).toHaveTextContent("capture browser");
+  });
+
+  it("distinguishes missing reports from empty reports", () => {
+    renderLocalized(<CapabilityDetail snapshot={{ status: "not reported", reportedAt: null, items: null }} />);
+    expect(screen.getByText("Not reported")).toBeVisible();
+    expect(screen.queryByText(/As of/)).toBeNull();
+    cleanup();
+    renderLocalized(<CapabilityDetail snapshot={{ status: "reported", reportedAt: new Date(GENERATED_AT), items: [] }} />);
+    expect(screen.getByText("No custom capabilities")).toBeVisible();
+    expect(screen.getByText(/As of/)).toBeVisible();
   });
 });

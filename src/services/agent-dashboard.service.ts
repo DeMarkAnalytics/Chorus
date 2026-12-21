@@ -1,6 +1,7 @@
 // src/services/agent-dashboard.service.ts
 // Company-wide agent dashboard: presence, sessions, busy time, token spend and plan limits.
 
+import { visibleCapabilities } from "./agent-capabilities.service";
 import { prisma } from "@/lib/prisma";
 import { enrichAgentLiveness, type Mentionable } from "@/services/mention.service";
 import { SESSION_STALE_THRESHOLD_MS } from "@/services/session.service";
@@ -50,6 +51,7 @@ export interface DashboardSession {
 }
 
 export interface DashboardAgent {
+  capabilities?: Pick<ReturnType<typeof visibleCapabilities>["items"][number], "type" | "name">[] | null;
   uuid: string;
   name: string;
   owner: { uuid: string; name: string | null } | null;
@@ -105,7 +107,7 @@ export async function getAgentDashboard(
   const { companyUuid } = auth;
   const agents = await prisma.agent.findMany({
     where: { companyUuid },
-    select: { uuid: true, name: true, owner: { select: { uuid: true, name: true } } },
+    select: { uuid: true, name: true, builtInKind: true, capabilitySnapshot: true, owner: { select: { uuid: true, name: true } } },
     orderBy: { name: "asc" },
   });
   if (agents.length === 0) return { generatedAt: now.toISOString(), agents: [], accounts: [] };
@@ -249,6 +251,9 @@ export async function getAgentDashboard(
     });
     return {
       uuid: a.uuid,
+      capabilities: !a.builtInKind && a.capabilitySnapshot
+        ? visibleCapabilities(a.capabilitySnapshot).items.map(({ type, name }) => ({ type, name }))
+        : null,
       name: a.name,
       owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
       online: onlineByAgent.get(a.uuid) ?? false,

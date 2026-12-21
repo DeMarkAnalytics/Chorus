@@ -174,6 +174,22 @@ const noReadingLimits = {
 };
 
 describe("getAgentDashboard", () => {
+  it("returns only custom names and types and excludes built-in agents' reports", async () => {
+    seedTwoAgents();
+    const skill = { type: "skill", name: "triage", source: "support" };
+    const capabilitySnapshot = {
+      reportedAt: now, claudeCodeVersion: "2.1.332",
+      items: [skill, skill, { type: "tool", name: "Bash", source: "builtin" }],
+    };
+    mockPrisma.agent.findMany.mockResolvedValueOnce([
+      { uuid: "agent-a", name: "Alpha", capabilitySnapshot },
+      { uuid: "agent-b", name: "Bob", builtInKind: "system", capabilitySnapshot },
+    ]);
+    const { agents } = await getAgentDashboard(auth, now);
+    expect(agents[0].capabilities).toEqual([{ type: "skill", name: "triage" }]);
+    expect(agents[1].capabilities).toBeNull();
+  });
+
   it("returns the exact contract for multiple agents", async () => {
     seedTwoAgents();
 
@@ -185,6 +201,7 @@ describe("getAgentDashboard", () => {
         {
           uuid: "agent-a",
           name: "Alpha",
+          capabilities: null,
           owner: { uuid: "user-1", name: "admin" },
           online: true,
           activeSessions: [
@@ -218,6 +235,7 @@ describe("getAgentDashboard", () => {
         {
           uuid: "agent-b",
           name: "Bob",
+          capabilities: null,
           owner: null,
           online: false,
           activeSessions: [],

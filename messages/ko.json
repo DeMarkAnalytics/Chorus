@@ -427,6 +427,23 @@
     "today": "오늘",
     "yesterday": "어제"
   },
+  "agentCapabilities": {
+    "title": "사용자 지정 기능",
+    "missing": "보고되지 않음",
+    "empty": "사용자 지정 기능 없음",
+    "asOf": "{time} 기준",
+    "search": "기능 이름 검색",
+    "all": "모든 기능 유형",
+    "none": "일치하는 에이전트 없음",
+    "skill": "스킬",
+    "workflow": "워크플로",
+    "plugin": "플러그인",
+    "mcp_server": "MCP 서버",
+    "subagent": "하위 에이전트",
+    "hook": "훅",
+    "setting": "설정",
+    "tool": "도구"
+  },
   "agentsDashboard": {
     "title": "에이전트",
     "name": "이름",

@@ -1,5 +1,7 @@
 "use client";
 
+import { CapabilityChips, capabilityTypes } from "./capabilities";
+import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, Grid2X2, List } from "lucide-react";
@@ -203,6 +205,7 @@ function AgentCard({ agent, generatedAt }: { agent: DashboardAgent; generatedAt:
           <Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge>
         </div>
         <p className="text-sm text-muted-foreground">{agent.owner?.name ?? common("unknown")}</p>
+        <CapabilityChips items={agent.capabilities} />
       </CardHeader>
       <CardContent className="space-y-4 px-4 text-sm">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
@@ -247,12 +250,20 @@ export function AgentsDashboard({
   const [sort, setSort] = useState<Sort>({ column: "status", direction: "descending" });
   const forbidden = !checkingAccess && (!canViewAgents || status === "forbidden");
   const generatedAt = dashboard && !forbidden ? new Date(dashboard.generatedAt) : null;
-  const agents = [...(dashboard?.agents ?? [])].sort((a, b) => compareAgents(a, b, sort, locale));
+  const [tab, setTab] = useState<DashboardTab>("presence");
+  const caps = useTranslations("agentCapabilities");
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("");
+  const needle = query.trim().toLowerCase();
+  const allAgents = dashboard?.agents ?? [];
+  const agents = allAgents.filter(agent => tab === "usage" || (!needle && !type) ||
+    agent.capabilities?.some(item => (!type || item.type === type) && item.name.toLowerCase().includes(needle))
+  ).sort((a, b) => compareAgents(a, b, sort, locale));
   // Seeded "list" so the server render and first client paint match; the stored choice applies after mount.
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [tableRef, measuredOverflow] = useElementWidth<HTMLDivElement, ListOverflow>(measureOverflow);
   const overflow = measuredOverflow ?? listOverflow(null);
-  const [tab, setTab] = useState<DashboardTab>("presence");
+
   useEffect(() => {
     setViewMode(readStored<ViewMode>(VIEW_MODE_KEY, ["list", "grid"], "list"));
     setTab(readStored<DashboardTab>(TAB_KEY, ["presence", "usage"], "presence"));
@@ -338,14 +349,24 @@ export function AgentsDashboard({
         <>
           {status === "loading" && <p role="status" className="text-sm text-muted-foreground">{t("loading")}</p>}
           {status === "error" && <p role="alert" className="rounded-md border p-4 text-sm">{t("error")}</p>}
-          {status === "ready" && !agents.length && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
-          {generatedAt && agents.length > 0 && (
+          {status === "ready" && !allAgents.length && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
+          {generatedAt && allAgents.length > 0 && (
             <Tabs value={tab} onValueChange={chooseTab} className="gap-4">
               <TabsList aria-label={t("tabsLabel")}>
                 <TabsTrigger value="presence">{t("presenceTab")}</TabsTrigger>
                 <TabsTrigger value="usage">{t("usageTab")}</TabsTrigger>
               </TabsList>
               <TabsContent value="presence" className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Input type="search" className="max-w-sm" aria-label={caps("search")} placeholder={caps("search")}
+                  value={query} onChange={event => setQuery(event.target.value)} />
+                <select className="rounded-md border bg-background px-3 py-1 text-sm" aria-label={caps("all")}
+                  value={type} onChange={event => setType(event.target.value)}>
+                  <option value="">{caps("all")}</option>
+                  {capabilityTypes.map(key => <option key={key} value={key}>{caps(key)}</option>)}
+                </select>
+              </div>
+              {!agents.length && <p role="status">{caps("none")}</p>}
               {viewMode === "grid" && (
                 <div className="hidden space-y-4 md:block">
                   <div className="flex items-center gap-2 text-sm">
@@ -410,6 +431,7 @@ export function AgentsDashboard({
                       <TableRow key={agent.uuid} className="[&>td]:align-top [&>td]:whitespace-normal">
                         <TableCell className="font-medium">
                           <Link className="hover:underline" href={`/agents/${agent.uuid}`}><CellText text={agent.name} overflow={overflow} /></Link>
+                          <CapabilityChips items={agent.capabilities} />
                         </TableCell>
                         <TableCell>
                           <CellText text={agent.owner?.name ?? common("unknown")} overflow={overflow} />
