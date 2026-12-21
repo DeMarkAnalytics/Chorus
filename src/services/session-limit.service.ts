@@ -1,0 +1,97 @@
+import { z } from "zod";
+import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
+import { isUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import type { AuthContext } from "@/types/auth";
+
+const percent = z.number().int().min(1).max(100);
+const thresholds = z.object({
+  unit: z.literal("percent").default("percent"),
+  fiveHourSlowPercent: percent,
+  fiveHourStopPercent: percent,
+  weeklySlowPercent: percent,
+  weeklyStopPercent: percent,
+}).refine(v => v.fiveHourSlowPercent < v.fiveHourStopPercent &&
+  v.weeklySlowPercent < v.weeklyStopPercent, "Slow must be below stop in each window");
+
+export type SessionLimit = z.output<typeof thresholds>;
+const builtin: SessionLimit = {
+  unit: "percent",
+  fiveHourSlowPercent: 70, fiveHourStopPercent: 90,
+  weeklySlowPercent: 70, weeklyStopPercent: 90,
+};
+
+export class SessionLimitError extends Error {
+  constructor(public readonly status: 400 | 403 | 404, message: string) {
+    super(message);
+  }
+}
+
+export async function getEffectiveLimit(companyUuid: string, agentUuid: string) {
+  const rows = await prisma.agentSessionLimit.findMany({
+    where: { companyUuid, OR: [{ agentUuid }, { agentUuid: null }] },
+  });
+  const row = rows.find(r => r.agentUuid === agentUuid) ?? rows[0];
+  if (!row) return { ...builtin, source: "builtin" as const };
+  return { ...thresholds.parse(row), source: row.agentUuid === null ? "default" as const : "override" as const };
+}
+
+type Change = { kind: "default"; input: unknown } |
+  { kind: "set"; agentUuid: string; input: unknown } |
+  { kind: "clear"; agentUuid: string };
+
+async function changeLimit(auth: AuthContext, change: Change) {
+  if (!isUser(auth)) throw new SessionLimitError(403, "Human session required");
+  const admin = auth.workspaceAdmin || await canViewAgentDashboard(auth);
+  const { companyUuid, actorUuid } = auth;
+  const agentUuid = change.kind === "default" ? null : change.agentUuid;
+  return prisma.$transaction(async tx => {
+    // Lock the parent even on first insert, so concurrent changes audit the previous committed value.
+    if (change.kind === "default") {
+      if (!admin) throw new SessionLimitError(403, "Admin required");
+      const companies = await tx.$queryRaw<{ uuid: string }[]>`
+        SELECT uuid FROM "Company" WHERE uuid = ${companyUuid} FOR UPDATE`;
+      if (!companies.length) throw new SessionLimitError(404, "Company not found");
+    } else {
+      if (!agentUuid) throw new SessionLimitError(400, "Agent UUID required");
+      const [agent] = await tx.$queryRaw<{ ownerUuid: string | null }[]>`
+        SELECT "ownerUuid" FROM "Agent"
+        WHERE uuid = ${agentUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+      if (!agent) throw new SessionLimitError(404, "Agent not found");
+      if (!admin && agent.ownerUuid !== actorUuid) throw new SessionLimitError(403, "Owner or admin required");
+    }
+
+    const parsed = change.kind === "clear" ? null : thresholds.safeParse(change.input);
+    if (parsed && !parsed.success) throw new SessionLimitError(400, parsed.error.issues[0].message);
+    const newValue = parsed?.data ?? null;
+    const scope = { companyUuid, agentUuid };
+    const existing = await tx.agentSessionLimit.findFirst({ where: scope });
+    if (newValue) {
+      const data = { ...newValue, updatedByUuid: actorUuid };
+      if (existing) await tx.agentSessionLimit.update({ where: { uuid: existing.uuid }, data });
+      else await tx.agentSessionLimit.create({ data: { ...scope, ...data } });
+    } else {
+      if (!existing) return;
+      await tx.agentSessionLimit.delete({ where: { uuid: existing.uuid } });
+    }
+    await tx.activity.create({ data: {
+      companyUuid, actorType: "user", actorUuid,
+      targetType: agentUuid === null ? "company" : "agent",
+      targetUuid: agentUuid ?? companyUuid,
+      action: newValue ? "session_limit_set" : "session_limit_cleared",
+      value: { oldValue: existing ? thresholds.parse(existing) : null, newValue },
+    } });
+  });
+}
+
+export function setAgentLimit(auth: AuthContext, agentUuid: string, input: unknown) {
+  return changeLimit(auth, { kind: "set", agentUuid, input });
+}
+
+export function clearAgentLimit(auth: AuthContext, agentUuid: string) {
+  return changeLimit(auth, { kind: "clear", agentUuid });
+}
+
+export function setCompanyDefault(auth: AuthContext, input: unknown) {
+  return changeLimit(auth, { kind: "default", input });
+}

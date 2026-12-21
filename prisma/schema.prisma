@@ -665,8 +665,8 @@ model Activity {
   uuid        String   @unique @default(uuid())
   companyUuid String
   company     Company  @relation(fields: [companyUuid], references: [uuid])
-  projectUuid String
-  project     Project  @relation(fields: [projectUuid], references: [uuid], onDelete: Cascade)
+  projectUuid String?
+  project     Project? @relation(fields: [projectUuid], references: [uuid], onDelete: Cascade)
   // Target entity (generic design)
   targetType  String // idea | task | proposal | document
   targetUuid  String // Target entity UUID
@@ -1498,4 +1498,22 @@ model AgentCapabilitySnapshot {
   claudeCodeVersion String
   items             Json
   reportedAt        DateTime @default(now())
+}
+
+model AgentSessionLimit {
+  uuid                String   @id @default(uuid())
+  companyUuid         String
+  agentUuid           String?
+  fiveHourSlowPercent Int
+  fiveHourStopPercent Int
+  weeklySlowPercent   Int
+  weeklyStopPercent   Int
+  unit                String   @default("percent")
+  updatedByUuid       String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  // The migration also enforces one NULL-agent default per company.
+  @@unique([companyUuid, agentUuid])
+  @@map("agent_session_limit")
 }

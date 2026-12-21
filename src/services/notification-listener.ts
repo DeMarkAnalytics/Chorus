@@ -865,8 +865,9 @@ async function deliverTaskAssignment(activityUuid: string, recovering: boolean):
     if (!delivery || delivery.deliveredAt) return;
 
     const { activity, assigneeType, assigneeUuid } = delivery;
+    if (activity.projectUuid === null) throw new Error("Assignment activity requires a project");
     const [notification] = await prepareActivityNotifications({
-      ...activity, sessionUuid: activity.sessionUuid ?? undefined, sessionName: activity.sessionName ?? undefined,
+      ...activity, projectUuid: activity.projectUuid, sessionUuid: activity.sessionUuid ?? undefined, sessionName: activity.sessionName ?? undefined,
     }, "task_assigned");
 
     const commit = <T extends { notification: { uuid: string } }>(
