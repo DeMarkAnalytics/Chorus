@@ -427,6 +427,24 @@
     "today": "Today",
     "yesterday": "Yesterday"
   },
+  "agentCapabilities": {
+    "unavailable": "Inventory unavailable",
+    "title": "Custom capabilities",
+    "missing": "Not reported",
+    "empty": "No custom capabilities",
+    "asOf": "As of {time}",
+    "search": "Search capability names",
+    "all": "All capability types",
+    "none": "No matching agents",
+    "skill": "Skills",
+    "workflow": "Workflows",
+    "plugin": "Plugins",
+    "mcp_server": "MCP servers",
+    "subagent": "Subagents",
+    "hook": "Hooks",
+    "setting": "Settings",
+    "tool": "Tools"
+  },
   "agentsDashboard": {
     "title": "Agents",
     "name": "Name",

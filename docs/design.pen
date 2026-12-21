@@ -202581,6 +202581,1458 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "capInv061",
+      "name": "Agent capability inventory — Light",
+      "x": 0,
+      "y": 66000,
+      "width": 980,
+      "height": 740,
+      "layout": "horizontal",
+      "gap": 36,
+      "padding": 32,
+      "fill": "$--background",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "capInv037",
+          "name": "Presence",
+          "layout": "vertical",
+          "width": 500,
+          "gap": 12,
+          "children": [
+            {
+              "type": "text",
+              "id": "capInv000",
+              "name": "Agents",
+              "content": "Agents",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv005",
+              "name": "Filters",
+              "layout": "horizontal",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "capInv002",
+                  "name": "Search capability names",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv001",
+                      "name": "Search capability names",
+                      "content": "Search capability names",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ],
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "width": 275,
+                  "stroke": "$--border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 10,
+                  "fill": "$--card"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv004",
+                  "name": "All capability types     ⌄",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv003",
+                      "name": "All capability types     ⌄",
+                      "content": "All capability types     ⌄",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ],
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "width": 208,
+                  "stroke": "$--border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 10,
+                  "fill": "$--card"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "capInv006",
+              "name": "List",
+              "content": "List",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv016",
+              "name": "List row",
+              "layout": "vertical",
+              "width": 500,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "capInv010",
+                  "name": "Agent and owner",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv007",
+                      "name": "Abe",
+                      "content": "Abe",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv008",
+                      "name": "Ada",
+                      "content": "Ada",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv009",
+                      "name": "Online",
+                      "content": "Online",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv015",
+                  "name": "Custom capabilities",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "capInv012",
+                      "name": "Skills 2",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "capInv011",
+                          "name": "Skills 2",
+                          "content": "Skills 2",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "fill": "$--foreground"
+                        }
+                      ],
+                      "fill": "$--secondary",
+                      "cornerRadius": 8,
+                      "padding": [
+                        3,
+                        8
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "capInv014",
+                      "name": "Tools 1",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "capInv013",
+                          "name": "Tools 1",
+                          "content": "Tools 1",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "fill": "$--foreground"
+                        }
+                      ],
+                      "fill": "$--secondary",
+                      "cornerRadius": 8,
+                      "padding": [
+                        3,
+                        8
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            },
+            {
+              "type": "text",
+              "id": "capInv017",
+              "name": "Grid",
+              "content": "Grid",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv029",
+              "name": "Agent card",
+              "layout": "vertical",
+              "width": 320,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "capInv020",
+                  "name": "Agent and status",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv018",
+                      "name": "Abe",
+                      "content": "Abe",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv019",
+                      "name": "Online",
+                      "content": "Online",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv021",
+                  "name": "Ada",
+                  "content": "Ada",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--muted-foreground"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv026",
+                  "name": "Custom capabilities",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "capInv023",
+                      "name": "Skills 2",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "capInv022",
+                          "name": "Skills 2",
+                          "content": "Skills 2",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "fill": "$--foreground"
+                        }
+                      ],
+                      "fill": "$--secondary",
+                      "cornerRadius": 8,
+                      "padding": [
+                        3,
+                        8
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "capInv025",
+                      "name": "Tools 1",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "capInv024",
+                          "name": "Tools 1",
+                          "content": "Tools 1",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "fill": "$--foreground"
+                        }
+                      ],
+                      "fill": "$--secondary",
+                      "cornerRadius": 8,
+                      "padding": [
+                        3,
+                        8
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "capInv027",
+                  "name": "Active sessions                    Heartbeat",
+                  "content": "Active sessions                    Heartbeat",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "fill": "$--muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv028",
+                  "name": "2                                            1 min ago",
+                  "content": "2                                            1 min ago",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--foreground"
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            },
+            {
+              "type": "text",
+              "id": "capInv030",
+              "name": "Filtered results",
+              "content": "Filtered results",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv035",
+              "name": "Filters",
+              "layout": "horizontal",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "capInv032",
+                  "name": "triage",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv031",
+                      "name": "triage",
+                      "content": "triage",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ],
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "width": 275,
+                  "stroke": "$--border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 10,
+                  "fill": "$--card"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv034",
+                  "name": "Tools     ⌄",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv033",
+                      "name": "Tools     ⌄",
+                      "content": "Tools     ⌄",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ],
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "width": 208,
+                  "stroke": "$--border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 10,
+                  "fill": "$--card"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "capInv036",
+              "name": "No matching agents",
+              "content": "No matching agents",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal",
+              "fill": "$--muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "capInv060",
+          "name": "Agent detail and alternate states",
+          "layout": "vertical",
+          "width": 380,
+          "gap": 12,
+          "children": [
+            {
+              "type": "text",
+              "id": "capInv038",
+              "name": "Abe",
+              "content": "Abe",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv052",
+              "name": "Reported",
+              "layout": "vertical",
+              "width": 380,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "capInv039",
+                  "name": "Custom capabilities",
+                  "content": "Custom capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv040",
+                  "name": "As of Dec 21, 2026, 2:45:00 PM MST",
+                  "content": "As of Dec 21, 2026, 2:45:00 PM MST",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv041",
+                  "name": "Skills",
+                  "content": "Skills",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 15,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv044",
+                  "name": "triage",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv042",
+                      "name": "triage",
+                      "content": "triage",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv043",
+                      "name": "support",
+                      "content": "support",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv047",
+                  "name": "inspect",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv045",
+                      "name": "inspect",
+                      "content": "inspect",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv046",
+                      "name": "support",
+                      "content": "support",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "capInv048",
+                  "name": "Tools",
+                  "content": "Tools",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 15,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv051",
+                  "name": "capture",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv049",
+                      "name": "capture",
+                      "content": "capture",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv050",
+                      "name": "browser",
+                      "content": "browser",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ]
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            },
+            {
+              "type": "frame",
+              "id": "capInv055",
+              "name": "Never reported",
+              "layout": "vertical",
+              "width": 380,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "capInv053",
+                  "name": "Custom capabilities",
+                  "content": "Custom capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv054",
+                  "name": "Not reported",
+                  "content": "Not reported",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--foreground"
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            },
+            {
+              "type": "frame",
+              "id": "capInv059",
+              "name": "Reported empty",
+              "layout": "vertical",
+              "width": 380,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "capInv056",
+                  "name": "Custom capabilities",
+                  "content": "Custom capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv057",
+                  "name": "As of Dec 21, 2026, 2:45:00 PM MST",
+                  "content": "As of Dec 21, 2026, 2:45:00 PM MST",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv058",
+                  "name": "No custom capabilities",
+                  "content": "No custom capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--foreground"
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "capInv123",
+      "name": "Agent capability inventory — Dark",
+      "x": 1100,
+      "y": 66000,
+      "width": 980,
+      "height": 740,
+      "layout": "horizontal",
+      "gap": 36,
+      "padding": 32,
+      "fill": "$--background",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "capInv099",
+          "name": "Presence",
+          "layout": "vertical",
+          "width": 500,
+          "gap": 12,
+          "children": [
+            {
+              "type": "text",
+              "id": "capInv062",
+              "name": "Agents",
+              "content": "Agents",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv067",
+              "name": "Filters",
+              "layout": "horizontal",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "capInv064",
+                  "name": "Search capability names",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv063",
+                      "name": "Search capability names",
+                      "content": "Search capability names",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ],
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "width": 275,
+                  "stroke": "$--border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 10,
+                  "fill": "$--card"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv066",
+                  "name": "All capability types     ⌄",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv065",
+                      "name": "All capability types     ⌄",
+                      "content": "All capability types     ⌄",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ],
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "width": 208,
+                  "stroke": "$--border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 10,
+                  "fill": "$--card"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "capInv068",
+              "name": "List",
+              "content": "List",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv078",
+              "name": "List row",
+              "layout": "vertical",
+              "width": 500,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "capInv072",
+                  "name": "Agent and owner",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv069",
+                      "name": "Abe",
+                      "content": "Abe",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv070",
+                      "name": "Ada",
+                      "content": "Ada",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv071",
+                      "name": "Online",
+                      "content": "Online",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv077",
+                  "name": "Custom capabilities",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "capInv074",
+                      "name": "Skills 2",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "capInv073",
+                          "name": "Skills 2",
+                          "content": "Skills 2",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "fill": "$--foreground"
+                        }
+                      ],
+                      "fill": "$--secondary",
+                      "cornerRadius": 8,
+                      "padding": [
+                        3,
+                        8
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "capInv076",
+                      "name": "Tools 1",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "capInv075",
+                          "name": "Tools 1",
+                          "content": "Tools 1",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "fill": "$--foreground"
+                        }
+                      ],
+                      "fill": "$--secondary",
+                      "cornerRadius": 8,
+                      "padding": [
+                        3,
+                        8
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            },
+            {
+              "type": "text",
+              "id": "capInv079",
+              "name": "Grid",
+              "content": "Grid",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv091",
+              "name": "Agent card",
+              "layout": "vertical",
+              "width": 320,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "capInv082",
+                  "name": "Agent and status",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv080",
+                      "name": "Abe",
+                      "content": "Abe",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv081",
+                      "name": "Online",
+                      "content": "Online",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv083",
+                  "name": "Ada",
+                  "content": "Ada",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--muted-foreground"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv088",
+                  "name": "Custom capabilities",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "capInv085",
+                      "name": "Skills 2",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "capInv084",
+                          "name": "Skills 2",
+                          "content": "Skills 2",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "fill": "$--foreground"
+                        }
+                      ],
+                      "fill": "$--secondary",
+                      "cornerRadius": 8,
+                      "padding": [
+                        3,
+                        8
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "capInv087",
+                      "name": "Tools 1",
+                      "layout": "horizontal",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "capInv086",
+                          "name": "Tools 1",
+                          "content": "Tools 1",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal",
+                          "fill": "$--foreground"
+                        }
+                      ],
+                      "fill": "$--secondary",
+                      "cornerRadius": 8,
+                      "padding": [
+                        3,
+                        8
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "capInv089",
+                  "name": "Active sessions                    Heartbeat",
+                  "content": "Active sessions                    Heartbeat",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "normal",
+                  "fill": "$--muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv090",
+                  "name": "2                                            1 min ago",
+                  "content": "2                                            1 min ago",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--foreground"
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            },
+            {
+              "type": "text",
+              "id": "capInv092",
+              "name": "Filtered results",
+              "content": "Filtered results",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv097",
+              "name": "Filters",
+              "layout": "horizontal",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "capInv094",
+                  "name": "triage",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv093",
+                      "name": "triage",
+                      "content": "triage",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ],
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "width": 275,
+                  "stroke": "$--border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 10,
+                  "fill": "$--card"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv096",
+                  "name": "Tools     ⌄",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv095",
+                      "name": "Tools     ⌄",
+                      "content": "Tools     ⌄",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ],
+                  "padding": [
+                    9,
+                    12
+                  ],
+                  "width": 208,
+                  "stroke": "$--border",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "cornerRadius": 10,
+                  "fill": "$--card"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "capInv098",
+              "name": "No matching agents",
+              "content": "No matching agents",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal",
+              "fill": "$--muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "capInv122",
+          "name": "Agent detail and alternate states",
+          "layout": "vertical",
+          "width": 380,
+          "gap": 12,
+          "children": [
+            {
+              "type": "text",
+              "id": "capInv100",
+              "name": "Abe",
+              "content": "Abe",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "fill": "$--foreground"
+            },
+            {
+              "type": "frame",
+              "id": "capInv114",
+              "name": "Reported",
+              "layout": "vertical",
+              "width": 380,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "capInv101",
+                  "name": "Custom capabilities",
+                  "content": "Custom capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv102",
+                  "name": "As of Dec 21, 2026, 2:45:00 PM MST",
+                  "content": "As of Dec 21, 2026, 2:45:00 PM MST",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv103",
+                  "name": "Skills",
+                  "content": "Skills",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 15,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv106",
+                  "name": "triage",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv104",
+                      "name": "triage",
+                      "content": "triage",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv105",
+                      "name": "support",
+                      "content": "support",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv109",
+                  "name": "inspect",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv107",
+                      "name": "inspect",
+                      "content": "inspect",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv108",
+                      "name": "support",
+                      "content": "support",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "capInv110",
+                  "name": "Tools",
+                  "content": "Tools",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 15,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "frame",
+                  "id": "capInv113",
+                  "name": "capture",
+                  "layout": "horizontal",
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "capInv111",
+                      "name": "capture",
+                      "content": "capture",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "capInv112",
+                      "name": "browser",
+                      "content": "browser",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$--muted-foreground"
+                    }
+                  ]
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            },
+            {
+              "type": "frame",
+              "id": "capInv117",
+              "name": "Never reported",
+              "layout": "vertical",
+              "width": 380,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "capInv115",
+                  "name": "Custom capabilities",
+                  "content": "Custom capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv116",
+                  "name": "Not reported",
+                  "content": "Not reported",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--foreground"
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            },
+            {
+              "type": "frame",
+              "id": "capInv121",
+              "name": "Reported empty",
+              "layout": "vertical",
+              "width": 380,
+              "gap": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "capInv118",
+                  "name": "Custom capabilities",
+                  "content": "Custom capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 16,
+                  "fontWeight": "600",
+                  "fill": "$--foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv119",
+                  "name": "As of Dec 21, 2026, 2:45:00 PM MST",
+                  "content": "As of Dec 21, 2026, 2:45:00 PM MST",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--muted-foreground"
+                },
+                {
+                  "type": "text",
+                  "id": "capInv120",
+                  "name": "No custom capabilities",
+                  "content": "No custom capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$--foreground"
+                }
+              ],
+              "padding": 18,
+              "stroke": "$--border",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 10,
+              "fill": "$--card"
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {

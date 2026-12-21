@@ -427,6 +427,24 @@
     "today": "今日",
     "yesterday": "昨日"
   },
+  "agentCapabilities": {
+    "unavailable": "機能一覧を取得できません",
+    "title": "カスタム機能",
+    "missing": "未報告",
+    "empty": "カスタム機能なし",
+    "asOf": "{time} 時点",
+    "search": "機能名を検索",
+    "all": "すべての機能タイプ",
+    "none": "該当するエージェントはありません",
+    "skill": "スキル",
+    "workflow": "ワークフロー",
+    "plugin": "プラグイン",
+    "mcp_server": "MCP サーバー",
+    "subagent": "サブエージェント",
+    "hook": "フック",
+    "setting": "設定",
+    "tool": "ツール"
+  },
   "agentsDashboard": {
     "title": "エージェント",
     "name": "名前",

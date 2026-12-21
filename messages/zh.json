@@ -427,6 +427,24 @@
     "today": "今天",
     "yesterday": "昨天"
   },
+  "agentCapabilities": {
+    "unavailable": "能力清单不可用",
+    "title": "自定义能力",
+    "missing": "尚未上报",
+    "empty": "无自定义能力",
+    "asOf": "截至 {time}",
+    "search": "搜索能力名称",
+    "all": "所有能力类型",
+    "none": "没有匹配的智能体",
+    "skill": "技能",
+    "workflow": "工作流",
+    "plugin": "插件",
+    "mcp_server": "MCP 服务器",
+    "subagent": "子智能体",
+    "hook": "钩子",
+    "setting": "设置",
+    "tool": "工具"
+  },
   "agentsDashboard": {
     "title": "智能体",
     "name": "名称",
