@@ -41,17 +41,20 @@ export async function collectCapabilities(init, cwd, env) {
     items.set(JSON.stringify([type, name, source]), { type, name, source });
   }
 
-  const plugins = list(init.plugins).filter(p => safe(p?.name));
-  for (const p of plugins) add("plugin", p.name, p.name);
+  // Keep the reserved source distinct from a provider whose literal name is "builtin".
+  const plugins = list(init.plugins).filter(p => safe(p?.name))
+    .map(p => ({ ...p, source: p.name === "builtin" ? "plugin:builtin" : p.name }));
+  for (const p of plugins) add("plugin", p.name, p.source);
   for (const server of list(init.mcp_servers)) {
     if (!safe(server?.name)) continue;
     const plugin = plugins.find(p => server.name.startsWith(`plugin:${p.name}:`));
     const scope = ["user", "local", "project", "managed"].includes(server.source) ? server.source : "claude.init";
-    add("mcp_server", server.name, plugin?.name ?? scope);
+    add("mcp_server", server.name, plugin?.source ?? scope);
   }
   for (const tool of init.tools) {
     if (!safe(tool)) continue;
-    add("tool", tool, tool.startsWith("mcp__") ? tool.split("__")[1] : "builtin");
+    const server = tool.startsWith("mcp__") ? tool.split("__")[1] : null;
+    add("tool", tool, server === "builtin" ? "mcp:builtin" : server ?? "builtin");
   }
 
   const config = resolve(cwd, getAgentEnv(env, "CLAUDE_CONFIG_DIR") ||
@@ -85,14 +88,14 @@ export async function collectCapabilities(init, cwd, env) {
     for (const name of list(names)) {
       if (!safe(name)) continue;
       const plugin = plugins.find(p => name.startsWith(p.name + ":"));
-      add(type, name, plugin?.name ?? local.get(name) ?? "builtin");
+      add(type, name, plugin?.source ?? local.get(name) ?? "builtin");
     }
   }
 
   // Saved workflows are scripts, not the SDK's slash_commands or protocol capabilities.
   for (const p of plugins) {
     if (typeof p.path !== "string" || !p.path) continue;
-    roots.push([p.path, p.name, true]);
+    roots.push([p.path, p.source, true]);
   }
   for (const [root, scope, plugin] of roots) {
     const manifest = plugin ? await json(root, ".claude-plugin/plugin.json") : null;

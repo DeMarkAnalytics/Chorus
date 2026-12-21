@@ -105,3 +105,16 @@ it("attributes installed skills including linked directories, plugin skills and 
     { type: "mcp_server", name: "docs", source: "claude.init" },
   ]));
 });
+
+it("reserves builtin for shipped items even when a provider uses that name", async () => {
+  const report = await collectCapabilities({
+    ...frame, plugins: [{ name: "builtin" }], skills: ["builtin:ship"],
+    tools: ["Read", "mcp__builtin__lookup"],
+  }, ".", { HOME: "." });
+  expect(report.items).toEqual(expect.arrayContaining([
+    { type: "plugin", name: "builtin", source: "plugin:builtin" },
+    { type: "skill", name: "builtin:ship", source: "plugin:builtin" },
+    { type: "tool", name: "mcp__builtin__lookup", source: "mcp:builtin" },
+    { type: "tool", name: "Read", source: "builtin" },
+  ]));
+});
