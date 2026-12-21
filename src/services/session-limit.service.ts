@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AgentSessionLimit } from "@/generated/prisma/client";
 import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
 import { isUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -27,13 +28,37 @@ export class SessionLimitError extends Error {
   }
 }
 
+function parseRow(row: AgentSessionLimit) {
+  return { ...thresholds.parse(row), source: row.agentUuid === null ? "default" as const : "override" as const };
+}
+
+// Parses only the rows an agent actually resolves to, once each: an unrelated invalid row must not fail the read.
+function resolveLimits<K extends string | null>(rows: AgentSessionLimit[], agentUuids: K[]) {
+  const raw = new Map(rows.map(r => [r.agentUuid, r]));
+  const parsed = new Map<string | null, ReturnType<typeof parseRow>>();
+  const resolve = (uuid: string | null) => {
+    const row = raw.get(uuid);
+    if (!row) return undefined;
+    if (!parsed.has(uuid)) parsed.set(uuid, parseRow(row));
+    return parsed.get(uuid);
+  };
+  const fallback = () => resolve(null) ?? { ...builtin, source: "builtin" as const };
+  return new Map(agentUuids.map(uuid => [uuid, resolve(uuid) ?? fallback()]));
+}
+
 export async function getEffectiveLimit(companyUuid: string, agentUuid: string | null) {
   const rows = await prisma.agentSessionLimit.findMany({
     where: { companyUuid, OR: [{ agentUuid }, { agentUuid: null }] },
   });
-  const row = rows.find(r => r.agentUuid === agentUuid) ?? rows[0];
-  if (!row) return { ...builtin, source: "builtin" as const };
-  return { ...thresholds.parse(row), source: row.agentUuid === null ? "default" as const : "override" as const };
+  return resolveLimits(rows, [agentUuid]).get(agentUuid)!;
+}
+
+/** One query for any number of agents: per-agent override, else company default, else built-in. */
+export async function getEffectiveLimits(companyUuid: string, agentUuids: string[]) {
+  const rows = await prisma.agentSessionLimit.findMany({
+    where: { companyUuid, OR: [{ agentUuid: { in: agentUuids } }, { agentUuid: null }] },
+  });
+  return resolveLimits(rows, agentUuids);
 }
 
 type Change = { kind: "default"; input: unknown } |

@@ -55,6 +55,7 @@ function agent(name: string, tokens: AgentTokens, planLimits: PlanLimitEntry[]):
     historyComplete: { "24h": true, "7d": true },
     tokens,
     planLimits,
+    limits: { effectiveState: "ok", windows: [] },
   };
 }
 
