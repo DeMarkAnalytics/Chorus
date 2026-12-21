@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch, resyncRefreshTokenFromStore } from "@/lib/auth-client";
@@ -572,7 +572,10 @@ describe("Agents list cell overflow", () => {
     renderLocalized();
     const table = await screen.findByRole("table");
     const row = screen.getByRole("row", { name: new RegExp(LONG_NAME) });
-    return { table, row, wrapper: () => table.closest("[data-overflow]")!, resize };
+    const wrapper = () => table.closest("[data-overflow]")!;
+    // The table mounts in wrap mode before the ResizeObserver effect runs.
+    await waitFor(() => expect(wrapper()).toHaveAttribute("data-overflow", listOverflow(width, "wrap")));
+    return { table, row, wrapper, resize };
   }
 
   function cellText(row: HTMLElement, text: string) {
