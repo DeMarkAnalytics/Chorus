@@ -16,8 +16,8 @@ vi.mock("@/services/project-access.service", async () => {
   const { accessMock } = await import("./design-test-kit");
   return { ...actual, ...accessMock };
 });
-vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () => ({})) }));
 
+import type { AgentAuthContext } from "@/types/auth";
 import { access, fakeProvider, resetWorld, user } from "./design-test-kit";
 
 // The queries the services issue, run through the real Prisma engine on in-memory PostgreSQL.
@@ -63,6 +63,28 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     await db.designPluginConfig.create({ data: { companyUuid: company.uuid, providerId: "fake", enabled: true, config: {}, updatedByUuid: author.uuid } });
     const actor = { ...user, companyUuid: company.uuid, actorUuid: author.uuid };
     return { companyUuid: company.uuid, projectUuid: project.uuid, proposalUuid: proposal.uuid, actor };
+  }
+
+  // Pins run after the commit, so wait until every link has its row for each trigger.
+  async function submitAndApprove(w: Awaited<ReturnType<typeof world>>, links: number) {
+    const { submitProposal, approveProposal } = await import("../../proposal.service");
+    const content = "# Design check\n\nBuild the linked design; the builder follows the pinned snapshot from approval. ".repeat(2);
+    const idea = await db.idea.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, title: "idea", createdByUuid: w.actor.actorUuid, status: "elaborated", elaborationStatus: "resolved" } });
+    await db.proposal.update({
+      where: { uuid: w.proposalUuid },
+      data: {
+        inputType: "idea",
+        inputUuids: [idea.uuid],
+        documentDrafts: [{ uuid: "d1", type: "prd", title: "PRD", content }],
+        taskDrafts: [{ uuid: "t1", title: "Build", description: "d", acceptanceCriteriaItems: [{ description: "matches the pinned snapshot" }] }],
+      },
+    });
+    const by = { actorType: "user" as const, actorUuid: w.actor.actorUuid };
+    const snapshots = (trigger: string) => db.designSnapshot.count({ where: { trigger, link: { proposalUuid: w.proposalUuid } } });
+    await submitProposal(w.proposalUuid, w.companyUuid, by);
+    await vi.waitFor(async () => expect(await snapshots("proposal_submit")).toBe(links), { timeout: 10_000 });
+    await approveProposal(w.proposalUuid, w.companyUuid, w.actor.actorUuid, "ok", "user");
+    await vi.waitFor(async () => expect(await snapshots("proposal_approve")).toBe(links), { timeout: 10_000 });
   }
 
   it("links, pins, lists with explicit selects and serves the image bytes", async () => {
@@ -131,4 +153,49 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     expect((await db.designLink.findMany({ where: { companyUuid: w.companyUuid }, select: { uuid: true } })).map((l) => l.uuid)).toEqual([kept]);
     expect(await db.designSnapshot.count({ where: { link: { companyUuid: w.companyUuid } } })).toBe(1);
   });
+
+  it("link -> real submit and approve pin both triggers -> a builder lists the pinned snapshots and fetches the image", async () => {
+    const w = await world("lifecycle");
+    const { linkDesign, listLinks, createAndLink } = await import("../link.service");
+    const { getSnapshotImage } = await import("../snapshot.service");
+    const created = await createAndLink(w.actor, { providerId: "fake", title: "New design", proposalUuid: w.proposalUuid });
+    const linked = await linkDesign(w.actor, { proposalUuid: w.proposalUuid, providerId: "fake", urlOrId: "https://fake-design.example/frame/existing-1/edit" });
+    expect(created).toMatchObject({ ok: true });
+    expect(linked).toMatchObject({ ok: true });
+
+    await submitAndApprove(w, 2);
+
+    const rows = await db.designSnapshot.findMany({ where: { link: { proposalUuid: w.proposalUuid } }, select: { trigger: true, pinned: true, error: true } });
+    for (const trigger of ["proposal_submit", "proposal_approve"]) {
+      expect(rows.filter((r) => r.trigger === trigger)).toEqual([{ trigger, pinned: true, error: null }, { trigger, pinned: true, error: null }]);
+    }
+    expect((await db.proposal.findUniqueOrThrow({ where: { uuid: w.proposalUuid } })).status).toBe("approved");
+
+    const builder: AgentAuthContext = { type: "agent", companyUuid: w.companyUuid, actorUuid: "builder-agent", roles: ["developer_agent"], permissions: ["document:read"], agentName: "Builder" };
+    const links = await listLinks(builder, { proposalUuid: w.proposalUuid });
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link.pinnedSnapshot).toMatchObject({ trigger: "proposal_approve", pinned: true, imageMime: "image/png" });
+      expect((await getSnapshotImage(builder, link.pinnedSnapshot!.uuid)).bytes.subarray(1, 4).toString()).toBe("PNG");
+    }
+  }, 30_000);
+
+  it("a failing provider leaves submit and approve successful, stores error rows and records a failure activity per trigger", async () => {
+    const w = await world("provider-down");
+    const { linkDesign } = await import("../link.service");
+    const linked = await linkDesign(w.actor, { proposalUuid: w.proposalUuid, providerId: "fake", urlOrId: "abc" });
+    expect(linked).toMatchObject({ ok: true });
+    fakeProvider().setFailureMode("auth");
+
+    await submitAndApprove(w, 1);
+
+    expect((await db.proposal.findUniqueOrThrow({ where: { uuid: w.proposalUuid } })).status).toBe("approved");
+    const rows = await db.designSnapshot.findMany({ where: { link: { proposalUuid: w.proposalUuid } }, select: { trigger: true, imageMime: true, error: true } });
+    expect(rows.map((r) => r.trigger).sort()).toEqual(["proposal_approve", "proposal_submit"]);
+    for (const row of rows) expect(row).toMatchObject({ imageMime: null, error: expect.stringMatching(/^auth: /) });
+    await vi.waitFor(async () => {
+      const failed = await db.activity.findMany({ where: { targetUuid: w.proposalUuid, action: "design_snapshot_failed" }, select: { value: true } });
+      expect(failed.map((row) => (row.value as { trigger?: string }).trigger).sort()).toEqual(["proposal_approve", "proposal_submit"]);
+    }, { timeout: 10_000 });
+  }, 30_000);
 });
