@@ -1,20 +1,27 @@
-import { readFile, readdir, lstat } from "node:fs/promises";
+import { readFile, readdir, lstat, realpath } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { getAgentEnv } from "./agent-cli-config.mjs";
 
 const list = value => Array.isArray(value) ? value : [];
 const keys = value => value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : [];
-const safe = name => typeof name === "string" && /^[\w@.:-]{1,256}$/.test(name)
-  && !/(?:^|[:.]|__)(?:cho_|sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|AKIA|eyJ)[\w-]{10,}/i.test(name);
+const safe = name => typeof name === "string" && name.length <= 256
+  && /^(?:@[\w.-]+\/)?[\w@.:-]+$/.test(name)
+  && !/(?:cho_|sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|eyJ)[\w-]{20,}|AKIA[A-Z0-9]{16}/i.test(name);
 
-function pluginPath(root, path) {
+async function containedPath(root, path) {
   if (typeof path !== "string" || !path || path.includes("\0")) return null;
   const target = resolve(root, path);
-  return target.startsWith(resolve(root) + sep) ? target : null;
+  if (!target.startsWith(resolve(root) + sep)) return null;
+  try {
+    const [base, actual] = await Promise.all([realpath(root), realpath(target)]);
+    return actual.startsWith(base + sep) ? target : null;
+  } catch { return null; }
 }
 
-async function json(file) {
+async function json(root, path) {
+  const file = await containedPath(root, path);
+  if (!file) return null;
   try {
     const stat = await lstat(file);
     if (stat.isFile() && stat.size <= 1024 * 1024) return JSON.parse(await readFile(file, "utf8"));
@@ -50,10 +57,11 @@ export async function collectCapabilities(init, cwd, env) {
   const config = resolve(cwd, getAgentEnv(env, "CLAUDE_CONFIG_DIR") ||
     join(getAgentEnv(env, "HOME") || getAgentEnv(env, "USERPROFILE") || homedir(), ".claude"));
   const project = join(cwd, ".claude");
-  const roots = [[config, "user"], [project, "project"]];
+  const roots = [[config, "user"]];
+  if (await containedPath(cwd, ".claude")) roots.push([project, "project"]);
   for (const [root, scope] of roots) {
     for (const file of scope === "user" ? ["settings.json"] : ["settings.json", "settings.local.json"]) {
-      const settings = await json(join(root, file));
+      const settings = await json(root, file);
       for (const key of keys(settings)) add("setting", key, scope + "." + file);
       for (const event of keys(settings?.hooks)) add("hook", event, scope + "." + file);
     }
@@ -65,7 +73,9 @@ export async function collectCapabilities(init, cwd, env) {
   for (const [type, names, dir] of [["skill", init.skills, "skills"], ["subagent", init.agents, "agents"]]) {
     const local = new Map();
     for (const [root, scope] of roots) {
-      for (const entry of await entries(join(root, dir))) {
+      const directory = await containedPath(root, dir);
+      if (!directory) continue;
+      for (const entry of await entries(directory)) {
         if (type === "skill" && entry.isDirectory()) local.set(entry.name, scope + ".skills");
         if (type === "subagent" && entry.isFile() && entry.name.endsWith(".md"))
           local.set(entry.name.slice(0, -3), scope + ".agents");
@@ -84,19 +94,19 @@ export async function collectCapabilities(init, cwd, env) {
     roots.push([p.path, p.name, true]);
   }
   for (const [root, scope, plugin] of roots) {
-    const manifest = plugin ? await json(join(root, ".claude-plugin", "plugin.json")) : null;
+    const manifest = plugin ? await json(root, ".claude-plugin/plugin.json") : null;
     if (plugin) {
       const declared = manifest?.hooks;
       const hooks = Array.isArray(declared) ? declared : [declared];
       for (const entry of ["hooks/hooks.json", ...hooks]) {
-        const file = pluginPath(root, entry);
-        const events = file?.endsWith(".json") ? (await json(file))?.hooks : entry;
+        const events = typeof entry === "string" && entry.endsWith(".json")
+          ? (await json(root, entry))?.hooks : entry;
         for (const event of keys(events)) add("hook", event, scope);
       }
     }
     const paths = manifest?.workflows ?? "workflows";
     for (const path of typeof paths === "string" ? [paths] : list(paths)) {
-      const target = pluginPath(root, path);
+      const target = await containedPath(root, path);
       if (!target) continue;
       const source = plugin ? scope : scope + ".workflows";
       if (target.endsWith(".js")) {

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectCapabilities } from "../capability-report.mjs";
@@ -57,5 +57,21 @@ it("reads manifest workflows and hooks without copying paths, commands or plugin
     { type: "hook", name: "Stop", source: "demo" },
     { type: "hook", name: "PreToolUse", source: "demo" },
     { type: "workflow", name: "custom", source: "demo" },
+  ]);
+});
+
+it("keeps scoped plugins, rejects embedded credentials and skips escaping workflow links", async ({ onTestFinished }) => {
+  const root = await mkdtemp(join(tmpdir(), "scope-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, ".claude"));
+  await writeFile(join(root, "private.js"), "");
+  await symlink(root, join(root, ".claude", "workflows"), "junction");
+  const report = await collectCapabilities({
+    claude_code_version: "2.1.332", tools: ["mcp__docs__lookup-sk-123456789012345678901"],
+    plugins: [{ name: "@team/demo" }], skills: ["@team/demo:ship"],
+  }, root, { HOME: root });
+  expect(report.items).toEqual([
+    { type: "plugin", name: "@team/demo", source: "@team/demo" },
+    { type: "skill", name: "@team/demo:ship", source: "@team/demo" },
   ]);
 });
