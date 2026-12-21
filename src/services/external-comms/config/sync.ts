@@ -1,7 +1,7 @@
 import logger from "@/lib/logger";
 import { startExternalComms } from "../index";
 import { applySlackSettings } from "../slack-settings";
-import { loadSlackSettings } from "./service";
+import { loadSlackSettings, slackConfigUpdatedAt } from "./service";
 import "./slack-runtime";
 
 const log = logger.child({ module: "external-comms.config-sync" });
@@ -11,8 +11,10 @@ const globalState = globalThis as typeof globalThis & { chorusExternalConfigSync
 async function sync(): Promise<void> {
   const state = globalState.chorusExternalConfigSync!;
   try {
+    // A cheap read first: decrypting and validating is only needed once the row has changed.
+    if (await slackConfigUpdatedAt() === state.appliedAt) return;
     const loaded = await loadSlackSettings();
-    if (!loaded || loaded.updatedAt === state.appliedAt) return;
+    if (!loaded) return;
     state.appliedAt = loaded.updatedAt;
     applySlackSettings(loaded.settings);
     startExternalComms();

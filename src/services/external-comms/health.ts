@@ -38,12 +38,13 @@ async function resolveHealthEntity(db: ExtendedTransactionClient, configured: st
 }
 
 async function resolveHealthRoutes(db: ExtendedTransactionClient = prisma) {
+  const { defaultDmEntity, opsEntity } = slackSettings();
   const configuredCompany = process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || undefined;
-  const defaultDm = await resolveHealthEntity(db, slackSettings().defaultDmEntity, configuredCompany);
+  const defaultDm = await resolveHealthEntity(db, defaultDmEntity, configuredCompany);
   const companyUuid = configuredCompany ?? defaultDm?.companyUuid;
   if (!companyUuid) return {};
 
-  const configuredOps = await resolveHealthEntity(db, slackSettings().opsEntity, companyUuid);
+  const configuredOps = await resolveHealthEntity(db, opsEntity, companyUuid);
   return {
     entity: configuredOps ?? defaultDm,
     fallback: configuredOps && configuredOps.uuid !== defaultDm?.uuid ? defaultDm : undefined,

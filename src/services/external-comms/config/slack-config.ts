@@ -2,7 +2,9 @@ import type { ConfigField, FieldErrors, ProviderConfigDeclaration } from "./sche
 import { effectiveValues, resolveFields } from "./schema";
 
 export const DAY_MS = 24 * 60 * 60 * 1_000;
-const ENTITY = /^(?:task|idea):[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
+const ENTITY = new RegExp(`^(?:task|idea):${UUID}$`, "i");
+export const DEFAULT_SUBSCRIPTION_WINDOW_MS = 14 * DAY_MS;
 const entityHint = "Use task:<uuid> or idea:<uuid>";
 
 export interface WatchdogThresholds {
@@ -45,7 +47,7 @@ export const SLACK_FIELDS: ConfigField[] = [
   field("opsEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_OPS_ENTITY", pattern: ENTITY, patternHint: entityHint }),
   // Env is in days (EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS); the value is milliseconds.
   field("subscriptionWindow", "duration", {
-    default: 14 * DAY_MS, min: 60 * 60 * 1_000, max: 365 * DAY_MS,
+    default: DEFAULT_SUBSCRIPTION_WINDOW_MS, min: 60 * 60 * 1_000, max: 365 * DAY_MS,
     envVar: "EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS", fromEnv: raw => Number(raw) * DAY_MS,
   }),
   field("watchdogErrorWindow", "duration", { default: DEFAULT_WATCHDOG.errorWindowMs, min: 10_000, max: 3_600_000 }),
@@ -57,7 +59,7 @@ export const SLACK_FIELDS: ConfigField[] = [
   // Slack member ID -> Chorus user UUID. Backed by ExternalUserIdentity.
   field("identityMap", "map", {
     table: true, default: {},
-    keyPattern: /^[UW][A-Z0-9]+$/, valuePattern: /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i,
+    keyPattern: /^[UW][A-Z0-9]+$/, valuePattern: new RegExp(`^${UUID}$`, "i"),
   }),
   field("appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-\S+$/, patternHint: "App-level tokens start with xapp-" }),
   field("botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-\S+$/, patternHint: "Bot tokens start with xoxb-" }),
@@ -94,7 +96,7 @@ export function slackSettingsFromValues(values: Record<string, unknown>): SlackS
     adminUserId: optionalString(values.adminUserId),
     defaultDmEntity: optionalString(values.defaultDmEntity),
     opsEntity: optionalString(values.opsEntity),
-    subscriptionWindowMs: number("subscriptionWindow", 14 * DAY_MS),
+    subscriptionWindowMs: number("subscriptionWindow", DEFAULT_SUBSCRIPTION_WINDOW_MS),
     watchdog: {
       errorWindowMs: number("watchdogErrorWindow", DEFAULT_WATCHDOG.errorWindowMs),
       shortSessionMs: number("watchdogShortSession", DEFAULT_WATCHDOG.shortSessionMs),

@@ -25,7 +25,7 @@ export interface ConfigField {
 export type FieldSource = "env" | "stored" | "default";
 export type FieldErrors = Record<string, string>;
 
-export function isMissingEnv(raw: string | undefined): raw is undefined | "" {
+function isMissingEnv(raw: string | undefined): raw is undefined | "" {
   return raw === undefined || raw.trim() === "";
 }
 

@@ -42,9 +42,8 @@ export function registerExternalInboundHandler(provider: string, handler: Inboun
 }
 
 // Settings that need a new socket (and worker) when they change; everything else is read live.
-function connectionKey({ appToken, botToken, adminUserId }: SlackSettings): string {
-  return [appToken, botToken, adminUserId].join("\0");
-}
+const tokenKey = ({ appToken, botToken }: SlackSettings) => [appToken, botToken].join("\0");
+const connectionKey = (settings: SlackSettings) => [tokenKey(settings), settings.adminUserId].join("\0");
 
 // Idempotent: starts the Slack runner when the current settings enable it, stops it when they do not.
 export function startExternalComms(): void {
@@ -79,7 +78,7 @@ export function startExternalComms(): void {
       subscribe: request => queue.subscribe(request),
       onOutbound: recordSlackOutbound,
     });
-    state.tokens = [appToken, botToken].join("\0");
+    state.tokens = tokenKey(settings);
     state.registry.register(provider);
   }
   const route = createInboundRouter(provider, () => slackSettings().subscriptionWindowMs);
@@ -102,7 +101,7 @@ async function supervise(provider: SlackProvider, queue: InboundQueue, replay: R
   while (!replay.stop.aborted) {
     try {
       const settings = slackSettings();
-      const tokens = [settings.appToken, settings.botToken].join("\0");
+      const tokens = tokenKey(settings);
       if (settings.appToken && settings.botToken && tokens !== state.tokens) {
         provider.setTokens({ appToken: settings.appToken, botToken: settings.botToken });
         state.tokens = tokens;

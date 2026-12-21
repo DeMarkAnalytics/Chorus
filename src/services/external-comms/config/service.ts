@@ -89,12 +89,9 @@ export async function getProviderConfigView(auth: AuthContext, provider: string)
   const decl = declaration(provider);
   const row = await readRow(provider);
   assertCompany(provider, auth, row);
-  const stored = storedConfig(provider, row);
-  // isSet for a stored secret reflects what is saved, even if the key is currently unavailable.
-  const storedKeys = Object.keys(asRecord(row?.secrets));
-  const resolved = resolveWithTables(decl, stored, await tableValues(decl, auth.companyUuid, prisma))
-    .map(entry => entry.field.type === "secret" && entry.source !== "env" && storedKeys.includes(entry.field.key)
-      ? { ...entry, source: "stored" as const, isSet: true } : entry);
+  // The view only reports isSet, so stored secrets need no decrypting (and stay "set" even when the key is unavailable).
+  const secrets = Object.fromEntries(Object.keys(asRecord(row?.secrets)).map(key => [key, ""]));
+  const resolved = resolveWithTables(decl, { values: asRecord(row?.values), secrets }, await tableValues(decl, auth.companyUuid, prisma));
   return {
     provider,
     secretsWritable: getSecretBoxStatus(CHORUS_SECRETS_KEY_ENV).available,
@@ -211,6 +208,11 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
 }
 
 // Effective Slack settings (env > stored > default) for the running process; null when the config is unusable.
+export async function slackConfigUpdatedAt(db: Db = prisma): Promise<number> {
+  const row = await db.externalProviderConfig.findUnique({ where: { provider: "slack" }, select: { updatedAt: true } });
+  return row?.updatedAt.getTime() ?? 0;
+}
+
 export async function loadSlackSettings(db: Db = prisma) {
   const row = await readRow("slack", db);
   const resolved = resolveFields(SLACK_DECLARATION, storedConfig("slack", row));

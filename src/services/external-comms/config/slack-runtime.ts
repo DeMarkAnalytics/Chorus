@@ -4,7 +4,7 @@ import { applySlackSettings } from "../slack-settings";
 import { ConfigReloadError, registerConfigRuntime, type ProviderConfigRuntime } from "./runtime";
 import { slackSettingsFromValues } from "./slack-config";
 
-export const slackRuntime: ProviderConfigRuntime = {
+const slackRuntime: ProviderConfigRuntime = {
   async prepare(next, previous) {
     const settings = slackSettingsFromValues(next);
     const before = slackSettingsFromValues(previous);
