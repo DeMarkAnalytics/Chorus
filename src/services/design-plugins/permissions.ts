@@ -20,20 +20,21 @@ export function requireWorkspaceAdmin(auth: AuthContext): asserts auth is UserAu
   }
 }
 
-// Project access is checked separately.
-export function requireDesignPermission(auth: AuthContext, kind: keyof typeof DESIGN_PERMISSIONS): void {
-  const permission = DESIGN_PERMISSIONS[kind];
-  if (auth.type === "user") {
-    if (humanDesignPermissions(auth as UserAuthContext).has(`design:${kind}`)) return;
-    throw new ApiError("FORBIDDEN", `Missing permission: design:${kind}`, 403);
-  }
-  if (auth.type === "agent" && (auth as AgentAuthContext).permissions.includes(permission)) return;
-  throw new ApiError("FORBIDDEN", auth.type === "agent" ? `Missing permission: ${permission}` : "Only users and agents can use design links", 403);
+// Project access is checked separately. Humans hold design:<kind> through humanDesignPermissions; agents need the mapped permission.
+export function hasDesignPermission(auth: AuthContext, kind: keyof typeof DESIGN_PERMISSIONS): boolean {
+  if (auth.type === "user") return humanDesignPermissions(auth as UserAuthContext).has(`design:${kind}`);
+  return auth.type === "agent" && (auth as AgentAuthContext).permissions.includes(DESIGN_PERMISSIONS[kind]);
 }
 
-// UI gate for the Designs panel's write actions; mirrors requireDesignPermission plus the project's editor level.
+export function requireDesignPermission(auth: AuthContext, kind: keyof typeof DESIGN_PERMISSIONS): void {
+  if (hasDesignPermission(auth, kind)) return;
+  const message = auth.type === "user" ? `Missing permission: design:${kind}`
+    : auth.type === "agent" ? `Missing permission: ${DESIGN_PERMISSIONS[kind]}`
+    : "Only users and agents can use design links";
+  throw new ApiError("FORBIDDEN", message, 403);
+}
+
+// UI gate for the Designs panel's write actions: the service-side permission plus the project's editor level.
 export function canWriteDesign(auth: AuthContext, canEditProject: boolean): boolean {
-  if (!canEditProject) return false;
-  if (auth.type === "user") return true;
-  return auth.type === "agent" && (auth as AgentAuthContext).permissions.includes(DESIGN_PERMISSIONS.write);
+  return canEditProject && hasDesignPermission(auth, "write");
 }

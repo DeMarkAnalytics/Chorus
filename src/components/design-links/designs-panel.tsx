@@ -25,7 +25,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
   const [loadError, setLoadError] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const target: DesignTargetRef = proposalUuid ? { proposalUuid } : { documentUuid };
+  const target: DesignTargetRef = { proposalUuid, documentUuid };
 
   // Keeps the current list on screen while reloading, so a refresh does not flash the panel empty.
   const load = useCallback(async () => {
@@ -36,9 +36,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
     } catch (error) {
       setLoadError(errorText(error));
     }
-    // errorText is recreated on each render and does not change the load.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [proposalUuid, documentUuid]);
+  }, [proposalUuid, documentUuid, errorText]);
 
   useEffect(() => {
     void load();

@@ -3,7 +3,7 @@ import type { CredentialStatus } from "@/services/design-plugins/credential.serv
 import type { DesignLinkDto } from "@/services/design-plugins/link.service";
 import type { DesignSnapshotDto } from "@/services/design-plugins/snapshot.service";
 
-export type { DesignLinkDto, DesignSnapshotDto };
+export type { DesignLinkDto };
 
 export interface DesignTargetRef { proposalUuid?: string; documentUuid?: string }
 
@@ -20,7 +20,7 @@ export interface DesignSessionData { editorUrl: string; embedUrl: string | null 
 export interface DesignApiError { code?: string; message?: string }
 
 // Throws the API error body ({ code, message }) on any non-success response.
-export async function designRequest<T>(url: string, init?: RequestInit): Promise<T> {
+async function designRequest<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await authFetch(url, { cache: "no-store", ...init });
@@ -48,19 +48,3 @@ export const designApi = {
   refresh: (linkUuid: string) => designRequest<{ snapshot: DesignSnapshotDto }>(`/api/design/links/${linkUuid}/snapshot`, { method: "POST" }),
   session: (linkUuid: string) => designRequest<DesignSessionData>(`/api/design/links/${linkUuid}/session`, { method: "POST" }),
 };
-
-// Maps an API failure to a message key under `designLinks.errors`; validation and conflict messages are written for the user.
-export function errorKey(error: DesignApiError): string {
-  switch (error.code) {
-    case "DESIGN_AUTH": return "auth";
-    case "DESIGN_NOT_FOUND": return "notFound";
-    case "DESIGN_UNSUPPORTED": return "unsupported";
-    case "DESIGN_EDITOR_NOT_OPEN": return "editorNotOpen";
-    case "DESIGN_TIMEOUT": return "timeout";
-    case "DESIGN_UPSTREAM": return "upstream";
-    case "FORBIDDEN": return "forbidden";
-    default: return "generic";
-  }
-}
-
-export const isUserMessage = (error: DesignApiError) => (error.code === "VALIDATION_ERROR" || error.code === "CONFLICT") && !!error.message;

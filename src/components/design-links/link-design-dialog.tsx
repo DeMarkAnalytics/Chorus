@@ -32,11 +32,14 @@ export function LinkDesignDialog({ open, onOpenChange, target, providers, onLink
 
   const provider = providers.find((p) => p.id === providerId) ?? providers[0];
 
-  async function submit(kind: "link" | "create", action: () => Promise<unknown>) {
+  async function submit(event: FormEvent, kind: "link" | "create") {
+    event.preventDefault();
+    const text = (kind === "link" ? url : title).trim();
+    if (!provider || !text) return;
     setBusy(kind);
     setError("");
     try {
-      await action();
+      await (kind === "link" ? designApi.link(target, provider.id, text) : designApi.create(target, provider.id, text));
       setUrl("");
       setTitle("");
       onOpenChange(false);
@@ -47,15 +50,6 @@ export function LinkDesignDialog({ open, onOpenChange, target, providers, onLink
       setBusy(null);
     }
   }
-
-  const link = (event: FormEvent) => {
-    event.preventDefault();
-    if (provider && url.trim()) void submit("link", () => designApi.link(target, provider.id, url.trim()));
-  };
-  const create = (event: FormEvent) => {
-    event.preventDefault();
-    if (provider && title.trim()) void submit("create", () => designApi.create(target, provider.id, title.trim()));
-  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -81,7 +75,7 @@ export function LinkDesignDialog({ open, onOpenChange, target, providers, onLink
 
             {!provider.credential.linked && <TokenPrompt providerName={provider.displayName} />}
 
-            <form onSubmit={link} className="space-y-1.5">
+            <form onSubmit={(event) => void submit(event, "link")} className="space-y-1.5">
               <Label htmlFor="design-url">{t("urlOrId")}</Label>
               <div className="flex gap-2">
                 <Input id="design-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t("urlPlaceholder")} maxLength={2048} />
@@ -93,7 +87,7 @@ export function LinkDesignDialog({ open, onOpenChange, target, providers, onLink
             </form>
 
             {provider.capabilities.create && (
-              <form onSubmit={create} className="space-y-1.5 border-t border-border pt-4">
+              <form onSubmit={(event) => void submit(event, "create")} className="space-y-1.5 border-t border-border pt-4">
                 <Label htmlFor="design-title">{t("newFileTitle")}</Label>
                 <div className="flex gap-2">
                   <Input id="design-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("titlePlaceholder")} maxLength={200} />
@@ -112,4 +106,3 @@ export function LinkDesignDialog({ open, onOpenChange, target, providers, onLink
     </Dialog>
   );
 }
-

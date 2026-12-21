@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ExternalLink, ImageOff, Loader2, Pin, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
@@ -40,11 +40,9 @@ export function DesignLinkCard({ link, providerName, canWrite, onChanged }: Desi
       (error) => !cancelled && setSessionError(errorText(error)),
     );
     return () => { cancelled = true; };
-    // errorText is a new function each render; the session depends only on the link.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [link.uuid, canWrite]);
+  }, [link.uuid, canWrite, errorText]);
 
-  const run = useCallback(async (kind: "refresh" | "unlink" | "editor", action: () => Promise<unknown>) => {
+  async function run(kind: "refresh" | "unlink" | "editor", action: () => Promise<unknown>) {
     setBusy(kind);
     try {
       await action();
@@ -53,8 +51,7 @@ export function DesignLinkCard({ link, providerName, canWrite, onChanged }: Desi
     } finally {
       setBusy(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }
 
   const openEditor = () => run("editor", async () => {
     const { editorUrl } = await designApi.session(link.uuid);
