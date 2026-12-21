@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AgentSessionLimit } from "@/generated/prisma/client";
 import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
 import { isUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -27,19 +28,21 @@ export class SessionLimitError extends Error {
   }
 }
 
-type LimitRow = { agentUuid: string | null } & Omit<SessionLimit, "unit"> & Record<string, unknown>;
-
-function resolveLimit(rows: LimitRow[], agentUuid: string | null) {
-  const row = rows.find(r => r.agentUuid === agentUuid) ?? rows.find(r => r.agentUuid === null);
-  if (!row) return { ...builtin, source: "builtin" as const };
+function parseRow(row: AgentSessionLimit) {
   return { ...thresholds.parse(row), source: row.agentUuid === null ? "default" as const : "override" as const };
+}
+
+function resolveLimits<K extends string | null>(rows: AgentSessionLimit[], agentUuids: K[]) {
+  const parsed = new Map(rows.map(r => [r.agentUuid, parseRow(r)]));
+  const fallback = parsed.get(null) ?? { ...builtin, source: "builtin" as const };
+  return new Map(agentUuids.map(uuid => [uuid, parsed.get(uuid) ?? fallback]));
 }
 
 export async function getEffectiveLimit(companyUuid: string, agentUuid: string | null) {
   const rows = await prisma.agentSessionLimit.findMany({
     where: { companyUuid, OR: [{ agentUuid }, { agentUuid: null }] },
   });
-  return resolveLimit(rows, agentUuid);
+  return resolveLimits(rows, [agentUuid]).get(agentUuid)!;
 }
 
 /** One query for any number of agents: per-agent override, else company default, else built-in. */
@@ -47,7 +50,7 @@ export async function getEffectiveLimits(companyUuid: string, agentUuids: string
   const rows = await prisma.agentSessionLimit.findMany({
     where: { companyUuid, OR: [{ agentUuid: { in: agentUuids } }, { agentUuid: null }] },
   });
-  return new Map(agentUuids.map(uuid => [uuid, resolveLimit(rows, uuid)]));
+  return resolveLimits(rows, agentUuids);
 }
 
 type Change = { kind: "default"; input: unknown } |

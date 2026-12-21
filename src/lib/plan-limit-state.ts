@@ -1,5 +1,5 @@
 // src/lib/plan-limit-state.ts
-// Pure plan-limit state rules shared by the MCP tool and the agent dashboard (no server imports).
+// Pure plan-limit state rules for the agent dashboard; the MCP tool shares staleReasonFor (no server imports).
 
 import { PLAN_LIMIT_STALE_MS, PLAN_LIMIT_WINDOWS, type PlanLimitWindow } from "@/lib/plan-limit-constants";
 
@@ -20,13 +20,17 @@ export function worstState(states: Iterable<LimitState>): LimitState {
   return worst;
 }
 
+export function isOlderThanStale(observedAt: string | Date, now: Date): boolean {
+  return now.getTime() - new Date(observedAt).getTime() > PLAN_LIMIT_STALE_MS;
+}
+
 /** A reading is stale when absent, older than six hours, or its window reset after it was taken. */
 export function staleReasonFor(
   reading: { observedAt: string | null; resetsAt: string | null },
   now: Date,
 ): StaleReason | null {
   if (reading.observedAt === null) return "no_reading";
-  if (now.getTime() - Date.parse(reading.observedAt) > PLAN_LIMIT_STALE_MS) return "older_than_6h";
+  if (isOlderThanStale(reading.observedAt, now)) return "older_than_6h";
   if (reading.resetsAt && Date.parse(reading.resetsAt) <= now.getTime()) return "reset_since_reading";
   return null;
 }
@@ -68,6 +72,9 @@ export interface ReadingLike {
   observedAt: string | null;
 }
 
+type Reported = ReadingLike & { usedPercent: number; observedAt: string };
+const isReported = (r: ReadingLike): r is Reported => r.usedPercent !== null && r.observedAt !== null;
+
 /** One window: a stale or missing reading is state ok; otherwise the worst fresh credential decides. */
 export function windowLimitState(
   window: PlanLimitWindow, readings: ReadingLike[], limit: EffectiveThresholds, now: Date,
@@ -75,25 +82,29 @@ export function windowLimitState(
   const five = window === "five_hour";
   const slow = five ? limit.fiveHourSlowPercent : limit.weeklySlowPercent;
   const stop = five ? limit.fiveHourStopPercent : limit.weeklyStopPercent;
-  const source = limitSourceFor(limit.source);
-  const own = readings.filter((r) => r.window === window && r.usedPercent !== null && r.observedAt !== null);
-  const fresh = own.filter((r) => staleReasonFor(r, now) === null);
-  const newestFirst = (a: ReadingLike, b: ReadingLike) => Date.parse(b.observedAt!) - Date.parse(a.observedAt!);
-  const pick = fresh.length
-    ? fresh.reduce((a, b) => (b.usedPercent! > a.usedPercent! ? b : a))
-    : [...own].sort(newestFirst)[0];
-  const base = { window, slow, stop, source };
+  const base = { window, slow, stop, source: limitSourceFor(limit.source) };
+
+  let worstFresh: Reported | undefined;
+  let newestStale: Reported | undefined;
+  for (const r of readings) {
+    if (r.window !== window || !isReported(r)) continue;
+    if (staleReasonFor(r, now) === null) {
+      if (!worstFresh || r.usedPercent > worstFresh.usedPercent) worstFresh = r;
+    } else if (!newestStale || Date.parse(r.observedAt) > Date.parse(newestStale.observedAt)) {
+      newestStale = r;
+    }
+  }
+  const pick = worstFresh ?? newestStale;
   if (!pick) {
     return { ...base, usedPercent: null, state: "ok", observedAt: null, stale: true, staleReason: "no_reading" };
   }
-  const staleReason = staleReasonFor(pick, now);
   return {
     ...base,
     usedPercent: pick.usedPercent,
-    state: staleReason === null ? limitStateFor(pick.usedPercent!, slow, stop) : "ok",
+    state: worstFresh ? limitStateFor(pick.usedPercent, slow, stop) : "ok",
     observedAt: pick.observedAt,
-    stale: staleReason !== null,
-    staleReason,
+    stale: !worstFresh,
+    staleReason: worstFresh ? null : staleReasonFor(pick, now),
   };
 }
 

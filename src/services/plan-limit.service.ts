@@ -6,12 +6,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import {
-  CREDENTIAL_KINDS, PLAN_LIMIT_STALE_MS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow,
+  CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow,
 } from "@/lib/plan-limit-constants";
-import { staleReasonFor } from "@/lib/plan-limit-state";
+import { isOlderThanStale, staleReasonFor, type StaleReason } from "@/lib/plan-limit-state";
 
 export const PLAN_LIMIT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
-export { PLAN_LIMIT_STALE_MS };
 // Tolerated reporter clock skew; a far-future observedAt would never turn stale.
 const MAX_FUTURE_SKEW_MS = 10 * 60 * 1000;
 export const ACCOUNT_ALIASES_ENV = "CHORUS_PLAN_LIMIT_ACCOUNT_ALIASES";
@@ -255,7 +254,7 @@ export function buildPlanLimits(params: {
     resetsAt: s.resetsAt ? new Date(s.resetsAt).toISOString() : null,
     status: s.status,
     observedAt: new Date(s.observedAt).toISOString(),
-    stale: now.getTime() - new Date(s.observedAt).getTime() > PLAN_LIMIT_STALE_MS,
+    stale: isOlderThanStale(s.observedAt, now),
   }));
   const reported = new Set(entries.map((e) => `${e.credentialKind}|${e.window}`));
   const hasSeatSample = samples.some((s) => s.credentialKind === "seat");
@@ -373,7 +372,7 @@ interface PlanLimitReading {
   resetsAt: string | null;
   observedAt: string;
   stale: boolean;
-  staleReason: "older_than_6h" | "reset_since_reading" | null;
+  staleReason: Exclude<StaleReason, "no_reading"> | null;
 }
 
 interface AgentPlanLimitsResult {
@@ -412,7 +411,7 @@ export async function getAgentPlanLimitsForCaller({
       for (const entry of entries) {
         if (entry.observedAt === null || entry.usedPercent === null) continue;
         const alias = aliases.get(entry.credentialKey);
-        const staleReason = staleReasonFor(entry, now) as PlanLimitReading["staleReason"];
+        const staleReason = staleReasonFor(entry, now) as PlanLimitReading["staleReason"]; // observedAt is non-null here
         readings.push({
           account: alias ?? "acct-" + createHash("sha256").update(`${companyUuid}:${entry.credentialKey}`).digest("hex").slice(0, 8),
           aliased: alias !== undefined,
