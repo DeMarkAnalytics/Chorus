@@ -32,10 +32,18 @@ function parseRow(row: AgentSessionLimit) {
   return { ...thresholds.parse(row), source: row.agentUuid === null ? "default" as const : "override" as const };
 }
 
+// Parses only the rows an agent actually resolves to, once each: an unrelated invalid row must not fail the read.
 function resolveLimits<K extends string | null>(rows: AgentSessionLimit[], agentUuids: K[]) {
-  const parsed = new Map(rows.map(r => [r.agentUuid, parseRow(r)]));
-  const fallback = parsed.get(null) ?? { ...builtin, source: "builtin" as const };
-  return new Map(agentUuids.map(uuid => [uuid, parsed.get(uuid) ?? fallback]));
+  const raw = new Map(rows.map(r => [r.agentUuid, r]));
+  const parsed = new Map<string | null, ReturnType<typeof parseRow>>();
+  const resolve = (uuid: string | null) => {
+    const row = raw.get(uuid);
+    if (!row) return undefined;
+    if (!parsed.has(uuid)) parsed.set(uuid, parseRow(row));
+    return parsed.get(uuid);
+  };
+  const fallback = () => resolve(null) ?? { ...builtin, source: "builtin" as const };
+  return new Map(agentUuids.map(uuid => [uuid, resolve(uuid) ?? fallback()]));
 }
 
 export async function getEffectiveLimit(companyUuid: string, agentUuid: string | null) {

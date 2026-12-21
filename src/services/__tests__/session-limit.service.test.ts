@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearAgentLimit, getEffectiveLimit, setAgentLimit, setCompanyDefault } from "../session-limit.service";
+import { clearAgentLimit, getEffectiveLimit, getEffectiveLimits, setAgentLimit, setCompanyDefault } from "../session-limit.service";
 
 const tx = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
@@ -38,6 +38,26 @@ describe("session limits", () => {
     expect(await read()).toEqual({ ...limit, fiveHourSlowPercent: 12, source: "default" });
     expect(await read()).toEqual({ ...limit, source: "override" });
     expect(table.findMany).toHaveBeenCalledWith({ where: { companyUuid: "co", OR: [{ agentUuid: "a" }, { agentUuid: null }] } });
+  });
+
+  it("resolves many agents in one query, parsing only the rows they use", async () => {
+    const fallback = { ...limit, agentUuid: null };
+    const invalidUnused = { ...limit, weeklySlowPercent: 0, agentUuid: "unused" };
+    table.findMany.mockResolvedValue([invalidUnused, row, fallback]);
+
+    const result = await getEffectiveLimits("co", ["a", "b"]);
+
+    expect(table.findMany).toHaveBeenCalledTimes(1);
+    expect(table.findMany).toHaveBeenCalledWith({
+      where: { companyUuid: "co", OR: [{ agentUuid: { in: ["a", "b"] } }, { agentUuid: null }] },
+    });
+    expect(result.get("a")).toMatchObject({ source: "override" });
+    expect(result.get("b")).toMatchObject({ source: "default" });
+  });
+
+  it("falls back to the built-in limit when no row exists", async () => {
+    table.findMany.mockResolvedValue([]);
+    expect((await getEffectiveLimits("co", ["a"])).get("a")).toMatchObject({ source: "builtin", fiveHourStopPercent: 90 });
   });
 
   it.each([{ unit: "tokens" }, { weeklySlowPercent: 0 }, { fiveHourStopPercent: 101 },

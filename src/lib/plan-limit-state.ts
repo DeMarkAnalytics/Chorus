@@ -26,8 +26,13 @@ export function isOlderThanStale(observedAt: string | Date, now: Date): boolean 
 
 /** A reading is stale when absent, older than six hours, or its window reset after it was taken. */
 export function staleReasonFor(
-  reading: { observedAt: string | null; resetsAt: string | null },
-  now: Date,
+  reading: { observedAt: string; resetsAt: string | null }, now: Date,
+): Exclude<StaleReason, "no_reading"> | null;
+export function staleReasonFor(
+  reading: { observedAt: string | null; resetsAt: string | null }, now: Date,
+): StaleReason | null;
+export function staleReasonFor(
+  reading: { observedAt: string | null; resetsAt: string | null }, now: Date,
 ): StaleReason | null {
   if (reading.observedAt === null) return "no_reading";
   if (isOlderThanStale(reading.observedAt, now)) return "older_than_6h";

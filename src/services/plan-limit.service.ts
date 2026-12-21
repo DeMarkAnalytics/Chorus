@@ -411,7 +411,7 @@ export async function getAgentPlanLimitsForCaller({
       for (const entry of entries) {
         if (entry.observedAt === null || entry.usedPercent === null) continue;
         const alias = aliases.get(entry.credentialKey);
-        const staleReason = staleReasonFor(entry, now) as PlanLimitReading["staleReason"]; // observedAt is non-null here
+        const staleReason = staleReasonFor({ observedAt: entry.observedAt, resetsAt: entry.resetsAt }, now);
         readings.push({
           account: alias ?? "acct-" + createHash("sha256").update(`${companyUuid}:${entry.credentialKey}`).digest("hex").slice(0, 8),
           aliased: alias !== undefined,
