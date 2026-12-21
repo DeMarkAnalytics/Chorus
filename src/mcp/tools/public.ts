@@ -197,7 +197,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   }));
 
   registerPermissionedTool(server, auth, "idea:read", "chorus_recommend_team_agent", {
-    description: "Recommend a product, development or review agent for a Team-managed Idea from live eligibility, online status, load and affinity. Review prefers the previous reviewer and falls back to the orchestrator's sub-agent when no eligible reviewer is online. Owner-private; does not assign or wake anyone. Follow recommended / lead_decision / manual / paused. Optional taskUuid or proposalUuid must belong to the Idea; supply at most one. Review without a target reviews the whole Idea.",
+    description: "Recommend a product, development or review agent for a Team-managed Idea from live eligibility, online status, load and affinity. Development ties use custom capability names in the task title and description and return matchedCapabilities. Review prefers the previous reviewer and falls back to the orchestrator's sub-agent when no eligible reviewer is online. Owner-private; does not assign or wake anyone. Follow recommended / lead_decision / manual / paused. Optional taskUuid or proposalUuid must belong to the Idea; supply at most one. Review without a target reviews the whole Idea.",
     inputSchema: z.object({
       ideaUuid: z.string().uuid().describe("Idea UUID"),
       role: z.enum(["product", "development", "review"]),

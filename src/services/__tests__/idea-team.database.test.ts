@@ -111,6 +111,24 @@ describe("Idea Team (derived, zero-schema) against isolated PostgreSQL", () => {
     }
   }
 
+  it("breaks a development tie by reported capability without assigning the task", async () => {
+    const managed = await idea(lead);
+    const team = await db.agentTeam.findFirstOrThrow({ where: { companyUuid: owner.companyUuid } });
+    await db.agentTeamMember.create({ data: { teamUuid: team.uuid, agentUuid: product.actorUuid, role: "development" } });
+    for (const { actorUuid } of [developer, product]) {
+      await db.daemonConnection.create({ data: { companyUuid: owner.companyUuid, agentUuid: actorUuid, clientType: "codex", status: "online" } });
+    }
+    const task = await db.task.create({ data: { companyUuid: owner.companyUuid, projectUuid, title: "Compare screens",
+      description: "Use Figma", ideaUuid: managed.uuid, createdByUuid: owner.actorUuid } });
+    const recommend = () => service.recommendIdeaTeamRole(lead, managed.uuid, "development", task.uuid);
+    expect(await recommend()).toMatchObject({ decision: "lead_decision", reason: "equal_candidates" });
+    await db.agentCapabilitySnapshot.create({ data: { agentUuid: developer.actorUuid, claudeCodeVersion: "2.1.332",
+      reportedAt: new Date(), items: [{ name: "figma", type: "mcp_server", source: "plugin" }] } });
+    expect(await recommend()).toMatchObject({ decision: "recommended", reason: "capability_match",
+      agentUuid: developer.actorUuid, candidates: [{ agentUuid: developer.actorUuid, matchedCapabilities: ["figma"] }] });
+    expect((await db.task.findUniqueOrThrow({ where: { uuid: task.uuid } })).assigneeUuid).toBeNull();
+  });
+
   async function reviewTarget(targetType: "idea" | "proposal" | "task") {
     const managed = await idea(lead);
     const source = await proposal([managed.uuid]);

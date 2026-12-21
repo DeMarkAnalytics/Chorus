@@ -1,3 +1,4 @@
+import type { ProjectTeamMember } from "@/types/project-agent-team";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { isBuiltIn } from "./claude-code-builtins";
@@ -45,13 +46,47 @@ export async function readCapabilities(companyUuid: string, uuid: string) {
   if (!agent) return null;
   if (!agent.capabilitySnapshot) return { status: "not reported", reportedAt: null, items: null };
   const { items, reportedAt, claudeCodeVersion } = agent.capabilitySnapshot;
+  return { status: "reported", reportedAt, items: visibleCapabilities(items, claudeCodeVersion) };
+}
+
+function visibleCapabilities(items: unknown, claudeCodeVersion: string) {
   const seen = new Set<string>();
-  const visible = z.array(capability.strip()).parse(items).filter(item => {
+  return z.array(capability.strip()).parse(items).filter(item => {
     if (isBuiltIn(claudeCodeVersion, item)) return false;
     const key = JSON.stringify([item.type, item.name, item.source]);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
-  return { status: "reported", reportedAt, items: visible };
+}
+
+// Count distinct names once, even when several plugins provide the same capability.
+export async function rankByCapabilities(companyUuid: string, candidates: ProjectTeamMember[], text: string) {
+  const agents = await prisma.agent.findMany({
+    where: { companyUuid, builtInKind: null, uuid: { in: candidates.map(member => member.agentUuid) } },
+    select: { uuid: true, capabilitySnapshot: true },
+  });
+  const matches = new Map<string, string[]>();
+  const normalized = text.toLowerCase();
+  let best = 0;
+  for (const { uuid, capabilitySnapshot } of agents) {
+    if (!capabilitySnapshot) continue;
+    const { items, claudeCodeVersion } = capabilitySnapshot;
+    const names = new Map<string, string>();
+    for (const { name } of visibleCapabilities(items, claudeCodeVersion)) {
+      const key = name.toLowerCase();
+      if (names.has(key) || !normalized.includes(key)) continue;
+      const literal = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, "u").test(normalized)) {
+        names.set(key, name);
+      }
+    }
+    matches.set(uuid, [...names.values()]);
+    best = Math.max(best, names.size);
+  }
+  if (!best) return candidates;
+  return candidates.flatMap(member => {
+    const matchedCapabilities = matches.get(member.agentUuid);
+    return matchedCapabilities?.length === best ? [{ ...member, matchedCapabilities }] : [];
+  });
 }
