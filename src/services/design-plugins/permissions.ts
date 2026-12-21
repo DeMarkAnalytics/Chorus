@@ -30,3 +30,10 @@ export function requireDesignPermission(auth: AuthContext, kind: keyof typeof DE
   if (auth.type === "agent" && (auth as AgentAuthContext).permissions.includes(permission)) return;
   throw new ApiError("FORBIDDEN", auth.type === "agent" ? `Missing permission: ${permission}` : "Only users and agents can use design links", 403);
 }
+
+// UI gate for the Designs panel's write actions; mirrors requireDesignPermission plus the project's editor level.
+export function canWriteDesign(auth: AuthContext, canEditProject: boolean): boolean {
+  if (!canEditProject) return false;
+  if (auth.type === "user") return true;
+  return auth.type === "agent" && (auth as AgentAuthContext).permissions.includes(DESIGN_PERMISSIONS.write);
+}

@@ -13,6 +13,7 @@ import {
   Bot,
   User,
   Link as LinkIcon,
+  Palette,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +36,8 @@ import { SourceIdeasCard } from "./source-ideas-card";
 import { ProposalValidationChecklist } from "./proposal-validation-checklist";
 import { DiscussionDrawer } from "./discussion-drawer";
 import { ReferencesSection } from "@/components/references-section";
+import { DesignsPanel } from "@/components/design-links/designs-panel";
+import { canWriteDesign } from "@/services/design-plugins/permissions";
 import { listReferences } from "@/services/reference-artifact.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import { normalizeNewlines } from "../../dashboard/panels/utils";
@@ -342,6 +345,21 @@ export default async function ProposalDetailPage({ params }: PageProps) {
                 canWrite
                 initialReferences={references}
               />
+            </CardContent>
+          </Card>
+
+          {/* Designs Card — linked design files with previews */}
+          <Card className="border-[#E5E2DC] dark:border-[#2a2a2e] shadow-none rounded-2xl gap-0 py-0 overflow-hidden">
+            <CardHeader className="border-b border-secondary px-5 py-4">
+              <div className="flex items-center gap-2">
+                <Palette className="h-4 w-4 text-primary" />
+                <CardTitle className="text-[13px] font-semibold text-foreground">
+                  {t("designLinks.title")}
+                </CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="px-5 py-4">
+              <DesignsPanel proposalUuid={proposal.uuid} canWrite={canWriteDesign(auth, canEdit)} />
             </CardContent>
           </Card>
 

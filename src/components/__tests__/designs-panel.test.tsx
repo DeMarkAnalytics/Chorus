@@ -1,0 +1,322 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "../../../messages/en.json";
+import zh from "../../../messages/zh.json";
+
+const { authFetch, toast } = vi.hoisted(() => ({ authFetch: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/auth-client", () => ({ authFetch }));
+vi.mock("sonner", () => ({ toast }));
+import { DesignsPanel } from "../design-links/designs-panel";
+
+const PROPOSAL = "p-1";
+const linked = { linked: true, scope: "write", expiresAt: null, updatedAt: "2026-12-21T00:00:00Z" };
+const unlinked = { linked: false, scope: null, expiresAt: null, updatedAt: null };
+
+const snap = (over: Record<string, unknown> = {}) => ({
+  uuid: "s1", linkUuid: "l1", trigger: "manual", pinned: false, createdAt: "2026-12-21T00:00:00Z", createdByUuid: "u",
+  error: null, imageMime: "image/png", imageUrl: "/api/design/snapshots/s1/image", ...over,
+});
+const link = (over: Record<string, unknown> = {}) => ({
+  uuid: "l1", projectUuid: "proj", proposalUuid: PROPOSAL, documentUuid: null, providerId: "fake", externalId: "fake-file-1", kind: "file",
+  url: "https://fake-design.example/file/fake-file-1", title: "Checkout flow", createdByUuid: "u", createdAt: "2026-12-21T00:00:00Z",
+  latestSnapshot: snap(), pinnedSnapshot: null, ...over,
+});
+const provider = (over: Record<string, unknown> = {}, caps: Record<string, unknown> = {}) => ({
+  id: "fake", displayName: "Fake design provider", enabled: true, credential: linked,
+  capabilities: { embed: true, liveSession: true, create: true, ...caps }, ...over,
+});
+
+const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ success: true, data }), { status });
+const fail = (code: string, message = "boom", status = 400) => new Response(JSON.stringify({ success: false, error: { code, message } }), { status });
+
+interface World {
+  links: unknown[];
+  providers: unknown[];
+  session?: () => Response;
+  onWrite?: (url: string, init: RequestInit) => Response | undefined;
+}
+function setup(world: World) {
+  authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    const path = String(url);
+    if (init?.method && init.method !== "GET") {
+      const custom = world.onWrite?.(path, init);
+      if (custom) return custom;
+      if (path.endsWith("/session")) return world.session?.() ?? ok({ editorUrl: "https://fake-design.example/file/fake-file-1/edit", embedUrl: null });
+      return ok({});
+    }
+    if (path.startsWith("/api/design/providers")) return ok({ canConfigure: false, credentialStorage: true, providers: world.providers });
+    if (path.startsWith("/api/design/links")) return ok({ links: world.links });
+    throw new Error(`unexpected request ${path}`);
+  });
+  return userEvent.setup();
+}
+
+const messages = { en, zh };
+function mount(props: { canWrite: boolean } = { canWrite: true }, locale: keyof typeof messages = "en") {
+  return render(
+    <NextIntlClientProvider locale={locale} messages={messages[locale]}>
+      <DesignsPanel proposalUuid={PROPOSAL} {...props} />
+    </NextIntlClientProvider>,
+  );
+}
+const writes = () => authFetch.mock.calls.filter(([, init]) => init?.method && init.method !== "GET").map(([url, init]) => [init.method, String(url), init.body ? JSON.parse(init.body) : undefined]);
+
+beforeEach(() => {
+  authFetch.mockReset();
+  toast.success.mockReset();
+  toast.error.mockReset();
+});
+afterEach(cleanup);
+
+describe("DesignsPanel", () => {
+  describe("empty state", () => {
+    it("invites a writer to link a design", async () => {
+      setup({ links: [], providers: [provider()] });
+      mount();
+      expect(await screen.findByText(/No designs linked yet/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Link design" })).toBeInTheDocument();
+    });
+
+    it("shows a read-only user a plain empty message with no actions", async () => {
+      setup({ links: [], providers: [provider()] });
+      mount({ canWrite: false });
+      expect(await screen.findByText("No designs are linked yet.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Link design" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("linked state", () => {
+    it("renders the latest snapshot image with a placeholder-free card and the write actions", async () => {
+      setup({ links: [link()], providers: [provider()] });
+      mount();
+      const card = within(await screen.findByTestId("design-link"));
+      expect(card.getByText("Checkout flow")).toBeInTheDocument();
+      expect(card.getByText("Fake design provider · file")).toBeInTheDocument();
+      expect(card.getByRole("img", { name: "Latest snapshot of Checkout flow" })).toHaveAttribute("src", "/api/design/snapshots/s1/image");
+      expect(card.queryByTestId("design-placeholder")).not.toBeInTheDocument();
+      for (const name of ["Open in editor", "Refresh", "Unlink"]) expect(card.getByRole("button", { name })).toBeInTheDocument();
+      expect(card.queryByTestId("pin-badge")).not.toBeInTheDocument();
+    });
+
+    it("shows a placeholder when the link has no snapshot", async () => {
+      setup({ links: [link({ latestSnapshot: null })], providers: [provider()] });
+      mount();
+      expect(await screen.findByTestId("design-placeholder")).toHaveTextContent("No preview yet");
+    });
+
+    it("uses a sandboxed iframe only when the session returns an embedUrl", async () => {
+      setup({ links: [link()], providers: [provider()], session: () => ok({ editorUrl: "https://fake-design.example/file/fake-file-1/edit", embedUrl: "https://fake-design.example/file/fake-file-1/embed" }) });
+      mount();
+      const frame = await screen.findByTitle("Live preview of Checkout flow");
+      expect(frame).toHaveAttribute("src", "https://fake-design.example/file/fake-file-1/embed");
+      expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+      expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
+      expect(screen.queryByRole("img", { name: /Latest snapshot/ })).not.toBeInTheDocument();
+    });
+
+    it("keeps the snapshot image and renders no iframe when embedUrl is null", async () => {
+      setup({ links: [link()], providers: [provider()] });
+      mount();
+      await screen.findByRole("img", { name: "Latest snapshot of Checkout flow" });
+      await waitFor(() => expect(authFetch.mock.calls.some(([url]) => String(url).endsWith("/session"))).toBe(true));
+      expect(document.querySelector("iframe")).toBeNull();
+    });
+
+    it("opens the editor URL from the session in a new tab", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      const user = setup({ links: [link()], providers: [provider()] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Open in editor" }));
+      await waitFor(() => expect(open).toHaveBeenCalledWith("https://fake-design.example/file/fake-file-1/edit", "_blank", "noopener,noreferrer"));
+      open.mockRestore();
+    });
+
+    it("takes a manual snapshot on Refresh and reloads the list", async () => {
+      const user = setup({ links: [link()], providers: [provider()] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Refresh" }));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Snapshot refreshed"));
+      expect(writes()).toContainEqual(["POST", "/api/design/links/l1/snapshot", undefined]);
+      await waitFor(() => expect(authFetch.mock.calls.filter(([url]) => String(url).startsWith("/api/design/links?"))).toHaveLength(2));
+    });
+
+    it("unlinks only after a confirming click", async () => {
+      const user = setup({ links: [link()], providers: [provider()] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Unlink" }));
+      expect(writes().some(([method]) => method === "DELETE")).toBe(false);
+      await user.click(screen.getByRole("button", { name: "Confirm unlink" }));
+      await waitFor(() => expect(writes()).toContainEqual(["DELETE", "/api/design/links/l1", undefined]));
+      expect(toast.success).toHaveBeenCalledWith("Design unlinked");
+    });
+  });
+
+  describe("pinned state", () => {
+    it("shows the pin badge with its trigger", async () => {
+      const pinned = snap({ uuid: "s2", pinned: true, trigger: "proposal_approve" });
+      setup({ links: [link({ pinnedSnapshot: pinned })], providers: [provider()] });
+      mount();
+      expect(await screen.findByTestId("pin-badge")).toHaveTextContent("Pinned · on approval");
+    });
+
+    it("labels a submit pin and falls back to the pinned image when the latest snapshot has none", async () => {
+      const pinned = snap({ uuid: "s2", pinned: true, trigger: "proposal_submit", imageUrl: "/api/design/snapshots/s2/image" });
+      const failed = snap({ uuid: "s3", imageMime: null, imageUrl: null, error: "timeout: Design provider timed out" });
+      setup({ links: [link({ pinnedSnapshot: pinned, latestSnapshot: failed })], providers: [provider()] });
+      mount();
+      expect(await screen.findByTestId("pin-badge")).toHaveTextContent("Pinned · on submit");
+      expect(screen.getByRole("img", { name: /Latest snapshot/ })).toHaveAttribute("src", "/api/design/snapshots/s2/image");
+    });
+  });
+
+  describe("error states", () => {
+    it("shows a retryable message when the links cannot be loaded", async () => {
+      let failing = true;
+      authFetch.mockImplementation(async (url: string) => {
+        if (String(url).startsWith("/api/design/providers")) return ok({ providers: [provider()] });
+        return failing ? fail("INTERNAL_ERROR", "x", 500) : ok({ links: [] });
+      });
+      const user = userEvent.setup();
+      mount();
+      expect(await screen.findByRole("alert")).toHaveTextContent("The request failed. Try again.");
+      failing = false;
+      await user.click(screen.getByRole("button", { name: "Retry" }));
+      expect(await screen.findByText(/No designs linked yet/)).toBeInTheDocument();
+    });
+
+    it("shows the failure of the last snapshot on the card", async () => {
+      const failed = snap({ imageMime: null, imageUrl: null, error: "auth: Fake provider rejected the credential" });
+      setup({ links: [link({ latestSnapshot: failed })], providers: [provider()] });
+      mount();
+      expect(await screen.findByRole("alert")).toHaveTextContent("The last snapshot failed: auth: Fake provider rejected the credential");
+    });
+
+    it("reports a provider failure on Refresh as a toast and still reloads", async () => {
+      const user = setup({ links: [link()], providers: [provider()], onWrite: (url) => (url.endsWith("/snapshot") ? fail("DESIGN_AUTH", "no token", 403) : undefined) });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Refresh" }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The design tool rejected your token or none is linked. Check My design tokens."));
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it("explains when the editor is not open", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      const user = setup({ links: [link()], providers: [provider()], session: () => fail("DESIGN_EDITOR_NOT_OPEN", "closed", 409) });
+      mount();
+      expect(await screen.findByText(/Live preview unavailable: Open the design in a signed-in editor first\./)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Open in editor" }));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open the design in a signed-in editor first."));
+      expect(open).not.toHaveBeenCalled();
+      open.mockRestore();
+    });
+  });
+
+  describe("permissions and credentials", () => {
+    it("shows previews but no write actions to a read-only user, and never asks for a session", async () => {
+      setup({ links: [link({ pinnedSnapshot: snap({ pinned: true, trigger: "proposal_submit" }) })], providers: [provider({ credential: unlinked })] });
+      mount({ canWrite: false });
+      const card = within(await screen.findByTestId("design-link"));
+      expect(card.getByRole("img", { name: /Latest snapshot/ })).toBeInTheDocument();
+      expect(card.getByTestId("pin-badge")).toBeInTheDocument();
+      for (const name of ["Open in editor", "Refresh", "Unlink"]) expect(card.queryByRole("button", { name })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Link design" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+      expect(writes()).toEqual([]);
+    });
+
+    it("prompts a writer without a credential to link a token", async () => {
+      setup({ links: [link()], providers: [provider({ credential: unlinked })] });
+      mount();
+      const note = await screen.findByRole("note");
+      expect(note).toHaveTextContent("You have not linked a design token yet");
+      expect(within(note).getByRole("link", { name: "Add your token under My design tokens." })).toHaveAttribute("href", "/settings/design-plugins");
+    });
+
+    it("does not prompt a writer who has a credential", async () => {
+      setup({ links: [link()], providers: [provider()] });
+      mount();
+      await screen.findByTestId("design-link");
+      expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Link design dialog", () => {
+    it("links a pasted URL to the proposal through the selected provider", async () => {
+      const user = setup({ links: [], providers: [provider()] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await user.type(dialog.getByLabelText("Design URL or ID"), "https://fake-design.example/file/abc");
+      await user.click(dialog.getByRole("button", { name: "Link" }));
+      await waitFor(() => expect(writes()).toContainEqual(["POST", "/api/design/links", { proposalUuid: PROPOSAL, providerId: "fake", url: "https://fake-design.example/file/abc" }]));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("offers Create new file when the provider can create, and links the created file", async () => {
+      const user = setup({ links: [], providers: [provider()] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await user.type(dialog.getByLabelText("Or create a new file"), "Checkout mockups");
+      await user.click(dialog.getByRole("button", { name: "Create new file" }));
+      await waitFor(() => expect(writes()).toContainEqual(["POST", "/api/design/links/create", { proposalUuid: PROPOSAL, providerId: "fake", title: "Checkout mockups" }]));
+    });
+
+    it("reloads the list after linking so the new link appears", async () => {
+      const world: World = { links: [], providers: [provider()] };
+      const user = setup(world);
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      world.links = [link({ title: "Checkout mockups" })];
+      await user.type(dialog.getByLabelText("Or create a new file"), "Checkout mockups");
+      await user.click(dialog.getByRole("button", { name: "Create new file" }));
+      expect(await screen.findByText("Checkout mockups")).toBeInTheDocument();
+    });
+
+    it("hides Create new file when the provider cannot create", async () => {
+      const user = setup({ links: [], providers: [provider({}, { create: false })] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(dialog.getByLabelText("Design URL or ID")).toBeInTheDocument();
+      expect(dialog.queryByRole("button", { name: "Create new file" })).not.toBeInTheDocument();
+      expect(dialog.queryByLabelText("Or create a new file")).not.toBeInTheDocument();
+    });
+
+    it("only offers enabled providers and says so when there are none", async () => {
+      const user = setup({ links: [], providers: [provider({ enabled: false })] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      expect(await screen.findByText(/No design provider is enabled yet/)).toBeInTheDocument();
+    });
+
+    it("keeps the dialog open and shows the provider's failure", async () => {
+      const user = setup({ links: [], providers: [provider()], onWrite: (url) => (url === "/api/design/links" ? fail("DESIGN_NOT_FOUND", "nope", 404) : undefined) });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      await user.type(dialog.getByLabelText("Design URL or ID"), "missing-1");
+      await user.click(dialog.getByRole("button", { name: "Link" }));
+      expect(await dialog.findByRole("alert")).toHaveTextContent("The design tool could not find that design.");
+    });
+
+    it("prompts for a token inside the dialog when the chosen provider has none", async () => {
+      const user = setup({ links: [], providers: [provider({ credential: unlinked })] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(dialog.getByRole("note")).toHaveTextContent("You have not linked a token for Fake design provider yet");
+    });
+  });
+
+  it("renders in another locale", async () => {
+    setup({ links: [], providers: [provider()] });
+    mount({ canWrite: true }, "zh");
+    expect(await screen.findByRole("button", { name: "关联设计稿" })).toBeInTheDocument();
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api-handler";
 import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
-import { DESIGN_PERMISSIONS, requireDesignPermission, requireWorkspaceAdmin } from "../permissions";
+import { DESIGN_PERMISSIONS, canWriteDesign, requireDesignPermission, requireWorkspaceAdmin } from "../permissions";
 
 const user = (workspaceAdmin?: boolean): UserAuthContext => ({ type: "user", companyUuid: "c", actorUuid: "u", workspaceAdmin });
 const agent: AgentAuthContext = { type: "agent", companyUuid: "c", actorUuid: "a", roles: ["admin"], permissions: ["project:admin"], agentName: "x" };
@@ -61,5 +61,24 @@ describe("requireDesignPermission", () => {
 
   it("refuses a super admin", () => {
     expect(refuses({ type: "super_admin", companyUuid: "c", actorUuid: "s" }, "read")).toBe(403);
+  });
+});
+
+describe("canWriteDesign", () => {
+  const writer: AgentAuthContext = { ...agent, permissions: [DESIGN_PERMISSIONS.write] };
+
+  it("lets an editor user write and keeps a project viewer read-only", () => {
+    expect(canWriteDesign(user(), true)).toBe(true);
+    expect(canWriteDesign(user(), false)).toBe(false);
+  });
+
+  it("requires the mapped write permission for an agent", () => {
+    expect(canWriteDesign(writer, true)).toBe(true);
+    expect(canWriteDesign(agent, true)).toBe(false);
+    expect(canWriteDesign(writer, false)).toBe(false);
+  });
+
+  it("gives a super admin no write access, as the services refuse it", () => {
+    expect(canWriteDesign({ type: "super_admin", companyUuid: "c", actorUuid: "s" } as never, true)).toBe(false);
   });
 });
