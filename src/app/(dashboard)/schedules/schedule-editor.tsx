@@ -30,7 +30,9 @@ import type { CreateScheduleInput, ScheduleTemplate } from "@/services/schedule.
 import { cronSummary } from "./cron-summary";
 import { DEFAULT_BUILDER_CRON, ScheduleBuilder } from "./schedule-builder";
 import { ScheduleCalendar } from "./schedule-calendar";
-import type { ScheduleDto, ScheduleProject } from "./schedule-types";
+import type { ResolvedAtTime } from "@/lib/at-time";
+import type { CreateAtJobInput } from "@/services/at-job.service";
+import type { AtJobDto, ScheduleDto, ScheduleProject } from "./schedule-types";
 import { scheduleRequest, ScheduleRequestError } from "./use-schedules";
 
 type Assignee = { uuid: string; name: string };
@@ -38,14 +40,16 @@ type RequestResult<T> =
   | { key: string; data: T }
   | { key: string; error: unknown };
 
-interface ScheduleEditorProps {
-  open: boolean;
+type AtPreview = Omit<ResolvedAtTime, "instant"> & { instant: string };
+
+type EditorProps = {
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
-  schedule: ScheduleDto | null;
   projects: ScheduleProject[];
-  onSave: (input: CreateScheduleInput) => Promise<void>;
-}
+} & (
+  | { schedule: ScheduleDto | null; onSave: (input: CreateScheduleInput) => Promise<void>; atJob?: never }
+  | { schedule: null; onSave?: never; atJob: { job: AtJobDto | null; save: (input: CreateAtJobInput) => Promise<void> } }
+);
 
 function builderModel(cron: string): CronModel | null {
   const parsed = parseCronModel(cron);
@@ -58,11 +62,15 @@ function canonicalCron(cron: string): string | null {
   return model ? serializeCronModel(model) : null;
 }
 
-export function ScheduleEditor({ open, ...props }: ScheduleEditorProps) {
+export function ScheduleEditor({ open, ...props }: EditorProps & { open: boolean }) {
   return open ? <EditorForm key={props.schedule?.uuid ?? "create"} {...props} /> : null;
 }
 
-function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave }: Omit<ScheduleEditorProps, "open">) {
+function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, projects, onSave, atJob }: EditorProps) {
+  const schedule = atJob ? atJob.job : recurring;
+  const at = useTranslations("schedules.at");
+  const [when, setWhen] = useState(atJob?.job?.runAt ?? "");
+  const oneTime = Boolean(atJob);
   const t = useTranslations("schedules.editor");
   const tCommon = useTranslations("common");
   const tPriority = useTranslations("priority");
@@ -73,7 +81,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [projectUuid, setProjectUuid] = useState(schedule?.projectUuid ?? "");
   const [assigneeUuid, setAssigneeUuid] = useState(schedule?.assigneeUuid ?? "");
   const [name, setName] = useState(schedule?.name ?? "");
-  const initialCron = schedule?.cron ?? DEFAULT_BUILDER_CRON;
+  const initialCron = recurring?.cron ?? DEFAULT_BUILDER_CRON;
   const [cron, setCron] = useState(initialCron);
   // Builder picks the cron text cannot round-trip (step 1, never-run dates) live in their own state.
   const [builderState, setBuilderState] = useState(() => builderModel(initialCron));
@@ -81,7 +89,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [advanced, setAdvanced] = useState(builderState === null);
   const [timezone, setTimezone] = useState(schedule?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
-  const [isDeploy, setIsDeploy] = useState(schedule?.isDeploy ?? false);
+  const [isDeploy, setIsDeploy] = useState(recurring?.isDeploy ?? false);
   const [title, setTitle] = useState(schedule?.template.title ?? "");
   const [description, setDescription] = useState(schedule?.template.description ?? "");
   const [priority, setPriority] = useState<NonNullable<ScheduleTemplate["priority"]>>(schedule?.template.priority ?? "medium");
@@ -95,7 +103,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ cause: unknown } | null>(null);
   const [assigneeResult, setAssigneeResult] = useState<RequestResult<Assignee[]> | null>(null);
-  const [previewResult, setPreviewResult] = useState<RequestResult<string[]> | null>(null);
+  const [previewResult, setPreviewResult] = useState<RequestResult<string[] | AtPreview> | null>(null);
   const previewCron = cron.trim();
   const previewTimezone = timezone.trim();
   const { model, cronIssue } = useMemo(() => ({
@@ -109,15 +117,27 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
     () => (previewCron && cronIssue === null ? cronSummary(previewCron, locale) ?? t("customSummary") : null),
     [previewCron, cronIssue, locale, t],
   );
-  const previewKey = JSON.stringify([previewCron, previewTimezone]);
+  const timeText = when.trim();
+  const previewKey = JSON.stringify(oneTime
+    ? { [/^\d{4}-\d{2}-\d{2}[T ]/.test(timeText) ? "local" : "when"]: timeText, timezone: previewTimezone }
+    : { cron: previewCron, timezone: previewTimezone });
+  const valid = oneTime ? Boolean(timeText && previewTimezone && timezoneValid) : cadenceValid;
   const preview = previewResult?.key === previewKey ? previewResult : null;
   const previewRejected = Boolean(preview && "error" in preview &&
     preview.error instanceof ScheduleRequestError && preview.error.reason);
   const options = assigneeResult?.key === projectUuid ? assigneeResult : null;
   const assignees = options && "data" in options ? options.data : [];
   const eligibleAssignee = assignees.some((agent) => agent.uuid === assigneeUuid);
-  const canSave = !saving && projectUuid && eligibleAssignee && name.trim() && previewCron &&
-    previewTimezone && cadenceValid && title.trim() && hasNonEmptyAcceptanceCriteria(criteria) && preview && "data" in preview;
+  const resolved = preview && "data" in preview && !Array.isArray(preview.data) ? preview.data : null;
+  const [expired, setExpired] = useState<AtPreview | null>(null);
+  useEffect(() => {
+    if (!resolved) return;
+    const remaining = Date.parse(resolved.instant) - Date.now();
+    if (remaining > 2_147_483_647) return;
+    const timer = window.setTimeout(() => setExpired(resolved), Math.max(0, remaining));
+    return () => window.clearTimeout(timer);
+  }, [resolved]);
+  const canSave = (!oneTime || (resolved && expired !== resolved)) && !saving && projectUuid && eligibleAssignee && name.trim() && valid && title.trim() && hasNonEmptyAcceptanceCriteria(criteria) && preview && "data" in preview;
 
   useEffect(() => {
     if (!projectUuid) return;
@@ -136,14 +156,14 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   }, [projectUuid]);
 
   useEffect(() => {
-    if (!cadenceValid) return;
+    if (!valid) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
-      void scheduleRequest<string[]>("/preview", {
+      void scheduleRequest<string[] | AtPreview>("/preview", {
         method: "POST",
-        body: JSON.stringify({ cron: previewCron, timezone: previewTimezone }),
+        body: previewKey,
         signal: controller.signal,
-      }).then((data) => {
+      }, oneTime ? "at-jobs" : "schedules").then((data) => {
         if (!controller.signal.aborted) setPreviewResult({ key: previewKey, data });
       }).catch((error: unknown) => {
         if (!controller.signal.aborted) {
@@ -155,7 +175,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [cadenceValid, previewCron, previewTimezone, previewKey]);
+  }, [valid, oneTime, previewKey]);
 
   function updateFromBuilder(next: CronModel) {
     setBuilderState(next);
@@ -175,17 +195,19 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSave) return;
+    if (resolved && Date.parse(resolved.instant) <= Date.now()) {
+      setExpired(resolved);
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
-      await onSave({
+      const input = {
         projectUuid,
         assigneeUuid,
         name: name.trim(),
-        cron: previewCron,
         timezone: previewTimezone,
         enabled,
-        isDeploy,
         template: {
           title: title.trim(),
           description: description || null,
@@ -193,7 +215,14 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
           storyPoints: storyPoints === "" ? null : Number(storyPoints),
           acceptanceCriteriaItems: criteria.filter((item) => item.description.trim()),
         },
-      });
+      };
+      if (atJob) {
+        if (!resolved) return;
+        // Freeze the preview so a relative phrase cannot drift while the template is edited.
+        await atJob.save({ ...input, local: resolved.instant });
+      } else {
+        await onSave({ ...input, cron: previewCron, isDeploy });
+      }
       onOpenChange(false);
     } catch (error) {
       setSaveError({ cause: error });
@@ -211,8 +240,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
       onCloseAutoFocus={onCloseAutoFocus}
       header={
         <>
-          <ScrollableDialogTitle>{t(schedule ? "editTitle" : "createTitle")}</ScrollableDialogTitle>
-          <ScrollableDialogDescription>{t("description")}</ScrollableDialogDescription>
+          <ScrollableDialogTitle>{atJob ? at(schedule ? "edit" : "create") : t(schedule ? "editTitle" : "createTitle")}</ScrollableDialogTitle>
+          <ScrollableDialogDescription>{atJob ? at("description") : t("description")}</ScrollableDialogDescription>
         </>
       }
       footer={
@@ -295,6 +324,14 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
             </div>
           </div>
 
+          {oneTime ? (
+            <div className="grid gap-2">
+              <Label htmlFor={`${formId}-when`}>{at("when")}</Label>
+              <Input id={`${formId}-when`} value={when} required maxLength={200}
+                onChange={(event) => setWhen(event.target.value)} aria-describedby={`${formId}-hint`} />
+              <p className="text-sm text-muted-foreground" id={`${formId}-hint`}>{at("hint")}</p>
+            </div>
+          ) : (
           <fieldset className="space-y-3" aria-labelledby={`${formId}-when`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span id={`${formId}-when`} className="text-sm font-medium">{t("when")}</span>
@@ -340,6 +377,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
               </p>
             )}
           </fieldset>
+          )}
           <div className="grid gap-2 sm:max-w-xs">
             <Label htmlFor={`${formId}-timezone`}>{t("timezone")}</Label>
             <Input
@@ -358,6 +396,20 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
             )}
           </div>
           <div className="space-y-1.5 rounded-md border bg-muted/40 p-3" aria-live="polite" aria-atomic="true">
+            {oneTime ? <>
+              <p className="text-sm font-medium">{at("resolved")}</p>
+              {valid && !preview && <p>{t("previewLoading")}</p>}
+              {valid && preview && "error" in preview && (
+                <p role="alert" className="text-destructive">{preview.error instanceof ScheduleRequestError
+                  ? preview.error.reason === "past" ? at("past") : preview.error.reason === "when" ? at("invalid") : t("previewError")
+                  : t("previewError")}</p>
+              )}
+              {resolved && <>
+                <time dateTime={resolved.instant}>{resolved.wallClock.replace("T", " ")} · {resolved.timezone}</time>
+                {resolved.adjustment !== "none" && <p>{at(resolved.adjustment)}</p>}
+                {expired === resolved && <p role="alert" className="text-destructive">{at("past")}</p>}
+              </>}
+            </> : <>
             {summary && (
               <div className="space-y-0.5">
                 <p className="text-sm font-medium">{summary}</p>
@@ -374,7 +426,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
                 {errorMessage(preview.error, "previewError")}
               </p>
             )}
-            {cadenceValid && preview && "data" in preview && (
+            {cadenceValid && preview && "data" in preview && Array.isArray(preview.data) && (
               <ol aria-labelledby={`${formId}-next-runs`} className="space-y-1 text-sm tabular-nums text-muted-foreground">
                 {preview.data.map((run) => (
                   <li key={run}>
@@ -389,9 +441,10 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
                 ))}
               </ol>
             )}
+            </>}
           </div>
           {/* Stays mounted while the preview reloads or fails transiently, so the paged month survives edits. */}
-          {!previewRejected && (
+          {!oneTime && !previewRejected && (
             <ScheduleCalendar cron={cronIssue === null ? previewCron : ""} timezone={previewTimezone} />
           )}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -399,10 +452,10 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule, projects, onSave
               <Switch id={`${formId}-enabled`} checked={enabled} onCheckedChange={setEnabled} />
               <Label htmlFor={`${formId}-enabled`}>{t("enabled")}</Label>
             </div>
-            <div className="flex items-center gap-2">
+            {!oneTime && <div className="flex items-center gap-2">
               <Switch id={`${formId}-deployment`} checked={isDeploy} onCheckedChange={setIsDeploy} />
               <Label htmlFor={`${formId}-deployment`}>{tCommon("deployment")}</Label>
-            </div>
+            </div>}
           </div>
         </fieldset>
 

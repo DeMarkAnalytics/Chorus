@@ -41,3 +41,9 @@ export interface ScheduleOptions {
   projects: ScheduleProject[];
   assignees: { uuid: string; name: string }[];
 }
+
+export interface AtJobDto extends Pick<ScheduleDto, "uuid" | "projectUuid" | "assigneeUuid" | "name" | "timezone" | "enabled" | "template"> {
+  state: "pending" | "missed";
+  runAt: string;
+  lastError: string | null;
+}

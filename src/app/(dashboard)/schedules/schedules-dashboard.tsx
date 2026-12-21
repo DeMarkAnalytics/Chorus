@@ -15,6 +15,9 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { DeploymentBadge } from "@/components/deployment-badge";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { templateValues } from "./template-values";
+import { AtJobs } from "./at-jobs";
 import { ScheduleEditor } from "./schedule-editor";
 import { ScheduleHistory } from "./schedule-history";
 import { CronSummary } from "./schedule-display";
@@ -25,31 +28,19 @@ import {
 import { VIEW_MODES, ViewModeToggle, type ViewMode } from "@/components/view-mode-toggle";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
-import type { CreateScheduleInput, ScheduleTemplate, UpdateScheduleInput } from "@/services/schedule.service";
+import type { CreateScheduleInput, UpdateScheduleInput } from "@/services/schedule.service";
 import type { ScheduleDto, ScheduleRunDto } from "./schedule-types";
 import { scheduleRequest, ScheduleRequestError, useSchedules } from "./use-schedules";
 
 type Action = "run" | "pause" | "resume" | "delete";
 const ALL_PROJECTS = "all";
 export const SCHEDULES_VIEW_MODE_KEY = "chorus_schedules_view_mode";
-function templateValues(template: ScheduleTemplate) {
-  return {
-    title: template.title,
-    description: template.description || null,
-    priority: template.priority ?? "medium",
-    storyPoints: template.storyPoints ?? null,
-    acceptanceCriteriaItems: template.acceptanceCriteriaItems.map(({ description, required }) => ({
-      description,
-      required: required ?? true,
-    })),
-  };
-}
-
 export function SchedulesDashboard({
-  canViewSchedules, checkingAccess, refreshSession,
+  canViewSchedules, checkingAccess, refreshSession, initialAtJobs = false,
 }: {
   canViewSchedules: boolean;
   checkingAccess: boolean;
+  initialAtJobs?: boolean;
   refreshSession?: () => Promise<boolean>;
 }) {
   const t = useTranslations("schedules");
@@ -182,6 +173,15 @@ export function SchedulesDashboard({
 
   return (
     <section className="min-w-0 space-y-5 p-4 md:p-6" aria-labelledby="schedules-heading">
+      <Tabs defaultValue={initialAtJobs ? "at-jobs" : "recurring"}>
+        <TabsList aria-label={t("title")}>
+          <TabsTrigger value="recurring">{t("at.recurring")}</TabsTrigger>
+          <TabsTrigger value="at-jobs">{t("at.tab")}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="at-jobs">
+          <AtJobs projects={projects} refreshSession={refreshSession} />
+        </TabsContent>
+        <TabsContent value="recurring" className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 id="schedules-heading" className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
           <CalendarClock aria-hidden="true" className="size-6" /> {t("title")}
@@ -310,6 +310,8 @@ export function SchedulesDashboard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }

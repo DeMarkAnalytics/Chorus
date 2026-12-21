@@ -143,7 +143,7 @@ function getEntityPath(notification: Notification): string {
   }
   switch (entityType) {
     case "at_job":
-      return "/schedules";
+      return "/schedules?tab=at-jobs";
     case "system":
       return "/pending";
     case "task":
