@@ -159,8 +159,6 @@
       "right": 0.72
     },
     "walls": {
-      "fullHeightM": 2.4,
-      "halfHeightM": 1,
       "fullWallEdges": [
         "north",
         "west"
@@ -168,7 +166,7 @@
     },
     "limits": {
       "maxTris": 3000,
-      "maxGlbBytes": 1048576,
+      "maxGlbBytes": 1000000,
       "maxTexturePx": 1024
     },
     "meshy": {
@@ -654,10 +652,6 @@
         1
       ],
       "frame": "X",
-      "edges": [
-        "north",
-        "west"
-      ],
       "drawn": {
         "base": "cream",
         "skirting": {

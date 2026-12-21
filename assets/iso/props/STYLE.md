@@ -2,11 +2,13 @@
 
 Readable copy of the approved art direction (PRD b7c76bd0, *Isometric art direction*, with the style-mock
 corrections BillW approved on 2026-12-17). The data the pipeline and renderer read is
-[`art-direction.json`](./art-direction.json); if the two disagree, the JSON wins and this page is out of date.
+[`art-direction.json`](./art-direction.json); if the two disagree, the JSON wins and this page is out of date. The
+camera, light rig and caps are owned by `scripts/iso-assets/camera.mjs` and `lib.mjs`; the JSON mirrors them and
+its unit test fails if they drift.
 
 ## Look
 - Stylised low-poly, toy-like and Sims-adjacent: simple readable shapes, bevelled edges, smooth colour areas, light texture.
-- At most **3,000 triangles**, GLB under 1 MB, 1K textures. Meshy preview at `target_polycount` 3000, then refine with texture.
+- At most **3,000 triangles**, GLB under 1 MB (1,000,000 B), 1K textures. Meshy preview at `target_polycount` 3000, then refine with texture.
 - No text, logos, UI on screens or fine clutter. Monitors and arcade screens are flat screen teal.
 
 ## Palette (fixed in light and dark themes; only the canvas background follows the theme)
