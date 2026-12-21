@@ -2190,12 +2190,14 @@
       "title": "Permissions",
       "description": "Start from a preset, or customize the permission matrix directly.",
       "presetLabel": "Preset",
+      "presetDesigner": "Designer",
       "presetAdmin": "Admin",
       "presetPm": "PM",
       "presetDev": "Developer",
       "presetCustom": "Custom",
       "resourceHeader": "Resource",
       "resources": {
+        "design": "Design",
         "idea": "Idea",
         "proposal": "Proposal",
         "document": "Document",
@@ -2208,6 +2210,7 @@
         "admin": "Admin"
       },
       "help": {
+        "designer": "Read ideas and proposals, edit documents and designs.",
         "admin": "Full access across all resources, including approve / verify / reopen. Recommended for administrative agents.",
         "pm": "Plan and drive work: manage ideas, proposals, documents, tasks, and projects. No approval or verification authority.",
         "dev": "Execute work: read ideas, proposals, documents, and projects; create and update tasks. Cannot approve or verify.",
@@ -2770,6 +2773,7 @@
     },
     "roles": {
       "admin": "Workspace Admin",
+      "designer": "Designer",
       "member": "Member"
     },
     "statuses": {

@@ -41,15 +41,15 @@ export function validateLocalPassword(value: unknown): asserts value is string {
 export function publicLocalUser(user: User): LocalUserDto {
   return {
     uuid: user.uuid, companyUuid: user.companyUuid, username: user.username ?? "",
-    email: user.localEmail ?? user.email ?? "", name: user.name, workspaceAdmin: user.workspaceAdmin,
+    email: user.localEmail ?? user.email ?? "", name: user.name, workspaceAdmin: user.workspaceAdmin, designer: user.designer,
     status: user.status as LocalUserStatus, createdAt: user.createdAt.toISOString(),
   };
 }
 const nameSchema = z.string().trim().min(1).max(200);
 const invitationNameSchema = z.string().trim().max(200).transform(value => value || undefined).optional();
 const initialAdminSchema = z.object({ username: z.unknown(), email: z.unknown(), name: invitationNameSchema }).strict();
-const createSchema = z.object({ username: z.unknown(), email: z.unknown(), name: invitationNameSchema, workspaceAdmin: z.boolean().optional() }).strict();
-const updateSchema = z.object({ username: z.string().optional(), email: z.string().optional(), name: nameSchema.optional(), workspaceAdmin: z.boolean().optional(), status: z.enum(["active", "disabled"]).optional() }).strict().refine(v => Object.keys(v).length > 0);
+const createSchema = z.object({ username: z.unknown(), email: z.unknown(), name: invitationNameSchema, designer: z.boolean().optional(), workspaceAdmin: z.boolean().optional() }).strict();
+const updateSchema = z.object({ username: z.string().optional(), email: z.string().optional(), name: nameSchema.optional(), designer: z.boolean().optional(), workspaceAdmin: z.boolean().optional(), status: z.enum(["active", "disabled"]).optional() }).strict().refine(v => Object.keys(v).length > 0);
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success) throw invalid("Invalid account input");
@@ -115,7 +115,7 @@ async function issueToken(tx: Tx, user: User, purpose: CredentialPurpose): Promi
 async function insertInvitedUser(tx: Tx, companyUuid: string, input: ReturnType<typeof createInput>) {
   return tx.user.create({ data: {
     companyUuid, oidcSub: `local_${randomUUID()}`, authType: "local", username: input.username,
-    email: input.email, localEmail: input.email, name: input.name, workspaceAdmin: input.workspaceAdmin ?? false, status: "invited",
+    email: input.email, localEmail: input.email, name: input.name, designer: input.designer ?? false, workspaceAdmin: input.workspaceAdmin ?? false, status: "invited",
   } });
 }
 
@@ -252,7 +252,7 @@ export async function updateLocalUser(auth: AuthContext, uuid: string, input: un
     await guardLastAdmin(tx, current, { workspaceAdmin: body.workspaceAdmin ?? current.workspaceAdmin, status: status ?? current.status });
     // Every account edit revokes sessions and stale links, including identity changes.
     const user = await tx.user.update({ where: { uuid: current.uuid }, data: {
-      username, localEmail: email, email, name: body.name, workspaceAdmin: body.workspaceAdmin, status,
+      username, localEmail: email, email, name: body.name, designer: body.designer, workspaceAdmin: body.workspaceAdmin, status,
       sessionVersion: { increment: 1 },
     } });
     await tx.userCredentialToken.deleteMany({ where: { companyUuid: auth.companyUuid, userUuid: uuid } });
@@ -328,7 +328,7 @@ export async function acceptLocalCredential(input: unknown): Promise<{ accepted:
 export async function getUserAccountState(companyUuid: string, userUuid: string, db: Pick<typeof prisma, "user"> = prisma) {
   const user = await db.user.findFirst({ where: { uuid: userUuid, companyUuid }, select: {
     uuid: true, companyUuid: true, email: true, name: true, username: true,
-    authType: true, status: true, sessionVersion: true, deletedAt: true, workspaceAdmin: true,
+    authType: true, status: true, sessionVersion: true, deletedAt: true, designer: true, workspaceAdmin: true,
     company: { select: { localAuthEnabled: true, oidcEnabled: true } },
   } });
   return user;

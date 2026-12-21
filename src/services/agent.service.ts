@@ -4,7 +4,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { generateApiKey } from "@/lib/api-key";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { assignedPermissions, reassignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
@@ -105,6 +105,7 @@ export async function createAgent({
   systemPrompt,
   permissions,
 }: AgentCreateParams) {
+  const grants = assignedPermissions(roles, permissions);
   return prisma.agent.create({
     data: {
       companyUuid,
@@ -113,7 +114,7 @@ export async function createAgent({
       ownerUuid,
       persona,
       systemPrompt,
-      ...(permissions !== undefined && { permissions }),
+      ...((permissions !== undefined || grants.length > 0) && { permissions: grants }),
     },
     select: {
       uuid: true,
@@ -130,20 +131,26 @@ export async function createAgent({
 
 // Update Agent (by UUID, optionally scoped by company)
 export async function updateAgent(uuid: string, data: AgentUpdateParams, companyUuid?: string) {
-  // If companyUuid provided, verify agent belongs to company first
-  if (companyUuid) {
+  const preserveCustom = data.roles !== undefined && data.permissions === undefined;
+  let previous: string[] = [];
+  if (companyUuid || preserveCustom) {
     const agent = await prisma.agent.findFirst({
       where: { uuid, companyUuid, builtInKind: null },
-      select: { uuid: true },
+      select: { uuid: true, ...(preserveCustom && { permissions: true }) },
     });
     if (!agent) {
       throw new Error("Agent not found");
     }
+    previous = agent.permissions ?? [];
   }
 
   const { companyUuid: tenant, ...agent } = await prisma.agent.update({
-    where: { uuid },
-    data,
+    // A concurrent permission edit must not be overwritten by the earlier read.
+    where: { uuid, ...(preserveCustom && { permissions: { equals: previous } }) },
+    data: data.roles === undefined ? data : {
+      ...data,
+      permissions: reassignedPermissions(data.roles, data.permissions, previous),
+    },
     select: {
       companyUuid: true,
       uuid: true,

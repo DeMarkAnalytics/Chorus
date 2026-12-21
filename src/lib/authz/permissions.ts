@@ -14,6 +14,30 @@ export function isValidPermission(value: string): value is Permission {
   return PERMISSION_SET.has(value);
 }
 
+// PM and admin predate design. Persist their design defaults only when a
+// role is assigned, so resolving an existing key never opts its agent in.
+export function assignedPermissions(
+  roles: readonly string[],
+  custom: readonly string[] = [],
+): string[] {
+  const grants = new Set(custom);
+  for (const role of roles) {
+    if (role === "admin" || role === "admin_agent") grants.add("design:admin");
+    if (role === "pm" || role === "pm_agent") grants.add("design:read");
+  }
+  return [...grants];
+}
+
+// A roles-only reassignment replaces prior design grants, including on
+// downgrade. Keep unrelated custom grants unless a replacement was supplied.
+export function reassignedPermissions(
+  roles: readonly string[],
+  custom: readonly string[] | undefined,
+  previous: readonly string[],
+): string[] {
+  return assignedPermissions(roles, custom ?? previous.filter(p => !p.startsWith("design:")));
+}
+
 export function computeEffectivePermissions(
   roles: readonly string[] | null | undefined,
   customPermissions: readonly string[] | null | undefined,
@@ -25,7 +49,10 @@ export function computeEffectivePermissions(
       const normalized = role.endsWith("_agent") ? role : `${role}_agent`;
       const preset = ROLE_PRESETS[normalized as PresetKey];
       if (preset) {
-        for (const p of preset) result.add(p);
+        for (const p of preset) {
+          if (p.startsWith("design:") && normalized !== "designer_agent") continue;
+          result.add(p);
+        }
       }
     }
   }
@@ -36,6 +63,9 @@ export function computeEffectivePermissions(
     }
   }
 
+  // Only design grants are hierarchical. Other resources use independent bits.
+  if (result.has("design:admin")) result.add("design:write");
+  if (result.has("design:write")) result.add("design:read");
   return result;
 }
 
@@ -60,4 +90,12 @@ export function groupPermissionsByResource(
     if (actions) actions.sort((a, b) => ACTIONS.indexOf(a) - ACTIONS.indexOf(b));
   }
   return grouped;
+}
+
+// Workspace administrators own design configuration. Project access remains
+// independently scoped and never confers company-wide credential access.
+export function humanDesignPermissions(user: { workspaceAdmin?: boolean; designer?: boolean }) {
+  if (user.workspaceAdmin) return computeEffectivePermissions([], ["design:admin"]);
+  if (user.designer) return computeEffectivePermissions(["designer_agent"], []);
+  return computeEffectivePermissions([], ["design:read"]);
 }

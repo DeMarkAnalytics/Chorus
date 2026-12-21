@@ -26,6 +26,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+it("allows a workspace admin to grant and revoke designer independently", async () => {
+  for (const designer of [true, false]) {
+    const result = await service.updateLocalUser(localAuth, fixture.target.uuid, { designer });
+    expect(result.user).toMatchObject({ designer, workspaceAdmin: false });
+  }
+});
+
 function expectLocked() {
   const { tx } = fixture;
   expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
@@ -117,7 +124,7 @@ describe("local identity and password contracts", () => {
     expect(service.normalizeLocalUsername(account.username)).toBe("alice");
     expect(service.normalizeLocalEmail(account.email)).toBe("alice@example.com");
     const dto = service.publicLocalUser(makeLocalUser());
-    expect(dto).toEqual({ uuid: "target-a", companyUuid: "tenant-a", username: "alice", email: "alice@example.com", name: "Alice", workspaceAdmin: false, status: "active", createdAt: "2026-10-15T00:00:00.000Z" });
+    expect(dto).toEqual({ uuid: "target-a", companyUuid: "tenant-a", username: "alice", email: "alice@example.com", name: "Alice", designer: false, workspaceAdmin: false, status: "active", createdAt: "2026-10-15T00:00:00.000Z" });
     expectNoSecrets(dto);
   });
   it.each([null, "ab", "@alice", "alice@example.com", "汉字用户", "a".repeat(65), "-alice", "ali ce"])("rejects invalid username %j", value => {

@@ -32,7 +32,7 @@ AuthContext = UserAuthContext | AgentAuthContext | SuperAdminAuthContext
 | Context Type | `type` field | Key fields | Produced by |
 |---|---|---|---|
 | `UserAuthContext` | `"user"` | `companyUuid`, `actorUuid`, `email`, `name` | OIDC, Default Auth, Workspace Local Auth |
-| `AgentAuthContext` | `"agent"` | `companyUuid`, `actorUuid`, `roles[]` (preset selector), `permissions[]` (effective 15-bit set), `agentName`, `ownerUuid` | API Key |
+| `AgentAuthContext` | `"agent"` | `companyUuid`, `actorUuid`, `roles[]` (preset selector), `permissions[]` (effective 18-bit set), `agentName`, `ownerUuid` | API Key |
 | `SuperAdminAuthContext` | `"super_admin"` | `email` (no companyUuid) | Super Admin cookie |
 
 Downstream code uses type guards to branch on context type:
@@ -74,21 +74,28 @@ The legacy `hasRole(auth, "pm")` helper still exists for back-compat, but new co
 2. `getAuthContext()` detects the `cho_` prefix
 3. `validateApiKey(token)` hashes the token with SHA-256 and looks up `prisma.apiKey` by `keyHash`
 4. Checks: not revoked, not expired
-5. Returns `AgentAuthContext` with the agent's `roles` (preset selector), `permissions` (effective 15-bit set — preset expansion ∪ custom), `companyUuid`, `actorUuid`
+5. Returns `AgentAuthContext` with the agent's `roles` (preset selector), `permissions` (effective 18-bit set — assigned grants plus custom permissions and design inheritance), `companyUuid`, `actorUuid`
 
 **Key generation**: `generateApiKey()` creates `cho_<32-byte-random-base64url>`. The raw key is shown once at creation time; only the SHA-256 hash is stored in the database.
 
 **Security**: Comparison uses `crypto.timingSafeEqual()` to prevent timing attacks.
 
-**Agent permissions** determine which MCP tools are registered. Each Agent carries a **15-bit permission matrix** (5 resources × 3 actions). `roles[]` only selects one of three presets; the real authorization source is the effective `permissions[]` set (preset expansion ∪ custom permissions). See [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the full matrix.
+**Agent permissions** determine which MCP tools are registered. Each Agent carries an **18-bit permission matrix** (6 resources (`idea`, `proposal`, `document`, `task`, `project`, `design`) × 3 actions (`read`, `write`, `admin`)). `roles[]` only selects one or more of four presets; the real authorization source is the effective `permissions[]` set (assigned grants plus custom permissions and design inheritance). See [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the full matrix.
 
 **Role Preset → Expanded Permissions** (see `src/lib/authz/presets.ts`):
 
 | Preset | Expanded Permissions | Representative Tools |
 |---|---|---|
-| `developer_agent` | `*:read` + `task:write` (6 perms) | Task claim/release, submit for verify, report work, sessions |
-| `pm_agent` | `*:read` + `idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` (10 perms) | Proposal/document/task creation, draft management, assignment |
-| `admin_agent` | All 15 perms (`*:read` + `*:write` + `*:admin`) | Approve/reject proposals, verify/reopen/close tasks, delete entities |
+| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write` (6 effective) | Execute tasks and report work |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` (includes `design:read`) (6 effective) | Edit designs and documents without task or proposal write access |
+| `pm_agent` | All six reads plus `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` (11 effective) | Draft proposals, assign work and preview designs |
+| `admin_agent` | All 18 permissions | Approve proposals, verify tasks and administer designs |
+
+Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
+
+Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+
+Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
 Custom agents layer additional permission bits on top of any preset (e.g. a Developer agent with `task:admin` to self-verify, or a read-only auditor with only `*:read`). MCP tool visibility is driven by the effective set; REST routes gate via `requireAgentPermission("resource:action", ...)`.
 

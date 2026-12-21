@@ -58,6 +58,7 @@ describe("design plugins settings page", () => {
     setup(providers({ canConfigure: false }, { config: undefined }));
     mount();
     expect(await screen.findByRole("note")).toHaveTextContent("needs a workspace admin");
+    expect(screen.queryByRole("heading", { name: "My design tokens" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("MCP URL override (optional)")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Disable/ })).not.toBeInTheDocument();
   });

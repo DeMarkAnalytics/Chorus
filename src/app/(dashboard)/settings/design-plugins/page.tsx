@@ -323,12 +323,14 @@ export default function DesignPluginsSettingsPage() {
                 : data.providers.map((p) => <ProviderAdminCard key={p.id} provider={p} onChanged={load} />)}
             </section>
 
-            <section className="space-y-3" aria-labelledby="dp-tokens">
-              <h2 id="dp-tokens" className="text-lg font-semibold">{t("tokensTitle")}</h2>
-              <p className="text-sm text-muted-foreground">{t("tokensDesc")}</p>
-              {enabled.length === 0 ? <p className="text-sm text-muted-foreground">{t("noEnabled")}</p>
-                : enabled.map((p) => <TokenCard key={p.id} provider={p} storageAvailable={data.credentialStorage} onChanged={load} />)}
-            </section>
+            {data.canConfigure && (
+              <section className="space-y-3" aria-labelledby="dp-tokens">
+                <h2 id="dp-tokens" className="text-lg font-semibold">{t("tokensTitle")}</h2>
+                <p className="text-sm text-muted-foreground">{t("tokensDesc")}</p>
+                {enabled.length === 0 ? <p className="text-sm text-muted-foreground">{t("noEnabled")}</p>
+                  : enabled.map((p) => <TokenCard key={p.id} provider={p} storageAvailable={data.credentialStorage} onChanged={load} />)}
+              </section>
+            )}
 
             <section className="space-y-3" aria-labelledby="dp-connect">
               <h2 id="dp-connect" className="text-lg font-semibold">{t("connectTitle")}</h2>

@@ -12,6 +12,9 @@ import {
 import { ROLE_PRESETS, type PresetKey } from "@/lib/authz/presets";
 import { ALL_PERMISSIONS, type Permission } from "@/lib/authz/types";
 
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.scrollIntoView ??= () => {};
+
 // Use real translations so we're asserting on user-visible copy and catch any
 // missing keys as a test failure.
 vi.mock("next-intl", async () => {
@@ -90,7 +93,20 @@ function checkedCount(): number {
 }
 
 describe("AgentPermissionPicker", () => {
-  it("renders all 15 checkboxes with a Card + Select scaffold", () => {
+  it("selects Designer and exposes each design grant in custom mode", async () => {
+    const change = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "custom", permissions: [] }} onChange={change} />);
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByText("Designer"));
+    expect(change).toHaveBeenLastCalledWith({ preset: "designer_agent", roles: ["designer_agent"], permissions: [] });
+    expect(cellCheckbox("Design", "Write").getAttribute("data-state")).toBe("checked");
+    expect(cellCheckbox("Design", "Admin").getAttribute("data-state")).toBe("unchecked");
+    await user.click(cellCheckbox("Design", "Read"));
+    expect(change.mock.lastCall?.[0].permissions).toContain("design:read");
+  });
+
+  it("renders all 18 checkboxes with a Card + Select scaffold", () => {
     render(
       <Harness
         initial={{
@@ -100,9 +116,9 @@ describe("AgentPermissionPicker", () => {
       />,
     );
 
-    // Picker mounts, all 15 permission cells present.
+    // Picker mounts, all 18 permission cells present.
     expect(screen.getByTestId("agent-permission-picker")).toBeTruthy();
-    expect(screen.getAllByRole("checkbox")).toHaveLength(15);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(18);
 
     // Headers rendered via translations.
     expect(screen.getByText("Resource")).toBeTruthy();
@@ -113,7 +129,7 @@ describe("AgentPermissionPicker", () => {
     expect(screen.getByRole("columnheader", { name: "Admin" })).toBeTruthy();
   });
 
-  it("admin preset renders all 15 boxes checked", () => {
+  it("admin preset renders all 18 boxes checked", () => {
     render(
       <Harness
         initial={{
@@ -122,10 +138,10 @@ describe("AgentPermissionPicker", () => {
         }}
       />,
     );
-    expect(checkedCount()).toBe(15);
+    expect(checkedCount()).toBe(18);
   });
 
-  it("pm preset checks 10 boxes; admin column is interactive but unchecked", () => {
+  it("pm preset checks 11 boxes; admin column is interactive but unchecked", () => {
     render(
       <Harness
         initial={{
@@ -134,7 +150,7 @@ describe("AgentPermissionPicker", () => {
         }}
       />,
     );
-    expect(checkedCount()).toBe(10);
+    expect(checkedCount()).toBe(11);
 
     // Admin column is interactive even on pm preset — users can freely extend
     // a preset with extra bits without switching to Custom first.
@@ -214,7 +230,7 @@ describe("AgentPermissionPicker", () => {
     expect(payload.permissions).toContain("task:read");
     expect(payload.permissions).toContain("proposal:admin");
     expect(payload.permissions).not.toContain("task:write");
-    expect(payload.permissions).toHaveLength(14);
+    expect(payload.permissions).toHaveLength(17);
 
     // Admin column is interactive in every mode.
     expect((cellCheckbox("Task", "Admin") as HTMLButtonElement).disabled).toBe(
@@ -250,7 +266,7 @@ describe("AgentPermissionPicker", () => {
     expect(payload.permissions).toContain("proposal:write");
   });
 
-  it("readOnly disables all 15 checkboxes and the preset dropdown", () => {
+  it("readOnly disables all 18 checkboxes and the preset dropdown", () => {
     render(
       <Harness
         initial={{
@@ -263,7 +279,7 @@ describe("AgentPermissionPicker", () => {
 
     // All checkboxes disabled.
     const boxes = screen.getAllByRole("checkbox");
-    expect(boxes).toHaveLength(15);
+    expect(boxes).toHaveLength(18);
     for (const b of boxes) {
       expect((b as HTMLButtonElement).disabled).toBe(true);
     }
@@ -336,7 +352,7 @@ describe("AgentPermissionPicker", () => {
     await user.click(cellCheckbox("Task", "Write"));
 
     const custom = onChange.mock.calls[0]![0] as AgentPermissionPickerChange;
-    // Contract check: custom mode always uses roles=[] permissions=[...15 bits subset]
+    // Contract check: custom mode always uses roles=[] permissions=[...18 bits subset]
     expect(custom.preset).toBe("custom");
     expect(custom.roles).toEqual([]);
     for (const p of custom.permissions) {

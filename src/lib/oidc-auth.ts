@@ -89,6 +89,7 @@ export async function verifyOidcAccessToken(
       type: "user",
       companyUuid: company.uuid,
       actorUuid: user.uuid,
+      designer: user.designer,
       email: user.email || oidcPayload.email,
       name: user.name || oidcPayload.name,
     };

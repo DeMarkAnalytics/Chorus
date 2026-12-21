@@ -63,9 +63,19 @@ describe("config routes", () => {
 });
 
 describe("credential routes", () => {
-  it("lets a user and an agent (Chorus API key context) set, read and revoke their own token", async () => {
+  it("denies member and designer credential changes", async () => {
     await enable();
-    for (const auth of [regular, agent]) {
+    for (const auth of [regular, { ...regular, designer: true }]) {
+      as(auth);
+      expect((await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "write" }), ctx)).status).toBe(403);
+      expect((await deleteCredential(req("/api/design/credentials/fake", "DELETE"), ctx)).status).toBe(403);
+    }
+    expect(memoryPrisma.designCredential.all()).toEqual([]);
+  });
+
+  it("lets a workspace admin and an agent (Chorus API key context) set, read and revoke their own token", async () => {
+    await enable();
+    for (const auth of [admin, agent]) {
       as(auth);
       const put = await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "write" }), ctx);
       const text = await put.text();
@@ -95,7 +105,7 @@ describe("credential routes", () => {
 
   it("only a workspace admin may list or revoke another actor's token", async () => {
     await enable();
-    as(regular);
+    as({ ...regular, workspaceAdmin: true });
     await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx);
     const other = "/api/design/credentials/fake?actorType=user&actorUuid=user-1";
     for (const auth of [agent, projectAdmin]) {
@@ -114,7 +124,7 @@ describe("credential routes", () => {
   });
 
   it("409 when the provider is not enabled", async () => {
-    as(regular);
+    as(admin);
     expect((await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx)).status).toBe(409);
   });
 });
@@ -123,9 +133,10 @@ describe("GET /api/design/providers", () => {
   it("lists providers, own credential status and the connection hint (honouring mcpUrl) without secrets", async () => {
     as(admin);
     await putConfig(req("/api/design/config/fake", "PUT", { enabled: true, config: { mcpUrl: "https://mcp.example.com/override" } }), ctx);
-    as(regular);
+    as({ ...regular, workspaceAdmin: true });
     await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx);
 
+    as(regular);
     const text = await (await getProviders(req("/api/design/providers"), noCtx)).text();
     expect(text).not.toContain(TOKEN);
     const data = JSON.parse(text).data;

@@ -2,12 +2,13 @@
 // Agents API - List and Create (ARCHITECTURE.md §5.1)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { ROLE_PRESETS } from "@/lib/authz/presets";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { isValidPermission, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { isValidPermission, assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 
 // GET /api/agents - List Agents
 export const GET = withErrorHandler(async (request: NextRequest) => {
@@ -94,12 +95,12 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     return errors.validationError({ name: "Name is required" });
   }
 
-  const validRoles = ["pm_agent", "developer_agent", "admin_agent"];
+  const validRoles = Object.keys(ROLE_PRESETS);
   const roles = body.roles || ["developer_agent"];
   for (const role of roles) {
     if (!validRoles.includes(role)) {
       return errors.validationError({
-        roles: "Roles must be pm_agent, developer_agent, or admin_agent",
+        roles: `Roles must be one of ${validRoles.join(", ")}`,
       });
     }
   }
@@ -117,7 +118,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       companyUuid: auth.companyUuid,
       name: body.name.trim(),
       roles,
-      permissions,
+      permissions: assignedPermissions(roles, permissions),
       persona: body.persona?.trim() || null,
       systemPrompt: body.systemPrompt?.trim() || null,
       ownerUuid: auth.actorUuid,
