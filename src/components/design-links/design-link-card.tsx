@@ -37,9 +37,12 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
   // A new snapshot reloads the session so an embed URL that expired is replaced.
   const latestSnapshotUuid = link.latestSnapshot?.uuid;
   useEffect(() => {
-    if (!canWrite || !embeddable) return;
-    let cancelled = false;
     setSessionError("");
+    if (!canWrite || !embeddable) {
+      setSession(null);
+      return;
+    }
+    let cancelled = false;
     designApi.session(link.uuid).then(
       (data) => !cancelled && setSession(data),
       (error) => {
