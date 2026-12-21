@@ -2190,12 +2190,14 @@
       "title": "权限",
       "description": "从预设开始，或直接自定义权限矩阵。",
       "presetLabel": "预设",
+      "presetDesigner": "设计师",
       "presetAdmin": "管理员",
       "presetPm": "产品经理",
       "presetDev": "开发者",
       "presetCustom": "自定义",
       "resourceHeader": "资源",
       "resources": {
+        "design": "设计",
         "idea": "想法",
         "proposal": "提案",
         "document": "文档",
@@ -2208,6 +2210,7 @@
         "admin": "管理"
       },
       "help": {
+        "designer": "阅读想法和提案，编辑文档和设计。",
         "admin": "对所有资源拥有完整权限，包含审批 / 验收 / 重开。推荐用于管理员 Agent。",
         "pm": "推进工作：管理想法、提案、文档、任务、项目。没有审批或验收权限。",
         "dev": "执行工作：可读取想法、提案、文档与项目；可创建与更新任务。无审批或验收权限。",
@@ -2770,6 +2773,7 @@
     },
     "roles": {
       "admin": "工作区管理员",
+      "designer": "设计师",
       "member": "成员"
     },
     "statuses": {

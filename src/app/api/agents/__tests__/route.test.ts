@@ -61,6 +61,22 @@ beforeEach(() => {
 });
 
 describe("POST /api/agents", () => {
+  it("accepts a designer without task or design administration grants", async () => {
+    const input = { name: "Designer", roles: ["designer_agent"] };
+    mockPrisma.agent.create.mockResolvedValue({
+      ...input, uuid: agentUuid, permissions: [], persona: null, systemPrompt: null,
+      ownerUuid: userUuid, createdAt: new Date(),
+    });
+    const res = await POST(jsonRequest("/api/agents", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
+    }), emptyCtx);
+    const body = await res.json();
+    expect(body.data.roles).toEqual(input.roles);
+    expect(new Set(body.data.effectivePermissions)).toEqual(new Set([
+      "idea:read", "proposal:read", "document:read", "document:write", "design:read", "design:write",
+    ]));
+  });
+
   it("creates an agent with empty permissions by default and returns roles/permissions/effectivePermissions", async () => {
     mockPrisma.agent.create.mockResolvedValue({
       uuid: agentUuid,
@@ -159,7 +175,7 @@ describe("POST /api/agents", () => {
 
     expect(res.status).toBe(422);
     expect(body.success).toBe(false);
-    expect(body.error.details?.roles).toMatch(/pm_agent, developer_agent, or admin_agent/);
+    expect(body.error.details?.roles).toMatch(/designer_agent/);
     expect(mockPrisma.agent.create).not.toHaveBeenCalled();
   });
 
@@ -310,12 +326,15 @@ describe("PATCH /api/agents/[uuid]", () => {
     expect(new Set(body.data.effectivePermissions)).toContain("document:write");
   });
 
-  it("updates roles independently without touching permissions", async () => {
+  it.each([
+    { role: "pm_agent", stored: ["design:read"], grant: "design:read" },
+    { role: "designer_agent", stored: [], grant: "design:write" },
+  ])("assigns $role with the correct effective design grant", async ({ role, stored, grant }) => {
     mockPrisma.agent.update.mockResolvedValue({
       uuid: agentUuid,
       name: "Old",
-      roles: ["pm_agent"],
-      permissions: [],
+      roles: [role],
+      permissions: stored,
       persona: null,
       systemPrompt: null,
       ownerUuid: userUuid,
@@ -326,16 +345,17 @@ describe("PATCH /api/agents/[uuid]", () => {
     const req = jsonRequest(`/api/agents/${agentUuid}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ roles: ["pm_agent"] }),
+      body: JSON.stringify({ roles: [role] }),
     });
     const res = await PATCH(req, ctx(agentUuid));
     const body = await res.json();
 
     expect(body.success).toBe(true);
     const updateCall = mockPrisma.agent.update.mock.calls[0][0];
-    expect(updateCall.data.roles).toEqual(["pm_agent"]);
-    expect(updateCall.data.permissions).toBeUndefined();
-    expect(body.data.roles).toEqual(["pm_agent"]);
+    expect(updateCall.data.roles).toEqual([role]);
+    expect(updateCall.data.permissions).toEqual(stored);
+    expect(body.data.effectivePermissions).toContain(grant);
+    expect(body.data.roles).toEqual([role]);
   });
 
   it("returns 400 'Invalid permission: X' for unknown permission", async () => {

@@ -9,6 +9,13 @@ export const ROLE_PRESETS = {
     "task:read",
     "task:write",
   ],
+  designer_agent: [
+    "idea:read",
+    "proposal:read",
+    "document:read",
+    "document:write",
+    "design:write",
+  ],
   pm_agent: [
     "idea:read",
     "idea:write",
@@ -20,6 +27,7 @@ export const ROLE_PRESETS = {
     "task:write",
     "project:read",
     "project:write",
+    "design:read",
   ],
   admin_agent: [
     "idea:read",
@@ -37,6 +45,9 @@ export const ROLE_PRESETS = {
     "project:read",
     "project:write",
     "project:admin",
+    "design:read",
+    "design:write",
+    "design:admin",
   ],
 } as const satisfies Record<string, readonly Permission[]>;
 

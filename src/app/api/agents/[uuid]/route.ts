@@ -2,12 +2,13 @@
 // Agents API - Detail, Update, Delete (ARCHITECTURE.md §5.1)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { ROLE_PRESETS } from "@/lib/authz/presets";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { isValidPermission, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { isValidPermission, reassignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import { deleteAgent } from "@/services/agent.service";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
 
@@ -121,11 +122,11 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     if (body.roles !== undefined) {
-      const validRoles = ["pm_agent", "developer_agent", "admin_agent"];
+      const validRoles = Object.keys(ROLE_PRESETS);
       for (const role of body.roles) {
         if (!validRoles.includes(role)) {
           return errors.validationError({
-            roles: "Roles must be pm_agent, developer_agent, or admin_agent",
+            roles: `Roles must be one of ${validRoles.join(", ")}`,
           });
         }
       }
@@ -146,6 +147,10 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       updateData.permissions = body.permissions;
     }
 
+    if (updateData.roles !== undefined) {
+      updateData.permissions = reassignedPermissions(updateData.roles, body.permissions, agent.permissions);
+    }
+
     if (body.persona !== undefined) {
       updateData.persona = body.persona?.trim() || null;
     }
@@ -155,7 +160,12 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     const updated = await prisma.agent.update({
-      where: { uuid: agent.uuid },
+      where: {
+        uuid: agent.uuid,
+        ...(body.roles !== undefined && body.permissions === undefined && {
+          permissions: { equals: agent.permissions },
+        }),
+      },
       data: updateData,
       select: {
         uuid: true,

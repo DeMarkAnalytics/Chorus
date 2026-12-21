@@ -41,9 +41,14 @@ describe("requireDesignPermission", () => {
     }
   };
 
-  it("lets any user through; project access is checked separately", () => {
+  it("restricts ordinary users to preview and lets designers edit without administering", () => {
     expect(refuses(user(false), "read")).toBeNull();
-    expect(refuses(user(), "write")).toBeNull();
+    expect(refuses(user(), "write")).toBe(403);
+    const designer = { ...user(), designer: true };
+    expect(refuses(designer, "read")).toBeNull();
+    expect(refuses(designer, "write")).toBeNull();
+    expect(() => requireWorkspaceAdmin(designer)).toThrow(ApiError);
+    expect(refuses(user(true), "write")).toBeNull();
   });
 
   it("requires the mapped permission for an agent", () => {

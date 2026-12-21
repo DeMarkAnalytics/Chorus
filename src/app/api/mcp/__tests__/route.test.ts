@@ -44,6 +44,23 @@ describe("Stateless MCP Endpoint", () => {
   });
 
   describe("POST - Stateless Request Handling", () => {
+    it.each(["pm_agent", "admin_agent"])("checks stored design grants for existing %s keys", async (role) => {
+      const { POST } = await import("@/app/api/mcp/route");
+      const { createMcpServer } = await import("@/mcp/server");
+      const { validateApiKey } = await import("@/lib/api-key");
+      for (const permissions of [[], ["design:read"]]) {
+        vi.mocked(validateApiKey).mockResolvedValueOnce({
+          valid: true,
+          agent: { uuid: "agent", companyUuid: "company", name: "Existing", ownerUuid: "owner", roles: [role], permissions },
+        });
+        await POST(new NextRequest("http://localhost/api/mcp", {
+          method: "POST", headers: { authorization: "Bearer cho_existing" },
+        }));
+        const [auth] = vi.mocked(createMcpServer).mock.lastCall!;
+        expect(auth.permissions.filter(p => p.startsWith("design:"))).toEqual(permissions);
+      }
+    });
+
     it("resolves a group header using owner discovery and only accessible children", async () => {
       const { POST } = await import("@/app/api/mcp/route");
       const { createMcpServer } = await import("@/mcp/server");

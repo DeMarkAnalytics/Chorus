@@ -157,6 +157,18 @@ describe('getAuthContext', () => {
     return req;
   }
 
+  it.each(['pm_agent', 'admin_agent'])('keeps existing %s keys out of design until assignment', async (role) => {
+    const agent = {
+      uuid: 'agent', companyUuid: 'company', name: 'Existing', ownerUuid: 'owner',
+      roles: [role], permissions: [] as string[],
+    };
+    for (const permissions of [[], ['design:read']]) {
+      vi.mocked(validateApiKey).mockResolvedValueOnce({ valid: true, agent: { ...agent, permissions } });
+      const ctx = await getAuthContext(makeRequest('/api/test', { authorization: 'Bearer cho_existing' }));
+      expect(ctx?.type === 'agent' && (ctx as AgentAuthContext).permissions.filter(p => p.startsWith('design:'))).toEqual(permissions);
+    }
+  });
+
   it('returns agent context when Bearer token is a valid API key', async () => {
     const mockAgent = {
       uuid: 'agent-uuid',
@@ -579,6 +591,17 @@ describe('requireSuperAdmin', () => {
 });
 
 describe('hasPermission', () => {
+  it("uses current human grants for design checks", () => {
+    const member = { type: "user" as const, companyUuid: "c", actorUuid: "u" };
+    expect(hasPermission(member, "design:read")).toBe(true);
+    expect(hasPermission(member, "design:write")).toBe(false);
+    expect(hasPermission(member, "design:admin")).toBe(false);
+    const designer = { ...member, designer: true };
+    expect(hasPermission(designer, "design:write")).toBe(true);
+    expect(hasPermission(designer, "design:admin")).toBe(false);
+    expect(hasPermission({ ...designer, workspaceAdmin: true }, "design:admin")).toBe(true);
+  });
+
   const superAdminCtx: SuperAdminAuthContext = {
     type: 'super_admin',
     email: 'admin@test.com',
@@ -599,6 +622,12 @@ describe('hasPermission', () => {
     ],
     agentName: 'Dev',
   };
+
+  it('checks implied design grants on a raw agent context', () => {
+    expect(hasPermission({ ...devAgentCtx, permissions: ['design:admin'] }, 'design:write')).toBe(true);
+    expect(hasPermission({ ...devAgentCtx, permissions: ['design:write'] }, 'design:read')).toBe(true);
+    expect(hasPermission({ ...devAgentCtx, permissions: ['design:read'] }, 'design:write')).toBe(false);
+  });
 
   it('returns true for developer_agent with task:read', () => {
     expect(hasPermission(devAgentCtx, 'task:read')).toBe(true);

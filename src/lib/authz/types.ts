@@ -1,4 +1,4 @@
-export type Resource = "idea" | "proposal" | "document" | "task" | "project";
+export type Resource = "idea" | "proposal" | "document" | "task" | "project" | "design";
 
 export type Action = "read" | "write" | "admin";
 
@@ -10,6 +10,7 @@ export const RESOURCES: readonly Resource[] = [
   "document",
   "task",
   "project",
+  "design",
 ] as const;
 
 export const ACTIONS: readonly Action[] = ["read", "write", "admin"] as const;

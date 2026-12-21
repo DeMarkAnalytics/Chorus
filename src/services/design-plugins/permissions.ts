@@ -1,3 +1,4 @@
+import { humanDesignPermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 import { ApiError } from "@/lib/api-handler";
 import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
@@ -19,10 +20,13 @@ export function requireWorkspaceAdmin(auth: AuthContext): asserts auth is UserAu
   }
 }
 
-// Users pass (project access is checked separately); agents need the mapped permission; super admins hold no design identity.
+// Project access is checked separately.
 export function requireDesignPermission(auth: AuthContext, kind: keyof typeof DESIGN_PERMISSIONS): void {
   const permission = DESIGN_PERMISSIONS[kind];
-  if (auth.type === "user") return;
+  if (auth.type === "user") {
+    if (humanDesignPermissions(auth as UserAuthContext).has(`design:${kind}`)) return;
+    throw new ApiError("FORBIDDEN", `Missing permission: design:${kind}`, 403);
+  }
   if (auth.type === "agent" && (auth as AgentAuthContext).permissions.includes(permission)) return;
   throw new ApiError("FORBIDDEN", auth.type === "agent" ? `Missing permission: ${permission}` : "Only users and agents can use design links", 403);
 }
