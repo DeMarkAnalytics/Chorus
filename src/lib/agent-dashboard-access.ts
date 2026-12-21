@@ -2,7 +2,7 @@
 // Who may read the company-wide agent dashboard.
 
 import { isUser } from "@/lib/auth";
-import type { AuthContext } from "@/types/auth";
+import type { AgentAuthContext, AuthContext } from "@/types/auth";
 
 export const AGENT_DASHBOARD_ADMINS_ENV = "CHORUS_AGENT_DASHBOARD_ADMINS";
 
@@ -23,4 +23,12 @@ function allowListedUserUuids(): Set<string> {
 export async function canViewAgentDashboard(auth: AuthContext): Promise<boolean> {
   if (!isUser(auth)) return false;
   return allowListedUserUuids().has(auth.actorUuid.trim().toLowerCase());
+}
+
+// Custom permissions never grant access to plan readings.
+export function hasPlanLimitAccess(auth: AgentAuthContext): boolean {
+  return auth.roles.some((role) => {
+    const preset = role.endsWith("_agent") ? role : `${role}_agent`;
+    return preset === "admin_agent" || preset === "pm_agent";
+  });
 }

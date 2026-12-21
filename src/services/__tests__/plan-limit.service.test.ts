@@ -5,6 +5,7 @@ const mockTx = vi.hoisted(() => ({
   agentPlanLimitSample: { deleteMany: vi.fn(), createMany: vi.fn() },
 }));
 const mockPrisma = vi.hoisted(() => ({
+  agent: { findMany: vi.fn() },
   daemonConnection: { findMany: vi.fn() },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
@@ -13,6 +14,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
 
 import {
   PLAN_LIMIT_RETENTION_MS,
+  getAgentPlanLimitsForCaller, ACCOUNT_ALIASES_ENV,
   buildAccounts,
   buildPlanLimits,
   latestPlanLimitSamples,
@@ -387,5 +389,52 @@ describe("buildAccounts", () => {
     expect(account.windows).toEqual([
       { window: "five_hour", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
     ]);
+  });
+});
+
+describe("getAgentPlanLimitsForCaller", () => {
+  const params = { companyUuid, ownerUuid: "owner", now };
+
+  it("never queries for an ownerless caller", async () => {
+    const caller = { ...params, ownerUuid: undefined };
+    expect(await getAgentPlanLimitsForCaller(caller)).toEqual({ generatedAt: now.toISOString(), agents: [] });
+    expect(await getAgentPlanLimitsForCaller({ ...caller, agentUuid: "other" })).toEqual({ notFound: true });
+    expect(mockPrisma.agent.findMany).not.toHaveBeenCalled();
+  });
+
+  it.each(["other-owner", "unknown"])("hides filtered misses for %s", async (agentUuid) => {
+    mockPrisma.agent.findMany.mockResolvedValueOnce([]);
+    expect(await getAgentPlanLimitsForCaller({ ...params, agentUuid })).toEqual({ notFound: true });
+    expect(mockPrisma.agent.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { companyUuid, ownerUuid: "owner", uuid: agentUuid },
+    }));
+  });
+
+  it("returns only scoped readings, with opaque accounts and age taking precedence over reset", async () => {
+    vi.stubEnv(ACCOUNT_ALIASES_ENV, '{"Bob:daemon":"shared"}');
+    try {
+      mockPrisma.agent.findMany.mockResolvedValueOnce([{ uuid: "agent-b", name: "Bob" }, { uuid: "c", name: "C" }]);
+      mockPrisma.$queryRaw.mockResolvedValueOnce([
+        sample({ observedAt: at(6 * H) }),
+        sample({ window: "seven_day", observedAt: at(6 * H + 1), resetsAt: now }),
+        sample({ credentialKind: "seat", credentialKey: "Bob:seat", observedAt: at(H), resetsAt: now }),
+      ]);
+      const result = await getAgentPlanLimitsForCaller(params);
+      expect(mockPrisma.agent.findMany).toHaveBeenCalledWith({
+        where: { companyUuid, ownerUuid: "owner", uuid: undefined },
+        select: { uuid: true, name: true }, orderBy: { name: "asc" },
+      });
+      expect(result).toMatchObject({ generatedAt: now.toISOString(), agents: [
+        { uuid: "agent-b", name: "Bob", readings: [
+          { account: "shared", aliased: true, stale: false, staleReason: null, usedPercent: 18 },
+          { account: "shared", stale: true, staleReason: "older_than_6h" },
+          { account: "acct-d5f08f92", aliased: false, stale: true, staleReason: "reset_since_reading" },
+        ] },
+        { uuid: "c", name: "C", readings: [] },
+      ] });
+      expect(JSON.stringify(result)).not.toMatch(/credentialKey|Bob:|token|cost/i);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
