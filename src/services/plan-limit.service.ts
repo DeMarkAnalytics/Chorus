@@ -1,6 +1,7 @@
 // src/services/plan-limit.service.ts
 // Plan-limit snapshots (tech design C1–C4): validation, storage, 14-day retention and dashboard views.
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
@@ -356,4 +357,76 @@ export function buildAccounts(
     });
   }
   return accounts.sort((a, b) => a.account.localeCompare(b.account));
+}
+
+interface PlanLimitReading {
+  account: string;
+  aliased: boolean;
+  credentialKind: CredentialKind;
+  source: "claude_code" | "codex";
+  window: PlanLimitWindow;
+  usedPercent: number;
+  status: string | null;
+  resetsAt: string | null;
+  observedAt: string;
+  stale: boolean;
+  staleReason: "older_than_6h" | "reset_since_reading" | null;
+}
+
+interface AgentPlanLimitsResult {
+  generatedAt: string;
+  agents: Array<{ uuid: string; name: string; readings: PlanLimitReading[] }>;
+}
+
+export async function getAgentPlanLimitsForCaller({
+  companyUuid, ownerUuid, agentUuid, now = new Date(),
+}: {
+  companyUuid: string;
+  ownerUuid: string | undefined;
+  agentUuid?: string;
+  now?: Date;
+}): Promise<AgentPlanLimitsResult | { notFound: true }> {
+  const generatedAt = now.toISOString();
+  if (!ownerUuid) return agentUuid ? { notFound: true } : { generatedAt, agents: [] };
+
+  const agents = await prisma.agent.findMany({
+    where: { companyUuid, ownerUuid, uuid: agentUuid },
+    select: { uuid: true, name: true },
+    orderBy: { name: "asc" },
+  });
+  if (agentUuid && !agents.length) return { notFound: true };
+
+  const samples = await latestPlanLimitSamples(companyUuid, agents.map((a) => a.uuid), now);
+  const byAgent = Map.groupBy(samples, (sample) => sample.agentUuid);
+  const aliases = parseAccountAliases(process.env[ACCOUNT_ALIASES_ENV]);
+  return {
+    generatedAt,
+    agents: agents.map(({ uuid, name }) => {
+      const entries = buildPlanLimits({
+        agentName: name, samples: byAgent.get(uuid) ?? [], clientTypes: undefined, now,
+      });
+      const readings: PlanLimitReading[] = [];
+      for (const entry of entries) {
+        if (entry.observedAt === null || entry.usedPercent === null) continue;
+        const alias = aliases.get(entry.credentialKey);
+        // buildPlanLimits already applies the strict six-hour age threshold.
+        const staleReason = entry.stale ? "older_than_6h"
+          : entry.resetsAt && Date.parse(entry.resetsAt) <= now.getTime() ? "reset_since_reading" : null;
+        readings.push({
+          account: alias ?? "acct-" + createHash("sha256").update(`${companyUuid}:${entry.credentialKey}`).digest("hex").slice(0, 8),
+          aliased: alias !== undefined,
+          credentialKind: entry.credentialKind as CredentialKind,
+          source: entry.source as PlanLimitReading["source"],
+          window: entry.window as PlanLimitWindow,
+          usedPercent: entry.usedPercent,
+          status: entry.status,
+          resetsAt: entry.resetsAt,
+          observedAt: entry.observedAt,
+          stale: staleReason !== null,
+          staleReason,
+        });
+      }
+      return { uuid, name, readings };
+    }),
+  };
 }
