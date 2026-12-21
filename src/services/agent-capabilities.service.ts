@@ -16,12 +16,19 @@ export const capabilityReport = z.object({
 });
 
 export async function reportCapabilities(agentUuid: string, report: z.infer<typeof capabilityReport>) {
-  const reportedAt = new Date();
-  const data = { claudeCodeVersion: report.claude_code_version, items: report.items, reportedAt };
-  await prisma.agentCapabilitySnapshot.upsert({
-    where: { agentUuid }, create: { agentUuid, ...data }, update: data,
+  return prisma.$transaction(async tx => {
+    // Serialize with deleteAgent's FOR UPDATE. Prisma relation mode has no FK.
+    const [agent] = await tx.$queryRaw<{ uuid: string }[]>`
+      SELECT uuid FROM "Agent" WHERE uuid = ${agentUuid} FOR UPDATE
+    `;
+    if (!agent) throw new Error("Agent no longer exists");
+    const reportedAt = new Date();
+    const data = { claudeCodeVersion: report.claude_code_version, items: report.items, reportedAt };
+    await tx.agentCapabilitySnapshot.upsert({
+      where: { agentUuid }, create: { agentUuid, ...data }, update: data,
+    });
+    return { reportedAt };
   });
-  return { reportedAt };
 }
 
 export async function readCapabilities(companyUuid: string, uuid: string) {

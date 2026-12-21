@@ -5,7 +5,10 @@ import { expect, it, vi } from "vitest";
 import { registerPublicTools } from "../tools/public";
 import { prisma } from "@/lib/prisma";
 
-vi.mock("@/lib/prisma", () => ({ prisma: { agentCapabilitySnapshot: { upsert: vi.fn() } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: {
+  $transaction: (run: (tx: unknown) => unknown) => run(prisma),
+  $queryRaw: async () => [{ uuid: "self" }],
+  agentCapabilitySnapshot: { upsert: vi.fn() } } }));
 vi.mock("@/services/checkin.service", () => ({ buildCheckinResponse: async () => ({ ok: true }) }));
 
 it("rejects oversized reports independently of check-in and binds writes to the caller", async () => {

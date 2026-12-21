@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { capabilityReport, reportCapabilities, readCapabilities } from "../agent-capabilities.service";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {
+  $transaction: (run: (tx: unknown) => unknown) => run(prisma),
+  $queryRaw: async () => [{ uuid: "self" }],
   agentCapabilitySnapshot: { upsert: vi.fn() }, agent: { findFirst: vi.fn() },
 } }));
 

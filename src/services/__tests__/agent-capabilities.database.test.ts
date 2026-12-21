@@ -8,7 +8,7 @@ import { GET } from "@/app/api/agents/[uuid]/capabilities/route";
 const state = vi.hoisted(() => ({ db: null as unknown, companyUuid: "" }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 vi.mock("@/lib/auth", () => ({
-  getAuthContext: () => ({ type: "user", companyUuid: state.companyUuid }),
+  getAuthContext: () => ({ type: "user", actorUuid: "viewer", companyUuid: state.companyUuid }),
   isUser: () => true,
 }));
 
@@ -22,6 +22,9 @@ it.skipIf(!connectionString)("reads only the latest report through the company-s
     const get = () => GET(new NextRequest(`http://localhost/api/agents/${uuid}/capabilities`), {
       params: Promise.resolve({ uuid }),
     });
+    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "");
+    expect((await get()).status).toBe(403);
+    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "viewer");
     state.companyUuid = crypto.randomUUID();
     expect((await get()).status).toBe(404);
     state.companyUuid = companyUuid;
@@ -34,8 +37,11 @@ it.skipIf(!connectionString)("reads only the latest report through the company-s
     await reportCapabilities(uuid, { claude_code_version: "unknown", items: [] });
     expect((await (await get()).json()).data.items).toEqual([]);
     await db.agent.delete({ where: { uuid } });
+    await expect(reportCapabilities(uuid, { claude_code_version: "unknown", items: [item] }))
+      .rejects.toThrow("Agent no longer exists");
     expect(await db.agentCapabilitySnapshot.count({ where: { agentUuid: uuid } })).toBe(0);
   } finally {
+    vi.unstubAllEnvs();
     await db.agent.deleteMany({ where: { companyUuid } });
     await db.company.delete({ where: { uuid: companyUuid } });
     await db.$disconnect();

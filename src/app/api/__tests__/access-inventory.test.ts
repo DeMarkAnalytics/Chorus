@@ -76,6 +76,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); revoking another's needs a workspace admin",
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",
   "src/app/api/agents/[uuid]/route.ts": "agent management (owner-scoped)",
+  "src/app/api/agents/[uuid]/capabilities/route.ts": "company agent inventory (dashboard allow-listed users only)",
   "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner-scoped)",
   "src/app/api/agents/dashboard/route.ts": "company agent dashboard (env allow-listed user UUIDs; titles from projects the caller cannot see are redacted, task/project UUIDs are returned)",
   "src/app/api/agents/route.ts": "agent management",
