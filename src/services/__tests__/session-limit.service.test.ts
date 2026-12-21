@@ -77,8 +77,9 @@ describe("session limits", () => {
     await setAgentLimit(auth, "a", next);
     await clearAgentLimit(auth, "a");
     await clearAgentLimit(auth, "a");
-    expect(table.update).toHaveBeenCalledWith({ where: { uuid: "row" }, data: { ...next, updatedByUuid: auth.actorUuid } });
+    expect(table.update).toHaveBeenCalledWith({ where: { uuid: "row", companyUuid: "co" }, data: { ...next, updatedByUuid: auth.actorUuid } });
     expect(table.delete).toHaveBeenCalledTimes(1);
+    expect(table.delete).toHaveBeenCalledWith({ where: { uuid: "row", companyUuid: "co" } });
     expect(tx.activity.create.mock.calls.map(([{ data }]) => data.value)).toEqual([
       { oldValue: null, newValue: limit }, { oldValue: limit, newValue: next }, { oldValue: limit, newValue: null },
     ]);

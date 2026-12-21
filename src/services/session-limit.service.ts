@@ -68,11 +68,11 @@ async function changeLimit(auth: AuthContext, change: Change) {
     const existing = await tx.agentSessionLimit.findFirst({ where: scope });
     if (newValue) {
       const data = { ...newValue, updatedByUuid: actorUuid };
-      if (existing) await tx.agentSessionLimit.update({ where: { uuid: existing.uuid }, data });
+      if (existing) await tx.agentSessionLimit.update({ where: { uuid: existing.uuid, companyUuid }, data });
       else await tx.agentSessionLimit.create({ data: { ...scope, ...data } });
     } else {
       if (!existing) return;
-      await tx.agentSessionLimit.delete({ where: { uuid: existing.uuid } });
+      await tx.agentSessionLimit.delete({ where: { uuid: existing.uuid, companyUuid } });
     }
     await tx.activity.create({ data: {
       companyUuid, actorType: "user", actorUuid,
