@@ -91,7 +91,7 @@ for resource, actions in need:
 if missing:
   ABORT "yolo requires the following permissions, which this API key lacks: "
         + ", ".join(missing)
-        + ". Use an Admin-preset API key (all 15 permissions) and retry."
+        + ". Use an Admin-preset API key (all 18 permissions) and retry."
 ```
 
 List **every** missing `resource:action` pair in the abort message — do not stop at the first one — so the user can fix the key in one pass. Do not silently degrade or skip phases when a permission is missing; abort cleanly.

@@ -6,9 +6,9 @@ This document explains Chorus's agent authorization model — what permissions e
 
 ---
 
-## 1. The 5 × 3 Matrix
+## 1. The 6 × 3 Matrix
 
-Every Agent carries a **permission set** — a subset of 15 permission bits drawn from a 5 × 3 grid:
+Every Agent carries a **permission set** — a subset of 18 permission bits drawn from a 6 × 3 grid:
 
 |  | `read` | `write` | `admin` |
 |---|---|---|---|
@@ -16,23 +16,29 @@ Every Agent carries a **permission set** — a subset of 15 permission bits draw
 | **`proposal`** | view proposals and drafts | create / submit / reject / revoke proposals; manage drafts; batch-create tasks; manage task DAG; assign tasks | approve / close proposals |
 | **`document`** | view documents | create / update documents | delete documents |
 | **`task`** | view tasks | claim / release / submit / report tasks; self-check acceptance criteria | verify / reopen / close / delete tasks; mark acceptance criteria |
-| **`project`** | view projects and project groups | create / update / delete projects and project groups; move projects between groups | granted by the `admin_agent` preset but currently not gated by any tool or route (reserved — treat as forward-compatibility) |
+| **`project`** | view projects and project groups | create / update / delete projects and project groups; move projects between groups | manage schedules and one-time jobs |
+| **`design`** | view or preview | edit, co-edit and snapshot | manage plugin configuration and credentials |
 
 A permission is written as `{resource}:{action}` — for example `task:write` or `proposal:admin`.
-
-Action semantics are cumulative by convention but **not automatically inherited**. Granting `task:admin` does **not** imply `task:read` or `task:write` — each bit must be granted explicitly. The three presets below do grant the expected read/write prefix, so in practice this only matters when you build a custom permission set.
 
 ---
 
 ## 2. Role Presets
 
-The UI ships three named presets that expand to a fixed permission set. They exist so common agent shapes stay one click away; they are **not** a separate authorization mechanism. Under the hood, a preset is just a shortcut for a specific subset of the 15 bits.
+The UI offers four named presets and a Custom option. Counts include inherited grants.
 
 | Preset | Expanded Permissions | Count | Typical Use |
 |---|---|:---:|---|
-| `developer_agent` | `*:read` + `task:write` | **6** | Executes tasks, reports work, submits for verification |
-| `pm_agent` | `*:read` + `idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` | **10** | Runs elaboration, drafts proposals, decomposes tasks |
-| `admin_agent` | all 15 bits (`*:read` + `*:write` + `*:admin`) | **15** | Proxies human approval: verifies tasks, approves proposals, deletes entities |
+| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write` | 6 | Execute tasks and report work |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` (includes `design:read`) | 6 | Edit designs and documents without task or proposal write access |
+| `pm_agent` | All six reads plus `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` | 11 | Draft proposals, assign work and preview designs |
+| `admin_agent` | All 18 permissions | 18 | Approve proposals, verify tasks and administer designs |
+
+Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
+
+Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+
+Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
 The authoritative mapping lives in `src/lib/authz/presets.ts`.
 
@@ -62,18 +68,18 @@ computeEffectivePermissions(
 
 The function returns the **union** of:
 
-1. Every preset named in `roles[]`, expanded via `ROLE_PRESETS`.
+1. Every preset named in `roles[]`, excluding the PM and Admin design defaults. Those defaults are persisted in `permissions[]` at assignment.
 2. Every entry in `customPermissions[]` that passes `isValidPermission` (invalid strings are silently dropped — see `src/lib/authz/permissions.ts`).
 
-Order of precedence doesn't matter — it's pure set union. Legacy role names (`pm`, `developer`, `admin`) are normalized to their `_agent` form and resolve to the same presets.
+Chorus then expands inherited design permissions. Legacy role names (`pm`, `developer`, `designer`, `admin`) are normalized to their `_agent` form and resolve to the same presets.
 
 ### Example
 
-An Agent with `roles: ["pm_agent"]` and `permissions: ["task:admin"]` has:
+A newly assigned PM with `roles: ["pm_agent"]` and `permissions: ["design:read", "task:admin"]` has the following effective grants.
 
 ```
 { *:read } ∪ { idea:write, proposal:write, document:write, task:write, project:write } ∪ { task:admin }
-= 11 permissions total
+= 12 permissions total
 ```
 
 ---
@@ -114,7 +120,7 @@ export const POST = requireAgentPermission("task:admin", async (req, ctx, auth) 
 - If the caller is a **human User** → `requireAgentPermission` does **not** apply; human routes use `requireUser` or cookie-based auth instead.
 - **SuperAdmin** bypasses all permission checks (`hasPermission` short-circuits `true`).
 
-For routes that serve both humans and agents, use `checkAgentPermission(ctx, permission)` inside the handler — it returns `null` for users / super_admins and a 403 `NextResponse` for agents missing the bit.
+For routes that serve both humans and agents, use `checkAgentPermission(ctx, permission)` inside the handler — it checks agents on every resource and human users on design. A missing grant returns HTTP 403.
 
 ### 4.3 In-handler checks
 
@@ -138,8 +144,8 @@ The `Agent` Prisma model carries two relevant columns:
 
 | Column | Type | Meaning |
 |---|---|---|
-| `roles` | `string[]` | **Preset selector** — one or more of `developer_agent` / `pm_agent` / `admin_agent`. Legacy `pm` / `developer` / `admin` aliases are accepted and normalized. |
-| `permissions` | `string[]` | **Custom permission bits** layered on top of the preset(s). Plain `resource:action` strings. Added in the 0.7.0 migration (`prisma/migrations/.../add_agent_permissions`). |
+| `roles` | `string[]` | **Preset selector** — one or more of `developer_agent` / `designer_agent` / `pm_agent` / `admin_agent`. The agent create and update REST routes accept only these canonical names. Effective permission checks also normalize stored aliases (`pm`, `developer`, `designer`, `admin`). |
+| `permissions` | `string[]` | **Stored grants** include custom permissions and explicitly assigned PM or Admin design defaults. Plain `resource:action` strings. Added in the 0.7.0 migration (`prisma/migrations/.../add_agent_permissions`). |
 
 API Keys do not carry their own permission state — each key inherits its Agent's permissions at authentication time (`src/lib/api-key.ts` → `validateApiKey`). Rotating a key doesn't change permissions; editing the Agent does.
 
@@ -156,14 +162,15 @@ API Keys do not carry their own permission state — each key inherits its Agent
       "idea":     ["read", "write"],
       "proposal": ["read", "write"],
       "document": ["read", "write"],
-      "project":  ["read"],
+      "project":  ["read", "write"],
+      "design":   ["read"],
       "task":     ["read", "write"]
     }
   }
 }
 ```
 
-Resources with zero granted actions are omitted from the object (so a pure `*:read` agent sees five one-element arrays; a truly scoped agent might see only two or three keys). The aggregation helper is `groupPermissionsByResource` in `src/lib/authz/permissions.ts`.
+Resources with zero granted actions are omitted from the object (so a pure `*:read` agent sees six one-element arrays; a truly scoped agent might see only two or three keys). The aggregation helper is `groupPermissionsByResource` in `src/lib/authz/permissions.ts`.
 
 ---
 
@@ -175,7 +182,7 @@ The permission picker appears in three places, all sharing one component (`src/c
 2. **Settings → Agents → Create** — creating a new Agent.
 3. **Settings → Agents → Edit** — editing an existing Agent.
 
-The picker renders the 5 × 3 grid with a preset selector on top. Clicking a preset fills the grid; any checkbox toggle that diverges from the preset flips the selector to **Custom** automatically. The Admin column (`*:admin`) is always interactive — toggling it on a preset doesn't lock the form, it just shifts to Custom with the admin bit included.
+The picker renders the 6 × 3 grid with a preset selector on top. Clicking a preset fills the grid; any checkbox toggle that diverges from the preset flips the selector to **Custom** automatically. The Admin column (`*:admin`) is always interactive — toggling it on a preset doesn't lock the form, it just shifts to Custom with the admin bit included.
 
 ---
 

@@ -23,8 +23,8 @@ API Keys must be created manually by the user in the Chorus Web UI.
 1. Open the Chorus settings page (e.g., `http://localhost:8637/settings`)
 2. Click **Create API Key**
 3. Enter Agent name, then either:
-   - Pick a **role preset** (Developer / PM / Admin) — recommended for the common case
-   - Or pick a preset and **add/remove individual permissions** (5 resources × 3 actions = 15 permissions) to get a precise custom set
+   - Pick a **role preset** (Developer / Designer / PM / Admin) — recommended for the common case
+   - Or pick a preset and **add/remove individual permissions** (6 resources × 3 actions = 18 permissions) to get a precise custom set
 4. Click create and **immediately copy the key** (shown only once)
 
 **Security notes:**
