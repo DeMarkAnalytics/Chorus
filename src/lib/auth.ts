@@ -190,6 +190,9 @@ export function hasPermission(
   permission: Permission,
 ): boolean {
   if (ctx.type === "super_admin") return true;
+  if (permission.startsWith("design:")) {
+    return computeEffectivePermissions([], ctx.permissions).has(permission);
+  }
   return ctx.permissions.includes(permission);
 }
 

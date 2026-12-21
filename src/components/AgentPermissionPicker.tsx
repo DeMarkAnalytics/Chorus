@@ -22,6 +22,7 @@ import {
 
 const PRESET_LABEL_KEY: Record<PresetKey | "custom", string> = {
   admin_agent: "agent.permissions.presetAdmin",
+  designer_agent: "agent.permissions.presetDesigner",
   pm_agent: "agent.permissions.presetPm",
   developer_agent: "agent.permissions.presetDev",
   custom: "agent.permissions.presetCustom",
@@ -29,6 +30,7 @@ const PRESET_LABEL_KEY: Record<PresetKey | "custom", string> = {
 
 const PRESET_HELP_KEY: Record<PresetKey | "custom", string> = {
   admin_agent: "agent.permissions.help.admin",
+  designer_agent: "agent.permissions.help.designer",
   pm_agent: "agent.permissions.help.pm",
   developer_agent: "agent.permissions.help.dev",
   custom: "agent.permissions.help.custom",

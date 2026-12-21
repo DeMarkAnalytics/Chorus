@@ -600,6 +600,12 @@ describe('hasPermission', () => {
     agentName: 'Dev',
   };
 
+  it('checks implied design grants on a raw agent context', () => {
+    expect(hasPermission({ ...devAgentCtx, permissions: ['design:admin'] }, 'design:write')).toBe(true);
+    expect(hasPermission({ ...devAgentCtx, permissions: ['design:write'] }, 'design:read')).toBe(true);
+    expect(hasPermission({ ...devAgentCtx, permissions: ['design:read'] }, 'design:write')).toBe(false);
+  });
+
   it('returns true for developer_agent with task:read', () => {
     expect(hasPermission(devAgentCtx, 'task:read')).toBe(true);
   });

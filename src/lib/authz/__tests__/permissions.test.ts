@@ -7,13 +7,13 @@ import { ROLE_PRESETS } from "../presets";
 import { ALL_PERMISSIONS, type Permission } from "../types";
 
 describe("ALL_PERMISSIONS", () => {
-  it("contains exactly 15 entries", () => {
-    expect(ALL_PERMISSIONS).toHaveLength(15);
+  it("contains exactly 18 entries", () => {
+    expect(ALL_PERMISSIONS).toHaveLength(18);
   });
 
   it("contains every resource × action combination", () => {
     const expected = new Set<string>();
-    for (const r of ["idea", "proposal", "document", "task", "project"]) {
+    for (const r of ["idea", "proposal", "document", "task", "project", "design"]) {
       for (const a of ["read", "write", "admin"]) {
         expected.add(`${r}:${a}`);
       }
@@ -23,6 +23,12 @@ describe("ALL_PERMISSIONS", () => {
 });
 
 describe("ROLE_PRESETS", () => {
+  it("grants designers only the five specified permissions", () => {
+    expect(ROLE_PRESETS.designer_agent).toEqual([
+      "idea:read", "proposal:read", "document:read", "document:write", "design:write",
+    ]);
+  });
+
   it("developer_agent has 6 permissions", () => {
     expect(ROLE_PRESETS.developer_agent).toHaveLength(6);
     expect(new Set(ROLE_PRESETS.developer_agent)).toEqual(
@@ -37,8 +43,8 @@ describe("ROLE_PRESETS", () => {
     );
   });
 
-  it("pm_agent has 10 permissions", () => {
-    expect(ROLE_PRESETS.pm_agent).toHaveLength(10);
+  it("pm_agent has 11 permissions", () => {
+    expect(ROLE_PRESETS.pm_agent).toHaveLength(11);
     expect(new Set(ROLE_PRESETS.pm_agent)).toEqual(
       new Set<Permission>([
         "idea:read",
@@ -51,17 +57,32 @@ describe("ROLE_PRESETS", () => {
         "task:write",
         "project:read",
         "project:write",
+        "design:read",
       ]),
     );
   });
 
-  it("admin_agent has all 15 permissions", () => {
-    expect(ROLE_PRESETS.admin_agent).toHaveLength(15);
+  it("admin_agent has all 18 permissions", () => {
+    expect(ROLE_PRESETS.admin_agent).toHaveLength(18);
     expect(new Set(ROLE_PRESETS.admin_agent)).toEqual(new Set(ALL_PERMISSIONS));
   });
 });
 
 describe("computeEffectivePermissions", () => {
+  it.each(["designer", "designer_agent"])("expands %s to include design read", (role) => {
+    expect(computeEffectivePermissions([role], [])).toEqual(
+      new Set([...ROLE_PRESETS.designer_agent, "design:read"]),
+    );
+  });
+
+  it.each([
+    ["design:read", ["design:read"]],
+    ["design:write", ["design:read", "design:write"]],
+    ["design:admin", ["design:read", "design:write", "design:admin"]],
+  ] as const)("expands only lower design levels for %s", (grant, expected) => {
+    expect(computeEffectivePermissions([], [grant])).toEqual(new Set(expected));
+  });
+
   it("returns pm_agent preset for ['pm_agent']", () => {
     const result = computeEffectivePermissions(["pm_agent"], []);
     expect(result).toEqual(new Set(ROLE_PRESETS.pm_agent));

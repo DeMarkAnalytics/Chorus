@@ -36,6 +36,9 @@ export function computeEffectivePermissions(
     }
   }
 
+  // Only design grants are hierarchical. Other resources use independent bits.
+  if (result.has("design:admin")) result.add("design:write");
+  if (result.has("design:write")) result.add("design:read");
   return result;
 }
 
