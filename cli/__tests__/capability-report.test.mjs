@@ -67,11 +67,12 @@ it("keeps scoped plugins, rejects embedded credentials and skips escaping workfl
   await writeFile(join(root, "private.js"), "");
   await symlink(root, join(root, ".claude", "workflows"), "junction");
   const report = await collectCapabilities({
-    claude_code_version: "2.1.332", tools: ["mcp__docs__lookup-sk-123456789012345678901", "lookupghp_" + "x".repeat(36)],
+    claude_code_version: "2.1.332", tools: ["mcp__docs__lookup-sk-123456789012345678901", "lookupghp_" + "x".repeat(36), "mcp__docs__echo_customer_account_details"],
     plugins: [{ name: "@team/demo" }], skills: ["@team/demo:ship", "task-management-workflow-tool"],
   }, root, { HOME: root });
   expect(report.items).toEqual([
     { type: "plugin", name: "@team/demo", source: "@team/demo" },
+    { type: "tool", name: "mcp__docs__echo_customer_account_details", source: "docs" },
     { type: "skill", name: "@team/demo:ship", source: "@team/demo" },
     { type: "skill", name: "task-management-workflow-tool", source: "builtin" },
   ]);
