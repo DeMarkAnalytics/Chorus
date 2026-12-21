@@ -25,6 +25,7 @@ import {
   recordTurnPlanLimits,
   type PlanLimitSampleRow,
 } from "@/services/plan-limit.service";
+import { agentLimitState } from "@/lib/plan-limit-state";
 
 const H = 60 * 60 * 1000;
 const now = new Date("2026-12-09T17:00:00.000Z");
@@ -436,5 +437,22 @@ describe("getAgentPlanLimitsForCaller", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("agrees with the dashboard limit state on reading, time and staleness per window", async () => {
+    const samples = [sample({ observedAt: at(H) }), sample({ window: "seven_day", observedAt: at(7 * H) })];
+    mockPrisma.agent.findMany.mockResolvedValueOnce([{ uuid: "agent-b", name: "Bob" }]);
+    mockPrisma.$queryRaw.mockResolvedValueOnce(samples);
+    const result = await getAgentPlanLimitsForCaller(params);
+    if ("notFound" in result) throw new Error("expected readings");
+    const { agents } = result;
+
+    const entries = buildPlanLimits({ agentName: "Bob", samples, clientTypes: undefined, now });
+    const limits = agentLimitState(entries, {
+      fiveHourSlowPercent: 70, fiveHourStopPercent: 90, weeklySlowPercent: 70, weeklyStopPercent: 90, source: "builtin",
+    }, now);
+
+    expect(limits.windows.map(({ window, usedPercent, observedAt, staleReason }) => ({ window, usedPercent, observedAt, staleReason })))
+      .toEqual(agents[0].readings.map(({ window, usedPercent, observedAt, staleReason }) => ({ window, usedPercent, observedAt, staleReason })));
   });
 });

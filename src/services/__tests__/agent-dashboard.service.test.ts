@@ -9,6 +9,7 @@ const mockPrisma = vi.hoisted(() => ({
   daemonSessionTurn: { findMany: vi.fn() },
   proposal: { findMany: vi.fn() },
   idea: { findMany: vi.fn() },
+  agentSessionLimit: { findMany: vi.fn() },
   $queryRaw: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));
@@ -158,10 +159,19 @@ function seedV2Defaults() {
   mockTokenUsage.mockResolvedValue(new Map());
   mockLatestSamples.mockResolvedValue([]);
   mockClientTypes.mockResolvedValue(new Map());
+  mockPrisma.agentSessionLimit.findMany.mockResolvedValue([]);
 }
 afterEach(() => {
   vi.useRealTimers();
 });
+
+const noReadingLimits = {
+  effectiveState: "ok",
+  windows: ["five_hour", "seven_day"].map((window) => ({
+    window, usedPercent: null, slow: 70, stop: 90, state: "ok", source: "default",
+    observedAt: null, stale: true, staleReason: "no_reading",
+  })),
+};
 
 describe("getAgentDashboard", () => {
   it("returns the exact contract for multiple agents", async () => {
@@ -203,6 +213,7 @@ describe("getAgentDashboard", () => {
           historyComplete: { "24h": true, "7d": false },
           tokens: emptyAgentTokens(),
           planLimits: [],
+          limits: noReadingLimits,
         },
         {
           uuid: "agent-b",
@@ -216,6 +227,7 @@ describe("getAgentDashboard", () => {
           historyComplete: { "24h": true, "7d": false },
           tokens: emptyAgentTokens(),
           planLimits: [],
+          limits: noReadingLimits,
         },
       ],
       accounts: [],
@@ -298,7 +310,7 @@ describe("getAgentDashboard", () => {
 
     expect(result.agents).toHaveLength(50);
     expect(one).toBe(fifty);
-    expect(one).toBe(11);
+    expect(one).toBe(12);
   });
 
   it("returns an empty list without further queries when the company has no agents", async () => {
@@ -469,6 +481,71 @@ describe("getAgentDashboard v2: tokens and plan limits", () => {
         ],
       },
     ]);
+  });
+
+  describe("limits", () => {
+    const sample = (agentUuid: string, over: Record<string, unknown>) => ({
+      agentUuid, credentialKey: "k", credentialKind: "daemon", source: "claude_code", window: "five_hour",
+      usedPercent: 10, resetsAt: new Date("2026-12-03T15:00:00Z"), status: "allowed", observedAt: at(10 * M), ...over,
+    });
+
+    it("resolves per-agent override, else global default, else 70/90, and reports state per window", async () => {
+      seedTwoAgents();
+      mockPrisma.agentSessionLimit.findMany.mockResolvedValue([
+        { agentUuid: null, unit: "percent", fiveHourSlowPercent: 50, fiveHourStopPercent: 80, weeklySlowPercent: 60, weeklyStopPercent: 95 },
+        { agentUuid: "agent-a", unit: "percent", fiveHourSlowPercent: 20, fiveHourStopPercent: 30, weeklySlowPercent: 40, weeklyStopPercent: 50 },
+      ]);
+      mockLatestSamples.mockResolvedValue([
+        sample("agent-a", { window: "five_hour", usedPercent: 20 }),
+        sample("agent-a", { window: "seven_day", usedPercent: 39 }),
+        sample("agent-b", { window: "five_hour", usedPercent: 79 }),
+      ]);
+
+      const { agents } = await getAgentDashboard(auth, now);
+
+      expect(mockPrisma.agentSessionLimit.findMany).toHaveBeenCalledWith({
+        where: { companyUuid, OR: [{ agentUuid: { in: ["agent-a", "agent-b"] } }, { agentUuid: null }] },
+      });
+      const observedAt = at(10 * M).toISOString();
+      expect(agents[0].limits).toEqual({
+        effectiveState: "slow",
+        windows: [
+          { window: "five_hour", usedPercent: 20, slow: 20, stop: 30, state: "slow", source: "agent", observedAt, stale: false, staleReason: null },
+          { window: "seven_day", usedPercent: 39, slow: 40, stop: 50, state: "ok", source: "agent", observedAt, stale: false, staleReason: null },
+        ],
+      });
+      expect(agents[1].limits.windows.map((w) => [w.window, w.slow, w.stop, w.source, w.state])).toEqual([
+        ["five_hour", 50, 80, "global", "slow"],
+        ["seven_day", 60, 95, "global", "ok"],
+      ]);
+      expect(agents[1].limits.windows[1]).toMatchObject({ usedPercent: null, stale: true, staleReason: "no_reading", observedAt: null });
+    });
+
+    it("gives an agent with no reading and no stored limit state ok, stale, 70/90 default", async () => {
+      seedTwoAgents();
+      mockPrisma.agentSessionLimit.findMany.mockResolvedValue([]);
+
+      const { agents } = await getAgentDashboard(auth, now);
+
+      for (const a of agents) {
+        expect(a.limits.effectiveState).toBe("ok");
+        expect(a.limits.windows).toEqual(["five_hour", "seven_day"].map((window) => ({
+          window, usedPercent: null, slow: 70, stop: 90, state: "ok", source: "default",
+          observedAt: null, stale: true, staleReason: "no_reading",
+        })));
+      }
+    });
+
+    it("treats a stale reading as ok even above the stop threshold", async () => {
+      seedTwoAgents();
+      mockPrisma.agentSessionLimit.findMany.mockResolvedValue([]);
+      mockLatestSamples.mockResolvedValue([sample("agent-a", { usedPercent: 99, observedAt: at(7 * H) })]);
+
+      const { agents } = await getAgentDashboard(auth, now);
+
+      expect(agents[0].limits.windows[0]).toMatchObject({ usedPercent: 99, state: "ok", stale: true, staleReason: "older_than_6h" });
+      expect(agents[0].limits.effectiveState).toBe("ok");
+    });
   });
 
   it("keeps each credential its own account when no aliases are set", async () => {

@@ -52,6 +52,7 @@ function agent(name: string, online: boolean, lastHeartbeatAt: string | null, bu
       coverage: [],
     },
     planLimits: [],
+    limits: { effectiveState: "ok", windows: [] },
   };
 }
 

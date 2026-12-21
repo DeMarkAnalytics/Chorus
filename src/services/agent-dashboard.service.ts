@@ -6,6 +6,8 @@ import { enrichAgentLiveness, type Mentionable } from "@/services/mention.servic
 import { SESSION_STALE_THRESHOLD_MS } from "@/services/session.service";
 import { directIdeaUuidOfProposal } from "@/services/lineage.service";
 import { accessibleProjectUuids } from "@/services/project-access.service";
+import { getEffectiveLimits } from "@/services/session-limit.service";
+import { agentLimitState, type AgentLimitState } from "@/lib/plan-limit-state";
 import type { AuthContext } from "@/types/auth";
 import { emptyAgentTokens, getAgentTokenUsage, type AgentTokens } from "@/services/agent-token-usage.service";
 import {
@@ -58,6 +60,7 @@ export interface DashboardAgent {
   historyComplete: Record<BusyWindow, boolean>;
   tokens: AgentTokens;
   planLimits: PlanLimitEntry[];
+  limits: AgentLimitState;
 }
 
 export interface AgentDashboard {
@@ -111,7 +114,7 @@ export async function getAgentDashboard(
 
   const mentionables: Mentionable[] = agents.map((a) => ({ type: "agent", uuid: a.uuid, name: a.name }));
 
-  const [, sessions, connectionMax, sessionMax, intervals, turns, historyStart, tokensByAgent, limitSamples, clientTypes] = await Promise.all([
+  const [, sessions, connectionMax, sessionMax, intervals, turns, historyStart, tokensByAgent, limitSamples, clientTypes, limitsByAgent] = await Promise.all([
     enrichAgentLiveness(companyUuid, mentionables),
     prisma.agentSession.findMany({
       where: { companyUuid, agentUuid: { in: agentUuids }, status: "active" },
@@ -174,6 +177,7 @@ export async function getAgentDashboard(
     getAgentTokenUsage(companyUuid, agentUuids, now),
     latestPlanLimitSamples(companyUuid, agentUuids, now),
     recentClientTypes(companyUuid, agentUuids, now),
+    getEffectiveLimits(companyUuid, agentUuids),
   ]);
 
   const checkinTasks = sessions.flatMap((s) => s.taskCheckins.map((c) => c.task));
@@ -236,23 +240,27 @@ export async function getAgentDashboard(
   const samplesByAgent = new Map<string, PlanLimitSampleRow[]>();
   for (const s of limitSamples) pushTo(samplesByAgent, s.agentUuid, s);
 
-  const dashboardAgents: DashboardAgent[] = agents.map((a) => ({
-    uuid: a.uuid,
-    name: a.name,
-    owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
-    online: onlineByAgent.get(a.uuid) ?? false,
-    activeSessions: sessionsByAgent.get(a.uuid) ?? [],
-    lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
-    busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
-    historyComplete: { ...historyComplete },
-    tokens: tokensByAgent.get(a.uuid) ?? emptyAgentTokens(),
-    planLimits: buildPlanLimits({
+  const dashboardAgents: DashboardAgent[] = agents.map((a) => {
+    const planLimits = buildPlanLimits({
       agentName: a.name,
       samples: samplesByAgent.get(a.uuid) ?? [],
       clientTypes: clientTypes.get(a.uuid),
       now,
-    }),
-  }));
+    });
+    return {
+      uuid: a.uuid,
+      name: a.name,
+      owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,
+      online: onlineByAgent.get(a.uuid) ?? false,
+      activeSessions: sessionsByAgent.get(a.uuid) ?? [],
+      lastHeartbeatAt: heartbeatByAgent.get(a.uuid)?.toISOString() ?? null,
+      busyPct: busyPctByWindow(spansByAgent.get(a.uuid) ?? [], now),
+      historyComplete: { ...historyComplete },
+      tokens: tokensByAgent.get(a.uuid) ?? emptyAgentTokens(),
+      planLimits,
+      limits: agentLimitState(planLimits, limitsByAgent.get(a.uuid)!, now),
+    };
+  });
 
   return {
     generatedAt: now.toISOString(),
