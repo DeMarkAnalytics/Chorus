@@ -428,6 +428,7 @@
     "yesterday": "어제"
   },
   "agentCapabilities": {
+    "unavailable": "기능 목록을 사용할 수 없음",
     "title": "사용자 지정 기능",
     "missing": "보고되지 않음",
     "empty": "사용자 지정 기능 없음",

@@ -428,6 +428,7 @@
     "yesterday": "Yesterday"
   },
   "agentCapabilities": {
+    "unavailable": "Inventory unavailable",
     "title": "Custom capabilities",
     "missing": "Not reported",
     "empty": "No custom capabilities",

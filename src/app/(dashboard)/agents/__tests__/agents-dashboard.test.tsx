@@ -732,6 +732,13 @@ describe("Custom capabilities", () => {
     expect(screen.getByRole("heading", { name: "Tools" }).parentElement).toHaveTextContent("capture browser");
   });
 
+  it("shows the timestamp for an unavailable inventory without claiming it is empty", () => {
+    renderLocalized(<CapabilityDetail snapshot={{ status: "unavailable", reportedAt: new Date(GENERATED_AT), items: null }} />);
+    expect(screen.getByText("Inventory unavailable")).toBeVisible();
+    expect(screen.getByText(/As of/)).toHaveAttribute("datetime", GENERATED_AT);
+    expect(screen.queryByText("No custom capabilities")).toBeNull();
+  });
+
   it("distinguishes missing reports from empty reports", () => {
     renderLocalized(<CapabilityDetail snapshot={{ status: "not reported", reportedAt: null, items: null }} />);
     expect(screen.getByText("Not reported")).toBeVisible();

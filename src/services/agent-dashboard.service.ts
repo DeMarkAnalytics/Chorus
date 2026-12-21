@@ -51,7 +51,7 @@ export interface DashboardSession {
 }
 
 export interface DashboardAgent {
-  capabilities?: Pick<ReturnType<typeof visibleCapabilities>["items"][number], "type" | "name">[] | null;
+  capabilities?: Pick<NonNullable<ReturnType<typeof visibleCapabilities>["items"]>[number], "type" | "name">[] | null;
   uuid: string;
   name: string;
   owner: { uuid: string; name: string | null } | null;
@@ -252,7 +252,7 @@ export async function getAgentDashboard(
     return {
       uuid: a.uuid,
       capabilities: !a.builtInKind && a.capabilitySnapshot
-        ? visibleCapabilities(a.capabilitySnapshot).items.map(({ type, name }) => ({ type, name }))
+        ? visibleCapabilities(a.capabilitySnapshot).items?.map(({ type, name }) => ({ type, name })) ?? null
         : null,
       name: a.name,
       owner: a.owner ? { uuid: a.owner.uuid, name: a.owner.name } : null,

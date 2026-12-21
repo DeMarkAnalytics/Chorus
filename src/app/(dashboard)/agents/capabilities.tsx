@@ -32,7 +32,7 @@ export function CapabilityDetail({ snapshot }: { snapshot: Snapshot }) {
       {reportedAt && <time className="text-muted-foreground" dateTime={reportedAt.toISOString()}>
         {t("asOf", { time: format.dateTime(reportedAt, { dateStyle: "medium", timeStyle: "long" }) })}
       </time>}
-      {!items?.length && <p>{t(items ? "empty" : "missing")}</p>}
+      {!items?.length && <p>{t(items ? "empty" : reportedAt ? "unavailable" : "missing")}</p>}
       {capabilityTypes.map(type => {
         const group = items?.filter(item => item.type === type);
         return group?.length ? (

@@ -190,6 +190,18 @@ describe("getAgentDashboard", () => {
     expect(agents[1].capabilities).toBeNull();
   });
 
+  it("isolates an invalid stored snapshot without hiding other agents", async () => {
+    seedTwoAgents();
+    const metadata = { reportedAt: now, claudeCodeVersion: "2.1.332" };
+    const skill = { type: "skill", name: "triage", source: "support" };
+    mockPrisma.agent.findMany.mockResolvedValueOnce([
+      { uuid: "agent-a", name: "Alpha", capabilitySnapshot: { ...metadata, items: [skill, null] } },
+      { uuid: "agent-b", name: "Bob", capabilitySnapshot: { ...metadata, items: [skill] } },
+    ]);
+    const { agents } = await getAgentDashboard(auth, now);
+    expect(agents.map(agent => agent.capabilities)).toEqual([null, [{ type: "skill", name: "triage" }]]);
+  });
+
   it("returns the exact contract for multiple agents", async () => {
     seedTwoAgents();
 

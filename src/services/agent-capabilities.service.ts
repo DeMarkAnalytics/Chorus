@@ -50,7 +50,10 @@ export async function readCapabilities(companyUuid: string, uuid: string) {
 export function visibleCapabilities(snapshot: { items: unknown; reportedAt: Date; claudeCodeVersion: string }) {
   const { items, reportedAt, claudeCodeVersion } = snapshot;
   const seen = new Set<string>();
-  const visible = z.array(capability.strip()).parse(items).filter(item => {
+  // A legacy or malformed report must not take down the company dashboard.
+  const parsed = z.array(capability.strip()).safeParse(items);
+  if (!parsed.success) return { status: "unavailable", reportedAt, items: null };
+  const visible = parsed.data.filter(item => {
     if (isBuiltIn(claudeCodeVersion, item)) return false;
     const key = JSON.stringify([item.type, item.name, item.source]);
     if (seen.has(key)) return false;

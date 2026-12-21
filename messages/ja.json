@@ -428,6 +428,7 @@
     "yesterday": "昨日"
   },
   "agentCapabilities": {
+    "unavailable": "機能一覧を取得できません",
     "title": "カスタム機能",
     "missing": "未報告",
     "empty": "カスタム機能なし",

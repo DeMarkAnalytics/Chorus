@@ -428,6 +428,7 @@
     "yesterday": "昨天"
   },
   "agentCapabilities": {
+    "unavailable": "能力清单不可用",
     "title": "自定义能力",
     "missing": "尚未上报",
     "empty": "无自定义能力",
