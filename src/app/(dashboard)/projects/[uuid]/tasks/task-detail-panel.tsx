@@ -4,7 +4,7 @@ import { useState, useEffect, useLayoutEffect, useId, useCallback } from "react"
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { X, Pencil, CheckCircle, Play, Eye, User, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb } from "lucide-react";
+import { X, Pencil, CheckCircle, Play, Eye, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DeploymentBadge } from "@/components/deployment-badge";
 import { Card } from "@/components/ui/card";
@@ -34,10 +34,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { UserIdentityAvatar as UserAvatar } from "@/components/user-identity-avatar";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
-import { AssigneeInstanceLine } from "@/components/agent-presence";
-import { isAssignedToActor, isAgentAssignee } from "@/lib/assignee-identity";
+import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/assignee-section";
+import { isAssignedToActor } from "@/lib/assignee-identity";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
@@ -1010,44 +1009,12 @@ export function TaskDetailPanel({
                     renderEditForm()
                   ) : (
                     <motion.div variants={fadeIn} initial="initial" animate="animate">
-                      {/* Assignee Section */}
-                      <div>
-                        <label className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
-                          {t("common.assignee")}
-                        </label>
-                        <div className="mt-2 flex items-center gap-2.5 rounded-lg bg-background p-3">
-                          {task.assignee ? (
-                            <>
-                              {isAgentAssignee(task.assignee) ? (
-                                <AgentAvatar name={task.assignee.name} size={28} className="rounded-full" />
-                              ) : (
-                                <UserAvatar userUuid={task.assignee.uuid} name={task.assignee.name} avatarSeed={task.assignee.avatarSeed} size={28} decorative />
-                              )}
-                              <div className="min-w-0">
-                                <div className="text-sm font-medium text-foreground">
-                                  {task.assignee.name}
-                                </div>
-                                <div className="text-xs text-muted-foreground">
-                                  {isAgentAssignee(task.assignee)
-                                    ? `${t("common.agent")} • ${task.assignee.assignedAt ? formatDateTime(task.assignee.assignedAt) : ''}`
-                                    : t("common.user")}
-                                </div>
-                                {/* Pinned (host, cwd) place for an agent_instance assignee. */}
-                                {task.assignee.type === "agent_instance" && task.assignee.instance && (
-                                  <div className="mt-1">
-                                    <AssigneeInstanceLine
-                                      cwd={task.assignee.instance.cwd}
-                                      host={task.assignee.instance.host}
-                                    />
-                                  </div>
-                                )}
-                              </div>
-                            </>
-                          ) : (
-                            <span className="text-sm text-[#9A9A9A]">{t("common.unassigned")}</span>
-                          )}
-                        </div>
-                      </div>
+                      <AssigneeSection
+                        assignee={task.assignee}
+                        assignedAt={task.assignee?.assignedAt}
+                        editable={canEdit && task.status !== "done" && task.status !== "closed"}
+                        onReassign={() => setShowAssignModal(true)}
+                      />
 
                       {/* Active Workers Section */}
                       {activeWorkers.length > 0 && (
@@ -1543,18 +1510,6 @@ export function TaskDetailPanel({
               </>
             ) : task && canEdit ? (
               <>
-                {/* Assign button - always available except for done/closed */}
-                {task.status !== "done" && task.status !== "closed" && (
-                  <Button
-                    variant="outline"
-                    className="border-border"
-                    onClick={() => setShowAssignModal(true)}
-                    disabled={isLoading}
-                  >
-                    <User className="mr-2 h-4 w-4" />
-                    {t("common.assign")}
-                  </Button>
-                )}
                 {canStart && (
                   <Button
                     className="flex-1 bg-[#1976D2] hover:bg-[#1565C0] text-white"

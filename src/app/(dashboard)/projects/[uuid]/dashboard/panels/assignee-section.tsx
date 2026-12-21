@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/tooltip";
 import { AssigneeInstanceLine } from "@/components/agent-presence";
 import { isAgentAssignee } from "@/lib/assignee-identity";
+import { formatDateTime } from "@/lib/format-date";
 
 interface AssigneeSectionProps {
   assignee: {
@@ -28,14 +29,18 @@ interface AssigneeSectionProps {
   onReassign?: () => void;
   // When false/omitted the box is read-only.
   editable?: boolean;
+  // ISO timestamp appended to an agent assignee's "Agent • …" line; omitted = no timestamp.
+  assignedAt?: string | null;
 }
 
-export function AssigneeSection({ assignee, onReassign, editable }: AssigneeSectionProps) {
+export function AssigneeSection({ assignee, onReassign, editable, assignedAt }: AssigneeSectionProps) {
   const tCommon = useTranslations("common");
 
   // The reassign entry is active only while editable AND a handler is wired.
   const interactive = editable === true && typeof onReassign === "function";
   const actionLabel = assignee ? tCommon("reassign") : tCommon("assign");
+  const agentLabel = assignedAt ? `${tCommon("agent")} • ${formatDateTime(assignedAt)}` : tCommon("agent");
+  const kindLabel = assignee && isAgentAssignee(assignee) ? agentLabel : tCommon("user");
 
   // Shared inner content for both interactive and read-only renders.
   const inner = assignee ? (
@@ -48,7 +53,7 @@ export function AssigneeSection({ assignee, onReassign, editable }: AssigneeSect
       <div className="min-w-0">
         <div className="text-sm font-medium text-foreground">{assignee.name}</div>
         <div className="text-xs text-muted-foreground">
-          {isAgentAssignee(assignee) ? tCommon("agent") : tCommon("user")}
+          {kindLabel}
         </div>
         {/* Pinned (host, cwd) place for an agent_instance assignee. */}
         {assignee.type === "agent_instance" && assignee.instance && (
