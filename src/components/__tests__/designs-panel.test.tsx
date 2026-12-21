@@ -158,6 +158,43 @@ describe("DesignsPanel", () => {
       open.mockRestore();
     });
 
+    it("opens a blank tab on click and navigates it once the editor URL arrives", async () => {
+      const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
+      const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+      const user = setup({ links: [link()], providers: [provider({}, { embed: false })] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Open in editor" }));
+      await waitFor(() => expect(tab.location.href).toBe("https://fake-design.example/file/fake-file-1/edit"));
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledWith("", "_blank");
+      expect(tab.opener).toBeNull();
+      open.mockRestore();
+    });
+
+    it("closes the blank tab when the editor URL cannot be fetched", async () => {
+      const tab = { opener: {}, location: { href: "" }, close: vi.fn() };
+      const open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+      const user = setup({ links: [link()], providers: [provider({}, { embed: false })], session: () => fail("DESIGN_EDITOR_NOT_OPEN", "closed", 409) });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Open in editor" }));
+      await waitFor(() => expect(tab.close).toHaveBeenCalled());
+      expect(tab.location.href).toBe("");
+      open.mockRestore();
+    });
+
+    it("clears a failed session's message once a later session loads", async () => {
+      let fail1 = true;
+      const world: World = { links: [link()], providers: [provider()], session: () => (fail1 ? fail("DESIGN_TIMEOUT", "slow", 504) : ok({ editorUrl: "https://fake-design.example/e", embedUrl: "https://fake-design.example/embed" })) };
+      const user = setup(world);
+      mount();
+      expect(await screen.findByText(/Live preview unavailable/)).toBeInTheDocument();
+      fail1 = false;
+      world.links = [link({ latestSnapshot: snap({ uuid: "s9", imageUrl: "/api/design/snapshots/s9/image" }) })];
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+      await screen.findByTitle("Live preview of Checkout flow");
+      expect(screen.queryByText(/Live preview unavailable/)).not.toBeInTheDocument();
+    });
+
     it("loads a fresh session after a refresh produces a new snapshot", async () => {
       const world: World = { links: [link()], providers: [provider()] };
       const user = setup(world);
@@ -244,7 +281,7 @@ describe("DesignsPanel", () => {
       expect(await screen.findByText(/Live preview unavailable: Open the design in a signed-in editor first\./)).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "Open in editor" }));
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open the design in a signed-in editor first."));
-      expect(open).not.toHaveBeenCalled();
+      expect(open.mock.calls.every(([url]) => url === "")).toBe(true);
       open.mockRestore();
     });
   });

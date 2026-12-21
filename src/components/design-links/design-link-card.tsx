@@ -13,7 +13,7 @@ interface DesignLinkCardProps {
   link: DesignLinkDto;
   providerName: string;
   canWrite: boolean;
-  // The provider declares embed support: only then is a session fetched on load.
+  // The provider can embed and open live sessions: only then is a session fetched on load.
   embeddable: boolean;
   // Reloads the link list; called after a refresh (a failed one adds an error snapshot) and after an unlink.
   onChanged: () => unknown;
@@ -39,9 +39,14 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
   useEffect(() => {
     if (!canWrite || !embeddable) return;
     let cancelled = false;
+    setSessionError("");
     designApi.session(link.uuid).then(
       (data) => !cancelled && setSession(data),
-      (error) => !cancelled && setSessionError(errorText(error)),
+      (error) => {
+        if (cancelled) return;
+        setSession(null);
+        setSessionError(errorText(error));
+      },
     );
     return () => { cancelled = true; };
   }, [link.uuid, latestSnapshotUuid, canWrite, embeddable, errorText]);
@@ -57,10 +62,25 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
     }
   }
 
-  // Opens synchronously from the loaded session when there is one: a window opened after a fetch can be blocked as a popup.
+  // A window opened after a fetch can be blocked as a popup, so use the loaded session, else open a blank tab first and point it at the URL.
   const openEditor = () => run("editor", async () => {
-    const editorUrl = session?.editorUrl ?? (await designApi.session(link.uuid)).editorUrl;
-    window.open(editorUrl, "_blank", "noopener,noreferrer");
+    if (session?.editorUrl) {
+      window.open(session.editorUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    const tab = window.open("", "_blank");
+    try {
+      const { editorUrl } = await designApi.session(link.uuid);
+      if (!tab) {
+        window.open(editorUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+      tab.opener = null;
+      tab.location.href = editorUrl;
+    } catch (error) {
+      tab?.close();
+      throw error;
+    }
   });
   const refresh = () => run("refresh", async () => {
     try {

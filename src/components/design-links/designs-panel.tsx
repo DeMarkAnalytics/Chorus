@@ -13,6 +13,8 @@ import { LinkDesignDialog } from "./link-design-dialog";
 import { TokenPrompt } from "./token-prompt";
 import { useDesignErrorText } from "./use-design-error";
 
+const canEmbed = (provider?: ProviderView) => !!provider?.capabilities.embed && provider.capabilities.liveSession;
+
 interface DesignsPanelProps extends DesignTargetRef {
   canWrite: boolean;
 }
@@ -85,7 +87,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
       ) : (
         <ul className="space-y-5">
           {links.map((link) => (
-            <DesignLinkCard key={link.uuid} link={link} providerName={providerById.get(link.providerId)?.displayName ?? link.providerId} canWrite={canWrite} embeddable={providerById.get(link.providerId)?.capabilities.embed === true} onChanged={load} />
+            <DesignLinkCard key={link.uuid} link={link} providerName={providerById.get(link.providerId)?.displayName ?? link.providerId} canWrite={canWrite} embeddable={canEmbed(providerById.get(link.providerId))} onChanged={load} />
           ))}
         </ul>
       )}
