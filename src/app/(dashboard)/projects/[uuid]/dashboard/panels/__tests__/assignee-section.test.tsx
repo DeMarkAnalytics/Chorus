@@ -106,3 +106,19 @@ describe("AssigneeSection — reassign trigger", () => {
     expect(screen.getByText("Admin Claude")).toBeTruthy();
   });
 });
+
+describe("AssigneeSection — assignedAt", () => {
+  it("appends the formatted timestamp to the Agent line only when assignedAt is passed", () => {
+    const { rerender } = render(<AssigneeSection assignee={agentAssignee} assignedAt="2026-12-21T22:35:10.296Z" />);
+    expect(screen.getByText(/^Agent • .*2026/)).toBeTruthy();
+    rerender(<AssigneeSection assignee={agentAssignee} />);
+    expect(screen.getByText("Agent")).toBeTruthy();
+  });
+
+  it("does not show a timestamp for a user assignee", () => {
+    render(
+      <AssigneeSection assignee={{ type: "user", uuid: "u1", name: "Pat" }} assignedAt="2026-12-21T22:35:10.296Z" />
+    );
+    expect(screen.getByText("User")).toBeTruthy();
+  });
+});
