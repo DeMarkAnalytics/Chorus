@@ -73,6 +73,7 @@ export function validateField(field: ConfigField, value: unknown): string | unde
       if (Object.keys(value).length > MAX_MAP_ENTRIES) return `Must have at most ${MAX_MAP_ENTRIES} entries`;
       for (const [key, entry] of Object.entries(value)) {
         if (typeof entry !== "string") return `Value for ${key} must be a string`;
+        if (key.length > MAX_STRING_LENGTH) return "Key is too long";
         if (field.keyPattern && !field.keyPattern.test(key)) return `Invalid key: ${key}`;
         if (field.valuePattern && !field.valuePattern.test(entry)) return `Invalid value for ${key}`;
       }

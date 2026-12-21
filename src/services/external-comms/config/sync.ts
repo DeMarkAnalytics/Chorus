@@ -22,7 +22,12 @@ async function syncOnce(): Promise<void> {
     state.appliedAt = updatedAt;
     const loaded = await loadSlackSettings();
     // A save through this instance landed while we were reading; its settings are newer.
-    if (!loaded || slackSettingsGeneration() !== generation) return;
+    if (!loaded) return;
+    if (slackSettingsGeneration() !== generation) {
+      // Newer local settings won; re-read next tick in case the row has moved on again.
+      state.appliedAt = previous;
+      return;
+    }
     applySlackSettings(loaded.settings);
     startExternalComms();
   } catch {
@@ -44,5 +49,11 @@ export function startExternalCommsConfigSync(): Promise<void> {
   timer.unref();
   globalState.chorusExternalConfigSync = { timer, appliedAt: -1 };
   // With nothing stored the env-only settings apply, exactly as before.
-  return sync().finally(() => startExternalComms());
+  return sync().finally(() => {
+    try {
+      startExternalComms();
+    } catch {
+      log.error("Could not start Slack external communications");
+    }
+  });
 }

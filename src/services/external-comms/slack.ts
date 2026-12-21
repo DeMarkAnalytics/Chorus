@@ -453,6 +453,8 @@ export class SlackProvider implements ExternalChannelProvider {
   }
 }
 
+const authErrors = new Set(["invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired", "not_allowed_token_type", "missing_scope"]);
+
 export class SlackTokenRejected extends Error {
   constructor(readonly field: "appToken" | "botToken") {
     super(field === "botToken" ? "Slack rejected the bot token" : "Slack rejected the app token");
@@ -464,7 +466,7 @@ export async function verifySlackTokens({ appToken, botToken }: { appToken: stri
   const options = { timeout: requestTimeoutMs, retryConfig: { retries: 0 }, ...webOptions };
   // Only a Slack answer means the token is bad; network errors and rate limits are rethrown.
   const rejected = (field: "appToken" | "botToken") => (error: unknown) => {
-    throw error instanceof WebAPIPlatformError ? new SlackTokenRejected(field) : error;
+    throw error instanceof WebAPIPlatformError && authErrors.has(String(error.data.error)) ? new SlackTokenRejected(field) : error;
   };
   await new WebClient(botToken, options).auth.test().catch(rejected("botToken"));
   await new WebClient(appToken, options).apps.connections.open().catch(rejected("appToken"));

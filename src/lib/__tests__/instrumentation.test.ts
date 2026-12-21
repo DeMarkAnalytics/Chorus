@@ -10,7 +10,7 @@ const listenerLoaded = vi.fn();
 const startScheduler = vi.fn();
 const startTaskAssignmentRecovery = vi.fn();
 const startPendingDigestScheduler = vi.fn();
-const startExternalCommsConfigSync = vi.fn();
+const startExternalCommsConfigSync = vi.fn().mockResolvedValue(undefined);
 const startDesignPlugins = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({

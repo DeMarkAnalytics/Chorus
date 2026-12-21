@@ -71,7 +71,7 @@ function readRow(provider: string, db: Db = prisma): Promise<Row | null> {
 async function assertCompany(decl: ProviderConfigDeclaration, auth: AuthContext, row: Row | null): Promise<void> {
   const owner = (await decl.boundCompany?.()) ?? row?.companyUuid ?? await soleCompany();
   if (owner !== auth.companyUuid) {
-    throw new ApiError("FORBIDDEN", owner ? "This integration belongs to another workspace" : "Bind this integration to a workspace in the deployment environment first", 403);
+    throw new ApiError("FORBIDDEN", "This integration is not available to this workspace", 403);
   }
 }
 
@@ -96,14 +96,15 @@ export async function getProviderConfigView(auth: AuthContext, provider: string)
   const decl = declaration(provider);
   const row = await readRow(provider);
   await assertCompany(decl, auth, row);
+  const own = row && row.companyUuid === auth.companyUuid ? row : null;
   // The view only reports isSet, so stored secrets need no decrypting (and stay "set" even when the key is unavailable).
-  const secrets = Object.fromEntries(Object.keys(asRecord(row?.secrets)).map(key => [key, ""]));
-  const resolved = resolveWithTables(decl, { values: asRecord(row?.values), secrets }, await tableValues(decl, auth.companyUuid, prisma));
+  const secrets = Object.fromEntries(Object.keys(asRecord(own?.secrets)).map(key => [key, ""]));
+  const resolved = resolveWithTables(decl, { values: asRecord(own?.values), secrets }, await tableValues(decl, auth.companyUuid, prisma));
   return {
     provider,
     secretsWritable: getSecretBoxStatus(CHORUS_SECRETS_KEY_ENV).available,
     fields: resolved.map(toFieldView),
-    updatedAt: row?.updatedAt.toISOString() ?? null,
+    updatedAt: own?.updatedAt.toISOString() ?? null,
   };
 }
 
@@ -133,13 +134,15 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   await assertCompany(decl, auth, row);
   const { companyUuid } = auth;
   const known = new Map(decl.fields.map(field => [field.key, field]));
-  const current = storedConfig(provider, row);
+  // A row bound to another workspace is not a starting point for this one.
+  const current = storedConfig(provider, row && row.companyUuid !== companyUuid ? null : row);
   const currentTables = await tableValues(decl, companyUuid, prisma);
   const before = resolveWithTables(decl, current, currentTables);
   const sourceOf = new Map(before.map(entry => [entry.field.key, entry.source]));
 
-  const unknown: FieldErrors = {};
-  const envSet: FieldErrors = {};
+  // Null-prototype maps: a key such as "__proto__" must register as an error, not vanish.
+  const unknown: FieldErrors = Object.create(null);
+  const envSet: FieldErrors = Object.create(null);
   for (const key of Object.keys(patch)) {
     const field = known.get(key);
     if (!field) unknown[key] = "Unknown field";
@@ -165,7 +168,10 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
     else delete bag[key];
   }
   const after = resolveWithTables(decl, { values: nextValues, secrets: nextSecrets as Record<string, string> }, nextTables);
-  const errors = validateResolved(decl, after);
+  // Only problems this edit introduces block it; one already present (e.g. an undecryptable token) must not lock other fields.
+  const existing = validateResolved(decl, before);
+  const errors = Object.fromEntries(Object.entries(validateResolved(decl, after))
+    .filter(([key, message]) => key in patch || existing[key] !== message));
   for (const [key, table] of Object.entries(decl.tables ?? {})) {
     if (key in patch && patch[key] !== null && !errors[key]) {
       const message = await table.validate?.(companyUuid, patch[key], prisma);
@@ -189,7 +195,7 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
     throw error;
   }
 
-  const ciphertext: Record<string, string> = { ...asRecord(row?.secrets) } as Record<string, string>;
+  const ciphertext: Record<string, string> = { ...asRecord(row && row.companyUuid !== companyUuid ? null : row?.secrets) } as Record<string, string>;
   for (const [key, value] of Object.entries(patch)) {
     if (known.get(key)!.type !== "secret") continue;
     if (value === null) delete ciphertext[key];
@@ -217,9 +223,9 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   }
   try {
     await prepared?.commit();
-  } catch {
+  } catch (error) {
     // The row is saved; every instance, this one included, picks it up on the next sync.
-    log.error({ provider }, "Saved provider configuration could not be applied immediately");
+    log.error({ provider, error: error instanceof Error ? error.name : "unknown" }, "Saved provider configuration could not be applied immediately");
   }
   return getProviderConfigView(auth, provider);
 }
@@ -232,7 +238,17 @@ export async function slackConfigUpdatedAt(db: Db = prisma): Promise<number> {
 
 export async function loadSlackSettings(db: Db = prisma) {
   const row = await readRow("slack", db);
-  const resolved = resolveFields(SLACK_DECLARATION, storedConfig("slack", row));
+  const stored = storedConfig("slack", row);
+  // Entities decide which workspace Slack routes into; ignore any that is not in the row's own workspace.
+  const decl = declaration("slack");
+  if (row && decl.checkWrites) {
+    const bad = await decl.checkWrites(row.companyUuid, stored.values, db);
+    for (const key of Object.keys(bad)) {
+      log.error({ field: key }, "Stored Slack entity is not in the bound workspace and is ignored");
+      delete stored.values[key];
+    }
+  }
+  const resolved = resolveFields(SLACK_DECLARATION, stored);
   const errors = validateResolved(SLACK_DECLARATION, resolved);
   if (Object.keys(errors).length) {
     log.error({ fields: Object.keys(errors) }, "Slack configuration is invalid and is ignored");

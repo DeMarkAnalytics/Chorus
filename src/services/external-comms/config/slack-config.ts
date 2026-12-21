@@ -59,7 +59,7 @@ export const SLACK_FIELDS: ConfigField[] = [
   // Slack member ID -> Chorus user UUID. Backed by ExternalUserIdentity.
   field("identityMap", "map", {
     table: true, default: {},
-    keyPattern: /^[UW][A-Z0-9]+$/, valuePattern: new RegExp(`^${UUID}$`, "i"),
+    keyPattern: /^[UW][A-Z0-9]{2,32}$/, valuePattern: new RegExp(`^${UUID}$`, "i"),
   }),
   field("appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-\S+$/, patternHint: "App-level tokens start with xapp-" }),
   field("botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-\S+$/, patternHint: "Bot tokens start with xoxb-" }),
@@ -73,7 +73,8 @@ function validateSlack(values: Record<string, unknown>): FieldErrors {
   }
   if (values.enabled === true) {
     for (const key of ["adminUserId", "appToken", "botToken"]) {
-      if (values[key] === undefined || values[key] === "") errors[key] = "Required while Slack is enabled";
+      // An undecryptable stored secret (a symbol) is not a usable token.
+      if (typeof values[key] !== "string" || values[key] === "") errors[key] = "Required while Slack is enabled";
     }
   }
   return errors;

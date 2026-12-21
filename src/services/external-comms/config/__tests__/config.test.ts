@@ -63,6 +63,7 @@ import { GET, PUT } from "@/app/api/external-comms/config/[provider]/route";
 import { SlackTokenRejected } from "../../slack";
 import { ConfigReloadError } from "../runtime";
 import { slackSettings, resetSlackSettings } from "../../slack-settings";
+import { loadSlackSettings } from "../service";
 import { SocketWatchdog } from "../../watchdog";
 import { SLACK_FIELDS } from "../slack-config";
 
@@ -375,5 +376,49 @@ describe("edge cases", () => {
     mocks.startExternalComms.mockImplementationOnce(() => { throw new Error("start failed"); });
     expect((await put({ watchdogErrorStorm: 8 })).status).toBe(200);
     expect((mocks.rows.get("slack")!.values as Record<string, unknown>).watchdogErrorStorm).toBe(8);
+  });
+});
+
+describe("review follow-ups", () => {
+  it("does not let enabled=true pass on tokens that cannot be decrypted", async () => {
+    await put({ botToken: BOT, appToken: APP, adminUserId: "UADMIN1" });
+    vi.stubEnv("CHORUS_SECRETS_KEY", randomBytes(32).toString("base64"));
+    const res = await put({ enabled: true });
+    expect(res.status).toBe(422);
+    expect(Object.keys((await res.json()).error.details.errors).sort()).toEqual(["appToken", "botToken"]);
+  });
+
+  it("answers 422 for a __proto__ field instead of failing", async () => {
+    const res = await PUT(new NextRequest(url, { method: "PUT", body: '{"fields":{"__proto__":1}}' }), params);
+    expect(res.status).toBe(422);
+  });
+
+  it("gives the same 403 for a workspace that is bound elsewhere and one that is unbound", async () => {
+    mocks.companies = [{ uuid: company }, { uuid: "other" }];
+    const unbound = await (await get()).json();
+    mocks.served = "other";
+    const bound = await (await get()).json();
+    expect(unbound.error.message).toBe(bound.error.message);
+  });
+
+  it("does not start from another workspace's saved row", async () => {
+    mocks.targets.add(`${company}:${user}`);
+    await put({ watchdogErrorStorm: 5 });
+    mocks.getAuthContext.mockResolvedValue({ ...admin, companyUuid: "other" });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
+    const res = await get();
+    expect(await field(res, "watchdogErrorStorm")).toEqual(expect.objectContaining({ value: 20, source: "default" }));
+  });
+
+  it("ignores a stored entity that is not in the row's workspace when loading at boot", async () => {
+    const own = "44444444-4444-4444-8444-444444444444";
+    const foreign = "55555555-5555-4555-8555-555555555555";
+    mocks.targets = new Set([`${company}:${own}`]);
+    await put({ opsEntity: `task:${own}` });
+    const row = mocks.rows.get("slack")!;
+    mocks.rows.set("slack", { ...row, values: { ...(row.values as object), defaultDmEntity: `task:${foreign}` } });
+    const loaded = await loadSlackSettings();
+    expect(loaded?.settings.defaultDmEntity).toBeUndefined();
+    expect(loaded?.settings.opsEntity).toBe(`task:${own}`);
   });
 });

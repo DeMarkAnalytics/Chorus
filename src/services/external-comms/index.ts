@@ -88,7 +88,12 @@ export function startExternalComms(): void {
     state.slack = undefined;
     state.stop = undefined;
     // Re-enabled while this runner was still draining.
-    if (stop.signal.aborted) startExternalComms();
+    if (!stop.signal.aborted) return;
+    try {
+      startExternalComms();
+    } catch {
+      log.error("Could not restart Slack external communications");
+    }
   });
 }
 
