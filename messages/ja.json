@@ -108,6 +108,17 @@
       }
     },
     "builder": {
+      "presetLabel": "スケジュールの種類",
+      "presets": {
+        "hour": "毎時",
+        "day": "毎日",
+        "week": "毎週",
+        "month": "毎月",
+        "year": "毎年",
+        "custom": "カスタム"
+      },
+      "chosen": "指定",
+      "everyN": "間隔指定",
       "label": "スケジュールビルダー",
       "fields": {
         "minute": "分",

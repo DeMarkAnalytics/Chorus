@@ -108,6 +108,17 @@
       }
     },
     "builder": {
+      "presetLabel": "计划类型",
+      "presets": {
+        "hour": "每小时",
+        "day": "每天",
+        "week": "每周",
+        "month": "每月",
+        "year": "每年",
+        "custom": "自定义"
+      },
+      "chosen": "指定值",
+      "everyN": "按间隔",
       "label": "计划构建器",
       "fields": {
         "minute": "分钟",

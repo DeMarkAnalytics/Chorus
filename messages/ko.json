@@ -108,6 +108,17 @@
       }
     },
     "builder": {
+      "presetLabel": "일정 유형",
+      "presets": {
+        "hour": "매시간",
+        "day": "매일",
+        "week": "매주",
+        "month": "매월",
+        "year": "매년",
+        "custom": "사용자 지정"
+      },
+      "chosen": "직접 선택",
+      "everyN": "간격 지정",
       "label": "일정 빌더",
       "fields": {
         "minute": "분",

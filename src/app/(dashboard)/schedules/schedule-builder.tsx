@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Button } from "@/components/ui/button";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { PRESET_ORDER, switchPreset, type SchedulePreset } from "@/lib/cron-presets";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -64,10 +65,11 @@ export function withField(model: CronModel, name: CronFieldName, field: CronFiel
 }
 
 /** Keeps the typed text while editing and commits in-range steps; required/min/max block submitting any other draft. */
-function StepInput({ id, field, step, onCommit }: {
+function StepInput({ id, field, step, min = 1, onCommit }: {
   id: string;
   field: CronFieldName;
   step: number;
+  min?: number;
   onCommit: (step: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -75,7 +77,7 @@ function StepInput({ id, field, step, onCommit }: {
     <Input
       id={id}
       type="number"
-      min={1}
+      min={min}
       max={MAX_STEP[field]}
       required
       className="h-8 w-20"
@@ -84,23 +86,24 @@ function StepInput({ id, field, step, onCommit }: {
         const text = event.target.value;
         setDraft(text);
         const value = Number(text);
-        if (text !== "" && Number.isInteger(value) && value >= 1 && value <= MAX_STEP[field]) onCommit(value);
+        if (text !== "" && Number.isInteger(value) && value >= min && value <= MAX_STEP[field]) onCommit(value);
       }}
       onBlur={() => {
-        if (draft !== null) onCommit(clampStep(draft, field));
+        if (draft !== null) onCommit(Math.max(min, clampStep(draft, field)));
         setDraft(null);
       }}
     />
   );
 }
 
-interface ScheduleBuilderProps {
-  idPrefix: string;
-  model: CronModel;
-  onChange: (model: CronModel) => void;
-}
+const SELECTED = "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground";
 
-export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderProps) {
+function ValueGrid({ field, values, single = false, onChange }: {
+  field: CronFieldName;
+  values: number[];
+  single?: boolean;
+  onChange: (values: number[]) => void;
+}) {
   const t = useTranslations("schedules.builder");
   const format = useFormatter();
 
@@ -120,6 +123,35 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
     }
   }
 
+  function select(value: string | string[]) {
+    if (!value.length) return;
+    onChange(Array.isArray(value) ? value.map(Number).sort((a, b) => a - b) : [Number(value)]);
+  }
+
+  const selection = single
+    ? { type: "single" as const, value: String(values[0]) }
+    : { type: "multiple" as const, value: values.map(String) };
+
+  return (
+    <ToggleGroup {...selection} onValueChange={select} aria-label={t(`fields.${field}`)}
+      spacing={1} variant="outline" className={`grid ${GRID[field]} w-full`}>
+      {FIELD_VALUES[field].map((value) => (
+        <ToggleGroupItem key={value} value={String(value)} className={`h-7 px-1 text-xs tabular-nums ${SELECTED}`}>
+          {valueLabel(field, value)}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+interface ScheduleBuilderProps {
+  idPrefix: string;
+  model: CronModel;
+  onChange: (model: CronModel) => void;
+}
+
+export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderProps) {
+  const t = useTranslations("schedules.builder");
   function setKind(name: CronFieldName, kind: FieldKind) {
     const current = model[name];
     if (current.kind === kind) return;
@@ -128,23 +160,12 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
     else onChange(withField(model, name, { kind: "values", values: [FIELD_VALUES[name][0]] }));
   }
 
-  function toggleValue(name: CronFieldName, value: number) {
-    const current = model[name];
-    if (current.kind !== "values") return;
-    const selected = current.values.includes(value);
-    // A field needs at least one value; switch to "any" instead of clearing it.
-    if (selected && current.values.length === 1) return;
-    const values = selected ? current.values.filter((v) => v !== value) : [...current.values, value];
-    onChange(withField(model, name, { kind: "values", values: values.sort((a, b) => a - b) }));
-  }
-
   return (
     <div className="space-y-4" role="group" aria-label={t("label")}>
       {FIELDS.map((name) => {
         const field = model[name];
         const modeId = `${idPrefix}-${name}-mode`;
         const stepId = `${idPrefix}-${name}-step`;
-        const valuesLabelId = `${idPrefix}-${name}-values`;
         return (
           <div key={name} className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -173,30 +194,81 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
               )}
             </div>
             {field.kind === "values" && (
-              <div role="group" aria-labelledby={valuesLabelId} className={`grid gap-1 ${GRID[name]}`}>
-                <span id={valuesLabelId} className="sr-only">{t(`fields.${name}`)}</span>
-                {FIELD_VALUES[name].map((value) => {
-                  const pressed = field.values.includes(value);
-                  return (
-                    <Button
-                      key={value}
-                      type="button"
-                      size="sm"
-                      variant={pressed ? "default" : "outline"}
-                      aria-pressed={pressed}
-                      className="h-7 px-1 text-xs tabular-nums"
-                      onClick={() => toggleValue(name, value)}
-                    >
-                      {valueLabel(name, value)}
-                    </Button>
-                  );
-                })}
-              </div>
+              <ValueGrid field={name} values={field.values}
+                onChange={(values) => onChange(withField(model, name, { kind: "values", values }))}
+              />
             )}
           </div>
         );
       })}
       <p className="text-xs text-muted-foreground">{t("dayHint")}</p>
+    </div>
+  );
+}
+
+interface PresetScheduleBuilderProps {
+  idPrefix: string;
+  preset: SchedulePreset;
+  model: CronModel;
+  onChange: (next: { preset: SchedulePreset; model: CronModel }) => void;
+}
+
+export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: PresetScheduleBuilderProps) {
+  const t = useTranslations("schedules.builder");
+  const stepField = preset === "hour" ? "minute" : "hour";
+
+  return (
+    <div className="space-y-4">
+      <ToggleGroup type="single" value={preset} aria-label={t("presetLabel")}
+        spacing={0.5} size="sm" className="w-full flex-wrap border bg-background p-0.5"
+        onValueChange={(value) => {
+          if (!value) return;
+          const to = value as SchedulePreset;
+          onChange({ preset: to, model: switchPreset(model, to) });
+        }}>
+        {[...PRESET_ORDER, "custom" as const].map((type) => (
+          <ToggleGroupItem key={type} value={type} className={`flex-1 rounded-sm px-2 ${SELECTED}`}>{t(`presets.${type}`)}</ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {preset === "custom" ? (
+        <ScheduleBuilder idPrefix={idPrefix} model={model} onChange={(model) => onChange({ preset, model })} />
+      ) : FIELDS.map((name) => {
+        // switchPreset leaves exactly the hidden fields unrestricted.
+        const field = model[name];
+        if (field.kind === "any") return null;
+        const update = (next: CronField) => onChange({ preset, model: withField(model, name, next) });
+        const stepId = `${idPrefix}-${name}-step`;
+        return (
+          <div key={name} className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium">{t(`fields.${name}`)}</span>
+              {name === stepField && (
+                <ToggleGroup type="single" value={field.kind} aria-label={t(`stepLabel.${name}`)}
+                  size="sm" spacing={1} variant="outline"
+                  onValueChange={(kind) => {
+                    if (kind === "every") update({ kind, step: 2 });
+                    if (kind === "values") update({ kind, values: [0] });
+                  }}>
+                  <ToggleGroupItem value="values" className={SELECTED}>{t("chosen")}</ToggleGroupItem>
+                  <ToggleGroupItem value="every" className={SELECTED}>{t("everyN")}</ToggleGroupItem>
+                </ToggleGroup>
+              )}
+              {field.kind === "every" && (
+                <>
+                  <Label htmlFor={stepId} className="sr-only">{t(`stepLabel.${name}`)}</Label>
+                  <StepInput id={stepId} field={name} step={field.step} min={2}
+                    onCommit={(step) => update({ kind: "every", step })} />
+                  <span className="text-sm text-muted-foreground">{t(`stepUnit.${name}`)}</span>
+                </>
+              )}
+            </div>
+            {field.kind === "values" && (
+              <ValueGrid field={name} values={field.values} single={name === "minute" && preset !== "hour"}
+                onChange={(values) => update({ kind: "values", values })} />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
