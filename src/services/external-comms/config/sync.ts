@@ -1,35 +1,48 @@
 import logger from "@/lib/logger";
 import { startExternalComms } from "../index";
-import { applySlackSettings } from "../slack-settings";
+import { applySlackSettings, slackSettingsGeneration } from "../slack-settings";
 import { loadSlackSettings, slackConfigUpdatedAt } from "./service";
 import "./slack-runtime";
 
 const log = logger.child({ module: "external-comms.config-sync" });
 const SYNC_MS = 10_000;
-const globalState = globalThis as typeof globalThis & { chorusExternalConfigSync?: { timer: NodeJS.Timeout; appliedAt: number } };
+const globalState = globalThis as typeof globalThis & {
+  chorusExternalConfigSync?: { timer: NodeJS.Timeout; appliedAt: number; running?: Promise<void> };
+};
 
-async function sync(): Promise<void> {
+async function syncOnce(): Promise<void> {
   const state = globalState.chorusExternalConfigSync!;
+  const generation = slackSettingsGeneration();
+  const previous = state.appliedAt;
   try {
     // A cheap read first: decrypting and validating is only needed once the row has changed.
-    if (await slackConfigUpdatedAt() === state.appliedAt) return;
+    const updatedAt = await slackConfigUpdatedAt();
+    if (updatedAt === previous) return;
+    // An invalid row is recorded too, so it is logged once rather than every tick.
+    state.appliedAt = updatedAt;
     const loaded = await loadSlackSettings();
-    if (!loaded) return;
-    state.appliedAt = loaded.updatedAt;
+    // A save through this instance landed while we were reading; its settings are newer.
+    if (!loaded || slackSettingsGeneration() !== generation) return;
     applySlackSettings(loaded.settings);
     startExternalComms();
   } catch {
+    state.appliedAt = previous;
     log.warn("Could not read Slack configuration and will retry");
   }
 }
 
-// Applies stored settings at boot, then picks up changes saved through another instance.
-export async function startExternalCommsConfigSync(): Promise<void> {
-  if (globalState.chorusExternalConfigSync) return;
+function sync(): Promise<void> {
+  const state = globalState.chorusExternalConfigSync!;
+  return state.running ??= syncOnce().finally(() => { state.running = undefined; });
+}
+
+// Applies stored settings, then picks up changes saved through another instance. Callers need not await it:
+// the first pass runs in the background so a slow database cannot stall boot.
+export function startExternalCommsConfigSync(): Promise<void> {
+  if (globalState.chorusExternalConfigSync) return globalState.chorusExternalConfigSync.running ?? Promise.resolve();
   const timer = setInterval(() => void sync(), SYNC_MS);
   timer.unref();
   globalState.chorusExternalConfigSync = { timer, appliedAt: -1 };
-  await sync();
   // With nothing stored the env-only settings apply, exactly as before.
-  startExternalComms();
+  return sync().finally(() => startExternalComms());
 }

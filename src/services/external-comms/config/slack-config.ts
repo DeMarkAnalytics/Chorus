@@ -73,7 +73,7 @@ function validateSlack(values: Record<string, unknown>): FieldErrors {
   }
   if (values.enabled === true) {
     for (const key of ["adminUserId", "appToken", "botToken"]) {
-      if (typeof values[key] !== "string" || values[key] === "") errors[key] = "Required while Slack is enabled";
+      if (values[key] === undefined || values[key] === "") errors[key] = "Required while Slack is enabled";
     }
   }
   return errors;

@@ -84,10 +84,11 @@ export function startExternalComms(): void {
   const route = createInboundRouter(provider, () => slackSettings().subscriptionWindowMs);
   const stop = state.stop = new AbortController();
   state.slack = supervise(provider, queue, { route, after, stop: stop.signal }).finally(() => {
-    if (state.stop === stop) {
-      state.slack = undefined;
-      state.stop = undefined;
-    }
+    if (state.stop !== stop) return;
+    state.slack = undefined;
+    state.stop = undefined;
+    // Re-enabled while this runner was still draining.
+    if (stop.signal.aborted) startExternalComms();
   });
 }
 

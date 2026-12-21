@@ -1209,8 +1209,10 @@ accessible or sends a workspace notification without a project link.
 ### Provider settings (REST, workspace admins)
 
 `GET|PUT /api/external-comms/config/slack` reads and edits the Slack settings that the env vars below
-also set. Only workspace admins can call it; the first admin to save binds the integration to their workspace
-(or `EXTERNAL_COMMS_SLACK_COMPANY_UUID` when set).
+also set. Only workspace admins of the bound workspace can call it: `EXTERNAL_COMMS_SLACK_COMPANY_UUID`, else the
+workspace Slack already serves, else the saved row's workspace, else the only workspace in a single-workspace
+deployment. In a multi-workspace deployment with none of those, set the env var first. Default DM and ops entities
+must be a task or idea in the saving workspace.
 
 - **Precedence**: env var, then saved value, then default. `GET` returns `fields[]` with `source` (`env|stored|default`)
   and `readOnly` (true for env). A `PUT` naming an env-set field returns 409 and changes nothing.

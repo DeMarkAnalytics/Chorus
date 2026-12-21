@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ findUnique: vi.fn(), start: vi.fn() }));
+const ROW = (storm: number, at: number) => ({ provider: "slack", values: { watchdogErrorStorm: storm }, secrets: {}, updatedAt: new Date(at) });
 vi.mock("@/lib/logger", async importOriginal => {
   const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: () => quiet };
   return { ...(await importOriginal<typeof import("@/lib/logger")>()), default: quiet };
 });
 vi.mock("@/lib/prisma", () => ({ prisma: { externalProviderConfig: { findUnique: mocks.findUnique } } }));
 vi.mock("../../index", () => ({ startExternalComms: mocks.start }));
+vi.mock("../../routing", () => ({ configuredSlackCompany: vi.fn(), findTarget: vi.fn() }));
 vi.mock("../../slack", async importOriginal => ({ ...(await importOriginal<typeof import("../../slack")>()), verifySlackTokens: vi.fn() }));
 
 beforeEach(() => {
@@ -47,4 +49,29 @@ it("ignores a stored config that fails validation", async () => {
   const { slackSettings } = await import("../../slack-settings");
   await startExternalCommsConfigSync();
   expect(slackSettings().watchdog.errorStormCount).toBe(20);
+});
+
+it("drops a poll result that a local save overtook", async () => {
+  const { startExternalCommsConfigSync } = await import("../sync");
+  const { slackSettings, applySlackSettings } = await import("../../slack-settings");
+  const { slackSettingsFromValues } = await import("../slack-config");
+  const read = Promise.withResolvers<void>();
+  mocks.findUnique.mockImplementation(async (args: { select?: unknown }) => {
+    if (!args.select) await read.promise;
+    return ROW(4, 5);
+  });
+  const booting = startExternalCommsConfigSync();
+  await vi.waitFor(() => expect(mocks.findUnique).toHaveBeenCalledTimes(2));
+  // A PUT through this instance commits while the poll is still reading.
+  applySlackSettings(slackSettingsFromValues({ watchdogErrorStorm: 9 }));
+  read.resolve();
+  await booting;
+  expect(slackSettings().watchdog.errorStormCount).toBe(9);
+});
+
+it("does not stall boot on a slow database read", async () => {
+  mocks.findUnique.mockReturnValue(new Promise(() => {}));
+  const { startExternalCommsConfigSync } = await import("../sync");
+  void startExternalCommsConfigSync();
+  expect(mocks.start).not.toHaveBeenCalled();
 });

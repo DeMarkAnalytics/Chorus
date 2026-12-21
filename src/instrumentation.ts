@@ -16,6 +16,6 @@ export async function register() {
     startDesignPlugins();
     // Always run: stored settings (Settings → Integrations) can enable Slack without the env flag.
     const { startExternalCommsConfigSync } = await import("./services/external-comms/config/sync");
-    await startExternalCommsConfigSync();
+    void startExternalCommsConfigSync();
   }
 }

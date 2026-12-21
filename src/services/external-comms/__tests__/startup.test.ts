@@ -162,3 +162,31 @@ it("stops the runner when stored settings disable Slack, and keeps the provider 
   expect(mocks.construct).toHaveBeenCalledOnce();
   resetSlackSettings();
 });
+
+it("restarts the runner when Slack is re-enabled while the previous runner is still draining", async () => {
+  enableSlack();
+  const owner = new AbortController();
+  mocks.acquire.mockResolvedValueOnce({
+    signal: owner.signal,
+    check: vi.fn().mockResolvedValue(undefined),
+    publishHealth: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+  }).mockResolvedValue(null);
+  mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
+
+  const { startExternalComms } = await import("../index");
+  const { applySlackSettings, resetSlackSettings } = await import("../slack-settings");
+  const { slackSettingsFromEnv } = await import("../config/slack-config");
+  startExternalComms();
+  await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
+
+  applySlackSettings({ ...slackSettingsFromEnv(), enabled: false });
+  startExternalComms();
+  applySlackSettings(slackSettingsFromEnv());
+  startExternalComms(); // the old runner is still draining, so this one is a no-op
+  expect(mocks.acquire).toHaveBeenCalledOnce();
+
+  owner.abort();
+  await vi.waitFor(() => expect(mocks.acquire).toHaveBeenCalledTimes(2));
+  resetSlackSettings();
+});

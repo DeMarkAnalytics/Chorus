@@ -28,7 +28,7 @@ function isEntityType(value: string): value is EntityType {
   return entityTypes.some(type => type === value);
 }
 
-async function findTarget(db: Db, type: string, uuid: string, companyUuid?: string): Promise<Target | null> {
+export async function findTarget(db: Db, type: string, uuid: string, companyUuid?: string): Promise<Target | null> {
   if (!isEntityType(type)) return null;
   const where = { uuid, companyUuid };
   const select = { uuid: true, title: true, companyUuid: true, projectUuid: true } as const;

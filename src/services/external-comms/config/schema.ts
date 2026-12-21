@@ -11,6 +11,7 @@ export interface ConfigField {
   envVar?: string;
   fromEnv?: (raw: string) => unknown;
   // number/duration bounds (duration is milliseconds); string `pattern`; map key/value patterns.
+  maxLength?: number;
   min?: number;
   max?: number;
   integer?: boolean;
@@ -21,6 +22,11 @@ export interface ConfigField {
   // The value lives in a provider-owned table (see `ProviderConfigDeclaration.tables`), not the config row.
   table?: boolean;
 }
+
+// Marks a stored secret that exists but cannot be decrypted (key missing or changed): counts as set, has no usable value.
+export const UNREADABLE = Symbol("unreadable");
+export const MAX_STRING_LENGTH = 512;
+export const MAX_MAP_ENTRIES = 500;
 
 export type FieldSource = "env" | "stored" | "default";
 export type FieldErrors = Record<string, string>;
@@ -51,6 +57,7 @@ export function validateField(field: ConfigField, value: unknown): string | unde
     case "string":
     case "secret":
       if (typeof value !== "string") return "Must be a string";
+      if (value.length > (field.maxLength ?? MAX_STRING_LENGTH)) return `Must be at most ${field.maxLength ?? MAX_STRING_LENGTH} characters`;
       if (field.type === "secret" && value.trim() === "") return "Must not be empty";
       return field.pattern && value !== "" && !field.pattern.test(value) ? field.patternHint ?? "Invalid format" : undefined;
     case "number":
@@ -63,6 +70,7 @@ export function validateField(field: ConfigField, value: unknown): string | unde
     }
     case "map": {
       if (typeof value !== "object" || value === null || Array.isArray(value)) return "Must be an object";
+      if (Object.keys(value).length > MAX_MAP_ENTRIES) return `Must have at most ${MAX_MAP_ENTRIES} entries`;
       for (const [key, entry] of Object.entries(value)) {
         if (typeof entry !== "string") return `Value for ${key} must be a string`;
         if (field.keyPattern && !field.keyPattern.test(key)) return `Invalid key: ${key}`;
@@ -80,6 +88,10 @@ export interface ProviderConfigDeclaration {
   validate?(values: Record<string, unknown>): FieldErrors;
   // Read/write hooks for `table` fields, so existing rows stay the single source of truth.
   tables?: Record<string, TableField>;
+  // Company the provider is bound to (env or what it already serves); undefined while unbound.
+  boundCompany?(): Promise<string | undefined>;
+  // Async checks on the fields being written, e.g. that referenced entities belong to the saving company.
+  checkWrites?(companyUuid: string, written: Record<string, unknown>, db: unknown): Promise<FieldErrors>;
 }
 
 export interface TableField {
@@ -92,7 +104,7 @@ export interface TableField {
 export interface StoredConfig {
   values: Record<string, unknown>;
   // field key -> plaintext secret. Never leaves the service layer.
-  secrets: Record<string, string>;
+  secrets: Record<string, string | typeof UNREADABLE>;
 }
 
 export interface ResolvedField {
@@ -122,7 +134,7 @@ export function effectiveValues(resolved: ResolvedField[]): Record<string, unkno
 export function validateResolved(declaration: ProviderConfigDeclaration, resolved: ResolvedField[]): FieldErrors {
   const errors: FieldErrors = {};
   for (const { field, value, isSet } of resolved) {
-    if (!isSet) continue;
+    if (!isSet || value === UNREADABLE) continue;
     const message = validateField(field, value);
     if (message) errors[field.key] = message;
   }

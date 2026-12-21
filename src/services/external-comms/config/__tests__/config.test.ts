@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   rows: new Map<string, Record<string, unknown>>(),
   identities: [] as { provider: string; companyUuid: string; userUuid: string; externalUser: string }[],
   users: new Set<string>(),
+  companies: [] as { uuid: string }[],
+  served: undefined as string | undefined,
+  targets: new Set<string>(),
 }));
 
 vi.mock("@/lib/auth", () => ({ getAuthContext: mocks.getAuthContext }));
@@ -18,6 +21,10 @@ vi.mock("@/lib/logger", async importOriginal => {
   return { ...(await importOriginal<typeof import("@/lib/logger")>()), default: quiet, createRequestLogger: () => quiet };
 });
 vi.mock("../../index", () => ({ startExternalComms: mocks.startExternalComms }));
+vi.mock("../../routing", () => ({
+  configuredSlackCompany: async () => process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || mocks.served,
+  findTarget: async (_db: unknown, _type: string, uuid: string, companyUuid: string) => mocks.targets.has(`${companyUuid}:${uuid}`) ? { uuid } : null,
+}));
 vi.mock("../../slack", async importOriginal => ({
   ...(await importOriginal<typeof import("../../slack")>()),
   verifySlackTokens: mocks.verify,
@@ -43,6 +50,7 @@ vi.mock("@/lib/prisma", () => {
       },
       create: async ({ data }: { data: (typeof mocks.identities)[number] }) => { mocks.identities.push(data); },
     },
+    company: { findMany: async () => mocks.companies },
     user: {
       findMany: async ({ where }: { where: { uuid: { in: string[] } } }) => where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid })),
     },
@@ -53,6 +61,7 @@ vi.mock("@/lib/prisma", () => {
 
 import { GET, PUT } from "@/app/api/external-comms/config/[provider]/route";
 import { SlackTokenRejected } from "../../slack";
+import { ConfigReloadError } from "../runtime";
 import { slackSettings, resetSlackSettings } from "../../slack-settings";
 import { SocketWatchdog } from "../../watchdog";
 import { SLACK_FIELDS } from "../slack-config";
@@ -81,6 +90,9 @@ beforeEach(() => {
   mocks.rows.clear();
   mocks.identities = [];
   mocks.users = new Set([user]);
+  mocks.companies = [{ uuid: company }];
+  mocks.served = undefined;
+  mocks.targets = new Set();
   resetSlackSettings();
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
@@ -140,6 +152,7 @@ describe("secrets", () => {
 
 describe("env precedence", () => {
   it("reports source per field and lets env override a stored value", async () => {
+    mocks.targets.add(`${company}:${user}`);
     await put({ opsEntity: `task:${user}`, watchdogErrorStorm: 7 });
     vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${user}`);
     const res = await get();
@@ -291,5 +304,76 @@ describe("identity map", () => {
     const res = await put({ identityMap: { U0ABC123: "33333333-3333-4333-8333-333333333333" } });
     expect(res.status).toBe(422);
     expect(mocks.identities).toEqual([]);
+  });
+});
+
+describe("workspace binding", () => {
+  it("refuses an unbound integration in a multi-company deployment instead of letting the first admin claim it", async () => {
+    mocks.companies = [{ uuid: company }, { uuid: "other" }];
+    expect((await get()).status).toBe(403);
+    expect((await put({ watchdogErrorStorm: 3 })).status).toBe(403);
+    expect(mocks.rows.size).toBe(0);
+  });
+
+  it("binds to the workspace Slack already serves, and to the env company when set", async () => {
+    mocks.companies = [{ uuid: company }, { uuid: "other" }];
+    mocks.served = "other";
+    expect((await get()).status).toBe(403);
+    mocks.served = company;
+    expect((await get()).status).toBe(200);
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
+    expect((await get()).status).toBe(403);
+  });
+
+  it("rejects a default DM or ops entity that is not in the saving workspace", async () => {
+    const own = "44444444-4444-4444-8444-444444444444";
+    const foreign = "55555555-5555-4555-8555-555555555555";
+    mocks.targets = new Set([`${company}:${own}`, `other:${foreign}`]);
+    const bad = await put({ defaultDmEntity: `task:${foreign}`, opsEntity: `idea:${own}` });
+    expect(bad.status).toBe(422);
+    expect(Object.keys((await bad.json()).error.details.errors)).toEqual(["defaultDmEntity"]);
+    expect(mocks.rows.size).toBe(0);
+    expect((await put({ defaultDmEntity: `task:${own}` })).status).toBe(200);
+  });
+});
+
+describe("edge cases", () => {
+  it("clears the identity map with null instead of failing", async () => {
+    await put({ identityMap: { U0ABC123: user } });
+    expect((await put({ identityMap: null })).status).toBe(200);
+    expect(mocks.identities).toEqual([]);
+  });
+
+  it("keeps non-secret fields editable when stored secrets cannot be decrypted", async () => {
+    await put({ botToken: BOT, appToken: APP, enabled: true, adminUserId: "UADMIN1" });
+    vi.stubEnv("CHORUS_SECRETS_KEY", randomBytes(32).toString("base64"));
+    const res = await put({ watchdogErrorStorm: 6 });
+    expect(res.status).toBe(200);
+    expect(await field(await get(), "botToken")).toEqual(expect.objectContaining({ isSet: true, source: "stored" }));
+    expect(slackSettings().watchdog.errorStormCount).toBe(6);
+    expect(slackSettings().botToken).toBeUndefined();
+  });
+
+  it("reports an unreachable Slack as a general reload failure, not a rejected token", async () => {
+    mocks.verify.mockRejectedValueOnce(new Error("socket hang up"));
+    const res = await put({ enabled: true, adminUserId: "UADMIN1", botToken: BOT, appToken: APP });
+    expect(res.status).toBe(422);
+    const body = (await res.json()).error;
+    expect(body.message).toBe("Could not reach Slack to verify the tokens");
+    expect(body.details.errors).toEqual({});
+    expect(new ConfigReloadError("x").fieldErrors).toEqual({});
+  });
+
+  it("caps string, secret and map sizes", async () => {
+    expect((await put({ adminUserId: `U${"A".repeat(600)}` })).status).toBe(422);
+    expect((await put({ botToken: `xoxb-${"a".repeat(600)}` })).status).toBe(422);
+    const many = Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`U${i}AAA`, user]));
+    expect((await put({ identityMap: many })).status).toBe(422);
+  });
+
+  it("still answers 200 when applying the saved config fails after the save", async () => {
+    mocks.startExternalComms.mockImplementationOnce(() => { throw new Error("start failed"); });
+    expect((await put({ watchdogErrorStorm: 8 })).status).toBe(200);
+    expect((mocks.rows.get("slack")!.values as Record<string, unknown>).watchdogErrorStorm).toBe(8);
   });
 });

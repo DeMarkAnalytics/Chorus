@@ -6,15 +6,16 @@ import { requireWorkspaceAdmin } from "@/services/design-plugins/permissions";
 import type { AuthContext } from "@/types/auth";
 import { getConfigRuntime, ConfigReloadError } from "./runtime";
 import {
-  effectiveValues, resolveFields, toFieldView, validateResolved,
+  UNREADABLE, effectiveValues, resolveFields, toFieldView, validateResolved,
   type FieldErrors, type FieldView, type ProviderConfigDeclaration, type ResolvedField, type StoredConfig,
 } from "./schema";
 import { SLACK_DECLARATION, slackSettingsFromValues } from "./slack-config";
+import { slackBoundCompany, slackCheckWrites } from "./slack-bindings";
 import { slackIdentityTable } from "./slack-identity";
 
 const log = logger.child({ module: "external-comms.config" });
 const declarations = new Map<string, ProviderConfigDeclaration>([
-  ["slack", { ...SLACK_DECLARATION, tables: { identityMap: slackIdentityTable } }],
+  ["slack", { ...SLACK_DECLARATION, tables: { identityMap: slackIdentityTable }, boundCompany: slackBoundCompany, checkWrites: slackCheckWrites }],
 ]);
 const queues = new Map<string, Promise<unknown>>();
 
@@ -43,14 +44,15 @@ function declaration(provider: string): ProviderConfigDeclaration {
 }
 
 // Plaintext secrets for the effective config. A value that cannot be decrypted (key missing or rotated) counts as unset.
-function decryptAll(provider: string, row: Row | null): Record<string, string> {
-  const out: Record<string, string> = {};
+function decryptAll(provider: string, row: Row | null): StoredConfig["secrets"] {
+  const out: StoredConfig["secrets"] = {};
   for (const [key, stored] of Object.entries(asRecord(row?.secrets))) {
     if (typeof stored !== "string") continue;
     try {
       out[key] = decryptSecret(stored, aad(provider, key), CHORUS_SECRETS_KEY_ENV);
     } catch {
-      log.warn({ provider, field: key }, "Stored secret could not be decrypted and is ignored");
+      out[key] = UNREADABLE;
+      log.warn({ provider, field: key }, "Stored secret could not be decrypted and is not used");
     }
   }
   return out;
@@ -64,13 +66,18 @@ function readRow(provider: string, db: Db = prisma): Promise<Row | null> {
   return db.externalProviderConfig.findUnique({ where: { provider } });
 }
 
-// The company that owns a provider's config: env binding first, then the first admin to save it.
-function assertCompany(provider: string, auth: AuthContext, row: Row | null): void {
-  const envCompany = provider === "slack" ? process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || undefined : undefined;
-  const owner = envCompany ?? row?.companyUuid;
-  if (owner && owner !== auth.companyUuid) {
-    throw new ApiError("FORBIDDEN", "This integration belongs to another workspace", 403);
+// The company that owns a provider's config: the one it is bound to (env or already served), else the saved row's.
+// An unbound provider is claimed only in a single-company deployment, never by whichever admin saves first.
+async function assertCompany(decl: ProviderConfigDeclaration, auth: AuthContext, row: Row | null): Promise<void> {
+  const owner = (await decl.boundCompany?.()) ?? row?.companyUuid ?? await soleCompany();
+  if (owner !== auth.companyUuid) {
+    throw new ApiError("FORBIDDEN", owner ? "This integration belongs to another workspace" : "Bind this integration to a workspace in the deployment environment first", 403);
   }
+}
+
+async function soleCompany(): Promise<string | undefined> {
+  const companies = await prisma.company.findMany({ select: { uuid: true }, take: 2 });
+  return companies.length === 1 ? companies[0].uuid : undefined;
 }
 
 async function tableValues(decl: ProviderConfigDeclaration, companyUuid: string, db: Db): Promise<Record<string, unknown>> {
@@ -88,7 +95,7 @@ export async function getProviderConfigView(auth: AuthContext, provider: string)
   requireWorkspaceAdmin(auth);
   const decl = declaration(provider);
   const row = await readRow(provider);
-  assertCompany(provider, auth, row);
+  await assertCompany(decl, auth, row);
   // The view only reports isSet, so stored secrets need no decrypting (and stay "set" even when the key is unavailable).
   const secrets = Object.fromEntries(Object.keys(asRecord(row?.secrets)).map(key => [key, ""]));
   const resolved = resolveWithTables(decl, { values: asRecord(row?.values), secrets }, await tableValues(decl, auth.companyUuid, prisma));
@@ -123,7 +130,7 @@ export function updateProviderConfig(auth: AuthContext, provider: string, input:
 
 async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderConfigDeclaration, patch: Record<string, unknown>) {
   const row = await readRow(provider);
-  assertCompany(provider, auth, row);
+  await assertCompany(decl, auth, row);
   const { companyUuid } = auth;
   const known = new Map(decl.fields.map(field => [field.key, field]));
   const current = storedConfig(provider, row);
@@ -153,8 +160,9 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   for (const [key, value] of Object.entries(patch)) {
     const field = known.get(key)!;
     const bag = field.type === "secret" ? nextSecrets as Record<string, unknown> : field.table ? nextTables : nextValues;
-    if (value === null) delete bag[key];
-    else bag[key] = value;
+    if (value !== null) bag[key] = value;
+    else if (field.table) bag[key] = field.default;
+    else delete bag[key];
   }
   const after = resolveWithTables(decl, { values: nextValues, secrets: nextSecrets as Record<string, string> }, nextTables);
   const errors = validateResolved(decl, after);
@@ -163,6 +171,10 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
       const message = await table.validate?.(companyUuid, patch[key], prisma);
       if (message) errors[key] = message;
     }
+  }
+  if (!Object.keys(errors).length && decl.checkWrites) {
+    const written = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== null));
+    Object.assign(errors, await decl.checkWrites(companyUuid, written, prisma));
   }
   if (Object.keys(errors).length) throw failure(422, "VALIDATION_ERROR", "Invalid configuration", errors);
 
@@ -203,7 +215,12 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
     if ((error as { code?: string }).code === "P2002") throw new ApiError("CONFLICT", "The configuration changed while saving; reload and retry", 409);
     throw error;
   }
-  await prepared?.commit();
+  try {
+    await prepared?.commit();
+  } catch {
+    // The row is saved; every instance, this one included, picks it up on the next sync.
+    log.error({ provider }, "Saved provider configuration could not be applied immediately");
+  }
   return getProviderConfigView(auth, provider);
 }
 
