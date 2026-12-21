@@ -16,6 +16,29 @@
     "failed": "Could not save. Reload and try again."
   },
   "schedules": {
+    "at": {
+      "tab": "At jobs",
+      "recurring": "Recurring",
+      "create": "Create at job",
+      "edit": "Edit at job",
+      "description": "Create a task once at the scheduled time. Check the resolved time before saving.",
+      "when": "Run time",
+      "hint": "Enter an English phrase such as “in 2 hours” or a date and time such as 2030-05-10T09:00.",
+      "resolved": "Resolved time",
+      "gap-shifted": "The clocks move forward at this time. The run time has been shifted forward to account for the gap.",
+      "overlap-earlier": "The clocks move back and this time occurs twice. The earlier occurrence is selected.",
+      "past": "Choose a time in the future.",
+      "invalid": "Enter a valid date and time or an English time phrase.",
+      "pending": "Pending",
+      "missed": "Missed",
+      "late": "Run now (late)",
+      "dismiss": "Dismiss",
+      "state": "Filter by state",
+      "all": "All states",
+      "empty": "No at jobs found.",
+      "confirm": "Remove “{name}”? This cannot be undone.",
+      "error": "Could not complete the action. Try again."
+    },
     "calendar": {
       "label": "Upcoming runs calendar",
       "caption": "Upcoming runs in {month}, shown in {timezone}",

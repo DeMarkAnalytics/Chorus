@@ -293,7 +293,7 @@ describe("NotificationPopup — pending staleness + digest (D8/D9)", () => {
     const label = await screen.findByText("At job missed its scheduled run");
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     await user.click(label.closest("button")!);
-    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith("/schedules"));
+    await waitFor(() => expect(pushSpy).toHaveBeenCalledWith("/schedules?tab=at-jobs"));
   });
 
   it("renders the Chinese pending_digest label", async () => {
