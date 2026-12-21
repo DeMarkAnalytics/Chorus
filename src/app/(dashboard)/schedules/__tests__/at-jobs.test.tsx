@@ -112,8 +112,8 @@ describe("At jobs", () => {
 
   it("combines the project and state filters", async () => {
     const request = await openJobs();
-    change(screen.getByLabelText(s.filterProject), project.uuid);
-    change(screen.getByLabelText(at.state), "paused");
+    await choose(screen.getByLabelText(s.filterProject), project.name);
+    await choose(screen.getByLabelText(at.state), s.paused);
     await screen.findByText(at.empty);
     const urls = request.mock.calls.map(([path]) => new URL(String(path), "https://localhost"));
     expect(urls.some(({ pathname, searchParams }) => pathname === "/api/at-jobs" &&

@@ -188,6 +188,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
 
   function errorMessage(error: unknown, fallback: "saveError" | "previewError") {
     if (error instanceof ScheduleRequestError && error.reason) {
+      if (oneTime && error.reason === "past") return at("past");
+      if (oneTime && error.reason === "when") return at("invalid");
       const key = "validation." + error.reason;
       if (t.has(key)) return t(key);
     }
@@ -402,9 +404,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
               <p className="text-sm font-medium">{at("resolved")}</p>
               {valid && !preview && <p>{t("previewLoading")}</p>}
               {valid && preview && "error" in preview && (
-                <p role="alert" className="text-destructive">{preview.error instanceof ScheduleRequestError
-                  ? preview.error.reason === "past" ? at("past") : preview.error.reason === "when" ? at("invalid") : t("previewError")
-                  : t("previewError")}</p>
+                <p role="alert" className="text-destructive">{errorMessage(preview.error, "previewError")}</p>
               )}
               {resolved && <>
                 <time dateTime={resolved.instant}>{resolved.wallClock.replace("T", " ")} · {resolved.timezone}</time>

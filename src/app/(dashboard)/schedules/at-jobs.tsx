@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslations, useFormatter } from "next-intl";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import type { UpdateAtJobInput } from "@/services/at-job.service";
 import { templateValues } from "./template-values";
@@ -7,23 +8,11 @@ import { ScheduleEditor } from "./schedule-editor";
 import type { AtJobDto, ScheduleProject } from "./schedule-types";
 import { scheduleRequest, usePollingQuery } from "./use-schedules";
 
-export function AtJobs({ projects, refreshSession }: {
-  projects: ScheduleProject[];
-  refreshSession?: () => Promise<boolean>;
-}) {
+export function useAtJobActions() {
   const t = useTranslations("schedules");
-  const format = useFormatter();
-  const [project, setProject] = useState("");
-  const [state, setState] = useState("");
   const [revision, setRevision] = useState(0);
-  const [editor, setEditor] = useState<AtJobDto | null>();
-  const focus = useRef<HTMLButtonElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const params = new URLSearchParams();
-  if (project) params.set("projectUuid", project);
-  if (state) params.set("state", state);
-  const jobs = usePollingQuery<AtJobDto[]>(params.size ? `?${params}` : "", revision, refreshSession, "at-jobs");
   const reload = () => setRevision((n) => n + 1);
 
   async function act(job: AtJobDto, action: "run" | "pause" | "resume" | "delete") {
@@ -44,6 +33,25 @@ export function AtJobs({ projects, refreshSession }: {
     }
   }
 
+  return { revision, reload, busy, failed, setFailed, act };
+}
+
+export function AtJobs({ projects, refreshSession, actions }: {
+  actions: ReturnType<typeof useAtJobActions>;
+  projects: ScheduleProject[];
+  refreshSession?: () => Promise<boolean>;
+}) {
+  const t = useTranslations("schedules");
+  const format = useFormatter();
+  const [project, setProject] = useState("");
+  const [state, setState] = useState("");
+  const [editor, setEditor] = useState<AtJobDto | null>();
+  const focus = useRef<HTMLButtonElement | null>(null);
+  const { revision, reload, busy, failed, setFailed, act } = actions;
+  const params = new URLSearchParams();
+  if (project) params.set("projectUuid", project);
+  if (state) params.set("state", state);
+  const jobs = usePollingQuery<AtJobDto[]>(params.size ? `?${params}` : "", revision, refreshSession, "at-jobs");
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -54,18 +62,22 @@ export function AtJobs({ projects, refreshSession }: {
         }}>{t("at.create")}</Button>
       </header>
       <div className="flex flex-wrap gap-3">
-        <select className="rounded-md border bg-background p-2 text-sm" aria-label={t("filterProject")}
-          value={project} onChange={(event) => setProject(event.target.value)}>
-          <option value="">{t("allProjects")}</option>
-          {projects.map((p) => <option key={p.uuid} value={p.uuid}>{p.name}</option>)}
-        </select>
-        <select className="rounded-md border bg-background p-2 text-sm" aria-label={t("at.state")}
-          value={state} onChange={(event) => setState(event.target.value)}>
-          <option value="">{t("at.all")}</option>
-          <option value="pending">{t("at.pending")}</option>
-          <option value="paused">{t("paused")}</option>
-          <option value="missed">{t("at.missed")}</option>
-        </select>
+        <Select value={project || "all"} onValueChange={(value) => setProject(value === "all" ? "" : value)}>
+          <SelectTrigger aria-label={t("filterProject")}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("allProjects")}</SelectItem>
+            {projects.map((p) => <SelectItem key={p.uuid} value={p.uuid}>{p.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={state || "all"} onValueChange={(value) => setState(value === "all" ? "" : value)}>
+          <SelectTrigger aria-label={t("at.state")}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("at.all")}</SelectItem>
+            <SelectItem value="pending">{t("at.pending")}</SelectItem>
+            <SelectItem value="paused">{t("paused")}</SelectItem>
+            <SelectItem value="missed">{t("at.missed")}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       {failed && <p role="alert">{t("at.error")}</p>}
       {jobs.status === "loading" && <p role="status">{t("loading")}</p>}

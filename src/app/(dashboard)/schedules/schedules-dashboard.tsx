@@ -17,7 +17,7 @@ import {
 import { DeploymentBadge } from "@/components/deployment-badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { templateValues } from "./template-values";
-import { AtJobs } from "./at-jobs";
+import { AtJobs, useAtJobActions } from "./at-jobs";
 import { ScheduleEditor } from "./schedule-editor";
 import { ScheduleHistory } from "./schedule-history";
 import { CronSummary } from "./schedule-display";
@@ -45,6 +45,7 @@ export function SchedulesDashboard({
   refreshSession?: () => Promise<boolean>;
 }) {
   const t = useTranslations("schedules");
+  const atJobActions = useAtJobActions();
   const rowActions = useRef(new Map<string, HTMLButtonElement>());
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -180,7 +181,7 @@ export function SchedulesDashboard({
           <TabsTrigger value="at-jobs">{t("at.tab")}</TabsTrigger>
         </TabsList>
         <TabsContent value="at-jobs">
-          <AtJobs projects={projects} refreshSession={refreshSession} />
+          <AtJobs actions={atJobActions} projects={projects} refreshSession={refreshSession} />
         </TabsContent>
         <TabsContent value="recurring" className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
