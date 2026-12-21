@@ -181740,17 +181740,17 @@
       "type": "note",
       "id": "intgnote01",
       "x": 0,
-      "y": 51700,
+      "y": 53100,
       "name": "NOTE Settings → Integrations (task 0418d670)",
       "width": 2500,
       "height": 0,
-      "content": "Settings → Integrations (proposal 6f2e8fd4, design task 0418d670). Admin-only page; non-admins do not see the nav item and get 403 on the route.\n• Provider cards: one per provider that declares a config schema; providers with no schema show 'Not available'. Selected card has a primary 2px outline.\n• The form is rendered ONLY from the provider schema (bool → Switch, string/entity → Input or Select, number/duration → Input with a mono unit hint, map → key/value rows, secret → write-only token row). Each label shows the schema key and a source badge (stored / default).\n• Env override: field is read-only (lock icon, muted fill) with a blue 'env override · VAR' Badge; PUT on that field is rejected server-side.\n• Write-only tokens: never display a stored value. Show 'Token is set' + 'stored · encrypted' Badge and a Replace button that opens an empty input. Saved with AES-256-GCM via CHORUS_SECRETS_KEY.\n• Missing key (secretsWritable=false): amber Alert naming CHORUS_SECRETS_KEY above the token fields; secret inputs and buttons disabled; env tokens unaffected.\n• Validation error: red Alert at the top of the form ('Not saved … previous config still running') plus per-field red border and message under the field.\n• Colors: tokens via $chorus-* variables (theme Mode switches). Status Badges/Alerts use light hex + hue-matched dark hex (blue info, amber warn, green ok, red error), mirrored in the UI as `bg-blue-50 dark:bg-[#14213A]` etc. All strings go through i18n (en, zh)."
+      "content": "Settings → Integrations (proposal 6f2e8fd4, design task 0418d670). Admin-only page; non-admins do not see the nav item and get 403 on the route.\n• Provider cards: one per provider that declares a config schema; providers with no schema show 'Not available'. Selected card has a primary 2px outline.\n• The form is rendered ONLY from the provider schema (bool → Switch, string/entity → Input or Select, number/duration → Input with a mono unit hint, map → key/value rows, secret → write-only token row). Each label shows the schema key and a source badge (stored / default).\n• Env override: field is read-only (lock icon, muted fill) with a blue 'env override · VAR' Badge; PUT on that field is rejected server-side.\n• Write-only tokens: never display a stored value. Show 'Token is set' + 'stored · encrypted' Badge and a Replace button that opens an empty input. Saved with AES-256-GCM via CHORUS_SECRETS_KEY.\n• Missing key (secretsWritable=false): amber Alert naming CHORUS_SECRETS_KEY above the token fields; secret inputs and buttons disabled; env tokens unaffected.\n• Validation error: red Alert at the top of the form ('Not saved … previous config still running') plus per-field red border and message under the field.\n• Colors: text, border, surface and primary via $chorus-* variables (theme Mode switches). Card and input backgrounds are hex here because the file has no card variable; in code use bg-card / bg-background / bg-secondary. Status Badges/Alerts use light hex + hue-matched dark hex (blue info, amber warn, green ok, red error), mirrored in the UI as `bg-blue-50 dark:bg-[#14213A]` etc. All strings go through i18n (en, zh)."
     },
     {
       "type": "frame",
       "id": "intgL232",
       "x": 0,
-      "y": 52000,
+      "y": 53400,
       "name": "Settings - Integrations (env override, write-only token, validation error) — Light",
       "width": 1200,
       "fill": "$chorus-surface",
@@ -182068,10 +182068,10 @@
                             {
                               "type": "icon",
                               "id": "intgL021",
-                              "name": "icon-slack",
+                              "name": "icon-hash",
                               "width": 18,
                               "height": 18,
-                              "icon": "slack",
+                              "icon": "hash",
                               "library": "lucide",
                               "fill": "$chorus-foreground"
                             }
@@ -182479,10 +182479,10 @@
                         {
                           "type": "icon",
                           "id": "intgL206",
-                          "name": "icon-slack",
+                          "name": "icon-hash",
                           "width": 18,
                           "height": 18,
-                          "icon": "slack",
+                          "icon": "hash",
                           "library": "lucide",
                           "fill": "$chorus-foreground"
                         }
@@ -184470,7 +184470,7 @@
       "type": "frame",
       "id": "intgD232",
       "x": 1300,
-      "y": 52000,
+      "y": 53400,
       "name": "Settings - Integrations (env override, write-only token, validation error) — Dark",
       "width": 1200,
       "fill": "$chorus-surface",
@@ -184788,10 +184788,10 @@
                             {
                               "type": "icon",
                               "id": "intgD021",
-                              "name": "icon-slack",
+                              "name": "icon-hash",
                               "width": 18,
                               "height": 18,
-                              "icon": "slack",
+                              "icon": "hash",
                               "library": "lucide",
                               "fill": "$chorus-foreground"
                             }
@@ -185199,10 +185199,10 @@
                         {
                           "type": "icon",
                           "id": "intgD206",
-                          "name": "icon-slack",
+                          "name": "icon-hash",
                           "width": 18,
                           "height": 18,
-                          "icon": "slack",
+                          "icon": "hash",
                           "library": "lucide",
                           "fill": "$chorus-foreground"
                         }
@@ -187190,7 +187190,7 @@
       "type": "frame",
       "id": "intgKL215",
       "x": 0,
-      "y": 53900,
+      "y": 55400,
       "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Light",
       "width": 1200,
       "fill": "$chorus-surface",
@@ -187508,10 +187508,10 @@
                             {
                               "type": "icon",
                               "id": "intgKL021",
-                              "name": "icon-slack",
+                              "name": "icon-hash",
                               "width": 18,
                               "height": 18,
-                              "icon": "slack",
+                              "icon": "hash",
                               "library": "lucide",
                               "fill": "$chorus-foreground"
                             }
@@ -187919,10 +187919,10 @@
                         {
                           "type": "icon",
                           "id": "intgKL194",
-                          "name": "icon-slack",
+                          "name": "icon-hash",
                           "width": 18,
                           "height": 18,
-                          "icon": "slack",
+                          "icon": "hash",
                           "library": "lucide",
                           "fill": "$chorus-foreground"
                         }
@@ -189722,7 +189722,7 @@
       "type": "frame",
       "id": "intgKD215",
       "x": 1300,
-      "y": 53900,
+      "y": 55400,
       "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Dark",
       "width": 1200,
       "fill": "$chorus-surface",
@@ -190040,10 +190040,10 @@
                             {
                               "type": "icon",
                               "id": "intgKD021",
-                              "name": "icon-slack",
+                              "name": "icon-hash",
                               "width": 18,
                               "height": 18,
-                              "icon": "slack",
+                              "icon": "hash",
                               "library": "lucide",
                               "fill": "$chorus-foreground"
                             }
@@ -190451,10 +190451,10 @@
                         {
                           "type": "icon",
                           "id": "intgKD194",
-                          "name": "icon-slack",
+                          "name": "icon-hash",
                           "width": 18,
                           "height": 18,
-                          "icon": "slack",
+                          "icon": "hash",
                           "library": "lucide",
                           "fill": "$chorus-foreground"
                         }
