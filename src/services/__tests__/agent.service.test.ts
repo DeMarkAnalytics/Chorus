@@ -255,6 +255,7 @@ describe("createAgent", () => {
     expect(mockPrisma.agent.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
+          permissions: ["design:read"],
           persona: "Helpful",
           systemPrompt: "Be nice",
         }),
@@ -300,13 +301,19 @@ describe("updateAgent", () => {
     ).rejects.toThrow("Agent not found");
   });
 
-  it("should update roles", async () => {
+  it("replaces prior design access and keeps unrelated custom grants on reassignment", async () => {
+    mockPrisma.agent.findFirst.mockResolvedValue({ uuid: agentUuid, permissions: ["task:admin", "design:admin"] });
+
     const updated = makeAgent({ roles: ["pm_agent", "developer_agent"] });
     mockPrisma.agent.update.mockResolvedValue(updated);
 
     const result = await updateAgent(agentUuid, { roles: ["pm_agent", "developer_agent"] });
 
     expect(result.roles).toEqual(["pm_agent", "developer_agent"]);
+    expect(mockPrisma.agent.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { uuid: agentUuid, permissions: { equals: ["task:admin", "design:admin"] } },
+      data: { roles: ["pm_agent", "developer_agent"], permissions: ["task:admin", "design:read"] },
+    }));
   });
 });
 

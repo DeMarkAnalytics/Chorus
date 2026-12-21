@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { isValidPermission, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { isValidPermission, assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 
 // GET /api/agents - List Agents
 export const GET = withErrorHandler(async (request: NextRequest) => {
@@ -117,7 +117,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       companyUuid: auth.companyUuid,
       name: body.name.trim(),
       roles,
-      permissions,
+      permissions: assignedPermissions(roles, permissions),
       persona: body.persona?.trim() || null,
       systemPrompt: body.systemPrompt?.trim() || null,
       ownerUuid: auth.actorUuid,

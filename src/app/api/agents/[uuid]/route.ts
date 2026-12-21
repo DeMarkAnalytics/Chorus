@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { isValidPermission, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { isValidPermission, reassignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import { deleteAgent } from "@/services/agent.service";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
 
@@ -146,6 +146,10 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       updateData.permissions = body.permissions;
     }
 
+    if (updateData.roles !== undefined) {
+      updateData.permissions = reassignedPermissions(updateData.roles, body.permissions, agent.permissions);
+    }
+
     if (body.persona !== undefined) {
       updateData.persona = body.persona?.trim() || null;
     }
@@ -155,7 +159,12 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     const updated = await prisma.agent.update({
-      where: { uuid: agent.uuid },
+      where: {
+        uuid: agent.uuid,
+        ...(body.roles !== undefined && body.permissions === undefined && {
+          permissions: { equals: agent.permissions },
+        }),
+      },
       data: updateData,
       select: {
         uuid: true,

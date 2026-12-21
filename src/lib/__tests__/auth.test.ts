@@ -157,6 +157,18 @@ describe('getAuthContext', () => {
     return req;
   }
 
+  it.each(['pm_agent', 'admin_agent'])('keeps existing %s keys out of design until assignment', async (role) => {
+    const agent = {
+      uuid: 'agent', companyUuid: 'company', name: 'Existing', ownerUuid: 'owner',
+      roles: [role], permissions: [] as string[],
+    };
+    for (const permissions of [[], ['design:read']]) {
+      vi.mocked(validateApiKey).mockResolvedValueOnce({ valid: true, agent: { ...agent, permissions } });
+      const ctx = await getAuthContext(makeRequest('/api/test', { authorization: 'Bearer cho_existing' }));
+      expect(ctx?.type === 'agent' && (ctx as AgentAuthContext).permissions.filter(p => p.startsWith('design:'))).toEqual(permissions);
+    }
+  });
+
   it('returns agent context when Bearer token is a valid API key', async () => {
     const mockAgent = {
       uuid: 'agent-uuid',

@@ -32,7 +32,7 @@ import { NotificationPreferencesForm } from "@/components/notification-preferenc
 import { clientLogger } from "@/lib/logger-client";
 import { formatDateTime } from "@/lib/format-date";
 import { ROLE_PRESETS, type PresetKey } from "@/lib/authz/presets";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 
 interface ApiKey {
@@ -59,10 +59,12 @@ function deriveEditPreset(
   roles: string[],
   customPermissions: string[],
 ): EditPreset {
+  const defaults = assignedPermissions(roles);
   if (
     roles.length === 1 &&
     roles[0] in ROLE_PRESETS &&
-    customPermissions.length === 0
+    defaults.length === customPermissions.length &&
+    defaults.every(p => customPermissions.includes(p))
   ) {
     return roles[0] as PresetKey;
   }
@@ -87,6 +89,7 @@ export default function SettingsPage() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingKey, setEditingKey] = useState<ApiKey | null>(null);
   const [editName, setEditName] = useState("");
+  const [grantsChanged, setGrantsChanged] = useState(false);
   const [editPreset, setEditPreset] = useState<EditPreset>("custom");
   const [editPermissions, setEditPermissions] = useState<Permission[]>([]);
   const [editPersona, setEditPersona] = useState("");
@@ -180,6 +183,7 @@ export default function SettingsPage() {
     const effective = key.effectivePermissions as Permission[];
     const pickerPermissions: Permission[] =
       preset === "custom" ? effective : [];
+    setGrantsChanged(false);
     setEditingKey(key);
     setEditName(key.name || "");
     setEditPreset(preset);
@@ -198,6 +202,7 @@ export default function SettingsPage() {
   };
 
   const handlePickerChange = (next: AgentPermissionPickerChange) => {
+    setGrantsChanged(true);
     setEditPreset(next.preset);
     setEditPermissions(next.permissions as Permission[]);
   };
@@ -206,20 +211,18 @@ export default function SettingsPage() {
     e.preventDefault();
     if (!editingKey || !editName) return;
 
-    // Custom mode persists the full effective set (not a delta). Preset mode
-    // persists the role and empty permissions so future preset tweaks are
-    // picked up automatically.
-    const saveRoles = editPreset === "custom" ? [] : [editPreset];
-    const savePermissions =
-      editPreset === "custom" ? editPermissions : [];
+    // A metadata-only save must not reassign a legacy agent's roles.
+    const saveRoles = grantsChanged ? (editPreset === "custom" ? [] : [editPreset]) : editingKey.roles;
+    const savePermissions = grantsChanged
+      ? assignedPermissions(saveRoles, editPreset === "custom" ? editPermissions : [])
+      : editingKey.permissions;
 
     setSaving(true);
     try {
       const result = await updateAgentAction({
         agentUuid: editingKey.agentUuid,
         name: editName,
-        roles: saveRoles,
-        permissions: savePermissions,
+        ...(grantsChanged && { roles: saveRoles, permissions: savePermissions }),
         persona: editPersona || null,
       });
 

@@ -310,12 +310,12 @@ describe("PATCH /api/agents/[uuid]", () => {
     expect(new Set(body.data.effectivePermissions)).toContain("document:write");
   });
 
-  it("updates roles independently without touching permissions", async () => {
+  it("opts an agent into design read when assigning PM", async () => {
     mockPrisma.agent.update.mockResolvedValue({
       uuid: agentUuid,
       name: "Old",
       roles: ["pm_agent"],
-      permissions: [],
+      permissions: ["design:read"],
       persona: null,
       systemPrompt: null,
       ownerUuid: userUuid,
@@ -334,7 +334,8 @@ describe("PATCH /api/agents/[uuid]", () => {
     expect(body.success).toBe(true);
     const updateCall = mockPrisma.agent.update.mock.calls[0][0];
     expect(updateCall.data.roles).toEqual(["pm_agent"]);
-    expect(updateCall.data.permissions).toBeUndefined();
+    expect(updateCall.data.permissions).toEqual(["design:read"]);
+    expect(body.data.effectivePermissions).toContain("design:read");
     expect(body.data.roles).toEqual(["pm_agent"]);
   });
 

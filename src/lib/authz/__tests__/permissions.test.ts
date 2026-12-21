@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  assignedPermissions,
   computeEffectivePermissions,
   isValidPermission,
 } from "../permissions";
@@ -84,7 +85,7 @@ describe("computeEffectivePermissions", () => {
   });
 
   it("returns pm_agent preset for ['pm_agent']", () => {
-    const result = computeEffectivePermissions(["pm_agent"], []);
+    const result = computeEffectivePermissions(["pm_agent"], assignedPermissions(["pm_agent"]));
     expect(result).toEqual(new Set(ROLE_PRESETS.pm_agent));
   });
 
@@ -94,7 +95,7 @@ describe("computeEffectivePermissions", () => {
   });
 
   it("returns admin_agent preset for ['admin_agent']", () => {
-    const result = computeEffectivePermissions(["admin_agent"], []);
+    const result = computeEffectivePermissions(["admin_agent"], assignedPermissions(["admin_agent"]));
     expect(result).toEqual(new Set(ROLE_PRESETS.admin_agent));
   });
 
@@ -167,7 +168,7 @@ describe("computeEffectivePermissions", () => {
   it("merges multiple roles", () => {
     const result = computeEffectivePermissions(
       ["developer_agent", "pm_agent"],
-      [],
+      assignedPermissions(["developer_agent", "pm_agent"]),
     );
     expect(result).toEqual(new Set(ROLE_PRESETS.pm_agent));
   });
