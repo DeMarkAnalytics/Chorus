@@ -76,7 +76,8 @@ export async function collectCapabilities(init, cwd, env) {
       const directory = await containedPath(root, dir);
       if (!directory) continue;
       for (const entry of await entries(directory)) {
-        if (type === "skill" && entry.isDirectory()) local.set(entry.name, scope + ".skills");
+        // Init confirms the skill is loaded. Match linked installs by name without reading their targets.
+        if (type === "skill" && (entry.isDirectory() || entry.isSymbolicLink())) local.set(entry.name, scope + ".skills");
         if (type === "subagent" && entry.isFile() && entry.name.endsWith(".md"))
           local.set(entry.name.slice(0, -3), scope + ".agents");
       }

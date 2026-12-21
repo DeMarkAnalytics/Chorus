@@ -1,3 +1,4 @@
+import { customItems, initSnapshot } from "@/__test-utils__/inventory-fixture";
 import { describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { capabilityReport, reportCapabilities, readCapabilities } from "../agent-capabilities.service";
@@ -55,8 +56,13 @@ describe("agent inventory", () => {
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ where: { companyUuid: "c", uuid: "a", builtInKind: null } }));
   });
 
-  it.each([["2.1.332", [custom]], ["unknown", [tool, custom]]] as const)(
-    "filters by exact version %s and deduplicates triples", async (claudeCodeVersion, items) => {
+  it("returns only custom items from the init snapshot", async () => {
+    vi.mocked(prisma.agent.findFirst).mockResolvedValueOnce({ capabilitySnapshot: initSnapshot } as never);
+    expect((await readCapabilities("c", "a"))?.items).toEqual(customItems);
+  });
+
+  it.each([["2.1.332", [custom]], ["unknown", [custom]]] as const)(
+    "filters built-ins for version %s and deduplicates triples", async (claudeCodeVersion, items) => {
       const reportedAt = new Date();
       vi.mocked(prisma.agent.findFirst).mockResolvedValueOnce({
         capabilitySnapshot: { claudeCodeVersion, items: report.items, reportedAt },

@@ -84,3 +84,24 @@ it("keeps scoped plugins, rejects embedded credentials and skips escaping workfl
     { type: "skill", name: "task-management-workflow-for-project-maintainers", source: "builtin" },
   ]);
 });
+
+it("attributes installed skills including linked directories, plugin skills and MCP servers", async ({ onTestFinished }) => {
+  const cwd = await mkdtemp(join(tmpdir(), "skills-"));
+  onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+  const home = join(cwd, "home");
+  const skills = join(cwd, ".claude", "skills");
+  await mkdir(join(skills, "deploy"), { recursive: true });
+  await mkdir(join(home, ".claude", "skills", "audit"), { recursive: true });
+  await symlink(join(skills, "deploy"), join(skills, "linked"), "dir");
+  const report = await collectCapabilities({
+    ...frame, plugins: [{ name: "demo" }], skills: ["deploy", "audit", "linked", "demo:ship", "simplify"],
+  }, cwd, { HOME: home });
+  expect(report.items).toEqual(expect.arrayContaining([
+    { type: "skill", name: "deploy", source: "project.skills" },
+    { type: "skill", name: "audit", source: "user.skills" },
+    { type: "skill", name: "linked", source: "project.skills" },
+    { type: "skill", name: "demo:ship", source: "demo" },
+    { type: "skill", name: "simplify", source: "builtin" },
+    { type: "mcp_server", name: "docs", source: "claude.init" },
+  ]));
+});

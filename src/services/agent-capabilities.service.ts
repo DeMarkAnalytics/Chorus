@@ -55,7 +55,7 @@ export function visibleCapabilities(snapshot: { items: unknown; reportedAt: Date
   const parsed = z.array(capability.strip()).safeParse(items);
   if (!parsed.success) return { status: "unavailable", reportedAt, items: null };
   const visible = parsed.data.filter(item => {
-    if (isBuiltIn(claudeCodeVersion, item)) return false;
+    if (isBuiltIn(claudeCodeVersion, item) || item.source === "builtin") return false;
     const key = JSON.stringify([item.type, item.name, item.source]);
     if (seen.has(key)) return false;
     seen.add(key);
