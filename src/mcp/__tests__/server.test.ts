@@ -69,7 +69,8 @@ function registeredTools(): Array<{ name: string; collection: boolean }> {
       tools.push({ name, collection: isCollectionToolConfig(config) });
     },
   };
-  const auth = makeAuth([...ROLE_PRESETS.admin_agent]);
+  // Role-gated tools (chorus_get_agent_plan_limits) register only for admin or PM roles.
+  const auth = { ...makeAuth([...ROLE_PRESETS.admin_agent]), roles: ["admin_agent" as const] };
 
   // Exercise the same production registration modules as createMcpServer.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

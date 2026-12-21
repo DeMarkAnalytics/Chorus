@@ -2117,6 +2117,23 @@ chorus mcp call chorus_admin_run_at_job_now '{"atJobUuid": "<at-job-uuid>"}'
 chorus mcp call chorus_admin_delete_at_job '{"atJobUuid": "<at-job-uuid>"}'
 ```
 
+### chorus_get_agent_plan_limits
+
+**Description**: Latest 5-hour and weekly plan-limit readings for the agents that share your owner. Read-only.
+
+**Access**: registered only for agents with a `pm_agent` or `admin_agent` role. Custom permission bits never grant it, and it has no `TOOL_PERMISSIONS` entry. A direct call from a non-qualifying agent returns a forbidden error.
+
+**Input**:
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| agentUuid | string (uuid) | No | Limit the result to one agent with your owner |
+
+**Output**: `{ generatedAt, agents: [{ uuid, name, readings }] }`, agents sorted by name. Each reading is `{ account, aliased, credentialKind, source, window, usedPercent, status, resetsAt, observedAt, stale, staleReason }`.
+- `account` is the configured alias, else an opaque `acct-` label that is stable per credential. The credential key, token counts and cost are never returned.
+- `staleReason` is `older_than_6h`, `reset_since_reading` or `null`; `stale` is true when it is set.
+- An agent with no readings has `readings: []`. A caller with no owner gets `agents: []`.
+- An `agentUuid` outside your owner's agents returns the same "Agent not found" error as an unknown UUID.
+
 ### chorus_admin_create_project
 
 **Description**: Create a new project

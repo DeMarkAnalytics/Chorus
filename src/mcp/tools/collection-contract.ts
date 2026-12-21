@@ -440,6 +440,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_external_read_thread: "collection",
   chorus_external_subscribe_thread: "non-collection",
   chorus_get_activity: "collection",
+  chorus_get_agent_plan_limits: "non-collection",
   chorus_get_available_ideas: "collection",
   chorus_get_available_tasks: "collection",
   chorus_get_comments: "collection",

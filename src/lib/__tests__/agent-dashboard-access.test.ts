@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
+import { canViewAgentDashboard, hasPlanLimitAccess } from "@/lib/agent-dashboard-access";
 import type { AuthContext } from "@/types/auth";
 
 const companyUuid = "company-1";
@@ -44,5 +44,22 @@ describe("canViewAgentDashboard", () => {
     }
     delete process.env.CHORUS_AGENT_DASHBOARD_ADMINS;
     expect(await canViewAgentDashboard(user(ADMIN))).toBe(false);
+  });
+});
+
+describe("hasPlanLimitAccess", () => {
+  it.each([["pm_agent"], ["admin_agent"], ["pm"], ["admin"]])("is true for role %s", (role) => {
+    expect(hasPlanLimitAccess({ roles: [role] as never })).toBe(true);
+  });
+
+  it("is true when any one of several roles qualifies", () => {
+    expect(hasPlanLimitAccess({ roles: ["developer_agent", "pm_agent"] })).toBe(true);
+  });
+
+  it("is false for developer roles, an empty list and a missing list", () => {
+    expect(hasPlanLimitAccess({ roles: ["developer_agent"] })).toBe(false);
+    expect(hasPlanLimitAccess({ roles: ["developer"] as never })).toBe(false);
+    expect(hasPlanLimitAccess({ roles: [] })).toBe(false);
+    expect(hasPlanLimitAccess({} as never)).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 // src/services/plan-limit.service.ts
 // Plan-limit snapshots (tech design C1–C4): validation, storage, 14-day retention and dashboard views.
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
@@ -356,4 +357,100 @@ export function buildAccounts(
     });
   }
   return accounts.sort((a, b) => a.account.localeCompare(b.account));
+}
+
+export type PlanLimitStaleReason = "older_than_6h" | "reset_since_reading";
+
+export interface PlanLimitReading {
+  account: string;
+  aliased: boolean;
+  credentialKind: CredentialKind;
+  source: PlanLimitSource;
+  window: PlanLimitWindow;
+  usedPercent: number;
+  status: string | null;
+  resetsAt: string | null;
+  observedAt: string;
+  stale: boolean;
+  staleReason: PlanLimitStaleReason | null;
+}
+
+export interface AgentPlanLimitsResult {
+  generatedAt: string;
+  agents: Array<{ uuid: string; name: string; readings: PlanLimitReading[] }>;
+}
+
+/** Opaque, stable per credential; does not reveal the credentialKey. */
+function opaqueAccountLabel(companyUuid: string, credentialKey: string): string {
+  return `acct-${createHash("sha256").update(`${companyUuid}:${credentialKey}`).digest("hex").slice(0, 8)}`;
+}
+
+/** Age check first, to match PlanLimitEntry.stale; then a window that reset after the reading. */
+function staleReasonFor(entry: PlanLimitEntry, now: Date): PlanLimitStaleReason | null {
+  if (now.getTime() - Date.parse(entry.observedAt!) > PLAN_LIMIT_STALE_MS) return "older_than_6h";
+  if (entry.resetsAt !== null && Date.parse(entry.resetsAt) <= now.getTime()) return "reset_since_reading";
+  return null;
+}
+
+/**
+ * Read-only plan-limit readings for the agents sharing the caller's owner. An out-of-scope
+ * agentUuid is indistinguishable from an unknown one.
+ */
+export async function getAgentPlanLimitsForCaller(params: {
+  companyUuid: string;
+  ownerUuid: string | undefined;
+  agentUuid?: string;
+  now?: Date;
+}): Promise<AgentPlanLimitsResult | { notFound: true }> {
+  const { companyUuid, ownerUuid, agentUuid } = params;
+  const now = params.now ?? new Date();
+  if (!ownerUuid) return agentUuid ? { notFound: true } : { generatedAt: now.toISOString(), agents: [] };
+
+  const agents = await prisma.agent.findMany({
+    where: { companyUuid, ownerUuid, ...(agentUuid ? { uuid: agentUuid } : {}) },
+    select: { uuid: true, name: true },
+  });
+  agents.sort((a, b) => a.name.localeCompare(b.name) || a.uuid.localeCompare(b.uuid));
+  if (agentUuid && agents.length === 0) return { notFound: true };
+
+  const samples = await latestPlanLimitSamples(companyUuid, agents.map((a) => a.uuid), now);
+  const samplesByAgent = new Map<string, PlanLimitSampleRow[]>();
+  for (const s of samples) {
+    const list = samplesByAgent.get(s.agentUuid) ?? [];
+    list.push(s);
+    samplesByAgent.set(s.agentUuid, list);
+  }
+  const aliases = parseAccountAliases(process.env[ACCOUNT_ALIASES_ENV]);
+
+  return {
+    generatedAt: now.toISOString(),
+    agents: agents.map((a) => ({
+      uuid: a.uuid,
+      name: a.name,
+      readings: buildPlanLimits({
+        agentName: a.name,
+        samples: samplesByAgent.get(a.uuid) ?? [],
+        clientTypes: undefined,
+        now,
+      })
+        .filter((e) => e.observedAt !== null && e.usedPercent !== null)
+        .map((e): PlanLimitReading => {
+          const alias = aliases.get(e.credentialKey);
+          const staleReason = staleReasonFor(e, now);
+          return {
+            account: alias ?? opaqueAccountLabel(companyUuid, e.credentialKey),
+            aliased: alias !== undefined,
+            credentialKind: e.credentialKind as CredentialKind,
+            source: e.source as PlanLimitSource,
+            window: e.window as PlanLimitWindow,
+            usedPercent: e.usedPercent!,
+            status: e.status,
+            resetsAt: e.resetsAt,
+            observedAt: e.observedAt!,
+            stale: staleReason !== null,
+            staleReason,
+          };
+        }),
+    })),
+  };
 }

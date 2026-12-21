@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 
 const mockTx = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
   agentPlanLimitSample: { deleteMany: vi.fn(), createMany: vi.fn() },
 }));
 const mockPrisma = vi.hoisted(() => ({
+  agent: { findMany: vi.fn() },
   daemonConnection: { findMany: vi.fn() },
   $transaction: vi.fn(),
   $queryRaw: vi.fn(),
@@ -15,6 +16,7 @@ import {
   PLAN_LIMIT_RETENTION_MS,
   buildAccounts,
   buildPlanLimits,
+  getAgentPlanLimitsForCaller,
   latestPlanLimitSamples,
   parseAccountAliases,
   planLimitSnapshotSchema,
@@ -387,5 +389,147 @@ describe("buildAccounts", () => {
     expect(account.windows).toEqual([
       { window: "five_hour", credentialKey: null, usedPercent: null, resetsAt: null, status: "no_data", observedAt: null, stale: false },
     ]);
+  });
+});
+
+describe("getAgentPlanLimitsForCaller", () => {
+  const owner = "owner-1";
+  const row = (agentUuid: string, key: string, kind: string, window: string, ageMs: number, extra: Partial<PlanLimitSampleRow> = {}): PlanLimitSampleRow => ({
+    agentUuid,
+    credentialKey: key,
+    credentialKind: kind,
+    source: kind === "codex" ? "codex" : "claude_code",
+    window,
+    usedPercent: 40,
+    resetsAt: new Date(now.getTime() + 2 * H),
+    status: "allowed",
+    observedAt: at(ageMs),
+    ...extra,
+  });
+  const aliasEnv = (value?: string) => {
+    if (value === undefined) delete process.env.CHORUS_PLAN_LIMIT_ACCOUNT_ALIASES;
+    else process.env.CHORUS_PLAN_LIMIT_ACCOUNT_ALIASES = value;
+  };
+
+  beforeEach(() => aliasEnv(undefined));
+  afterAll(() => aliasEnv(undefined));
+
+  it("returns an empty list for a caller with no owner, and not-found when an agentUuid is given", async () => {
+    const empty = await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: undefined, now });
+    expect(empty).toEqual({ generatedAt: now.toISOString(), agents: [] });
+    expect(await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: undefined, agentUuid: "a1", now })).toEqual({ notFound: true });
+    expect(mockPrisma.agent.findMany).not.toHaveBeenCalled();
+  });
+
+  it("scopes the agent query to the company and caller's owner, and adds the uuid filter only when given", async () => {
+    mockPrisma.agent.findMany.mockResolvedValue([]);
+    await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, now });
+    expect(mockPrisma.agent.findMany.mock.calls[0][0].where).toEqual({ companyUuid, ownerUuid: owner });
+    await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, agentUuid: "a1", now });
+    expect(mockPrisma.agent.findMany.mock.calls[1][0].where).toEqual({ companyUuid, ownerUuid: owner, uuid: "a1" });
+  });
+
+  it("returns the same not-found for an agentUuid outside scope as for an unknown one", async () => {
+    mockPrisma.agent.findMany.mockResolvedValue([]);
+    const outOfScope = await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, agentUuid: "other-owners-agent", now });
+    const unknown = await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, agentUuid: "no-such-agent", now });
+    expect(outOfScope).toEqual({ notFound: true });
+    expect(unknown).toEqual(outOfScope);
+    expect(mockPrisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it("gives an agent with no samples readings: [], sorts agents by name, and never reads client types", async () => {
+    mockPrisma.agent.findMany.mockResolvedValue([
+      { uuid: "a2", name: "zed" },
+      { uuid: "a1", name: "alpha" },
+    ]);
+    mockPrisma.$queryRaw.mockResolvedValue([row("a2", "zed:daemon", "daemon", "five_hour", H)]);
+
+    const result = await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, now });
+
+    if ("notFound" in result) throw new Error("unexpected notFound");
+    expect(result.agents.map((a) => [a.name, a.readings.length])).toEqual([["alpha", 0], ["zed", 1]]);
+    expect(mockPrisma.daemonConnection.findMany).not.toHaveBeenCalled();
+  });
+
+  it("maps a reading to the contract, ordered by kind then window", async () => {
+    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "homer" }]);
+    mockPrisma.$queryRaw.mockResolvedValue([
+      row("a1", "homer:seat", "seat", "five_hour", H),
+      row("a1", "homer:daemon", "daemon", "seven_day", H),
+      row("a1", "homer:daemon", "daemon", "five_hour", H, { status: null }),
+    ]);
+
+    const result = await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, now });
+
+    if ("notFound" in result) throw new Error("unexpected notFound");
+    expect(result.agents[0].readings.map((r) => [r.credentialKind, r.window])).toEqual([
+      ["daemon", "five_hour"], ["daemon", "seven_day"], ["seat", "five_hour"],
+    ]);
+    expect(result.agents[0].readings[0]).toEqual({
+      account: expect.stringMatching(/^acct-[0-9a-f]{8}$/),
+      aliased: false,
+      credentialKind: "daemon",
+      source: "claude_code",
+      window: "five_hour",
+      usedPercent: 40,
+      status: null,
+      resetsAt: new Date(now.getTime() + 2 * H).toISOString(),
+      observedAt: at(H).toISOString(),
+      stale: false,
+      staleReason: null,
+    });
+  });
+
+  it("labels with the alias when configured, else a stable opaque label that is distinct per credential", async () => {
+    aliasEnv(JSON.stringify({ "homer:daemon": "Team seat A" }));
+    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "homer" }]);
+    mockPrisma.$queryRaw.mockResolvedValue([
+      row("a1", "homer:daemon", "daemon", "five_hour", H),
+      row("a1", "homer:seat", "seat", "five_hour", H),
+    ]);
+
+    const first = await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, now });
+    const second = await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, now });
+
+    if ("notFound" in first || "notFound" in second) throw new Error("unexpected notFound");
+    const [aliased, opaque] = first.agents[0].readings;
+    expect([aliased.account, aliased.aliased]).toEqual(["Team seat A", true]);
+    expect(opaque.aliased).toBe(false);
+    expect(opaque.account).toMatch(/^acct-[0-9a-f]{8}$/);
+    expect(second.agents[0].readings[1].account).toBe(opaque.account);
+  });
+
+  it("sets staleReason: age first, then a reset since the reading, else null", async () => {
+    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "homer" }]);
+    mockPrisma.$queryRaw.mockResolvedValue([
+      row("a1", "homer:daemon", "daemon", "five_hour", 7 * H, { resetsAt: at(H) }),
+      row("a1", "homer:daemon", "daemon", "seven_day", H, { resetsAt: at(60_000) }),
+      row("a1", "homer:seat", "seat", "five_hour", H),
+      row("a1", "homer:seat", "seat", "seven_day", H, { resetsAt: null }),
+    ]);
+
+    const result = await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, now });
+
+    if ("notFound" in result) throw new Error("unexpected notFound");
+    expect(result.agents[0].readings.map((r) => [r.staleReason, r.stale])).toEqual([
+      ["older_than_6h", true],
+      ["reset_since_reading", true],
+      [null, false],
+      [null, false],
+    ]);
+  });
+
+  it("never serializes credentialKey, token counts or cost", async () => {
+    aliasEnv(JSON.stringify({ "homer:daemon": "Team seat A" }));
+    mockPrisma.agent.findMany.mockResolvedValue([{ uuid: "a1", name: "homer" }]);
+    mockPrisma.$queryRaw.mockResolvedValue([
+      row("a1", "homer:daemon", "daemon", "five_hour", H),
+      row("a1", "homer:seat", "seat", "five_hour", H),
+    ]);
+
+    const json = JSON.stringify(await getAgentPlanLimitsForCaller({ companyUuid, ownerUuid: owner, now }));
+
+    expect(json).not.toMatch(/credentialKey|homer:daemon|homer:seat|tokens|cost/i);
   });
 });

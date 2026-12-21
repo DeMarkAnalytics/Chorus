@@ -14,12 +14,42 @@ import * as documentService from "@/services/document.service";
 import * as activityService from "@/services/activity.service";
 import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
+import * as planLimitService from "@/services/plan-limit.service";
+import { hasPlanLimitAccess } from "@/lib/agent-dashboard-access";
 import { zArray } from "./schema-utils";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 
 export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
   server = enforceToolClassification(server);
+
+  // Gated on the role preset, not a permission bit: registerPermissionedTool would admit a custom-permission developer.
+  if (hasPlanLimitAccess(auth)) {
+    server.registerTool(
+      "chorus_get_agent_plan_limits",
+      {
+        description: "Latest 5-hour and weekly plan-limit readings for agents with your owner. Admin and PM agents only.",
+        inputSchema: z.object({
+          agentUuid: z.string().uuid().optional().describe("Limit the result to one agent with your owner"),
+        }),
+      },
+      async ({ agentUuid }) => {
+        if (!hasPlanLimitAccess(auth)) {
+          return { content: [{ type: "text", text: "Forbidden: plan-limit readings require an admin or PM agent role" }], isError: true };
+        }
+        const result = await planLimitService.getAgentPlanLimitsForCaller({
+          companyUuid: auth.companyUuid,
+          ownerUuid: auth.ownerUuid,
+          agentUuid,
+        });
+        if ("notFound" in result) {
+          return { content: [{ type: "text", text: "Agent not found" }], isError: true };
+        }
+        return { content: [{ type: "text", text: JSON.stringify(result) }] };
+      }
+    );
+  }
+
   // chorus_admin_create_project - Create a new project
   registerPermissionedTool(
     server,

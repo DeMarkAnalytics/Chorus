@@ -243,6 +243,7 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_get_notifications: { scope: "company" },
   chorus_mark_notification_read: { scope: "company" },
   chorus_list_sessions: { scope: "company" },
+  chorus_get_agent_plan_limits: { scope: "company" },
   chorus_create_session: { scope: "company" },
   chorus_admin_create_project: { scope: "company" },
   chorus_admin_create_project_group: { scope: "company" },
