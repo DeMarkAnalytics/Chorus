@@ -1,4 +1,20 @@
 {
+  "sessionLimit": {
+    "title": "Session limit",
+    "company": "Company default",
+    "default": "Using company default",
+    "builtin": "Using built-in default",
+    "override": "Using agent override",
+    "fiveHourSlowPercent": "5-hour slow (%)",
+    "fiveHourStopPercent": "5-hour stop (%)",
+    "weeklySlowPercent": "Weekly slow (%)",
+    "weeklyStopPercent": "Weekly stop (%)",
+    "save": "Save",
+    "clear": "Clear",
+    "invalid": "Enter whole percentages from 1 to 100. Slow must be below stop in both windows.",
+    "saved": "Saved",
+    "failed": "Could not save. Reload and try again."
+  },
   "schedules": {
     "calendar": {
       "label": "Upcoming runs calendar",

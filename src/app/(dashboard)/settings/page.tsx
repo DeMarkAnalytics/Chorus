@@ -439,6 +439,7 @@ export default function SettingsPage() {
 
                 {/* Sessions Section */}
                 <div className="mt-4 border-t border-border pt-3">
+                  <Link className="mb-2 inline-block text-sm hover:underline" href={`/agents/${key.agentUuid}`}>{t("sessionLimit.title")}</Link>
                   <button
                     onClick={() => toggleSessions(key.agentUuid)}
                     className="flex w-full items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors"

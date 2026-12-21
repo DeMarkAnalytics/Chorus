@@ -1,4 +1,20 @@
 {
+  "sessionLimit": {
+    "title": "セッション制限",
+    "company": "会社の既定値",
+    "default": "会社の既定値を使用中",
+    "builtin": "システムの既定値を使用中",
+    "override": "エージェント固有の設定を使用中",
+    "fiveHourSlowPercent": "5時間の減速 (%)",
+    "fiveHourStopPercent": "5時間の停止 (%)",
+    "weeklySlowPercent": "週間の減速 (%)",
+    "weeklyStopPercent": "週間の停止 (%)",
+    "save": "保存",
+    "clear": "解除",
+    "invalid": "1～100の整数を入力し、各期間の減速値を停止値より小さくしてください。",
+    "saved": "保存しました",
+    "failed": "保存できませんでした。再読み込みしてください。"
+  },
   "schedules": {
     "calendar": {
       "label": "今後の実行カレンダー",

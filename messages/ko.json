@@ -1,4 +1,20 @@
 {
+  "sessionLimit": {
+    "title": "세션 한도",
+    "company": "회사 기본값",
+    "default": "회사 기본값 사용 중",
+    "builtin": "시스템 기본값 사용 중",
+    "override": "에이전트별 설정 사용 중",
+    "fiveHourSlowPercent": "5시간 감속 (%)",
+    "fiveHourStopPercent": "5시간 중지 (%)",
+    "weeklySlowPercent": "주간 감속 (%)",
+    "weeklyStopPercent": "주간 중지 (%)",
+    "save": "저장",
+    "clear": "초기화",
+    "invalid": "1~100 사이의 정수를 입력하세요. 각 기간의 감속 값은 중지 값보다 작아야 합니다.",
+    "saved": "저장됨",
+    "failed": "저장하지 못했습니다. 새로고침하세요."
+  },
   "schedules": {
     "calendar": {
       "label": "예정된 실행 달력",
