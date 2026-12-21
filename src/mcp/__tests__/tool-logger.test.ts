@@ -152,6 +152,27 @@ describe("tool-logger", () => {
       expect(typeof logObj.durationMs).toBe("number");
     });
 
+    it("keeps a pasted design share link, and any echo of it, out of chorus_design_link logs", async () => {
+      const server = createMockServer();
+      enableToolCallLogging(server as unknown as Parameters<typeof enableToolCallLogging>[0], mockAuth);
+      const link = "https://design.example/file/abc?token=SECRET-SHARE-TOKEN";
+
+      server.registerTool("chorus_design_link", {}, vi.fn()
+        .mockResolvedValueOnce({ content: [{ type: "text", text: "{}" }] })
+        .mockResolvedValueOnce({ isError: true, content: [{ type: "text", text: `Could not resolve ${link}` }] }));
+
+      await server.callTool("chorus_design_link", { providerId: "fake", urlOrId: link });
+      await server.callTool("chorus_design_link", { providerId: "fake", urlOrId: link });
+
+      expect(mockDebug).toHaveBeenCalledOnce();
+      expect(mockWarn).toHaveBeenCalledOnce();
+      const logged = JSON.stringify([...mockDebug.mock.calls, ...mockWarn.mock.calls]);
+      expect(logged).not.toContain("SECRET-SHARE-TOKEN");
+      expect(mockDebug.mock.calls[0][0].params).toEqual({});
+      expect(mockWarn.mock.calls[0][0].params).toEqual({});
+      expect(mockWarn.mock.calls[0][0].error).toBeUndefined();
+    });
+
     it("logs unhandled exceptions at error level and re-throws", async () => {
       const server = createMockServer();
       enableToolCallLogging(server as unknown as Parameters<typeof enableToolCallLogging>[0], mockAuth);

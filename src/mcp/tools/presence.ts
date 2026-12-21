@@ -34,7 +34,7 @@ const TARGET_TYPE_MAP: Record<string, PresenceEvent["entityType"]> = {
 };
 
 // Tool name prefixes that indicate "view" action
-const VIEW_PREFIXES = ["chorus_get_", "chorus_list_", "chorus_search"];
+const VIEW_PREFIXES = ["chorus_get_", "chorus_list_", "chorus_search", "chorus_design_list_"];
 
 function classifyAction(toolName: string): "view" | "mutate" {
   return VIEW_PREFIXES.some((p) => toolName.startsWith(p)) ? "view" : "mutate";

@@ -141,8 +141,9 @@ async function snapshotLinkRow(
   createdBy: CredentialActor,
   trigger: SnapshotTrigger,
   pinned: boolean,
+  requireCredential = false,
 ): Promise<DesignResult<{ snapshot: DesignSnapshotDto }>> {
-  const fetched = await callDesignProvider({ companyUuid: link.companyUuid, providerId: link.providerId, actors: credentialActors }, async (provider, ctx) => {
+  const fetched = await callDesignProvider({ companyUuid: link.companyUuid, providerId: link.providerId, actors: credentialActors, requireCredential }, async (provider, ctx) => {
     if (!provider.capabilities.snapshot.length) throw new DesignProviderError("unsupported", "This design provider does not support snapshots");
     return { artifacts: await provider.snapshot(ctx, refOfLink(link)) };
   });
@@ -161,12 +162,12 @@ async function snapshotLinkRow(
 }
 
 // Manual refresh: a new unpinned snapshot with the caller's own credential.
-export async function refreshLink(auth: AuthContext, linkUuid: string): Promise<DesignResult<{ snapshot: DesignSnapshotDto }>> {
+export async function refreshLink(auth: AuthContext, linkUuid: string, opts: { requireCredential?: boolean } = {}): Promise<DesignResult<{ snapshot: DesignSnapshotDto }>> {
   requireDesignPermission(auth, "write");
   const actor = credentialActorOf(auth);
   const link = await loadLink(auth.companyUuid, linkUuid);
   await requireProjectAccess(auth, link.projectUuid, "editor");
-  return snapshotLinkRow(link, [actor], actor, "manual", false);
+  return snapshotLinkRow(link, [actor], actor, "manual", false, opts.requireCredential);
 }
 
 // Metadata-only lookup plus the read checks; bytes, tokens and code are loaded only after access is confirmed.

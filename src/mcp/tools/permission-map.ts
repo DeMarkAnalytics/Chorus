@@ -118,6 +118,15 @@ export const TOOL_PERMISSIONS = {
   chorus_admin_run_at_job_now: "project:admin",
   chorus_list_at_jobs: "project:admin",
   chorus_get_at_job: "project:admin",
+
+  // ===== design.ts (DESIGN_PERMISSIONS: interim document:read / document:write) =====
+  chorus_design_list_providers: "document:read",
+  chorus_design_list_links: "document:read",
+  chorus_design_link: "document:write",
+  chorus_design_create: "document:write",
+  chorus_design_unlink: "document:write",
+  chorus_design_snapshot: "document:write",
+  chorus_design_open_session: "document:write",
 } as const satisfies Record<string, Permission>;
 
 export type ManagedToolName = keyof typeof TOOL_PERMISSIONS;
@@ -207,6 +216,11 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_get_schedule: { scope: "resource", required: "viewer" },
   chorus_list_schedules: { scope: "filtered" },
   chorus_get_at_job: { scope: "resource", required: "viewer" },
+  // Providers touch no project; link-UUID tools resolve the link's project and check editor access in the service.
+  chorus_design_list_providers: { scope: "company" },
+  chorus_design_unlink: { scope: "filtered" },
+  chorus_design_snapshot: { scope: "filtered" },
+  chorus_design_open_session: { scope: "filtered" },
   chorus_list_at_jobs: { scope: "filtered" },
   // Resolves text to an instant; touches no project.
   chorus_preview_at_time: { scope: "company" },

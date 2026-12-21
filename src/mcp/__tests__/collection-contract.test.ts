@@ -189,6 +189,7 @@ describe("MCP collection contract", () => {
       .sort();
 
     expect(authoritativeTools).toEqual([
+      "chorus_design_list_links",
       "chorus_get_activity",
       "chorus_get_comments",
       "chorus_get_notifications",

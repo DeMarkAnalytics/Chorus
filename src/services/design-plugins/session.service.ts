@@ -16,14 +16,14 @@ export interface DesignSession {
 }
 
 // "Open in editor": the editor URL, an optional read-only embed URL and the agent connection hint.
-export async function openSession(auth: AuthContext, linkUuid: string): Promise<DesignResult<DesignSession>> {
+export async function openSession(auth: AuthContext, linkUuid: string, opts: { requireCredential?: boolean } = {}): Promise<DesignResult<DesignSession>> {
   requireDesignPermission(auth, "write");
   const actor = credentialActorOf(auth);
   const link = await loadLink(auth.companyUuid, linkUuid);
   await requireProjectAccess(auth, link.projectUuid, "editor");
   const ref = refOfLink(link);
 
-  const opened = await callDesignProvider({ companyUuid: auth.companyUuid, providerId: link.providerId, actors: [actor] }, async (provider, ctx) => {
+  const opened = await callDesignProvider({ companyUuid: auth.companyUuid, providerId: link.providerId, actors: [actor], requireCredential: opts.requireCredential }, async (provider, ctx) => {
     if (!provider.capabilities.liveSession) throw new DesignProviderError("unsupported", "This design provider does not support live sessions");
     const editorUrl = httpUrlOrNull(await provider.editorUrl(ctx, ref));
     if (!editorUrl) throw new DesignProviderError("upstream", "The design provider returned an unusable editor URL");

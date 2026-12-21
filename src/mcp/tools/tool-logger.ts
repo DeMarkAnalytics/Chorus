@@ -60,7 +60,9 @@ export function enableToolCallLogging(server: McpServer, auth: AgentAuthContext)
     const wrappedHandler = async (params: Record<string, unknown>, extra: unknown) => {
       // External communication gets a separate audit. Keep Slack message bodies
       // out of the generic debug and rejection logs.
-      const logParams = name.startsWith("chorus_external_") ? {} : truncateParams(params);
+      // Pasted design share links can carry access tokens: log neither the params nor a result that may echo them.
+      const redactLink = name === "chorus_design_link";
+      const logParams = name.startsWith("chorus_external_") || redactLink ? {} : truncateParams(params);
       const start = Date.now();
       let result: unknown;
 
@@ -78,7 +80,7 @@ export function enableToolCallLogging(server: McpServer, auth: AgentAuthContext)
       const durationMs = Date.now() - start;
 
       if (typeof result === "object" && result !== null && (result as { isError?: boolean }).isError) {
-        const errorText = extractErrorText(result);
+        const errorText = redactLink ? undefined : extractErrorText(result);
         toolLogger.warn(
           { tool: name, agent, params: logParams, error: errorText, durationMs },
           "MCP tool business rejection"
