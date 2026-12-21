@@ -206,6 +206,7 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
     await prisma.$transaction(async tx => {
       const data = { companyUuid, values: storedValues as object, secrets: ciphertext as object, updatedByUuid: auth.actorUuid };
       if (row) {
+        // A row from another workspace is replaced on purpose: the deployer rebound the integration, and nothing of the old row is carried over.
         const result = await tx.externalProviderConfig.updateMany({ where: { provider, updatedAt: row.updatedAt }, data });
         if (result.count !== 1) throw new ApiError("CONFLICT", "The configuration changed while saving; reload and retry", 409);
       } else {

@@ -78,7 +78,7 @@ export async function configuredSlackCompany(db: Db = prisma) {
   return slackCompanyUuid() || (await configuredDmTarget(db))?.companyUuid;
 }
 
-// The binding that exists before any settings are saved (env, else the env default DM entity's company); ownership checks use it.
+// The workspace the deployment binds to apart from the saved row: the env company, else the company of the default DM entity (env or saved). Ownership checks use it.
 export async function boundSlackCompany(db: Db = prisma) {
   return process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || (await configuredDmTarget(db))?.companyUuid;
 }

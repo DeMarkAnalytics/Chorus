@@ -456,4 +456,16 @@ describe("review follow-ups", () => {
     mocks.rows.set("slack", { ...mocks.rows.get("slack")!, companyUuid: company });
     expect((await loadSlackSettings())?.settings.companyUuid).toBe(company);
   });
+
+  it("replaces a row saved for another workspace after the deployer rebinds, carrying none of its data", async () => {
+    mocks.targets.add(`${company}:${user}`);
+    await put({ opsEntity: `task:${user}`, botToken: BOT, appToken: APP, watchdogErrorStorm: 5 });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
+    mocks.getAuthContext.mockResolvedValue({ ...admin, companyUuid: "other" });
+    expect((await put({ watchdogErrorStorm: 7 })).status).toBe(200);
+    const row = mocks.rows.get("slack")!;
+    expect(row.companyUuid).toBe("other");
+    expect(row.values).toEqual({ watchdogErrorStorm: 7 });
+    expect(row.secrets).toEqual({});
+  });
 });
