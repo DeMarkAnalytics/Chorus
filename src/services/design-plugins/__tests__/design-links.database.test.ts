@@ -16,9 +16,7 @@ vi.mock("@/services/project-access.service", async () => {
   const { accessMock } = await import("./design-test-kit");
   return { ...actual, ...accessMock };
 });
-vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () => ({})) }));
 
-import { createActivity } from "@/services/activity.service";
 import type { AgentAuthContext } from "@/types/auth";
 import { access, fakeProvider, resetWorld, user } from "./design-test-kit";
 
@@ -195,9 +193,9 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     const rows = await db.designSnapshot.findMany({ where: { link: { proposalUuid: w.proposalUuid } }, select: { trigger: true, imageMime: true, error: true } });
     expect(rows.map((r) => r.trigger).sort()).toEqual(["proposal_approve", "proposal_submit"]);
     for (const row of rows) expect(row).toMatchObject({ imageMime: null, error: expect.stringMatching(/^auth: /) });
-    await vi.waitFor(() => {
-      const failed = vi.mocked(createActivity).mock.calls.map(([input]) => input).filter((input) => input.action === "design_snapshot_failed" && input.targetUuid === w.proposalUuid);
-      expect(failed.map((input) => (input.value as { trigger?: string } | undefined)?.trigger).sort()).toEqual(["proposal_approve", "proposal_submit"]);
+    await vi.waitFor(async () => {
+      const failed = await db.activity.findMany({ where: { targetUuid: w.proposalUuid, action: "design_snapshot_failed" }, select: { value: true } });
+      expect(failed.map((row) => (row.value as { trigger?: string }).trigger).sort()).toEqual(["proposal_approve", "proposal_submit"]);
     }, { timeout: 10_000 });
   }, 30_000);
 });
