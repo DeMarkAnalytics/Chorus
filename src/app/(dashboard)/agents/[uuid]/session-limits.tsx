@@ -11,7 +11,7 @@ import { sessionLimits } from "./actions";
 type Snapshot = NonNullable<Awaited<ReturnType<typeof sessionLimits>>>;
 const fields = ["fiveHourSlowPercent", "fiveHourStopPercent", "weeklySlowPercent", "weeklyStopPercent"] as const;
 
-export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapshot }) {
+export function SessionLimits({ uuid, initial, children }: { uuid: string; initial: Snapshot; children?: React.ReactNode }) {
   const t = useTranslations("sessionLimit");
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -76,6 +76,7 @@ export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapsh
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-6">
       <h1 className="text-2xl font-semibold">{data.name}</h1>
+      {children}
       {card("agent", data.effective)}
       {data.company && card("company", data.company)}
       <p role="status" className="text-sm">{message && t(message)}</p>

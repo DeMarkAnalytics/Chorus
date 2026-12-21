@@ -1,0 +1,108 @@
+"use client";
+
+// Designs panel body for the proposal and document detail pages (rendered inside the page's own Card).
+// Reads and writes go through /api/design/*, which enforce the permissions; `canWrite` only hides actions that would be refused.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import { Loader2, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { designApi, type DesignLinkDto, type DesignTargetRef, type ProviderView } from "./api";
+import { DesignLinkCard } from "./design-link-card";
+import { LinkDesignDialog } from "./link-design-dialog";
+import { TokenPrompt } from "./token-prompt";
+import { useDesignErrorText } from "./use-design-error";
+
+const canEmbed = (provider?: ProviderView) => !!provider?.capabilities.embed && provider.capabilities.liveSession;
+
+interface DesignsPanelProps extends DesignTargetRef {
+  canWrite: boolean;
+}
+
+export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPanelProps) {
+  const t = useTranslations("designLinks");
+  const errorText = useDesignErrorText();
+  const [links, setLinks] = useState<DesignLinkDto[] | null>(null);
+  const [providers, setProviders] = useState<ProviderView[]>([]);
+  const [providersFailed, setProvidersFailed] = useState(false);
+  const latestLoad = useRef(0);
+  const [loadError, setLoadError] = useState("");
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const target: DesignTargetRef = { proposalUuid, documentUuid };
+
+  // Keeps the current list on screen while reloading, so a refresh does not flash the panel empty.
+  const load = useCallback(async () => {
+    const id = ++latestLoad.current;
+    try {
+      const nextLinks = await designApi.listLinks({ proposalUuid, documentUuid });
+      if (id !== latestLoad.current) return;
+      setLinks(nextLinks);
+      setLoadError("");
+    } catch (error) {
+      if (id === latestLoad.current) setLoadError(errorText(error));
+    }
+  }, [proposalUuid, documentUuid, errorText]);
+
+  // Provider names and credential status are secondary: a failure leaves raw provider ids and no token prompt, and the dialog says why it is empty.
+  const loadProviders = useCallback(() => designApi.listProviders().then(
+    (list) => { setProviders(list); setProvidersFailed(false); },
+    () => { setProviders([]); setProvidersFailed(true); },
+  ), []);
+
+  useEffect(() => {
+    void load();
+    void loadProviders();
+  }, [load, loadProviders]);
+
+  const enabled = providers.filter((p) => p.enabled);
+  const providerById = new Map(providers.map((p) => [p.id, p]));
+  const usedProviderIds = new Set((links ?? []).map((l) => l.providerId));
+  const relevant = usedProviderIds.size ? enabled.filter((p) => usedProviderIds.has(p.id)) : enabled;
+  const needsToken = canWrite && relevant.some((p) => !p.credential.linked);
+
+  if (links === null && !loadError) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+        {t("loading")}
+      </div>
+    );
+  }
+
+  if (links === null) {
+    return (
+      <div className="space-y-2">
+        <p role="alert" className="text-sm text-destructive">{loadError}</p>
+        <Button type="button" size="xs" variant="outline" onClick={() => void load()}>{t("retry")}</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {loadError && <p role="alert" className="text-xs text-destructive">{loadError}</p>}
+      {needsToken && <TokenPrompt />}
+
+      {links.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{canWrite ? t("empty") : t("emptyReadOnly")}</p>
+      ) : (
+        <ul className="space-y-5">
+          {links.map((link) => (
+            <DesignLinkCard key={link.uuid} link={link} providerName={providerById.get(link.providerId)?.displayName ?? link.providerId} canWrite={canWrite} embeddable={canEmbed(providerById.get(link.providerId))} onChanged={load} />
+          ))}
+        </ul>
+      )}
+
+      {canWrite && (
+        <>
+          <Button type="button" size="sm" variant="outline" onClick={() => { void loadProviders(); setDialogOpen(true); }}>
+            <Plus />
+            {t("linkDesign")}
+          </Button>
+          <LinkDesignDialog open={dialogOpen} onOpenChange={setDialogOpen} target={target} providers={enabled} providersFailed={providersFailed} onLinked={load} />
+        </>
+      )}
+    </div>
+  );
+}

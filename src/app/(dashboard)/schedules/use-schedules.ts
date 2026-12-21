@@ -18,10 +18,10 @@ export class ScheduleRequestError extends Error {
   }
 }
 
-export async function scheduleRequest<T>(path: string, init?: RequestInit): Promise<T> {
+export async function scheduleRequest<T>(path: string, init?: RequestInit, resource: "schedules" | "at-jobs" = "schedules"): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body) headers.set("Content-Type", "application/json");
-  const response = await authFetch(`/api/schedules${path}`, { cache: "no-store", ...init, headers });
+  const response = await authFetch(`/api/${resource}${path}`, { cache: "no-store", ...init, headers });
   const result: ApiResponse<T> | null = await response.json().catch(() => null);
   if (!response.ok || !result?.success) {
     throw new ScheduleRequestError(response.status, result && !result.success ? result.error : undefined);
@@ -31,10 +31,11 @@ export async function scheduleRequest<T>(path: string, init?: RequestInit): Prom
 
 type QueryState<T> = { data?: T; status: "loading" | "ready" | "error" | "forbidden" };
 
-function usePollingQuery<T>(
+export function usePollingQuery<T>(
   path: string | null,
   revision: number,
   refreshSession?: () => Promise<boolean>,
+  resource: "schedules" | "at-jobs" = "schedules",
 ): QueryState<T> {
   const [query, setQuery] = useState<QueryState<T> & { path: string }>();
 
@@ -55,7 +56,7 @@ function usePollingQuery<T>(
       request.signal.addEventListener("abort", () => clearTimeout(deadline), { once: true });
 
       try {
-        const load = () => scheduleRequest<T>(url, { signal: request.signal });
+        const load = () => scheduleRequest<T>(url, { signal: request.signal }, resource);
         const data = await load().catch(async (error: unknown) => {
           if (error instanceof ScheduleRequestError && error.status === 401 &&
               !request.signal.aborted && await refreshSession?.() && !request.signal.aborted) {
@@ -82,7 +83,7 @@ function usePollingQuery<T>(
       pending?.abort();
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [path, revision, refreshSession]);
+  }, [path, revision, refreshSession, resource]);
 
   return query?.path === path ? query : { status: "loading" };
 }
