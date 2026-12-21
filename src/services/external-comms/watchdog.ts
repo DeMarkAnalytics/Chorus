@@ -1,11 +1,8 @@
 import logger from "@/lib/logger";
+import { DEFAULT_WATCHDOG, type WatchdogThresholds } from "./config/slack-config";
 import type { ProviderLifecycle } from "./provider";
 
 const log = logger.child({ module: "external-comms.watchdog" });
-const ERROR_WINDOW_MS = 300_000;
-const SHORT_SESSION_MS = 30_000;
-const RETRY_MIN_MS = 5_000;
-const RETRY_MAX_MS = 60_000;
 
 export type InboundState = "starting" | "healthy" | "unhealthy";
 export type HealthNotice = "unhealthy" | "recovered" | "rebuild_failed";
@@ -36,12 +33,14 @@ export class SocketWatchdog {
     private readonly setConnected: (connected: boolean) => void,
     private readonly notify: (notice: HealthNotice) => void,
     initialHealth: "starting" | "unhealthy" = "starting",
+    // Read on every use, so a hot-reloaded threshold applies from the next event or tick.
+    private readonly thresholds: () => WatchdogThresholds = () => DEFAULT_WATCHDOG,
   ) {
     this.status = initialHealth;
   }
 
   snapshot(now = Date.now()) {
-    this.errors = this.errors.filter(({ at }) => now - at < ERROR_WINDOW_MS);
+    this.errors = this.errors.filter(({ at }) => now - at < this.thresholds().errorWindowMs);
     return {
       state: this.status,
       connected: this.connectedAt !== undefined,
@@ -52,7 +51,7 @@ export class SocketWatchdog {
 
   tick(now = Date.now()): Promise<void> | undefined {
     if (this.stopped) return;
-    if (this.connectedAt !== undefined && now - this.connectedAt >= SHORT_SESSION_MS && !this.replace) {
+    if (this.connectedAt !== undefined && now - this.connectedAt >= this.thresholds().shortSessionMs && !this.replace) {
       this.shortSessions = 0;
       if (this.status === "unhealthy") this.notify("recovered");
       this.status = "healthy";
@@ -83,12 +82,12 @@ export class SocketWatchdog {
     disconnected: () => {
       if (this.stopped || this.replace || this.connectedAt === undefined) return;
       const now = Date.now();
-      if (now - this.connectedAt < SHORT_SESSION_MS) this.shortSessions++;
+      if (now - this.connectedAt < this.thresholds().shortSessionMs) this.shortSessions++;
       else this.shortSessions = 0;
-      this.retryAt = now + RETRY_MIN_MS;
+      this.retryAt = now + this.thresholds().retryMinMs;
       this.markUnhealthy();
-      if (this.shortSessions >= 3) {
-        log.warn("Three short Socket Mode sessions triggered a rebuild");
+      if (this.shortSessions >= this.thresholds().shortSessionLimit) {
+        log.warn("Repeated short Socket Mode sessions triggered a rebuild");
         this.shortSessions = 0;
         this.retryAt = now;
       }
@@ -98,7 +97,7 @@ export class SocketWatchdog {
       const now = Date.now();
       this.errors.push({ at: now, sequence: ++this.errorSequence });
       this.snapshot(now);
-      if (this.errors.filter(({ sequence }) => sequence > this.handledErrors).length < 20) return;
+      if (this.errors.filter(({ sequence }) => sequence > this.handledErrors).length < this.thresholds().errorStormCount) return;
       this.handledErrors = this.errorSequence;
       this.replace = true;
       this.retryAt = now;
@@ -132,7 +131,8 @@ export class SocketWatchdog {
       this.markUnhealthy();
       this.failures++;
       if (rebuilding && ++this.failedRebuilds === 3) this.notify("rebuild_failed");
-      this.retryAt = Date.now() + Math.min(RETRY_MAX_MS, RETRY_MIN_MS * 2 ** (this.failures - 1));
+      const { retryMinMs, retryMaxMs } = this.thresholds();
+      this.retryAt = Date.now() + Math.min(retryMaxMs, retryMinMs * 2 ** (this.failures - 1));
       log.warn({ failures: this.failures }, "Socket Mode connection failed and will retry");
     }
   }

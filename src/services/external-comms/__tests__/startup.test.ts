@@ -131,3 +131,34 @@ it("queues a non-admin DM without acknowledging it when the initial health publi
   expect(mocks.persist).toHaveBeenCalledExactlyOnceWith(message);
   expect(mocks.workerTick).not.toHaveBeenCalled();
 });
+
+it("stops the runner when stored settings disable Slack, and keeps the provider and its subscriptions", async () => {
+  enableSlack();
+  const owner = new AbortController();
+  mocks.acquire.mockResolvedValue({
+    signal: owner.signal,
+    check: vi.fn().mockResolvedValue(undefined),
+    publishHealth: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+  });
+  mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
+
+  const { startExternalComms, externalProviders } = await import("../index");
+  const { applySlackSettings, resetSlackSettings } = await import("../slack-settings");
+  const { slackSettingsFromEnv } = await import("../config/slack-config");
+  startExternalComms();
+  await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
+  const provider = externalProviders.get("slack");
+
+  applySlackSettings({ ...slackSettingsFromEnv(), enabled: false });
+  startExternalComms();
+  owner.abort();
+  await vi.waitFor(() => expect((globalThis as { chorusExternalComms?: { slack?: unknown } }).chorusExternalComms?.slack).toBeUndefined());
+  expect(externalProviders.get("slack")).toBe(provider);
+
+  applySlackSettings({ ...slackSettingsFromEnv() });
+  mocks.acquire.mockResolvedValue(null);
+  startExternalComms();
+  expect(mocks.construct).toHaveBeenCalledOnce();
+  resetSlackSettings();
+});

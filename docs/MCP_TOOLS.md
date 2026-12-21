@@ -1206,6 +1206,24 @@ accessible or sends a workspace notification without a project link.
 
 ## Slack External Communications
 
+### Provider settings (REST, workspace admins)
+
+`GET|PUT /api/external-comms/config/slack` reads and edits the Slack settings that the env vars below
+also set. Only workspace admins can call it; the first admin to save binds the integration to their workspace
+(or `EXTERNAL_COMMS_SLACK_COMPANY_UUID` when set).
+
+- **Precedence**: env var, then saved value, then default. `GET` returns `fields[]` with `source` (`env|stored|default`)
+  and `readOnly` (true for env). A `PUT` naming an env-set field returns 409 and changes nothing.
+- **Body**: `{"fields": {"<key>": <value> | null}}`; `null` clears a saved value. Keys: `enabled`, `adminUserId`,
+  `defaultDmEntity`, `opsEntity`, `subscriptionWindow` (ms), `watchdogErrorWindow`, `watchdogErrorStorm`,
+  `watchdogShortSession`, `watchdogShortSessionLimit`, `watchdogRetryMin`, `watchdogRetryMax` (ms),
+  `identityMap` (`{slackUserId: chorusUserUuid}`, stored in `ExternalUserIdentity`), and the secrets `appToken`, `botToken`.
+- **Secrets** are write-only: responses carry `isSet` and `source`, never the value. They are stored with AES-256-GCM
+  under `CHORUS_SECRETS_KEY` (32 bytes, base64). Without the key, secret writes return 409 and `secretsWritable` is false.
+- **Hot reload**: the whole effective config is validated (422 with `error.details.errors` per field), changed tokens are
+  checked with Slack, then the config is saved and applied without a restart. On any failure the old config stays active.
+  Stored subscriptions are untouched; changed tokens or admin user reconnect the socket. Other instances pick up the change within 10 seconds.
+
 These tools are available to authenticated agents in the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. The server returns a disabled error unless `EXTERNAL_COMMS_SLACK_ENABLED=true`. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if neither Chorus setting identifies a company. Direct-message history is limited to the agent owner’s mapped Slack DM and threads the agent started and can still access. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the posting agent's PNG avatar. The bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
 
 | Tool | Arguments | Result |

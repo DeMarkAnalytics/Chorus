@@ -40,6 +40,7 @@ import {
   resolveProjectAgentCwdTarget,
   type ResolvedProjectAgentCwdTarget,
 } from "@/services/project-agent-cwd.service";
+import { slackSettings } from "@/services/external-comms/slack-settings";
 
 // ===== Constants =====
 
@@ -398,7 +399,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
   );
   if (filteredMentions.length === 0) return [];
 
-  const slackEnabled = process.env.EXTERNAL_COMMS_SLACK_ENABLED === "true";
+  const slackEnabled = slackSettings().enabled;
   const existingMentions: MentionRef[] = [];
 
   for (const mention of filteredMentions) {

@@ -25,7 +25,8 @@ export class InboundWorker {
     private readonly queue: InboundQueue,
     private readonly adminConversation: { user: string; open: () => Promise<ReadRequest> },
     private readonly read: (request: ReadRequest) => Promise<ReadPage>,
-    private readonly quietWindowMs: number,
+    // A getter lets a hot-reloaded subscription window apply to the next subscription read.
+    private readonly quietWindowMs: number | (() => number),
     private readonly getHandler: () => InboundHandler | undefined,
     private readonly ownsConnection: () => boolean,
     private readonly sendFeedback?: (request: SendRequest) => Promise<SentMessage>,
@@ -48,7 +49,7 @@ export class InboundWorker {
     try {
       if (!this.targets && Date.now() >= this.subscriptionRetryAt) {
         this.subscriptionRetryAt = Date.now() + REPLAY_RETRY_MS;
-        const subscriptions = await this.queue.subscriptions(new Date(Date.now() - this.quietWindowMs));
+        const subscriptions = await this.queue.subscriptions(new Date(Date.now() - (typeof this.quietWindowMs === "function" ? this.quietWindowMs() : this.quietWindowMs)));
         if (!current()) return;
         this.targets = subscriptions.map(request => ({ request }));
       }

@@ -7,6 +7,7 @@ import { InboundQueue } from "./inbound";
 import { agentIconUrl, externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type SentMessage } from "./provider";
 import { DEPLOY_REMINDER, configuredSlackCompany } from "./routing";
+import { slackSettings } from "./slack-settings";
 
 const log = logger.child({ module: "external-admin-relay" });
 const THREAD_WINDOW_MS = 24 * 60 * 60_000;
@@ -23,7 +24,7 @@ type RelayLease = { uuid: string; nextAttemptAt: Date };
 
 async function authorizedComment(job: ExternalAdminRelay) {
   const { companyUuid, commentUuid, userUuid, externalUser, provider, agentUuid, entityType, entityUuid } = job;
-  if (job.legacyAlias && externalUser !== process.env.EXTERNAL_COMMS_SLACK_ADMIN_USER_ID) return;
+  if (job.legacyAlias && externalUser !== slackSettings().adminUserId) return;
   const [identity, admin, comment] = await Promise.all([
     prisma.externalUserIdentity.findUnique({
       where: { provider_companyUuid_userUuid: { provider, companyUuid, userUuid }, externalUser },

@@ -4,6 +4,7 @@ import { storeNotificationInTx } from "@/services/notification.service";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import type { InboundDelivery, InboundHandler } from "./inbound";
 import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
+import { slackSettings } from "./slack-settings";
 
 const EXTERNAL_ACTOR_KIND = "external_comms";
 const actorName = "External comms";
@@ -68,7 +69,7 @@ async function canReceive(db: Db, target: Target, uuid: string) {
 }
 
 function configuredDmTarget(db: Db) {
-  const [type, uuid, extra] = (process.env.EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY ?? "").split(":");
+  const [type, uuid, extra] = (slackSettings().defaultDmEntity ?? "").split(":");
   const companyUuid = process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || undefined;
   return uuid && extra === undefined ? findTarget(db, type, uuid, companyUuid) : Promise.resolve(null);
 }
@@ -256,12 +257,12 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
   };
 }
 
-export function createInboundRouter(provider: ExternalChannelProvider, quietWindowMs: number): InboundHandler {
+export function createInboundRouter(provider: ExternalChannelProvider, quietWindow: number | (() => number)): InboundHandler {
   return async (event, db) => {
     const { message } = event;
     const inDm = message.directMessage ?? message.channel.startsWith("D");
     const failure = { thread: message.thread, text: ":x: Couldn't send that to Chorus." };
-    const thread = message.thread ? await threadRoutes(db, event, quietWindowMs, provider) : null;
+    const thread = message.thread ? await threadRoutes(db, event, typeof quietWindow === "function" ? quietWindow() : quietWindow, provider) : null;
     const direct = !thread?.matched && inDm ? await defaultRoute(db, event) : null;
     if (!thread?.groups.length && !direct) {
       return { countAsActivity: false, feedback: thread?.matched || inDm ? failure : undefined };
