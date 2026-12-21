@@ -17,6 +17,8 @@ const paletteIds = new Set(style.palette.map((p) => p.id));
 const hexOf = (n) => `#${new Color(n).getHexString().toUpperCase()}`;
 const isPosNum = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
 const Y_AXIS = new Vector3(0, 1, 0);
+const MESHY_PROMPT_MAX = 600; // Meshy text-to-3D prompt limit (characters)
+const MESHY_MARGIN_PX = 2;
 
 const frameCamera = (f) => {
   const cam = makeCamera({ frameW: f.w, frameH: f.h, anchorY: f.anchorY });
@@ -65,8 +67,11 @@ describe('art-direction.json schema', () => {
     expect(style.light.castShadows).toBe(false);
   });
 
-  it('has the 11-colour PRD palette with unique ids and upper-case hex', () => {
-    expect(style.palette).toHaveLength(11);
+  it('has exactly the 11-colour PRD palette', () => {
+    expect(Object.fromEntries(style.palette.map((p) => [p.id, p.hex]))).toEqual({
+      oak: '#C99A66', walnut: '#8A5A3B', cream: '#EFE6D4', 'warm-grey': '#A39E93', charcoal: '#3A3A3C', teal: '#3F8F8A',
+      coral: '#D0705A', mustard: '#D9A441', leaf: '#5F9A5A', 'screen-teal': '#22403E', 'pale-blue': '#A9CFE0',
+    });
     expect(paletteIds.size).toBe(11);
     for (const p of style.palette) {
       expect(p.id).toMatch(ID_RE);
@@ -80,6 +85,13 @@ describe('art-direction.json schema', () => {
 
   it('defines frame classes with integer sizes and anchors inside the frame', () => {
     expect(style.frames.S).toEqual(frameOf({}));
+    // T and X are the PRD's classes; R is 512x256/128, not the PRD's 512x192/96, which cannot hold a 1.5 x 2.0 m rug.
+    expect(style.frames).toEqual({
+      S: frameOf({}),
+      T: { w: 256, h: 448, anchorY: 384 },
+      X: { w: 384, h: 512, anchorY: 416 },
+      R: { w: 512, h: 256, anchorY: 128 },
+    });
     for (const [k, f] of Object.entries(style.frames)) {
       expect(Number.isInteger(f.w) && Number.isInteger(f.h) && Number.isInteger(f.anchorY), k).toBe(true);
       expect(f.anchorY > 0 && f.anchorY < f.h && f.w <= 1024 && f.h <= 1024, k).toBe(true);
@@ -111,7 +123,8 @@ describe('art-direction.json schema', () => {
       expect(SOURCES, a.id).toContain(a.source);
       expect(a.footprintM, a.id).toHaveLength(3);
       expect(a.footprintM.every(isPosNum), a.id).toBe(true);
-      expect(a.footprintTiles, a.id).toEqual([Math.ceil(a.footprintM[0] - 1e-9), Math.ceil(a.footprintM[1] - 1e-9)]); // isPosNum guarantees each is at least 1
+      // Same { w, d } shape as the manifest's footprint; isPosNum guarantees each is at least 1.
+      expect(a.footprintTiles, a.id).toEqual({ w: Math.ceil(a.footprintM[0] - 1e-9), d: Math.ceil(a.footprintM[1] - 1e-9) });
       expect(Object.keys(style.frames), a.id).toContain(a.frame);
       if (a.boundsHeightM !== undefined) expect(a.boundsHeightM >= a.footprintM[2], a.id).toBe(true);
       if (a.zones !== undefined) for (const z of a.zones) expect(ZONES, a.id).toContain(z);
@@ -127,9 +140,14 @@ describe('art-direction.json schema', () => {
       const size = p.match(/Single object, centred, (upright|lying flat), real-world size about ([\d.]+) x ([\d.]+) x ([\d.]+) m\./);
       expect(size, a.id).not.toBeNull();
       expect(size.slice(2).map(Number), a.id).toEqual(a.footprintM);
+      expect(p.length, `${a.id} prompt length`).toBeLessThanOrEqual(MESHY_PROMPT_MAX);
       const hexes = p.match(/#[0-9A-Fa-f]{6}\b/g) ?? [];
       expect(hexes.length, a.id).toBeGreaterThan(0);
       for (const h of hexes) expect(paletteHex.has(h), `${a.id} uses ${h}`).toBe(true);
+      // The palette clause names exactly the colours the variant details use.
+      const [details, rest] = p.split('. Simple bevelled shapes, soft matte materials, warm office palette: ');
+      const listed = new Set(rest.split('. Single object')[0].match(/#[0-9A-F]{6}/g));
+      expect(listed, a.id).toEqual(new Set(details.match(/#[0-9A-F]{6}/g)));
       expect(a.drawn, a.id).toBeUndefined();
     }
     for (const a of assets.filter((x) => x.source === 'drawn')) {
@@ -142,8 +160,10 @@ describe('art-direction.json schema', () => {
   it("fits each asset's projected footprint inside its frame class at every facing", () => {
     for (const a of assets) {
       const { frame, minX, maxX, minY, maxY } = projectedBounds(a);
-      expect(minX >= 0 && maxX <= frame.w, `${a.id} x ${minX.toFixed(1)}..${maxX.toFixed(1)} in ${frame.w}`).toBe(true);
-      expect(minY >= 0 && maxY <= frame.h, `${a.id} y ${minY.toFixed(1)}..${maxY.toFixed(1)} in ${frame.h}`).toBe(true);
+      // Real meshes overhang their box a little, so Meshy items keep a margin; drawn pieces are exact polygons.
+      const m = a.source === 'meshy' ? MESHY_MARGIN_PX : 0;
+      expect(minX >= m && maxX <= frame.w - m, `${a.id} x ${minX.toFixed(1)}..${maxX.toFixed(1)} in ${frame.w}`).toBe(true);
+      expect(minY >= m && maxY <= frame.h - m, `${a.id} y ${minY.toFixed(1)}..${maxY.toFixed(1)} in ${frame.h}`).toBe(true);
     }
   });
 

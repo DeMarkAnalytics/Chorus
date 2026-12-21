@@ -175,6 +175,7 @@
       "refine": true,
       "texturePx": 1024
     },
+    "sizing": "Resize each Meshy model to [w, d, boundsHeightM ?? h] from footprintM before baking (boundsHeightM covers parts above the working surface, such as a monitor). An item with mountHeightM is baked with its centre that far above the anchor, which stays at the base of the wall.",
     "promptTemplate": "Stylized low-poly {asset}, {variant details}. Simple bevelled shapes, soft matte materials, warm office palette: {palette colours from the table}. Single object, centred, upright, real-world size about {W} x {D} x {H} m. No text, no logos, no clutter, no baked shadows, no floor or background."
   },
   "assets": [
@@ -188,10 +189,10 @@
         0.7,
         0.75
       ],
-      "footprintTiles": [
-        2,
-        1
-      ],
+      "footprintTiles": {
+        "w": 2,
+        "d": 1
+      },
       "frame": "T",
       "boundsHeightM": 1.1,
       "notes": "footprintM h is the desktop height; boundsHeightM includes the monitor (desk-b measured 1.06 m in the style mock), so desks use frame T (BillW, 2026-12-17).",
@@ -207,10 +208,10 @@
         0.7,
         0.75
       ],
-      "footprintTiles": [
-        2,
-        1
-      ],
+      "footprintTiles": {
+        "w": 2,
+        "d": 1
+      },
       "frame": "T",
       "boundsHeightM": 1.1,
       "notes": "footprintM h is the desktop height; boundsHeightM includes the monitor (desk-b measured 1.06 m in the style mock), so desks use frame T (BillW, 2026-12-17).",
@@ -226,10 +227,10 @@
         0.7,
         0.75
       ],
-      "footprintTiles": [
-        2,
-        1
-      ],
+      "footprintTiles": {
+        "w": 2,
+        "d": 1
+      },
       "frame": "T",
       "boundsHeightM": 1.1,
       "notes": "footprintM h is the desktop height; boundsHeightM includes the monitor (desk-b measured 1.06 m in the style mock), so desks use frame T (BillW, 2026-12-17).",
@@ -245,10 +246,10 @@
         0.6,
         1
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly office task chair with a five-star wheeled base, teal fabric seat and backrest #3F8F8A, charcoal frame and base #3A3A3C. Simple bevelled shapes, soft matte materials, warm office palette: muted teal #3F8F8A, charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.6 x 0.6 x 1.0 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -262,10 +263,10 @@
         0.6,
         1
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly office task chair with a five-star wheeled base, charcoal mesh seat and backrest and charcoal frame #3A3A3C. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.6 x 0.6 x 1.0 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -279,10 +280,10 @@
         0.5,
         0.45
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "S",
       "prompt": "Stylized low-poly round stool for waiting beside a desk, round oak wood seat #C99A66 on three simple walnut legs #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.5 x 0.5 x 0.45 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -296,10 +297,10 @@
         0.5,
         0.45
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "S",
       "prompt": "Stylized low-poly small round pouf seat for waiting beside a desk, soft coral fabric #D0705A. Simple bevelled shapes, soft matte materials, warm office palette: coral #D0705A. Single object, centred, upright, real-world size about 0.5 x 0.5 x 0.45 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -313,10 +314,10 @@
         0.4,
         2
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly tall bookshelf for a library wall, walnut wood frame #8A5A3B with five shelves fully packed with simple block books in muted teal #3F8F8A, coral #D0705A and mustard #D9A441. Simple bevelled shapes, soft matte materials, warm office palette: walnut #8A5A3B, muted teal #3F8F8A, coral #D0705A, mustard #D9A441. Single object, centred, upright, real-world size about 1 x 0.4 x 2 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -330,10 +331,10 @@
         0.4,
         2
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly tall bookshelf for a library wall, walnut wood frame #8A5A3B with five shelves half-filled with simple block books in muted teal #3F8F8A and mustard #D9A441, and one small potted plant #5F9A5A on a middle shelf. Simple bevelled shapes, soft matte materials, warm office palette: walnut #8A5A3B, muted teal #3F8F8A, mustard #D9A441, leaf green #5F9A5A. Single object, centred, upright, real-world size about 1 x 0.4 x 2 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -347,10 +348,10 @@
         0.4,
         2
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly tall bookshelf for a library wall with a rolling ladder, oak wood frame and shelves #C99A66 filled with simple block books in coral #D0705A and muted teal #3F8F8A, a slim charcoal metal ladder #3A3A3C leaning on a top rail. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, coral #D0705A, muted teal #3F8F8A, charcoal #3A3A3C. Single object, centred, upright, real-world size about 1 x 0.4 x 2 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -364,10 +365,10 @@
         0.8,
         0.9
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly reading armchair, chunky upholstered armchair in mustard fabric #D9A441 on short walnut legs #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: mustard #D9A441, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.8 x 0.8 x 0.9 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -381,10 +382,10 @@
         0.8,
         0.9
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly beanbag reading seat, soft rounded beanbag in muted teal fabric #3F8F8A with a gentle seat dip. Simple bevelled shapes, soft matte materials, warm office palette: muted teal #3F8F8A. Single object, centred, upright, real-world size about 0.8 x 0.8 x 0.9 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -398,10 +399,10 @@
         0.5,
         1.9
       ],
-      "footprintTiles": [
-        2,
-        1
-      ],
+      "footprintTiles": {
+        "w": 2,
+        "d": 1
+      },
       "frame": "X",
       "prompt": "Stylized low-poly mobile whiteboard on wheels, wide blank cream writing surface #EFE6D4 in a charcoal metal frame #3A3A3C on two wheeled feet, a thin charcoal marker tray. Simple bevelled shapes, soft matte materials, warm office palette: cream #EFE6D4, charcoal #3A3A3C. Single object, centred, upright, real-world size about 2 x 0.5 x 1.9 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -415,10 +416,10 @@
         0.5,
         1.9
       ],
-      "footprintTiles": [
-        2,
-        1
-      ],
+      "footprintTiles": {
+        "w": 2,
+        "d": 1
+      },
       "frame": "X",
       "prompt": "Stylized low-poly wall-mounted whiteboard, wide blank cream writing surface #EFE6D4 with a thin walnut frame #8A5A3B and an oak marker tray #C99A66 along the bottom, mounted flat on a back plate. Simple bevelled shapes, soft matte materials, warm office palette: cream #EFE6D4, walnut #8A5A3B, oak #C99A66. Single object, centred, upright, real-world size about 2 x 0.5 x 1.9 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -432,10 +433,10 @@
         0.8,
         1.8
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain muted teal side panels #3F8F8A in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, muted teal #3F8F8A, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -449,10 +450,10 @@
         0.8,
         1.8
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain coral side panels #D0705A in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, coral #D0705A, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -466,10 +467,10 @@
         0.8,
         1.8
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain mustard side panels #D9A441 in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, mustard #D9A441, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -483,10 +484,10 @@
         0.5,
         1.2
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly potted floor plant with a few large monstera-like leaves #5F9A5A in a round walnut pot #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: leaf green #5F9A5A, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.5 x 0.5 x 1.2 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -500,10 +501,10 @@
         2,
         0.02
       ],
-      "footprintTiles": [
-        2,
-        2
-      ],
+      "footprintTiles": {
+        "w": 2,
+        "d": 2
+      },
       "frame": "R",
       "zones": [
         "library",
@@ -521,10 +522,10 @@
         0.4,
         1.6
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly floor lamp, slim charcoal metal stem #3A3A3C on a round charcoal base, a drum shade in cream #EFE6D4. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, cream #EFE6D4. Single object, centred, upright, real-world size about 0.4 x 0.4 x 1.6 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -538,10 +539,10 @@
         0.05,
         0.4
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "mountHeightM": 1.8,
       "notes": "Baked with its centre 1.8 m up, anchored at the wall base.",
@@ -557,10 +558,10 @@
         0.35,
         1.3
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly office water cooler, cream body #EFE6D4 with a pale-blue water bottle #A9CFE0 upside down on top and a small charcoal tap #3A3A3C. Simple bevelled shapes, soft matte materials, warm office palette: cream #EFE6D4, pale blue #A9CFE0, charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.35 x 0.35 x 1.3 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -574,10 +575,10 @@
         0.5,
         1.1
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "prompt": "Stylized low-poly coffee machine on a short counter, boxy charcoal espresso machine #3A3A3C with two cream cups #EFE6D4 on a short oak wood counter #C99A66 with walnut doors #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, cream #EFE6D4, oak #C99A66, walnut #8A5A3B. Single object, centred, upright, real-world size about 1 x 0.5 x 1.1 m. No text, no logos, no clutter, no baked shadows, no floor or background."
     },
@@ -591,10 +592,10 @@
         1,
         0.02
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "S",
       "zones": [
         "workstation",
@@ -618,10 +619,10 @@
         1,
         0.02
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "S",
       "zones": [
         "library",
@@ -647,10 +648,10 @@
         0.15,
         2.4
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "X",
       "drawn": {
         "base": "cream",
@@ -670,10 +671,10 @@
         0.15,
         1
       ],
-      "footprintTiles": [
-        1,
-        1
-      ],
+      "footprintTiles": {
+        "w": 1,
+        "d": 1
+      },
       "frame": "T",
       "notes": "Room dividers; the aisle stays open.",
       "drawn": {

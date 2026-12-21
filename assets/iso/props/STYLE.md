@@ -47,9 +47,11 @@ A variant may swap its accent (teal, coral, mustard) but never brings in a colou
 | X | 384 × 512 | 416 | board, wall-full |
 | R | 512 × 256 | 128 | rug |
 
-Desks are in T because the monitor reaches about 1.06 m (BillW, 2026-12-17). R is 512 × 256, not the
+Desks are in T because the monitor reaches about 1.06 m (BillW, 2026-12-17); their `boundsHeightM` (1.1 m)
+is the height to resize and fit to, while `footprintM` keeps the 0.75 m desktop. The clock is baked with its
+centre at `mountHeightM` (1.8 m) above the wall-base anchor. R is 512 × 256, not the
 PRD's 512 × 192: a 1.5 × 2.0 m rug projects to about 445 × 226 px. The unit test checks that every
-footprint projects inside its class at every facing.
+footprint projects inside its class at every facing, with a 2 px margin for Meshy items.
 
 ## Walls and floors (renderer-drawn, not Meshy)
 - Sims-style cutaway: full 2.4 m walls only on the far north and west edges; zones are split by 1.0 m half-walls. No wall stands in front of an agent.
