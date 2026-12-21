@@ -139,10 +139,8 @@ export function validateResolved(declaration: ProviderConfigDeclaration, resolve
     const message = validateField(field, value);
     if (message) errors[field.key] = message;
   }
-  if (Object.keys(errors).length === 0 && declaration.validate) {
-    Object.assign(errors, declaration.validate(effectiveValues(resolved)));
-  }
-  return errors;
+  // Cross-field checks always run, so a per-field error cannot hide them; a field's own error wins.
+  return { ...declaration.validate?.(effectiveValues(resolved)), ...errors };
 }
 
 export interface FieldView {

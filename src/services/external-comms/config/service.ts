@@ -237,7 +237,10 @@ export async function slackConfigUpdatedAt(db: Db = prisma): Promise<number> {
 }
 
 export async function loadSlackSettings(db: Db = prisma) {
-  const row = await readRow("slack", db);
+  const saved = await readRow("slack", db);
+  // A row saved for a workspace the deployment is no longer bound to is not applied (nor shown to the new workspace's admins).
+  const bound = await declaration("slack").boundCompany?.();
+  const row = saved && bound && saved.companyUuid !== bound ? null : saved;
   const stored = storedConfig("slack", row);
   // Entities decide which workspace Slack routes into; ignore any that is not in the row's own workspace.
   const decl = declaration("slack");
@@ -254,5 +257,5 @@ export async function loadSlackSettings(db: Db = prisma) {
     log.error({ fields: Object.keys(errors) }, "Slack configuration is invalid and is ignored");
     return null;
   }
-  return { settings: slackSettingsFromValues(effectiveValues(resolved)), updatedAt: row?.updatedAt.getTime() ?? 0 };
+  return { settings: slackSettingsFromValues(effectiveValues(resolved)), updatedAt: saved?.updatedAt.getTime() ?? 0 };
 }

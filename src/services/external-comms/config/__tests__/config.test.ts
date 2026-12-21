@@ -421,4 +421,24 @@ describe("review follow-ups", () => {
     expect(loaded?.settings.defaultDmEntity).toBeUndefined();
     expect(loaded?.settings.opsEntity).toBe(`task:${own}`);
   });
+
+  it("still checks cross-field rules when an unrelated field already has an error", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS", "abc");
+    const res = await put({ enabled: true });
+    expect(res.status).toBe(422);
+    expect(Object.keys((await res.json()).error.details.errors)).toEqual(expect.arrayContaining(["appToken", "botToken", "adminUserId"]));
+    expect(mocks.rows.size).toBe(0);
+  });
+
+  it("lets an unrelated edit through despite a pre-existing error it did not cause", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS", "abc");
+    expect((await put({ watchdogErrorStorm: 6 })).status).toBe(200);
+  });
+
+  it("does not apply a row saved for a workspace the deployment is no longer bound to", async () => {
+    await put({ watchdogErrorStorm: 5 });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
+    const loaded = await loadSlackSettings();
+    expect(loaded?.settings.watchdog.errorStormCount).toBe(20);
+  });
 });
