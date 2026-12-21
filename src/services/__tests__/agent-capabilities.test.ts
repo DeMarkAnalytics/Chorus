@@ -27,6 +27,23 @@ describe("agent inventory", () => {
     expect(capabilityReport.safeParse({ ...report, items: [{ ...tool, name: "a".repeat(300) }] }).success).toBe(false);
   });
 
+  it("allows ordinary task-prefixed identifiers", () => {
+    const items = [{ ...tool, name: "task-acceptance-criteria-review" }];
+    expect(capabilityReport.safeParse({ ...report, items }).success).toBe(true);
+  });
+
+  it("rejects oversized raw fields, credential-like identifiers and setting values", () => {
+    for (const item of [
+      { ...tool, name: " ".repeat(100000) + "x" },
+      { ...tool, source: "https://user:password@example.org" },
+      { ...tool, type: "setting", name: "KEY=value" },
+      { ...tool, type: "setting", name: "key: value" },
+      { ...tool, name: "cho_" + "a".repeat(43) },
+      { ...tool, extra: "x".repeat(1024 * 1024) },
+    ]) expect(capabilityReport.safeParse({ ...report, items: [item] }).success).toBe(false);
+    expect(capabilityReport.safeParse({ ...report, claude_code_version: " ".repeat(100000) + "x" }).success).toBe(false);
+  });
+
   it("distinguishes missing agents from missing reports and scopes reads", async () => {
     const find = vi.mocked(prisma.agent.findFirst);
     find.mockResolvedValueOnce(null).mockResolvedValueOnce({ capabilitySnapshot: null } as never);

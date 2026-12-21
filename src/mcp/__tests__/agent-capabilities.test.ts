@@ -21,6 +21,9 @@ it("rejects oversized reports independently of check-in and binds writes to the 
   await server.connect(b);
   await client.connect(a);
   try {
+    const schema = (await client.listTools()).tools.find(t => t.name === "chorus_report_capabilities")?.inputSchema;
+    expect(schema?.properties).toHaveProperty("items");
+    expect(schema?.properties).toHaveProperty("claude_code_version");
     const item = { type: "skill", name: "review", source: "plugin" };
     const report = (items: typeof item[]) => client.callTool({
       name: "chorus_report_capabilities",

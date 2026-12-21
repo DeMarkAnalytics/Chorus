@@ -2,18 +2,23 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { isBuiltIn } from "./claude-code-builtins";
 
-const identifier = z.string().trim().min(1).max(256).regex(/^[^\x00-\x1f\x7f]+$/);
-const capability = z.object({
+// Check raw lengths before normalization. Accept paths and scoped plugin names,
+// but reject assignments, URLs and recognizable tokens in identifier fields.
+const identifier = z.string().min(1).max(256)
+  .regex(/^[^\p{Cc}=?#]+$/u)
+  .refine(value => value.trim() === value && !value.includes("://") &&
+    !/\b(?:cho_[\w-]{43}|sk-[\w-]{20,}|gh[pousr]_[\w-]{20,}|Bearer\s)/i.test(value));
+const capability = z.looseObject({
   type: z.enum(["skill", "workflow", "plugin", "mcp_server", "subagent", "hook", "setting", "tool"]),
   name: identifier,
   source: identifier.describe('Use "builtin" for Claude Code, otherwise the plugin or file identifier'),
-});
+}).refine(item => item.type !== "setting" || /^[\w.-]+$/.test(item.name));
 
-// Bound snapshot size independently of check-in. Strip unrecognized fields.
-export const capabilityReport = z.object({
-  claude_code_version: identifier.max(64),
+// Include unknown collector fields in the byte budget, then discard them.
+export const capabilityReport = z.looseObject({
+  claude_code_version: identifier.max(64).regex(/^[\w.+-]+$/),
   items: z.array(capability).max(1000),
-});
+}).refine(report => Buffer.byteLength(JSON.stringify(report)) <= 1024 * 1024);
 
 export async function reportCapabilities(agentUuid: string, report: z.infer<typeof capabilityReport>) {
   return prisma.$transaction(async tx => {
@@ -23,7 +28,8 @@ export async function reportCapabilities(agentUuid: string, report: z.infer<type
     `;
     if (!agent) throw new Error("Agent no longer exists");
     const reportedAt = new Date();
-    const data = { claudeCodeVersion: report.claude_code_version, items: report.items, reportedAt };
+    const items = report.items.map(({ type, name, source }) => ({ type, name, source }));
+    const data = { claudeCodeVersion: report.claude_code_version, items, reportedAt };
     await tx.agentCapabilitySnapshot.upsert({
       where: { agentUuid }, create: { agentUuid, ...data }, update: data,
     });
@@ -40,7 +46,7 @@ export async function readCapabilities(companyUuid: string, uuid: string) {
   if (!agent.capabilitySnapshot) return { status: "not reported", reportedAt: null, items: null };
   const { items, reportedAt, claudeCodeVersion } = agent.capabilitySnapshot;
   const seen = new Set<string>();
-  const visible = z.array(capability).parse(items).filter(item => {
+  const visible = z.array(capability.strip()).parse(items).filter(item => {
     if (isBuiltIn(claudeCodeVersion, item)) return false;
     const key = JSON.stringify([item.type, item.name, item.source]);
     if (seen.has(key)) return false;

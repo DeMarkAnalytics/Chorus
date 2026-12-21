@@ -259,7 +259,7 @@ Tools available to all Agents.
 At session start, a collector may call this public tool separately from check-in.
 It replaces only the authenticated agent’s previous snapshot and returns `{reportedAt}`.
 Send `{claude_code_version, items: [{type, name, source}]}`. An empty array clears the inventory.
-The version is limited to 64 characters. Send at most 1,000 items, with names and sources up to 256 characters each.
+The normalized JSON request arguments must fit in 1 MiB including unknown fields. Use plain setting keys and omit URLs and assignments. The version is limited to 64 characters. Send at most 1,000 items, with names and sources up to 256 characters each.
 
 Use `skill`, `workflow`, `plugin`, `mcp_server`, `subagent`, `hook`, `setting` or `tool` as the type.
 Use `builtin` for Claude Code itself and a plugin or file identifier otherwise.

@@ -189,6 +189,8 @@ export async function deleteCompany(id: number) {
     await tx.designCredential.deleteMany({ where: { companyUuid } });
     await tx.designPluginConfig.deleteMany({ where: { companyUuid } });
     await tx.apiKey.deleteMany({ where: { companyUuid } });
+    // Wait for first-time capability reports before Prisma reads children for its emulated cascade.
+    await tx.$queryRaw`SELECT uuid FROM "Agent" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
     await tx.agent.deleteMany({ where: { companyUuid } });
     // After the agents: an in-flight sample write holds FOR SHARE on its agent until it commits.
     await tx.agentPlanLimitSample.deleteMany({ where: { companyUuid } });
