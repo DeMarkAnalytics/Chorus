@@ -39,6 +39,8 @@ export function AssigneeSection({ assignee, onReassign, editable, assignedAt }: 
   // The reassign entry is active only while editable AND a handler is wired.
   const interactive = editable === true && typeof onReassign === "function";
   const actionLabel = assignee ? tCommon("reassign") : tCommon("assign");
+  const agentLabel = assignedAt ? `${tCommon("agent")} • ${formatDateTime(assignedAt)}` : tCommon("agent");
+  const kindLabel = assignee && isAgentAssignee(assignee) ? agentLabel : tCommon("user");
 
   // Shared inner content for both interactive and read-only renders.
   const inner = assignee ? (
@@ -51,11 +53,7 @@ export function AssigneeSection({ assignee, onReassign, editable, assignedAt }: 
       <div className="min-w-0">
         <div className="text-sm font-medium text-foreground">{assignee.name}</div>
         <div className="text-xs text-muted-foreground">
-          {isAgentAssignee(assignee)
-            ? assignedAt
-              ? `${tCommon("agent")} • ${formatDateTime(assignedAt)}`
-              : tCommon("agent")
-            : tCommon("user")}
+          {kindLabel}
         </div>
         {/* Pinned (host, cwd) place for an agent_instance assignee. */}
         {assignee.type === "agent_instance" && assignee.instance && (
