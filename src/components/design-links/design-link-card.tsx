@@ -100,7 +100,8 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
   });
 
   const embedUrl = session?.embedUrl ?? null;
-  const imageUrl = link.latestSnapshot?.imageUrl ?? link.pinnedSnapshot?.imageUrl ?? null;
+  // The pinned image stands in only when the latest snapshot failed; a successful snapshot without an image shows the placeholder.
+  const imageUrl = (link.latestSnapshot?.error ? link.pinnedSnapshot?.imageUrl : link.latestSnapshot?.imageUrl) ?? null;
   const pinned = link.pinnedSnapshot;
 
   return (

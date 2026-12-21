@@ -44,14 +44,16 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
     }
   }, [proposalUuid, documentUuid, errorText]);
 
+  // Provider names and credential status are secondary: a failure leaves raw provider ids and no token prompt, and the dialog says why it is empty.
+  const loadProviders = useCallback(() => designApi.listProviders().then(
+    (list) => { setProviders(list); setProvidersFailed(false); },
+    () => { setProviders([]); setProvidersFailed(true); },
+  ), []);
+
   useEffect(() => {
     void load();
-    // Provider names and credential status are secondary: a failure leaves raw provider ids and no token prompt, and the dialog says why it is empty.
-    designApi.listProviders().then(
-      (list) => { setProviders(list); setProvidersFailed(false); },
-      () => { setProviders([]); setProvidersFailed(true); },
-    );
-  }, [load]);
+    void loadProviders();
+  }, [load, loadProviders]);
 
   const enabled = providers.filter((p) => p.enabled);
   const providerById = new Map(providers.map((p) => [p.id, p]));
@@ -94,7 +96,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
 
       {canWrite && (
         <>
-          <Button type="button" size="sm" variant="outline" onClick={() => setDialogOpen(true)}>
+          <Button type="button" size="sm" variant="outline" onClick={() => { void loadProviders(); setDialogOpen(true); }}>
             <Plus />
             {t("linkDesign")}
           </Button>

@@ -244,6 +244,15 @@ describe("DesignsPanel", () => {
     });
   });
 
+  it("shows the placeholder, not the pinned image, when the latest snapshot succeeded without an image", async () => {
+    const pinned = snap({ uuid: "s2", pinned: true, trigger: "proposal_submit", imageUrl: "/api/design/snapshots/s2/image" });
+    const tokensOnly = snap({ uuid: "s3", imageMime: null, imageUrl: null });
+    setup({ links: [link({ pinnedSnapshot: pinned, latestSnapshot: tokensOnly })], providers: [provider()] });
+    mount();
+    expect(await screen.findByTestId("design-placeholder")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Latest snapshot/ })).not.toBeInTheDocument();
+  });
+
   describe("error states", () => {
     it("shows a retryable message when the links cannot be loaded", async () => {
       let failing = true;
@@ -386,6 +395,23 @@ describe("DesignsPanel", () => {
       await user.click(await screen.findByRole("button", { name: "Link design" }));
       expect(await screen.findByText(/Could not load the design providers/)).toBeInTheDocument();
       expect(screen.queryByText(/No design provider is enabled yet/)).not.toBeInTheDocument();
+    });
+
+    it("retries the provider list when the dialog is opened again", async () => {
+      let failing = true;
+      authFetch.mockImplementation(async (url: string) => {
+        if (String(url).startsWith("/api/design/providers")) return failing ? fail("INTERNAL_ERROR", "x", 500) : ok({ providers: [provider()] });
+        return ok({ links: [] });
+      });
+      const user = userEvent.setup();
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      expect(await screen.findByText(/Could not load the design providers/)).toBeInTheDocument();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      failing = false;
+      await user.click(screen.getByRole("button", { name: "Link design" }));
+      expect(await screen.findByLabelText("Design URL or ID")).toBeInTheDocument();
     });
 
     it("prompts for a token inside the dialog when the chosen provider has none", async () => {
