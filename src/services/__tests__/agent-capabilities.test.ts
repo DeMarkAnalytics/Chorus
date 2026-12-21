@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { capabilityReport, reportCapabilities, readCapabilities } from "../agent-capabilities.service";
+
+vi.mock("@/lib/prisma", () => ({ prisma: {
+  agentCapabilitySnapshot: { upsert: vi.fn() }, agent: { findFirst: vi.fn() },
+} }));
+
+const tool = { type: "tool", name: "Read", source: "builtin" } as const;
+const custom = { ...tool, source: "my-plugin" };
+const report = { claude_code_version: "2.1.332", items: [tool, custom, custom] };
+
+describe("agent inventory", () => {
+  it("replaces the complete snapshot, including an empty report, without storing extra fields", async () => {
+    const upsert = vi.mocked(prisma.agentCapabilitySnapshot.upsert);
+    for (const items of [[{ ...custom, value: "private" }], []]) {
+      await reportCapabilities("a", capabilityReport.parse({ ...report, items }));
+      const data = { claudeCodeVersion: "2.1.332", items: items.length ? [custom] : [], reportedAt: expect.any(Date) };
+      expect(upsert).toHaveBeenLastCalledWith({ where: { agentUuid: "a" }, create: { agentUuid: "a", ...data }, update: data });
+    }
+  });
+
+  it("rejects excessive counts and long fields before persistence", () => {
+    expect(capabilityReport.safeParse({ ...report, items: Array(1001).fill(tool) }).success).toBe(false);
+    expect(capabilityReport.safeParse({ ...report, items: [{ ...tool, name: "a".repeat(300) }] }).success).toBe(false);
+  });
+
+  it("distinguishes missing agents from missing reports and scopes reads", async () => {
+    const find = vi.mocked(prisma.agent.findFirst);
+    find.mockResolvedValueOnce(null).mockResolvedValueOnce({ capabilitySnapshot: null } as never);
+    expect(await readCapabilities("c", "a")).toBeNull();
+    expect(await readCapabilities("c", "a")).toEqual({ status: "not reported", reportedAt: null, items: null });
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ where: { companyUuid: "c", uuid: "a", builtInKind: null } }));
+  });
+
+  it.each([["2.1.332", [custom]], ["unknown", [tool, custom]]] as const)(
+    "filters by exact version %s and deduplicates triples", async (claudeCodeVersion, items) => {
+      const reportedAt = new Date();
+      vi.mocked(prisma.agent.findFirst).mockResolvedValueOnce({
+        capabilitySnapshot: { claudeCodeVersion, items: report.items, reportedAt },
+      } as never);
+      expect(await readCapabilities("c", "a")).toEqual({ status: "reported", reportedAt, items });
+    });
+});

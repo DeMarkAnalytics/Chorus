@@ -117,6 +117,7 @@ model LocalUserAudit {
 
 // Agent (e.g., Claude Code)
 model Agent {
+  capabilitySnapshot AgentCapabilitySnapshot?
   id           Int       @id @default(autoincrement())
   uuid         String    @unique @default(uuid())
   companyUuid  String
@@ -1489,4 +1490,12 @@ model DesignSnapshot {
   createdAt     DateTime   @default(now())
 
   @@index([linkUuid, createdAt])
+}
+
+model AgentCapabilitySnapshot {
+  agentUuid         String   @id
+  agent             Agent    @relation(fields: [agentUuid], references: [uuid], onDelete: Cascade)
+  claudeCodeVersion String
+  items             Json
+  reportedAt        DateTime @default(now())
 }
