@@ -190,3 +190,30 @@ it("restarts the runner when Slack is re-enabled while the previous runner is st
   await vi.waitFor(() => expect(mocks.acquire).toHaveBeenCalledTimes(2));
   resetSlackSettings();
 });
+
+it("stops the running socket when the settings that replace it are unusable", async () => {
+  enableSlack();
+  const owner = new AbortController();
+  mocks.acquire.mockResolvedValue({
+    signal: owner.signal,
+    check: vi.fn().mockResolvedValue(undefined),
+    publishHealth: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+  });
+  mocks.connect.mockImplementation(async (lifecycle) => lifecycle.connected());
+
+  const { startExternalComms } = await import("../index");
+  const { applySlackSettings, resetSlackSettings } = await import("../slack-settings");
+  const { slackSettingsFromEnv } = await import("../config/slack-config");
+  startExternalComms();
+  await vi.waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
+  const state = (globalThis as { chorusExternalComms?: { slack?: unknown; stop?: AbortController } }).chorusExternalComms!;
+  const stop = state.stop!;
+
+  applySlackSettings({ ...slackSettingsFromEnv(), appToken: undefined });
+  startExternalComms();
+  expect(stop.signal.aborted).toBe(true);
+  owner.abort();
+  await vi.waitFor(() => expect(state.slack).toBeUndefined());
+  resetSlackSettings();
+});

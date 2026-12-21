@@ -52,13 +52,14 @@ export function startExternalComms(): void {
     state.stop?.abort();
     return;
   }
-  if (state.slack) return;
   const { appToken, botToken, adminUserId } = settings;
   const quietWindowMs = settings.subscriptionWindowMs;
   if (!appToken || !botToken || !adminUserId || !Number.isFinite(quietWindowMs) || quietWindowMs <= 0) {
     log.error("Slack external communications requires app and bot tokens, an admin user ID, and a positive subscription quiet window");
+    state.stop?.abort(); // Unusable settings must not leave a runner on the old credentials.
     return;
   }
+  if (state.slack) return;
   if (process.env.CHORUS_USE_PGLITE === "1") {
     log.error("Slack external communications requires a PostgreSQL server for its dedicated connection lock");
     return;
