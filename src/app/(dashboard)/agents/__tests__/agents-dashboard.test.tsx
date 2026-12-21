@@ -104,6 +104,10 @@ function rowNames() {
 }
 
 beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
+  Element.prototype.setPointerCapture = vi.fn();
+  Element.prototype.releasePointerCapture = vi.fn();
   vi.spyOn(document, "hidden", "get").mockReturnValue(false);
 });
 
@@ -353,12 +357,6 @@ describe("Agents dashboard", () => {
 describe("Agents dashboard grid view", () => {
   const VIEW_MODE_KEY = "chorus_agents_view_mode";
 
-  beforeEach(() => {
-    Element.prototype.scrollIntoView = vi.fn();
-    Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
-    Element.prototype.setPointerCapture = vi.fn();
-    Element.prototype.releasePointerCapture = vi.fn();
-  });
   afterEach(() => localStorage.clear());
 
   async function chooseSort(label: string) {
@@ -711,16 +709,19 @@ describe("Custom capabilities", () => {
     expect(screen.getByText(/Not reported/)).toBeVisible();
     expect(screen.getByText(/No custom capabilities/)).toBeVisible();
     const search = screen.getByRole("searchbox");
-    const type = screen.getByLabelText("All capability types");
+    async function chooseType(label: string) {
+      fireEvent.keyDown(screen.getByRole("combobox", { name: "All capability types" }), { key: "Enter" });
+      fireEvent.click(await screen.findByRole("option", { name: label }));
+    }
     fireEvent.change(search, { target: { value: " TRIAG " } });
     expect(rowNames()).toEqual(["Abe"]);
-    fireEvent.change(type, { target: { value: "tool" } });
+    await chooseType("Tools");
     expect(screen.getByText("No matching agents")).toBeVisible();
     fireEvent.change(search, { target: { value: "" } });
     expect(rowNames()).toEqual(["Abe"]);
     fireEvent.click(screen.getByRole("button", { name: "Grid" }));
     expect(within(screen.getByTestId("agent-card")).getByText("Tools 1")).toBeVisible();
-    fireEvent.change(type, { target: { value: "" } });
+    await chooseType("All capability types");
     expect(screen.getAllByTestId("agent-card")).toHaveLength(3);
   });
 

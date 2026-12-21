@@ -253,11 +253,11 @@ export function AgentsDashboard({
   const [tab, setTab] = useState<DashboardTab>("presence");
   const caps = useTranslations("agentCapabilities");
   const [query, setQuery] = useState("");
-  const [type, setType] = useState("");
+  const [type, setType] = useState("all");
   const needle = query.trim().toLowerCase();
   const allAgents = dashboard?.agents ?? [];
-  const agents = allAgents.filter(agent => tab === "usage" || (!needle && !type) ||
-    agent.capabilities?.some(item => (!type || item.type === type) && item.name.toLowerCase().includes(needle))
+  const agents = allAgents.filter(agent => tab === "usage" || (!needle && type === "all") ||
+    agent.capabilities?.some(item => (type === "all" || item.type === type) && item.name.toLowerCase().includes(needle))
   ).sort((a, b) => compareAgents(a, b, sort, locale));
   // Seeded "list" so the server render and first client paint match; the stored choice applies after mount.
   const [viewMode, setViewMode] = useState<ViewMode>("list");
@@ -360,11 +360,13 @@ export function AgentsDashboard({
               <div className="flex flex-wrap gap-2">
                 <Input type="search" className="max-w-sm" aria-label={caps("search")} placeholder={caps("search")}
                   value={query} onChange={event => setQuery(event.target.value)} />
-                <select className="rounded-md border bg-background px-3 py-1 text-sm" aria-label={caps("all")}
-                  value={type} onChange={event => setType(event.target.value)}>
-                  <option value="">{caps("all")}</option>
-                  {capabilityTypes.map(key => <option key={key} value={key}>{caps(key)}</option>)}
-                </select>
+                <Select value={type} onValueChange={setType}>
+                  <SelectTrigger aria-label={caps("all")}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{caps("all")}</SelectItem>
+                    {capabilityTypes.map(key => <SelectItem key={key} value={key}>{caps(key)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
               {!agents.length && <p role="status">{caps("none")}</p>}
               {viewMode === "grid" && (
