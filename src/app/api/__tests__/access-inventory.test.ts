@@ -218,6 +218,7 @@ const NON_PROJECT_ACTIONS: Record<string, string> = {
 
 // Whole files of server actions that are not project-scoped.
 const NON_PROJECT_ACTION_FILES: Record<string, string> = {
+  "src/app/(dashboard)/agents/[uuid]/actions.ts": "company-scoped agent limits for human sessions, owner/admin writes only, no project data",
   "src/app/(dashboard)/settings/actions.ts": "user/agent settings — no project data",
 };
 

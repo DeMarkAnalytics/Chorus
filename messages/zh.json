@@ -1,4 +1,20 @@
 {
+  "sessionLimit": {
+    "title": "会话限制",
+    "company": "公司默认值",
+    "default": "使用公司默认值",
+    "builtin": "使用内置默认值",
+    "override": "使用智能体自定义值",
+    "fiveHourSlowPercent": "5 小时减速 (%)",
+    "fiveHourStopPercent": "5 小时停止 (%)",
+    "weeklySlowPercent": "每周减速 (%)",
+    "weeklyStopPercent": "每周停止 (%)",
+    "save": "保存",
+    "clear": "清除",
+    "invalid": "请输入 1 至 100 的整数。每个时段的减速值必须小于停止值。",
+    "saved": "已保存",
+    "failed": "保存失败，请刷新重试。"
+  },
   "schedules": {
     "calendar": {
       "label": "即将运行日历",

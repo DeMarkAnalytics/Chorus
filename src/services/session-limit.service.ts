@@ -27,7 +27,7 @@ export class SessionLimitError extends Error {
   }
 }
 
-export async function getEffectiveLimit(companyUuid: string, agentUuid: string) {
+export async function getEffectiveLimit(companyUuid: string, agentUuid: string | null) {
   const rows = await prisma.agentSessionLimit.findMany({
     where: { companyUuid, OR: [{ agentUuid }, { agentUuid: null }] },
   });

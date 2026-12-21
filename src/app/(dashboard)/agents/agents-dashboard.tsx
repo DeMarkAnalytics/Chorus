@@ -199,7 +199,7 @@ function AgentCard({ agent, generatedAt }: { agent: DashboardAgent; generatedAt:
     <Card className="h-full gap-4 py-4" data-testid="agent-card">
       <CardHeader className="px-4">
         <div className="flex items-start justify-between gap-2">
-          <CardTitle className="min-w-0 break-words">{agent.name}</CardTitle>
+          <CardTitle className="min-w-0 break-words"><Link className="hover:underline" href={`/agents/${agent.uuid}`}>{agent.name}</Link></CardTitle>
           <Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge>
         </div>
         <p className="text-sm text-muted-foreground">{agent.owner?.name ?? common("unknown")}</p>
@@ -409,7 +409,7 @@ export function AgentsDashboard({
                     {agents.map((agent) => (
                       <TableRow key={agent.uuid} className="[&>td]:align-top [&>td]:whitespace-normal">
                         <TableCell className="font-medium">
-                          <CellText text={agent.name} overflow={overflow} />
+                          <Link className="hover:underline" href={`/agents/${agent.uuid}`}><CellText text={agent.name} overflow={overflow} /></Link>
                         </TableCell>
                         <TableCell>
                           <CellText text={agent.owner?.name ?? common("unknown")} overflow={overflow} />
