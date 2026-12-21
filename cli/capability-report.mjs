@@ -7,7 +7,7 @@ const list = value => Array.isArray(value) ? value : [];
 const keys = value => value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : [];
 const safe = name => typeof name === "string" && name.length <= 256
   && /^(?:@[\w.-]+\/)?[\w@.:-]+$/.test(name)
-  && !/cho_[\w-]{43}|(?:(?:^|[^a-zA-Z0-9])sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|eyJ)[\w-]{20,}|AKIA[A-Z0-9]{16}/i.test(name);
+  && !/cho_[\w-]{43}|sk-(?:proj-|ant-|svcacct-|admin-)[\w-]{20,}|sk-[\w-]{40,}|(?:(?:^|[^a-zA-Z0-9])sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|eyJ)[\w-]{20,}|AKIA[A-Z0-9]{16}/i.test(name);
 
 async function containedPath(root, path) {
   if (typeof path !== "string" || !path || path.includes("\0")) return null;
@@ -45,7 +45,7 @@ export async function collectCapabilities(init, cwd, env) {
   for (const p of plugins) add("plugin", p.name, p.name);
   for (const server of list(init.mcp_servers)) {
     if (!safe(server?.name)) continue;
-    const plugin = plugins.find(p => server.name.startsWith(`plugin_${p.name}_`));
+    const plugin = plugins.find(p => server.name.startsWith(`plugin:${p.name}:`));
     const scope = ["user", "local", "project", "managed"].includes(server.source) ? server.source : "claude.init";
     add("mcp_server", server.name, plugin?.name ?? scope);
   }

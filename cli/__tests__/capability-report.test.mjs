@@ -8,7 +8,7 @@ const frame = {
   type: "system", subtype: "init", claude_code_version: "2.1.332",
   skills: ["demo:ship", "demo:ship", "sk-123456789012345678901"],
   agents: ["demo:review"], tools: ["Read", "mcp__docs__lookup"],
-  mcp_servers: [{ name: "docs", source: "https://secret.example", token: "secret" }],
+  mcp_servers: [{ name: "docs", source: "https://secret.example", token: "secret" }, { name: "plugin:demo:docs" }],
   capabilities: ["secret"], slash_commands: ["secret"],
 };
 
@@ -26,6 +26,7 @@ it("projects only identifiers from init and optional files without running scrip
   expect(report.claude_code_version).toBe("2.1.332");
   expect(report.items).toEqual([
     ["plugin", "demo", "demo"], ["mcp_server", "docs", "claude.init"],
+    ["mcp_server", "plugin:demo:docs", "demo"],
     ["tool", "Read", "builtin"], ["tool", "mcp__docs__lookup", "docs"],
     ["setting", "env", "project.settings.json"], ["setting", "hooks", "project.settings.json"],
     ["hook", "SessionStart", "project.settings.json"], ["skill", "demo:ship", "demo"],
@@ -67,7 +68,11 @@ it("keeps scoped plugins, rejects embedded credentials and skips escaping workfl
   await writeFile(join(root, "private.js"), "");
   await symlink(root, join(root, ".claude", "workflows"), "junction");
   const report = await collectCapabilities({
-    claude_code_version: "2.1.332", tools: ["mcp__docs__lookup-sk-123456789012345678901", "lookupghp_" + "x".repeat(36), "mcp__docs__echo_customer_account_details"],
+    claude_code_version: "2.1.332",
+    tools: [
+      "mcp__docs__lookup-sk-123456789012345678901", "lookupghp_" + "x".repeat(36),
+      "mcp__docs__lookupsk-proj-" + "x".repeat(52), "mcp__docs__echo_customer_account_details",
+    ],
     plugins: [{ name: "@team/demo" }], skills: ["@team/demo:ship", "task-management-workflow-tool"],
   }, root, { HOME: root });
   expect(report.items).toEqual([
