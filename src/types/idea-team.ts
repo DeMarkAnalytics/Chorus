@@ -25,6 +25,6 @@ export interface IdeaTeamContextDto {
 export interface IdeaTeamRecommendationDto {
   decision: "recommended" | "lead_decision" | "manual" | "paused";
   agentUuid: string | null;
-  candidates: ProjectTeamMember[];
+  candidates: (ProjectTeamMember & { matchedCapabilities?: string[] })[];
   reason: string;
 }

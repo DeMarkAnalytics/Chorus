@@ -14,6 +14,7 @@
 // Unbinding the Team, reassignment to a human, release, or an assignment by anyone
 // else returns the Idea to the legacy (unmanaged) workflow.
 
+import { rankByCapabilities } from "./agent-capabilities.service";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
@@ -311,6 +312,11 @@ export async function recommendIdeaTeamRole(auth: AuthContext, ideaUuid: string,
     }
     const affinity = candidates.filter((member) => related.has(member.agentUuid));
     if (affinity.length) candidates = affinity;
+    if (candidates.length > 1) {
+      const ranked = await rankByCapabilities(auth.companyUuid, candidates, [task.title, task.description].join("\n"));
+      if (ranked.length === 1) return result("recommended", "capability_match", ranked, ranked[0].agentUuid);
+      candidates = ranked;
+    }
   }
   return candidates.length === 1
     ? result("recommended", "minimum_load_then_dependency_affinity", candidates, candidates[0].agentUuid)

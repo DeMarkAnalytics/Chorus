@@ -1,3 +1,4 @@
+import type { ProjectTeamMember } from "@/types/project-agent-team";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { isBuiltIn } from "./claude-code-builtins";
@@ -61,4 +62,36 @@ export function visibleCapabilities(snapshot: { items: unknown; reportedAt: Date
     return true;
   });
   return { status: "reported", reportedAt, items: visible };
+}
+
+// Count distinct names once, even when several plugins provide the same capability.
+export async function rankByCapabilities(companyUuid: string, candidates: ProjectTeamMember[], text: string) {
+  const agents = await prisma.agent.findMany({
+    where: { companyUuid, builtInKind: null, uuid: { in: candidates.map(member => member.agentUuid) } },
+    select: { uuid: true, capabilitySnapshot: true },
+  });
+  const matches = new Map<string, string[]>();
+  const normalized = text.toLowerCase();
+  let best = 0;
+  for (const { uuid, capabilitySnapshot } of agents) {
+    if (!capabilitySnapshot) continue;
+    const names = new Map<string, string>();
+    for (const { name, source } of z.array(capability.strip()).parse(capabilitySnapshot.items)) {
+      // Ranking requires custom evidence even when no version baseline is available.
+      if (source === "builtin") continue;
+      const key = name.toLowerCase();
+      if (names.has(key) || !normalized.includes(key)) continue;
+      const literal = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`(?<![\\p{L}\\p{N}_])${literal}(?![\\p{L}\\p{N}_])`, "u").test(normalized)) {
+        names.set(key, name);
+      }
+    }
+    matches.set(uuid, [...names.values()]);
+    best = Math.max(best, names.size);
+  }
+  if (!best) return candidates;
+  return candidates.flatMap(member => {
+    const matchedCapabilities = matches.get(member.agentUuid);
+    return matchedCapabilities?.length === best ? [{ ...member, matchedCapabilities }] : [];
+  });
 }
