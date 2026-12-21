@@ -7,7 +7,7 @@ const list = value => Array.isArray(value) ? value : [];
 const keys = value => value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : [];
 const safe = name => typeof name === "string" && name.length <= 256
   && /^(?:@[\w.-]+\/)?[\w@.:-]+$/.test(name)
-  && !/(?:^|[^a-zA-Z0-9])(?:cho_|sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|eyJ)[\w-]{20,}|AKIA[A-Z0-9]{16}/i.test(name);
+  && !/(?:cho_|(?:^|[^a-zA-Z0-9])sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|eyJ)[\w-]{20,}|AKIA[A-Z0-9]{16}/i.test(name);
 
 async function containedPath(root, path) {
   if (typeof path !== "string" || !path || path.includes("\0")) return null;
