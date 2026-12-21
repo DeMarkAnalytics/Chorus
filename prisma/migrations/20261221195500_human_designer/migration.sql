@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "designer" BOOLEAN NOT NULL DEFAULT false;

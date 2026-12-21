@@ -40,6 +40,7 @@ const PRESET_CHOICES: readonly (PresetKey | "custom")[] = [
   "admin_agent",
   "pm_agent",
   "developer_agent",
+  "designer_agent",
   "custom",
 ];
 

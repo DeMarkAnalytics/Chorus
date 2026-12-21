@@ -129,7 +129,7 @@ describe("refreshLink (manual snapshot)", () => {
   it("uses the caller's own credential", async () => {
     const seen: (string | undefined)[] = [];
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
-    await setOwnCredential(auth(user), "fake", { token: "user-token", scope: "write" });
+    await setOwnCredential(auth({ ...user, workspaceAdmin: true }), "fake", { token: "user-token", scope: "write" });
     await refreshLink(auth(user), seedLink().uuid);
     await refreshLink(auth(agent), seedLink({ externalId: "b" }).uuid);
     expect(seen).toEqual(["user-token", undefined]);
@@ -253,9 +253,9 @@ describe("pinForProposal", () => {
   it("fetches each link with its creator's credential only, never the reviewer's or the author's", async () => {
     const seen: (string | undefined)[] = [];
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
-    await setOwnCredential(auth(user), "fake", { token: "linker-token", scope: "write" });
+    await setOwnCredential(auth({ ...user, workspaceAdmin: true }), "fake", { token: "linker-token", scope: "write" });
     await setOwnCredential(auth(agent), "fake", { token: "author-token", scope: "write" });
-    await setOwnCredential(auth({ ...user, actorUuid: "reviewer-1" }), "fake", { token: "reviewer-token", scope: "read" });
+    await setOwnCredential(auth({ ...user, workspaceAdmin: true, actorUuid: "reviewer-1" }), "fake", { token: "reviewer-token", scope: "read" });
     seedLink({ createdByUuid: "user-1" });
     await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
     expect(seen).toEqual(["linker-token"]);

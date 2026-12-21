@@ -25,6 +25,7 @@ export interface UserAuthContext extends AuthContext {
   name?: string;
   authType?: "local" | "oidc";
   workspaceAdmin?: boolean;
+  designer?: boolean;
   localAuthEnabled?: boolean;
 }
 

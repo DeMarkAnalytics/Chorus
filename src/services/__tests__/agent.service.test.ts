@@ -634,6 +634,13 @@ describe("getAssignableAgents", () => {
     };
   }
 
+  it("offers designers for design work without allowing task assignment", async () => {
+    const designer = rawAgent({ roles: ["designer_agent"] });
+    mockPrisma.agent.findMany.mockResolvedValue([designer]);
+    expect(await getAssignableAgents(companyUuid, "design:write")).toMatchObject([{ uuid: agentUuid }]);
+    expect(await getAssignableAgents(companyUuid, "task:write")).toEqual([]);
+  });
+
   it("includes agents whose preset implies the requested permission", async () => {
     mockPrisma.agent.findMany.mockResolvedValue([
       rawAgent({ uuid: "agent-dev", name: "Dev", roles: ["developer_agent"] }),

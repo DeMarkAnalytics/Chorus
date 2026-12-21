@@ -13,7 +13,7 @@ import type {
   AgentRole,
 } from "@/types/auth";
 import type { Permission } from "@/lib/authz/types";
-import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { computeEffectivePermissions, humanDesignPermissions } from "@/lib/authz/permissions";
 import { getSuperAdminFromRequest } from "./super-admin";
 import { getUserSessionFromRequest } from "./user-session";
 import { verifyOidcAccessToken, isOidcToken } from "./oidc-auth";
@@ -186,25 +186,24 @@ export function requireAgentRole<T>(
 // Check if an auth context holds a specific permission.
 // SuperAdmin always passes; agents delegate to the precomputed effective permission set.
 export function hasPermission(
-  ctx: AgentAuthContext | SuperAdminAuthContext,
+  ctx: AgentAuthContext | UserAuthContext | SuperAdminAuthContext,
   permission: Permission,
 ): boolean {
   if (ctx.type === "super_admin") return true;
+  if (ctx.type === "user") return humanDesignPermissions(ctx).has(permission);
   if (permission.startsWith("design:")) {
     return computeEffectivePermissions([], ctx.permissions).has(permission);
   }
   return ctx.permissions.includes(permission);
 }
 
-// Gate an agent request by permission, passing users and super_admins through unchanged.
-// For routes that serve both humans and agents: humans keep their existing access,
-// agents must carry the required permission bit (super_admin bypasses).
-// Returns null when the request is allowed; returns a 403 response when the agent lacks the permission.
+// Human requests retain existing access outside the design resource.
 export function checkAgentPermission(
   ctx: AuthContext | SuperAdminAuthContext,
   permission: Permission,
 ): NextResponse | null {
-  if (ctx.type === "agent" && !hasPermission(ctx as AgentAuthContext, permission)) {
+  if ((ctx.type === "agent" || (ctx.type === "user" && permission.startsWith("design:"))) &&
+      !hasPermission(ctx as AgentAuthContext | UserAuthContext, permission)) {
     return errors.forbidden(`Missing permission: ${permission}`);
   }
   return null;

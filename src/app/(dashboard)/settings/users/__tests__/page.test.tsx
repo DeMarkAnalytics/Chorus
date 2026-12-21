@@ -85,6 +85,19 @@ describe("workspace user administration interactions", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "next" })).toBeDisabled());
   });
 
+  it("grants Designer on edit without granting workspace administration", async () => {
+    const user = setup();
+    render(<WorkspaceUsersPage />);
+    await loaded();
+    await choose(user, "edit");
+    await user.click(screen.getByRole("checkbox", { name: "roles.designer" }));
+    await user.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(mutations()).toHaveLength(1));
+    expect(JSON.parse(mutations()[0][1].body)).toEqual({
+      username: "alice", email: "alice@example.com", name: "Alice", designer: true,
+    });
+  });
+
   it("invites with admin checkbox, displays the issued link and expiry, and copies it", async () => {
     const user = setup(); const copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     render(<WorkspaceUsersPage />); await loaded(); await user.click(screen.getByRole("button", { name: "actions.invite" })); fillInvite();

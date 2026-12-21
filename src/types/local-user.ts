@@ -7,6 +7,7 @@ export interface LocalUserDto {
   username: string;
   email: string;
   name: string | null;
+  designer?: boolean;
   workspaceAdmin: boolean;
   status: LocalUserStatus;
   createdAt: string;
@@ -23,18 +24,20 @@ export interface CreateLocalUserInput {
   username: string;
   email: string;
   name?: string;
+  designer?: boolean;
   workspaceAdmin?: boolean;
 }
 
 export interface BootstrapLocalCompanyInput {
   name: string;
-  initialAdmin: Omit<CreateLocalUserInput, "workspaceAdmin">;
+  initialAdmin: Omit<CreateLocalUserInput, "workspaceAdmin" | "designer">;
 }
 
 export interface UpdateLocalUserInput {
   username?: string;
   email?: string;
   name?: string;
+  designer?: boolean;
   workspaceAdmin?: boolean;
   status?: "active" | "disabled";
 }
@@ -42,7 +45,7 @@ export interface UpdateLocalUserInput {
 export interface InitialAdminState { user: LocalUserDto | null; manageable: boolean }
 export type InitialAdminManagementInput =
   | { action: "reinvite" | "revoke"; expectedUserUuid: string }
-  | { action: "replace"; expectedUserUuid: string | null; initialAdmin: Omit<CreateLocalUserInput, "workspaceAdmin"> };
+  | { action: "replace"; expectedUserUuid: string | null; initialAdmin: Omit<CreateLocalUserInput, "workspaceAdmin" | "designer"> };
 export interface InitialAdminMutationResult { user: LocalUserDto | null; manageable: true; credentialLink?: CredentialLink }
 
 export interface IssueCredentialInput { purpose: CredentialPurpose }

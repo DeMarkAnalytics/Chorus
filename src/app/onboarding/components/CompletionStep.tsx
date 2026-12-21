@@ -32,6 +32,7 @@ export function CompletionStep({ createdAgent }: CompletionStepProps) {
     if (!createdAgent) return null;
     if (createdAgent.roles.includes("admin_agent")) return tAgent("presetAdmin");
     if (createdAgent.roles.includes("pm_agent")) return tAgent("presetPm");
+    if (createdAgent.roles.includes("designer_agent")) return tAgent("presetDesigner");
     if (createdAgent.roles.includes("developer_agent")) return tAgent("presetDev");
     return tAgent("presetCustom");
   })();

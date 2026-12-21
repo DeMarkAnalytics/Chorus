@@ -65,6 +65,7 @@ model User {
   localEmail       String?
   passwordHash     String?
   status           String                @default("active")
+  designer         Boolean               @default(false)
   workspaceAdmin   Boolean               @default(false)
   sessionVersion   Int                   @default(0)
   deletedAt        DateTime?

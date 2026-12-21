@@ -101,7 +101,7 @@ export async function resolveUserSession(payload: UserSessionPayload): Promise<U
   } else if (payload.authType === "local" || user.company.localAuthEnabled) return null;
   const context: UserAuthContext = { type: "user", companyUuid: user.companyUuid, actorUuid: user.uuid,
     email: user.email ?? undefined, name: user.name ?? undefined,
-    authType: local ? "local" : "oidc", workspaceAdmin: local && user.workspaceAdmin,
+    authType: local ? "local" : "oidc", workspaceAdmin: local && user.workspaceAdmin, designer: user.designer,
     localAuthEnabled: user.company.localAuthEnabled };
   rememberStreamCredential(context, streamCredential(payload) ?? { kind: "session", authType: payload.authType, sessionVersion: payload.sessionVersion });
   return context;
