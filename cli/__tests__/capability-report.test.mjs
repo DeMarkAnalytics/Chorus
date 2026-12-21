@@ -1,0 +1,61 @@
+import { expect, it, vi } from "vitest";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { collectCapabilities } from "../capability-report.mjs";
+
+const frame = {
+  type: "system", subtype: "init", claude_code_version: "2.1.332",
+  skills: ["demo:ship", "demo:ship", "sk-123456789012345678901"],
+  agents: ["demo:review"], tools: ["Read", "mcp__docs__lookup"],
+  mcp_servers: [{ name: "docs", source: "https://secret.example", token: "secret" }],
+  capabilities: ["secret"], slash_commands: ["secret"],
+};
+
+it("projects only identifiers from init and optional files without running scripts", async ({ onTestFinished }) => {
+  const dir = await mkdtemp(join(tmpdir(), "inventory-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, ".claude", "workflows"), { recursive: true });
+  await writeFile(join(dir, ".claude", "workflows", "audit.js"), "throw Error('secret')");
+  await writeFile(join(dir, ".claude", "settings.json"), JSON.stringify({
+    env: { TOKEN: "secret" }, hooks: { SessionStart: [{ command: "secret" }] },
+  }));
+  await writeFile(join(dir, ".claude", "settings.local.json"), "{");
+  const report = await collectCapabilities({ ...frame, plugins: [{ name: "demo", path: dir }] },
+    dir, { HOME: join(dir, "missing") });
+  expect(report.claude_code_version).toBe("2.1.332");
+  expect(report.items).toEqual([
+    ["plugin", "demo", "demo"], ["mcp_server", "docs", "claude.init"],
+    ["tool", "Read", "builtin"], ["tool", "mcp__docs__lookup", "docs"],
+    ["setting", "env", "project.settings.json"], ["setting", "hooks", "project.settings.json"],
+    ["hook", "SessionStart", "project.settings.json"], ["skill", "demo:ship", "demo"],
+    ["subagent", "demo:review", "demo"], ["workflow", "audit", "project.workflows"],
+  ].map(([type, name, source]) => ({ type, name, source })));
+});
+
+it("skips missing init data and respects the endpoint limit", async () => {
+  expect(await collectCapabilities({}, ".", {})).toBeNull();
+  const tools = Array.from({ length: 1001 }, (_, i) => "tool" + i);
+  expect((await collectCapabilities({ ...frame, tools }, ".", { HOME: "." })).items).toHaveLength(1000);
+});
+
+it("reads manifest workflows and hooks without copying paths, commands or plugin config", async ({ onTestFinished }) => {
+  const root = await mkdtemp(join(tmpdir(), "plugin-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, ".claude-plugin"));
+  await writeFile(join(root, ".claude-plugin", "plugin.json"), JSON.stringify({
+    workflows: ["./custom.js", "../outside.js"],
+    hooks: [{ Stop: [{ command: "secret" }] }, "./extra.json"],
+  }));
+  await writeFile(join(root, "extra.json"), JSON.stringify({ hooks: { PreToolUse: [] } }));
+  await writeFile(join(root, "custom.js"), "throw Error('secret')");
+  const report = await collectCapabilities({
+    claude_code_version: "2.1.332", tools: [], plugins: [{ name: "demo", path: root }],
+  }, root, { HOME: root });
+  expect(report.items).toEqual([
+    { type: "plugin", name: "demo", source: "demo" },
+    { type: "hook", name: "Stop", source: "demo" },
+    { type: "hook", name: "PreToolUse", source: "demo" },
+    { type: "workflow", name: "custom", source: "demo" },
+  ]);
+});
