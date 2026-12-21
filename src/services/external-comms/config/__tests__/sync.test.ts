@@ -8,7 +8,7 @@ vi.mock("@/lib/logger", async importOriginal => {
 });
 vi.mock("@/lib/prisma", () => ({ prisma: { externalProviderConfig: { findUnique: mocks.findUnique } } }));
 vi.mock("../../index", () => ({ startExternalComms: mocks.start }));
-vi.mock("../../routing", () => ({ configuredSlackCompany: vi.fn(), findTarget: vi.fn() }));
+vi.mock("../../routing", () => ({ boundSlackCompany: vi.fn(), findTarget: vi.fn() }));
 vi.mock("../../slack", async importOriginal => ({ ...(await importOriginal<typeof import("../../slack")>()), verifySlackTokens: vi.fn() }));
 
 beforeEach(() => {
@@ -74,4 +74,20 @@ it("does not stall boot on a slow database read", async () => {
   const { startExternalCommsConfigSync } = await import("../sync");
   void startExternalCommsConfigSync();
   expect(mocks.start).not.toHaveBeenCalled();
+});
+
+it("falls back to env settings when a stored row becomes unusable, instead of keeping earlier ones", async () => {
+  mocks.findUnique.mockResolvedValue(ROW(4, 1));
+  const { startExternalCommsConfigSync } = await import("../sync");
+  const { slackSettings } = await import("../../slack-settings");
+  await startExternalCommsConfigSync();
+  expect(slackSettings().watchdog.errorStormCount).toBe(4);
+
+  // A later poll finds the stored row unusable (a second boot pass stands in for the next tick).
+  mocks.findUnique.mockResolvedValue(ROW(-1, 2));
+  const state = (globalThis as { chorusExternalConfigSync?: { timer: NodeJS.Timeout } }).chorusExternalConfigSync!;
+  clearInterval(state.timer);
+  Reflect.deleteProperty(globalThis, "chorusExternalConfigSync");
+  await startExternalCommsConfigSync();
+  expect(slackSettings().watchdog.errorStormCount).toBe(20);
 });

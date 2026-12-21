@@ -1,8 +1,8 @@
 import type { ExtendedTransactionClient } from "@/lib/prisma";
-import { configuredSlackCompany, findTarget } from "../routing";
+import { boundSlackCompany, findTarget } from "../routing";
 import type { FieldErrors } from "./schema";
 
-export const slackBoundCompany = () => configuredSlackCompany();
+export const slackBoundCompany = () => boundSlackCompany();
 
 // Entities decide which workspace Slack routes into, so they must belong to the company that is saving them.
 export async function slackCheckWrites(companyUuid: string, written: Record<string, unknown>, db: unknown): Promise<FieldErrors> {

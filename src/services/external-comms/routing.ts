@@ -4,7 +4,7 @@ import { storeNotificationInTx } from "@/services/notification.service";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import type { InboundDelivery, InboundHandler } from "./inbound";
 import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
-import { slackSettings } from "./slack-settings";
+import { slackCompanyUuid, slackSettings } from "./slack-settings";
 
 const EXTERNAL_ACTOR_KIND = "external_comms";
 const actorName = "External comms";
@@ -70,11 +70,16 @@ async function canReceive(db: Db, target: Target, uuid: string) {
 
 function configuredDmTarget(db: Db) {
   const [type, uuid, extra] = (slackSettings().defaultDmEntity ?? "").split(":");
-  const companyUuid = process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || undefined;
+  const companyUuid = slackCompanyUuid();
   return uuid && extra === undefined ? findTarget(db, type, uuid, companyUuid) : Promise.resolve(null);
 }
 
 export async function configuredSlackCompany(db: Db = prisma) {
+  return slackCompanyUuid() || (await configuredDmTarget(db))?.companyUuid;
+}
+
+// The binding that exists before any settings are saved (env, else the env default DM entity's company); ownership checks use it.
+export async function boundSlackCompany(db: Db = prisma) {
   return process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || (await configuredDmTarget(db))?.companyUuid;
 }
 

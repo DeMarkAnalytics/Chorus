@@ -8,7 +8,7 @@ export interface PreparedReload {
 
 export interface ProviderConfigRuntime {
   // Validates against the live service (e.g. token checks) and throws ConfigReloadError if it cannot take the config.
-  prepare(next: Record<string, unknown>, previous: Record<string, unknown>): Promise<PreparedReload>;
+  prepare(next: Record<string, unknown>, previous: Record<string, unknown>, companyUuid: string): Promise<PreparedReload>;
 }
 
 export class ConfigReloadError extends Error {

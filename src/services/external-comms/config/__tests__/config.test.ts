@@ -22,7 +22,7 @@ vi.mock("@/lib/logger", async importOriginal => {
 });
 vi.mock("../../index", () => ({ startExternalComms: mocks.startExternalComms }));
 vi.mock("../../routing", () => ({
-  configuredSlackCompany: async () => process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || mocks.served,
+  boundSlackCompany: async () => process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || mocks.served,
   findTarget: async (_db: unknown, _type: string, uuid: string, companyUuid: string) => mocks.targets.has(`${companyUuid}:${uuid}`) ? { uuid } : null,
 }));
 vi.mock("../../slack", async importOriginal => ({
@@ -62,7 +62,7 @@ vi.mock("@/lib/prisma", () => {
 import { GET, PUT } from "@/app/api/external-comms/config/[provider]/route";
 import { SlackTokenRejected } from "../../slack";
 import { ConfigReloadError } from "../runtime";
-import { slackSettings, resetSlackSettings } from "../../slack-settings";
+import { slackCompanyUuid, slackSettings, resetSlackSettings } from "../../slack-settings";
 import { loadSlackSettings } from "../service";
 import { SocketWatchdog } from "../../watchdog";
 import { SLACK_FIELDS } from "../slack-config";
@@ -376,6 +376,8 @@ describe("edge cases", () => {
     mocks.startExternalComms.mockImplementationOnce(() => { throw new Error("start failed"); });
     expect((await put({ watchdogErrorStorm: 8 })).status).toBe(200);
     expect((mocks.rows.get("slack")!.values as Record<string, unknown>).watchdogErrorStorm).toBe(8);
+    // Settings the runner could not start with are not left active.
+    expect(slackSettings().watchdog.errorStormCount).toBe(20);
   });
 });
 
@@ -442,5 +444,16 @@ describe("review follow-ups", () => {
     expect(loaded?.settings.watchdog.errorStormCount).toBe(20);
     // The sync loop keys on the saved row, so an ignored row is not re-read every tick.
     expect(loaded?.updatedAt).toBe(+(mocks.rows.get("slack")!.updatedAt as Date));
+  });
+
+  it("carries the saved row's workspace into the running settings, with env still winning", async () => {
+    expect((await put({ watchdogErrorStorm: 5 })).status).toBe(200);
+    expect(slackSettings().companyUuid).toBe(company);
+    expect(slackCompanyUuid()).toBe(company);
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "env-company");
+    expect(slackCompanyUuid()).toBe("env-company");
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", undefined);
+    mocks.rows.set("slack", { ...mocks.rows.get("slack")!, companyUuid: company });
+    expect((await loadSlackSettings())?.settings.companyUuid).toBe(company);
   });
 });

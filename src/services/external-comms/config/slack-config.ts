@@ -17,6 +17,8 @@ export interface WatchdogThresholds {
 }
 
 export interface SlackSettings {
+  // The workspace the saved settings are bound to (the row's company); env and the default DM entity still take precedence.
+  companyUuid?: string;
   enabled: boolean;
   appToken?: string;
   botToken?: string;

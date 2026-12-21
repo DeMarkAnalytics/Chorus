@@ -1,12 +1,12 @@
 import { startExternalComms } from "../index";
 import { SlackTokenRejected, verifySlackTokens } from "../slack";
-import { applySlackSettings } from "../slack-settings";
+import { applySlackSettings, slackSettings } from "../slack-settings";
 import { ConfigReloadError, registerConfigRuntime, type ProviderConfigRuntime } from "./runtime";
 import { slackSettingsFromValues } from "./slack-config";
 
 const slackRuntime: ProviderConfigRuntime = {
-  async prepare(next, previous) {
-    const settings = slackSettingsFromValues(next);
+  async prepare(next, previous, companyUuid) {
+    const settings = { ...slackSettingsFromValues(next), companyUuid };
     const before = slackSettingsFromValues(previous);
     const credentialsChanged = settings.appToken !== before.appToken || settings.botToken !== before.botToken || !before.enabled;
     // Only check tokens that would actually be used, and only when they differ from the ones already running.
@@ -22,8 +22,15 @@ const slackRuntime: ProviderConfigRuntime = {
     }
     return {
       commit() {
+        const old = slackSettings();
         applySlackSettings(settings);
-        startExternalComms();
+        try {
+          startExternalComms();
+        } catch (error) {
+          // Do not leave settings active that the runner could not start with.
+          applySlackSettings(old);
+          throw error;
+        }
       },
       discard() {},
     };

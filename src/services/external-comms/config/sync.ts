@@ -1,6 +1,7 @@
 import logger from "@/lib/logger";
 import { startExternalComms } from "../index";
 import { applySlackSettings, slackSettingsGeneration } from "../slack-settings";
+import { slackSettingsFromEnv } from "./slack-config";
 import { loadSlackSettings, slackConfigUpdatedAt } from "./service";
 import "./slack-runtime";
 
@@ -22,13 +23,13 @@ async function syncOnce(): Promise<void> {
     state.appliedAt = updatedAt;
     const loaded = await loadSlackSettings();
     // A save through this instance landed while we were reading; its settings are newer.
-    if (!loaded) return;
     if (slackSettingsGeneration() !== generation) {
       // Newer local settings won; re-read next tick in case the row has moved on again.
       state.appliedAt = previous;
       return;
     }
-    applySlackSettings(loaded.settings);
+    // An unusable stored row falls back to env and defaults rather than leaving earlier settings running.
+    applySlackSettings(loaded?.settings ?? slackSettingsFromEnv());
     startExternalComms();
   } catch {
     state.appliedAt = previous;

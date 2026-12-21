@@ -189,7 +189,7 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   const runtime = getConfigRuntime(provider);
   let prepared;
   try {
-    prepared = await runtime?.prepare(nextEffective, previousEffective);
+    prepared = await runtime?.prepare(nextEffective, previousEffective, companyUuid);
   } catch (error) {
     if (error instanceof ConfigReloadError) throw failure(422, "RELOAD_REJECTED", error.message, error.fieldErrors);
     throw error;
@@ -258,5 +258,5 @@ export async function loadSlackSettings(db: Db = prisma) {
     log.error({ fields: Object.keys(errors) }, "Slack configuration is invalid and is ignored");
     return null;
   }
-  return { settings: slackSettingsFromValues(effectiveValues(resolved)), updatedAt: saved?.updatedAt.getTime() ?? 0 };
+  return { settings: { ...slackSettingsFromValues(effectiveValues(resolved)), companyUuid: row?.companyUuid }, updatedAt: saved?.updatedAt.getTime() ?? 0 };
 }

@@ -3,7 +3,7 @@ import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AgentAuthContext } from "@/types/auth";
 import { canActorAccessProject } from "@/services/project-access.service";
 import type { HealthNotice } from "./watchdog";
-import { slackSettings } from "./slack-settings";
+import { slackCompanyUuid, slackSettings } from "./slack-settings";
 
 const log = logger.child({ module: "external-comms.health" });
 export const HEALTH_HEARTBEAT_MS = 10_000;
@@ -39,7 +39,7 @@ async function resolveHealthEntity(db: ExtendedTransactionClient, configured: st
 
 async function resolveHealthRoutes(db: ExtendedTransactionClient = prisma) {
   const { defaultDmEntity, opsEntity } = slackSettings();
-  const configuredCompany = process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || undefined;
+  const configuredCompany = slackCompanyUuid();
   const defaultDm = await resolveHealthEntity(db, defaultDmEntity, configuredCompany);
   const companyUuid = configuredCompany ?? defaultDm?.companyUuid;
   if (!companyUuid) return {};
