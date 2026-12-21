@@ -1,3 +1,4 @@
+import { capabilityReport, reportCapabilities } from "@/services/agent-capabilities.service";
 import { getSlackHealth } from "@/services/external-comms/health";
 // src/mcp/tools/public.ts
 // Public MCP tools - available to all Agents (ARCHITECTURE.md §5.2)
@@ -602,6 +603,17 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         throw error;
       }
     }
+  );
+
+  server.registerTool(
+    "chorus_report_capabilities",
+    {
+      description: 'Replace your capability inventory at session start. Send identifiers only, never secrets, values or contents. Use source "builtin" for Claude Code.',
+      inputSchema: capabilityReport,
+    },
+    async (report) => ({
+      content: [{ type: "text", text: JSON.stringify(await reportCapabilities(auth.actorUuid, report)) }],
+    })
   );
 
   // chorus_checkin - Agent heartbeat check-in

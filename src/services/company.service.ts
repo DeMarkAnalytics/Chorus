@@ -171,6 +171,8 @@ export async function deleteCompany(id: number) {
 
     // Delete associated data (in dependency order) - use companyUuid
     const companyUuid = company.uuid;
+    // Wait for first-time capability reports before Prisma reads children for its emulated cascade.
+    await tx.$queryRaw`SELECT uuid FROM "Agent" WHERE "companyUuid" = ${companyUuid} ORDER BY uuid FOR UPDATE`;
     await tx.activity.deleteMany({ where: { companyUuid } });
     await tx.comment.deleteMany({ where: { companyUuid } });
     await tx.proposal.deleteMany({ where: { companyUuid } });
