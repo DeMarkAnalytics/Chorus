@@ -13,6 +13,8 @@ interface DesignLinkCardProps {
   link: DesignLinkDto;
   providerName: string;
   canWrite: boolean;
+  // The provider declares embed support: only then is a session fetched on load.
+  embeddable: boolean;
   // Reloads the link list; called after a refresh (a failed one adds an error snapshot) and after an unlink.
   onChanged: () => unknown;
 }
@@ -22,7 +24,7 @@ const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal
 // Read-only embed: scripts may run, but without allow-same-origin the frame gets an opaque origin and cannot reach Chorus.
 const EMBED_SANDBOX = "allow-scripts";
 
-export function DesignLinkCard({ link, providerName, canWrite, onChanged }: DesignLinkCardProps) {
+export function DesignLinkCard({ link, providerName, canWrite, embeddable, onChanged }: DesignLinkCardProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [session, setSession] = useState<DesignSessionData | null>(null);
@@ -32,15 +34,17 @@ export function DesignLinkCard({ link, providerName, canWrite, onChanged }: Desi
   const title = link.title || link.externalId;
 
   // The embed URL only comes from a live session, which needs the write permission: read-only users see the snapshot image.
+  // A new snapshot reloads the session so an embed URL that expired is replaced.
+  const latestSnapshotUuid = link.latestSnapshot?.uuid;
   useEffect(() => {
-    if (!canWrite) return;
+    if (!canWrite || !embeddable) return;
     let cancelled = false;
     designApi.session(link.uuid).then(
       (data) => !cancelled && setSession(data),
       (error) => !cancelled && setSessionError(errorText(error)),
     );
     return () => { cancelled = true; };
-  }, [link.uuid, canWrite, errorText]);
+  }, [link.uuid, latestSnapshotUuid, canWrite, embeddable, errorText]);
 
   async function run(kind: "refresh" | "unlink" | "editor", action: () => Promise<unknown>) {
     setBusy(kind);
@@ -53,8 +57,9 @@ export function DesignLinkCard({ link, providerName, canWrite, onChanged }: Desi
     }
   }
 
+  // Opens synchronously from the loaded session when there is one: a window opened after a fetch can be blocked as a popup.
   const openEditor = () => run("editor", async () => {
-    const { editorUrl } = await designApi.session(link.uuid);
+    const editorUrl = session?.editorUrl ?? (await designApi.session(link.uuid)).editorUrl;
     window.open(editorUrl, "_blank", "noopener,noreferrer");
   });
   const refresh = () => run("refresh", async () => {

@@ -3065,6 +3065,7 @@
     "titlePlaceholder": "New file title",
     "createFile": "Create new file",
     "noProviders": "No design provider is enabled yet. A workspace admin can enable one under Settings → Design plugins.",
+    "providersFailed": "Could not load the design providers. Close this dialog and try again.",
     "errors": {
       "generic": "The request failed. Try again.",
       "forbidden": "You do not have permission to do that.",

@@ -3065,6 +3065,7 @@
     "titlePlaceholder": "新文件标题",
     "createFile": "创建新文件",
     "noProviders": "尚未启用任何设计提供方。工作区管理员可在“设置 → 设计插件”中启用。",
+    "providersFailed": "无法加载设计提供方。请关闭此对话框后重试。",
     "errors": {
       "generic": "请求失败，请重试。",
       "forbidden": "你没有执行此操作的权限。",

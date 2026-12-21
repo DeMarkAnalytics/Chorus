@@ -3,7 +3,7 @@
 // Designs panel body for the proposal and document detail pages (rendered inside the page's own Card).
 // Reads and writes go through /api/design/*, which enforce the permissions; `canWrite` only hides actions that would be refused.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
   const errorText = useDesignErrorText();
   const [links, setLinks] = useState<DesignLinkDto[] | null>(null);
   const [providers, setProviders] = useState<ProviderView[]>([]);
+  const [providersFailed, setProvidersFailed] = useState(false);
+  const latestLoad = useRef(0);
   const [loadError, setLoadError] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -29,23 +31,28 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
 
   // Keeps the current list on screen while reloading, so a refresh does not flash the panel empty.
   const load = useCallback(async () => {
+    const id = ++latestLoad.current;
     try {
       const nextLinks = await designApi.listLinks({ proposalUuid, documentUuid });
+      if (id !== latestLoad.current) return;
       setLinks(nextLinks);
       setLoadError("");
     } catch (error) {
-      setLoadError(errorText(error));
+      if (id === latestLoad.current) setLoadError(errorText(error));
     }
   }, [proposalUuid, documentUuid, errorText]);
 
   useEffect(() => {
     void load();
-    // Provider names and credential status are secondary: a failure here leaves raw provider ids and no token prompt.
-    designApi.listProviders().then(setProviders, () => setProviders([]));
+    // Provider names and credential status are secondary: a failure leaves raw provider ids and no token prompt, and the dialog says why it is empty.
+    designApi.listProviders().then(
+      (list) => { setProviders(list); setProvidersFailed(false); },
+      () => { setProviders([]); setProvidersFailed(true); },
+    );
   }, [load]);
 
   const enabled = providers.filter((p) => p.enabled);
-  const namesById = new Map(providers.map((p) => [p.id, p.displayName]));
+  const providerById = new Map(providers.map((p) => [p.id, p]));
   const usedProviderIds = new Set((links ?? []).map((l) => l.providerId));
   const relevant = usedProviderIds.size ? enabled.filter((p) => usedProviderIds.has(p.id)) : enabled;
   const needsToken = canWrite && relevant.some((p) => !p.credential.linked);
@@ -78,7 +85,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
       ) : (
         <ul className="space-y-5">
           {links.map((link) => (
-            <DesignLinkCard key={link.uuid} link={link} providerName={namesById.get(link.providerId) ?? link.providerId} canWrite={canWrite} onChanged={load} />
+            <DesignLinkCard key={link.uuid} link={link} providerName={providerById.get(link.providerId)?.displayName ?? link.providerId} canWrite={canWrite} embeddable={providerById.get(link.providerId)?.capabilities.embed === true} onChanged={load} />
           ))}
         </ul>
       )}
@@ -89,7 +96,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
             <Plus />
             {t("linkDesign")}
           </Button>
-          <LinkDesignDialog open={dialogOpen} onOpenChange={setDialogOpen} target={target} providers={enabled} onLinked={load} />
+          <LinkDesignDialog open={dialogOpen} onOpenChange={setDialogOpen} target={target} providers={enabled} providersFailed={providersFailed} onLinked={load} />
         </>
       )}
     </div>

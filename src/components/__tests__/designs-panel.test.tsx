@@ -135,6 +135,40 @@ describe("DesignsPanel", () => {
       open.mockRestore();
     });
 
+    it("opens the editor from the loaded session without a second session request", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      const user = setup({ links: [link()], providers: [provider()] });
+      mount();
+      const sessions = () => authFetch.mock.calls.filter(([url]) => String(url).endsWith("/session")).length;
+      await waitFor(() => expect(sessions()).toBe(1));
+      await user.click(screen.getByRole("button", { name: "Open in editor" }));
+      await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+      expect(sessions()).toBe(1);
+      open.mockRestore();
+    });
+
+    it("does not ask for a session when the provider cannot embed, but still opens the editor on click", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      const user = setup({ links: [link()], providers: [provider({}, { embed: false })] });
+      mount();
+      await screen.findByRole("img", { name: /Latest snapshot/ });
+      expect(writes()).toEqual([]);
+      await user.click(screen.getByRole("button", { name: "Open in editor" }));
+      await waitFor(() => expect(open).toHaveBeenCalledWith("https://fake-design.example/file/fake-file-1/edit", "_blank", "noopener,noreferrer"));
+      open.mockRestore();
+    });
+
+    it("loads a fresh session after a refresh produces a new snapshot", async () => {
+      const world: World = { links: [link()], providers: [provider()] };
+      const user = setup(world);
+      mount();
+      const sessions = () => authFetch.mock.calls.filter(([url]) => String(url).endsWith("/session")).length;
+      await waitFor(() => expect(sessions()).toBe(1));
+      world.links = [link({ latestSnapshot: snap({ uuid: "s9", imageUrl: "/api/design/snapshots/s9/image" }) })];
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() => expect(sessions()).toBe(2));
+    });
+
     it("takes a manual snapshot on Refresh and reloads the list", async () => {
       const user = setup({ links: [link()], providers: [provider()] });
       mount();
@@ -303,6 +337,18 @@ describe("DesignsPanel", () => {
       await user.type(dialog.getByLabelText("Design URL or ID"), "missing-1");
       await user.click(dialog.getByRole("button", { name: "Link" }));
       expect(await dialog.findByRole("alert")).toHaveTextContent("The design tool could not find that design.");
+    });
+
+    it("says the providers could not be loaded instead of claiming none is enabled", async () => {
+      authFetch.mockImplementation(async (url: string) => {
+        if (String(url).startsWith("/api/design/providers")) return fail("INTERNAL_ERROR", "x", 500);
+        return ok({ links: [] });
+      });
+      const user = userEvent.setup();
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Link design" }));
+      expect(await screen.findByText(/Could not load the design providers/)).toBeInTheDocument();
+      expect(screen.queryByText(/No design provider is enabled yet/)).not.toBeInTheDocument();
     });
 
     it("prompts for a token inside the dialog when the chosen provider has none", async () => {

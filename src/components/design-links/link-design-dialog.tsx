@@ -18,10 +18,12 @@ interface LinkDesignDialogProps {
   target: DesignTargetRef;
   // Enabled providers only.
   providers: ProviderView[];
+  // The provider list could not be loaded: say so instead of claiming none is enabled.
+  providersFailed?: boolean;
   onLinked: () => unknown;
 }
 
-export function LinkDesignDialog({ open, onOpenChange, target, providers, onLinked }: LinkDesignDialogProps) {
+export function LinkDesignDialog({ open, onOpenChange, target, providers, providersFailed = false, onLinked }: LinkDesignDialogProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [providerId, setProviderId] = useState(providers[0]?.id ?? "");
@@ -60,7 +62,7 @@ export function LinkDesignDialog({ open, onOpenChange, target, providers, onLink
         </DialogHeader>
 
         {!provider ? (
-          <p className="text-sm text-muted-foreground">{t("noProviders")}</p>
+          <p className="text-sm text-muted-foreground">{t(providersFailed ? "providersFailed" : "noProviders")}</p>
         ) : (
           <div className="space-y-4">
             <div className="space-y-1.5">
