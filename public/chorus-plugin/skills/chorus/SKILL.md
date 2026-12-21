@@ -51,17 +51,22 @@ creates  analyzes     drafts PRD         codes &      reviews   closes
 
 ### Permissions
 
-Each agent's tool visibility is driven by a **permission set**, not by the role label alone. Chorus has 5 resources (`idea`, `proposal`, `document`, `task`, `project`) × 3 actions (`read`, `write`, `admin`) = **15 permissions**. Each permission-gated MCP tool declares a single required permission (see `docs/MCP_TOOLS.md` for the full table).
+Each agent's tool visibility is driven by a **permission set**, not by the role label alone. Chorus has 6 resources (`idea`, `proposal`, `document`, `task`, `project`, `design`) × 3 actions (`read`, `write`, `admin`) = **18 permissions**. Each permission-gated MCP tool declares a single required permission (see `docs/MCP_TOOLS.md` for the full table).
 
 **Role presets** map to permission sets:
 
 | Preset | Permissions |
 |--------|-------------|
-| `developer_agent` | all `*:read` + `task:write` |
-| `pm_agent` | all `*:read` + `idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` |
-| `admin_agent` | all 15 permissions (every `read` + `write` + `admin`) |
+| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write` |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` (includes `design:read`) |
+| `pm_agent` | All six reads plus `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` |
+| `admin_agent` | All 18 permissions |
 
-**Custom permissions** are also supported: when creating an agent you can pick a preset AND/OR add individual permissions. The effective permission set is the union. Public discovery and collaboration tools are available across presets, subject to applicable resource permissions and project access. Schedule reads require `project:admin`.
+Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
+
+Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+
+**Custom permissions** are also supported: when creating an agent you can pick a preset AND/OR add individual permissions. Chorus combines assigned grants with custom permissions and applies design inheritance. Public discovery and collaboration tools are available across presets, subject to applicable resource permissions and project access. Schedule reads require `project:admin`.
 
 > **Note**: possessing `task:write` grants *tool visibility*, not unconditional authority. Handler-level guards still enforce that only the task's assignee can execute operational transitions like `chorus_submit_for_verify` or `chorus_report_work`. A PM agent that happens to have `task:write` (via the preset) cannot operate on a task they haven't claimed or been assigned.
 
@@ -363,8 +368,8 @@ API Keys must be created manually by the user in the Chorus Web UI.
 1. Open the Chorus settings page (e.g., `http://localhost:8637/settings`)
 2. Click **Create API Key**
 3. Enter Agent name, then either:
-   - Pick a **role preset** (Developer / PM / Admin) — recommended for the common case
-   - Or pick a preset and **add/remove individual permissions** (5 resources × 3 actions = 15 permissions) to get a precise custom set
+   - Pick a **role preset** (Developer / Designer / PM / Admin) — recommended for the common case
+   - Or pick a preset and **add/remove individual permissions** (6 resources × 3 actions = 18 permissions) to get a precise custom set
 4. Click create and **immediately copy the key** (shown only once)
 
 **Security notes:**

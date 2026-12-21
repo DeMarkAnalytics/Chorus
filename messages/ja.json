@@ -2773,6 +2773,7 @@
     },
     "roles": {
       "admin": "ワークスペース管理者",
+      "designer": "デザイナー",
       "member": "メンバー"
     },
     "statuses": {

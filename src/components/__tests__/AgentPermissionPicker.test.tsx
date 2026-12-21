@@ -12,6 +12,9 @@ import {
 import { ROLE_PRESETS, type PresetKey } from "@/lib/authz/presets";
 import { ALL_PERMISSIONS, type Permission } from "@/lib/authz/types";
 
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.scrollIntoView ??= () => {};
+
 // Use real translations so we're asserting on user-visible copy and catch any
 // missing keys as a test failure.
 vi.mock("next-intl", async () => {
@@ -90,6 +93,19 @@ function checkedCount(): number {
 }
 
 describe("AgentPermissionPicker", () => {
+  it("selects Designer and exposes each design grant in custom mode", async () => {
+    const change = vi.fn();
+    const user = userEvent.setup();
+    render(<Harness initial={{ preset: "custom", permissions: [] }} onChange={change} />);
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByText("Designer"));
+    expect(change).toHaveBeenLastCalledWith({ preset: "designer_agent", roles: ["designer_agent"], permissions: [] });
+    expect(cellCheckbox("Design", "Write").getAttribute("data-state")).toBe("checked");
+    expect(cellCheckbox("Design", "Admin").getAttribute("data-state")).toBe("unchecked");
+    await user.click(cellCheckbox("Design", "Read"));
+    expect(change.mock.lastCall?.[0].permissions).toContain("design:read");
+  });
+
   it("renders all 18 checkboxes with a Card + Select scaffold", () => {
     render(
       <Harness

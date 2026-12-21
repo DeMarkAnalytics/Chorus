@@ -91,3 +91,11 @@ export function groupPermissionsByResource(
   }
   return grouped;
 }
+
+// Workspace administrators own design configuration. Project access remains
+// independently scoped and never confers company-wide credential access.
+export function humanDesignPermissions(user: { workspaceAdmin?: boolean; designer?: boolean }) {
+  if (user.workspaceAdmin) return computeEffectivePermissions([], ["design:admin"]);
+  if (user.designer) return computeEffectivePermissions(["designer_agent"], []);
+  return computeEffectivePermissions([], ["design:read"]);
+}

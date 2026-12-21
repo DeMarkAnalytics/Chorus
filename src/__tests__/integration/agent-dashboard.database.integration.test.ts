@@ -37,10 +37,10 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     const server = { registerTool: (name: string, _config: unknown, handler: ToolHandler) => { tools[name] = handler; } };
     registerSessionTools(server as never, {
       type: "agent", companyUuid, actorUuid: agentUuid, ownerUuid: auth.actorUuid,
-      roles: ["developer_agent"], permissions: [], agentName: "Dash Agent",
+      roles: ["designer_agent"], permissions: [], agentName: "Dash Agent",
     });
     await prisma.company.create({ data: { uuid: companyUuid, name: `dash-${companyUuid.slice(0, 8)}` } });
-    await prisma.agent.create({ data: { uuid: agentUuid, companyUuid, name: "Dash Agent" } });
+    await prisma.agent.create({ data: { uuid: agentUuid, companyUuid, name: "Dash Agent", roles: ["designer_agent"] } });
   });
 
   afterEach(() => { vi.useRealTimers(); });

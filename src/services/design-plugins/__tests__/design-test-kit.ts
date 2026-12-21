@@ -7,8 +7,8 @@ import type { DesignProvider } from "../provider";
 
 export const COMPANY = "company-1";
 export const PROJECT = "proj-1";
-export const user = { type: "user", companyUuid: COMPANY, actorUuid: "user-1" } as const;
-export const otherUser = { type: "user", companyUuid: COMPANY, actorUuid: "user-2" } as const;
+export const user = { type: "user", designer: true, companyUuid: COMPANY, actorUuid: "user-1" } as const;
+export const otherUser = { type: "user", designer: true, companyUuid: COMPANY, actorUuid: "user-2" } as const;
 export const agent = { type: "agent", companyUuid: COMPANY, actorUuid: "agent-1", roles: ["pm_agent"], permissions: ["document:read", "document:write"], agentName: "A" } as const;
 export const readOnlyAgent = { ...agent, actorUuid: "agent-2", permissions: ["document:read"] } as const;
 export const superAdmin = { type: "super_admin", companyUuid: COMPANY, actorUuid: "root" } as const;

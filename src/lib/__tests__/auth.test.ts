@@ -591,6 +591,17 @@ describe('requireSuperAdmin', () => {
 });
 
 describe('hasPermission', () => {
+  it("uses current human grants for design checks", () => {
+    const member = { type: "user" as const, companyUuid: "c", actorUuid: "u" };
+    expect(hasPermission(member, "design:read")).toBe(true);
+    expect(hasPermission(member, "design:write")).toBe(false);
+    expect(hasPermission(member, "design:admin")).toBe(false);
+    const designer = { ...member, designer: true };
+    expect(hasPermission(designer, "design:write")).toBe(true);
+    expect(hasPermission(designer, "design:admin")).toBe(false);
+    expect(hasPermission({ ...designer, workspaceAdmin: true }, "design:admin")).toBe(true);
+  });
+
   const superAdminCtx: SuperAdminAuthContext = {
     type: 'super_admin',
     email: 'admin@test.com',

@@ -36,7 +36,7 @@ export default function WorkspaceUsersPage() {
   const [listError, setListError] = useState("");
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<UserDialog | null>(null);
-  const [form, setForm] = useState({ username: "", email: "", name: "", workspaceAdmin: false });
+  const [form, setForm] = useState({ username: "", email: "", name: "", designer: false, workspaceAdmin: false });
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -87,8 +87,8 @@ export default function WorkspaceUsersPage() {
     setFormError("");
     setNotice("");
     setDialog(next);
-    setForm(next.action === "invite" ? { username: "", email: "", name: "", workspaceAdmin: false } : {
-      username: next.user.username, email: next.user.email, name: next.user.name ?? "", workspaceAdmin: next.user.workspaceAdmin,
+    setForm(next.action === "invite" ? { username: "", email: "", name: "", designer: false, workspaceAdmin: false } : {
+      username: next.user.username, email: next.user.email, name: next.user.name ?? "", designer: !!next.user.designer, workspaceAdmin: next.user.workspaceAdmin,
     });
   }
 
@@ -111,6 +111,9 @@ export default function WorkspaceUsersPage() {
       let body: Record<string, unknown> | undefined;
       if (action === "invite" || action === "edit") {
         body = { username: form.username.trim(), email: form.email.trim(), ...(form.name.trim() ? { name: form.name.trim() } : {}) };
+        if (form.designer !== (dialog.action !== "invite" && !!dialog.user.designer)) {
+          body.designer = form.designer;
+        }
         if (action === "invite") { method = "POST"; body.workspaceAdmin = form.workspaceAdmin; }
       } else if (action === "remove") method = "DELETE";
       else if (action === "reset" || action === "reinvite") {
@@ -168,7 +171,7 @@ export default function WorkspaceUsersPage() {
       <Card><CardContent className="pt-6">
         <Table aria-label={t("title")}><TableHeader><TableRow><TableHead>{t("fields.username")}</TableHead><TableHead>{t("fields.name")}</TableHead><TableHead>{t("fields.email")}</TableHead><TableHead>{t("fields.role")}</TableHead><TableHead>{t("fields.status")}</TableHead><TableHead>{t("fields.actions")}</TableHead></TableRow></TableHeader>
           <TableBody>{loading ? <TableRow><TableCell colSpan={6} role="status">{t("loading")}</TableCell></TableRow> : users.length === 0 ? <TableRow><TableCell colSpan={6}>{t("empty")}</TableCell></TableRow> : users.map((user) => (
-            <TableRow key={user.uuid}><TableCell className="font-medium">{user.username}</TableCell><TableCell>{user.name ?? t("noName")}</TableCell><TableCell>{user.email}</TableCell><TableCell>{t(user.workspaceAdmin ? "roles.admin" : "roles.member")}</TableCell><TableCell><Badge variant="secondary">{t(`statuses.${user.status}`)}</Badge></TableCell><TableCell>
+            <TableRow key={user.uuid}><TableCell className="font-medium">{user.username}</TableCell><TableCell>{user.name ?? t("noName")}</TableCell><TableCell>{user.email}</TableCell><TableCell>{t(user.workspaceAdmin ? "roles.admin" : user.designer ? "roles.designer" : "roles.member")}</TableCell><TableCell><Badge variant="secondary">{t(`statuses.${user.status}`)}</Badge></TableCell><TableCell>
               {user.status !== "deleted" && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t("actionsFor", { username: user.username })}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => openDialog({ action: "edit", user })}>{t("actions.edit")}</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => openDialog({ action: user.workspaceAdmin ? "revoke" : "grant", user })}>{t(user.workspaceAdmin ? "actions.revoke" : "actions.grant")}</DropdownMenuItem>
@@ -188,7 +191,10 @@ export default function WorkspaceUsersPage() {
       <Dialog open={!!dialog} onOpenChange={(open) => { if (!open && !submitting.current) setDialog(null); }}><DialogContent onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }} onPointerDownOutside={(event) => { if (busy) event.preventDefault(); }}>
         {dialog && <><DialogHeader><DialogTitle>{t(`actions.${dialog.action}`)}</DialogTitle><DialogDescription>{editing ? t(dialog.action === "invite" ? "inviteDescription" : "editDescription") : t(`confirmations.${dialog.action}`, { username: dialog.user.username })}</DialogDescription></DialogHeader>
           <form onSubmit={submit} onKeyDown={(event) => { if (event.key === "Enter" && isImeComposing(event)) event.preventDefault(); }} className="space-y-4">
-            {editing && <><div className="space-y-2"><Label htmlFor="local-username">{t("fields.username")}</Label><Input id="local-username" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} required maxLength={64} disabled={busy} autoComplete="off" /><p className="text-xs text-muted-foreground">{t("usernameHint")}</p></div><div className="space-y-2"><Label htmlFor="local-email">{t("fields.email")}</Label><Input id="local-email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required maxLength={254} disabled={busy} autoComplete="off" /></div><div className="space-y-2"><Label htmlFor="local-name">{t("fields.name")}</Label><Input id="local-name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={200} disabled={busy} autoComplete="off" /><p className="text-xs text-muted-foreground">{t("nameHint")}</p></div>{dialog.action === "invite" && <div className="flex items-center gap-2"><Checkbox id="local-admin" checked={form.workspaceAdmin} onCheckedChange={(checked) => setForm({ ...form, workspaceAdmin: checked === true })} disabled={busy} /><Label htmlFor="local-admin">{t("roles.admin")}</Label></div>}</>}
+            {editing && <><div className="space-y-2"><Label htmlFor="local-username">{t("fields.username")}</Label><Input id="local-username" value={form.username} onChange={(event) => setForm({ ...form, username: event.target.value })} required maxLength={64} disabled={busy} autoComplete="off" /><p className="text-xs text-muted-foreground">{t("usernameHint")}</p></div><div className="space-y-2"><Label htmlFor="local-email">{t("fields.email")}</Label><Input id="local-email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} required maxLength={254} disabled={busy} autoComplete="off" /></div><div className="space-y-2"><Label htmlFor="local-name">{t("fields.name")}</Label><Input id="local-name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={200} disabled={busy} autoComplete="off" /><p className="text-xs text-muted-foreground">{t("nameHint")}</p></div><div className="flex items-center gap-2">
+              <Checkbox id="local-designer" checked={form.designer} onCheckedChange={(checked) => setForm({ ...form, designer: checked === true })} disabled={busy} />
+              <Label htmlFor="local-designer">{t("roles.designer")}</Label>
+            </div>{dialog.action === "invite" && <div className="flex items-center gap-2"><Checkbox id="local-admin" checked={form.workspaceAdmin} onCheckedChange={(checked) => setForm({ ...form, workspaceAdmin: checked === true })} disabled={busy} /><Label htmlFor="local-admin">{t("roles.admin")}</Label></div>}</>}
             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
             <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={() => setDialog(null)}>{t("cancel")}</Button><Button type="submit" variant={dialog.action === "remove" || dialog.action === "disable" || dialog.action === "revoke" ? "destructive" : "default"} disabled={busy}>{busy ? t("saving") : t(editing ? "save" : "confirm")}</Button></DialogFooter>
           </form></>}

@@ -115,12 +115,12 @@ describe("getMyAssignments", () => {
     expect(result).toEqual({ ideaTracker, taskTracker });
   });
 
-  it("delegates to buildIdeaTracker / buildTaskTracker with auth", async () => {
+  it.each(["developer_agent", "designer_agent"] as const)("delegates to both trackers with %s auth", async (role) => {
     const agentAuth: AuthContext = {
       type: "agent",
       companyUuid,
       actorUuid: agentUuid,
-      roles: ["developer_agent"],
+      roles: [role],
       ownerUuid,
     };
 

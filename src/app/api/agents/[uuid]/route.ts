@@ -2,6 +2,7 @@
 // Agents API - Detail, Update, Delete (ARCHITECTURE.md §5.1)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { ROLE_PRESETS } from "@/lib/authz/presets";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
@@ -121,11 +122,11 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     if (body.roles !== undefined) {
-      const validRoles = ["pm_agent", "developer_agent", "admin_agent"];
+      const validRoles = Object.keys(ROLE_PRESETS);
       for (const role of body.roles) {
         if (!validRoles.includes(role)) {
           return errors.validationError({
-            roles: "Roles must be pm_agent, developer_agent, or admin_agent",
+            roles: `Roles must be one of ${validRoles.join(", ")}`,
           });
         }
       }

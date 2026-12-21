@@ -11,7 +11,7 @@ export function makeLocalUser(overrides: Partial<User> = {}): User {
     email: "alice@example.com", name: "Alice", nameCustomized: false, avatarUrl: null,
     avatarSeed: "a4cdd581-c331-4e46-a21c-b0e49a496a99",
     authType: "local", username: "alice", localEmail: "alice@example.com",
-    passwordHash: "existing-secret-hash", status: "active", workspaceAdmin: false,
+    passwordHash: "existing-secret-hash", status: "active", designer: false, workspaceAdmin: false,
     sessionVersion: 3, deletedAt: null, createdAt: new Date("2026-10-15T00:00:00Z"),
     ...overrides,
   };

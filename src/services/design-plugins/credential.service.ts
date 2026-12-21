@@ -102,6 +102,7 @@ export interface SetCredentialInput { token?: unknown; scope?: unknown; expiresA
 
 // Sets or replaces the caller's own token. The plaintext is only ever passed to encryptSecret.
 export async function setOwnCredential(auth: AuthContext, providerId: string, input: SetCredentialInput): Promise<CredentialStatus> {
+  if (auth.type === "user") requireWorkspaceAdmin(auth);
   const actor = credentialActorOf(auth);
   requireProvider(providerId);
   if (!(await isProviderEnabled(auth.companyUuid, providerId))) {
@@ -135,6 +136,7 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
 
 // Own token by default; naming another actor needs a workspace admin. Idempotent.
 export async function revokeCredential(auth: AuthContext, providerId: string, target?: CredentialActor): Promise<CredentialStatus> {
+  if (auth.type === "user") requireWorkspaceAdmin(auth);
   const self = credentialActorOf(auth);
   const actor = target ?? self;
   if (actor.actorType !== self.actorType || actor.actorUuid !== self.actorUuid) requireWorkspaceAdmin(auth);

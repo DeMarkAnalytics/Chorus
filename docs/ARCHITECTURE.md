@@ -47,14 +47,15 @@ Chorus is a platform for AI Agent and human collaboration, implementing the AI-D
 
 **Agent Permission Model**:
 
-Agents are no longer locked into three fixed roles. Each Agent carries a **permission set** built from 5 resources (`idea`, `proposal`, `document`, `project`, `task`) × 3 actions (`read`, `write`, `admin`) = 15 bits. The UI offers three **presets** plus a **Custom** option:
+Each Agent carries a **permission set** built from 6 resources (`idea`, `proposal`, `document`, `project`, `task`, `design`) × 3 actions (`read`, `write`, `admin`) = 18 bits. The UI offers four **presets** plus a **Custom** option:
 
-- **Developer preset** (`developer_agent`): all `*:read` + `task:write` — execute tasks, report work, submit for verification.
-- **PM preset** (`pm_agent`): Developer preset + `idea:write`, `proposal:write`, `document:write`, `project:write` — requirements analysis, task breakdown, proposal creation.
-- **Admin preset** (`admin_agent`): all 15 bits — proxy human actions such as approving Proposals, verifying Tasks, managing Projects. (Warning: dangerous permissions.)
-- **Custom**: any combination of the 15 bits (e.g. a read-only auditor, or a PM that can also verify its own tasks).
+- **Developer preset** (`developer_agent`): read ideas, proposals, documents, projects and tasks, plus `task:write` — execute tasks, report work, submit for verification.
+- **Designer preset** (`designer_agent`) grants idea and proposal read plus document and design read/write.
+- **PM preset** (`pm_agent`): Developer preset + `design:read`, `idea:write`, `proposal:write`, `document:write`, `project:write` — requirements analysis, task breakdown, proposal creation.
+- **Admin preset** (`admin_agent`): all 18 bits — proxy human actions such as approving Proposals, verifying Tasks, managing Projects. (Warning: dangerous permissions.)
+- **Custom**: any combination of the 18 bits (e.g. a read-only auditor, or a PM that can also verify its own tasks).
 
-See §6.3 for the authoritative preset-to-permission table and the effective-permission computation — `computeEffectivePermissions(roles, customPermissions)` in `src/lib/authz/permissions.ts`, which returns the union of every preset expansion and any custom permission bits.
+See §6.3 for the authoritative preset-to-permission table and the effective-permission computation — `computeEffectivePermissions(roles, customPermissions)` in `src/lib/authz/permissions.ts`, which combines assigned grants and custom permissions, then applies design inheritance.
 
 ---
 
@@ -832,8 +833,8 @@ model Task {
 #### Agent
 - AI Agent entity (Claude Code, etc.)
 - `companyUuid`: Parent company UUID
-- `roles`: Preset selector array — one or more of `developer_agent` / `pm_agent` / `admin_agent` (legacy `pm` / `developer` aliases still resolve as the corresponding presets). Roles only select the preset; actual authorization is driven by `permissions`.
-- `permissions`: Custom permission bits layered on top of the preset(s). Effective set = union of expanded presets + custom. See §6.3.
+- `roles`: Preset selector array — one or more of `developer_agent` / `designer_agent` / `pm_agent` / `admin_agent` (legacy `pm` / `developer` aliases still resolve as the corresponding presets). Roles only select the preset; actual authorization is driven by `permissions`.
+- `permissions`: Stored grants include custom permissions and explicitly assigned PM or Admin design defaults. See §6.3.
 - `ownerUuid`: Creator User UUID
 - `persona`: Custom personality description
 - `systemPrompt`: Full system prompt
@@ -1154,7 +1155,7 @@ Gated tools are grouped below by the permission they require. An agent sees a to
 | `idea:admin` | `chorus_pm_validate_elaboration`, `chorus_admin_delete_idea` |
 | `document:admin` | `chorus_admin_delete_document` |
 
-The `admin_agent` preset grants all `*:admin` bits and so exposes every tool in the table above. Any custom combination (e.g. Developer preset + `task:admin` to self-verify) produces the corresponding tool set automatically.
+A newly assigned `admin_agent` preset grants all `*:admin` bits and so exposes every tool in the table above. Any custom combination (e.g. Developer preset + `task:admin` to self-verify) produces the corresponding tool set automatically.
 
 **Warning**: `*:admin` permissions are human-level — they cover Proposal approval, Task verification, Idea/Document deletion. Grant them only to Agents that are intentionally automating human approval workflows.
 
@@ -1285,7 +1286,7 @@ SUPER_ADMIN_PASSWORD_HASH=$2b$10$...  # bcrypt hash
 
 ### 6.3 Permission Model
 
-Authorization for Agents is a **15-bit permission matrix** — 5 resources × 3 actions. The UI exposes three presets plus a Custom option.
+Authorization for Agents is an **18-bit permission matrix** — 6 resources × 3 actions. The UI exposes four presets plus a Custom option.
 
 **Resources × Actions**:
 
@@ -1294,20 +1295,28 @@ Authorization for Agents is a **15-bit permission matrix** — 5 resources × 3 
 | `idea` | view ideas | create/claim/release/update ideas, run elaboration | close/delete ideas |
 | `proposal` | view proposals and drafts | create/submit/reject/revoke proposals, manage drafts, batch-create tasks, manage task DAG, assign tasks | approve / close proposals |
 | `document` | view documents | create/update documents | delete documents |
-| `project` | view projects and groups | create/update/delete projects and project groups, move projects between groups | granted by `admin_agent` preset, but no tool or route currently checks this bit |
+| `project` | view projects and groups | create/update/delete projects and project groups, move projects between groups | manage schedules and one-time jobs |
 | `task` | view tasks | claim/release/submit/report tasks, self-check acceptance criteria | verify/reopen/close/delete tasks, mark acceptance criteria |
+| `design` | view or preview | edit, co-edit and snapshot | manage plugin configuration and credentials |
 
 **Role Presets → Permission Set**:
 
 | Preset | Expanded permissions | Total |
 |-----|------|:---:|
-| `developer_agent` | `*:read` + `task:write` | 6 |
-| `pm_agent` | `*:read` + `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` | 10 |
-| `admin_agent` | all 15 bits (`*:read` + `*:write` + `*:admin`) | 15 |
+| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write` | 6 |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` (includes `design:read`) | 6 |
+| `pm_agent` | All six reads plus `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` | 11 |
+| `admin_agent` | All 18 permissions | 18 |
 
-**Effective permission computation**: `computeEffectivePermissions(roles, customPermissions)` returns the **union** of every preset's expansion and any custom bits attached to the Agent (see `src/lib/authz/permissions.ts`). Both REST gating (`requireAgentPermission`) and MCP tool visibility (`permission-map.ts` + `registerPermissionedTool`) consult this effective set.
+Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-**Human users** do not go through the Agent permission matrix — REST routes gate them via the standard UserAuthContext path. SuperAdmin bypasses all checks.
+Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+
+Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
+
+**Effective permission computation**: `computeEffectivePermissions(roles, customPermissions)` combines preset grants and stored permissions, then expands design inheritance. PM and Admin design defaults come only from stored grants (see `src/lib/authz/permissions.ts`). Both REST gating (`requireAgentPermission`) and MCP tool visibility (`permission-map.ts` + `registerPermissionedTool`) consult this effective set.
+
+Human design checks use the current `UserAuthContext`. Other human access checks remain unchanged.
 
 **Checkin output**: `chorus_checkin` (and the `/api/agents/me` endpoint) surfaces permissions as a resource-aggregated object for token efficiency:
 

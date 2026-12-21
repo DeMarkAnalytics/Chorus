@@ -2773,6 +2773,7 @@
     },
     "roles": {
       "admin": "Workspace Admin",
+      "designer": "Designer",
       "member": "Member"
     },
     "statuses": {
