@@ -12,6 +12,7 @@ datasource db {
 
 // Tenant
 model Company {
+  sessionLimits AgentSessionLimit[]
   id               Int      @id @default(autoincrement())
   uuid             String   @unique @default(uuid())
   name             String
@@ -117,6 +118,7 @@ model LocalUserAudit {
 
 // Agent (e.g., Claude Code)
 model Agent {
+  sessionLimits AgentSessionLimit[]
   capabilitySnapshot AgentCapabilitySnapshot?
   id           Int       @id @default(autoincrement())
   uuid         String    @unique @default(uuid())
@@ -1501,6 +1503,8 @@ model AgentCapabilitySnapshot {
 }
 
 model AgentSessionLimit {
+  company             Company  @relation(fields: [companyUuid], references: [uuid], onDelete: Cascade)
+  agent               Agent?   @relation(fields: [agentUuid], references: [uuid], onDelete: Cascade)
   uuid                String   @id @default(uuid())
   companyUuid         String
   agentUuid           String?
@@ -1515,5 +1519,6 @@ model AgentSessionLimit {
 
   // The migration also enforces one NULL-agent default per company.
   @@unique([companyUuid, agentUuid])
+  @@index([agentUuid])
   @@map("agent_session_limit")
 }

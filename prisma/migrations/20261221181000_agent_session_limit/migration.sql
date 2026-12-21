@@ -23,3 +23,4 @@ CREATE UNIQUE INDEX "agent_session_limit_companyUuid_agentUuid_key" ON "agent_se
 
 CREATE UNIQUE INDEX "agent_session_limit_company_default_key"
     ON "agent_session_limit" ("companyUuid") WHERE "agentUuid" IS NULL;
+CREATE INDEX "agent_session_limit_agentUuid_idx" ON "agent_session_limit" ("agentUuid");

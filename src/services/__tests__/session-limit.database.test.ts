@@ -60,11 +60,17 @@ it.skipIf(!connectionString)("serializes concurrent first writes and records eac
     await clearAgentLimit(admin, uuid);
     expect(await getEffectiveLimit(companyUuid, uuid)).toEqual(effective);
     expect(await db.activity.count({ where: { companyUuid, projectUuid: null, actorUuid: admin.actorUuid } })).toBe(4);
+    await setAgentLimit(admin, uuid, limit);
+    await db.agent.delete({ where: { uuid, companyUuid } });
+    expect(await db.agentSessionLimit.findMany({ where: { companyUuid } })).toMatchObject([{ agentUuid: null }]);
+    await db.activity.deleteMany({ where: { companyUuid } });
+    await db.company.deleteMany({ where: { uuid: companyUuid } });
+    expect(await db.agentSessionLimit.count({ where: { companyUuid } })).toBe(0);
   } finally {
     await db.activity.deleteMany({ where: { companyUuid } });
     await db.agentSessionLimit.deleteMany({ where: { companyUuid } });
     await db.agent.deleteMany({ where: { companyUuid } });
-    await db.company.delete({ where: { uuid: companyUuid } });
+    await db.company.deleteMany({ where: { uuid: companyUuid } });
     await db.$disconnect();
   }
 });
