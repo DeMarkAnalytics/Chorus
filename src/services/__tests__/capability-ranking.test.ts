@@ -33,6 +33,18 @@ describe("task capability ranking", () => {
     expect(await rankByCapabilities("company", candidates, "debug figma-sync")).toEqual(candidates);
   });
 
+  it("ignores builtin sources on unknown versions but counts same-name custom tools", async () => {
+    const report = (source: string) => ({
+      claudeCodeVersion: "unknown", items: [{ type: "tool", name: "Read", source }],
+    });
+    findMany.mockResolvedValue([{ uuid: "a", capabilitySnapshot: report("builtin") }]);
+    expect(await rankByCapabilities("company", candidates, "Read")).toEqual(candidates);
+    findMany.mockResolvedValue([{ uuid: "b", capabilitySnapshot: report("plugin") }]);
+    expect(await rankByCapabilities("company", candidates, "Read")).toEqual([
+      { ...candidates[1], matchedCapabilities: ["Read"] },
+    ]);
+  });
+
   it("keeps unreported agents tied with empty inventories", async () => {
     findMany.mockResolvedValue([{ uuid: "a", capabilitySnapshot: null }, { uuid: "b", capabilitySnapshot: snapshot() }]);
     expect(await rank()).toEqual(candidates);

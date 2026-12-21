@@ -46,18 +46,15 @@ export async function readCapabilities(companyUuid: string, uuid: string) {
   if (!agent) return null;
   if (!agent.capabilitySnapshot) return { status: "not reported", reportedAt: null, items: null };
   const { items, reportedAt, claudeCodeVersion } = agent.capabilitySnapshot;
-  return { status: "reported", reportedAt, items: visibleCapabilities(items, claudeCodeVersion) };
-}
-
-function visibleCapabilities(items: unknown, claudeCodeVersion: string) {
   const seen = new Set<string>();
-  return z.array(capability.strip()).parse(items).filter(item => {
+  const visible = z.array(capability.strip()).parse(items).filter(item => {
     if (isBuiltIn(claudeCodeVersion, item)) return false;
     const key = JSON.stringify([item.type, item.name, item.source]);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+  return { status: "reported", reportedAt, items: visible };
 }
 
 // Count distinct names once, even when several plugins provide the same capability.
@@ -71,9 +68,10 @@ export async function rankByCapabilities(companyUuid: string, candidates: Projec
   let best = 0;
   for (const { uuid, capabilitySnapshot } of agents) {
     if (!capabilitySnapshot) continue;
-    const { items, claudeCodeVersion } = capabilitySnapshot;
     const names = new Map<string, string>();
-    for (const { name } of visibleCapabilities(items, claudeCodeVersion)) {
+    for (const { name, source } of z.array(capability.strip()).parse(capabilitySnapshot.items)) {
+      // Ranking requires custom evidence even when no version baseline is available.
+      if (source === "builtin") continue;
       const key = name.toLowerCase();
       if (names.has(key) || !normalized.includes(key)) continue;
       const literal = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
