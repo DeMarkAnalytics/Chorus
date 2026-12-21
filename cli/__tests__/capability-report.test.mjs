@@ -73,10 +73,12 @@ it("keeps scoped plugins, rejects embedded credentials and skips escaping workfl
       "mcp__docs__lookup-sk-123456789012345678901", "lookupghp_" + "x".repeat(36),
       "mcp__docs__lookupsk-proj-" + "x".repeat(52), "mcp__docs__echo_customer_account_details",
     ],
+    mcp_servers: [{ name: "plugin:@team/demo:docs" }],
     plugins: [{ name: "@team/demo" }], skills: ["@team/demo:ship", "task-management-workflow-tool"],
   }, root, { HOME: root });
   expect(report.items).toEqual([
     { type: "plugin", name: "@team/demo", source: "@team/demo" },
+    { type: "mcp_server", name: "plugin:@team/demo:docs", source: "@team/demo" },
     { type: "tool", name: "mcp__docs__echo_customer_account_details", source: "docs" },
     { type: "skill", name: "@team/demo:ship", source: "@team/demo" },
     { type: "skill", name: "task-management-workflow-tool", source: "builtin" },

@@ -6,7 +6,7 @@ import { getAgentEnv } from "./agent-cli-config.mjs";
 const list = value => Array.isArray(value) ? value : [];
 const keys = value => value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : [];
 const safe = name => typeof name === "string" && name.length <= 256
-  && /^(?:@[\w.-]+\/)?[\w@.:-]+$/.test(name)
+  && /^(?:(?:plugin:)?@[\w.-]+\/)?[\w@.:-]+$/.test(name)
   && !/cho_[\w-]{43}|sk-(?:proj-|ant-|svcacct-|admin-)[\w-]{20,}|sk-[\w-]{40,}|(?:(?:^|[^a-zA-Z0-9])sk-|github_pat_|xox[baprs]-|glpat-|gh[pousr]_|eyJ)[\w-]{20,}|AKIA[A-Z0-9]{16}/i.test(name);
 
 async function containedPath(root, path) {
