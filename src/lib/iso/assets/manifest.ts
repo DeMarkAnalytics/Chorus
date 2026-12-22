@@ -1,6 +1,7 @@
 // Reads the baked prop manifest (public/iso/props/sprites.json, written by scripts/iso-assets/bake.mjs; tech design ac3c0b17).
 // Anything the manifest does not cover, or fails to load, is served by the fallback provider.
 
+import { snapDpr } from "@/lib/iso/assets/placeholder";
 import type { AssetOptions, AssetProvider, Facing, PropFacing, Sprite } from "@/lib/iso/assets/types";
 
 export interface ManifestFrame {
@@ -67,7 +68,7 @@ export function scaleFrames(manifest: SpriteManifest, dpr: number): string[] {
   const suffix = `@${dpr}`;
   const srcs = new Set<string>();
   for (const prop of Object.values(manifest.props)) {
-    for (const [key, frame] of Object.entries(prop.frames)) if (key.slice(key.lastIndexOf("@")) === suffix) srcs.add(frame.src);
+    for (const [key, frame] of Object.entries(prop.frames)) if (key.endsWith(suffix)) srcs.add(frame.src);
   }
   return [...srcs];
 }
@@ -147,8 +148,9 @@ export class ManifestProvider implements AssetProvider {
     return this.manifestLoading.then(() => {
       const m = this.manifest;
       if (!m) return undefined;
-      const d = pickDpr(Number.isFinite(dpr) && dpr > 0 ? dpr : 1, m.dprs);
-      const held = [...this.scales.keys()].filter((s) => s >= d).sort((a, b) => a - b)[0];
+      // `snapDpr` as the renderer applies it before `get()`, so a bad value means 1 here too.
+      const d = pickDpr(snapDpr(dpr), m.dprs);
+      const held = m.dprs.find((s) => s >= d && this.scales.has(s));
       if (held !== undefined) return this.scales.get(held);
       const scale = this.loadScale(m, d);
       this.scales.set(d, scale);

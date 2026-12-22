@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { ManifestProvider, PlaceholderProvider, createAssetProvider, parseManifest, pickDpr, scaleFrames, spriteDrawRect } from "@/lib/iso/assets";
+import { ManifestProvider, PlaceholderProvider, createAssetProvider, parseManifest, pickDpr, spriteDrawRect } from "@/lib/iso/assets";
+import { scaleFrames } from "@/lib/iso/assets/manifest";
 import { fakeCanvasFactory } from "./fake-canvas";
 
 // The manifest the bake tooling committed for its own tests, so field names are the baker's, not a guess.
@@ -10,7 +11,7 @@ const BAKED = JSON.parse(readFileSync(path.resolve(__dirname, "../../../../../sc
 const FIXTURE = { ...BAKED, props: { "desk-a": BAKED.props["fixture-orb"] } };
 const URL = "/iso/props/sprites.json";
 
-function setup(over: { json?: unknown; failImage?: (url: string) => boolean; failJson?: boolean } = {}) {
+function setup(over: { json?: unknown; failImage?: (url: string) => boolean; failJson?: boolean; loadImage?: (url: string) => Promise<CanvasImageSource> } = {}) {
   const f = fakeCanvasFactory();
   const fallback = new PlaceholderProvider({ createCanvas: f.create });
   const onWarn = vi.fn();
@@ -26,7 +27,7 @@ function setup(over: { json?: unknown; failImage?: (url: string) => boolean; fai
     loadImage: async (url) => {
       loaded.push(url);
       if (over.failImage?.(url)) throw new Error("decode failed");
-      return { tag: url } as unknown as CanvasImageSource;
+      return over.loadImage ? over.loadImage(url) : ({ tag: url } as unknown as CanvasImageSource);
     },
   });
   return { provider, fallback, onWarn, loaded };
@@ -85,6 +86,8 @@ describe("scaleFrames", () => {
 const ONE_X = ["0", "90", "180", "270"].map((f) => `/iso/props/fixture-orb/${f}@1x.png`);
 const TWO_X = ["0", "90", "180", "270"].map((f) => `/iso/props/fixture-orb/${f}@2x.png`);
 const tag = (sprite: { image: CanvasImageSource }) => (sprite.image as unknown as { tag: string }).tag;
+// The same frame URLs, in any order.
+const expectFrames = (got: readonly string[], want: readonly string[]) => expect([...got].sort()).toEqual([...want].sort());
 
 describe("ManifestProvider", () => {
   it("serves placeholder art until loaded, then the manifest sprite", async () => {
@@ -101,25 +104,13 @@ describe("ManifestProvider", () => {
     expect(loaded).toContain("/iso/props/fixture-orb/270@2x.png");
   });
 
-  it("requests only the 1x frames for a scene drawn at 1x", async () => {
-    const { provider, loaded } = setup();
-    await provider.load(1);
-    expect([...loaded].sort()).toEqual([...ONE_X].sort());
-    expect(provider.get("desk-a", 90, 1).source).toBe("manifest");
-  });
-
-  it("requests only the 2x frames for a scene drawn at 2x", async () => {
-    const { provider, loaded } = setup();
-    await provider.load(2);
-    expect([...loaded].sort()).toEqual([...TWO_X].sort());
-    expect(provider.get("desk-a", 90, 2).source).toBe("manifest");
-  });
-
   it.each([
     // A crowded scene on a DPR 2 screen: scene scale 0.108 x 2, snapped.
     [0.25, ONE_X],
     [0.8, ONE_X],
+    [1, ONE_X],
     [1.25, TWO_X],
+    [2, TWO_X],
     [3, TWO_X],
     [undefined, ONE_X],
     [0, ONE_X],
@@ -127,7 +118,7 @@ describe("ManifestProvider", () => {
   ])("requests one scale for sprite DPR %s: the smallest that covers it, else the largest", async (dpr, expected) => {
     const { provider, loaded } = setup();
     await provider.load(dpr);
-    expect([...loaded].sort()).toEqual([...expected].sort());
+    expectFrames(loaded, expected);
   });
 
   it("serves the loaded scale whatever scale a scaled-down scene asks for", async () => {
@@ -148,12 +139,8 @@ describe("ManifestProvider", () => {
   });
 
   it("fetches a higher scale when the scene first needs it, drawing the first until the new one settles", async () => {
-    const f = fakeCanvasFactory();
     const pending: { url: string; resolve: () => void }[] = [];
-    const provider = new ManifestProvider({
-      manifestUrl: URL,
-      fallback: new PlaceholderProvider({ createCanvas: f.create }),
-      fetchJson: async () => FIXTURE,
+    const { provider } = setup({
       loadImage: (url) => new Promise((resolve) => pending.push({ url, resolve: () => resolve({ tag: url } as unknown as CanvasImageSource) })),
     });
     const flush = () => pending.splice(0).forEach((p) => p.resolve());
@@ -165,7 +152,7 @@ describe("ManifestProvider", () => {
 
     const second = provider.load(2);
     await vi.waitFor(() => expect(pending).toHaveLength(4));
-    expect(pending.map((p) => p.url).sort()).toEqual([...TWO_X].sort());
+    expectFrames(pending.map((p) => p.url), TWO_X);
     // Three of four 2x frames in: the scene still draws 1x, not a mix.
     pending.splice(0, 3).forEach((p) => p.resolve());
     await Promise.resolve();
@@ -182,14 +169,14 @@ describe("ManifestProvider", () => {
     await provider.load(2);
     await provider.load(1);
     await provider.load(0.25);
-    expect([...loaded].sort()).toEqual([...TWO_X].sort());
+    expectFrames(loaded, TWO_X);
     expect(tag(provider.get("desk-a", 0, 0.25))).toBe("/iso/props/fixture-orb/0@2x.png");
   });
 
   it("reuses a higher scale that is still loading instead of fetching a lower one", async () => {
     const { provider, loaded } = setup();
     await Promise.all([provider.load(2), provider.load(1)]);
-    expect([...loaded].sort()).toEqual([...TWO_X].sort());
+    expectFrames(loaded, TWO_X);
   });
 
   it("records a frame that fails in a higher scale fetched later", async () => {
@@ -229,7 +216,7 @@ describe("ManifestProvider", () => {
   it("picks the frame for the requested facing and treats a Facing8 as facing 0", async () => {
     const { provider } = setup();
     await provider.load();
-    const img = (f: Parameters<typeof provider.get>[1]) => (provider.get("desk-a", f, 1).image as unknown as { tag: string }).tag;
+    const img = (f: Parameters<typeof provider.get>[1]) => tag(provider.get("desk-a", f, 1));
     expect(img(180)).toBe("/iso/props/fixture-orb/180@1x.png");
     expect(img("se")).toBe("/iso/props/fixture-orb/0@1x.png");
   });
@@ -348,11 +335,11 @@ describe("createAssetProvider", () => {
     await Promise.resolve();
     expect(fetchJson).not.toHaveBeenCalled();
     await assets.load(0.25);
-    expect([...loaded].sort()).toEqual([...ONE_X].sort());
+    expectFrames(loaded, ONE_X);
     await assets.load(1);
     expect(loaded).toHaveLength(4);
     await assets.load(2);
-    expect(loaded.slice(4).sort()).toEqual([...TWO_X].sort());
+    expectFrames(loaded.slice(4), TWO_X);
     expect(fetchJson).toHaveBeenCalledTimes(1);
 
     const none = createAssetProvider({ createCanvas: f.create });

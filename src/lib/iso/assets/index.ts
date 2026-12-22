@@ -8,7 +8,7 @@ import type { IsoProp } from "@/lib/iso/layout";
 export * from "@/lib/iso/assets/types";
 export { PlaceholderProvider, PLACEHOLDER_ASSET_IDS, baseAssetId, snapDpr } from "@/lib/iso/assets/placeholder";
 export { drawContactShadow, footprintRadii } from "@/lib/iso/assets/draw";
-export { ManifestProvider, parseManifest, pickDpr, scaleFrames } from "@/lib/iso/assets/manifest";
+export { ManifestProvider, parseManifest, pickDpr } from "@/lib/iso/assets/manifest";
 export { CharacterProvider, DEFAULT_CHARACTERS_URL, TINT_CACHE_BYTES } from "@/lib/iso/assets/characters";
 
 export const DEFAULT_MANIFEST_URL = "/iso/props/sprites.json";

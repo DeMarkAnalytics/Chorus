@@ -257,7 +257,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     const loop = (now: number) => {
       // A window dragged to another monitor changes the DPR without a resize.
       if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
-      loadProps();
+      // A new width, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.
+      if (dirtyRef.current) loadProps();
       const { collapsed, reducedMotion, roster } = live.current;
       // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
       const clipsDue =

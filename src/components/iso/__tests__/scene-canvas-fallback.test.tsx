@@ -5,9 +5,8 @@ import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
 const assetState = vi.hoisted(() => ({
   failedFrames: [] as string[],
-  // Sprite DPRs the scene asked prop frames for, in order; `onLoad` runs as each request settles.
+  // Sprite DPRs the scene asked prop frames for, in order.
   loads: [] as number[],
-  onLoad: undefined as ((dpr: number) => void) | undefined,
 }));
 vi.mock("@/lib/iso/assets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/iso/assets")>();
@@ -17,7 +16,6 @@ vi.mock("@/lib/iso/assets", async (importOriginal) => {
       provider: new actual.PlaceholderProvider(),
       load: async (dpr: number) => {
         assetState.loads.push(dpr);
-        assetState.onLoad?.(dpr);
       },
       failedFrames: () => assetState.failedFrames,
     }),
@@ -63,9 +61,9 @@ beforeEach(() => {
   frames = [];
   assetState.failedFrames = [];
   assetState.loads = [];
-  assetState.onLoad = undefined;
   resetSceneAssetsForTests();
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => (frames.push(cb), frames.length));
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -88,7 +86,6 @@ describe("SceneCanvas automatic fallback triggers", () => {
   });
 
   it("reports 'render' with the error and stops the loop when drawing throws", () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     const onFallback = vi.fn();
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
     throwing = true;
@@ -99,7 +96,6 @@ describe("SceneCanvas automatic fallback triggers", () => {
   });
 
   it("reports 'sprites' once the assets settle with a failed frame", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     assetState.failedFrames = ["/iso/props/desk-a/0@1x.png"];
     const onFallback = vi.fn();
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
@@ -109,7 +105,6 @@ describe("SceneCanvas automatic fallback triggers", () => {
 
   // The dialog's canvas (900 CSS px here) shows the scene well under the art's size, so 1x frames cover DPR 2 too.
   it.each([1, 2])("asks once, for a scale the 1x frames cover, when the scene is drawn small (DPR %i)", async (dpr) => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     vi.stubGlobal("devicePixelRatio", dpr);
     const onFallback = vi.fn();
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
@@ -123,7 +118,6 @@ describe("SceneCanvas automatic fallback triggers", () => {
   });
 
   it("asks for the scale the renderer draws at: scene scale x DPR", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     vi.stubGlobal("devicePixelRatio", 2);
     const drawn: number[] = [];
     const get = PlaceholderProvider.prototype.get;
@@ -139,7 +133,6 @@ describe("SceneCanvas automatic fallback triggers", () => {
   });
 
   it("asks for nothing before the canvas has a width", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(0);
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} />);
     await act(async () => {});
@@ -148,8 +141,6 @@ describe("SceneCanvas automatic fallback triggers", () => {
   });
 
   it("asks for a higher scale once when a DPR change takes the scene past 1x, and stays isometric when it loads", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
-    // Wide enough to draw the scene at the art's full size.
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(WIDE);
     const onFallback = vi.fn();
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
@@ -165,25 +156,23 @@ describe("SceneCanvas automatic fallback triggers", () => {
   });
 
   it("reports 'sprites' when a frame of a higher scale fetched later fails", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(WIDE);
-    assetState.onLoad = (dpr) => {
-      if (dpr === 2) assetState.failedFrames = ["/iso/props/desk-a/0@2x.png"];
-    };
     const onFallback = vi.fn();
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
     await act(async () => {});
     tick();
     expect(onFallback).not.toHaveBeenCalled();
+    // The 1x frames have settled cleanly; a 2x frame fails once the scene asks for that scale.
+    assetState.failedFrames = ["/iso/props/desk-a/0@2x.png"];
     vi.stubGlobal("devicePixelRatio", 2);
     tick();
     await act(async () => {});
+    expect(assetState.loads).toEqual([1, 2]);
     expect(onFallback).toHaveBeenCalledTimes(1);
     expect(onFallback).toHaveBeenCalledWith("sprites");
   });
 
   it("does not report a late sprite failure after the scene unmounts", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     assetState.failedFrames = ["/iso/props/desk-a/0@1x.png"];
     const onFallback = vi.fn();
     const view = render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
@@ -193,7 +182,6 @@ describe("SceneCanvas automatic fallback triggers", () => {
   });
 
   it("does not fall back when the context exists, drawing succeeds and every sprite loaded", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     const onFallback = vi.fn();
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
     await act(async () => {});
