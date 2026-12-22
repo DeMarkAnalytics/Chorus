@@ -18,14 +18,12 @@ export interface SpriteManifest {
   props: Record<string, { footprint: { w: number; d: number }; frames: Record<string, ManifestFrame> }>;
 }
 
-export type LoadedImage = CanvasImageSource;
-
 export interface ManifestProviderOptions {
   // URL of sprites.json; frame `src` paths are relative to its directory.
   manifestUrl: string;
   fallback: AssetProvider;
   fetchJson?: (url: string) => Promise<unknown>;
-  loadImage?: (url: string) => Promise<LoadedImage>;
+  loadImage?: (url: string) => Promise<CanvasImageSource>;
   // Called once when the manifest itself fails; frame failures are reported through `onWarn` per frame.
   onWarn?: (message: string, error?: unknown) => void;
 }
@@ -68,7 +66,7 @@ function defaultFetchJson(url: string): Promise<unknown> {
   });
 }
 
-function defaultLoadImage(url: string): Promise<LoadedImage> {
+function defaultLoadImage(url: string): Promise<CanvasImageSource> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -82,10 +80,10 @@ export type ManifestStatus = "idle" | "loading" | "ready" | "failed";
 export class ManifestProvider implements AssetProvider {
   status: ManifestStatus = "idle";
   private manifest?: SpriteManifest;
-  private readonly images = new Map<string, LoadedImage | "failed">();
+  private readonly images = new Map<string, CanvasImageSource>();
   private readonly dir: string;
   private readonly fetchJson: (url: string) => Promise<unknown>;
-  private readonly loadImage: (url: string) => Promise<LoadedImage>;
+  private readonly loadImage: (url: string) => Promise<CanvasImageSource>;
   private readonly warn: (message: string, error?: unknown) => void;
   private readonly fallback: AssetProvider;
   private readonly manifestUrl: string;
@@ -123,7 +121,6 @@ export class ManifestProvider implements AssetProvider {
         try {
           this.images.set(f.src, await this.loadImage(url));
         } catch (error) {
-          this.images.set(f.src, "failed");
           this.warn(`Iso sprite ${url} failed to load; using placeholder art for it`, error);
         }
       }),
@@ -131,7 +128,7 @@ export class ManifestProvider implements AssetProvider {
     this.status = "ready";
   }
 
-  /** True when the manifest has a decoded frame for this prop id. */
+  /** True when the loaded manifest lists this prop id (individual frames can still have failed). */
   has(id: string): boolean {
     return this.manifest?.props[id] !== undefined;
   }
@@ -149,7 +146,7 @@ export class ManifestProvider implements AssetProvider {
     const d = pickDpr(dpr, m.dprs);
     const frame = prop.frames[`${f}@${d}`] ?? prop.frames[`0@${d}`];
     const image = frame && this.images.get(frame.src);
-    if (!frame || !image || image === "failed") return undefined;
+    if (!frame || !image) return undefined;
     return { image, w: frame.w, h: frame.h, anchor: { ...frame.anchor }, dpr: d, source: "manifest" };
   }
 }
