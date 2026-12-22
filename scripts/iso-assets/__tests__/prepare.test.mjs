@@ -62,6 +62,17 @@ describe('prepareDoc sizing', () => {
     expect(size(doc).whd.map((v) => +v.toFixed(4))).toEqual([2, 0.02, 2]);
   });
 
+  it('turns the model about y', async () => {
+    const doc = await load();
+    await prepareDoc(doc, { sizing: { method: 'fit height', targetM: [1, 2, 1], rotateYDeg: 90 } });
+    expect(size(doc).whd.map((v) => +v.toFixed(4))).toEqual([1, 2, 2]);
+  });
+
+  it('measures scale and finalM for a new asset that records neither', async () => {
+    const { scale, finalM, ...rest } = HALF;
+    expect(await prepareDoc(await load(), { sizing: rest })).toEqual({ ...rest, scale, finalM });
+  });
+
   it('refuses a GLB that is not the recorded one, an unknown method and a missing record', async () => {
     await expect(prepareDoc(await load(), { sizing: { ...HALF, scale: 0.7 } })).rejects.toThrow(/recorded raw GLB/);
     await expect(prepareDoc(await load(), { sizing: { ...HALF, finalM: [1, 1, 0.9] } })).rejects.toThrow(/prepared size/);
@@ -78,6 +89,15 @@ describe('prepareDoc local edits', () => {
     expect(await texel(doc, 1)).toEqual([104, 56, 45]);
     expect(await texel(doc, 2)).toEqual(CHARCOAL);
     expect(await texel(doc, 3)).toEqual(TEAL);
+  });
+
+  it('recolour leaves texels below minValue or minSaturation and caps the shade at maxShade', async () => {
+    const run = async (match, more) => { const doc = await load(); await prepareDoc(doc, { sizing: HALF, localEdit: edit({ ...RECOLOUR, match: { ...RECOLOUR.match, ...match }, ...more }) }); return doc; };
+    expect(await texel(await run({ minValue: 0.6 }), 1)).toEqual(DARK_RED);
+    const wide = { hue: [0, 360], minValue: 0 };
+    expect(await texel(await run({ ...wide, minSaturation: 0.5 }), 3)).toEqual(TEAL); // saturation 0.44
+    expect(await texel(await run({ ...wide, minSaturation: 0.4 }), 3)).not.toEqual(TEAL);
+    expect(await texel(await run({}, { referenceValue: 0.5, maxShade: 1 }), 0)).toEqual([208, 112, 90]);
   });
 
   it('repaints dark texels flat', async () => {
@@ -105,11 +125,19 @@ describe('prepareDoc local edits', () => {
     const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit(step) });
     await expect(run({ ...DROP_BOX, components: 2 })).rejects.toThrow(/expected 2 component\(s\) with 12 triangles in total, matched \[12\]/);
     await expect(run({ ...DROP_BOX, match: { ...DROP_BOX.match, min: [-0.4, -0.01, -0.02] } })).rejects.toThrow(/no component matched/); // the box cuts through the cable
+    await expect(run({ ...DROP_BOX, match: { ...DROP_BOX.match, max: [-0.2, 0.02, 0.02] } })).rejects.toThrow(/no component matched/);
   });
 
   it('refuses a drop that matches no component, even when the step records none', async () => {
     const empty = { op: 'dropComponent', match: { min: [2, 2, 2], max: [3, 3, 3] }, components: 0, tris: 0 };
     await expect(prepareDoc(await load(), { sizing: HALF, localEdit: edit(empty) })).rejects.toThrow(/dropComponent: no component matched/);
+  });
+
+  it('drops a component after a step that left the mesh unindexed', async () => {
+    const doc = await load();
+    const borrow = { op: 'borrowTexel', match: { min: [-1, -0.01, -1], max: [1, 0.02, 1] }, uv: [0.25, 0.75], faces: 14 };
+    await prepareDoc(doc, { sizing: { ...HALF, finalM: [0.5, 1, 0.5] }, localEdit: edit(borrow, DROP) });
+    expect(glbStats(doc).tris).toBe(12);
   });
 
   it('keeps a recolour or repaint inside its UV rectangle', async () => {
@@ -186,10 +214,57 @@ describe('iso:optimize --prepare', () => {
     await expect(optimizeToManifest({ input, id: 'lamp', assetsDir: dir })).rejects.toThrow(/--prepare/);
   });
 
+  describe('on an entry with only a sizing', () => {
+    const task = (taskId) => ({ ...FIXTURE_META.refine, taskId, credits: 10 });
+    const optimize = async (meta, opts) => {
+      const metaPath = join(dir, 'meta.json');
+      if (meta) writeJson(metaPath, { ...FIXTURE_META, ...meta });
+      return (await optimizeToManifest({ input, id: 'lamp', metaPath: meta && metaPath, prepare: true, assetsDir: dir, ...opts })).entry;
+    };
+    const spent = () => readJson(join(dir, 'manifest.json')).creditsSpent;
+    beforeEach(() => optimize({ sizing: { method: HALF.method, targetM: HALF.targetM }, refine: task('one'), meshyGlbBytes: 9 }, { footprint: '1x1' }));
+
+    it('records the measured size, and refuses to optimize without --prepare', async () => {
+      expect(readJson(join(dir, 'manifest.json')).assets.lamp.sizing).toEqual(HALF);
+      await expect(optimize(undefined, { prepare: false })).rejects.toThrow(/has a sizing in its record/);
+    });
+
+    it('refuses a different raw GLB of the same task, and takes one of a new task', async () => {
+      const io = await makeIO(), doc = await load();
+      doc.getRoot().listMaterials()[0].setRoughnessFactor(0.5);
+      writeFileSync(input, await io.writeBinary(doc));
+      await expect(optimize()).rejects.toThrow(/not the recorded raw GLB of task one/);
+      await expect(optimize({ refine: task('one') })).rejects.toThrow(/not the recorded raw GLB of task one/);
+      await expect(optimize({ refine: task('two') })).rejects.toThrow(/pass --credits-spent/);
+      expect((await optimize({ refine: task('two') }, { creditsSpent: 20 })).raw.sha256).toBe(sha256(readFileSync(input)));
+    });
+
+    it('adds re-texture and discarded credits to creditsSpent once, and clears a field set to null', async () => {
+      expect(spent()).toBe(10);
+      await optimize(undefined, { creditsSpent: 60 }); // 50 spent outside the entries
+      const more = { refine: task('one'), retexture: { credits: 10 }, discarded: [{ attempt: 1, credits: 5 }], meshyGlbBytes: null };
+      const entry = await optimize(more);
+      expect(spent()).toBe(75);
+      expect(entry).not.toHaveProperty('meshyGlbBytes');
+      await optimize(more);
+      expect(spent()).toBe(75);
+    });
+  });
+
   it('rejects a localEdit that only describes the edit in words', () => {
     const bad = (localEdit) => validateEntry('x', { ...FIXTURE_META, localEdit }).filter((e) => e.startsWith('x.localEdit'));
     expect(bad({ credits: 0, what: 'w', why: 'y' })).toHaveLength(1);
     expect(bad(edit())).toHaveLength(1);
     expect(bad(edit(DROP))).toEqual([]);
+    expect(bad(edit({ ...DROP, op: 'dropComponnt' }))).toEqual(['x.localEdit.steps: unknown op "dropComponnt"']);
+  });
+
+  it('rejects a sizing that --prepare could not repeat', () => {
+    const bad = (sizing) => validateEntry('x', { ...FIXTURE_META, sizing }).filter((e) => e.startsWith('x.sizing')).map((e) => e.split(':')[0]);
+    expect(bad(HALF)).toEqual([]);
+    expect(bad({ ...HALF, method: 'by eye' })).toEqual(['x.sizing.method']);
+    expect(bad({ ...HALF, scale: undefined, finalM: [1, 1] })).toEqual(['x.sizing.finalM', 'x.sizing.scale']);
+    expect(bad({ ...HALF, rotateYdeg: 90, rotateXDeg: '90' })).toEqual(['x.sizing.rotateXDeg', 'x.sizing.rotateYdeg']);
+    expect(bad(null)).toHaveLength(4);
   });
 });

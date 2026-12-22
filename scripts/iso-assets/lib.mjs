@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import { recipeProblems } from './prepare.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const DEFAULT_ASSETS_DIR = join(REPO_ROOT, 'assets/iso/props');
@@ -100,8 +101,15 @@ export function validateEntry(id, e) {
     const { what, why, steps } = e.localEdit ?? {};
     if (!isStr(what) || !isStr(why) || !Array.isArray(steps) || !steps.length || !steps.every((s) => isStr(s?.op))) bad('localEdit', 'optional; needs what, why and at least one step with an op, so --prepare can repeat it');
   }
+  if (e.retexture !== undefined && !isNum(e.retexture?.credits)) bad('retexture', 'optional; needs credits');
+  if (e.discarded !== undefined && !(Array.isArray(e.discarded) && e.discarded.every((d) => isNum(d?.credits)))) bad('discarded', 'optional; must be a list of attempts, each with credits');
+  for (const [field, why] of recipeProblems(e)) bad(field, why);
   return errs;
 }
+
+// Credits the entries account for: the kept tasks, a re-texture and discarded attempts.
+export const recordedCredits = (assets) =>
+  Object.values(assets ?? {}).reduce((n, e) => n + [e?.preview, e?.refine, e?.retexture, ...(Array.isArray(e?.discarded) ? e.discarded : [])].reduce((t, x) => t + (x?.credits ?? 0), 0), 0);
 
 export function validateManifest(m) {
   if (!m || typeof m !== 'object') return ['manifest: not an object'];
@@ -111,7 +119,7 @@ export function validateManifest(m) {
   if (!isInt(m.creditsSpent)) errs.push('manifest.creditsSpent: missing or not an integer');
   else {
     if (isInt(m.creditCap) && m.creditsSpent > m.creditCap) errs.push(`manifest.creditsSpent: ${m.creditsSpent} exceeds creditCap ${m.creditCap}`);
-    const recorded = Object.values(m.assets ?? {}).reduce((n, e) => n + (e?.preview?.credits ?? 0) + (e?.refine?.credits ?? 0), 0);
+    const recorded = recordedCredits(m.assets);
     if (m.creditsSpent < recorded) errs.push(`manifest.creditsSpent: ${m.creditsSpent} is below the ${recorded} credits recorded on the assets`);
   }
   if (!m.assets || typeof m.assets !== 'object') errs.push('manifest.assets: missing');

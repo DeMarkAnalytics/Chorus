@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkProps } from '../check.mjs';
+import { getBounds } from '@gltf-transform/core';
 import { EXTMeshGPUInstancing } from '@gltf-transform/extensions';
 import { capProblems, glbStats, makeIO, readJson, validateManifest } from '../lib.mjs';
 import { buildFixtureGlb } from '../make-fixture.mjs';
@@ -10,6 +11,14 @@ import { copyFixture, editJson, flipByte } from './helpers.mjs';
 
 const run = (d) => checkProps({ assetsDir: d.assetsDir, spritesDir: d.spritesDir, rebake: false });
 const sprite = (d) => join(d.spritesDir, 'fixture-orb', '0@1x.png');
+
+describe('iso:check on the committed props (static checks)', () => {
+  it('passes', async () => {
+    const r = await checkProps({ rebake: false });
+    expect(r.errors).toEqual([]);
+    expect(r.totals.assets).toBeGreaterThan(0);
+  }, 60_000);
+});
 
 describe('iso:check on the committed fixture (static checks)', () => {
   it('passes untouched', async () => {
@@ -39,6 +48,26 @@ describe('iso:check on the committed fixture (static checks)', () => {
       const d = copyFixture();
       editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'].mountHeightM = bad; });
       expect((await run(d)).errors.join('\n'), String(bad)).toMatch(/fixture-orb\.mountHeightM/);
+    }
+  });
+
+  it('fails a GLB that is not the size its sizing records', async () => {
+    const d = copyFixture();
+    const glb = await (await makeIO()).read(join(d.assetsDir, 'fixture-orb.glb'));
+    const { min, max } = getBounds(glb.getRoot().listScenes()[0]);
+    const finalM = max.map((v, i) => +(v - min[i]).toFixed(3));
+    const set = (size) => editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'].sizing = { method: 'fit height', targetM: [1, 1, 1], scale: 1, finalM: size }; });
+    set(finalM);
+    expect((await run(d)).errors).toEqual([]);
+    set([finalM[0], finalM[1] + 0.01, finalM[2]]);
+    expect((await run(d)).errors.join('\n')).toMatch(/fixture-orb: GLB measures .* sizing\.finalM says/);
+  });
+
+  it('fails credits that are not numbers', async () => {
+    for (const [field, value] of [['discarded', [{ credits: 'n/a' }]], ['discarded', { credits: 5 }], ['discarded', [{ credits: -5 }]], ['retexture', { credits: '5' }]]) {
+      const d = copyFixture();
+      editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'][field] = value; });
+      expect((await run(d)).errors.join('\n'), JSON.stringify(value)).toMatch(new RegExp(`fixture-orb\\.${field}:`));
     }
   });
 

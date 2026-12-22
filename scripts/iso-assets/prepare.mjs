@@ -2,7 +2,7 @@
 //   sizing          rotate and scale the model to its art-direction size, standing on y = 0 and centred on x/z
 //   localEdit.steps zero-credit repairs, in order: recolour, repaint (both optionally bounded by a UV rectangle), borrowTexel, alignNormals, dropComponent
 import { getBounds } from '@gltf-transform/core';
-import { compactPrimitive, prune, transformMesh, unweld } from '@gltf-transform/functions';
+import { compactPrimitive, prune, transformMesh, unweld, weld } from '@gltf-transform/functions';
 import sharp from 'sharp';
 
 const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -142,6 +142,7 @@ const OPS = {
   // Removes the components that `match` selects, which must be at least one and exactly `components` (default 1) with `tris` triangles in total; then recentres.
   // match is { belowY, reachesX }: wholly below belowY (m) and reaching past x = reachesX; or { min, max }: wholly inside the box (m, after sizing).
   dropComponent: async (doc, { match, tris, components: count = 1 }) => {
+    if (doc.getRoot().listMeshes().some((m) => m.listPrimitives().some((p) => !p.getIndices()))) await doc.transform(weld()); // borrowTexel and alignNormals leave it unindexed
     const [mesh, ...more] = doc.getRoot().listMeshes(), prim = mesh.listPrimitives()[0];
     if (more.length || mesh.listPrimitives().length !== 1) throw new Error('dropComponent: needs a single mesh with one primitive');
     const { idx, rootOf, byRoot } = components(prim);
@@ -163,15 +164,42 @@ const OPS = {
   },
 };
 
-// Applies the entry's recorded sizing and local edits to a raw Meshy document, and checks the result is the recorded size.
+const SIZE_TOLERANCE_M = 0.005; // simplifying a model over the triangle cap can move its bounds slightly
+
+// Problem text when a finished GLB is not the size its sizing records, else null.
+export function sizeProblem(doc, finalM) {
+  const size = sizeOf(doc);
+  return size.every((v, i) => Math.abs(v - finalM?.[i]) <= SIZE_TOLERANCE_M) ? null : `GLB measures ${size.map(round3)} m, the manifest's sizing.finalM says ${finalM}`;
+}
+
+const SIZING_KEYS = ['method', 'targetM', 'scale', 'finalM', 'rotateXDeg', 'rotateYDeg', 'why'];
+const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && n > 0);
+
+// Problems in a recorded recipe, as [field, why] pairs; empty means prepareDoc can repeat it.
+export function recipeProblems({ sizing, localEdit }) {
+  const out = [];
+  if (sizing !== undefined) {
+    if (!Object.hasOwn(FITS, sizing?.method ?? '')) out.push(['sizing.method', `must be one of ${Object.keys(FITS).map((k) => `"${k}"`).join(', ')}`]);
+    for (const k of ['targetM', 'finalM']) if (!isVec3(sizing?.[k])) out.push([`sizing.${k}`, 'needs three numbers > 0 (metres)']);
+    if (!(Number.isFinite(sizing?.scale) && sizing.scale > 0)) out.push(['sizing.scale', 'must be a number > 0']);
+    for (const k of ['rotateXDeg', 'rotateYDeg']) if (sizing?.[k] !== undefined && !Number.isFinite(sizing[k])) out.push([`sizing.${k}`, 'optional; must be a number (degrees)']);
+    for (const k of Object.keys(sizing ?? {})) if (!SIZING_KEYS.includes(k)) out.push([`sizing.${k}`, 'unknown field']);
+  }
+  if (Array.isArray(localEdit?.steps)) for (const s of localEdit.steps) if (!Object.hasOwn(OPS, s?.op ?? '')) out.push(['localEdit.steps', `unknown op "${s?.op}"`]);
+  return out;
+}
+
+// Applies the entry's sizing and local edits to a raw Meshy document. A recorded scale and finalM must match the result;
+// a new asset may leave them out. Returns the sizing with both filled in.
 export async function prepareDoc(doc, { sizing, localEdit }) {
   if (!sizing) throw new Error('the manifest entry has no "sizing" to apply');
   const scale = applySizing(doc, sizing);
-  if (Math.abs(scale - sizing.scale) > 1e-4) throw new Error(`sizing.scale: this GLB needs ${scale.toFixed(4)}, the manifest records ${sizing.scale}; is it the recorded raw GLB?`);
+  if (sizing.scale !== undefined && Math.abs(scale - sizing.scale) > 1e-4) throw new Error(`sizing.scale: this GLB needs ${scale.toFixed(4)}, the manifest records ${sizing.scale}; is it the recorded raw GLB?`);
   for (const step of localEdit?.steps ?? []) {
     if (!Object.hasOwn(OPS, step.op)) throw new Error(`unknown localEdit op "${step.op}"`);
     await OPS[step.op](doc, step);
   }
   const got = sizeOf(doc).map(round3);
-  if (got.some((v, i) => Math.abs(v - sizing.finalM[i]) > 0.0011)) throw new Error(`prepared size ${got} m, the manifest records ${sizing.finalM}`);
+  if (sizing.finalM !== undefined && got.some((v, i) => Math.abs(v - sizing.finalM[i]) > 0.0011)) throw new Error(`prepared size ${got} m, the manifest records ${sizing.finalM}`);
+  return { ...sizing, scale: sizing.scale ?? +scale.toFixed(4), finalM: sizing.finalM ?? got };
 }

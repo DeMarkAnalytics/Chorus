@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, DPRS, FACINGS, ID_RE, capProblems, frameOf, frameSpecs, glbStats, makeIO, parseArgs, readJson, sha256, validateManifest } from './lib.mjs';
 import { CAMERA } from './camera.mjs';
 import { bakeProps } from './bake.mjs';
+import { sizeProblem } from './prepare.mjs';
 
 export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = DEFAULT_SPRITES_DIR, rebake = true } = {}) {
   const errors = [];
@@ -27,10 +28,11 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     totals.glbBytes += buf.length;
     const tooBig = capProblems({ bytes: buf.length });
     if (tooBig.length) { errors.push(...tooBig.map((m) => `${id}: ${m}`)); continue; } // not parsed: an oversized file could exhaust memory
-    let stats = null;
-    try { stats = glbStats(await io.readBinary(new Uint8Array(buf))); } catch (err) { fail(`${id}: GLB does not parse (${err.message})`); }
+    let stats = null, wrongSize = null;
+    try { const doc = await io.readBinary(new Uint8Array(buf)); stats = glbStats(doc); if (e.sizing) wrongSize = sizeProblem(doc, e.sizing.finalM); } catch (err) { fail(`${id}: GLB does not parse (${err.message})`); }
     errors.push(...capProblems({ bytes: buf.length, ...stats }).map((m) => `${id}: ${m}`));
     if (!stats) continue;
+    if (wrongSize) fail(`${id}: ${wrongSize}`);
     const c = e.committed ?? {};
     if (c.sha256 && c.sha256 !== sha256(buf)) fail(`${id}: GLB sha256 differs from the manifest`);
     if (c.bytes !== undefined && c.bytes !== buf.length) fail(`${id}: manifest says ${c.bytes} B, GLB is ${buf.length} B`);
