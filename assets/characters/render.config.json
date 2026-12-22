@@ -1,0 +1,67 @@
+{
+  "character": "base",
+  "glbDir": "assets/characters/base",
+  "outDir": "public/iso/characters",
+  "frame": {
+    "w": 224,
+    "h": 354,
+    "anchorY": 310
+  },
+  "maxAtlasPx": 4096,
+  "views": {
+    "S": 45,
+    "SE": 90,
+    "E": 135,
+    "NE": 180,
+    "N": 225
+  },
+  "encode": {
+    "baseQuality": 80,
+    "maskLevels": 4
+  },
+  "clips": {
+    "walk": {
+      "file": "anim-walk.glb",
+      "start": 0.5,
+      "period": 1.4,
+      "frames": 8
+    },
+    "idle-wait": {
+      "file": "anim-idle-wait.glb",
+      "start": 0.47,
+      "period": 1.5,
+      "frames": 5
+    },
+    "type": {
+      "file": "anim-type.glb",
+      "start": 0,
+      "period": 1,
+      "frames": 6
+    },
+    "read": {
+      "file": "anim-read.glb",
+      "start": 0.1,
+      "period": 1,
+      "frames": 4
+    },
+    "write": {
+      "file": "anim-write.glb",
+      "start": 1.37,
+      "period": 2.1,
+      "frames": 8
+    },
+    "play": {
+      "file": "anim-play.glb",
+      "start": 0.07,
+      "period": 1.17,
+      "frames": 8
+    }
+  },
+  "substitutions": {
+    "type": "text-to-motion: the live library (2026-12-17) has no typing preset (searches: typ, button, keyboard-adjacent). Closest preset, not used: 33 Chair Sit Idle Male.",
+    "read": "text-to-motion: no reading preset (searches: read, book). Closest preset, not used: 32/33 Chair Sit Idle.",
+    "write": "text-to-motion (take 3): no writing/whiteboard preset (searches: writ, point, draw, paint, wip, clean, knock, and the 45 DailyActions/Interacting presets). Closest preset, not used: 310 Talk with Left Hand Raised.",
+    "play": "text-to-motion: no arcade preset (searches: play, game). Only match was 45 Indoor Play (not arcade-specific), not used.",
+    "idle-wait": "preset 243 Idle 3 replaces preset 0 Idle, which turned the hips -82..+12 deg and showed its back mid-loop; presets 11 (arm held out stiffly) and 244 (14 s, head-down fidget) were also tried."
+  }
+}

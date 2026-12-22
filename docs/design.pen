@@ -201662,6 +201662,25 @@
           "cornerRadius": 0
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "pxi110",
+      "name": "Pixel Workspace Iso Characters — Meshy atlases, per-agent tint, 8 headings, name tags",
+      "x": 7448,
+      "y": 40496,
+      "width": 896,
+      "height": 504,
+      "fill": {
+        "type": "image",
+        "enabled": true,
+        "url": "images/pixel-workspace-iso-characters.png",
+        "mode": "fill"
+      },
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": []
     }
   ],
   "themes": {

@@ -6,6 +6,8 @@ import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from 
 import type { ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { getAgentColor } from "@/lib/agent-color";
+import { CLIP_HEAD_M, clipFor } from "@/lib/iso/characters";
+import { hashKey } from "@/lib/pixel-scene-layout";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 
 export interface ZoneLabels {
@@ -51,7 +53,7 @@ const LEADER_MIN_PX = 4;
 export interface Assets {
   // Furniture, floor and walls: placeholder art, with baked sprites over it once loaded.
   props: AssetProvider;
-  // Characters and name tags are always drawn in code.
+  // Characters (the Meshy atlases once loaded, else the 2D placeholder) and name tags, which are drawn in code.
   actors: AssetProvider;
 }
 
@@ -64,8 +66,19 @@ const tagText = (name: string): string => {
 const sceneScale = (view: SceneView): number => view.camera.pxPerM / PX_PER_M;
 
 function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, sy: number, scale: number): void {
-  const r = spriteDrawRect(sprite, sx, sy, scale);
-  ctx.drawImage(sprite.image, r.x, r.y, r.w, r.h);
+  if (!sprite.src && !sprite.flip) {
+    const r = spriteDrawRect(sprite, sx, sy, scale);
+    ctx.drawImage(sprite.image, r.x, r.y, r.w, r.h);
+    return;
+  }
+  // An atlas cell, possibly mirrored about the anchor: draw it relative to the anchor point.
+  ctx.save();
+  ctx.translate(sx, sy);
+  if (sprite.flip) ctx.scale(-1, 1);
+  const r = spriteDrawRect(sprite, 0, 0, scale);
+  const src = sprite.src ?? { x: 0, y: 0 };
+  ctx.drawImage(sprite.image, src.x, src.y, sprite.w, sprite.h, r.x, r.y, r.w, r.h);
+  ctx.restore();
 }
 
 /** The floor tiles: static for a layout and view, so the caller can keep the result as a bitmap. */
@@ -139,9 +152,12 @@ function drawZoneLabels(ctx: CanvasRenderingContext2D, boxes: readonly ZoneLabel
   ctx.restore();
 }
 
-/** Screen rectangle of a name tag sprite placed above the head of an agent standing at (gx, gy). */
-export function nameTagRect(tag: Sprite, gx: number, gy: number, view: SceneView): ScreenRect {
-  const head = gridToScreen(gx, gy, AGENT_HEIGHT_M, view.camera);
+/**
+ * Screen rectangle of a name tag sprite placed above the head of an agent standing at (gx, gy). `headM` is the head's
+ * height in metres: the drawn character's clip height, or the 2D placeholder's when the atlases are not loaded.
+ */
+export function nameTagRect(tag: Sprite, gx: number, gy: number, view: SceneView, headM = AGENT_HEIGHT_M): ScreenRect {
+  const head = gridToScreen(gx, gy, headM, view.camera);
   const r = spriteDrawRect(tag, head.sx, head.sy - TAG_GAP_PX, TAG_SCALE);
   return { x: r.x, y: r.y, w: r.w, h: r.h };
 }
@@ -185,6 +201,8 @@ export function placeNameTags(
   actors: AssetProvider,
   dpr: number,
   labelBoxes: readonly ZoneLabelBox[],
+  // Head height in metres per agent id, as drawn this frame; an agent missing here uses the 2D placeholder's.
+  heads?: ReadonlyMap<string, number>,
 ): Map<string, PlacedTag> {
   const labels = labelBoxes.map((b) => b.rect);
   const declutter = agents.length <= DECLUTTER_MAX_AGENTS;
@@ -194,7 +212,7 @@ export function placeNameTags(
   for (let i = agents.length - 1; i >= 0; i--) {
     const agent = agents[i];
     const sprite = nameTagSprite(actors, agent.name, dpr);
-    const home = nameTagRect(sprite, agent.pose.gx, agent.pose.gy, view);
+    const home = nameTagRect(sprite, agent.pose.gx, agent.pose.gy, view, heads?.get(agent.id));
     // Zone labels are always cleared; other tags only within the lift limit, so a tag never strays far from its agent.
     let rect = liftClearOf(home, labels);
     if (declutter) {
@@ -234,7 +252,14 @@ interface FrameInput {
   // Walls, props and agents in back-to-front order.
   order: readonly (StaticItem | AgentItem)[];
   selected: ReadonlySet<string>;
+  // Clock for character clips (ms); a still scene (reduced motion) passes undefined and holds each clip's first frame.
+  now?: number;
+  // Name tag placement from an earlier frame with the same agents, poses and labels, to reuse instead of re-placing.
+  tags?: Map<string, PlacedTag>;
 }
+
+// Agents do not animate in lockstep: each clip starts at an offset from the agent's key.
+const CLIP_PHASE_MS = 10_000;
 
 /** A thin line from each moved tag straight down to the head it names (a tag slides at most half its width, so it stays above). */
 function drawLeaders(ctx: CanvasRenderingContext2D, tags: Iterable<PlacedTag>): void {
@@ -256,12 +281,13 @@ function drawLeaders(ctx: CanvasRenderingContext2D, tags: Iterable<PlacedTag>): 
  * Walls, props, agents, name tags, then zone labels above everything. The floor is drawn by the caller.
  * Returns each agent's name tag rectangle as drawn, so hit tests target exactly what is on screen.
  */
-export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected }: FrameInput): Map<string, PlacedTag> {
+export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now, tags }: FrameInput): Map<string, PlacedTag> {
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
+  const heads = new Map<string, number>();
   for (const item of order) {
     if (item.kind === "agent") {
-      drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale);
+      heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
       continue;
     }
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
@@ -270,17 +296,31 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
     drawSprite(ctx, assets.props.get(item.assetId, item.facing, spriteDpr), at.sx, at.sy, scale);
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
-  const agents = order.filter((item): item is AgentItem => item.kind === "agent");
-  const placed = placeNameTags(agents, view, assets.actors, dpr, boxes);
+  const placed = tags ?? placeNameTags(order.filter((item): item is AgentItem => item.kind === "agent"), view, assets.actors, dpr, boxes, heads);
   drawLeaders(ctx, placed.values());
   for (const { sprite, rect } of placed.values()) ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
   drawZoneLabels(ctx, boxes);
   return placed;
 }
 
-function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: AgentItem, selected: boolean, actors: AssetProvider, spriteDpr: number, scale: number): void {
+/** Draw one agent and return the height of its head in metres, where its name tag goes. */
+function drawAgent(
+  ctx: CanvasRenderingContext2D,
+  view: SceneView,
+  agent: AgentItem,
+  selected: boolean,
+  actors: AssetProvider,
+  spriteDpr: number,
+  scale: number,
+  now: number | undefined,
+): number {
   const { pose } = agent;
-  const bob = pose.walking && pose.step === 1 ? 0.04 : 0;
+  const clip = clipFor(agent.activity, pose.walking);
+  const timeMs = now === undefined ? 0 : now + (hashKey(agent.id) % CLIP_PHASE_MS);
+  const sprite = actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name), clip, timeMs });
+  const atlas = sprite.source === "character";
+  // The atlas walk cycle carries its own bob; the placeholder block hops instead.
+  const bob = !atlas && pose.walking && pose.step === 1 ? 0.04 : 0;
   const foot = gridToScreen(pose.gx, pose.gy, 0, view.camera);
   drawContactShadow(ctx, 0.5, 0.5, view.camera, foot.sx, foot.sy);
   if (selected) {
@@ -294,5 +334,6 @@ function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: AgentI
     ctx.restore();
   }
   const at = gridToScreen(pose.gx, pose.gy, bob, view.camera);
-  drawSprite(ctx, actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name) }), at.sx, at.sy, scale);
+  drawSprite(ctx, sprite, at.sx, at.sy, scale);
+  return atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M;
 }
