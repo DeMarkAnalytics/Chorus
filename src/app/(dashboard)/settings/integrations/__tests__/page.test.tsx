@@ -209,8 +209,8 @@ describe("integrations settings page", () => {
     await user.click(await screen.findByRole("switch", { name: "Enabled" }));
     await user.click(save());
     expect(await screen.findByRole("alert")).toHaveTextContent(shown);
-    // After a conflict the running config is the other save, not the previous one.
-    if (status === 409) expect(screen.getByRole("alert")).not.toHaveTextContent("still running");
+    // The config changed elsewhere, so the previous one may no longer be running.
+    if (code === "CONFLICT" || message.startsWith("This integration")) expect(screen.getByRole("alert")).not.toHaveTextContent("still running");
   });
 
   it("sends the version returned by the last save", async () => {
