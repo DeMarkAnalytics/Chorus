@@ -318,12 +318,12 @@ describe("Layout", () => {
   };
 
   for (const preset of ["day", "week", "month", "year", "custom"] as const) {
-    it(`puts the ${preset} minutes and hours in one wrapping row`, () => {
+    it(`puts the ${preset} hours beside the minutes in one wrapping row`, () => {
       renderBuilder(preset);
       const [minutes, hours] = [item(grid("minute")), item(grid("hour"))];
       const row = minutes.parentElement!;
       expect(row).toHaveClass("flex", "flex-wrap");
-      expect([...row.children].slice(0, 2)).toEqual([minutes, hours]);
+      expect([...row.children].slice(0, 2)).toEqual([hours, minutes]);
       const needed = units(minutes, "basis-") + units(hours, "basis-") + units(row, "gap-x-");
       const builder = screen.getByRole("group", { name: b.presetLabel }).parentElement!;
       expect(needed).toBeLessThanOrEqual(units(builder, "max-w-"));
@@ -338,7 +338,7 @@ describe("Layout", () => {
     ["custom", "0 9 * * 1-5", ["dayOfWeek"]],
   ] as const)("stacks the other %s grids of %s below at full width", (preset, cron, fields) => {
     renderBuilder(preset, cron);
-    let above = item(grid("hour"));
+    let above = item(grid("minute"));
     for (const field of fields) {
       const below = item(grid(field));
       expect(below).toHaveClass("basis-full");
@@ -349,7 +349,7 @@ describe("Layout", () => {
 
   it("keeps the hour step next to the minutes", () => {
     renderBuilder("day", "7 */6 * * *");
-    expect(item(grid("minute")).nextElementSibling).toBe(item(screen.getByLabelText(b.stepLabel.hour)));
+    expect(item(screen.getByLabelText(b.stepLabel.hour)).nextElementSibling).toBe(item(grid("minute")));
   });
 });
 
