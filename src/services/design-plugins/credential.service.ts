@@ -5,7 +5,7 @@ import { decryptSecret, encryptSecret, getSecretBoxStatus, secretAad, SecretBoxE
 import type { AuthContext } from "@/types/auth";
 import { isProviderEnabled, requireProvider } from "./config.service";
 import type { CredentialActor, CredentialActorType } from "./credential-cleanup";
-import { requireWorkspaceAdmin } from "./permissions";
+import { requireDesignPermission } from "./permissions";
 
 const log = logger.child({ module: "design-plugins" });
 
@@ -53,6 +53,7 @@ function key(companyUuid: string, providerId: string, actor: CredentialActor) {
 }
 
 export async function getOwnCredentialStatus(auth: AuthContext, providerId: string): Promise<CredentialStatus> {
+  requireDesignPermission(auth, "admin");
   const actor = credentialActorOf(auth);
   const row = await prisma.designCredential.findUnique({ where: key(auth.companyUuid, providerId, actor) });
   return toStatus(row);
@@ -64,9 +65,9 @@ export async function listOwnCredentialStatuses(auth: AuthContext): Promise<Map<
   return new Map(rows.map((row) => [row.providerId, toStatus(row)]));
 }
 
-// Workspace admin only: every linked actor for a provider, so a token can be revoked by anyone.
+// Design admin only: list linked actors for provider credential revocation.
 export async function listProviderCredentials(auth: AuthContext, providerId: string): Promise<CredentialStatusWithActor[]> {
-  requireWorkspaceAdmin(auth);
+  requireDesignPermission(auth, "admin");
   requireProvider(providerId);
   const rows = await prisma.designCredential.findMany({
     where: { companyUuid: auth.companyUuid, providerId },
@@ -102,7 +103,7 @@ export interface SetCredentialInput { token?: unknown; scope?: unknown; expiresA
 
 // Sets or replaces the caller's own token. The plaintext is only ever passed to encryptSecret.
 export async function setOwnCredential(auth: AuthContext, providerId: string, input: SetCredentialInput): Promise<CredentialStatus> {
-  if (auth.type === "user") requireWorkspaceAdmin(auth);
+  requireDesignPermission(auth, "admin");
   const actor = credentialActorOf(auth);
   requireProvider(providerId);
   if (!(await isProviderEnabled(auth.companyUuid, providerId))) {
@@ -134,12 +135,11 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
   return toStatus(row);
 }
 
-// Own token by default; naming another actor needs a workspace admin. Idempotent.
+// Own token by default; naming another actor needs a design admin. Idempotent.
 export async function revokeCredential(auth: AuthContext, providerId: string, target?: CredentialActor): Promise<CredentialStatus> {
-  if (auth.type === "user") requireWorkspaceAdmin(auth);
+  requireDesignPermission(auth, "admin");
   const self = credentialActorOf(auth);
   const actor = target ?? self;
-  if (actor.actorType !== self.actorType || actor.actorUuid !== self.actorUuid) requireWorkspaceAdmin(auth);
   await prisma.designCredential.deleteMany({ where: { companyUuid: auth.companyUuid, providerId, ...actor } });
   log.info({ providerId, ...actor, revokedBy: self.actorUuid }, "Design credential revoked");
   return UNLINKED;

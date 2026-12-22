@@ -103,13 +103,21 @@ describe("link routes", () => {
     expect((await session.json()).data).toMatchObject({ editorUrl: expect.stringContaining("/edit"), embedUrl: expect.stringContaining("/embed"), agentConnection: { serverName: "fake-design" } });
   });
 
-  it("answers 403 for an agent without document:write on mutating routes, and lets a reader list", async () => {
+  it("answers 403 for an agent without design:write on mutating routes, and lets a reader list", async () => {
     const link = seedLink();
     as(readOnlyAgent);
+    expect((await postCreate(req("/x", "POST", { proposalUuid: "p1", providerId: "fake", title: "Test" }), noCtx)).status).toBe(403);
+    expect((await postSession(req("/x", "POST"), withId(link.uuid))).status).toBe(403);
     expect((await postLink(req("/api/design/links", "POST", { proposalUuid: "p1", providerId: "fake", url: "x" }), noCtx)).status).toBe(403);
     expect((await deleteLink(req("/x", "DELETE"), withId(link.uuid))).status).toBe(403);
     expect((await postSnapshot(req("/x", "POST"), withId(link.uuid))).status).toBe(403);
     expect((await listLinks(req("/api/design/links?proposalUuid=p1"), noCtx)).status).toBe(200);
+    as({ ...agent, permissions: ["design:write"] });
+    expect((await postSnapshot(req("/x", "POST"), withId(link.uuid))).status).toBe(403);
+    as({ ...agent, permissions: ["document:read", "document:write"] });
+    expect((await listLinks(req("/api/design/links?proposalUuid=p1"), noCtx)).status).toBe(403);
+    expect((await postSnapshot(req("/x", "POST"), withId(link.uuid))).status).toBe(403);
+    expect(agent.permissions).not.toContain("proposal:write");
     as(agent);
     expect((await postSnapshot(req("/x", "POST"), withId(link.uuid))).status).toBe(201);
   });
@@ -140,7 +148,7 @@ describe("snapshot image route", () => {
     expect(res.headers.get("content-security-policy")).toContain("default-src 'none'");
   });
 
-  it("enforces project read access: 404 when the project is hidden, 404 for a missing snapshot, 403 without document:read", async () => {
+  it("enforces project read access: 404 when the project is hidden, 404 for a missing snapshot, 403 without design:read", async () => {
     const uuid = seedImage();
     access.hidden.add(PROJECT);
     expect((await getImage(req("/x"), withId(uuid))).status).toBe(404);
@@ -154,6 +162,9 @@ describe("snapshot image route", () => {
 
   it("the detail route returns tokens and code and never the image", async () => {
     const uuid = seedImage({ tokens: { a: 1 }, code: "x" });
+    as({ ...agent, permissions: ["document:read"] });
+    expect((await getSnapshot(req("/x"), withId(uuid))).status).toBe(403);
+    as(readOnlyAgent);
     const body = await (await getSnapshot(req("/x"), withId(uuid))).text();
     expect(JSON.parse(body).data.snapshot).toMatchObject({ tokens: { a: 1 }, code: "x" });
     expect(body).not.toContain("iVBOR");
