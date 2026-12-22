@@ -41,6 +41,8 @@ const texel = async (doc, band) => {
 // Raw bounds are 2 x 2 x 1 m (x from -1.5 to 0.5).
 const HALF = { method: 'fit height', targetM: [1, 1, 1], scale: 0.5, finalM: [1, 1, 0.5] };
 const DROP = { op: 'dropComponent', match: { belowY: 0.05, reachesX: -0.4 }, tris: 12 };
+// The same cable, selected by a box (m, after HALF sizing: the cable spans x -0.5 to -0.05 on the floor).
+const DROP_BOX = { op: 'dropComponent', match: { min: [-0.51, -0.01, -0.02], max: [-0.04, 0.02, 0.02] }, tris: 12 };
 const RECOLOUR = { op: 'recolour', match: { hue: [327, 33], minSaturation: 0.44, minValue: 0.31 }, to: '#D0705A', referenceValue: 248 / 255, maxShade: 1.15 };
 const edit = (...steps) => ({ credits: 0, what: 'w', why: 'y', steps });
 
@@ -94,6 +96,17 @@ describe('prepareDoc local edits', () => {
     expect([min[0], max[0]].map((v) => +v.toFixed(4))).toEqual([-0.25, 0.25]);
   });
 
+  it('drops the components lying wholly inside a box, and only the recorded number of them', async () => {
+    const doc = await load();
+    await prepareDoc(doc, { sizing: { ...HALF, finalM: [0.5, 1, 0.5] }, localEdit: edit(DROP_BOX) });
+    expect(glbStats(doc).tris).toBe(12);
+    const { min, max } = size(doc);
+    expect([min[0], max[0], max[1]].map((v) => +v.toFixed(4))).toEqual([-0.25, 0.25, 1]);
+    const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit(step) });
+    await expect(run({ ...DROP_BOX, components: 2 })).rejects.toThrow(/expected 2 component\(s\) with 12 triangles in total, matched \[12\]/);
+    await expect(run({ ...DROP_BOX, match: { ...DROP_BOX.match, min: [-0.4, -0.01, -0.02] } })).rejects.toThrow(/matched \[\]/); // the box cuts through the cable
+  });
+
   it('points one box of faces at a single texel', async () => {
     const doc = await load();
     const step = { op: 'borrowTexel', match: { min: [-1, -0.01, -1], max: [1, 0.02, 1] }, uv: [0.25, 0.75] };
@@ -122,7 +135,7 @@ describe('prepareDoc local edits', () => {
   it('fails when a step matches nothing or the wrong thing', async () => {
     const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit(step) });
     await expect(run({ ...RECOLOUR, match: { ...RECOLOUR.match, hue: [200, 220] } })).rejects.toThrow(/no texel matched/);
-    await expect(run({ ...DROP, tris: 11 })).rejects.toThrow(/expected one 11-triangle component/);
+    await expect(run({ ...DROP, tris: 11 })).rejects.toThrow(/expected 1 component\(s\) with 11 triangles in total, matched \[12\]/);
     await expect(run({ op: 'constructor' })).rejects.toThrow(/unknown localEdit op/);
   });
 });

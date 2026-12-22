@@ -136,15 +136,20 @@ const OPS = {
     });
     if (!n) throw new Error('alignNormals: no normal needed it');
   },
-  // Removes the one component lying wholly below belowY (m) and reaching past x = reachesX, which must have exactly `tris` triangles; then recentres.
-  dropComponent: async (doc, { match, tris }) => {
+  // Removes the components that `match` selects, which must be exactly `components` (default 1) with `tris` triangles in total; then recentres.
+  // match is { belowY, reachesX }: wholly below belowY (m) and reaching past x = reachesX; or { min, max }: wholly inside the box (m, after sizing).
+  dropComponent: async (doc, { match, tris, components: count = 1 }) => {
     const [mesh, ...more] = doc.getRoot().listMeshes(), prim = mesh.listPrimitives()[0];
     if (more.length || mesh.listPrimitives().length !== 1) throw new Error('dropComponent: needs a single mesh with one primitive');
     const { idx, rootOf, byRoot } = components(prim);
-    const hits = [...byRoot].filter(([, c]) => c.max[1] < match.belowY && c.min[0] < match.reachesX);
-    if (hits.length !== 1 || hits[0][1].tris !== tris) throw new Error(`dropComponent: expected one ${tris}-triangle component, matched [${hits.map(([, c]) => c.tris)}]`);
+    const selected = match.min
+      ? (c) => c.min.every((v, a) => v >= match.min[a]) && c.max.every((v, a) => v <= match.max[a])
+      : (c) => c.max[1] < match.belowY && c.min[0] < match.reachesX;
+    const hits = [...byRoot].filter(([, c]) => selected(c));
+    if (hits.length !== count || hits.reduce((n, [, c]) => n + c.tris, 0) !== tris) throw new Error(`dropComponent: expected ${count} component(s) with ${tris} triangles in total, matched [${hits.map(([, c]) => c.tris)}]`);
+    const drop = new Set(hits.map(([root]) => root));
     const keep = [];
-    for (let t = 0; t < idx.length; t += 3) if (rootOf(idx[t]) !== hits[0][0]) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    for (let t = 0; t < idx.length; t += 3) if (!drop.has(rootOf(idx[t]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
     const indices = prim.getIndices();
     indices.setArray(new (indices.getArray().constructor)(keep));
     compactPrimitive(prim);
