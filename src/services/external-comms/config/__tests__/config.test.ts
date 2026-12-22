@@ -324,10 +324,18 @@ describe("validation", () => {
     expect(slackSettings().watchdog.errorStormCount).toBe(5);
   });
 
-  it("rejects an unknown field", async () => {
-    const res = await put({ nope: 1 });
+  it("rejects an unknown field without echoing its name", async () => {
+    const res = await put({ [BOT]: "botToken" });
     expect(res.status).toBe(422);
-    expect((await res.json()).error.details.errors.nope).toBe("Unknown field");
+    const text = await res.text();
+    expect(JSON.parse(text).error.details.errors).toEqual({ fields: "Unknown field" });
+    expect(text).not.toContain(BOT);
+  });
+
+  it("rejects a token that is not a valid header value", async () => {
+    const res = await put({ botToken: `${BOT}\u0000` });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.details.errors.botToken).toBe("Bot tokens start with xoxb-");
   });
 
   it("requires tokens and an admin user while enabled, and a retry range that makes sense", async () => {

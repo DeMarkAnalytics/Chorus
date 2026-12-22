@@ -63,8 +63,9 @@ export const SLACK_FIELDS: ConfigField[] = [
     table: true, default: {}, mapValue: "user",
     keyPattern: /^[UW][A-Z0-9]{2,32}$/, patternHint: "Use a Slack member ID such as U0123ABCD", valuePattern: new RegExp(`^${UUID}$`, "i"),
   }),
-  field("tokens", "botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-\S+$/, patternHint: "Bot tokens start with xoxb-" }),
-  field("tokens", "appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-\S+$/, patternHint: "App-level tokens start with xapp-" }),
+  // Printable ASCII only: the Slack client logs the whole token when it is not a valid header value.
+  field("tokens", "botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-[\x21-\x7e]+$/, patternHint: "Bot tokens start with xoxb-" }),
+  field("tokens", "appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-[\x21-\x7e]+$/, patternHint: "App-level tokens start with xapp-" }),
 ];
 
 function validateSlack(values: Record<string, unknown>): FieldErrors {

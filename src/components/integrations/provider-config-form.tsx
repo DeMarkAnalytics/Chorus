@@ -17,10 +17,12 @@ import { Notice } from "./notice";
 import { translateServerMessage } from "./server-messages";
 
 // `unconfirmed`: no usable answer came back, so the save may or may not have been applied.
-interface Failure { message?: string; unconfirmed?: boolean; fields: Record<string, string> }
+// `conflict`: someone else saved, so the previous config may no longer be the running one.
+interface Failure { message?: string; unconfirmed?: boolean; conflict?: boolean; fields: Record<string, string> }
 type ApiError = { code?: string; message?: string; details?: { errors?: Record<string, string> } };
 
 const USER_PAGE = 100;
+const NOT_BOUND = "This integration is not available to this workspace";
 
 async function loadUsers(): Promise<UserOption[]> {
   const users: UserOption[] = [];
@@ -113,8 +115,8 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
         .filter(([key]) => known.has(key)).map(([key, message]) => [key, translateServerMessage(message, ti)]));
       if (Object.keys(fields).length) setFailure({ fields });
       else if (response.status === 401) setFailure({ fields, message: ti("signInAgain") });
-      else if (response.status === 403) setFailure({ fields, message: ti("denied") });
-      else if (response.status < 500 && error.message) setFailure({ fields, message: translateServerMessage(error.message, ti) });
+      else if (response.status === 403) setFailure({ fields, message: ti(error.message === NOT_BOUND ? `${view.provider}.unavailable` : "denied") });
+      else if (response.status < 500 && error.message) setFailure({ fields, message: translateServerMessage(error.message, ti), conflict: error.code === "CONFLICT" });
       else setFailure({ fields, unconfirmed: true });
     } catch {
       setFailure({ fields: {}, unconfirmed: true });
@@ -139,7 +141,7 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
         {failure?.unconfirmed ? <Notice tone="error" title={ti("unconfirmedTitle")}><p>{ti("unconfirmed")}</p></Notice> : failure && (
           <Notice tone="error" title={errorCount ? ti("notSavedFields", { count: errorCount }) : ti("notSaved")}>
             {failure.message ? <p>{failure.message}</p> : null}
-            <p>{errorCount ? ti("stillRunningFix", { name, count: errorCount }) : ti("stillRunning", { name })}</p>
+            {failure.conflict ? null : <p>{errorCount ? ti("stillRunningFix", { name, count: errorCount }) : ti("stillRunning", { name })}</p>}
           </Notice>
         )}
 

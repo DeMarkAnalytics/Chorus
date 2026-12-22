@@ -163,15 +163,13 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   const before = resolveWithTables(decl, current, currentTables);
   const sourceOf = new Map(before.map(entry => [entry.field.key, entry.source]));
 
-  // Null-prototype maps: a key such as "__proto__" must register as an error, not vanish.
-  const unknown: FieldErrors = Object.create(null);
-  const envSet: FieldErrors = Object.create(null);
+  // Unknown names are not echoed: a token sent as a name would reach the response and the logs.
+  if (Object.keys(patch).some(key => !known.has(key))) throw failure(422, "VALIDATION_ERROR", "Unknown field", { fields: "Unknown field" });
+  const envSet: FieldErrors = {};
   for (const key of Object.keys(patch)) {
-    const field = known.get(key);
-    if (!field) unknown[key] = "Unknown field";
-    else if (sourceOf.get(key) === "env") envSet[key] = `Set by the ${field.envVar} environment variable; change it in the deployment environment`;
+    const field = known.get(key)!;
+    if (sourceOf.get(key) === "env") envSet[key] = `Set by the ${field.envVar} environment variable; change it in the deployment environment`;
   }
-  if (Object.keys(unknown).length) throw failure(422, "VALIDATION_ERROR", "Unknown field", unknown);
   if (Object.keys(envSet).length) throw failure(409, "ENV_OVERRIDE", "A field is set by the environment and cannot be changed here", envSet);
 
   const writesSecret = Object.entries(patch).filter(([key, value]) => known.get(key)!.type === "secret" && value !== null);

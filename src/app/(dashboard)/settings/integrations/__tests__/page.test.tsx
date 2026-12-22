@@ -52,6 +52,7 @@ const messages = { en, zh };
 const mount = (locale: keyof typeof messages = "en") =>
   render(<NextIntlClientProvider locale={locale} timeZone="UTC" messages={messages[locale]}><IntegrationsSettingsPage /></NextIntlClientProvider>);
 const writes = () => authFetch.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(init.body).fields);
+const versions = () => authFetch.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(init.body).updatedAt);
 const row = (key: string) => within(document.querySelector<HTMLElement>(`[data-field="${key}"]`)!);
 const save = () => screen.getByRole("button", { name: "Save changes" });
 
@@ -199,6 +200,7 @@ describe("integrations settings page", () => {
   it.each([
     [401, "UNAUTHORIZED", "Authentication required", "Sign in again"],
     [403, "FORBIDDEN", "Workspace admin access required", "Only workspace admins"],
+    [403, "FORBIDDEN", "This integration is not available to this workspace", "EXTERNAL_COMMS_SLACK_COMPANY_UUID"],
     [409, "CONFLICT", "The configuration changed while saving; reload and retry", "reload and retry"],
   ])("explains a %d on save", async (status, code, message, shown) => {
     const user = setup();
@@ -207,6 +209,20 @@ describe("integrations settings page", () => {
     await user.click(await screen.findByRole("switch", { name: "Enabled" }));
     await user.click(save());
     expect(await screen.findByRole("alert")).toHaveTextContent(shown);
+    // After a conflict the running config is the other save, not the previous one.
+    if (status === 409) expect(screen.getByRole("alert")).not.toHaveTextContent("still running");
+  });
+
+  it("sends the version returned by the last save", async () => {
+    const user = setup();
+    put = () => ok(slackView({ updatedAt: "2026-12-22T09:00:00.000Z" }));
+    mount();
+    await user.click(await screen.findByRole("switch", { name: "Enabled" }));
+    await user.click(save());
+    await waitFor(() => expect(save()).toBeDisabled());
+    await user.click(screen.getByRole("switch", { name: "Enabled" }));
+    await user.click(save());
+    await waitFor(() => expect(versions()).toEqual(["2026-12-21T21:10:00.000Z", "2026-12-22T09:00:00.000Z"]));
   });
 
   it("can discard a failure after the edit is undone, and an emptied default", async () => {
@@ -230,19 +246,19 @@ describe("integrations settings page", () => {
 
   it("sends the version it loaded, and follows the live connection without dropping edits", async () => {
     const intervals = vi.spyOn(globalThis, "setInterval");
-    let connection = "disconnected";
-    const user = setup(null, { [URL]: () => ok(slackView({ connection })) });
+    let current = slackView({ connection: "disconnected" });
+    const user = setup(null, { [URL]: () => ok(current) });
     mount();
     await screen.findByText("Not connected");
     await user.type(screen.getByLabelText("Ops entity"), "task:x");
-    connection = "connected";
+    // Another admin saved meanwhile: adopting that version here would let this page overwrite it.
+    current = slackView({ connection: "connected", updatedAt: "2026-12-22T09:00:00.000Z" });
     const refresh = intervals.mock.calls.find(([, delay]) => delay === 10_000)![0] as () => Promise<void>;
     await act(async () => { await refresh(); });
     expect(screen.getByText("Connected · Socket Mode")).toBeInTheDocument();
     expect(screen.getByLabelText("Ops entity")).toHaveValue("task:x");
     await user.click(save());
-    const [, init] = authFetch.mock.calls.find(([, options]) => options?.method === "PUT")!;
-    expect(JSON.parse(init.body).updatedAt).toBe("2026-12-21T21:10:00.000Z");
+    expect(versions()).toEqual(["2026-12-21T21:10:00.000Z"]);
     intervals.mockRestore();
   });
 
