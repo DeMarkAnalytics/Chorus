@@ -71,6 +71,13 @@ describe("iso/depth", () => {
     expect(ids(sortDrawables([chair, { id: "point", gx: 0.5, gy: 1.5 }]))).toEqual([chair.id, "point"]);
   });
 
+  it("puts a small prop in front of the larger footprint it overlaps even when its centre is nearer the back", () => {
+    const rug = { id: "rug", gx: 2, gy: 2, w: 4, d: 4 };
+    const plant = { id: "plant", gx: 1, gy: 1, w: 0.5, d: 0.5 };
+    expect(plant.gx + plant.gy).toBeLessThan(rug.gx + rug.gy);
+    expect(ids(sortDrawables([plant, rug]))).toEqual(["rug", "plant"]);
+  });
+
   it("is independent of input order", () => {
     const list: Drawable[] = [
       { id: "desk", gx: 5, gy: 5, w: 4, d: 1 },

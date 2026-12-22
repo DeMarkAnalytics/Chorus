@@ -22,13 +22,12 @@ describe("iso/layout capacity", () => {
   it("treats a bad count as empty", () => {
     expect(layoutCapacity(-3)).toBe(MIN_CAPACITY);
     expect(layoutCapacity(Number.NaN)).toBe(MIN_CAPACITY);
-    expect(layoutCapacity(Infinity)).toBe(MIN_CAPACITY);
     expect(layoutCapacity(20.9)).toBe(22);
   });
 
   it("clamps a huge count instead of building an unbounded scene", () => {
     const cap = layoutCapacity(MAX_AGENTS);
-    for (const n of [MAX_AGENTS + 1, 1e9, 1e308]) expect(layoutCapacity(n)).toBe(cap);
+    for (const n of [MAX_AGENTS + 1, 1e9, 1e308, Infinity]) expect(layoutCapacity(n)).toBe(cap);
     expect(buildLayout(1e308).capacity).toBe(cap);
   });
 
@@ -49,10 +48,10 @@ describe("iso/layout geometry", () => {
   it("never puts two slots on one tile or a slot on a blocked tile", () => {
     for (const n of [0, 1, 20, 21, 60]) {
       const layout = buildLayout(n);
-      const seen = new Set<string>();
+      const seen = new Set<number>();
       for (const id of ZONE_ORDER) {
         for (const s of layout.zones[id].slots) {
-          const k = `${id}@${s.tx},${s.ty}`;
+          const k = tileKey(s.tx, s.ty);
           expect(seen.has(k)).toBe(false);
           seen.add(k);
           expect(layout.walkable.has(tileKey(s.tx, s.ty))).toBe(true);

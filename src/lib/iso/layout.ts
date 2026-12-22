@@ -115,7 +115,7 @@ const CORRIDOR_ROWS = 1;
 
 /** Slots per zone for `onlineCount` agents: 10% headroom in integer maths (20 * 1.1 is not exactly 22 in floats). */
 export function layoutCapacity(onlineCount: number): number {
-  const count = Number.isFinite(onlineCount) ? Math.min(MAX_AGENTS, Math.max(0, Math.floor(onlineCount))) : 0;
+  const count = Number.isNaN(onlineCount) ? 0 : Math.min(MAX_AGENTS, Math.max(0, Math.floor(onlineCount)));
   return Math.max(MIN_CAPACITY, Math.ceil((count * 11) / 10));
 }
 

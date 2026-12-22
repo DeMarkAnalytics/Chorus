@@ -57,7 +57,8 @@ function drawOrder(a: Box, b: Box): -1 | 0 | 1 {
     const last = (xAfter && !yBefore) || (yAfter && !xBefore);
     return first === last ? 0 : first ? -1 : 1;
   }
-  // Footprints overlap: the lower one is behind; at one height the occupant (smaller footprint) is in front.
+  // Footprints overlap: the lower one is behind; at one height the smaller footprint (an occupant, so it must be
+  // smaller than its seat) is in front.
   if (a.z !== b.z) return a.z < b.z ? -1 : 1;
   return a.area === b.area ? 0 : a.area > b.area ? -1 : 1;
 }
