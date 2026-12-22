@@ -1,36 +1,48 @@
 {
-  "from": 2,
-  "to": 1,
-  "devicePixelRatioAfter": 1,
+  "from": 1,
+  "to": 2,
+  "agents": 20,
+  "devicePixelRatioAfter": 2,
+  "sceneScale": 0.1077,
+  "sceneScaleTimesDpr": {
+    "before": 0.108,
+    "after": 0.215
+  },
   "caption": "20 agents",
   "flatView": false,
   "notice": [],
   "beforeChange": {
     "props1x": {
+      "files": 92,
+      "bytes": 2660536,
+      "wire": 2686380,
+      "not200": 0
+    },
+    "props2x": {
       "files": 0,
       "bytes": 0,
       "wire": 0,
       "not200": 0
     },
-    "props2x": {
-      "files": 92,
-      "bytes": 8595286,
-      "wire": 8621221,
+    "characterPngs": {
+      "files": 2,
+      "bytes": 1067429,
+      "wire": 1067995,
       "not200": 0
     },
-    "allPngs": {
-      "files": 94,
-      "bytes": 9662715,
-      "wire": 9689216,
+    "manifests": {
+      "files": 2,
+      "bytes": 75380,
+      "wire": 13724,
       "not200": 0
     }
   },
   "afterChange": {
-    "requests": 92,
+    "requests": 0,
     "props1x": {
-      "files": 92,
-      "bytes": 2660536,
-      "wire": 2686380,
+      "files": 0,
+      "bytes": 0,
+      "wire": 0,
       "not200": 0
     },
     "props2x": {
@@ -52,10 +64,11 @@
       "not200": 0
     }
   },
-  "blitsIn1500msAfter": {
-    "1x": 1078,
+  "blitsIn2500msAfter": {
+    "1x": 4004,
     "2x": 0,
     "characters": 0,
-    "other": 0
+    "other": 0,
+    "sceneScale": 0.1077
   }
 }

@@ -1,8 +1,14 @@
 {
-  "from": 1,
-  "to": 2,
-  "devicePixelRatioAfter": 2,
-  "caption": "20 agents",
+  "from": 2,
+  "to": 7,
+  "agents": 3,
+  "devicePixelRatioAfter": 7,
+  "sceneScale": 0.1527,
+  "sceneScaleTimesDpr": {
+    "before": 0.305,
+    "after": 1.069
+  },
+  "caption": "3 agents",
   "flatView": false,
   "notice": [],
   "beforeChange": {
@@ -18,10 +24,16 @@
       "wire": 0,
       "not200": 0
     },
-    "allPngs": {
-      "files": 94,
-      "bytes": 3727965,
-      "wire": 3754375,
+    "characterPngs": {
+      "files": 2,
+      "bytes": 1067429,
+      "wire": 1067995,
+      "not200": 0
+    },
+    "manifests": {
+      "files": 2,
+      "bytes": 75380,
+      "wire": 13724,
       "not200": 0
     }
   },
@@ -52,10 +64,11 @@
       "not200": 0
     }
   },
-  "blitsIn1500msAfter": {
-    "1x": 924,
-    "2x": 0,
+  "blitsIn2500msAfter": {
+    "1x": 0,
+    "2x": 700,
     "characters": 0,
-    "other": 0
+    "other": 0,
+    "sceneScale": 0.1527
   }
 }

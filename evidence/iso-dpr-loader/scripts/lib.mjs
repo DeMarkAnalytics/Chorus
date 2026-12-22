@@ -10,8 +10,18 @@ export function sql(text, vars = []) {
   return execFileSync("docker", ["exec", "-i", "marvin-iso-layout-pg", "psql", "-U", "postgres", "-d", "dprloader", "-At", "-v", "ON_ERROR_STOP=1", ...vars.flatMap((v) => ["-v", v])], { input: text, encoding: "utf8" });
 }
 
-// Keep sessions and reported activities fresh (reported TTL is 15 min).
-export const touch = () => sql(`UPDATE "AgentSession" SET "lastActiveAt"=now(), "reportedActivityAt"=now(), "updatedAt"=now(); UPDATE "Agent" SET "lastActiveAt"=now();`);
+/**
+ * Show the first `n` seeded agents (by name) and hide the rest: hidden sessions are closed with old timestamps.
+ * Also keeps the shown ones fresh (the reported-activity TTL is 15 min).
+ */
+export const roster = (n) => sql(`
+  WITH r AS (SELECT s.uuid AS s, a.uuid AS a, row_number() OVER (ORDER BY a.name) AS rn FROM "AgentSession" s JOIN "Agent" a ON a.uuid = s."agentUuid")
+  UPDATE "AgentSession" s SET status = CASE WHEN r.rn <= ${n} THEN 'active' ELSE 'closed' END,
+    "lastActiveAt" = CASE WHEN r.rn <= ${n} THEN now() ELSE now() - interval '2 days' END,
+    "reportedActivityAt" = CASE WHEN r.rn <= ${n} THEN now() ELSE now() - interval '2 days' END, "updatedAt" = now()
+  FROM r WHERE r.s = s.uuid;
+  WITH r AS (SELECT uuid, row_number() OVER (ORDER BY name) AS rn FROM "Agent")
+  UPDATE "Agent" a SET "lastActiveAt" = CASE WHEN r.rn <= ${n} THEN now() ELSE now() - interval '2 days' END FROM r WHERE r.uuid = a.uuid;`);
 
 export async function launch({ dpr = 1, theme = "light", viewport = { width: 1440, height: 1000 } } = {}) {
   const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", headless: true });
@@ -65,13 +75,18 @@ export function summarize(rows) {
 /** Init script: note which image files are blitted to any 2D canvas (the scene and its cached floor). */
 export function watchBlits(ctx) {
   return ctx.addInitScript(() => {
-    const seen = (window.__blits = { "1x": 0, "2x": 0, characters: 0, other: 0 });
+    // `sceneScale` is CSS px per 1x art px, read from the last prop frame drawn.
+    const seen = (window.__blits = { "1x": 0, "2x": 0, characters: 0, other: 0, sceneScale: null });
     const hook = (proto) => {
       const draw = proto.drawImage;
       proto.drawImage = function (img, ...a) {
         if (img instanceof HTMLImageElement) {
           const s = img.src;
-          if (s.includes("/iso/props/")) seen[s.endsWith("@2x.png") ? "2x" : s.endsWith("@1x.png") ? "1x" : "other"]++;
+          if (s.includes("/iso/props/")) {
+            const two = s.endsWith("@2x.png");
+            seen[two ? "2x" : s.endsWith("@1x.png") ? "1x" : "other"]++;
+            if (a.length === 4 && img.naturalWidth) seen.sceneScale = +((a[2] / img.naturalWidth) * (two ? 2 : 1)).toFixed(4);
+          }
           else if (s.includes("/iso/characters/")) seen.characters++;
           else seen.other++;
         }

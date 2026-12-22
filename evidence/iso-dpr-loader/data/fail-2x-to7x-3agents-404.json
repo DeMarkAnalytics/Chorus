@@ -1,18 +1,23 @@
 {
   "dpr": 2,
-  "how": "abort",
+  "agents": 3,
+  "how": "404",
+  "switchTo": 7,
   "blocked": [
     "props/desk-b/90@2x.png"
   ],
-  "devicePixelRatio": 2,
+  "beforeSwitch": {
+    "flatView": false,
+    "notice": []
+  },
+  "devicePixelRatio": 7,
   "flatView": true,
   "notice": [
     "Showing the flat view: some workspace art failed to load. Your Pixel View setting is unchanged."
   ],
-  "caption": "",
-  "requested": {
-    "props1x": 0,
-    "props2x": 91
+  "responses": {
+    "props1x": 92,
+    "props2x": 92
   },
   "spriteLog": [
     {

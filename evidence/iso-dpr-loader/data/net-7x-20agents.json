@@ -1,9 +1,16 @@
 {
-  "dpr": 2,
-  "devicePixelRatio": 2,
+  "dpr": 7,
+  "agents": 20,
+  "devicePixelRatio": 7,
   "caption": "20 agents",
+  "canvasCss": {
+    "width": 860,
+    "height": 484
+  },
   "flatView": false,
   "notice": [],
+  "sceneScale": 0.1077,
+  "sceneScaleTimesDpr": 0.754,
   "requested": {
     "total": 96,
     "at1x": 0,
@@ -48,16 +55,15 @@
     }
   },
   "cap": {
-    "ceiling": 10800000,
-    "spritePngBytes": 9662715,
-    "within": true,
-    "headroom": 1137285
+    "ceiling": null,
+    "spritePngBytes": 9662715
   },
   "blitsIn1500ms": {
     "1x": 0,
-    "2x": 2618,
+    "2x": 1694,
     "characters": 0,
-    "other": 0
+    "other": 0,
+    "sceneScale": 0.1077
   },
   "console": [],
   "files": [

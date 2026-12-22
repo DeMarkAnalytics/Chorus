@@ -1,14 +1,14 @@
-// One prop frame of the scale in use fails: the view falls back to flat and shows the notice.
-// usage: node fail.mjs <dpr> <404|abort> [switchToDpr]
-import { launch, openWorkspace, caption, touch, recordIso, summarize } from "./lib.mjs";
+// One prop frame of the scale being loaded fails: the view falls back to flat and shows the notice.
+// usage: node fail.mjs <dpr> <agents> <404|abort> <blockedScale> [switchToDpr]
+import { launch, openWorkspace, caption, roster, recordIso, summarize } from "./lib.mjs";
 import { writeFileSync } from "node:fs";
 
 const dpr = Number(process.argv[2] ?? "1");
-const how = process.argv[3] ?? "404";
-const switchTo = process.argv[4] ? Number(process.argv[4]) : undefined;
-// The frame blocked belongs to the scale that loads last in the run.
-const scale = switchTo ?? dpr;
-touch();
+const agents = Number(process.argv[3] ?? "20");
+const how = process.argv[4] ?? "404";
+const scale = Number(process.argv[5] ?? "1");
+const switchTo = process.argv[6] ? Number(process.argv[6]) : undefined;
+roster(agents);
 const { browser, ctx } = await launch({ dpr });
 const page = await ctx.newPage();
 const log = [];
@@ -24,23 +24,21 @@ await page.waitForTimeout(8000);
 const stage1 = { flatView: (await canvas.count()) === 0, notice: await dialog.locator('[role="status"]').allInnerTexts() };
 if (switchTo) {
   await net.cdp.send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 1000, deviceScaleFactor: switchTo, mobile: false });
-  await page.waitForTimeout(8000);
+  await page.waitForTimeout(10000);
 }
-const tag = `fail-${dpr}x${switchTo ? `-to${switchTo}x` : ""}-${how}`;
-// Read before the screenshot: taking one puts the context's own device scale factor back.
+const tag = `fail-${dpr}x${switchTo ? `-to${switchTo}x` : ""}-${agents}agents-${how}`;
 const dprNow = await page.evaluate(() => window.devicePixelRatio);
-await dialog.screenshot({ path: `out/${tag}.png` });
+const flatView = (await canvas.count()) === 0;
+const notice = await dialog.locator('[role="status"]').allInnerTexts();
 const s = summarize(net.rows());
 const result = {
-  dpr, how, switchTo, blocked,
+  dpr, agents, how, switchTo, blocked,
   beforeSwitch: switchTo ? stage1 : undefined,
-  devicePixelRatio: dprNow,
-  flatView: (await canvas.count()) === 0,
-  notice: await dialog.locator('[role="status"]').allInnerTexts(),
-  caption: await caption(dialog),
-  requested: { props1x: s.props1x.files, props2x: s.props2x.files },
+  devicePixelRatio: dprNow, flatView, notice,
+  responses: { props1x: s.props1x.files, props2x: s.props2x.files },
   spriteLog: log.filter((l) => /sprite|Iso/i.test(l.text)),
 };
+if (!switchTo) await dialog.screenshot({ path: `out/${tag}.png` });
 writeFileSync(`out/${tag}.json`, JSON.stringify(result, null, 2));
-console.log(JSON.stringify(result, null, 1));
+console.log(JSON.stringify(result));
 await browser.close();

@@ -1,5 +1,6 @@
 {
   "dpr": 1,
+  "agents": 20,
   "how": "404",
   "blocked": [
     "props/desk-b/90@1x.png"
@@ -9,8 +10,7 @@
   "notice": [
     "Showing the flat view: some workspace art failed to load. Your Pixel View setting is unchanged."
   ],
-  "caption": "",
-  "requested": {
+  "responses": {
     "props1x": 92,
     "props2x": 0
   },
