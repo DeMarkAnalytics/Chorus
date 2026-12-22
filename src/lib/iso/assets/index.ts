@@ -8,7 +8,7 @@ import type { IsoProp } from "@/lib/iso/layout";
 export * from "@/lib/iso/assets/types";
 export { PlaceholderProvider, PLACEHOLDER_ASSET_IDS, baseAssetId, snapDpr } from "@/lib/iso/assets/placeholder";
 export { drawContactShadow, footprintRadii } from "@/lib/iso/assets/draw";
-export { ManifestProvider, parseManifest, pickDpr } from "@/lib/iso/assets/manifest";
+export { ManifestProvider, parseManifest, pickDpr, scaleFrames } from "@/lib/iso/assets/manifest";
 export { CharacterProvider, DEFAULT_CHARACTERS_URL, TINT_CACHE_BYTES } from "@/lib/iso/assets/characters";
 
 export const DEFAULT_MANIFEST_URL = "/iso/props/sprites.json";
@@ -35,22 +35,26 @@ export const wallAssetId = (height: "full" | "half") => `wall-${height}` as cons
 export interface CreateAssetProviderOptions extends PlaceholderOptions {
   // Omit to use the placeholder art alone.
   manifest?: Pick<ManifestProviderOptions, "manifestUrl" | "fetchJson" | "loadImage" | "onWarn"> | boolean;
+  // Device pixel ratio to load baked frames for (default 1); `load()` follows a later change.
+  dpr?: number;
 }
 
 export interface IsoAssets {
   provider: AssetProvider;
-  // Resolves once the manifest and its frames are loaded or have failed; never rejects.
+  // Resolves once the manifest and the frames for the initial device pixel ratio are loaded or have failed; never rejects.
   ready: Promise<void>;
-  // Frame URLs the manifest listed that failed to load; read after `ready`. Empty without a manifest.
+  // Load the frames for another device pixel ratio (a no-op for a scale already requested); settles like `ready`.
+  load: (dpr: number) => Promise<void>;
+  // Frame URLs requested so far that failed to load; read after `ready` or `load()`. Empty without a manifest.
   failedFrames: () => readonly string[];
 }
 
-/** Placeholder art immediately; with `manifest`, Meshy sprites replace it per asset as they load. */
+/** Placeholder art immediately; with `manifest`, Meshy sprites of the scale for `dpr` replace it per asset as they load. */
 export function createAssetProvider(options: CreateAssetProviderOptions = {}): IsoAssets {
   const placeholder = new PlaceholderProvider({ createCanvas: options.createCanvas });
-  if (!options.manifest) return { provider: placeholder, ready: Promise.resolve(), failedFrames: () => [] };
+  if (!options.manifest) return { provider: placeholder, ready: Promise.resolve(), load: () => Promise.resolve(), failedFrames: () => [] };
   const m = options.manifest === true ? {} : options.manifest;
   const provider = new ManifestProvider({ manifestUrl: DEFAULT_MANIFEST_URL, ...m, fallback: placeholder });
-  return { provider, ready: provider.load(), failedFrames: () => provider.failedFrames };
+  return { provider, ready: provider.load(options.dpr), load: (dpr) => provider.load(dpr), failedFrames: () => provider.failedFrames };
 }
 export { clipGraphemes } from "@/lib/iso/assets/text";

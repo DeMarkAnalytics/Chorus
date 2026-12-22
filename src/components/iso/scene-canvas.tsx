@@ -51,22 +51,30 @@ interface FrameCache {
 
 const poseKey = (poses: readonly AgentPose[]) => poses.map((p) => `${p.key}:${p.gx}:${p.gy}:${p.facing}:${p.walking}`).join("|");
 
+const deviceDpr = () => window.devicePixelRatio || 1;
+
 // One provider pair for the page: furniture and characters fall back to placeholder art until (and unless) the
 // baked sprites and character atlases load. A character atlas failure keeps the iso view (agents draw as 2D sprites);
-// only prop frames count toward the flat-view fallback.
+// only prop frames count toward the flat-view fallback. Prop frames load for one device pixel ratio at a time.
 let sharedAssets:
-  | { assets: Assets; characters: CharacterProvider; ready: Promise<void>; charactersReady: Promise<void>; failedFrames: () => readonly string[] }
+  | {
+      assets: Assets;
+      characters: CharacterProvider;
+      loadProps: (dpr: number) => Promise<void>;
+      charactersReady: Promise<void>;
+      failedFrames: () => readonly string[];
+    }
   | undefined;
 function getAssets() {
   sharedAssets ??= (() => {
     // eslint-disable-next-line no-console
-    const props = createAssetProvider({ manifest: { manifestUrl: DEFAULT_MANIFEST_URL, onWarn: (m) => console.debug(m) } });
+    const props = createAssetProvider({ dpr: deviceDpr(), manifest: { manifestUrl: DEFAULT_MANIFEST_URL, onWarn: (m) => console.debug(m) } });
     // eslint-disable-next-line no-console
     const characters = new CharacterProvider({ fallback: new PlaceholderProvider(), onWarn: (m, e) => console.warn(m, e) });
     return {
       assets: { props: props.provider, actors: characters },
       characters,
-      ready: props.ready,
+      loadProps: props.load,
       charactersReady: characters.load(),
       failedFrames: props.failedFrames,
     };
@@ -147,7 +155,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const { assets } = getAssets();
       const { layout, statics, roster, labels, selected, reducedMotion } = live.current;
       const view = sceneView();
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = deviceDpr();
       dprRef.current = dpr;
       const w = Math.round(view.width * dpr);
       const h = Math.round(view.height * dpr);
@@ -225,10 +233,26 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     measure();
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     observer?.observe(wrap);
+    const shared = getAssets();
+    // All or flat: one prop frame that fails, at the first scale or a later one, hands the view to the parent.
+    const propsSettled = () => {
+      if (stopped) return;
+      if (shared.failedFrames().length > 0) onFallbackRef.current?.("sprites");
+      spritesVersionRef.current++;
+      dirtyRef.current = true;
+    };
+    let propsDpr = deviceDpr();
+    void shared.loadProps(propsDpr).then(propsSettled);
     let frame = 0;
     const loop = (now: number) => {
       // A window dragged to another monitor changes the DPR without a resize.
-      if ((window.devicePixelRatio || 1) !== dprRef.current) dirtyRef.current = true;
+      const dpr = deviceDpr();
+      if (dpr !== dprRef.current) dirtyRef.current = true;
+      // Only the prop frames for one DPR are loaded; a new DPR loads its own. The old ones draw until it settles.
+      if (dpr !== propsDpr) {
+        propsDpr = dpr;
+        void shared.loadProps(dpr).then(propsSettled);
+      }
       const { collapsed, reducedMotion, roster } = live.current;
       // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
       const clipsDue =
@@ -250,14 +274,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    const shared = getAssets();
-    void shared.ready.then(() => {
-      if (stopped) return;
-      if (shared.failedFrames().length > 0) onFallbackRef.current?.("sprites");
-      spritesVersionRef.current++;
-      dirtyRef.current = true;
-    });
-    void getAssets().charactersReady.then(() => {
+    void shared.charactersReady.then(() => {
       dirtyRef.current = true;
     });
     return () => {

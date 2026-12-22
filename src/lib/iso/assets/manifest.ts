@@ -62,6 +62,16 @@ export function pickDpr(dpr: number, available: readonly number[]): number {
   return available.find((d) => d >= dpr) ?? available[available.length - 1];
 }
 
+/** Frame paths of one manifest scale (keys `<facing>@<dpr>`), each once. */
+export function scaleFrames(manifest: SpriteManifest, dpr: number): string[] {
+  const suffix = `@${dpr}`;
+  const srcs = new Set<string>();
+  for (const prop of Object.values(manifest.props)) {
+    for (const [key, frame] of Object.entries(prop.frames)) if (key.slice(key.lastIndexOf("@")) === suffix) srcs.add(frame.src);
+  }
+  return [...srcs];
+}
+
 export function defaultFetchJson(url: string): Promise<unknown> {
   return fetch(url).then((r) => {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -91,6 +101,9 @@ export type ManifestStatus = "idle" | "loading" | "ready" | "failed";
 /**
  * Placeholder art until `load()` settles, then Meshy sprites per asset. `get()` can return a different sprite for the same
  * arguments before and after, so a scene must not hold sprites across frames (or must re-fetch them after `ready`).
+ *
+ * Only the scale that serves the device pixel ratio is fetched: the two scales together are larger than either
+ * per-DPR sprite cap in the Pixel View budget. A scene scales down but never up, so that one scale is enough.
  */
 export class ManifestProvider implements AssetProvider {
   status: ManifestStatus = "idle";
@@ -98,6 +111,10 @@ export class ManifestProvider implements AssetProvider {
   readonly failedFrames: string[] = [];
   private manifest?: SpriteManifest;
   private readonly images = new Map<string, CanvasImageSource>();
+  // Manifest scales whose frames have settled, ascending. `get()` serves from these alone, so a scale that is still
+  // loading after a DPR change never shows half its frames.
+  private readonly loaded: number[] = [];
+  private readonly scales = new Map<number, Promise<void>>();
   private readonly dir: string;
   private readonly fetchJson: (url: string) => Promise<unknown>;
   private readonly loadImage: (url: string) => Promise<CanvasImageSource>;
@@ -105,7 +122,7 @@ export class ManifestProvider implements AssetProvider {
   private readonly fallback: AssetProvider;
   private readonly manifestUrl: string;
   private readonly timeoutMs: number;
-  private loading?: Promise<void>;
+  private manifestLoading?: Promise<void>;
 
   constructor(o: ManifestProviderOptions) {
     this.manifestUrl = o.manifestUrl;
@@ -118,33 +135,47 @@ export class ManifestProvider implements AssetProvider {
     this.warn = o.onWarn ?? ((m, e) => console.warn(m, e));
   }
 
-  /** Fetch the manifest and preload every frame. Resolves (never rejects): a failure leaves the provider on its fallback. */
-  load(): Promise<void> {
-    this.loading ??= this.run();
-    return this.loading;
+  /**
+   * Fetch the manifest (once) and preload the frames of the one scale that serves device pixel ratio `dpr`; no other
+   * scale is requested. Call it again when the ratio changes: the scale already drawn stays in use until the new one
+   * settles. Resolves (never rejects): a failure leaves the provider on its fallback.
+   */
+  load(dpr = 1): Promise<void> {
+    this.manifestLoading ??= this.loadManifest();
+    return this.manifestLoading.then(() => {
+      const m = this.manifest;
+      if (!m) return undefined;
+      const d = pickDpr(Number.isFinite(dpr) && dpr > 0 ? dpr : 1, m.dprs);
+      let scale = this.scales.get(d);
+      if (!scale) this.scales.set(d, (scale = this.loadScale(m, d)));
+      return scale;
+    });
   }
 
-  private async run(): Promise<void> {
+  private async loadManifest(): Promise<void> {
     this.status = "loading";
     try {
       this.manifest = parseManifest(await withTimeout(this.fetchJson(this.manifestUrl), this.timeoutMs));
     } catch (error) {
       this.status = "failed";
       this.warn(`Iso sprite manifest unavailable (${this.manifestUrl}); using placeholder art`, error);
-      return;
     }
-    const frames = Object.values(this.manifest.props).flatMap((p) => Object.values(p.frames));
+  }
+
+  private async loadScale(manifest: SpriteManifest, d: number): Promise<void> {
     await Promise.all(
-      frames.map(async (f) => {
-        const url = this.dir + f.src;
+      scaleFrames(manifest, d).map(async (src) => {
+        const url = this.dir + src;
         try {
-          this.images.set(f.src, await withTimeout(this.loadImage(url), this.timeoutMs));
+          this.images.set(src, await withTimeout(this.loadImage(url), this.timeoutMs));
         } catch (error) {
           this.warn(`Iso sprite ${url} failed to load; using placeholder art for it`, error);
           this.failedFrames.push(url);
         }
       }),
     );
+    this.loaded.push(d);
+    this.loaded.sort((a, b) => a - b);
     this.status = "ready";
   }
 
@@ -161,9 +192,10 @@ export class ManifestProvider implements AssetProvider {
     const m = this.manifest;
     const prop = m?.props[id];
     // Characters and name tags are not in the prop manifest; a Facing8 on a prop means "no facing", which is 0.
-    if (!m || !prop) return undefined;
+    if (!m || !prop || !this.loaded.length) return undefined;
     const f = typeof facing === "number" ? facing : 0;
-    const d = pickDpr(dpr, m.dprs);
+    // Of the scales loaded: normally the one for this device, which a scaled-down scene draws smaller.
+    const d = pickDpr(dpr, this.loaded);
     const frame = prop.frames[`${f}@${d}`] ?? prop.frames[`0@${d}`];
     const image = frame && this.images.get(frame.src);
     if (!frame || !image) return undefined;
