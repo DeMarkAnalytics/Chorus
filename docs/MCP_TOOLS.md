@@ -1233,6 +1233,18 @@ must be a task or idea in the saving workspace.
   `identityMap` (`{slackUserId: chorusUserUuid}`, stored in `ExternalUserIdentity`), and the secrets `appToken`, `botToken`.
 - **Secrets** are write-only: responses carry `isSet` and `source`, never the value. They are stored with AES-256-GCM
   under `CHORUS_SECRETS_KEY` (32 bytes, base64). Without the key, secret writes return 409 and `secretsWritable` is false.
+- **Errors**: `error.code` and the English `error.message` are unchanged. Every error the config endpoints raise also has
+  `error.details.problem`, `{"code", "params"?}`. Errors about fields have `error.details.errors` (field key to English message)
+  and `error.details.problems` (the same keys to `{"code", "params"?}`). Match on codes, not on messages, and show the message for a code you
+  do not know. Codes and parameter names are stable. Unexpected server errors (500) have no `error.details`. No code or parameter contains a rejected key or token.
+  - Whole request: `unauthenticated`, `adminRequired`, `notAvailable` (not bound to this workspace), `unknownProvider`, `invalidJson`, `noChanges`,
+    `conflict`, `envOverride`, `secretsUnavailable`, `invalidConfig`, `unknownField`, and the Slack token codes below.
+  - Fields: `notBoolean`, `notString`, `notNumber`, `notObject`, `emptyObject`, `empty`, `invalidFormat`, `invalidKey`, `wholeNumber`, `keyTooLong`,
+    `unknownField`, `secretsKeyMissing`, `tooLong` (`max`), `tooSmall` (`min`), `tooLarge` (`max`), `tooManyEntries` (`max`), `valueNotString` (`key`),
+    `invalidValue` (`key`), `envSet` (`name`, the env var). Duration bounds are in milliseconds.
+  - Slack: `slack.required`, `slack.retryOrder`, `slack.memberFormat`, `slack.entityFormat`, `slack.entityMissing`, `slack.botTokenFormat`,
+    `slack.appTokenFormat`, `slack.botTokenRejected`, `slack.appTokenRejected`, `slack.unreachable`, `slack.userMappedTwice`, `slack.userInactive` (`user`).
+  - A provider declares its codes with `defineProblems("<provider>.", …)`. Each code needs a string at `integrations.serverErrors.<code>` in every locale.
 - **Hot reload**: the whole effective config is validated (422 with `error.details.errors` per field), changed tokens are
   checked with Slack, then the config is saved and applied without a restart. On any failure the old config stays active.
   Stored subscriptions are untouched; changed tokens or admin user reconnect the socket. Other instances pick up the change within 10 seconds.

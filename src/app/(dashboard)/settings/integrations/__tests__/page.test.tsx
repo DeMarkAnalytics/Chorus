@@ -26,8 +26,12 @@ const users = [
 ];
 
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, data }));
-const fail = (status: number, code: string, message: string, errors?: Record<string, string>) =>
-  new Response(JSON.stringify({ success: false, error: { code, message, details: errors && { errors } } }), { status });
+// Messages are never the server's real ones, so a test that sees translated text proves the code was used.
+const fail = (status: number, code: string, problem?: string, fields?: Record<string, string>) =>
+  new Response(JSON.stringify({ success: false, error: { code, message: `raw ${problem}`, details: problem && {
+    problem: { code: problem },
+    ...(fields && { errors: Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, `raw ${field}`])), problems: Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, { code: field }])) }),
+  } } }), { status });
 
 function slackView({ values = {}, secrets = {}, env = {}, ...rest }: { values?: Record<string, unknown>; secrets?: Record<string, string>; env?: Record<string, string>; [key: string]: unknown } = {}) {
   return {
@@ -136,12 +140,12 @@ describe("integrations settings page", () => {
 
   it("shows API validation errors next to their fields and keeps the edits", async () => {
     const user = setup();
-    put = () => fail(422, "VALIDATION_ERROR", "Invalid configuration", { opsEntity: "No such task or idea in this workspace", watchdogRetryMax: "A brand new message" });
+    put = () => fail(422, "VALIDATION_ERROR", "invalidConfig", { opsEntity: "slack.entityMissing", watchdogRetryMax: "slack.brandNew" });
     mount();
     await user.type(await screen.findByLabelText("Ops entity"), "task:nope");
     await user.click(save());
     expect(await row("opsEntity").findByText("No such task or idea in this workspace")).toBeInTheDocument();
-    expect(row("watchdogRetryMax").getByText("A brand new message")).toBeInTheDocument();
+    expect(row("watchdogRetryMax").getByText("raw slack.brandNew")).toBeInTheDocument();
     expect(screen.getByLabelText("Ops entity")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByLabelText("Ops entity")).toHaveAccessibleDescription(/No such task or idea/);
     expect(screen.getByLabelText("Ops entity")).toHaveValue("task:nope");
@@ -186,7 +190,7 @@ describe("integrations settings page", () => {
 
   it("reports a failure that names no field, and one without a usable response", async () => {
     const user = setup();
-    put = () => fail(422, "RELOAD_REJECTED", "Could not reach Slack to verify the tokens", {});
+    put = () => fail(422, "RELOAD_REJECTED", "slack.unreachable", {});
     mount();
     await user.click(await screen.findByRole("switch", { name: "Enabled" }));
     await user.click(save());
@@ -198,19 +202,19 @@ describe("integrations settings page", () => {
   });
 
   it.each([
-    [401, "UNAUTHORIZED", "Authentication required", "Sign in again"],
-    [403, "FORBIDDEN", "Workspace admin access required", "Only workspace admins"],
-    [403, "FORBIDDEN", "This integration is not available to this workspace", "EXTERNAL_COMMS_SLACK_COMPANY_UUID"],
-    [409, "CONFLICT", "The configuration changed while saving; reload and retry", "reload and retry"],
-  ])("explains a %d on save", async (status, code, message, shown) => {
+    [401, "UNAUTHORIZED", "unauthenticated", "Sign in again"],
+    [403, "FORBIDDEN", "adminRequired", "Only workspace admins"],
+    [403, "FORBIDDEN", "notAvailable", "EXTERNAL_COMMS_SLACK_COMPANY_UUID"],
+    [409, "CONFLICT", "conflict", "reload and retry"],
+  ])("explains a %d on save", async (status, code, problem, shown) => {
     const user = setup();
-    put = () => fail(status, code, message);
+    put = () => fail(status, code, problem);
     mount();
     await user.click(await screen.findByRole("switch", { name: "Enabled" }));
     await user.click(save());
     expect(await screen.findByRole("alert")).toHaveTextContent(shown);
     // The config changed elsewhere, so the previous one may no longer be running.
-    if (code === "CONFLICT" || message.startsWith("This integration")) expect(screen.getByRole("alert")).not.toHaveTextContent("still running");
+    if (code === "CONFLICT" || problem === "notAvailable") expect(screen.getByRole("alert")).not.toHaveTextContent("still running");
     else expect(screen.getByRole("alert")).toHaveTextContent("still running");
   });
 
@@ -228,7 +232,7 @@ describe("integrations settings page", () => {
 
   it("can discard a failure after the edit is undone, and an emptied default", async () => {
     const user = setup();
-    put = () => fail(422, "VALIDATION_ERROR", "Invalid configuration", { botToken: "Required while Slack is enabled" });
+    put = () => fail(422, "VALIDATION_ERROR", "invalidConfig", { botToken: "slack.required" });
     mount();
     const toggle = await screen.findByRole("switch", { name: "Enabled" });
     await user.click(toggle);
@@ -271,7 +275,7 @@ describe("integrations settings page", () => {
   });
 
   it("takes user UUIDs as text when the user list cannot be loaded", async () => {
-    setup(slackView({ values: { identityMap: { U0ABC123: ANN } } }), { [`${URL}/users`]: () => fail(500, "INTERNAL_ERROR", "x") });
+    setup(slackView({ values: { identityMap: { U0ABC123: ANN } } }), { [`${URL}/users`]: () => fail(500, "INTERNAL_ERROR") });
     mount();
     expect(await screen.findByRole("textbox", { name: "Chorus user, row 1" })).toHaveValue(ANN);
   });
@@ -285,7 +289,7 @@ describe("integrations settings page", () => {
   });
 
   it("explains the owner env var when the integration is not bound to this workspace", async () => {
-    setup(slackView(), { [URL]: () => fail(403, "FORBIDDEN", "This integration is not available to this workspace") });
+    setup(slackView(), { [URL]: () => fail(403, "FORBIDDEN", "notAvailable") });
     mount();
     expect(await screen.findByRole("alert")).toHaveTextContent("EXTERNAL_COMMS_SLACK_COMPANY_UUID");
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
@@ -293,7 +297,7 @@ describe("integrations settings page", () => {
 
   it("offers a retry when loading fails", async () => {
     let attempts = 0;
-    const user = setup(slackView(), { [URL]: () => ++attempts === 1 ? fail(500, "INTERNAL_ERROR", "x") : ok(slackView()) });
+    const user = setup(slackView(), { [URL]: () => ++attempts === 1 ? fail(500, "INTERNAL_ERROR") : ok(slackView()) });
     mount();
     await user.click(await screen.findByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("form", { name: "Slack settings" })).toBeInTheDocument();
@@ -307,7 +311,7 @@ describe("integrations settings page", () => {
 
   it("renders in Chinese, including API errors", async () => {
     const user = setup(slackView({ env: { SLACK_APP_TOKEN: "xapp-1" } }));
-    put = () => fail(422, "VALIDATION_ERROR", "Invalid configuration", { adminUserId: "Required while Slack is enabled" });
+    put = () => fail(422, "VALIDATION_ERROR", "invalidConfig", { adminUserId: "slack.required" });
     mount("zh");
     expect(await screen.findByRole("heading", { name: "集成", level: 1 })).toBeInTheDocument();
     expect(await screen.findByText("环境变量覆盖 · SLACK_APP_TOKEN")).toBeInTheDocument();
