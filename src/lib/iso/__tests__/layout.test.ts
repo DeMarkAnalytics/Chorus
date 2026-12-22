@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import { MIN_CAPACITY, SLOTS_PER_ROW, ZONE_ORDER, assignHomeSlots, buildLayout, layoutCapacity } from "@/lib/iso/layout";
+import { createNavGrid, findPath } from "@/lib/iso/path";
+
+const keys = (n: number, prefix = "agent") => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
+
+describe("iso/layout capacity", () => {
+  it("is ceil(count * 1.1) with a minimum, at 0, 1, 20 and 21 agents", () => {
+    expect(layoutCapacity(0)).toBe(MIN_CAPACITY);
+    expect(layoutCapacity(1)).toBe(MIN_CAPACITY); // ceil(1.1) = 2, below the minimum
+    expect(layoutCapacity(20)).toBe(22); // 20 * 1.1 is 22.000000000000004 in floats
+    expect(layoutCapacity(21)).toBe(24);
+    expect(buildLayout(0).capacity).toBe(MIN_CAPACITY);
+    expect(buildLayout(1).capacity).toBe(MIN_CAPACITY);
+    expect(buildLayout(20).capacity).toBe(22);
+    expect(buildLayout(21).capacity).toBe(24);
+  });
+
+  it("follows ceil(count * 1.1) once above the minimum", () => {
+    for (let n = 4; n <= 120; n++) expect(layoutCapacity(n)).toBe(n + Math.ceil(n / 10));
+  });
+
+  it("treats a bad count as empty", () => {
+    expect(layoutCapacity(-3)).toBe(MIN_CAPACITY);
+    expect(layoutCapacity(Number.NaN)).toBe(MIN_CAPACITY);
+    expect(layoutCapacity(Infinity)).toBe(MIN_CAPACITY);
+    expect(layoutCapacity(20.9)).toBe(22);
+  });
+
+  it("gives every zone exactly `capacity` numbered slots", () => {
+    for (const n of [0, 1, 20, 21]) {
+      const layout = buildLayout(n);
+      for (const id of ZONE_ORDER) {
+        const slots = layout.zones[id].slots;
+        expect(slots).toHaveLength(layout.capacity);
+        expect(slots.map((s) => s.index)).toEqual(slots.map((_, i) => i));
+        expect(slots.every((s) => s.key === `${id}:${s.index}`)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("iso/layout geometry", () => {
+  it("never puts two slots on one tile or a slot on a blocked tile", () => {
+    for (const n of [0, 1, 20, 21, 60]) {
+      const layout = buildLayout(n);
+      const seen = new Set<string>();
+      for (const id of ZONE_ORDER) {
+        for (const s of layout.zones[id].slots) {
+          const k = `${id}@${s.tx},${s.ty}`;
+          expect(seen.has(k)).toBe(false);
+          seen.add(k);
+          expect(layout.walkable.has(`${s.tx},${s.ty}`)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("keeps every slot inside its zone's floor block and the scene bounds", () => {
+    const layout = buildLayout(21);
+    for (const id of ZONE_ORDER) {
+      const z = layout.zones[id];
+      for (const s of z.slots) {
+        expect(s.tx).toBeGreaterThanOrEqual(z.tx);
+        expect(s.tx).toBeLessThan(z.tx + z.w);
+        expect(s.ty).toBeGreaterThanOrEqual(z.ty);
+        expect(s.ty).toBeLessThan(z.ty + z.d);
+      }
+    }
+    expect(layout.bounds.minGx).toBe(0);
+    expect(layout.bounds.maxGx).toBe(ZONE_ORDER.reduce((w, id) => w + layout.zones[id].w, 0));
+    expect(layout.bounds.maxGy).toBe(1 + Math.max(...ZONE_ORDER.map((id) => layout.zones[id].d)));
+  });
+
+  it("blocks exactly the tiles of blocking props", () => {
+    const layout = buildLayout(5);
+    for (const p of layout.props) {
+      for (let x = p.tx; x < p.tx + p.w; x++) {
+        for (let y = p.ty; y < p.ty + p.d; y++) expect(layout.walkable.has(`${x},${y}`)).toBe(!p.blocks);
+      }
+    }
+    expect(layout.props.some((p) => p.kind === "desk" && p.blocks)).toBe(true);
+    expect(layout.props.some((p) => p.kind === "chair" && !p.blocks)).toBe(true);
+  });
+
+  it("makes every slot reachable from every zone through the corridor", () => {
+    for (const n of [0, 21]) {
+      const layout = buildLayout(n);
+      const nav = createNavGrid(layout.walkable, layout.walls);
+      const first = layout.zones.workstation.slots[0];
+      const origin = { tx: first.tx, ty: first.ty };
+      for (const id of ZONE_ORDER) {
+        for (const s of layout.zones[id].slots) expect(findPath(nav, origin, s)).not.toBeNull();
+      }
+    }
+  });
+
+  it("walls off the back corner and divides zones below the corridor", () => {
+    const layout = buildLayout(0);
+    const width = layout.bounds.maxGx;
+    expect(layout.walls.filter((w) => w.edge === "gy" && w.ty === 0 && w.height === "full")).toHaveLength(width);
+    const dividers = layout.walls.filter((w) => w.height === "half");
+    expect(dividers.every((w) => w.edge === "gx" && w.ty >= 1)).toBe(true);
+    expect(new Set(dividers.map((w) => w.tx)).size).toBe(ZONE_ORDER.length - 1);
+  });
+});
+
+describe("iso/layout growth", () => {
+  it("does not move an existing slot or prop when capacity grows", () => {
+    const small = buildLayout(1);
+    const large = buildLayout(21);
+    for (const id of ZONE_ORDER) {
+      expect(large.zones[id].tx).toBe(small.zones[id].tx);
+      expect(large.zones[id].slots.slice(0, small.capacity)).toEqual(small.zones[id].slots);
+    }
+    const bySlot = new Map(large.props.map((p) => [p.id, p]));
+    for (const p of small.props) expect(bySlot.get(p.id)).toEqual(p);
+  });
+});
+
+describe("iso/layout slot assignment", () => {
+  it("gives each online agent one slot below capacity, none shared", () => {
+    for (const n of [0, 1, 20, 21]) {
+      const layout = buildLayout(n);
+      const homes = assignHomeSlots(keys(n), new Map(), layout.capacity);
+      expect(homes.size).toBe(n);
+      const used = [...homes.values()];
+      expect(new Set(used).size).toBe(n);
+      expect(used.every((i) => i >= 0 && i < layout.capacity)).toBe(true);
+    }
+  });
+
+  it("keeps every agent in its slot while the count grows, and lets only newcomers take free ones", () => {
+    let previous = new Map<string, number>();
+    let online: string[] = [];
+    for (const n of [1, 5, 20, 21, 30]) {
+      online = keys(n);
+      const next = assignHomeSlots(online, previous, buildLayout(n).capacity);
+      for (const [key, idx] of previous) expect(next.get(key)).toBe(idx);
+      expect(new Set(next.values()).size).toBe(n);
+      previous = next;
+    }
+  });
+
+  it("does not move an agent on shrink unless its slot no longer exists", () => {
+    const before = assignHomeSlots(keys(21), new Map(), buildLayout(21).capacity);
+    const stay = keys(10);
+    const after = assignHomeSlots(stay, before, buildLayout(10).capacity);
+    for (const key of stay) {
+      const prev = before.get(key)!;
+      if (prev < buildLayout(10).capacity) expect(after.get(key)).toBe(prev);
+    }
+    expect(new Set(after.values()).size).toBe(10);
+  });
+});
+
+describe("iso/layout slots", () => {
+  it("stores slot facings the renderer can use", () => {
+    const layout = buildLayout(0);
+    expect(layout.zones.workstation.slots[0]).toMatchObject({ seated: true, facing: "ne" });
+    expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: false, facing: "sw" });
+    expect(SLOTS_PER_ROW).toBe(3);
+  });
+});

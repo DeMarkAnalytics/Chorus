@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { sortDrawables, type Drawable } from "@/lib/iso/depth";
+
+const ids = (list: Drawable[]) => list.map((d) => d.id);
+
+describe("iso/depth", () => {
+  it("draws nearer points later (larger gx + gy)", () => {
+    const sorted = sortDrawables([
+      { id: "near", gx: 5, gy: 5 },
+      { id: "far", gx: 1, gy: 1 },
+      { id: "mid", gx: 4, gy: 2 },
+    ]);
+    expect(ids(sorted)).toEqual(["far", "mid", "near"]);
+  });
+
+  it("breaks equal distance by height, then id", () => {
+    const sorted = sortDrawables([
+      { id: "b", gx: 2, gy: 2 },
+      { id: "a", gx: 3, gy: 1 },
+      { id: "0-high", gx: 1, gy: 3, gz: 1 },
+      { id: "c", gx: 4, gy: 0 },
+    ]);
+    expect(ids(sorted)).toEqual(["a", "b", "c", "0-high"]);
+  });
+
+  it("orders a long desk against an agent beside its end by footprint, not centre distance", () => {
+    // Desk spans gx 3..7, gy 4.5..5.5 (centre distance 10). The agent at distance 9.7 stands in front of it.
+    const desk = { id: "desk", gx: 5, gy: 5, w: 4, d: 1 };
+    const inFront = { id: "agent", gx: 3.5, gy: 6.2 };
+    expect(ids(sortDrawables([inFront, desk]))).toEqual(["desk", "agent"]);
+    // Mirror: an agent behind the desk at greater centre distance than the desk centre is still drawn first.
+    const behind = { id: "behind", gx: 6.8, gy: 3.9 };
+    expect(behind.gx + behind.gy).toBeGreaterThan(desk.gx + desk.gy);
+    expect(ids(sortDrawables([desk, behind]))).toEqual(["behind", "desk"]);
+  });
+
+  it("does not let the footprint rule reorder drawables that do not overlap on screen", () => {
+    // Diagonal neighbours: x says one order, y the other. The distance key decides.
+    const sorted = sortDrawables([
+      { id: "p", gx: 6.5, gy: 3.6 },
+      { id: "q", gx: 5, gy: 5, w: 2, d: 1 },
+    ]);
+    expect(ids(sorted)).toEqual(["q", "p"]);
+  });
+
+  it("draws the lower of two overlapping footprints first", () => {
+    const sorted = sortDrawables([
+      { id: "lamp", gx: 2, gy: 2, gz: 0.75, w: 0.4, d: 0.4 },
+      { id: "desk", gx: 2, gy: 2, w: 1.2, d: 0.7 },
+    ]);
+    expect(ids(sorted)).toEqual(["desk", "lamp"]);
+  });
+
+  it("is independent of input order", () => {
+    const list: Drawable[] = [
+      { id: "desk", gx: 5, gy: 5, w: 4, d: 1 },
+      { id: "a", gx: 3.5, gy: 6.2 },
+      { id: "b", gx: 6.8, gy: 3.9 },
+      { id: "c", gx: 9, gy: 9 },
+      { id: "d", gx: 1, gy: 1 },
+      { id: "e", gx: 5, gy: 7, w: 1, d: 1 },
+    ];
+    const expected = ids(sortDrawables(list));
+    for (let shift = 1; shift < list.length; shift++) {
+      expect(ids(sortDrawables([...list.slice(shift), ...list.slice(0, shift)]))).toEqual(expected);
+    }
+    expect(ids(sortDrawables([...list].reverse()))).toEqual(expected);
+  });
+
+  it("still orders every drawable once, deterministically, when footprints and heights form a cycle", () => {
+    // Found by fuzzing: every one of these must be drawn after another, so none is free to go first.
+    const loop: Drawable[] = [
+      { id: "a", gx: 2.5, gy: 3, gz: 2, w: 1.5, d: 1.5 },
+      { id: "b", gx: 1.5, gy: 2, gz: 2, w: 2, d: 1 },
+      { id: "c", gx: 3, gy: 2.5, gz: 1, w: 2.5, d: 2.5 },
+      { id: "d", gx: 4.5, gy: 3.5, gz: 0, w: 2, d: 0 },
+    ];
+    const copy = [...loop];
+    const expected = ids(sortDrawables(loop));
+    expect([...expected].sort()).toEqual(["a", "b", "c", "d"]);
+    expect(loop).toEqual(copy);
+    expect(ids(sortDrawables([...loop].reverse()))).toEqual(expected);
+    expect(ids(sortDrawables([loop[2], loop[0], loop[3], loop[1]]))).toEqual(expected);
+    expect(sortDrawables([])).toEqual([]);
+  });
+});

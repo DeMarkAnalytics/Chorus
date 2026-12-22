@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { createNavGrid, findPath, stepFacing, tileKey, type Facing8, type WallEdge } from "@/lib/iso/path";
+import { gridToScreen } from "@/lib/iso/projection";
+
+function room(w: number, h: number, blocked: [number, number][] = [], walls: WallEdge[] = []) {
+  const walkable = new Set<string>();
+  const hard = new Set(blocked.map(([x, y]) => tileKey(x, y)));
+  for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (!hard.has(tileKey(x, y))) walkable.add(tileKey(x, y));
+  return createNavGrid(walkable, walls);
+}
+
+const tiles = (path: { tx: number; ty: number }[] | null) => path?.map((s) => [s.tx, s.ty]);
+
+describe("iso/path", () => {
+  it("returns an empty path when already there and null for a blocked end", () => {
+    const nav = room(4, 4, [[2, 2]]);
+    expect(findPath(nav, { tx: 1, ty: 1 }, { tx: 1, ty: 1 })).toEqual([]);
+    expect(findPath(nav, { tx: 1, ty: 1 }, { tx: 2, ty: 2 })).toBeNull();
+    expect(findPath(nav, { tx: 2, ty: 2 }, { tx: 1, ty: 1 })).toBeNull();
+    expect(findPath(nav, { tx: 1, ty: 1 }, { tx: 9, ty: 9 })).toBeNull();
+  });
+
+  it("walks a straight line one tile per step with the step's facing", () => {
+    const nav = room(6, 6);
+    expect(findPath(nav, { tx: 0, ty: 0 }, { tx: 3, ty: 0 })).toEqual([
+      { tx: 1, ty: 0, facing: "se" },
+      { tx: 2, ty: 0, facing: "se" },
+      { tx: 3, ty: 0, facing: "se" },
+    ]);
+    expect(findPath(nav, { tx: 3, ty: 3 }, { tx: 3, ty: 1 })?.map((s) => s.facing)).toEqual(["ne", "ne"]);
+  });
+
+  it("cuts diagonals in open ground", () => {
+    const nav = room(6, 6);
+    const path = findPath(nav, { tx: 0, ty: 0 }, { tx: 4, ty: 4 })!;
+    expect(path).toHaveLength(4);
+    expect(path.every((s) => s.facing === "s")).toBe(true);
+  });
+
+  it("routes around blocked tiles", () => {
+    // A wall of blocked tiles across x = 2 with a gap at y = 4.
+    const nav = room(5, 5, [[2, 0], [2, 1], [2, 2], [2, 3]]);
+    const path = findPath(nav, { tx: 0, ty: 0 }, { tx: 4, ty: 0 })!;
+    expect(path).not.toBeNull();
+    expect(path.some((s) => s.tx === 2 && s.ty === 4)).toBe(true);
+    expect(path.every((s) => nav.isWalkable(s.tx, s.ty))).toBe(true);
+  });
+
+  it("does not cross a wall edge, orthogonally or diagonally", () => {
+    // A wall on the line gx = 2 for ty 0..3, open at ty = 4.
+    const walls: WallEdge[] = [0, 1, 2, 3].map((ty) => ({ tx: 2, ty, edge: "gx" }));
+    const nav = room(5, 5, [], walls);
+    const path = findPath(nav, { tx: 1, ty: 0 }, { tx: 3, ty: 0 })!;
+    expect(path.some((s) => s.ty === 4)).toBe(true);
+    let at = { tx: 1, ty: 0 };
+    for (const s of path) {
+      const crosses =
+        s.tx !== at.tx && at.ty <= 3 && s.ty <= 3 && Math.max(s.tx, at.tx) === 2 && s.ty === at.ty;
+      expect(crosses).toBe(false);
+      at = s;
+    }
+    // A horizontal wall on gy = 2 splits the room completely.
+    const split = room(4, 4, [], [0, 1, 2, 3].map((tx) => ({ tx, ty: 2, edge: "gy" as const })));
+    expect(findPath(split, { tx: 0, ty: 0 }, { tx: 0, ty: 3 })).toBeNull();
+    expect(findPath(split, { tx: 0, ty: 0 }, { tx: 3, ty: 1 })).not.toBeNull();
+  });
+
+  it("does not cut a corner past a wall or blocked tile", () => {
+    const nav = room(3, 3, [[1, 0]]);
+    // (0,0) -> (1,1) would clip the corner of the blocked tile (1,0).
+    expect(tiles(findPath(nav, { tx: 0, ty: 0 }, { tx: 1, ty: 1 }))).toEqual([[0, 1], [1, 1]]);
+    const walled = room(3, 3, [], [{ tx: 1, ty: 0, edge: "gx" }]);
+    expect(tiles(findPath(walled, { tx: 0, ty: 0 }, { tx: 1, ty: 1 }))).toEqual([[0, 1], [1, 1]]);
+    const walledY = room(3, 3, [], [{ tx: 0, ty: 1, edge: "gy" }]);
+    expect(tiles(findPath(walledY, { tx: 0, ty: 0 }, { tx: 1, ty: 1 }))).toEqual([[1, 0], [1, 1]]);
+  });
+
+  it("returns null when the target is sealed off", () => {
+    const nav = room(5, 5, [[1, 0], [1, 1], [0, 1]]);
+    expect(findPath(nav, { tx: 0, ty: 0 }, { tx: 4, ty: 4 })).toBeNull();
+  });
+
+  it("is deterministic and as short as an exhaustive search", () => {
+    const blocked: [number, number][] = [[3, 3], [3, 4], [3, 5], [4, 5], [5, 5]];
+    const walls: WallEdge[] = [{ tx: 7, ty: 6, edge: "gx" }, { tx: 8, ty: 7, edge: "gy" }];
+    const nav = room(12, 12, blocked, walls);
+    const from = { tx: 0, ty: 0 };
+    const to = { tx: 10, ty: 9 };
+    const a = findPath(nav, from, to)!;
+    expect(findPath(nav, from, to)).toEqual(a);
+    // Single-letter facings are the diagonal steps.
+    const cost = a.reduce((c, s) => c + (s.facing.length === 1 ? Math.SQRT2 : 1), 0);
+
+    // Reference: relax every move until nothing improves (Bellman-Ford), using the same movement rules.
+    const dist = new Map<string, number>([[tileKey(0, 0), 0]]);
+    const open = (ax: number, ay: number, bx: number, by: number) => nav.isWalkable(bx, by) && !nav.wallBetween(ax, ay, bx, by);
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const k of [...dist.keys()]) {
+        const [x, y] = k.split(",").map(Number);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const diagonal = dx !== 0 && dy !== 0;
+          const ok = diagonal
+            ? open(x, y, x + dx, y) && open(x + dx, y, x + dx, y + dy) && open(x, y, x, y + dy) && open(x, y + dy, x + dx, y + dy)
+            : open(x, y, x + dx, y + dy);
+          const next = dist.get(k)! + (diagonal ? Math.SQRT2 : 1);
+          if (ok && next < (dist.get(tileKey(x + dx, y + dy)) ?? Infinity) - 1e-9) {
+            dist.set(tileKey(x + dx, y + dy), next);
+            changed = true;
+          }
+        }
+      }
+    }
+    expect(cost).toBeCloseTo(dist.get(tileKey(to.tx, to.ty))!, 9);
+  });
+
+  it("names facings by the screen direction of the step", () => {
+    const expected: Record<string, Facing8> = {
+      "1,0": "se", "0,1": "sw", "-1,0": "nw", "0,-1": "ne", "1,1": "s", "-1,-1": "n", "1,-1": "e", "-1,1": "w",
+    };
+    for (const [delta, facing] of Object.entries(expected)) {
+      const [dx, dy] = delta.split(",").map(Number);
+      expect(stepFacing(dx, dy)).toBe(facing);
+      // Cross-check against the projection: the compass word must match where the step lands on screen.
+      const to = gridToScreen(dx, dy);
+      const vertical = to.sy < -1e-9 ? "n" : to.sy > 1e-9 ? "s" : "";
+      const horizontal = to.sx < -1e-9 ? "w" : to.sx > 1e-9 ? "e" : "";
+      expect(facing).toBe(`${vertical}${horizontal}`);
+    }
+    expect(stepFacing(0, 0)).toBe("s");
+  });
+});
