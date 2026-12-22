@@ -1,3 +1,4 @@
+import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { vi } from "vitest";
 import { ApiError } from "@/lib/api-handler";
 import { memoryPrisma, resetMemoryPrisma } from "./memory-prisma";
@@ -9,8 +10,8 @@ export const COMPANY = "company-1";
 export const PROJECT = "proj-1";
 export const user = { type: "user", designer: true, companyUuid: COMPANY, actorUuid: "user-1" } as const;
 export const otherUser = { type: "user", designer: true, companyUuid: COMPANY, actorUuid: "user-2" } as const;
-export const agent = { type: "agent", companyUuid: COMPANY, actorUuid: "agent-1", roles: ["pm_agent"], permissions: ["document:read", "document:write"], agentName: "A" } as const;
-export const readOnlyAgent = { ...agent, actorUuid: "agent-2", permissions: ["document:read"] } as const;
+export const agent = { type: "agent", companyUuid: COMPANY, actorUuid: "agent-1", roles: ["designer_agent"], permissions: [...computeEffectivePermissions(["designer_agent"], [])], agentName: "A" } as const;
+export const readOnlyAgent = { ...agent, actorUuid: "agent-2", permissions: ["design:read"] } as const;
 export const superAdmin = { type: "super_admin", companyUuid: COMPANY, actorUuid: "root" } as const;
 
 // What the mocked project-access.service knows: entity -> project, projects the caller cannot see, view-only projects.
