@@ -37,7 +37,7 @@ beforeEach(() => {
     const data = url.endsWith("/candidates") ? [] : url === "/api/agent-teams" ? [{ uuid: "template-one", name: "Personal team", members: [{ role: "lead", agentUuid: "agent-one" }] }] : { team: init?.method === "PUT" ? { ...team, ...JSON.parse(init.body as string) } : team };
     return new Response(JSON.stringify({ success: true, data }));
   });
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, data: { visibility: "private", accessLevel: "viewer" } }))));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ success: true, data: { visibility: "private", accessLevel: "viewer", doneVisibleDays: 7 } }))));
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
   Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);

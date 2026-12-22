@@ -19316,6 +19316,67 @@
                 },
                 {
                   "type": "frame",
+                  "id": "doneWindowField",
+                  "name": "Done window",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 6,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "doneWindowLabel",
+                      "name": "doneVisibleDaysLabel",
+                      "fill": "#6B6B6B",
+                      "content": "Days to keep finished tasks on the board",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "doneWindowInput",
+                      "name": "Number input",
+                      "width": 112,
+                      "height": 44,
+                      "fill": "#FFFFFF",
+                      "cornerRadius": 10,
+                      "stroke": "#E5E2DC",
+                      "strokeWidth": 1,
+                      "strokeAlignment": "inner",
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "doneWindowValue",
+                          "name": "doneVisibleDaysValue",
+                          "fill": "#2C2C2C",
+                          "content": "7",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "doneWindowHint",
+                      "name": "doneVisibleDaysHint",
+                      "fill": "#6B6B6B",
+                      "content": "Enter a whole number from 0 to 365. Use 0 to always show finished tasks.",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
                   "id": "bY4qi",
                   "name": "Save Button",
                   "height": 40,

@@ -441,6 +441,12 @@ describe("setVisibility", () => {
     expect(state.visibility).toBe("public");
   });
 
+  it("rejects an invalid Done window in a combined visibility update", async () => {
+    await expect(setVisibility(user("u-a1"), P, "public", undefined, { doneVisibleDays: -1 }))
+      .rejects.toMatchObject({ status: 400 });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it("is a no-op when unchanged", async () => {
     await setVisibility(user("u-a1"), P, "private");
     expect(mockCreateActivityInTx).not.toHaveBeenCalled();

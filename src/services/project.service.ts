@@ -2,6 +2,7 @@
 // Project Service Layer (ARCHITECTURE.md §3.1 Service Layer)
 // UUID-Based Architecture: All operations use UUIDs
 
+import { DONE_VISIBLE_DAYS_ERROR, isDoneVisibleDays } from "@/lib/project-done-window";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import * as activityService from "@/services/activity.service";
@@ -124,6 +125,7 @@ export async function logProjectCreated(
 }
 
 export interface ProjectUpdateParams {
+  doneVisibleDays?: number;
   name?: string;
   description?: string | null;
   // From resolveProjectDesignUpdate, which checks the caller and the values.
@@ -174,6 +176,7 @@ export async function getProject(companyUuid: string, uuid: string) {
       uuid: true,
       name: true,
       description: true,
+      doneVisibleDays: true,
       groupUuid: true,
       createdAt: true,
       updatedAt: true,
@@ -273,6 +276,9 @@ export async function createProject({
 
 // Update project (scoped by companyUuid for multi-tenancy defense-in-depth)
 export async function updateProject(companyUuid: string, uuid: string, data: ProjectUpdateParams, auth?: AuthContext) {
+  if (data.doneVisibleDays !== undefined && !isDoneVisibleDays(data.doneVisibleDays)) {
+    throw new ApiError("VALIDATION_ERROR", DONE_VISIBLE_DAYS_ERROR, 422);
+  }
   const project = await prisma.project.findFirst({
     where: { uuid, companyUuid },
     select: { uuid: true },
@@ -288,6 +294,7 @@ export async function updateProject(companyUuid: string, uuid: string, data: Pro
         uuid: true,
         name: true,
         description: true,
+        doneVisibleDays: true,
         createdAt: true,
         updatedAt: true,
       },
