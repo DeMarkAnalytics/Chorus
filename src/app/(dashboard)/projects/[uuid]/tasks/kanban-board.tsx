@@ -31,8 +31,8 @@ import {
 import { moveTaskToColumnAction, forceMoveTaskToColumnAction, fetchBoardTasksAction } from "./actions";
 import { clientLogger } from "@/lib/logger-client";
 import { TaskDetailPanel } from "./task-detail-panel";
-import { getBatchWorkerCountsAction } from "./session-actions";
-import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
+import { getBoardWorkerCountsAction } from "./session-actions";
+import { useRealtimeEntityEvent, useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks } from "@/services/task.service";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
@@ -151,11 +151,11 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
   // Discard superseded responses when a task event or scope change starts a newer read.
   const boardRequest = useRef(0);
   const refreshWorkerCounts = useCallback(async (boardTasks: Task[], request: number) => {
-    const result = await getBatchWorkerCountsAction(boardTasks.map((task) => task.uuid));
+    const result = await getBoardWorkerCountsAction(projectUuid, boardTasks.map((task) => task.uuid));
     if (request === boardRequest.current && result.success && result.data) {
       setWorkerCounts(result.data);
     }
-  }, []);
+  }, [projectUuid]);
 
   const refetchTasks = useCallback(async () => {
     const request = ++boardRequest.current;
@@ -167,12 +167,15 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
   }, [projectUuid, scope, refreshWorkerCounts]);
 
   useRealtimeEntityTypeEvent("task", refetchTasks);
+  useRealtimeEntityEvent("task", selectedTaskUuid ?? "", (event) => {
+    if (event.projectUuid === projectUuid && event.action === "deleted") onPanelClose();
+  });
 
   // Keep SSE data across same-scope navigations. Only refetch for a new scope.
-  const previousRefetch = useRef(refetchTasks);
+  const currentRefetch = useRef(refetchTasks);
   useEffect(() => {
-    if (previousRefetch.current !== refetchTasks) {
-      previousRefetch.current = refetchTasks;
+    if (currentRefetch.current !== refetchTasks) {
+      currentRefetch.current = refetchTasks;
       refetchTasks();
     }
   }, [refetchTasks]);
@@ -279,7 +282,7 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
       }
     } else {
       // Refetch tasks to get the latest data (local update, no full-page refresh)
-      refetchTasks();
+      currentRefetch.current();
     }
   };
 
@@ -295,7 +298,7 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
         setForceDialogOpen(false);
         setForceDialogTask(null);
         setForceDialogBlockers([]);
-        refetchTasks();
+        currentRefetch.current();
       } else {
         clientLogger.error("Failed to force move task:", result.error);
       }

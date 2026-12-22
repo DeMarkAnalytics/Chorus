@@ -8,6 +8,7 @@ import type { DropResult } from "@hello-pangea/dnd";
 const mocks = vi.hoisted(() => ({
   move: vi.fn(),
   fetchBoard: vi.fn(),
+  taskEvent: null as null | ((event: { projectUuid: string; action: string }) => void),
   refetch: null as null | (() => Promise<void>),
   toastError: vi.fn(),
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
@@ -33,6 +34,7 @@ vi.mock("next-intl", () => ({
     key === "tasks.doneHidden" ? `${values?.count} older hidden` : key,
 }));
 vi.mock("@/contexts/realtime-context", () => ({
+  useRealtimeEntityEvent: (_: string, _id: string, callback: typeof mocks.taskEvent) => { mocks.taskEvent = callback; },
   useRealtimeEntityTypeEvent: (_: string, refetch: () => Promise<void>) => { mocks.refetch = refetch; },
 }));
 vi.mock("@/components/ui/presence-indicator", () => ({
@@ -44,7 +46,7 @@ vi.mock("../actions", () => ({
   forceMoveTaskToColumnAction: vi.fn(),
   fetchBoardTasksAction: mocks.fetchBoard,
 }));
-vi.mock("../session-actions", () => ({ getBatchWorkerCountsAction: vi.fn(async () => ({ success: true, data: {} })) }));
+vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: vi.fn(async () => ({ success: false })) }));
 vi.mock("../task-detail-panel", () => ({ TaskDetailPanel: ({ task }: { task: { title: string } }) => <aside>{task.title}</aside> }));
 
 import { KanbanBoard } from "../kanban-board";
@@ -134,5 +136,40 @@ describe("KanbanBoard — scoped Done window", () => {
     expect(screen.getAllByText(oldTask.title)).toHaveLength(2);
     expect(screen.getByText("status.todo").closest("h3")?.parentElement?.textContent).toBe("status.todo1");
     expect(screen.queryByText(/older hidden/)).toBeNull();
+
+    act(() => { mocks.taskEvent?.({ projectUuid: "p", action: "deleted" }); });
+    expect(props.onPanelClose).toHaveBeenCalledOnce();
   });
+  it("refetches the current scope when a move started under the old scope finishes", async () => {
+    const oldScope = { proposalUuids: ["old"], ideaUuid: null };
+    const newScope = { proposalUuids: ["new"], ideaUuid: null };
+    const props = {
+      projectUuid: "p",
+      initialBoard: { tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 },
+      currentUserUuid: "u",
+      openQuestionTasks: new Set<string>(),
+      onTaskSelect: vi.fn(),
+      onPanelClose: vi.fn(),
+    };
+    let finishMove!: (result: { success: boolean }) => void;
+    mocks.move.mockReturnValue(new Promise((resolve) => { finishMove = resolve; }));
+    mocks.fetchBoard.mockResolvedValue({ success: true, data: { ...props.initialBoard, tasks: [] } });
+    const { rerender } = render(<KanbanBoard {...props} scope={oldScope} />);
+
+    let moveCompletion: Promise<void> | undefined;
+    act(() => {
+      moveCompletion = mocks.onDragEnd?.({
+        draggableId: task.uuid,
+        source: { droppableId: "in_progress", index: 0 },
+        destination: { droppableId: "to_verify", index: 0 },
+      } as DropResult);
+    });
+    await act(async () => { rerender(<KanbanBoard {...props} scope={newScope} />); });
+    await act(async () => {
+      finishMove({ success: true });
+      await moveCompletion;
+    });
+    expect(mocks.fetchBoard.mock.calls).toEqual([["p", newScope], ["p", newScope]]);
+  });
+
 });

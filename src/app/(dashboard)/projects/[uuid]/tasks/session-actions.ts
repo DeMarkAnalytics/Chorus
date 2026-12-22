@@ -8,7 +8,7 @@ import {
   type TaskSessionInfo,
 } from "@/services/session.service";
 import logger from "@/lib/logger";
-import { denyUnlessEntityAccess } from "@/lib/project-access-action";
+import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 
 export async function getTaskSessionsAction(taskUuid: string): Promise<{
   success: boolean;
@@ -52,5 +52,26 @@ export async function getBatchWorkerCountsAction(taskUuids: string[]): Promise<{
   } catch (error) {
     logger.error({ err: error }, "Failed to fetch batch worker counts");
     return { success: false, error: "Failed to fetch batch worker counts" };
+  }
+}
+
+// All cards on a board share a project. Check access once and scope the
+// aggregate to that project, including if a task moves after the board read.
+export async function getBoardWorkerCountsAction(projectUuid: string, taskUuids: string[]) {
+  const auth = await getServerAuthContext();
+  if (!auth) return { success: false as const, error: "Unauthorized" };
+  if (!projectUuid || typeof projectUuid !== "string" || !Array.isArray(taskUuids)
+    || !taskUuids.every((uuid) => typeof uuid === "string")) {
+    return { success: false as const, error: "Invalid board task selection" };
+  }
+  const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
+  if (denied) return denied;
+
+  try {
+    const data = await batchGetWorkerCountsForTasks(auth.companyUuid, taskUuids, projectUuid);
+    return { success: true as const, data };
+  } catch (error) {
+    logger.error({ err: error }, "Failed to fetch board worker counts");
+    return { success: false as const, error: "Failed to fetch board worker counts" };
   }
 }

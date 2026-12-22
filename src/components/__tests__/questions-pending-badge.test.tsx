@@ -42,7 +42,7 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/actions", () => ({
   moveTaskToColumnAction: vi.fn(), forceMoveTaskToColumnAction: vi.fn(), fetchBoardTasksAction: vi.fn(async () => ({ success: false })),
 }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/session-actions", () => ({
-  getBatchWorkerCountsAction: vi.fn(async () => ({ success: true, data: {} })),
+  getBoardWorkerCountsAction: vi.fn(async () => ({ success: false })),
 }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel", () => ({ TaskDetailPanel: () => null }));
 
