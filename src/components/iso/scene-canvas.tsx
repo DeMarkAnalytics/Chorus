@@ -10,6 +10,7 @@ import { drawFloor, drawItems, type Assets, type PlacedTag, type ZoneLabels } fr
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
+import type { PixelFallbackReason } from "@/lib/pixel-view-mode";
 
 export interface SceneCanvasProps {
   agents: PlacedAgent[];
@@ -20,6 +21,9 @@ export interface SceneCanvasProps {
   // Called with every agent under the click, topmost first; never empty.
   onAgentsSelect?: (keys: string[]) => void;
   selectedKeys?: readonly string[];
+  // The scene cannot be drawn here: no 2D context, a baked sprite failed to load, or the draw loop threw.
+  // The loop stops on "canvas" and "render"; the parent is expected to swap in the flat view.
+  onFallback?: (reason: PixelFallbackReason, error?: unknown) => void;
 }
 
 /** One past the highest home index in use: the layout must have at least this many slots. */
@@ -28,12 +32,12 @@ export function slotsInUse(agents: readonly PlacedAgent[]): number {
 }
 
 // One provider pair for the page: furniture falls back to placeholder art until (and unless) baked sprites load.
-let sharedAssets: { assets: Assets; ready: Promise<void> } | undefined;
+let sharedAssets: { assets: Assets; ready: Promise<void>; failedFrames: () => readonly string[] } | undefined;
 function getAssets() {
   sharedAssets ??= (() => {
     // eslint-disable-next-line no-console
     const props = createAssetProvider({ manifest: { manifestUrl: DEFAULT_MANIFEST_URL, onWarn: (m) => console.debug(m) } });
-    return { assets: { props: props.provider, actors: new PlaceholderProvider() }, ready: props.ready };
+    return { assets: { props: props.provider, actors: new PlaceholderProvider() }, ready: props.ready, failedFrames: props.failedFrames };
   })();
   return sharedAssets;
 }
@@ -53,7 +57,12 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-export function SceneCanvas({ agents, countText, labels, collapsed = false, onAgentsSelect, selectedKeys }: SceneCanvasProps) {
+/** Test hook: forget the page's shared asset providers so the next scene loads them again. */
+export function resetSceneAssetsForTests() {
+  sharedAssets = undefined;
+}
+
+export function SceneCanvas({ agents, countText, labels, collapsed = false, onAgentsSelect, selectedKeys, onFallback }: SceneCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [motion] = useState(() => new IsoMotion());
@@ -64,6 +73,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   const floorRef = useRef<{ key: string; bitmap: HTMLCanvasElement } | null>(null);
   const spritesVersionRef = useRef(0);
   const dprRef = useRef(1);
+  const onFallbackRef = useRef(onFallback);
+  onFallbackRef.current = onFallback;
   // Name tag rectangles from the last frame drawn: clicks and hovers reuse them instead of re-placing every tag.
   const tagsRef = useRef<ReadonlyMap<string, PlacedTag>>(new Map());
 
@@ -137,6 +148,11 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
+    if (!canvasRef.current?.getContext("2d")) {
+      onFallbackRef.current?.("canvas");
+      return;
+    }
+    let stopped = false;
     const measure = () => {
       const width = Math.floor(wrap.clientWidth);
       if (width !== widthRef.current) {
@@ -151,15 +167,28 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     const loop = (now: number) => {
       // A window dragged to another monitor changes the DPR without a resize.
       if ((window.devicePixelRatio || 1) !== dprRef.current) dirtyRef.current = true;
-      if (!live.current.collapsed && (dirtyRef.current || motion.walking)) draw(now);
+      if (!live.current.collapsed && (dirtyRef.current || motion.walking)) {
+        try {
+          draw(now);
+        } catch (error) {
+          // A renderer bug would otherwise throw every frame; stop and let the parent show the flat view.
+          stopped = true;
+          onFallbackRef.current?.("render", error);
+          return;
+        }
+      }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    void getAssets().ready.then(() => {
+    const shared = getAssets();
+    void shared.ready.then(() => {
+      if (stopped) return;
+      if (shared.failedFrames().length > 0) onFallbackRef.current?.("sprites");
       spritesVersionRef.current++;
       dirtyRef.current = true;
     });
     return () => {
+      stopped = true;
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
