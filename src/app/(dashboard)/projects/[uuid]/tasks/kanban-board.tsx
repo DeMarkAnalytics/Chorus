@@ -150,8 +150,17 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     loadedScopeKey: initialScopeKey,
   });
   const [failedScopeKey, setFailedScopeKey] = useState<string | null>(null);
-  const [initialBadgeTasks] = useState(() => initialScopeMatches ? initialBoard.tasks : []);
-  const [workerCounts, setWorkerCounts] = useState<Record<string, number>>({});
+  const [initialBadgeSnapshot] = useState(() => ({
+    scopeKey: initialScopeKey,
+    tasks: initialScopeMatches ? initialBoard.tasks : [],
+  }));
+  const [workerSnapshot, setWorkerSnapshot] = useState<{
+    projectUuid: string;
+    scopeKey: string;
+    counts: Record<string, number>;
+  }>();
+  const workerCounts = workerSnapshot?.projectUuid === projectUuid && workerSnapshot.scopeKey === scopeKey
+    ? workerSnapshot.counts : {};
   const [forceDialogOpen, setForceDialogOpen] = useState(false);
   const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
   const [forceDialogBlockers, setForceDialogBlockers] = useState<BlockerInfo[]>([]);
@@ -168,11 +177,14 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const refreshWorkerCounts = useCallback(async (boardTasks: Task[], request: number) => {
+  const refreshWorkerCounts = useCallback(async (boardTasks: Task[], requestedScopeKey: string) => {
     const badgeRequest = ++workerRequest.current;
-    const result = await getBoardWorkerCountsAction(projectUuid, boardTasks.map((task) => task.uuid));
-    if (mounted.current && request === boardRequest.current && badgeRequest === workerRequest.current && result.success && result.data) {
-      setWorkerCounts(result.data);
+    const result = await getBoardWorkerCountsAction(projectUuid, boardTasks.map((task) => task.uuid)).catch((error) => {
+      clientLogger.error("Failed to refresh board worker counts:", error);
+      return null;
+    });
+    if (mounted.current && badgeRequest === workerRequest.current && result?.success && result.data) {
+      setWorkerSnapshot({ projectUuid, scopeKey: requestedScopeKey, counts: result.data });
     }
   }, [projectUuid]);
 
@@ -190,10 +202,18 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }
     setBoard({ ...result.data, loadedScopeKey: scopeKey });
     onBoardLoaded?.(result.data, scopeKey);
-    await refreshWorkerCounts(result.data.tasks, request);
+    await refreshWorkerCounts(result.data.tasks, scopeKey);
   }, [projectUuid, scope, scopeKey, onBoardLoaded, refreshWorkerCounts]);
 
   useRealtimeEntityTypeEvent("task", refetchTasks);
+
+  // Next queues client Server Actions. Read badges for cards already on the
+  // screen before queuing the mount refresh, so a slow board read cannot hold them up.
+  useEffect(() => {
+    if (initialBadgeSnapshot.tasks.length) {
+      refreshWorkerCounts(initialBadgeSnapshot.tasks, initialBadgeSnapshot.scopeKey);
+    }
+  }, [initialBadgeSnapshot, refreshWorkerCounts]);
 
   // Returning from another view needs a fresh board, since both the scope
   // and the tasks may have changed since the initial server snapshot.
@@ -201,15 +221,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   useEffect(() => {
     if (currentRefetch.current !== refetchTasks) {
       currentRefetch.current = refetchTasks;
+      setForceDialogOpen(false);
+      setGateDialogOpen(false);
       refetchTasks();
     }
   }, [refetchTasks]);
-
-  useEffect(() => {
-    if (initialBadgeTasks.length) {
-      refreshWorkerCounts(initialBadgeTasks, boardRequest.current);
-    }
-  }, [initialBadgeTasks, refreshWorkerCounts]);
 
   const taskScope = useMemo(
     () => scope && { proposalUuids: new Set(scope.proposalUuids), ideaUuid: scope.ideaUuid },
@@ -221,10 +237,10 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       : undefined,
     [loadedScopeKey, scopeKey, selectedTaskUuid, tasks, taskScope],
   );
-  const [taskDetail, setTaskDetail] = useState<{ projectUuid: string; scopeKey: string; task: Task } | null>(null);
+  const [taskDetail, setTaskDetail] = useState<{ projectUuid: string; task: Task } | null>(null);
   const lastSelectedTask = taskDetail?.projectUuid === projectUuid
-    && taskDetail.scopeKey === scopeKey
     && taskDetail.task.uuid === selectedTaskUuid
+    && taskMatchesScope(taskDetail.task, taskScope)
     ? taskDetail.task : null;
   const selectedTask = boardSelectedTask ?? lastSelectedTask ?? selectedListTask;
   const selectedFallbackUuid = (lastSelectedTask ?? selectedListTask)?.uuid;
@@ -234,7 +250,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   // keeping the detail open, since a task may also have been moved or deleted.
   useEffect(() => {
     if (boardSelectedTask) {
-      setTaskDetail({ projectUuid, scopeKey, task: boardSelectedTask });
+      setTaskDetail({ projectUuid, task: boardSelectedTask });
       return;
     }
     if (!selectedFallbackUuid) return;
@@ -262,7 +278,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
             const acceptanceCriteriaItems = oldTask
               && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
               ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
-            return { projectUuid, scopeKey, task: { ...data, acceptanceCriteriaItems } };
+            return { projectUuid, task: { ...data, acceptanceCriteriaItems } };
           });
         }
       }
@@ -343,6 +359,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         ...previous,
         tasks: previous.tasks.map((row) => row === optimisticTask ? task : row),
       }));
+
+      // A refusal from a previous scope must not open a move dialog in this one.
+      if (!mounted.current || currentRefetch.current !== refetchTasks) return;
 
       // Check if blocked by dependencies
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
@@ -652,7 +671,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     )}
 
     {/* Force Move Dialog */}
-    <Dialog open={forceDialogOpen} onOpenChange={(open) => { if (!open) handleForceMoveCancel(); }}>
+    <Dialog open={loadedScopeKey === scopeKey && forceDialogOpen} onOpenChange={(open) => { if (!open) handleForceMoveCancel(); }}>
       <DialogContent className="max-w-md rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -725,7 +744,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     </Dialog>
 
     {/* Acceptance Criteria Gate Dialog */}
-    <Dialog open={gateDialogOpen} onOpenChange={setGateDialogOpen}>
+    <Dialog open={loadedScopeKey === scopeKey && gateDialogOpen} onOpenChange={setGateDialogOpen}>
       <DialogContent className="max-w-[520px] rounded-2xl p-0 gap-0">
         <DialogHeader className="px-6 pt-6 pb-4">
           <DialogTitle className="flex items-center gap-2.5">

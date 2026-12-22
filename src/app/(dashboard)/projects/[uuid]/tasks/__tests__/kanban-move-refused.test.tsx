@@ -8,7 +8,7 @@ import type { DropResult } from "@hello-pangea/dnd";
 const mocks = vi.hoisted(() => ({
   move: vi.fn(),
   fetchBoard: vi.fn(),
-  fetchWorkerCounts: vi.fn(async () => ({ success: false })),
+  fetchWorkerCounts: vi.fn<() => Promise<{ success: boolean; data?: Record<string, number> }>>(async () => ({ success: false })),
   refetch: null as null | (() => Promise<void>),
   toastError: vi.fn(),
   detail: vi.fn(),
@@ -218,9 +218,13 @@ describe("KanbanBoard — scoped Done window", () => {
     expect(screen.queryByText("7 older hidden")).toBeNull();
   });
 
-  it("keeps a matching snapshot while a remount refresh is pending or fails", async () => {
-    let finishRead!: (result: { success: boolean }) => void;
-    mocks.fetchBoard.mockReturnValue(new Promise((resolve) => { finishRead = resolve; }));
+  it("loads cached-card badges before a remount refresh and retains them when a later read fails", async () => {
+    let finishMount!: (result: { success: boolean }) => void;
+    let finishBadges!: (result: { success: boolean; data?: Record<string, number> }) => void;
+    mocks.fetchBoard
+      .mockReturnValueOnce(new Promise((resolve) => { finishMount = resolve; }))
+      .mockResolvedValueOnce({ success: false });
+    mocks.fetchWorkerCounts.mockReturnValueOnce(new Promise((resolve) => { finishBadges = resolve; }));
     render(<KanbanBoard
       projectUuid="p"
       initialBoard={{ tasks: [task], hiddenDoneCount: 2, doneVisibleDays: 7 }}
@@ -232,11 +236,14 @@ describe("KanbanBoard — scoped Done window", () => {
     />);
     expect(mocks.fetchBoard).toHaveBeenCalledOnce();
     expect(mocks.fetchWorkerCounts).toHaveBeenCalledWith("p", [task.uuid]);
+    expect(mocks.fetchWorkerCounts.mock.invocationCallOrder[0]).toBeLessThan(mocks.fetchBoard.mock.invocationCallOrder[0]);
+    await act(async () => { await mocks.refetch?.(); });
+    await act(async () => { finishBadges({ success: true, data: { [task.uuid]: 1 } }); });
+    expect(screen.getByText("sessions.workerCount")).toBeTruthy();
+    await act(async () => { finishMount({ success: false }); });
     expect(screen.getByText(task.title)).toBeTruthy();
     expect(screen.getByText("2 older hidden")).toBeTruthy();
-    await act(async () => { finishRead({ success: false }); });
-    expect(screen.getByText(task.title)).toBeTruthy();
-    expect(screen.getByText("2 older hidden")).toBeTruthy();
+    expect(screen.getByText("sessions.workerCount")).toBeTruthy();
   });
 
   it("keeps an open detail current after its finished card ages out", async () => {
@@ -290,7 +297,7 @@ describe("KanbanBoard — scoped Done window", () => {
     expect(screen.queryByText(task.title)).toBeNull();
   });
 
-  it("keeps the selected detail mounted while another in-scope board read fails", async () => {
+  it.each([true, false])("keeps the selected detail mounted during a failed scope change with a list seed: %s", async (hasListSeed) => {
     const selected = { ...task, ideaUuid: "idea" };
     const props = {
       projectUuid: "p",
@@ -298,13 +305,14 @@ describe("KanbanBoard — scoped Done window", () => {
       currentUserUuid: "u",
       openQuestionTasks: new Set<string>(),
       selectedTaskUuid: selected.uuid,
-      selectedListTask: selected,
+      selectedListTask: hasListSeed ? { ...selected, title: "Older list title" } : undefined,
       onTaskSelect: vi.fn(),
       onPanelClose: vi.fn(),
     };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+    const lookup = vi.fn().mockResolvedValue({
       ok: true, json: async () => ({ data: { ...selected, project: { uuid: "p" } } }),
-    }));
+    });
+    vi.stubGlobal("fetch", lookup);
     let finishRead!: (result: { success: boolean }) => void;
     mocks.fetchBoard.mockReturnValue(new Promise((resolve) => { finishRead = resolve; }));
     const { rerender } = render(<KanbanBoard {...props} />);
@@ -313,9 +321,40 @@ describe("KanbanBoard — scoped Done window", () => {
     await act(async () => { rerender(<KanbanBoard {...props} scope={{ proposalUuids: [], ideaUuid: "idea" }} />); });
     expect(screen.getByRole("status").textContent).toBe("tasks.loadingTasks");
     expect(screen.getByRole("complementary")).toBe(panel);
+    expect(panel.textContent).toBe(selected.title);
+    expect(lookup).toHaveBeenCalledWith(`/api/tasks/${selected.uuid}`, expect.any(Object));
     await act(async () => { finishRead({ success: false }); });
     expect(screen.getByRole("alert").textContent).toBe("common.genericError");
     expect(screen.getByRole("complementary")).toBe(panel);
+  });
+
+  it("does not open a move dialog for a refusal from the previous scope", async () => {
+    const props = {
+      projectUuid: "p",
+      initialBoard: { tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 },
+      currentUserUuid: "u",
+      openQuestionTasks: new Set<string>(),
+      onTaskSelect: vi.fn(),
+      onPanelClose: vi.fn(),
+    };
+    let finishMove!: (result: unknown) => void;
+    mocks.move.mockReturnValue(new Promise((resolve) => { finishMove = resolve; }));
+    mocks.fetchBoard.mockResolvedValue({ success: true, data: { ...props.initialBoard, tasks: [] } });
+    const { rerender } = render(<KanbanBoard {...props} />);
+    let moveCompletion: Promise<void> | undefined;
+    act(() => {
+      moveCompletion = mocks.onDragEnd?.({
+        draggableId: task.uuid,
+        source: { droppableId: "in_progress", index: 0 },
+        destination: { droppableId: "to_verify", index: 0 },
+      } as DropResult);
+    });
+    await act(async () => { rerender(<KanbanBoard {...props} scope={{ proposalUuids: ["new"], ideaUuid: null }} />); });
+    await act(async () => {
+      finishMove({ success: false, gateBlocked: true, unresolvedCriteria: [] });
+      await moveCompletion;
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
 });
