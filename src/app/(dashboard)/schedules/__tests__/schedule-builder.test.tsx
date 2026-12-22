@@ -279,7 +279,7 @@ describe("MinuteGrid", () => {
     expect(chip(7)).toBeNull();
   });
 
-  it.each(["60", "100", "-1", "7.5", "", "abc", "007"])("rejects %j without changing the model", (text) => {
+  it.each(["60", "100", "-1", "7.5", "", "abc", "1e1", "+7", "1e999", "99999999999999999999"])("rejects %j without changing the model", (text) => {
     const { changed } = renderBuilder("hour", "0 * * * *");
     addMinute(text);
     expect(changed).not.toHaveBeenCalled();
@@ -288,12 +288,47 @@ describe("MinuteGrid", () => {
     expect(screen.getByRole("spinbutton", { name: b.minutes.inputLabel })).toBeInvalid();
   });
 
-  it("rejects a duplicate chip and a selected grid minute", () => {
+  it.each(["7", "0"])("rejects the already chosen minute %j", (text) => {
     const { changed } = renderBuilder("hour", "0,7 * * * *");
-    addMinute("7");
-    addMinute("0");
+    addMinute(text);
     expect(changed).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(b.minutes.invalid);
+  });
+
+  it("clears the rejection once the draft changes", () => {
+    renderBuilder("hour", "0 * * * *");
+    addMinute("60");
     expect(screen.getByRole("alert")).toBeVisible();
+    enter(screen.getByRole("spinbutton", { name: b.minutes.inputLabel }), "6");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reads a leading zero as the same minute", () => {
+    renderBuilder("hour", "0 * * * *");
+    addMinute("07");
+    expect(status()).toBe("0,7 * * * *");
+  });
+
+  it("does not block saving with a rejected draft left in the input", () => {
+    renderBuilder("hour", "0 * * * *");
+    addMinute("75");
+    expect(screen.getByRole("spinbutton", { name: b.minutes.inputLabel }).closest("form")!.checkValidity()).toBe(true);
+  });
+
+  it("ignores Enter while an IME composition is active", () => {
+    renderBuilder("hour", "0 * * * *");
+    const input = openAdd();
+    enter(input, "7");
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(status()).toBe("0 * * * *");
+  });
+
+  it("adds and removes an off-grid minute in Custom", () => {
+    renderBuilder("custom", "0 9 * * 1");
+    addMinute("7");
+    expect(status()).toBe("0,7 9 * * 1");
+    fireEvent.click(chip(7)!);
+    expect(status()).toBe("0 9 * * 1");
   });
 
   it("selects the grid button when the typed minute is on the grid", () => {
@@ -327,6 +362,29 @@ describe("MinuteGrid", () => {
     addMinute("3");
     fireEvent.click(chip(3)!);
     expect(status()).toBe("0 9 * * *");
+  });
+
+  it("treats the typed minute as a no-op when it is already the single choice", () => {
+    const { changed } = renderBuilder("day", "30 9 * * *");
+    addMinute("30");
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("spinbutton", { name: b.minutes.inputLabel })).toBeNull();
+  });
+
+  it.each(["60", "7.5", "abc"])("rejects %j in a single-select preset", (text) => {
+    const { changed } = renderBuilder("day", "30 9 * * *");
+    addMinute(text);
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(within(grid("minute")).getByRole("radio", { name: ":30", checked: true })).toBeVisible();
+  });
+
+  it("starts with a closed input when the preset changes", () => {
+    renderBuilder("hour", "0 * * * *");
+    openAdd();
+    fireEvent.click(radio(b.presets.day));
+    expect(screen.queryByRole("spinbutton", { name: b.minutes.inputLabel })).toBeNull();
   });
 
   it("keeps the Every N control for */n minute steps", () => {

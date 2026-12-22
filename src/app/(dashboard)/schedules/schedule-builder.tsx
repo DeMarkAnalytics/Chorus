@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { PRESET_ORDER, switchPreset, type SchedulePreset } from "@/lib/cron-presets";
 import { Input } from "@/components/ui/input";
+import { isImeComposing } from "@/lib/ime";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -145,7 +146,7 @@ function ValueGrid({ field, values, onChange }: {
 const minuteLabel = (minute: number) => `:${String(minute).padStart(2, "0")}`;
 
 /** 5-minute grid plus a [+] input; minutes off the grid show as removable chips and the model keeps them. */
-export function MinuteGrid({ values, mode, onChange }: {
+function MinuteGrid({ values, mode, onChange }: {
   values: number[];
   mode: "multiple" | "single";
   onChange: (minutes: number[]) => void;
@@ -173,15 +174,27 @@ export function MinuteGrid({ values, mode, onChange }: {
 
   function commit() {
     const text = draft.trim();
-    const minute = /^\d{1,2}$/.test(text) ? Number(text) : NaN;
-    if (!(minute >= 0 && minute <= 59) || values.includes(minute)) {
+    const minute = /^\d+$/.test(text) ? Number(text) : NaN;
+    if (!(minute >= 0 && minute <= 59)) {
       setRejected(true);
+      return;
+    }
+    if (values.includes(minute)) {
+      // Single mode: the typed minute is already the choice, so there is nothing to add.
+      if (mode === "single" && values.length === 1) closeInput();
+      else setRejected(true);
       return;
     }
     onChange(mode === "single" ? [minute] : [...values, minute].sort(ascending));
     setDraft("");
     setRejected(false);
     if (mode === "single") setAdding(false);
+  }
+
+  function closeInput() {
+    setAdding(false);
+    setDraft("");
+    setRejected(false);
   }
 
   const selection = mode === "single"
@@ -202,23 +215,19 @@ export function MinuteGrid({ values, mode, onChange }: {
         {extras.map((minute) => (
           <Badge key={minute} className="gap-0.5 pr-0.5 tabular-nums">
             {minuteLabel(minute)}
-            <button type="button" aria-label={t("minutes.remove", { minute: minuteLabel(minute) })}
-              className="rounded-full p-0.5 hover:bg-primary-foreground/20" onClick={() => remove(minute)}>
+            <Button type="button" variant="ghost" size="icon-xs" className="size-4 rounded-full p-0 hover:bg-primary-foreground/20 hover:text-inherit"
+              aria-label={t("minutes.remove", { minute: minuteLabel(minute) })} onClick={() => remove(minute)}>
               <X />
-            </button>
+            </Button>
           </Badge>
         ))}
         <Button type="button" variant="outline" size="icon-xs" aria-label={t("minutes.add")} aria-expanded={adding}
-          onClick={() => {
-            setAdding(!adding);
-            setDraft("");
-            setRejected(false);
-          }}>
+          onClick={() => (adding ? closeInput() : setAdding(true))}>
           <Plus />
         </Button>
         {adding && (
           <>
-            <Input type="number" min={0} max={59} inputMode="numeric" autoFocus className="h-6 w-16 px-2 text-xs"
+            <Input type="number" step="any" inputMode="numeric" autoFocus className="h-6 w-16 px-2 text-xs"
               aria-label={t("minutes.inputLabel")} aria-invalid={rejected || undefined}
               value={draft}
               onChange={(event) => {
@@ -226,7 +235,7 @@ export function MinuteGrid({ values, mode, onChange }: {
                 setRejected(false);
               }}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
+                if (event.key !== "Enter" || isImeComposing(event)) return;
                 event.preventDefault();
                 commit();
               }} />
@@ -289,7 +298,7 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
               )}
             </div>
             {field.kind === "values" && (name === "minute" ? (
-              <MinuteGrid mode="multiple" values={field.values}
+              <MinuteGrid key="multiple" mode="multiple" values={field.values}
                 onChange={(values) => onChange(withField(model, name, { kind: "values", values }))}
               />
             ) : (
@@ -362,7 +371,7 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
               )}
             </div>
             {field.kind === "values" && (name === "minute" ? (
-              <MinuteGrid mode={preset === "hour" ? "multiple" : "single"} values={field.values}
+              <MinuteGrid key={preset === "hour" ? "multiple" : "single"} mode={preset === "hour" ? "multiple" : "single"} values={field.values}
                 onChange={(values) => update({ kind: "values", values })} />
             ) : (
               <ValueGrid field={name} values={field.values}
