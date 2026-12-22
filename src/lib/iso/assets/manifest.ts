@@ -101,7 +101,7 @@ export type ManifestStatus = "idle" | "loading" | "ready" | "failed";
 
 /**
  * Placeholder art until `load()` settles, then Meshy sprites per asset. `get()` can return a different sprite for the same
- * arguments before and after, so a scene must not hold sprites across frames (or must re-fetch them after `ready`).
+ * arguments before and after, so a scene must not hold sprites across frames (or must re-fetch them once `load()` settles).
  *
  * Only the scale a scene draws at is fetched: the two scales together are larger than either per-DPR sprite cap in
  * the Pixel View budget, and a crowded scene is drawn well under the art's 1x size even on a DPR 2 screen.
@@ -141,20 +141,20 @@ export class ManifestProvider implements AssetProvider {
    * a scene passes to `get()` (scene scale x device pixel ratio). No other scale is requested. Call it again when that
    * value changes: a scale already requested that covers it is reused, so only a scene that grows past what is held
    * fetches more, and the scale already drawn stays in use until the new one settles.
-   * Resolves (never rejects): a failure leaves the provider on its fallback.
+   * Resolves (never rejects) with the baked scale that now covers the request, or undefined when the manifest is
+   * unavailable: a failure leaves the provider on its fallback.
    */
-  load(dpr = 1): Promise<void> {
+  load(dpr: number): Promise<number | undefined> {
     this.manifestLoading ??= this.loadManifest();
     return this.manifestLoading.then(() => {
       const m = this.manifest;
       if (!m) return undefined;
       // `snapDpr` as the renderer applies it before `get()`, so a bad value means 1 here too.
-      const d = pickDpr(snapDpr(dpr), m.dprs);
-      const held = m.dprs.find((s) => s >= d && this.scales.has(s));
-      if (held !== undefined) return this.scales.get(held);
-      const scale = this.loadScale(m, d);
-      this.scales.set(d, scale);
-      return scale;
+      const wanted = pickDpr(snapDpr(dpr), m.dprs);
+      const scale = m.dprs.find((s) => s >= wanted && this.scales.has(s)) ?? wanted;
+      let loading = this.scales.get(scale);
+      if (!loading) this.scales.set(scale, (loading = this.loadScale(m, scale)));
+      return loading.then(() => scale);
     });
   }
 

@@ -40,8 +40,9 @@ export interface CreateAssetProviderOptions extends PlaceholderOptions {
 export interface IsoAssets {
   provider: AssetProvider;
   // Load the manifest and the baked frames for sprite DPR `dpr` (scene scale x device pixel ratio): one scale, and
-  // nothing more when a scale already requested covers it. Resolves once they are loaded or have failed; never rejects.
-  load: (dpr: number) => Promise<void>;
+  // nothing more when a scale already requested covers it. Resolves once they are loaded or have failed, with the
+  // baked scale that now covers the request (undefined without a usable manifest); never rejects.
+  load: (dpr: number) => Promise<number | undefined>;
   // Frame URLs requested so far that failed to load; read after `load()`. Empty without a manifest.
   failedFrames: () => readonly string[];
 }
@@ -49,7 +50,7 @@ export interface IsoAssets {
 /** Placeholder art immediately; with `manifest`, Meshy sprites replace it per asset once `load()` has fetched their scale. */
 export function createAssetProvider(options: CreateAssetProviderOptions = {}): IsoAssets {
   const placeholder = new PlaceholderProvider({ createCanvas: options.createCanvas });
-  if (!options.manifest) return { provider: placeholder, load: () => Promise.resolve(), failedFrames: () => [] };
+  if (!options.manifest) return { provider: placeholder, load: () => Promise.resolve(undefined), failedFrames: () => [] };
   const m = options.manifest === true ? {} : options.manifest;
   const provider = new ManifestProvider({ manifestUrl: DEFAULT_MANIFEST_URL, ...m, fallback: placeholder });
   return { provider, load: (dpr) => provider.load(dpr), failedFrames: () => provider.failedFrames };

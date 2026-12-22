@@ -93,7 +93,7 @@ describe("ManifestProvider", () => {
   it("serves placeholder art until loaded, then the manifest sprite", async () => {
     const { provider } = setup();
     expect(provider.get("desk-a", 0, 1).source).toBe("placeholder");
-    await provider.load();
+    await provider.load(1);
     expect(provider.status).toBe("ready");
     expect(provider.get("desk-a", 0, 1).source).toBe("manifest");
   });
@@ -112,7 +112,6 @@ describe("ManifestProvider", () => {
     [1.25, TWO_X],
     [2, TWO_X],
     [3, TWO_X],
-    [undefined, ONE_X],
     [0, ONE_X],
     [Number.NaN, ONE_X],
   ])("requests one scale for sprite DPR %s: the smallest that covers it, else the largest", async (dpr, expected) => {
@@ -164,10 +163,18 @@ describe("ManifestProvider", () => {
     expect(tag(provider.get("desk-a", 0, 1))).toBe("/iso/props/fixture-orb/0@1x.png");
   });
 
+  it("resolves with the baked scale that covers the request", async () => {
+    const { provider } = setup();
+    await expect(provider.load(0.25)).resolves.toBe(1);
+    await expect(provider.load(1.25)).resolves.toBe(2);
+    const failed = setup({ failJson: true });
+    await expect(failed.provider.load(1)).resolves.toBeUndefined();
+  });
+
   it("fetches nothing more for a smaller scene once a higher scale is held", async () => {
     const { provider, loaded } = setup();
     await provider.load(2);
-    await provider.load(1);
+    await expect(provider.load(1)).resolves.toBe(2);
     await provider.load(0.25);
     expectFrames(loaded, TWO_X);
     expect(tag(provider.get("desk-a", 0, 0.25))).toBe("/iso/props/fixture-orb/0@2x.png");
@@ -215,7 +222,7 @@ describe("ManifestProvider", () => {
 
   it("picks the frame for the requested facing and treats a Facing8 as facing 0", async () => {
     const { provider } = setup();
-    await provider.load();
+    await provider.load(1);
     const img = (f: Parameters<typeof provider.get>[1]) => tag(provider.get("desk-a", f, 1));
     expect(img(180)).toBe("/iso/props/fixture-orb/180@1x.png");
     expect(img("se")).toBe("/iso/props/fixture-orb/0@1x.png");
@@ -223,7 +230,7 @@ describe("ManifestProvider", () => {
 
   it("falls back to the placeholder for ids the manifest lacks (characters, drawn floors and walls)", async () => {
     const { provider } = setup();
-    await provider.load();
+    await provider.load(1);
     for (const id of ["desk-b", "floor-wood", "wall-full", "character"]) expect(provider.get(id, 0, 1, { tint: "#E06C75" }).source).toBe("placeholder");
     expect(provider.has("desk-a")).toBe(true);
     expect(provider.has("desk-b")).toBe(false);
@@ -231,8 +238,8 @@ describe("ManifestProvider", () => {
 
   it("falls back to the placeholder when the manifest fetch fails, warning once", async () => {
     const { provider, onWarn } = setup({ failJson: true });
-    await expect(provider.load()).resolves.toBeUndefined();
-    await provider.load();
+    await expect(provider.load(1)).resolves.toBeUndefined();
+    await provider.load(1);
     expect(provider.status).toBe("failed");
     expect(provider.get("desk-a", 0, 1).source).toBe("placeholder");
     expect(onWarn).toHaveBeenCalledTimes(1);
@@ -240,7 +247,7 @@ describe("ManifestProvider", () => {
 
   it("does not mistake inherited object keys for manifest props", async () => {
     const { provider } = setup();
-    await provider.load();
+    await provider.load(1);
     expect(provider.has("constructor")).toBe(false);
     expect(provider.has("__proto__")).toBe(false);
     expect(provider.get("constructor", 0, 1).source).toBe("placeholder");
@@ -258,7 +265,7 @@ describe("ManifestProvider", () => {
         timeoutMs: 1000,
         fetchJson: () => new Promise(() => {}),
       });
-      const done = stalled.load();
+      const done = stalled.load(1);
       await vi.advanceTimersByTimeAsync(1001);
       await done;
       expect(stalled.status).toBe("failed");
@@ -272,7 +279,7 @@ describe("ManifestProvider", () => {
         fetchJson: async () => FIXTURE,
         loadImage: () => new Promise(() => {}),
       });
-      const done2 = slowImg.load();
+      const done2 = slowImg.load(1);
       await vi.advanceTimersByTimeAsync(1001);
       await done2;
       expect(slowImg.status).toBe("ready");
@@ -284,7 +291,7 @@ describe("ManifestProvider", () => {
 
   it("falls back when the manifest is malformed", async () => {
     const { provider, onWarn } = setup({ json: { version: 9 } });
-    await provider.load();
+    await provider.load(1);
     expect(provider.status).toBe("failed");
     expect(provider.get("desk-a", 0, 1).source).toBe("placeholder");
     expect(onWarn).toHaveBeenCalledTimes(1);
@@ -292,7 +299,7 @@ describe("ManifestProvider", () => {
 
   it("falls back per frame when one image fails, keeping the rest", async () => {
     const { provider, onWarn } = setup({ failImage: (u) => u.endsWith("90@1x.png") });
-    await provider.load();
+    await provider.load(1);
     expect(provider.status).toBe("ready");
     expect(provider.get("desk-a", 90, 1).source).toBe("placeholder");
     expect(provider.get("desk-a", 180, 1).source).toBe("manifest");
@@ -302,13 +309,13 @@ describe("ManifestProvider", () => {
   it("records each failed frame so the Pixel View can fall back to flat", async () => {
     const { provider } = setup({ failImage: (u) => u.endsWith("90@1x.png") });
     expect(provider.failedFrames).toEqual([]);
-    await provider.load();
+    await provider.load(1);
     expect(provider.failedFrames).toEqual(["/iso/props/fixture-orb/90@1x.png"]);
   });
 
   it("does not count a missing manifest as a failed sprite (no baked art shipped yet)", async () => {
     const { provider } = setup({ failJson: true });
-    await provider.load();
+    await provider.load(1);
     expect(provider.failedFrames).toEqual([]);
   });
 });

@@ -60,7 +60,7 @@ let sharedAssets:
   | {
       assets: Assets;
       characters: CharacterProvider;
-      loadProps: (dpr: number) => Promise<void>;
+      loadProps: (dpr: number) => Promise<number | undefined>;
       charactersReady: Promise<void>;
       failedFrames: () => readonly string[];
     }
@@ -235,8 +235,12 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     observer?.observe(wrap);
     const shared = getAssets();
     // All or flat: one prop frame that fails, at the first scale or a later one, hands the view to the parent.
-    const propsSettled = () => {
-      if (stopped) return;
+    // The baked scale this scene last saw settle (null before the first): a request the held scale already covers
+    // changes no sprite, so it redraws nothing.
+    let propsScale: number | null | undefined = null;
+    const propsSettled = (scale: number | undefined) => {
+      if (stopped || scale === propsScale) return;
+      propsScale = scale;
       if (shared.failedFrames().length > 0) onFallbackRef.current?.("sprites");
       spritesVersionRef.current++;
       dirtyRef.current = true;
