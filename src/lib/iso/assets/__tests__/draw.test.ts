@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CAMERA } from "@/lib/iso/projection";
-import { drawPrism } from "@/lib/iso/assets/draw";
+import { drawContactShadow, drawPrism } from "@/lib/iso/assets/draw";
 import { asFake, fakeCanvasFactory } from "./fake-canvas";
 
 function fills(rot: number) {
@@ -21,5 +21,18 @@ describe("drawPrism", () => {
     expect(fills(Math.PI / 2)).toHaveLength(3);
     expect(fills(Math.PI)).toHaveLength(3);
     expect(fills(Math.PI / 4)).toHaveLength(2);
+  });
+});
+
+describe("drawContactShadow", () => {
+  it("is the same size wherever the camera puts the grid origin", () => {
+    const radii = (camera: typeof DEFAULT_CAMERA) => {
+      const { create } = fakeCanvasFactory();
+      const c = create(10, 10) as unknown as { getContext(k: string): CanvasRenderingContext2D };
+      drawContactShadow(c.getContext("2d"), 1, 1, camera, 50, 60);
+      const [[x0, y0], [x1, y1]] = asFake(c).points;
+      return [(x1 - x0) / 2, (y1 - y0) / 2];
+    };
+    expect(radii({ ...DEFAULT_CAMERA, originX: 900, originY: 400 })).toEqual(radii(DEFAULT_CAMERA));
   });
 });

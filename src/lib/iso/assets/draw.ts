@@ -65,8 +65,10 @@ export function drawPrism(ctx: CanvasRenderingContext2D, p: Prism, camera: Camer
 
 /** Soft ellipse on the floor under a footprint (the art direction draws contact shadows in the renderer). */
 export function drawContactShadow(ctx: CanvasRenderingContext2D, w: number, d: number, camera: Camera, ox: number, oy: number): void {
-  const a = gridToScreen(w / 2, d / 2, 0, camera);
-  const b = gridToScreen(w / 2, -d / 2, 0, camera);
+  // Radii are offsets, so the camera's origin must not enter them.
+  const scaled = { ...camera, originX: 0, originY: 0 };
+  const a = gridToScreen(w / 2, d / 2, 0, scaled);
+  const b = gridToScreen(w / 2, -d / 2, 0, scaled);
   ctx.save();
   ctx.globalAlpha = 0.3;
   ctx.fillStyle = shade(CHARCOAL, 1);
