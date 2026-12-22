@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildLayout } from "@/lib/iso/layout";
-import { PlaceholderProvider, PLACEHOLDER_ASSET_IDS, baseAssetId } from "@/lib/iso/assets/placeholder";
+import { PlaceholderProvider, PLACEHOLDER_ASSET_IDS, baseAssetId, snapDpr } from "@/lib/iso/assets/placeholder";
 import { floorAssetId, propAssetId, wallAssetId, spriteDrawRect } from "@/lib/iso/assets";
 import type { Facing8 } from "@/lib/iso/path";
 import { asFake, fakeCanvasFactory } from "./fake-canvas";
@@ -34,10 +34,24 @@ describe("PlaceholderProvider", () => {
     }
   });
 
-  it("covers every placeholder id, including decor, and rejects unknown ids", () => {
+  it("covers every placeholder id, including decor", () => {
     const { provider } = setup();
     for (const id of PLACEHOLDER_ASSET_IDS) expect(provider.get(id, 0, 1, { label: "x" }).w).toBeGreaterThan(0);
-    expect(() => provider.get("sofa", 0, 1)).toThrow(/Unknown iso asset id/);
+  });
+
+  it("draws an unknown id, or an inherited object key, as one generic block instead of throwing", () => {
+    const { provider } = setup();
+    const sofa = provider.get("sofa", 0, 1);
+    expect(sofa.source).toBe("placeholder");
+    expect(asFake(sofa.image).fills.length).toBeGreaterThan(0);
+    for (const id of ["constructor", "toString", "__proto__", "hasOwnProperty"]) expect(provider.get(id, 0, 1)).toBe(sofa);
+    expect(provider.get("generic", 0, 1)).toBe(sofa);
+  });
+
+  it("draws no contact shadow into sprites, as the baked ones have none", () => {
+    const { provider } = setup();
+    // Three polygons of four points each; a shadow would add an ellipse's two corner points.
+    expect(asFake(provider.get("wait-a", 0, 1).image).points).toHaveLength(12);
   });
 
   it("sizes bitmaps and anchors from the art-direction frame classes, doubled at DPR 2", () => {
@@ -133,6 +147,31 @@ describe("PlaceholderProvider", () => {
     expect(canvases.length).toBeGreaterThan(300);
   });
 
+  it("keeps the sprite cache bounded across tints and zoom steps", () => {
+    const { provider, canvases } = setup();
+    for (let i = 0; i < 700; i++) provider.get("character", "s", 1, { tint: `#${(i * 2371).toString(16).padStart(6, "0")}` });
+    const made = canvases.length;
+    // Oldest tints were evicted, so asking for the first again redraws it.
+    provider.get("character", "s", 1, { tint: "#000000" });
+    expect(canvases.length).toBe(made + 1);
+    // 1.01 .. 1.25 all snap to one quarter step, so a zoom drag does not multiply bitmaps.
+    const before = canvases.length;
+    for (let z = 1.01; z <= 1.25; z += 0.01) provider.get("desk-a", 0, z);
+    expect(canvases.length - before).toBe(1);
+  });
+
+  it("snaps DPR up to quarter steps in (0, 4], and bad values to 1", () => {
+    expect([1, 1.01, 1.25, 1.3, 2, 3.9, 4, 9].map(snapDpr)).toEqual([1, 1.25, 1.25, 1.5, 2, 4, 4, 4]);
+    expect([0, -1, Number.NaN, Number.POSITIVE_INFINITY].map(snapDpr)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("rounds name tag size to whole device pixels at fractional DPR", () => {
+    const { provider } = setup();
+    const tag = provider.get("nametag", 0, 1.1, { label: "Homer" });
+    expect(Number.isInteger(tag.w) && Number.isInteger(tag.h)).toBe(true);
+    expect(tag.anchor).toEqual({ x: tag.w / 2, y: tag.h });
+  });
+
   it("evicts only name tags and shares one sprite between equivalent facings", () => {
     const { provider } = setup();
     const desk = provider.get("desk-a", 0, 1);
@@ -150,6 +189,7 @@ describe("PlaceholderProvider", () => {
     expect(provider.get("wait-a", 0, Number.NaN).dpr).toBe(1);
     expect(provider.get("wait-a", 0, -2).dpr).toBe(1);
     expect(provider.get("wait-a", 0, 50).dpr).toBe(4);
+    expect(provider.get("wait-a", 0, 1.1).dpr).toBe(1.25);
   });
 
   it("maps variant ids to their base kind", () => {

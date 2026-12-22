@@ -26,23 +26,26 @@ export interface ManifestProviderOptions {
   loadImage?: (url: string) => Promise<CanvasImageSource>;
   // Called once when the manifest itself fails; frame failures are reported through `onWarn` per frame.
   onWarn?: (message: string, error?: unknown) => void;
+  // Per request (manifest or frame); a stalled request counts as a failure so `load()` always settles. Default 15 s.
+  timeoutMs?: number;
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-// A frame path is a plain relative path: no scheme, no leading slash, no parent hops.
-const safeSrc = (s: unknown): s is string => typeof s === "string" && s.length > 0 && !/^[a-z][a-z0-9+.-]*:|^[/\\]|(^|[/\\])\.\.([/\\]|$)/i.test(s);
+// A frame path is `dir/name` segments of plain characters: no scheme, escapes, query, backslash or parent hops.
+const SAFE_SRC = /^[\w@-][\w@.-]*(\/[\w@-][\w@.-]*)*$/;
+const safeSrc = (s: unknown): s is string => typeof s === "string" && SAFE_SRC.test(s) && !s.split("/").includes("..");
 
 /** Parse and validate a sprites.json document; throws a descriptive error on any shape this renderer cannot draw. */
 export function parseManifest(raw: unknown): SpriteManifest {
   if (!isObj(raw) || raw.version !== 1) throw new Error("sprite manifest: unsupported version");
   if (!Array.isArray(raw.dprs) || !raw.dprs.length || !raw.dprs.every((d) => isNum(d) && d > 0)) throw new Error("sprite manifest: bad dprs");
-  if (!Array.isArray(raw.facings)) throw new Error("sprite manifest: bad facings");
+  if (!Array.isArray(raw.facings) || !raw.facings.every((f) => f === 0 || f === 90 || f === 180 || f === 270)) throw new Error("sprite manifest: bad facings");
   if (!isObj(raw.props)) throw new Error("sprite manifest: bad props");
-  const props: SpriteManifest["props"] = {};
+  const props: SpriteManifest["props"] = Object.create(null);
   for (const [id, p] of Object.entries(raw.props)) {
     if (!isObj(p) || !isObj(p.footprint) || !isNum(p.footprint.w) || !isNum(p.footprint.d) || !isObj(p.frames)) throw new Error(`sprite manifest: bad prop ${id}`);
-    const frames: Record<string, ManifestFrame> = {};
+    const frames: Record<string, ManifestFrame> = Object.create(null);
     for (const [key, f] of Object.entries(p.frames)) {
       if (!isObj(f) || !safeSrc(f.src) || !isNum(f.w) || !isNum(f.h) || f.w <= 0 || f.h <= 0 || !isObj(f.anchor) || !isNum(f.anchor.x) || !isNum(f.anchor.y)) {
         throw new Error(`sprite manifest: bad frame ${id} ${key}`);
@@ -75,8 +78,20 @@ function defaultLoadImage(url: string): Promise<CanvasImageSource> {
   });
 }
 
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
 export type ManifestStatus = "idle" | "loading" | "ready" | "failed";
 
+/**
+ * Placeholder art until `load()` settles, then Meshy sprites per asset. `get()` can return a different sprite for the same
+ * arguments before and after, so a scene must not hold sprites across frames (or must re-fetch them after `ready`).
+ */
 export class ManifestProvider implements AssetProvider {
   status: ManifestStatus = "idle";
   private manifest?: SpriteManifest;
@@ -87,10 +102,12 @@ export class ManifestProvider implements AssetProvider {
   private readonly warn: (message: string, error?: unknown) => void;
   private readonly fallback: AssetProvider;
   private readonly manifestUrl: string;
+  private readonly timeoutMs: number;
   private loading?: Promise<void>;
 
   constructor(o: ManifestProviderOptions) {
     this.manifestUrl = o.manifestUrl;
+    this.timeoutMs = o.timeoutMs ?? 15_000;
     this.dir = o.manifestUrl.slice(0, o.manifestUrl.lastIndexOf("/") + 1);
     this.fallback = o.fallback;
     this.fetchJson = o.fetchJson ?? defaultFetchJson;
@@ -108,7 +125,7 @@ export class ManifestProvider implements AssetProvider {
   private async run(): Promise<void> {
     this.status = "loading";
     try {
-      this.manifest = parseManifest(await this.fetchJson(this.manifestUrl));
+      this.manifest = parseManifest(await withTimeout(this.fetchJson(this.manifestUrl), this.timeoutMs));
     } catch (error) {
       this.status = "failed";
       this.warn(`Iso sprite manifest unavailable (${this.manifestUrl}); using placeholder art`, error);
@@ -119,7 +136,7 @@ export class ManifestProvider implements AssetProvider {
       frames.map(async (f) => {
         const url = this.dir + f.src;
         try {
-          this.images.set(f.src, await this.loadImage(url));
+          this.images.set(f.src, await withTimeout(this.loadImage(url), this.timeoutMs));
         } catch (error) {
           this.warn(`Iso sprite ${url} failed to load; using placeholder art for it`, error);
         }
@@ -130,7 +147,7 @@ export class ManifestProvider implements AssetProvider {
 
   /** True when the loaded manifest lists this prop id (individual frames can still have failed). */
   has(id: string): boolean {
-    return this.manifest?.props[id] !== undefined;
+    return this.manifest !== undefined && Object.hasOwn(this.manifest.props, id);
   }
 
   get(id: string, facing: Facing, dpr: number, opts?: AssetOptions): Sprite {

@@ -51,6 +51,11 @@ describe("parseManifest", () => {
     ["footprint missing", { ...FIXTURE, props: { a: { frames: {} } } }],
     ["parent hop in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "../../x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
     ["absolute src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "/x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
+    ["percent-encoded hop in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "%2e%2e/x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
+    ["tab-split hop in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: ".\t./x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
+    ["query in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "x.png?y=1", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
+    ["backslash in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "a\\..\\x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
+    ["bad facing", { ...FIXTURE, facings: [0, 45] }],
     ["scheme in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "https://evil/x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
   ])("rejects %s", (_name, doc) => {
     expect(() => parseManifest(doc)).toThrow(/sprite manifest/);
@@ -120,6 +125,50 @@ describe("ManifestProvider", () => {
     expect(provider.status).toBe("failed");
     expect(provider.get("desk-a", 0, 1).source).toBe("placeholder");
     expect(onWarn).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not mistake inherited object keys for manifest props", async () => {
+    const { provider } = setup();
+    await provider.load();
+    expect(provider.has("constructor")).toBe(false);
+    expect(provider.has("__proto__")).toBe(false);
+    expect(provider.get("constructor", 0, 1).source).toBe("placeholder");
+  });
+
+  it("settles load() when a request stalls, falling back to the placeholder", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeCanvasFactory();
+      const onWarn = vi.fn();
+      const stalled = new ManifestProvider({
+        manifestUrl: URL,
+        fallback: new PlaceholderProvider({ createCanvas: f.create }),
+        onWarn,
+        timeoutMs: 1000,
+        fetchJson: () => new Promise(() => {}),
+      });
+      const done = stalled.load();
+      await vi.advanceTimersByTimeAsync(1001);
+      await done;
+      expect(stalled.status).toBe("failed");
+      expect(stalled.get("desk-a", 0, 1).source).toBe("placeholder");
+
+      const slowImg = new ManifestProvider({
+        manifestUrl: URL,
+        fallback: new PlaceholderProvider({ createCanvas: f.create }),
+        onWarn,
+        timeoutMs: 1000,
+        fetchJson: async () => FIXTURE,
+        loadImage: () => new Promise(() => {}),
+      });
+      const done2 = slowImg.load();
+      await vi.advanceTimersByTimeAsync(1001);
+      await done2;
+      expect(slowImg.status).toBe("ready");
+      expect(slowImg.get("desk-a", 0, 1).source).toBe("placeholder");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("falls back when the manifest is malformed", async () => {
