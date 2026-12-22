@@ -202,13 +202,13 @@ describe("recordTurnPlanLimits (C2)", () => {
 });
 
 describe("latestPlanLimitSamples / recentClientTypes", () => {
-  it("reads the newest row per credential window in one query", async () => {
+  it("reads the newest row per credential window from the last 24 hours in one query", async () => {
     mockPrisma.$queryRaw.mockResolvedValue([]);
     await latestPlanLimitSamples(companyUuid, ["a", "b"], now);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     const [strings, ...values] = mockPrisma.$queryRaw.mock.calls[0];
     expect(strings.join("?")).toContain('DISTINCT ON ("agentUuid", "credentialKey", "window")');
-    expect(values).toEqual([companyUuid, ["a", "b"], new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS)]);
+    expect(values).toEqual([companyUuid, ["a", "b"], at(24 * H)]);
   });
 
   it("returns client types per agent from connections seen in 14 days", async () => {
