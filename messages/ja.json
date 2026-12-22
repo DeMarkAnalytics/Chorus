@@ -917,6 +917,7 @@
     }
   },
   "tasks": {
+    "doneHidden": "古いタスク {count, number} 件を非表示",
     "title": "課題",
     "subtitle": "課題管理のためのカンバンボード",
     "newTask": "新しい課題",

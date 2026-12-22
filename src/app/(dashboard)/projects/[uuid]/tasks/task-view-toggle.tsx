@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePanelUrl } from "@/hooks/use-panel-url";
 import { ProposalFilter } from "@/components/proposal-filter";
+import type { BoardTasks } from "@/services/task.service";
 import { KanbanBoard } from "./kanban-board";
 import { DagView } from "./dag-view";
 import { TaskDetailPanel } from "./task-detail-panel";
@@ -17,7 +18,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { isAgentAssignee } from "@/lib/assignee-identity";
 import { motion } from "framer-motion";
-import { parseTaskScopeFilter, taskMatchesScope, IDEA_UUID_PARAM } from "./task-scope-filter";
+import { parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
@@ -47,6 +48,7 @@ interface Task {
 interface TaskViewToggleProps {
   projectUuid: string;
   initialTasks: Task[];
+  initialBoard: BoardTasks;
   currentUserUuid: string;
   initialSelectedTaskUuid?: string | null;
 }
@@ -87,7 +89,7 @@ const priorityColors: Record<string, string> = {
   low: "bg-blue-100 text-blue-700",
 };
 
-export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
+export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
   const t = useTranslations();
   const canEdit = useCanEditProject();
   const isMobile = useIsMobile();
@@ -103,7 +105,12 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
 
   // Parse the task scope (proposalUuids and/or the idea's linked Quick Tasks)
   // from the URL for filtering
-  const scopeFilter = useMemo(() => parseTaskScopeFilter(searchParams), [searchParams]);
+  const proposalParam = searchParams.get(PROPOSAL_UUIDS_PARAM);
+  const ideaParam = searchParams.get(IDEA_UUID_PARAM);
+  const scopeFilter = useMemo(() => parseTaskScopeFilter({
+    get: (name) => name === PROPOSAL_UUIDS_PARAM ? proposalParam : ideaParam,
+  }), [proposalParam, ideaParam]);
+  const boardScope = useMemo(() => toBoardScope(scopeFilter), [scopeFilter]);
   const scopeIdeaUuid = scopeFilter?.ideaUuid ?? null;
 
   // Title of the idea the scope is limited to, for the removable filter chip.
@@ -354,7 +361,8 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
       ) : view === "kanban" ? (
         <KanbanBoard
           projectUuid={projectUuid}
-          initialTasks={proposalFilteredTasks}
+          initialBoard={initialBoard}
+          selectedListTask={selectedTask && taskMatchesScope(selectedTask, scopeFilter) ? selectedTask : null}
           currentUserUuid={currentUserUuid}
           selectedTaskUuid={selectedTaskUuid}
           openQuestionTasks={openQuestionTasks}
@@ -362,7 +370,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
           onPanelClose={closePanel}
           selectedTab={selectedTab}
           onTabChange={switchTab}
-          scopeFilter={scopeFilter}
+          scope={boardScope}
         />
       ) : (
         <div className="flex flex-1 flex-col">

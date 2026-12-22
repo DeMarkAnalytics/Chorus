@@ -3635,6 +3635,16 @@
                                   "fontWeight": "600"
                                 }
                               ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "done-hidden-count",
+                              "name": "doneHiddenCount",
+                              "fill": "#6B6B6B",
+                              "content": "12 older hidden",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
                             }
                           ]
                         }

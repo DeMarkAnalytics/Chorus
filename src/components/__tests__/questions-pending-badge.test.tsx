@@ -39,7 +39,7 @@ vi.mock("@hello-pangea/dnd", () => ({
 }));
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/actions", () => ({
-  moveTaskToColumnAction: vi.fn(), forceMoveTaskToColumnAction: vi.fn(), fetchTasksAction: vi.fn(async () => ({ success: false })),
+  moveTaskToColumnAction: vi.fn(), forceMoveTaskToColumnAction: vi.fn(), fetchBoardTasksAction: vi.fn(async () => ({ success: false })),
 }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/session-actions", () => ({
   getBatchWorkerCountsAction: vi.fn(async () => ({ success: true, data: {} })),
@@ -82,7 +82,7 @@ describe("task kanban", () => {
   });
 
   it("badges only the tasks in the open-round set", () => {
-    wrap(<KanbanBoard projectUuid="p" initialTasks={[task("t1", "Asked"), task("t2", "Quiet")]} currentUserUuid="u" openQuestionTasks={new Set(["t1"])} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />);
+    wrap(<KanbanBoard projectUuid="p" initialBoard={{ tasks: [task("t1", "Asked"), task("t2", "Quiet")], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set(["t1"])} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />);
     expect(within(card("Asked")).queryByText(BADGE)).toBeTruthy();
     expect(within(card("Quiet")).queryByText(BADGE)).toBeNull();
   });

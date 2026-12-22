@@ -1,8 +1,9 @@
 "use server";
 
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved, checkAcceptanceCriteriaGate } from "@/services/task.service";
+import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved, checkAcceptanceCriteriaGate } from "@/services/task.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
@@ -133,6 +134,30 @@ export async function fetchTasksAction(projectUuid: string) {
   } catch (error) {
     logger.error({ err: error }, "Failed to fetch tasks");
     return { success: false as const, error: "Failed to fetch tasks" };
+  }
+}
+
+const boardScopeSchema = z.object({
+  proposalUuids: z.array(z.string()),
+  ideaUuid: z.string().nullable(),
+}).nullable();
+
+export async function fetchBoardTasksAction(projectUuid: string, scope: BoardScope) {
+  const auth = await getServerAuthContext();
+  if (!auth) return { success: false as const, error: "Unauthorized" };
+  const parsedScope = boardScopeSchema.safeParse(scope);
+  if (typeof projectUuid !== "string" || !parsedScope.success) {
+    return { success: false as const, error: "Invalid task scope" };
+  }
+  const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
+  if (denied) return denied;
+
+  try {
+    const data = await listBoardTasks({ companyUuid: auth.companyUuid, projectUuid, scope: parsedScope.data });
+    return { success: true as const, data };
+  } catch (error) {
+    logger.error({ err: error }, "Failed to fetch board tasks");
+    return { success: false as const, error: "Failed to fetch board tasks" };
   }
 }
 

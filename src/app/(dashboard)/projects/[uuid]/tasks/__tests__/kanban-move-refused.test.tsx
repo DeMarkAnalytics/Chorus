@@ -2,12 +2,13 @@
 // A kanban move the server refuses without a dialog (e.g. OPEN_QUESTION_ROUND) shows its error.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import type { DropResult } from "@hello-pangea/dnd";
 
 const mocks = vi.hoisted(() => ({
   move: vi.fn(),
-  fetchTasks: vi.fn(),
+  fetchBoard: vi.fn(),
+  refetch: null as null | (() => Promise<void>),
   toastError: vi.fn(),
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
 }));
@@ -23,19 +24,28 @@ vi.mock("@hello-pangea/dnd", () => ({
   },
   Droppable: ({ children }: { children: (p: unknown, s: unknown) => React.ReactNode }) =>
     <>{children({ innerRef: () => {}, droppableProps: {}, placeholder: null }, { isDraggingOver: false })}</>,
-  Draggable: () => null,
+  Draggable: ({ children }: { children: (p: unknown, s: unknown) => React.ReactNode }) =>
+    <>{children({ draggableProps: {}, dragHandleProps: {} }, { isDragging: false })}</>,
 }));
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError, success: vi.fn() } }));
-vi.mock("next-intl", () => ({ useTranslations: () => (k: string) => k }));
-vi.mock("@/contexts/realtime-context", () => ({ useRealtimeEntityTypeEvent: () => {} }));
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string, values?: { count: number }) =>
+    key === "tasks.doneHidden" ? `${values?.count} older hidden` : key,
+}));
+vi.mock("@/contexts/realtime-context", () => ({
+  useRealtimeEntityTypeEvent: (_: string, refetch: () => Promise<void>) => { mocks.refetch = refetch; },
+}));
+vi.mock("@/components/ui/presence-indicator", () => ({
+  PresenceIndicator: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("../actions", () => ({
   moveTaskToColumnAction: mocks.move,
   forceMoveTaskToColumnAction: vi.fn(),
-  fetchTasksAction: mocks.fetchTasks,
+  fetchBoardTasksAction: mocks.fetchBoard,
 }));
 vi.mock("../session-actions", () => ({ getBatchWorkerCountsAction: vi.fn(async () => ({ success: true, data: {} })) }));
-vi.mock("../task-detail-panel", () => ({ TaskDetailPanel: () => null }));
+vi.mock("../task-detail-panel", () => ({ TaskDetailPanel: ({ task }: { task: { title: string } }) => <aside>{task.title}</aside> }));
 
 import { KanbanBoard } from "../kanban-board";
 
@@ -46,7 +56,7 @@ const task = {
 
 async function drag(to: string) {
   render(
-    <KanbanBoard projectUuid="p" initialTasks={[task]} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />,
+    <KanbanBoard projectUuid="p" initialBoard={{ tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />,
   );
   await act(async () => {
     await mocks.onDragEnd!({
@@ -66,7 +76,7 @@ describe("KanbanBoard — refused move", () => {
     mocks.move.mockResolvedValue({ success: false, error: message });
     await drag("to_verify");
     expect(mocks.toastError).toHaveBeenCalledWith(message);
-    expect(mocks.fetchTasks).not.toHaveBeenCalled();
+    expect(mocks.fetchBoard).not.toHaveBeenCalled();
   });
 
   it("toasts the translated reason when the refusal names the open round", async () => {
@@ -80,5 +90,49 @@ describe("KanbanBoard — refused move", () => {
     await drag("to_verify");
     expect(mocks.toastError).not.toHaveBeenCalled();
     expect(screen.getByText("acceptanceCriteria.dismiss")).toBeTruthy();
+  });
+});
+
+describe("KanbanBoard — scoped Done window", () => {
+  beforeEach(() => vi.resetAllMocks());
+  afterEach(cleanup);
+
+  it("uses board data on load and refreshes its cards and hidden count on scope changes and task events", async () => {
+    const oldTask = { ...task, uuid: "old", title: "Older finished task", status: "closed" };
+    const visible = { ...task, uuid: "recent", title: "Recently finished task", status: "done" };
+    const props = {
+      projectUuid: "p",
+      initialBoard: { tasks: [visible], hiddenDoneCount: 1, doneVisibleDays: 7 },
+      currentUserUuid: "u",
+      openQuestionTasks: new Set<string>(),
+      selectedTaskUuid: oldTask.uuid,
+      selectedListTask: oldTask,
+      onTaskSelect: vi.fn(),
+      onPanelClose: vi.fn(),
+    };
+    const { rerender } = render(<KanbanBoard {...props} />);
+    expect(screen.getByText(visible.title)).toBeTruthy();
+    expect(screen.getByText("1 older hidden")).toBeTruthy();
+    expect(within(screen.getByRole("complementary")).getByText(oldTask.title)).toBeTruthy();
+    expect(screen.getAllByText(oldTask.title)).toHaveLength(1);
+    expect(mocks.fetchBoard).not.toHaveBeenCalled();
+
+    const scope = { proposalUuids: ["proposal"], ideaUuid: "idea" };
+    mocks.fetchBoard.mockResolvedValueOnce({
+      success: true, data: { tasks: [], hiddenDoneCount: 1, doneVisibleDays: 7 },
+    });
+    await act(async () => { rerender(<KanbanBoard {...props} scope={scope} />); });
+    expect(mocks.fetchBoard).toHaveBeenLastCalledWith("p", scope);
+    expect(screen.queryByText(visible.title)).toBeNull();
+
+    mocks.fetchBoard.mockResolvedValueOnce({
+      success: true,
+      data: { tasks: [{ ...oldTask, status: "open" }], hiddenDoneCount: 0, doneVisibleDays: 7 },
+    });
+    await act(async () => { await mocks.refetch?.(); });
+    expect(mocks.fetchBoard).toHaveBeenLastCalledWith("p", scope);
+    expect(screen.getAllByText(oldTask.title)).toHaveLength(2);
+    expect(screen.getByText("status.todo").closest("h3")?.parentElement?.textContent).toBe("status.todo1");
+    expect(screen.queryByText(/older hidden/)).toBeNull();
   });
 });

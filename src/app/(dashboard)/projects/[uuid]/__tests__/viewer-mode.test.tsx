@@ -56,7 +56,7 @@ describe.each(cases)("project affordances for %s", (_label, level, visible) => {
     render(
       withLevel(
         level,
-        <TaskViewToggle projectUuid="p1" initialTasks={[]} currentUserUuid="u1" />,
+        <TaskViewToggle initialBoard={{ tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 }} projectUuid="p1" initialTasks={[]} currentUserUuid="u1" />,
       ),
     );
     expect(screen.getByTestId("kanban")).toBeTruthy();

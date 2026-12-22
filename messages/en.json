@@ -917,6 +917,7 @@
     }
   },
   "tasks": {
+    "doneHidden": "{count, number} older hidden",
     "title": "Tasks",
     "subtitle": "Kanban board for task management",
     "newTask": "New Task",

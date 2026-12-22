@@ -917,6 +917,7 @@
     }
   },
   "tasks": {
+    "doneHidden": "오래된 작업 {count, number}개 숨김",
     "title": "작업",
     "subtitle": "작업 관리를 위한 칸반 보드",
     "newTask": "새 작업",
