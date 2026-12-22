@@ -80,6 +80,25 @@ describe("iso/hit", () => {
     expect(hitTest(base.sx + 15, base.sy - 20, [a], camera)).toEqual([]);
   });
 
+  it("hits an agent by its name tag, which sits apart from sprite and footprint", () => {
+    const tag = { x: 400, y: 50, w: 60, h: 15 };
+    const a = agent("a", 3, 3, { tag });
+    expect(hitTest(430, 57, [a])).toEqual([a]);
+    expect(hitTest(400, 50, [a])).toEqual([a]);
+    expect(hitTest(461, 57, [a])).toEqual([]);
+    expect(hitTest(430, 66, [a])).toEqual([]);
+    // Without the tag, the same point is empty ground.
+    expect(hitTest(430, 57, [agent("a", 3, 3)])).toEqual([]);
+  });
+
+  it("returns every agent whose tag or body is under the point once, topmost first", () => {
+    const base = gridToScreen(3, 3);
+    // The back agent's tag hangs over the front agent's body.
+    const back = agent("back", 2, 2, { tag: { x: base.sx - 30, y: base.sy - 70, w: 60, h: 15 } });
+    const front = agent("front", 3, 3, { tag: { x: base.sx - 30, y: base.sy - 70, w: 60, h: 15 } });
+    expect(hitTest(base.sx, base.sy - 65, [back, front]).map((h) => h.id)).toEqual(["front", "back"]);
+  });
+
   it("ignores a drawable with neither sprite nor footprint", () => {
     const ghost: HitDrawable = { id: "g", kind: "agent", gx: 1, gy: 1 };
     const p = gridToScreen(1, 1);

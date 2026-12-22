@@ -1479,6 +1479,7 @@
   "pixelCanvas": {
     "title": "워크스페이스",
     "zoneDesks": "책상",
+    "zoneWaiting": "대기실",
     "zoneLibrary": "도서관",
     "zoneWhiteboards": "화이트보드",
     "zoneArcade": "오락실",

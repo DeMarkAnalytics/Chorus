@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneCanvas, slotsInUse } from "@/components/iso/scene-canvas";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
 import { gridToScreen } from "@/lib/iso/projection";
-import { fitScene } from "@/lib/iso/scene";
+import { AGENT_HEIGHT_M, fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
 const layoutSpy = vi.hoisted(() => ({ calls: 0 }));
@@ -13,7 +13,7 @@ vi.mock("@/lib/iso/layout", async (importOriginal) => {
   return { ...actual, buildLayout: (...args: Parameters<typeof actual.buildLayout>) => (layoutSpy.calls++, actual.buildLayout(...args)) };
 });
 
-const labels = { desks: "Desks", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
+const labels = { desks: "Desks", waiting: "Waiting", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
 const CSS_WIDTH = 900;
 
 // Records calls on the one context every canvas shares, so sprite bitmaps and the scene itself are all visible.
@@ -144,6 +144,39 @@ describe("SceneCanvas clicks", () => {
     tick();
     const p = feet("a", 0);
     clickAt(p.sx, p.sy - 15);
+    expect(onAgentsSelect).toHaveBeenCalledTimes(1);
+    expect([...onAgentsSelect.mock.calls[0][0]].sort()).toEqual(["a", "b"]);
+  });
+
+  // Head point of an agent in its slot: its name tag sits centred just above this.
+  const head = (home: number, count = 2) => {
+    const layout = buildLayout(count);
+    const slot = layout.zones.workstation.slots[home];
+    const c = tileCentre(slot.tx, slot.ty);
+    return gridToScreen(c.gx, c.gy, AGENT_HEIGHT_M, fitScene(layout.bounds, CSS_WIDTH).camera);
+  };
+
+  it("selects an agent from a click on its name tag, beside the sprite", () => {
+    const onAgentsSelect = vi.fn();
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 1)]} onAgentsSelect={onAgentsSelect} />);
+    tick();
+    const h = head(0);
+    // 16 px right of centre is past the 12 px minimum half-width of the sprite target, but inside the tag.
+    clickAt(h.sx + 16, h.sy - 10);
+    expect(onAgentsSelect).toHaveBeenCalledTimes(1);
+    expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+    // Past the end of the tag, nothing.
+    onAgentsSelect.mockClear();
+    clickAt(h.sx + 60, h.sy - 10);
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+  });
+
+  it("selects both agents once each from a click on two stacked name tags", () => {
+    const onAgentsSelect = vi.fn();
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 0)]} onAgentsSelect={onAgentsSelect} />);
+    tick();
+    const h = head(0);
+    clickAt(h.sx + 16, h.sy - 10);
     expect(onAgentsSelect).toHaveBeenCalledTimes(1);
     expect([...onAgentsSelect.mock.calls[0][0]].sort()).toEqual(["a", "b"]);
   });

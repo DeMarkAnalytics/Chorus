@@ -6,7 +6,7 @@ import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
 import { IsoMotion, type MotionTarget } from "@/lib/iso/motion";
-import { drawFloor, drawItems, type Assets, type ZoneLabels } from "@/lib/iso/render";
+import { drawFloor, drawItems, placeNameTags, zoneLabelBoxes, zoneLabelMeasure, type Assets, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -171,7 +171,15 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const sy = ((event.clientY - bounds.top) * view.height) / (bounds.height || view.height);
       const wasWalking = motion.walking;
       const scale = view.camera.pxPerM / PX_PER_M;
-      const items = motion.poses(performance.now()).map((pose) => agentItem(pose, "", scale));
+      const { layout, names, labels } = live.current;
+      const items = motion.poses(performance.now()).map((pose) => agentItem(pose, names.get(pose.key), scale));
+      // Tags are placed as drawItems places them, so a click on a name selects its agent, as in the flat scene.
+      const ctx = event.currentTarget.getContext("2d");
+      if (ctx) {
+        const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
+        const tags = placeNameTags(items, view, getAssets().assets.actors, dprRef.current, boxes);
+        for (const item of items) item.tag = tags.get(item.id)?.rect;
+      }
       // Reading poses can finish a walk the loop has not drawn yet; repaint so the arrival pose shows.
       if (wasWalking && !motion.walking) dirtyRef.current = true;
       return hitTest(sx, sy, items, view.camera).map((item) => item.id);

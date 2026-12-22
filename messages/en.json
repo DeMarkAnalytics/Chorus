@@ -1479,6 +1479,7 @@
   "pixelCanvas": {
     "title": "Workspace",
     "zoneDesks": "DESKS",
+    "zoneWaiting": "WAITING",
     "zoneLibrary": "LIBRARY",
     "zoneWhiteboards": "WHITEBOARDS",
     "zoneArcade": "ARCADE",

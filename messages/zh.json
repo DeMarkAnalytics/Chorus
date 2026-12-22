@@ -1479,6 +1479,7 @@
   "pixelCanvas": {
     "title": "工作区",
     "zoneDesks": "工位",
+    "zoneWaiting": "等候区",
     "zoneLibrary": "图书馆",
     "zoneWhiteboards": "白板",
     "zoneArcade": "游戏厅",
