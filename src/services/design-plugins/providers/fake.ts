@@ -97,7 +97,8 @@ export function createFakeProvider(): FakeDesignProvider {
       let id = input;
       if (/\/frame-[12]$/.test(input)) kind = "frame";
       if (/^https?:\/\//.test(input)) {
-        const [k, ...rest] = input.startsWith(prefix) ? input.slice(prefix.length).split("/") : [];
+        const path = input.split(/[?#]/, 1)[0];
+        const [k, ...rest] = path.startsWith(prefix) ? path.slice(prefix.length).split("/") : [];
         // Ids are percent-encoded, so one segment is the id; our own editor/embed URLs add a trailing verb.
         while (rest.length && rest[rest.length - 1] === "") rest.pop();
         if (rest.length === 2 && (rest[1] === "edit" || rest[1] === "embed")) rest.pop();

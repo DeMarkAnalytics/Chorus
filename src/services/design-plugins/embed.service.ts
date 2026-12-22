@@ -18,7 +18,19 @@ interface Preview {
   embedReason: EmbedReason | null;
 }
 const unavailable = (embedReason: EmbedReason): Preview => ({ embedUrl: null, embedReason });
-const aad = (link: LinkRow) => secretAad("design-embed", link.companyUuid, link.providerId, link.uuid);
+// Bind even a late result to the configuration that issued it. A different
+// server must never see it in an iframe, renewal or close request.
+const aad = (link: LinkRow, ctx: ProviderContext) =>
+  secretAad("design-embed", link.companyUuid, link.providerId, link.uuid, JSON.stringify(ctx.config));
+
+function readGrant(ciphertext: string, binding: string): string | null {
+  try {
+    return decryptSecret(ciphertext, binding);
+  } catch {
+    // An old configuration or key cannot authorize a preview in the current one.
+    return null;
+  }
+}
 
 async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: ProviderContext, write: boolean): Promise<Preview> {
   if (link.kind === "frame") return unavailable("unsupported");
@@ -39,7 +51,8 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   });
   if (!row) return unavailable("failed");
   const expiry = row.embedGrantExpiresAt?.getTime() ?? 0;
-  const live = row.embedGrant && expiry > Date.now() ? decryptSecret(row.embedGrant, aad(link)) : null;
+  const binding = aad(link, ctx);
+  const live = row.embedGrant && expiry > Date.now() ? readGrant(row.embedGrant, binding) : null;
   const canWrite = write && !!ctx.credential && ctx.credentialScope === "write";
   if (live && (!canWrite || !provider.renewEmbed || expiry > Date.now() + RENEW_WITHIN)) return urlFor(live);
   if (!canWrite) return unavailable(write ? "no_credential" : "not_opened");
@@ -84,7 +97,7 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
     if (!next.grant || !(next.expiresAt.getTime() > Date.now())) return unavailable("failed");
     const saved = await prisma.designLink.updateMany({
       where: owner,
-      data: { embedGrant: encryptSecret(next.grant, aad(link)), embedGrantExpiresAt: next.expiresAt, embedGrantClaimedAt: null },
+      data: { embedGrant: encryptSecret(next.grant, binding), embedGrantExpiresAt: next.expiresAt, embedGrantClaimedAt: null },
     });
     stored = saved.count === 1;
     return stored ? urlFor(next.grant) : unavailable("pending");
@@ -143,11 +156,11 @@ async function closeGrant(provider: DesignProvider, ctx: ProviderContext, link: 
 
 export async function endPreview(auth: AuthContext, link: LinkRow, ciphertext: string) {
   try {
-    const grant = decryptSecret(ciphertext, aad(link));
     await callDesignProvider({
       companyUuid: link.companyUuid, providerId: link.providerId, actors: [credentialActorOf(auth)],
     }, async (provider, ctx) => {
-      await closeGrant(provider, ctx, link, grant);
+      const grant = readGrant(ciphertext, aad(link, ctx));
+      if (grant) await closeGrant(provider, ctx, link, grant);
       return {};
     });
   } catch {
