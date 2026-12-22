@@ -9,7 +9,8 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { PixelCanvas, type PixelCanvasEffect } from "@/components/pixel-canvas";
+import { SceneCanvas } from "@/components/iso/scene-canvas";
+import { layoutCapacity } from "@/lib/iso/layout";
 import {
   assignHomeSlots,
   placeAgents,
@@ -58,14 +59,9 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const scope = useMemo(() => current, [key]);
   const [options, setOptions] = useState<WorkspaceScopeOptions | null>(null);
   const [placed, setPlaced] = useState<Array<PlacedAgent & WorkspaceAgent>>([]);
-  const [selectedKey, setSelectedKey] = useState("");
-  const selected = placed.find((agent) => agent.key === selectedKey);
-  const activityEntity = selected?.entity ?? selected?.wait?.entity;
-  const entity = activityEntity ?? selected?.relatedEntity;
-  const base = entity?.projectUuid && `/projects/${entity.projectUuid}`;
-  const entityHref = entity && base && (entity.type === "idea"
-    ? `${base}/dashboard?panel=${entity.uuid}`
-    : `${base}/${entity.type}s/${entity.uuid}`);
+  // Every agent the last click landed on, or the one picked in the list.
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const selectedAgents = selectedKeys.flatMap((key) => placed.find((agent) => agent.key === key) ?? []);
   const [overflowCount, setOverflowCount] = useState(0);
   const [refreshFailed, setRefreshFailed] = useState(false);
   // Home slots persist across fetches so agents do not hop between seats.
@@ -91,7 +87,6 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     overflowCount > 0
       ? t("agentCountHidden", { count: total, hidden: overflowCount })
       : t("agentCount", { count: total });
-  const [effects, setEffects] = useState<PixelCanvasEffect[]>([]);
 
   const fetchAgents = useCallback(async () => {
     if (!openRef.current) return;
@@ -105,7 +100,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     if (!result?.success || !result.data) {
       if (result?.accessDenied) {
         setPlaced([]);
-        setSelectedKey("");
+        setSelectedKeys([]);
         setOverflowCount(0);
       }
       setRefreshFailed(true);
@@ -114,17 +109,20 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setRefreshFailed(false);
 
     const agents = result.data;
-    const homes = assignHomeSlots(agents.map((a) => a.key), homesRef.current);
+    const keys = agents.map((a) => a.key);
+    // A shrinking roster keeps every remaining agent's slot: capacity never drops below the highest one in use.
+    const inUse = keys.reduce((n, key) => Math.max(n, (homesRef.current.get(key) ?? -1) + 1), 0);
+    const homes = assignHomeSlots(keys, homesRef.current, Math.max(layoutCapacity(new Set(keys).size), inUse));
     homesRef.current = homes;
     setPlaced(placeAgents(agents, homes));
-    setSelectedKey((prev) => homes.has(prev) ? prev : "");
+    setSelectedKeys((prev) => prev.filter((key) => homes.has(key)));
     setOverflowCount(agents.length - homes.size);
   }, []);
 
   const resetView = useCallback(() => {
     setRefreshFailed(false);
     setPlaced([]);
-    setSelectedKey("");
+    setSelectedKeys([]);
     setOverflowCount(0);
   }, []);
 
@@ -203,10 +201,6 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     void fetchAgents();
   }, [openGeneration, fetchAgents]);
 
-  const handleEffectsConsumed = useCallback(() => {
-    setEffects([]);
-  }, []);
-
   const name = scopeName(scope, options);
   const title = scope.kind === "all"
     ? t("scopeAll")
@@ -254,22 +248,19 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
           {t("title")}
         </DialogDescription>
         <div className="overflow-hidden rounded-lg border border-border">
-          <PixelCanvas
+          <SceneCanvas
             agents={placed}
-            projectName={title}
             countText={countText}
             labels={labels}
             collapsed={!open}
-            effects={effects}
-            onEffectsConsumed={handleEffectsConsumed}
-            onAgentSelect={setSelectedKey}
-            selectedKey={selectedKey}
+            onAgentsSelect={setSelectedKeys}
+            selectedKeys={selectedKeys}
           />
         </div>
         {refreshFailed && <p role="status" className="text-sm text-muted-foreground">{t("refreshFailed")}</p>}
         {placed.length > 0 && (
           <div className="flex flex-wrap items-start gap-3">
-            <Select value={selectedKey} onValueChange={setSelectedKey}>
+            <Select value={selectedKeys[0] ?? ""} onValueChange={(next) => setSelectedKeys([next])}>
               <SelectTrigger aria-label={t("inspectAgent")} className="max-w-full" size="sm">
                 <SelectValue placeholder={t("inspectAgent")} />
               </SelectTrigger>
@@ -277,35 +268,43 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
                 {placed.map((agent) => <SelectItem key={agent.key} value={agent.key}>{agent.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            {selected && (
-              <section aria-label={t("agentActivity")} className="min-w-52 flex-1 rounded-md border bg-card p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="break-all font-medium">{selected.name}</h3>
-                  <Badge variant="secondary">{t(`state.${selected.activity}`)}</Badge>
-                  <span className="text-xs text-muted-foreground">{t(`source.${selected.source}`)}</span>
-                </div>
-                <p className="mt-1 wrap-anywhere text-muted-foreground">
-                  {selected.wait
-                    ? t(selected.wait.kind === "review" ? "waitingForReview" : `waitingOn.${selected.wait.on}`)
-                    : selected.reason || t(`reason.${selected.source === "reported" ? "reported" : selected.activity}`)}
-                </p>
-                {selected.wait && selected.reason && (
-                  <p className="mt-1 wrap-anywhere text-muted-foreground">{selected.reason}</p>
-                )}
-                {entity && entityHref && (
-                  <p className="mt-1 wrap-anywhere">
-                    {!activityEntity && <span className="me-1 text-muted-foreground">{t("relatedWork")}</span>}
-                    <Link
-                      href={entityHref}
-                      onClick={() => setOpen(false)}
-                      className="font-medium text-foreground underline underline-offset-4"
-                    >
-                      {entity.title || t(`entity.${entity.type}`)}
-                    </Link>
+            {selectedAgents.map((selected) => {
+              const activityEntity = selected.entity ?? selected.wait?.entity;
+              const entity = activityEntity ?? selected.relatedEntity;
+              const base = entity?.projectUuid && `/projects/${entity.projectUuid}`;
+              const entityHref = entity && base && (entity.type === "idea"
+                ? `${base}/dashboard?panel=${entity.uuid}`
+                : `${base}/${entity.type}s/${entity.uuid}`);
+              return (
+                <section key={selected.key} aria-label={t("agentActivity")} className="min-w-52 flex-1 rounded-md border bg-card p-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="break-all font-medium">{selected.name}</h3>
+                    <Badge variant="secondary">{t(`state.${selected.activity}`)}</Badge>
+                    <span className="text-xs text-muted-foreground">{t(`source.${selected.source}`)}</span>
+                  </div>
+                  <p className="mt-1 wrap-anywhere text-muted-foreground">
+                    {selected.wait
+                      ? t(selected.wait.kind === "review" ? "waitingForReview" : `waitingOn.${selected.wait.on}`)
+                      : selected.reason || t(`reason.${selected.source === "reported" ? "reported" : selected.activity}`)}
                   </p>
-                )}
-              </section>
-            )}
+                  {selected.wait && selected.reason && (
+                    <p className="mt-1 wrap-anywhere text-muted-foreground">{selected.reason}</p>
+                  )}
+                  {entity && entityHref && (
+                    <p className="mt-1 wrap-anywhere">
+                      {!activityEntity && <span className="me-1 text-muted-foreground">{t("relatedWork")}</span>}
+                      <Link
+                        href={entityHref}
+                        onClick={() => setOpen(false)}
+                        className="font-medium text-foreground underline underline-offset-4"
+                      >
+                        {entity.title || t(`entity.${entity.type}`)}
+                      </Link>
+                    </p>
+                  )}
+                </section>
+              );
+            })}
           </div>
         )}
       </DialogContent>

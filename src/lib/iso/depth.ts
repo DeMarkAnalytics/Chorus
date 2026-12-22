@@ -63,6 +63,11 @@ function drawOrder(a: Box, b: Box): -1 | 0 | 1 {
   return a.area === b.area ? 0 : a.area > b.area ? -1 : 1;
 }
 
+/** -1 when footprints force `a` to be drawn before `b`, 1 when after, 0 when they leave the order open. */
+export function drawVerdict(a: Drawable, b: Drawable): -1 | 0 | 1 {
+  return drawOrder(toBox(a), toBox(b));
+}
+
 /**
  * Order drawables back to front. Footprints decide wherever two drawables are separated along an
  * axis, so a long desk cannot be mis-ordered against an agent beside its end; the key breaks ties.
@@ -108,4 +113,36 @@ export function sortDrawables<T extends Drawable>(drawables: readonly T[]): T[] 
     for (const j of edges[next]) if (--behind[j] === 0 && !done[j]) free.push(j);
   }
   return sorted;
+}
+
+// The sorted statics of a scene are one array for the life of a layout, so their boxes are built once.
+const boxCache = new WeakMap<readonly Drawable[], Box[]>();
+
+/**
+ * Merge `movers` into `ordered` (already a valid back-to-front order, from `sortDrawables`) without re-sorting it.
+ * A mover goes after every item that must be drawn before it and before every item that must be drawn after it;
+ * within that span the key decides. Movers are ordered among themselves by `sortDrawables`.
+ */
+export function mergeDrawables<S extends Drawable, M extends Drawable>(ordered: readonly S[], movers: readonly M[]): (S | M)[] {
+  if (movers.length === 0) return [...ordered];
+  let boxes = boxCache.get(ordered);
+  if (!boxes) boxCache.set(ordered, (boxes = ordered.map(toBox)));
+  const slots: M[][] = Array.from({ length: ordered.length + 1 }, () => []);
+  for (const mover of sortDrawables(movers)) {
+    const box = toBox(mover);
+    let lo = 0;
+    let hi = ordered.length;
+    for (let i = 0; i < boxes.length; i++) {
+      const order = drawOrder(boxes[i], box);
+      if (order < 0) lo = i + 1;
+      else if (order > 0 && i < hi) hi = i;
+    }
+    // A cycle leaves no span; the items that must come first win.
+    let at = lo;
+    while (at < hi && byKey(boxes[at], box) < 0) at++;
+    slots[at].push(mover);
+  }
+  const merged: (S | M)[] = [...slots[0]];
+  ordered.forEach((item, i) => merged.push(item, ...slots[i + 1]));
+  return merged;
 }

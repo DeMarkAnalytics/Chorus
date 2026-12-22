@@ -9,8 +9,8 @@ const stream = vi.hoisted(() => ({
   listeners: new Set<(event: Record<string, unknown>) => void>(),
   openGeneration: 1,
 }));
-const canvasProps = vi.hoisted(() => ({ last: null as null | { agents: PlacedAgentLike[]; countText: string; onAgentSelect: (key: string) => void } }));
-type PlacedAgentLike = { key: string; name: string; zone: string; home: number; slot: { x: number; y: number } };
+const canvasProps = vi.hoisted(() => ({ last: null as null | { agents: PlacedAgentLike[]; countText: string; onAgentsSelect: (keys: string[]) => void } }));
+type PlacedAgentLike = { key: string; name: string; zone: string; home: number };
 vi.mock("next-intl", () => ({
   useTranslations: () => (k: string, v?: Record<string, unknown>) => (v ? `${k}:${JSON.stringify(v)}` : k),
 }));
@@ -51,8 +51,8 @@ vi.mock("@/components/ui/select", async () => {
     },
   };
 });
-vi.mock("@/components/pixel-canvas", () => ({
-  PixelCanvas: (props: { agents: PlacedAgentLike[]; countText: string; onAgentSelect: (key: string) => void }) => {
+vi.mock("@/components/iso/scene-canvas", () => ({
+  SceneCanvas: (props: { agents: PlacedAgentLike[]; countText: string; onAgentsSelect: (keys: string[]) => void }) => {
     canvasProps.last = props;
     return null;
   },
@@ -116,7 +116,7 @@ describe("PixelCanvasWidget scene agents", () => {
     fetchAction.mockResolvedValueOnce({ success: true, data: many });
     render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0)); // initial open fetch
-    const first = new Map(canvasProps.last!.agents.map((a) => [a.key, a.slot]));
+    const first = new Map(canvasProps.last!.agents.map((a) => [a.key, a.home]));
     expect(first.size).toBe(20);
     expect(new Set([...first.values()]).size).toBe(20);
 
@@ -124,7 +124,7 @@ describe("PixelCanvasWidget scene agents", () => {
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     const second = canvasProps.last!.agents;
     expect(second.map((a) => a.key)).not.toContain("agent-7");
-    for (const a of second) expect(a.slot).toBe(first.get(a.key));
+    for (const a of second) expect(a.home).toBe(first.get(a.key));
   });
 
   it("keeps the last roster on a refresh failure but clears it when project access is denied", async () => {
@@ -135,7 +135,7 @@ describe("PixelCanvasWidget scene agents", () => {
       .mockResolvedValueOnce({ success: false, accessDenied: true });
     render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    act(() => canvasProps.last!.onAgentSelect("online"));
+    act(() => canvasProps.last!.onAgentsSelect(["online"]));
 
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     expect(canvasProps.last!.agents.map((agent) => agent.key)).toEqual(["online"]);
@@ -147,13 +147,53 @@ describe("PixelCanvasWidget scene agents", () => {
     expect(screen.queryByRole("region", { name: "agentActivity" })).toBeNull();
   });
 
-  it("counts agents beyond capacity as overflow", async () => {
+  it("seats every online agent as the roster grows, and counts agents beyond the layout's clamp as overflow", async () => {
     ctx.open = true;
     fetchAction.mockResolvedValueOnce({ success: true, data: Array.from({ length: 23 }, (_, i) => worker(`x${i}`)) });
     render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(canvasProps.last!.agents).toHaveLength(20);
-    expect(canvasProps.last!.countText).toBe('agentCountHidden:{"count":23,"hidden":3}');
+    expect(canvasProps.last!.agents).toHaveLength(23);
+    expect(canvasProps.last!.countText).toBe('agentCount:{"count":23}');
+
+    fetchAction.mockResolvedValueOnce({ success: true, data: Array.from({ length: 1200 }, (_, i) => worker(`x${i}`)) });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(canvasProps.last!.agents).toHaveLength(1100);
+    expect(canvasProps.last!.countText).toBe('agentCountHidden:{"count":1200,"hidden":100}');
+  });
+
+  it("keeps every agent in its slot when the online count grows and when it shrinks", async () => {
+    ctx.open = true;
+    const roster = (n: number) => Array.from({ length: n }, (_, i) => worker(`agent-${i}`));
+    const homes = () => new Map(canvasProps.last!.agents.map((a) => [a.key, a.home]));
+    fetchAction.mockResolvedValueOnce({ success: true, data: roster(20) });
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const at20 = homes();
+
+    fetchAction.mockResolvedValueOnce({ success: true, data: roster(60) });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    const at60 = homes();
+    expect(at60.size).toBe(60);
+    for (const [key, home] of at20) expect(at60.get(key)).toBe(home);
+    expect(new Set(at60.values()).size).toBe(60);
+
+    fetchAction.mockResolvedValueOnce({ success: true, data: roster(5) });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    const at5 = homes();
+    expect(at5.size).toBe(5);
+    for (const [key, home] of at5) expect(home).toBe(at60.get(key));
+  });
+
+  it("shows a summary for every agent under one click", async () => {
+    ctx.open = true;
+    fetchAction.mockResolvedValueOnce({ success: true, data: [worker("a"), { ...worker("b"), activity: "idle" }] });
+    render(<PixelCanvasWidget defaultScope={P} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => canvasProps.last!.onAgentsSelect(["a", "b"]));
+    const regions = screen.getAllByRole("region", { name: "agentActivity" });
+    expect(regions.map((r) => r.querySelector("h3")?.textContent)).toEqual(["Agent a", "Agent b"]);
+    act(() => canvasProps.last!.onAgentsSelect(["b"]));
+    expect(screen.getAllByRole("region", { name: "agentActivity" })).toHaveLength(1);
   });
 
   it("ignores a response that arrives after a newer one", async () => {
@@ -202,7 +242,7 @@ describe("PixelCanvasWidget details", () => {
     });
     render(<PixelCanvasWidget defaultScope={P} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    act(() => canvasProps.last!.onAgentSelect("a"));
+    act(() => canvasProps.last!.onAgentsSelect(["a"]));
     expect(canvasProps.last!.agents[0].zone).toBe("waiting");
     expect(screen.getByText("source.reported")).toBeTruthy();
     expect(screen.getByText("waitingOn.machine")).toBeTruthy();
@@ -310,7 +350,7 @@ describe("PixelCanvasWidget scope", () => {
     });
     render(<PixelCanvasWidget defaultScope={{ kind: "all" }} />);
     await flush();
-    act(() => canvasProps.last!.onAgentSelect("a"));
+    act(() => canvasProps.last!.onAgentsSelect(["a"]));
     expect(screen.getByRole("link", { name: "Elsewhere" }).getAttribute("href")).toBe("/projects/pa/tasks/t9");
   });
 });

@@ -1,0 +1,109 @@
+// Scene model for the iso canvas: the sorted static drawables of a layout, the camera that fits it, and agent drawables.
+
+import { sortDrawables, type Drawable } from "@/lib/iso/depth";
+import { propAssetId, wallAssetId, type PropFacing } from "@/lib/iso/assets";
+import type { HitDrawable, SpriteBounds } from "@/lib/iso/hit";
+import { propDrawable, type IsoLayout, type IsoProp, type WallSegment } from "@/lib/iso/layout";
+import type { AgentPose } from "@/lib/iso/motion";
+import { PX_PER_M, gridToScreen, type Camera, type GridBounds } from "@/lib/iso/projection";
+
+/** A prop or wall that never moves while a layout stands. */
+export interface StaticItem extends Drawable {
+  kind: "prop" | "wall";
+  assetId: string;
+  facing: PropFacing;
+}
+
+export interface AgentItem extends HitDrawable {
+  kind: "agent";
+  pose: AgentPose;
+  name: string;
+}
+
+const WALL_THICKNESS = 0.15;
+// Agent footprint in metres: smaller than any seat or mat under it, so the occupant draws in front.
+const AGENT_FOOTPRINT = 0.4;
+export const AGENT_HEIGHT_M = 1.2;
+// Screen px per metre of height at DPR 1 and scene scale 1.
+const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
+// Where the character stands in its sprite frame, relative to the base centre, at DPR 1 and scene scale 1.
+const SPRITE_HALF_WIDTH = 26;
+const SPRITE_TOP = AGENT_HEIGHT_M * PX_PER_M_HEIGHT + 8;
+// A click target never shrinks below this many screen px, however far the scene is scaled down.
+const MIN_HIT_HALF_WIDTH_PX = 12;
+const MIN_HIT_HEIGHT_PX = 36;
+
+/** Click bounds of an agent at scene scale `scale`: the sprite's, widened to the minimum target size. */
+export function agentHitBounds(scale: number): SpriteBounds {
+  const k = scale > 0 ? scale : 1;
+  const half = Math.max(SPRITE_HALF_WIDTH, MIN_HIT_HALF_WIDTH_PX / k);
+  return { left: -half, right: half, top: -Math.max(SPRITE_TOP, MIN_HIT_HEIGHT_PX / k), bottom: 8 };
+}
+
+// Seats are modelled with their back toward +gy at facing 0; the layout seats agents facing -gy, so turn them half way round.
+const PROP_FACING: Partial<Record<IsoProp["kind"], PropFacing>> = { chair: 180, libseat: 180 };
+
+function wallItem(w: WallSegment, index: number): StaticItem {
+  // A "gy" edge lies along gx on the line gy = ty; a "gx" edge lies along gy on the line gx = tx.
+  const alongX = w.edge === "gy";
+  return {
+    id: `wall:${w.edge}:${w.tx}:${w.ty}:${index}`,
+    kind: "wall",
+    assetId: wallAssetId(w.height),
+    facing: alongX ? 0 : 90,
+    gx: alongX ? w.tx + 0.5 : w.tx,
+    gy: alongX ? w.ty : w.ty + 0.5,
+    w: alongX ? 1 : WALL_THICKNESS,
+    d: alongX ? WALL_THICKNESS : 1,
+  };
+}
+
+/** Props and walls of a layout in back-to-front order. Sorted once per layout; agents are merged in per frame. */
+export function buildStatics(layout: IsoLayout): StaticItem[] {
+  const props: StaticItem[] = layout.props.map((p) => ({
+    ...propDrawable(p),
+    kind: "prop",
+    assetId: propAssetId(p.kind, p.index),
+    facing: PROP_FACING[p.kind] ?? 0,
+  }));
+  return sortDrawables([...props, ...layout.walls.map(wallItem)]);
+}
+
+export function agentItem(pose: AgentPose, name = "", scale = 1): AgentItem {
+  return { id: pose.key, kind: "agent", pose, name, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale) };
+}
+
+// Space the scene needs around the floor diamond: walls and tall props rise above its back edges.
+const HEAD_ROOM_M = 2.5;
+const MARGIN_PX = 12;
+// A scene never draws larger than the art's native scale.
+const MAX_SCALE = 1;
+
+export interface SceneView {
+  camera: Camera;
+  // CSS px the canvas needs to show the whole scene at `camera`.
+  width: number;
+  height: number;
+}
+
+/** Camera that fits the layout's floor and the walls above it into `width` CSS px, and the height that leaves. */
+export function fitScene(bounds: GridBounds, width: number): SceneView {
+  const at = (gx: number, gy: number, gz = 0) => gridToScreen(gx, gy, gz);
+  const left = at(bounds.minGx, bounds.maxGy).sx;
+  const right = at(bounds.maxGx, bounds.minGy).sx;
+  const top = at(bounds.minGx, bounds.minGy, HEAD_ROOM_M).sy;
+  const bottom = at(bounds.maxGx, bounds.maxGy).sy;
+  const contentW = right - left;
+  const contentH = bottom - top;
+  const inner = Math.max(1, width - 2 * MARGIN_PX);
+  const scale = Math.min(MAX_SCALE, inner / contentW);
+  return {
+    camera: {
+      pxPerM: PX_PER_M * scale,
+      originX: MARGIN_PX + (inner - contentW * scale) / 2 - left * scale,
+      originY: MARGIN_PX - top * scale,
+    },
+    width,
+    height: Math.ceil(contentH * scale + 2 * MARGIN_PX),
+  };
+}
