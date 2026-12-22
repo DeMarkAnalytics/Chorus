@@ -17,6 +17,7 @@ const url = process.env.RESEARCH_DATABASE_URL;
 describe.skipIf(!url)("creating a design task while its proposal closes", () => {
   let pool: pg.Pool;
   let db: PrismaClient;
+  const companies: string[] = [];
 
   beforeAll(() => {
     pool = new pg.Pool({ connectionString: url, max: 4 });
@@ -24,12 +25,18 @@ describe.skipIf(!url)("creating a design task while its proposal closes", () => 
     state.db = db;
   });
   afterAll(async () => {
+    const where = { companyUuid: { in: companies } };
+    for (const table of ["activity", "task", "proposal", "projectMember", "project", "designPluginConfig", "user"] as const) {
+      await (db[table] as typeof db.task).deleteMany({ where });
+    }
+    await db.company.deleteMany({ where: { uuid: { in: companies } } });
     await db?.$disconnect();
     await pool?.end();
   });
 
   it.each(["close", "delete"])("closes the task when the %s starts before the task is committed", async (action) => {
     const w = await createWorld(db);
+    companies.push(w.companyUuid);
     const proposalUuid = await w.newProposal([]);
     let ending: Promise<unknown> | undefined;
     let ended = false;

@@ -833,8 +833,8 @@ model Task {
 #### Agent（代理）
 - AI Agent 实体（Claude Code 等）
 - `companyUuid`: 所属公司 UUID
-- `roles`: 预设选择数组 —— `developer_agent` / `pm_agent` / `admin_agent` 三个取值之一或多个（历史别名 `pm` / `developer` 仍会解析为对应预设）。`roles` 只用来选预设，真正的授权由 `permissions` 决定。
-- `permissions`: 在预设基础上叠加的自定义权限位。有效权限集 = 预设展开 ∪ 自定义。详见 §6.3。
+- `roles`: 预设选择数组 —— `developer_agent` / `designer_agent` / `pm_agent` / `admin_agent` 四个取值之一或多个（历史别名 `pm` / `developer` 仍会解析为对应预设）。`roles` 只用来选预设，真正的授权由 `permissions` 决定。
+- `permissions`: 已存储的权限位：自定义权限，以及分配 Developer、PM 或 Admin 预设时写入的 `design` 默认权限。有效权限集 = 预设展开 ∪ 自定义。详见 §6.3。
 - `ownerUuid`: 创建者 User UUID
 - `persona`: 自定义人格描述
 - `systemPrompt`: 完整系统提示

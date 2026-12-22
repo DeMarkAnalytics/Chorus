@@ -1401,7 +1401,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
       }
 
-      // createTask checks design tasks too; checked up front so the batch is all-or-nothing.
+      // createTask checks design tasks too; checked up front so a refused batch creates nothing.
       const hasDesignTask = tasks.some((task) => task.isDesign);
       if (hasDesignTask && (!proposalUuid || ideaUuid)) {
         return { content: [{ type: "text", text: taskService.DESIGN_TASK_LINK_MESSAGE }], isError: true };
