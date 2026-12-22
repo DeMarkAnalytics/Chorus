@@ -3,10 +3,10 @@
   "to": 7,
   "agents": 3,
   "devicePixelRatioAfter": 7,
-  "sceneScale": 0.1527,
+  "sceneScale": 0.1642,
   "sceneScaleTimesDpr": {
-    "before": 0.305,
-    "after": 1.069
+    "before": 0.328,
+    "after": 1.149
   },
   "caption": "3 agents",
   "flatView": false,
@@ -66,9 +66,9 @@
   },
   "blitsIn2500msAfter": {
     "1x": 0,
-    "2x": 700,
+    "2x": 952,
     "characters": 0,
     "other": 0,
-    "sceneScale": 0.1527
+    "sceneScale": 0.1642
   }
 }

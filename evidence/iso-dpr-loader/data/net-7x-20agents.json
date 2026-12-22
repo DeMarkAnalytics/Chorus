@@ -5,12 +5,12 @@
   "caption": "20 agents",
   "canvasCss": {
     "width": 860,
-    "height": 484
+    "height": 493
   },
   "flatView": false,
   "notice": [],
-  "sceneScale": 0.1077,
-  "sceneScaleTimesDpr": 0.754,
+  "sceneScale": 0.1288,
+  "sceneScaleTimesDpr": 0.902,
   "requested": {
     "total": 96,
     "at1x": 0,
@@ -60,10 +60,10 @@
   },
   "blitsIn1500ms": {
     "1x": 0,
-    "2x": 1694,
+    "2x": 1510,
     "characters": 0,
     "other": 0,
-    "sceneScale": 0.1077
+    "sceneScale": 0.1288
   },
   "console": [],
   "files": [
