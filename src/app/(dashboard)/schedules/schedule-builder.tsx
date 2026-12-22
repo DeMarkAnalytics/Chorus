@@ -33,7 +33,7 @@ const FIELD_VALUES: Record<CronFieldName, number[]> = {
 const FIELDS: CronFieldName[] = ["minute", "hour", "dayOfMonth", "month", "dayOfWeek"];
 
 const GRID: Record<CronFieldName, string> = {
-  minute: "grid-cols-6 sm:grid-cols-12",
+  minute: "grid-cols-3",
   hour: "grid-cols-6 max-w-64",
   dayOfMonth: "grid-cols-7",
   month: "grid-cols-4 sm:grid-cols-6",

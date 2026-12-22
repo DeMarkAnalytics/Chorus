@@ -98,6 +98,7 @@ describe("PresetScheduleBuilder", () => {
       for (const field of fieldsByPreset[preset]) {
         const group = grid(field);
         expect(group).toHaveClass("grid", /^grid-cols-/);
+        if (field === "minute") expectFourRowsOfThree(group);
         expect(Number(group.dataset.spacing)).toBeGreaterThan(0);
         expect(group.style.getPropertyValue("--gap")).toBe(group.dataset.spacing);
         const single = field === "minute" && preset !== "hour";
@@ -299,6 +300,13 @@ function chip(minute: number) {
   return screen.queryByRole("button", { name: b.minutes.remove.replace("{minute}", `:${String(minute).padStart(2, "0")}`) });
 }
 
+/** 12 buttons in a fixed 3-column grid with no breakpoint override = 4 rows of 3 at every width. */
+function expectFourRowsOfThree(group: HTMLElement) {
+  expect(group).toHaveClass("grid-cols-3");
+  expect(group.className.match(/(?:^|\s)(?:\S+:)?grid-cols-\S+/g)).toHaveLength(1);
+  expect(group.children).toHaveLength(12);
+}
+
 describe("MinuteGrid", () => {
   for (const preset of Object.keys(fieldsByPreset) as Array<keyof typeof fieldsByPreset>) {
     it(`shows only 00, 05 ... 55 in the ${preset} preset`, () => {
@@ -310,6 +318,7 @@ describe("MinuteGrid", () => {
 
   it("shows only the 5-minute grid in Custom", () => {
     renderBuilder("custom", "0 9 * * 1");
+    expectFourRowsOfThree(grid("minute"));
     expect(within(grid("minute")).getAllByRole("button").map(item => item.textContent)).toEqual(GRID_LABELS);
   });
 
