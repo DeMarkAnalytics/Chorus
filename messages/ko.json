@@ -512,6 +512,13 @@
     "asOf": "{time} 기준",
     "noLimitData": "보고되지 않음",
     "staleValue": "오래됨",
+    "effectiveState": "상태",
+    "worstCredential": "가장 높은 최신 자격 증명",
+    "markerSlow": "{percent}%에서 느림",
+    "markerStop": "{percent}%에서 중지",
+    "markerTooltip": "{label} · 출처: {source}",
+    "limitState": { "ok": "정상", "slow": "느림", "stop": "중지", "neutral": "측정값 없음" },
+    "limitSource": { "agent": "에이전트별", "global": "전역", "default": "기본값" },
     "notAvailable": "해당 없음",
     "credential": {
       "daemon": "데몬 토큰",

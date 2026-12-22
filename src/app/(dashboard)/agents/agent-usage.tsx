@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Minus, OctagonX } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind } from "@/lib/plan-limit-constants";
+import type { AgentLimitState, LimitState, WindowLimitState } from "@/lib/plan-limit-state";
 import { formatCompactTokens, headlineTokenTotal } from "@/lib/token-usage-format";
 import { cn } from "@/lib/utils";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
@@ -20,7 +21,9 @@ type TokenWindow = (typeof TOKEN_WINDOWS)[number];
 const ALWAYS_UNCOUNTED = ["unreportedSessions", "handStartedCodex"] as const;
 type UncountedSource = (typeof ALWAYS_UNCOUNTED)[number] | "handStartedClaude";
 
-type LimitValue = Pick<PlanLimitEntry, "usedPercent" | "resetsAt" | "status" | "observedAt" | "stale">;
+type LimitValue = Pick<PlanLimitEntry, "usedPercent" | "observedAt" | "stale"> & Partial<Pick<PlanLimitEntry, "resetsAt" | "status">>;
+/** Threshold props: without them LimitBar renders the plain bar. */
+export type BarLimit = Pick<WindowLimitState, "slow" | "stop" | "state" | "source">;
 
 const headline = (t: TokenTotals) => formatCompactTokens(headlineTokenTotal(t.in, t.out));
 /** No usage reported in 7 days: unknown, not zero (an old CLI, or a backend that never reports). */
@@ -111,23 +114,78 @@ function barColor(percent: number, status: string | null): string {
   return "";
 }
 
-export function LimitBar({ label, value, now }: { label: string; value: LimitValue | undefined; now: Date }) {
+const STATE_BAR: Record<LimitState | "neutral", string> = {
+  ok: "",
+  slow: "[--progress-indicator:#D4A017] dark:[--progress-indicator:#E0B84A]",
+  stop: "[--progress-indicator:var(--color-destructive)]",
+  neutral: "[--progress-indicator:var(--color-muted-foreground)] opacity-50",
+};
+const STATE_BADGE = { ok: "success", slow: "warning", stop: "destructive", neutral: "secondary" } as const;
+const STATE_ICON = { ok: Check, slow: AlertTriangle, stop: OctagonX, neutral: Minus } as const;
+
+export const clampPercent = (n: number) => Math.min(100, Math.max(0, n));
+
+/** State as text and icon, never colour alone. */
+export function LimitStateBadge({ state }: { state: LimitState | "neutral" }) {
+  const t = useTranslations("agentsDashboard");
+  const Icon = STATE_ICON[state];
+  return (
+    <Badge variant={STATE_BADGE[state]} className="px-1.5 py-0 text-[10px]" data-testid="limit-state" data-state={state}>
+      <Icon aria-hidden="true" />
+      {t(`limitState.${state}`)}
+    </Badge>
+  );
+}
+
+function ThresholdMarker({ kind, percent, source }: { kind: "slow" | "stop"; percent: number; source: BarLimit["source"] }) {
+  const t = useTranslations("agentsDashboard");
+  const label = t(kind === "slow" ? "markerSlow" : "markerStop", { percent });
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={t("markerTooltip", { label, source: t(`limitSource.${source}`) })}
+      data-testid={`limit-marker-${kind}`}
+      style={{ left: `${clampPercent(percent)}%` }}
+      className={cn(
+        "absolute w-0.5 -translate-x-1/2 rounded-full",
+        kind === "slow" ? "-top-0.5 -bottom-0.5 bg-[#D4A017] dark:bg-[#E0B84A]" : "-top-1 -bottom-1 bg-destructive",
+      )}
+    />
+  );
+}
+
+export function LimitBar({ label, value, now, limit }: { label: string; value: LimitValue | undefined; now: Date; limit?: BarLimit }) {
   const t = useTranslations("agentsDashboard");
   const format = useFormatter();
   const percent = value?.usedPercent ?? null;
+  // A missing or stale reading is neutral and counts as ok (PRD); its thresholds still show.
+  const neutral = Boolean(limit) && (percent === null || Boolean(value?.stale));
   const asOf = value?.observedAt
     ? t("asOf", { time: format.dateTime(new Date(value.observedAt), { dateStyle: "medium", timeStyle: "short" }) })
     : t("noLimitData");
+  const shown = neutral ? null : percent;
   return (
     <div className="min-w-0 space-y-0.5" title={asOf} data-testid="limit-bar">
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
         <span className="text-muted-foreground">{label}</span>
         <span className="flex items-center gap-1 tabular-nums">
           {value?.stale && <Badge variant="warning" className="px-1 py-0 text-[10px]">{t("staleValue")}</Badge>}
-          {percent === null ? <NotAvailable /> : format.number(percent / 100, { style: "percent", maximumFractionDigits: 0 })}
+          {limit && <LimitStateBadge state={neutral ? "neutral" : limit.state} />}
+          {!neutral && (percent === null ? <NotAvailable /> : format.number(percent / 100, { style: "percent", maximumFractionDigits: 0 }))}
         </span>
       </div>
-      {percent !== null && (
+      {limit ? (
+        <div className="relative">
+          <Progress
+            value={shown ?? 0}
+            aria-label={label}
+            className={STATE_BAR[neutral ? "neutral" : limit.state]}
+          />
+          <ThresholdMarker kind="slow" percent={limit.slow} source={limit.source} />
+          <ThresholdMarker kind="stop" percent={limit.stop} source={limit.source} />
+        </div>
+      ) : percent !== null && (
         <Progress
           value={percent}
           aria-label={label}
@@ -141,6 +199,33 @@ export function LimitBar({ label, value, now }: { label: string; value: LimitVal
             : t("resets", { time: format.relativeTime(new Date(value.resetsAt), now) })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Per-window bars with threshold markers for one agent; the bar is the worst fresh credential. */
+export function AgentLimits({ limits, now }: { limits: AgentLimitState | undefined; now: Date }) {
+  const t = useTranslations("agentsDashboard");
+  if (!limits?.windows.length) return null;
+  const allNeutral = limits.windows.every((w) => w.stale);
+  return (
+    <div className="space-y-1" data-testid="agent-limits">
+      <div className="flex items-center gap-2 text-xs">
+        <span className="font-medium">{t("effectiveState")}</span>
+        <LimitStateBadge state={allNeutral ? "neutral" : limits.effectiveState} />
+        <span className="text-muted-foreground">{t("worstCredential")}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {limits.windows.map((w) => (
+          <LimitBar
+            key={w.window}
+            label={windowLabel(t, w.window)}
+            value={{ usedPercent: w.usedPercent, observedAt: w.observedAt, stale: w.stale }}
+            now={now}
+            limit={w}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -212,7 +297,10 @@ function UsageRow({ agent, now }: { agent: DashboardAgent; now: Date }) {
         {TOKEN_WINDOWS.map((window) => (
           <TableCell key={`est-${window}`}><EstCost tokens={agent.tokens} window={window} /></TableCell>
         ))}
-        <TableCell><PlanLimits planLimits={agent.planLimits} now={now} /></TableCell>
+        <TableCell className="space-y-2">
+          <AgentLimits limits={agent.limits} now={now} />
+          <PlanLimits planLimits={agent.planLimits} now={now} />
+        </TableCell>
       </TableRow>
       {open && canExpand && (
         <TableRow data-testid="model-breakdown">

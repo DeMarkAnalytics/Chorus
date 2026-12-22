@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch } from "@/lib/auth-client";
+import type { WindowLimitState } from "@/lib/plan-limit-state";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import type { AgentTokens, TokenTotals } from "@/services/agent-token-usage.service";
 import type { PlanLimitAccount, PlanLimitEntry } from "@/services/plan-limit.service";
@@ -322,5 +323,83 @@ describe("Agents dashboard usage tab", () => {
     expect(await screen.findByRole("tab", { name: "Usage" })).toHaveAttribute("aria-selected", "true");
     // An API without accounts[] (older server) still renders the section.
     expect(screen.getByText("No plan-limit accounts reported.")).toBeInTheDocument();
+  });
+});
+
+describe("session limit markers and state", () => {
+  const win = (window: WindowLimitState["window"], o: Partial<WindowLimitState> = {}): WindowLimitState => ({
+    window, usedPercent: 40, slow: 70, stop: 90, state: "ok", source: "default",
+    observedAt: "2026-12-09T11:30:00.000Z", stale: false, staleReason: null, ...o,
+  });
+  const withLimits = (windows: WindowLimitState[], effectiveState: "ok" | "slow" | "stop" = "ok") =>
+    ({ ...agent("bob", NO_TOKENS, []), limits: { effectiveState, windows } });
+  const bars = () => within(usageRow("bob")).getAllByTestId("limit-bar");
+
+  it.each([[0], [1], [70], [90], [100]])("places a marker at %i%%, labelled for assistive tech", (pct) => {
+    renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { slow: pct, stop: pct }), win("seven_day")])]} now={NOW} />);
+    const slow = within(bars()[0]).getByTestId("limit-marker-slow");
+    expect(slow).toHaveStyle({ left: `${pct}%` });
+    expect(slow).toHaveAccessibleName(`Slow at ${pct}%`);
+    expect(within(bars()[0]).getByRole("img", { name: `Stop at ${pct}%` })).toHaveStyle({ left: `${pct}%` });
+  });
+
+  it("keeps both markers when the thresholds sit one point apart", () => {
+    renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { slow: 98, stop: 99 }), win("seven_day")])]} now={NOW} />);
+    expect(within(bars()[0]).getByTestId("limit-marker-slow")).toHaveStyle({ left: "98%" });
+    expect(within(bars()[0]).getByTestId("limit-marker-stop")).toHaveStyle({ left: "99%" });
+  });
+
+  it.each([
+    ["ok", "OK", null],
+    ["slow", "Slow", "[--progress-indicator:#D4A017]"],
+    ["stop", "Stop", "[--progress-indicator:var(--color-destructive)]"],
+  ] as const)("colours a %s bar and states it in text", (state, text, colour) => {
+    renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { state, usedPercent: 95 }), win("seven_day")])]} now={NOW} />);
+    const bar = within(bars()[0]).getByRole("progressbar");
+    if (colour) expect(bar).toHaveClass(colour);
+    else expect(bar.className).not.toContain("--progress-indicator");
+    expect(within(bars()[0]).getByTestId("limit-state")).toHaveTextContent(text);
+    expect(bar.querySelector("[data-slot=progress-indicator]")).toHaveStyle({ transform: "translateX(-5%)" });
+  });
+
+  it("shows the agent's worst state across both windows", () => {
+    renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { state: "slow" }), win("seven_day", { state: "stop" })], "stop")]} now={NOW} />);
+    const summary = within(usageRow("bob")).getByTestId("agent-limits");
+    expect(summary).toHaveTextContent("worst fresh credential");
+    expect(within(summary).getAllByTestId("limit-state")[0]).toHaveAttribute("data-state", "stop");
+  });
+
+  it.each([["agent", "Per-agent"], ["global", "Global"], ["default", "Default"]] as const)("names the %s threshold source in the marker tooltip", (source, text) => {
+    renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { source }), win("seven_day")])]} now={NOW} />);
+    expect(within(bars()[0]).getByTestId("limit-marker-slow")).toHaveAttribute("title", `Slow at 70% · Source: ${text}`);
+    expect(within(bars()[0]).getByTestId("limit-marker-stop")).toHaveAttribute("title", `Stop at 90% · Source: ${text}`);
+  });
+
+  it("renders a missing reading neutral as 'No reading', still showing thresholds, and counts it as ok", () => {
+    const none = { usedPercent: null, observedAt: null, stale: true, staleReason: "no_reading" as const };
+    renderLocalized(<UsageTable agents={[withLimits([win("five_hour", none), win("seven_day", none)])]} now={NOW} />);
+    const bar = within(bars()[0]).getByRole("progressbar");
+    expect(bar).toHaveClass("[--progress-indicator:var(--color-muted-foreground)]");
+    expect(bar.querySelector("[data-slot=progress-indicator]")).toHaveStyle({ transform: "translateX(-100%)" });
+    expect(within(bars()[0]).getByTestId("limit-state")).toHaveTextContent("No reading");
+    expect(within(bars()[0]).getByTestId("limit-marker-stop")).toBeInTheDocument();
+    expect(within(usageRow("bob")).getAllByTestId("limit-state")[0]).toHaveAttribute("data-state", "neutral");
+  });
+
+  it("renders a stale reading above stop neutral rather than as stop", () => {
+    const stale = { usedPercent: 99, stale: true, staleReason: "older_than_6h" as const, observedAt: "2026-12-09T03:00:00.000Z" };
+    renderLocalized(<UsageTable agents={[withLimits([win("five_hour", stale), win("seven_day")])]} now={NOW} />);
+    const bar = within(bars()[0]).getByRole("progressbar");
+    expect(bar).not.toHaveClass("[--progress-indicator:var(--color-destructive)]");
+    expect(within(bars()[0]).getByTestId("limit-state")).toHaveAttribute("data-state", "neutral");
+    expect(within(bars()[0]).getByText("Stale")).toBeInTheDocument();
+  });
+
+  it("shows no summary and the unchanged per-credential bars when the agent has no limit windows", () => {
+    renderLocalized(<UsageTable agents={[HOMER]} now={NOW} />);
+    const row = within(usageRow("homer"));
+    expect(row.queryByTestId("agent-limits")).not.toBeInTheDocument();
+    expect(row.queryByTestId("limit-state")).not.toBeInTheDocument();
+    expect(row.queryByRole("img")).not.toBeInTheDocument();
   });
 });
