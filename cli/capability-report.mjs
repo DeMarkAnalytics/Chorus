@@ -1,4 +1,4 @@
-import { readFile, readdir, lstat, realpath } from "node:fs/promises";
+import { readFile, readdir, lstat, realpath, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { getAgentEnv } from "./agent-cli-config.mjs";
@@ -90,17 +90,21 @@ export async function collectCapabilities(init, cwd, env) {
   }
   for (const [type, names, dir] of [["skill", init.skills, "skills"], ["subagent", init.agents, "agents"]]) {
     const local = new Map();
+    const loaded = new Set(list(names));
     for (const [root, scope] of type === "skill" ? skillRoots : roots) {
       const directory = await containedPath(root, dir);
       if (!directory) continue;
       for (const entry of await entries(directory)) {
-        // Init confirms the skill is loaded. Match linked installs by name without reading their targets.
-        if (type === "skill" && (entry.isDirectory() || entry.isSymbolicLink())) local.set(entry.name, scope + ".skills");
+        // Check metadata only, including linked installs. Empty folders can share a built-in name.
+        if (type === "skill" && loaded.has(entry.name) && (entry.isDirectory() || entry.isSymbolicLink())) {
+          const manifest = await stat(join(directory, entry.name, "SKILL.md")).catch(() => null);
+          if (manifest?.isFile()) local.set(entry.name, scope + ".skills");
+        }
         if (type === "subagent" && entry.isFile() && entry.name.endsWith(".md"))
           local.set(entry.name.slice(0, -3), scope + ".agents");
       }
     }
-    for (const name of list(names)) {
+    for (const name of loaded) {
       if (!safe(name)) continue;
       const plugin = plugins.find(p => name.startsWith(p.name + ":"));
       add(type, name, plugin?.source ?? local.get(name) ?? "builtin");

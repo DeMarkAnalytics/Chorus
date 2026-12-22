@@ -92,6 +92,8 @@ it("attributes installed skills including linked directories, plugin skills and 
   const skills = join(cwd, ".claude", "skills");
   await mkdir(join(skills, "deploy"), { recursive: true });
   await mkdir(join(home, ".claude", "skills", "audit"), { recursive: true });
+  await writeFile(join(skills, "deploy", "SKILL.md"), "# Deploy");
+  await writeFile(join(home, ".claude", "skills", "audit", "SKILL.md"), "# Audit");
   await symlink(join(skills, "deploy"), join(skills, "linked"), "dir");
   const report = await collectCapabilities({
     ...frame, plugins: [{ name: "demo" }], skills: ["deploy", "audit", "linked", "demo:ship", "simplify"],
@@ -131,6 +133,7 @@ it("recognizes ancestor project skills only within the nearest repository", asyn
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, "SKILL.md"), "# Skill");
   }
+  await mkdir(join(repo, ".claude", "skills", "simplify"));
   const report = await collectCapabilities({ ...frame, skills: ["deploy", "simplify"] }, cwd, { HOME: cwd });
   expect(report.items.filter(item => item.type === "skill")).toEqual([
     { type: "skill", name: "deploy", source: "project.skills" },
