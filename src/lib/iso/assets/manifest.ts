@@ -102,8 +102,8 @@ export type ManifestStatus = "idle" | "loading" | "ready" | "failed";
  * Placeholder art until `load()` settles, then Meshy sprites per asset. `get()` can return a different sprite for the same
  * arguments before and after, so a scene must not hold sprites across frames (or must re-fetch them after `ready`).
  *
- * Only the scale that serves the device pixel ratio is fetched: the two scales together are larger than either
- * per-DPR sprite cap in the Pixel View budget. A scene scales down but never up, so that one scale is enough.
+ * Only the scale a scene draws at is fetched: the two scales together are larger than either per-DPR sprite cap in
+ * the Pixel View budget, and a crowded scene is drawn well under the art's 1x size even on a DPR 2 screen.
  */
 export class ManifestProvider implements AssetProvider {
   status: ManifestStatus = "idle";
@@ -112,7 +112,7 @@ export class ManifestProvider implements AssetProvider {
   private manifest?: SpriteManifest;
   private readonly images = new Map<string, CanvasImageSource>();
   // Manifest scales whose frames have settled, ascending. `get()` serves from these alone, so a scale that is still
-  // loading after a DPR change never shows half its frames.
+  // loading never shows half its frames.
   private readonly loaded: number[] = [];
   private readonly scales = new Map<number, Promise<void>>();
   private readonly dir: string;
@@ -136,9 +136,11 @@ export class ManifestProvider implements AssetProvider {
   }
 
   /**
-   * Fetch the manifest (once) and preload the frames of the one scale that serves device pixel ratio `dpr`; no other
-   * scale is requested. Call it again when the ratio changes: the scale already drawn stays in use until the new one
-   * settles. Resolves (never rejects): a failure leaves the provider on its fallback.
+   * Fetch the manifest (once) and preload the frames of one scale: the smallest that covers sprite DPR `dpr`, the value
+   * a scene passes to `get()` (scene scale x device pixel ratio). No other scale is requested. Call it again when that
+   * value changes: a scale already requested that covers it is reused, so only a scene that grows past what is held
+   * fetches more, and the scale already drawn stays in use until the new one settles.
+   * Resolves (never rejects): a failure leaves the provider on its fallback.
    */
   load(dpr = 1): Promise<void> {
     this.manifestLoading ??= this.loadManifest();
@@ -146,8 +148,10 @@ export class ManifestProvider implements AssetProvider {
       const m = this.manifest;
       if (!m) return undefined;
       const d = pickDpr(Number.isFinite(dpr) && dpr > 0 ? dpr : 1, m.dprs);
-      let scale = this.scales.get(d);
-      if (!scale) this.scales.set(d, (scale = this.loadScale(m, d)));
+      const held = [...this.scales.keys()].filter((s) => s >= d).sort((a, b) => a - b)[0];
+      if (held !== undefined) return this.scales.get(held);
+      const scale = this.loadScale(m, d);
+      this.scales.set(d, scale);
       return scale;
     });
   }
@@ -194,7 +198,7 @@ export class ManifestProvider implements AssetProvider {
     // Characters and name tags are not in the prop manifest; a Facing8 on a prop means "no facing", which is 0.
     if (!m || !prop || !this.loaded.length) return undefined;
     const f = typeof facing === "number" ? facing : 0;
-    // Of the scales loaded: normally the one for this device, which a scaled-down scene draws smaller.
+    // Of the scales loaded: normally just the one the scene asked for; a larger one is drawn smaller.
     const d = pickDpr(dpr, this.loaded);
     const frame = prop.frames[`${f}@${d}`] ?? prop.frames[`0@${d}`];
     const image = frame && this.images.get(frame.src);

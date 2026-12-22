@@ -6,7 +6,7 @@ import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
 import { IsoMotion, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
-import { drawFloor, drawItems, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
+import { drawFloor, drawItems, sceneSpriteDpr, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type StaticItem } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -55,7 +55,7 @@ const deviceDpr = () => window.devicePixelRatio || 1;
 
 // One provider pair for the page: furniture and characters fall back to placeholder art until (and unless) the
 // baked sprites and character atlases load. A character atlas failure keeps the iso view (agents draw as 2D sprites);
-// only prop frames count toward the flat-view fallback. Prop frames load for one device pixel ratio at a time.
+// only prop frames count toward the flat-view fallback. Prop frames load one scale at a time: the one the scene draws at.
 let sharedAssets:
   | {
       assets: Assets;
@@ -68,7 +68,7 @@ let sharedAssets:
 function getAssets() {
   sharedAssets ??= (() => {
     // eslint-disable-next-line no-console
-    const props = createAssetProvider({ dpr: deviceDpr(), manifest: { manifestUrl: DEFAULT_MANIFEST_URL, onWarn: (m) => console.debug(m) } });
+    const props = createAssetProvider({ manifest: { manifestUrl: DEFAULT_MANIFEST_URL, onWarn: (m) => console.debug(m) } });
     // eslint-disable-next-line no-console
     const characters = new CharacterProvider({ fallback: new PlaceholderProvider(), onWarn: (m, e) => console.warn(m, e) });
     return {
@@ -241,18 +241,23 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       spritesVersionRef.current++;
       dirtyRef.current = true;
     };
-    let propsDpr = deviceDpr();
-    void shared.loadProps(propsDpr).then(propsSettled);
+    // Only the prop frames of the scale the scene draws at are loaded (scene scale x DPR, as the renderer asks for
+    // them). A resize, a roster change or a new DPR can raise that; the frames held draw until the larger ones settle.
+    let propsDpr = 0;
+    const loadProps = () => {
+      // Without a width there is no scene scale yet, and guessing one could fetch a scale that is never drawn.
+      if (widthRef.current <= 0) return;
+      const wanted = sceneSpriteDpr(sceneView(), deviceDpr());
+      if (wanted === propsDpr) return;
+      propsDpr = wanted;
+      void shared.loadProps(wanted).then(propsSettled);
+    };
+    loadProps();
     let frame = 0;
     const loop = (now: number) => {
       // A window dragged to another monitor changes the DPR without a resize.
-      const dpr = deviceDpr();
-      if (dpr !== dprRef.current) dirtyRef.current = true;
-      // Only the prop frames for one DPR are loaded; a new DPR loads its own. The old ones draw until it settles.
-      if (dpr !== propsDpr) {
-        propsDpr = dpr;
-        void shared.loadProps(dpr).then(propsSettled);
-      }
+      if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
+      loadProps();
       const { collapsed, reducedMotion, roster } = live.current;
       // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
       const clipsDue =

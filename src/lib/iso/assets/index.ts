@@ -35,26 +35,23 @@ export const wallAssetId = (height: "full" | "half") => `wall-${height}` as cons
 export interface CreateAssetProviderOptions extends PlaceholderOptions {
   // Omit to use the placeholder art alone.
   manifest?: Pick<ManifestProviderOptions, "manifestUrl" | "fetchJson" | "loadImage" | "onWarn"> | boolean;
-  // Device pixel ratio to load baked frames for (default 1); `load()` follows a later change.
-  dpr?: number;
 }
 
 export interface IsoAssets {
   provider: AssetProvider;
-  // Resolves once the manifest and the frames for the initial device pixel ratio are loaded or have failed; never rejects.
-  ready: Promise<void>;
-  // Load the frames for another device pixel ratio (a no-op for a scale already requested); settles like `ready`.
+  // Load the manifest and the baked frames for sprite DPR `dpr` (scene scale x device pixel ratio): one scale, and
+  // nothing more when a scale already requested covers it. Resolves once they are loaded or have failed; never rejects.
   load: (dpr: number) => Promise<void>;
-  // Frame URLs requested so far that failed to load; read after `ready` or `load()`. Empty without a manifest.
+  // Frame URLs requested so far that failed to load; read after `load()`. Empty without a manifest.
   failedFrames: () => readonly string[];
 }
 
-/** Placeholder art immediately; with `manifest`, Meshy sprites of the scale for `dpr` replace it per asset as they load. */
+/** Placeholder art immediately; with `manifest`, Meshy sprites replace it per asset once `load()` has fetched their scale. */
 export function createAssetProvider(options: CreateAssetProviderOptions = {}): IsoAssets {
   const placeholder = new PlaceholderProvider({ createCanvas: options.createCanvas });
-  if (!options.manifest) return { provider: placeholder, ready: Promise.resolve(), load: () => Promise.resolve(), failedFrames: () => [] };
+  if (!options.manifest) return { provider: placeholder, load: () => Promise.resolve(), failedFrames: () => [] };
   const m = options.manifest === true ? {} : options.manifest;
   const provider = new ManifestProvider({ manifestUrl: DEFAULT_MANIFEST_URL, ...m, fallback: placeholder });
-  return { provider, ready: provider.load(options.dpr), load: (dpr) => provider.load(dpr), failedFrames: () => provider.failedFrames };
+  return { provider, load: (dpr) => provider.load(dpr), failedFrames: () => provider.failedFrames };
 }
 export { clipGraphemes } from "@/lib/iso/assets/text";

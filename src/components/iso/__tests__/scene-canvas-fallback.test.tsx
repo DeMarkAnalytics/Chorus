@@ -5,31 +5,30 @@ import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
 const assetState = vi.hoisted(() => ({
   failedFrames: [] as string[],
-  // DPRs the scene asked prop frames for, in order; `onLoad` runs as each request settles.
+  // Sprite DPRs the scene asked prop frames for, in order; `onLoad` runs as each request settles.
   loads: [] as number[],
-  created: [] as (number | undefined)[],
   onLoad: undefined as ((dpr: number) => void) | undefined,
 }));
 vi.mock("@/lib/iso/assets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/iso/assets")>();
   return {
     ...actual,
-    createAssetProvider: (options: { dpr?: number }) => {
-      assetState.created.push(options.dpr);
-      return {
-        provider: new actual.PlaceholderProvider(),
-        ready: Promise.resolve(),
-        load: async (dpr: number) => {
-          assetState.loads.push(dpr);
-          assetState.onLoad?.(dpr);
-        },
-        failedFrames: () => assetState.failedFrames,
-      };
-    },
+    createAssetProvider: () => ({
+      provider: new actual.PlaceholderProvider(),
+      load: async (dpr: number) => {
+        assetState.loads.push(dpr);
+        assetState.onLoad?.(dpr);
+      },
+      failedFrames: () => assetState.failedFrames,
+    }),
   };
 });
 
 import { SceneCanvas, resetSceneAssetsForTests } from "@/components/iso/scene-canvas";
+import { PlaceholderProvider } from "@/lib/iso/assets";
+
+// A canvas this wide (CSS px) draws a one-agent scene at the art's full size, the most a scene is ever scaled to.
+const WIDE = 20_000;
 
 const labels = { desks: "Desks", waiting: "Waiting", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
 const agents: PlacedAgent[] = [{ key: "a", name: "a", activity: "working", zone: "workstation", home: 0 }];
@@ -64,7 +63,6 @@ beforeEach(() => {
   frames = [];
   assetState.failedFrames = [];
   assetState.loads = [];
-  assetState.created = [];
   assetState.onLoad = undefined;
   resetSceneAssetsForTests();
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
@@ -109,7 +107,8 @@ describe("SceneCanvas automatic fallback triggers", () => {
     expect(onFallback).toHaveBeenCalledWith("sprites");
   });
 
-  it.each([1, 2])("asks for the prop frames of the device pixel ratio alone (DPR %i)", async (dpr) => {
+  // The dialog's canvas (900 CSS px here) shows the scene well under the art's size, so 1x frames cover DPR 2 too.
+  it.each([1, 2])("asks once, for a scale the 1x frames cover, when the scene is drawn small (DPR %i)", async (dpr) => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     vi.stubGlobal("devicePixelRatio", dpr);
     const onFallback = vi.fn();
@@ -117,13 +116,41 @@ describe("SceneCanvas automatic fallback triggers", () => {
     await act(async () => {});
     tick();
     tick();
-    expect(assetState.created).toEqual([dpr]);
-    expect(assetState.loads).toEqual([dpr]);
+    expect(assetState.loads).toHaveLength(1);
+    expect(assetState.loads[0]).toBeGreaterThan(0);
+    expect(assetState.loads[0]).toBeLessThanOrEqual(1);
     expect(onFallback).not.toHaveBeenCalled();
   });
 
-  it("asks for the new scale once when the DPR changes, and stays isometric when it loads", async () => {
+  it("asks for the scale the renderer draws at: scene scale x DPR", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    vi.stubGlobal("devicePixelRatio", 2);
+    const drawn: number[] = [];
+    const get = PlaceholderProvider.prototype.get;
+    vi.spyOn(PlaceholderProvider.prototype, "get").mockImplementation(function (this: PlaceholderProvider, id, facing, dpr, opts) {
+      if (id.startsWith("desk")) drawn.push(dpr);
+      return get.call(this, id, facing, dpr, opts);
+    });
+    render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} />);
+    await act(async () => {});
+    tick();
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(new Set(drawn)).toEqual(new Set(assetState.loads));
+  });
+
+  it("asks for nothing before the canvas has a width", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(0);
+    render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} />);
+    await act(async () => {});
+    tick();
+    expect(assetState.loads).toEqual([]);
+  });
+
+  it("asks for a higher scale once when a DPR change takes the scene past 1x, and stays isometric when it loads", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    // Wide enough to draw the scene at the art's full size.
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(WIDE);
     const onFallback = vi.fn();
     render(<SceneCanvas agents={agents} countText="1 agent" labels={labels} onFallback={onFallback} />);
     await act(async () => {});
@@ -137,8 +164,9 @@ describe("SceneCanvas automatic fallback triggers", () => {
     expect(frames).toHaveLength(1);
   });
 
-  it("reports 'sprites' when a frame of the scale loaded after a DPR change fails", async () => {
+  it("reports 'sprites' when a frame of a higher scale fetched later fails", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(WIDE);
     assetState.onLoad = (dpr) => {
       if (dpr === 2) assetState.failedFrames = ["/iso/props/desk-a/0@2x.png"];
     };

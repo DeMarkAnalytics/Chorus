@@ -101,14 +101,14 @@ describe("ManifestProvider", () => {
     expect(loaded).toContain("/iso/props/fixture-orb/270@2x.png");
   });
 
-  it("requests only the 1x frames at DPR 1", async () => {
+  it("requests only the 1x frames for a scene drawn at 1x", async () => {
     const { provider, loaded } = setup();
     await provider.load(1);
     expect([...loaded].sort()).toEqual([...ONE_X].sort());
     expect(provider.get("desk-a", 90, 1).source).toBe("manifest");
   });
 
-  it("requests only the 2x frames at DPR 2", async () => {
+  it("requests only the 2x frames for a scene drawn at 2x", async () => {
     const { provider, loaded } = setup();
     await provider.load(2);
     expect([...loaded].sort()).toEqual([...TWO_X].sort());
@@ -116,13 +116,15 @@ describe("ManifestProvider", () => {
   });
 
   it.each([
+    // A crowded scene on a DPR 2 screen: scene scale 0.108 x 2, snapped.
+    [0.25, ONE_X],
+    [0.8, ONE_X],
     [1.25, TWO_X],
     [3, TWO_X],
-    [0.8, ONE_X],
     [undefined, ONE_X],
     [0, ONE_X],
     [Number.NaN, ONE_X],
-  ])("requests one scale at DPR %s: the smallest that is not blurrier, else the largest", async (dpr, expected) => {
+  ])("requests one scale for sprite DPR %s: the smallest that covers it, else the largest", async (dpr, expected) => {
     const { provider, loaded } = setup();
     await provider.load(dpr);
     expect([...loaded].sort()).toEqual([...expected].sort());
@@ -145,7 +147,7 @@ describe("ManifestProvider", () => {
     expect(loaded).toHaveLength(4);
   });
 
-  it("loads the other scale when the DPR changes, drawing the first until the new one settles", async () => {
+  it("fetches a higher scale when the scene first needs it, drawing the first until the new one settles", async () => {
     const f = fakeCanvasFactory();
     const pending: { url: string; resolve: () => void }[] = [];
     const provider = new ManifestProvider({
@@ -175,7 +177,22 @@ describe("ManifestProvider", () => {
     expect(tag(provider.get("desk-a", 0, 1))).toBe("/iso/props/fixture-orb/0@1x.png");
   });
 
-  it("records a frame that fails in a scale loaded after a DPR change", async () => {
+  it("fetches nothing more for a smaller scene once a higher scale is held", async () => {
+    const { provider, loaded } = setup();
+    await provider.load(2);
+    await provider.load(1);
+    await provider.load(0.25);
+    expect([...loaded].sort()).toEqual([...TWO_X].sort());
+    expect(tag(provider.get("desk-a", 0, 0.25))).toBe("/iso/props/fixture-orb/0@2x.png");
+  });
+
+  it("reuses a higher scale that is still loading instead of fetching a lower one", async () => {
+    const { provider, loaded } = setup();
+    await Promise.all([provider.load(2), provider.load(1)]);
+    expect([...loaded].sort()).toEqual([...TWO_X].sort());
+  });
+
+  it("records a frame that fails in a higher scale fetched later", async () => {
     const { provider, loaded } = setup({ failImage: (u) => u.endsWith("180@2x.png") });
     await provider.load(1);
     expect(provider.failedFrames).toEqual([]);
@@ -318,21 +335,25 @@ describe("createAssetProvider", () => {
       createCanvas: f.create,
       manifest: { manifestUrl: URL, fetchJson: async () => FIXTURE, loadImage: async () => Promise.reject(new Error("404")), onWarn: () => {} },
     });
-    await bad.ready;
+    await bad.load(1);
     expect(bad.failedFrames().length).toBeGreaterThan(0);
   });
 
-  it("loads the scale for the given DPR, and another through load()", async () => {
+  it("fetches nothing until load(), then one scale at a time", async () => {
     const f = fakeCanvasFactory();
     const loaded: string[] = [];
-    const manifest = { manifestUrl: URL, fetchJson: async () => FIXTURE, loadImage: async (url: string) => (loaded.push(url), {}) as CanvasImageSource };
-    const hi = createAssetProvider({ createCanvas: f.create, dpr: 2, manifest });
-    await hi.ready;
-    expect([...loaded].sort()).toEqual([...TWO_X].sort());
-    await hi.load(2);
+    const fetchJson = vi.fn(async () => FIXTURE);
+    const manifest = { manifestUrl: URL, fetchJson, loadImage: async (url: string) => (loaded.push(url), {}) as CanvasImageSource };
+    const assets = createAssetProvider({ createCanvas: f.create, manifest });
+    await Promise.resolve();
+    expect(fetchJson).not.toHaveBeenCalled();
+    await assets.load(0.25);
+    expect([...loaded].sort()).toEqual([...ONE_X].sort());
+    await assets.load(1);
     expect(loaded).toHaveLength(4);
-    await hi.load(1);
-    expect(loaded.slice(4).sort()).toEqual([...ONE_X].sort());
+    await assets.load(2);
+    expect(loaded.slice(4).sort()).toEqual([...TWO_X].sort());
+    expect(fetchJson).toHaveBeenCalledTimes(1);
 
     const none = createAssetProvider({ createCanvas: f.create });
     await expect(none.load(2)).resolves.toBeUndefined();
@@ -340,8 +361,8 @@ describe("createAssetProvider", () => {
 
   it("is placeholder-only without a manifest", async () => {
     const f = fakeCanvasFactory();
-    const { provider, ready } = createAssetProvider({ createCanvas: f.create });
-    await ready;
+    const { provider, load } = createAssetProvider({ createCanvas: f.create });
+    await load(1);
     expect(provider.get("desk-a", 0, 1).source).toBe("placeholder");
   });
 
@@ -352,14 +373,14 @@ describe("createAssetProvider", () => {
       manifest: { manifestUrl: URL, fetchJson: async () => FIXTURE, loadImage: async () => ({}) as CanvasImageSource },
     });
     expect(ok.provider.get("desk-a", 0, 2).source).toBe("placeholder");
-    await ok.ready;
+    await ok.load(2);
     expect(ok.provider.get("desk-a", 0, 2).source).toBe("manifest");
 
     const bad = createAssetProvider({
       createCanvas: f.create,
       manifest: { manifestUrl: URL, fetchJson: async () => Promise.reject(new Error("offline")), onWarn: () => {} },
     });
-    await bad.ready;
+    await bad.load(2);
     expect(bad.provider.get("desk-a", 0, 2).source).toBe("placeholder");
   });
 });

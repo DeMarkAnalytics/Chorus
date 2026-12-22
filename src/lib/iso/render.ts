@@ -65,6 +65,9 @@ const tagText = (name: string): string => {
 /** Scene scale: CSS px per art px at DPR 1. */
 const sceneScale = (view: SceneView): number => view.camera.pxPerM / PX_PER_M;
 
+/** The sprite DPR every prop and character of a view is asked for: scene scale x device pixel ratio, snapped. */
+export const sceneSpriteDpr = (view: SceneView, dpr: number): number => snapDpr(sceneScale(view) * dpr);
+
 function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, sy: number, scale: number): void {
   if (!sprite.src && !sprite.flip) {
     const r = spriteDrawRect(sprite, sx, sy, scale);
@@ -84,7 +87,7 @@ function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, s
 /** The floor tiles: static for a layout and view, so the caller can keep the result as a bitmap. */
 export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view: SceneView, dpr: number, assets: Assets): void {
   const scale = sceneScale(view);
-  const spriteDpr = snapDpr(scale * dpr);
+  const spriteDpr = sceneSpriteDpr(view, dpr);
   const { minGx, minGy, maxGx, maxGy } = layout.bounds;
   const zoneAt = (tx: number) => Object.values(layout.zones).find((z) => tx >= z.tx && tx < z.tx + z.w);
   const tiles = new Map<string, Sprite>();
@@ -283,7 +286,7 @@ function drawLeaders(ctx: CanvasRenderingContext2D, tags: Iterable<PlacedTag>): 
  */
 export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now, tags }: FrameInput): Map<string, PlacedTag> {
   const scale = sceneScale(view);
-  const spriteDpr = snapDpr(scale * dpr);
+  const spriteDpr = sceneSpriteDpr(view, dpr);
   const heads = new Map<string, number>();
   for (const item of order) {
     if (item.kind === "agent") {
