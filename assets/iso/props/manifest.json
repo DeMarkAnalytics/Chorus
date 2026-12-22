@@ -1,7 +1,7 @@
 {
   "version": 1,
   "creditCap": 600,
-  "creditsSpent": 510,
+  "creditsSpent": 525,
   "assets": {
     "arcade-a": {
       "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain muted teal side panels #3F8F8A in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, muted teal #3F8F8A, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
@@ -1203,6 +1203,88 @@
         }
       ]
     },
+    "shelf-c": {
+      "prompt": "Stylized low-poly tall open bookshelf for a library wall, as wide as a person's outstretched arms, oak wood frame and five shelves #C99A66 filled with simple block books in coral #D0705A and muted teal #3F8F8A. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, coral #D0705A, muted teal #3F8F8A. Single object, centred, upright, real-world size about 1 x 0.4 x 2 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29e41-69f0-775a-98e3-61d76b4a841c",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29e44-4ec8-77ae-bc44-d98f55bbabaf",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 4,
+      "raw": {
+        "bytes": 2663260,
+        "tris": 3000,
+        "texture": 2048
+      },
+      "committed": {
+        "bytes": 222952,
+        "tris": 3000,
+        "texture": 1024,
+        "sha256": "1a45d179696565fb42bde159df92aebf7b998ccf2340000480d5436323ae5c42"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          1,
+          2,
+          0.4
+        ],
+        "scale": 2.1037,
+        "finalM": [
+          0.829,
+          2,
+          0.365
+        ]
+      },
+      "meshyGlbBytes": 2681792,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bb9-8cd4-714c-8ec0-57d3438388ad",
+          "refine": "01a29bba-9c7c-770d-9b96-1fe3d3c3d523",
+          "credits": 15,
+          "why": "leaning ladder makes it depth-bound: 0.48 x 1.33 m vs 1.0 x 2.0 m"
+        },
+        {
+          "attempt": 2,
+          "preview": "01a29bbd-bb6c-7635-a860-fa76cb4916a7",
+          "credits": 5,
+          "why": "closed box with a loose ladder; depth-bound to 0.31 x 0.71 m"
+        },
+        {
+          "attempt": 3,
+          "preview": "01a29bc0-4493-7313-a3e7-2a4ffc0372c8",
+          "credits": 5,
+          "why": "floating shelf with a rod hanging below it; not refined; regeneration allowance used, asking BillW"
+        }
+      ],
+      "variantChange": {
+        "dropped": "rolling ladder",
+        "why": "the leaning ladder broke the 1.0 x 0.4 x 2.0 m fit in attempts 1-3",
+        "approvedBy": "BillW on Chorus task ae4e0797 (comment 5bd5c1ac, 2026-12-22)"
+      }
+    },
     "wait-a": {
       "prompt": "Stylized low-poly round stool for waiting beside a desk, round oak wood seat #C99A66 on three simple walnut legs #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.5 x 0.5 x 0.45 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
       "negativePrompt": null,
@@ -1327,6 +1409,6 @@
   },
   "creditsBreakdown": {
     "styleMock": 50,
-    "pipelineRun": 460
+    "pipelineRun": 475
   }
 }
