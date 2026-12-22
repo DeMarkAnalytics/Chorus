@@ -1,3 +1,4 @@
+import { layers } from "./layers.mjs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
@@ -8,5 +9,4 @@ const { BUILTIN_IO_FORMATS, IORegistry } = await import(local.resolve("@open-pen
 const { populateAllFigPages } = await import(local.resolve("@open-pencil/core/io/formats/fig"));
 const { graph } = await new IORegistry(BUILTIN_IO_FORMATS).readDocument({ name: "download.fig", data: bytes });
 populateAllFigPages(graph);
-parentPort.postMessage([...graph.getAllNodes()].filter(n => n.id !== graph.rootId)
-  .map(({ id, type, name, x, y, width, height, text }) => ({ id, type, name, x, y, width, height, text })));
+parentPort.postMessage(await layers(graph));

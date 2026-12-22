@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createConnection } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chromePath, privateDir } from "../design-tab/browser.mjs";
+import { layers } from "../design-tab/layers.mjs";
 import { host, lease } from "../design-tab/host.mjs";
 import { difference, documentURL, observeUploads, openPencil, readPassword, verifySave } from "../design-tab/openpencil.mjs";
 
@@ -26,6 +27,7 @@ describe("design tab credentials", () => {
   });
   it("requires HTTPS off loopback and a plain document URL", () => {
     expect(documentURL(url)).toBe(url);
+    for (const suffix of ["#", "?", "?#"]) expect(documentURL(url + suffix)).toBe(url);
     expect(documentURL(url.replace("https://design.test", "http://localhost:8000"))).toContain("localhost");
     for (const value of [url.replace("https:", "http:"), url + "#secret", url + "?token=secret",
       url.replace("design", "user:secret@design"), "bad"]) {
@@ -127,13 +129,40 @@ describe("download proof", () => {
     const saving = verifySave(session, frame.id);
     await vi.advanceTimersByTimeAsync(6500);
     await expect(saving).resolves.toContain("good");
-    expect(session.download.mock.calls.map(([id]) => id)).toEqual(["good"]);
+    expect(session.download.mock.calls.map(([id]) => id)).toEqual(["before", "good"]);
   });
 
-  it("allows synthetic page dimensions but checks real layer size", () => {
+  it("ignores synthetic page geometry and retains actual paint changes", async () => {
+    const project = node => layers({ getAllNodes: () => [node] });
     const page = { ...frame, type: "CANVAS", width: 0, height: 0 };
-    expect(difference([page], [{ ...page, width: 100, height: 100 }])).toBeNull();
-    expect(difference([page], [{ ...page, name: "Renamed" }])).toMatch(/name/);
+    expect(difference(await project(page), await project({ ...page, width: 100, height: 100 }))).toBeNull();
+    expect(difference(await project(page), await project({ ...page, name: "Renamed" }))).toMatch(/name/);
+    const red = await project({ ...frame, fills: [{ color: { r: 1 } }] });
+    const blue = await project({ ...frame, fills: [{ color: { r: 0 } }] });
+    expect(difference(red, blue, frame.id)).toMatch(/fills/);
+  });
+
+  it("rejects a deleted layer reappearing in both the tab and a newer file", async () => {
+    vi.useFakeTimers();
+    const { session, upload } = fixture();
+    session.live = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([frame]);
+    session.download.mockResolvedValue([frame]);
+    session.press.mockImplementation(() => upload("good"));
+    const check = expect(verifySave(session, undefined, 1200)).rejects.toThrow(/deleted layer/);
+    await vi.advanceTimersByTimeAsync(1500);
+    await check;
+  });
+
+  it("preserves our edit while accepting a concurrent rename on another layer", async () => {
+    vi.useFakeTimers();
+    const { session, upload } = fixture();
+    const other = { ...frame, id: "4:1" }, renamed = { ...other, name: "Peer" };
+    session.live = vi.fn().mockResolvedValueOnce([frame, other]).mockResolvedValue([frame, renamed]);
+    session.download.mockResolvedValueOnce([stale, other]).mockResolvedValue([frame, renamed]);
+    session.press.mockImplementation(() => upload("good"));
+    const saving = verifySave(session);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(saving).resolves.toContain("good");
   });
 
   it("accepts an unchanged file only after downloading it", async () => {

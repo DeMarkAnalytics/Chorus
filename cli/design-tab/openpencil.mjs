@@ -1,5 +1,6 @@
 import { constants, openSync, closeSync, fstatSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { layers } from "./layers.mjs";
 import { Worker } from "node:worker_threads";
 import { TabError, toolsDir } from "./browser.mjs";
 
@@ -11,7 +12,7 @@ export function documentURL(value) {
       !/^\/documents\/[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(url.pathname)) {
     throw new TabError("Use --url https://<server>/documents/<document UUID>.");
   }
-  return url.href;
+  return url.origin + url.pathname.toLowerCase();
 }
 
 export function readPassword(file) {
@@ -28,16 +29,6 @@ export function readPassword(file) {
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
-}
-
-async function liveLayers(page, id) {
-  return page.evaluate(async documentId => {
-    const store = window.openPencil.getStore();
-    if (store.getStorageBinding()?.documentId !== documentId) throw Error();
-    for (const page of store.graph.getPages()) await store.loadPageNodes(page.id);
-    return [...store.graph.getAllNodes()].filter(n => n.id !== store.graph.rootId)
-      .map(({ id, type, name, x, y, width, height, text }) => ({ id, type, name, x, y, width, height, text }));
-  }, id);
 }
 
 // Parsing can take tens of seconds. Keep it off the host event loop so stop,
@@ -133,7 +124,7 @@ export async function openPencil(page, { url, email, passwordFile }) {
     ready,
     expired: async () => !(await json(origin + "/api/auth/get-session"))?.user,
     save: expect => verifySave({
-      current, download, live: () => liveLayers(page, id),
+      current, download, live: () => page.evaluate(layers, id),
       dirty: () => page.evaluate(() => window.openPencil.getStore().hasUnsavedChanges()),
       press: () => page.keyboard.press("Control+s"),
       observe: notify => observeUploads(page, api, notify),
@@ -168,25 +159,51 @@ export function observeUploads(page, api, notify) {
   return () => { page.off("request", started); page.off("response", finished); };
 }
 
-export function difference(live, saved, expect, allowAdditions = false) {
+// .fig stores floats at single precision, including paint channels.
+function same(a, b) {
+  if (a === b) return true;
+  if (typeof a === "number" && typeof b === "number") return Math.fround(a) === Math.fround(b);
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => same(a[k], b[k]));
+}
+
+export function difference(live, saved, expect) {
   const byId = new Map(saved.map(node => [node.id, node]));
   if (expect && (!byId.has(expect) || !live.some(node => node.id === expect))) return "expected layer " + expect;
   for (const layer of live) {
     const found = byId.get(layer.id);
     if (!found) return "missing layer " + layer.id;
-    // A CANVAS is an unbounded page, not a layer. The editor reports
-    // 0×0 while the .fig reader synthesizes 100×100 for the same page.
-    const fields = layer.type === "CANVAS" ? ["type", "name"] : ["type", "name", "text", "x", "y", "width", "height"];
-    for (const key of fields) {
-      const a = layer[key], b = found[key];
-      // .fig coordinates round-trip as single precision floats.
-      if (a !== b && !(typeof a === "number" && typeof b === "number" && Math.fround(a) === Math.fround(b))) {
-        return key + " of layer " + layer.id;
-      }
+    for (const key of Object.keys(layer)) {
+      if (!same(layer[key], found[key])) return key + " of layer " + layer.id;
     }
     byId.delete(layer.id);
   }
-  return !allowAdditions && byId.size ? "unexpected layer " + byId.keys().next().value : null;
+  return byId.size ? "unexpected layer " + byId.keys().next().value : null;
+}
+
+// Keep edits that were outstanding at invocation, including deletions.
+// Peers may still change other layers while the upload is in flight.
+function outstanding(initial, target) {
+  const before = new Map(initial.map(n => [n.id, n]));
+  const edits = [];
+  for (const layer of target) {
+    const old = before.get(layer.id);
+    before.delete(layer.id);
+    const fields = Object.keys(layer).filter(key => key !== "childIds" && !same(old?.[key], layer[key]));
+    if (fields.length) edits.push({ layer, fields });
+  }
+  return saved => {
+    const now = new Map(saved.map(n => [n.id, n]));
+    for (const id of before.keys()) if (now.has(id)) return "deleted layer " + id;
+    for (const { layer, fields } of edits) {
+      const found = now.get(layer.id);
+      if (!found) return "missing layer " + layer.id;
+      for (const key of fields) {
+        if (!same(layer[key], found[key])) return key + " of layer " + layer.id;
+      }
+    }
+    return null;
+  };
 }
 
 export async function verifySave(session, expect, limit = 88000) {
@@ -202,7 +219,16 @@ export async function verifySave(session, expect, limit = 88000) {
 
   async function run() {
     const [initial, target] = await Promise.all([session.current(), session.live()]);
-    const unchanged = !(await session.dirty());
+    const original = initial ? await session.download(initial, signal) : [];
+    signal.throwIfAborted();
+    // A change while fetching the baseline leaves no safe way to distinguish
+    // peer changes from pending edits. Preserve the full starting graph.
+    const pending = original ? outstanding(original, target) : saved => difference(target, saved, expect);
+    if (initial && original && !(await session.dirty())) {
+      reason = difference(target, original, expect) || difference(await session.live(), original, expect);
+      if (!reason && await session.current() === initial) return "Verified saved revision " + initial + ".";
+      reason ||= "revision changed during verification";
+    }
     let nextPress = 0, checked, firstChange;
     while (!signal.aborted) {
       const revision = await session.current();
@@ -213,14 +239,12 @@ export async function verifySave(session, expect, limit = 88000) {
       // started afterwards, even if another editor made both uploads.
       if (revision && revision !== initial) firstChange ??= revision;
       const fresh = committed.has(revision) || (firstChange && revision !== firstChange && revision !== initial);
-      if (revision && revision !== checked && (fresh || (unchanged && revision === initial))) {
+      if (revision && revision !== checked && fresh) {
         const saved = await session.download(revision, signal);
         signal.throwIfAborted();
         if (!saved) continue;
         checked = revision;
-        // Other people can add layers during a save. Preserve the original
-        // target and require all additions to match the final live graph.
-        reason = difference(target, saved, expect, true) || difference(await session.live(), saved, expect);
+        reason = pending(saved) || difference(await session.live(), saved, expect);
         if (!reason && await session.current() === revision) return "Verified saved revision " + revision + ".";
         reason ||= "revision changed during verification";
       }
