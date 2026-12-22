@@ -70,6 +70,54 @@ describe("PixelViewPreferenceProvider", () => {
     expect(screen.getByTestId("flat").textContent).toBe("true");
   });
 
+  it("ignores a save still in flight from the previous user after the user changes", async () => {
+    authFetch.mockResolvedValueOnce(ok(false));
+    const view = mount();
+    await act(async () => {});
+    let resolvePatch!: (response: Response) => void;
+    authFetch.mockReturnValueOnce(new Promise<Response>((resolve) => { resolvePatch = resolve; }));
+    let saved!: Promise<boolean>;
+    act(() => { saved = latest.setFlat2d(true); });
+    expect(latest.saving).toBe(true);
+
+    // Logout and login as another user, without remounting the shell; their stored value is false.
+    auth.user = { uuid: "u2" };
+    authFetch.mockResolvedValueOnce(ok(false));
+    view.rerender(<PixelViewPreferenceProvider><Probe /></PixelViewPreferenceProvider>);
+    await act(async () => {});
+    expect(latest.flat2d).toBe(false);
+    expect(latest.saving).toBe(false);
+
+    await act(async () => { resolvePatch(ok(true)); await saved; });
+    expect(screen.getByTestId("flat").textContent).toBe("false");
+    expect(latest.loaded).toBe(true);
+    expect(latest.saving).toBe(false);
+
+    // The revert target is the new user's value, not the stale response.
+    authFetch.mockResolvedValueOnce(new Response("{}", { status: 500 }));
+    await act(async () => { await latest.setFlat2d(true); });
+    expect(screen.getByTestId("flat").textContent).toBe("false");
+  });
+
+  it("ignores a failed save from the previous user after the user changes", async () => {
+    authFetch.mockResolvedValueOnce(ok(true));
+    const view = mount();
+    await act(async () => {});
+    let rejectPatch!: (error: Error) => void;
+    authFetch.mockReturnValueOnce(new Promise<Response>((_, reject) => { rejectPatch = reject; }));
+    let saved!: Promise<boolean>;
+    act(() => { saved = latest.setFlat2d(false); });
+
+    auth.user = { uuid: "u2" };
+    authFetch.mockResolvedValueOnce(ok(false));
+    view.rerender(<PixelViewPreferenceProvider><Probe /></PixelViewPreferenceProvider>);
+    await act(async () => {});
+
+    // u1's revert target was true; it must not be restored over u2's false.
+    await act(async () => { rejectPatch(new Error("offline")); await saved; });
+    expect(screen.getByTestId("flat").textContent).toBe("false");
+  });
+
   it("reverts when the save fails", async () => {
     authFetch.mockResolvedValueOnce(ok(false));
     mount();

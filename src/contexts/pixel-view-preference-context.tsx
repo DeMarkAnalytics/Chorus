@@ -41,19 +41,21 @@ export function PixelViewPreferenceProvider({ children }: { children: ReactNode 
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
-  // A save that starts while the initial read is in flight wins over that read.
+  // Bumped by every save and every user change. A response whose revision is no longer current is
+  // ignored, so a save wins over an earlier read, and nothing from a previous user lands on the next.
   const revision = useRef(0);
   // The last value the server confirmed (or the default), restored when a save fails.
   const confirmed = useRef(false);
 
   useEffect(() => {
+    const started = ++revision.current;
     confirmed.current = false;
     setFlat2dState(false);
     setLoaded(false);
     setLoadFailed(false);
+    setSaving(false);
     if (!userUuid) return;
     const controller = new AbortController();
-    const started = revision.current;
     void authFetch(PREFERENCES_URL, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Preference read failed");
@@ -81,9 +83,9 @@ export function PixelViewPreferenceProvider({ children }: { children: ReactNode 
       });
       if (!response.ok) throw new Error("Preference save failed");
       const parsed = preferencesResponse.parse(await response.json());
-      confirmed.current = parsed.data.preferences.pixelViewFlat2d;
       if (revision.current === current) {
-        setFlat2dState(parsed.data.preferences.pixelViewFlat2d);
+        confirmed.current = parsed.data.preferences.pixelViewFlat2d;
+        setFlat2dState(confirmed.current);
         setLoaded(true);
       }
       return true;
