@@ -16,11 +16,17 @@ export async function layers(source) {
     const layer = { id, type, name, parentId, childIds };
     if (type === "CANVAS") return layer;
     const keys = ["x", "y", "width", "height", "rotation", "text", "visible", "opacity",
-      "effects", "cornerRadius"];
-    // The file reader materializes the default blend mode omitted by the live editor.
-    for (const kind of ["fills", "strokes"]) {
-      layer[kind] = (n[kind] ?? []).map(paint => ({ ...paint, blendMode: paint.blendMode ?? "NORMAL" }));
-    }
+      "cornerRadius"];
+    // The file reader materializes defaults omitted by the live editor.
+    const blend = item => ({ ...item, blendMode: item.blendMode ?? "NORMAL" });
+    layer.fills = (n.fills ?? []).map(blend);
+    layer.strokes = (n.strokes ?? []).map(stroke => ({ ...blend(stroke), dashPattern: stroke.dashPattern ?? [] }));
+    // A .fig file has one name for both blur types, so it cannot tell them apart.
+    layer.effects = (n.effects ?? []).map(effect => ({
+      ...blend(effect),
+      type: effect.type === "LAYER_BLUR" ? "FOREGROUND_BLUR" : effect.type,
+      showShadowBehindNode: effect.showShadowBehindNode ?? true,
+    }));
     if (type === "TEXT") keys.push("fontFamily", "fontSize", "fontWeight", "italic");
     for (const key of keys) layer[key] = n[key];
     return layer;
