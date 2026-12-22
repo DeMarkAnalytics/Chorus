@@ -34,7 +34,7 @@ const FIELDS: CronFieldName[] = ["minute", "hour", "dayOfMonth", "month", "dayOf
 
 const GRID: Record<CronFieldName, string> = {
   minute: "grid-cols-3",
-  hour: "grid-cols-6 sm:grid-cols-8",
+  hour: "grid-cols-6 max-w-64",
   dayOfMonth: "grid-cols-7",
   month: "grid-cols-4 sm:grid-cols-6",
   dayOfWeek: "grid-cols-4 sm:grid-cols-7",
@@ -100,6 +100,7 @@ function StepInput({ id, field, step, min = 1, onCommit }: {
   );
 }
 
+const pad2 = (value: number) => String(value).padStart(2, "0");
 const ascending = (a: number, b: number) => a - b;
 
 const SELECTED = "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground";
@@ -115,7 +116,7 @@ function ValueGrid({ field, values, onChange }: {
   function valueLabel(name: Exclude<CronFieldName, "minute">, value: number): string {
     switch (name) {
       case "hour":
-        return format.dateTime(new Date(Date.UTC(2000, 0, 1, value)), { hour: "numeric", timeZone: "UTC" });
+        return pad2(value);
       case "dayOfMonth":
         return String(value);
       case "month":
@@ -143,7 +144,7 @@ function ValueGrid({ field, values, onChange }: {
   );
 }
 
-const minuteLabel = (minute: number) => `:${String(minute).padStart(2, "0")}`;
+const minuteLabel = (minute: number) => `:${pad2(minute)}`;
 
 /** 5-minute grid plus a [+] input; minutes off the grid show as removable chips and the model keeps them. */
 function MinuteGrid({ values, mode, onChange }: {
