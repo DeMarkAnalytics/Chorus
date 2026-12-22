@@ -3,6 +3,7 @@ import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import type { AgentAuthContext } from "@/types/auth";
 import { canActorAccessProject } from "@/services/project-access.service";
 import type { HealthNotice } from "./watchdog";
+import { slackCompanyUuid, slackSettings } from "./slack-settings";
 
 const log = logger.child({ module: "external-comms.health" });
 export const HEALTH_HEARTBEAT_MS = 10_000;
@@ -37,12 +38,13 @@ async function resolveHealthEntity(db: ExtendedTransactionClient, configured: st
 }
 
 async function resolveHealthRoutes(db: ExtendedTransactionClient = prisma) {
-  const configuredCompany = process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || undefined;
-  const defaultDm = await resolveHealthEntity(db, process.env.EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY, configuredCompany);
+  const { defaultDmEntity, opsEntity } = slackSettings();
+  const configuredCompany = slackCompanyUuid();
+  const defaultDm = await resolveHealthEntity(db, defaultDmEntity, configuredCompany);
   const companyUuid = configuredCompany ?? defaultDm?.companyUuid;
   if (!companyUuid) return {};
 
-  const configuredOps = await resolveHealthEntity(db, process.env.EXTERNAL_COMMS_SLACK_OPS_ENTITY, companyUuid);
+  const configuredOps = await resolveHealthEntity(db, opsEntity, companyUuid);
   return {
     entity: configuredOps ?? defaultDm,
     fallback: configuredOps && configuredOps.uuid !== defaultDm?.uuid ? defaultDm : undefined,
@@ -128,7 +130,7 @@ export async function recordSlackOutbound({ at, ok }: { at: Date; ok: boolean })
 }
 
 export async function getSlackHealth(auth: AgentAuthContext) {
-  if (process.env.EXTERNAL_COMMS_SLACK_ENABLED !== "true") {
+  if (!slackSettings().enabled) {
     return { error: "Slack external communications is disabled." };
   }
   const { entity } = await resolveHealthRoutes();

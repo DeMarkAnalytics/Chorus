@@ -1,10 +1,12 @@
 import { setTimeout as delay } from "node:timers/promises";
 import logger from "@/lib/logger";
+import { slackSettings } from "./slack-settings";
+import type { SlackSettings } from "./config/slack-config";
 import { acquireExternalConnectionLock } from "./connection-lock";
 import { HEALTH_HEARTBEAT_MS, flushSlackHealthNotice, recordSlackOutbound } from "./health";
 import { SocketWatchdog, type HealthNotice } from "./watchdog";
 import { InboundQueue, type InboundHandler } from "./inbound";
-import { ProviderRegistry, type ReadRequest } from "./provider";
+import { ProviderRegistry } from "./provider";
 import { SlackProvider } from "./slack";
 import { InboundWorker } from "./worker";
 import { configuredSlackCompany, createInboundRouter } from "./routing";
@@ -14,12 +16,15 @@ import { reconcileOutboundReceipts } from "./outbound-receipts";
 const log = logger.child({ module: "external-comms" });
 const SLACK = "slack";
 const TICK_MS = 2_000;
-const DAY_MS = 24 * 60 * 60 * 1_000;
 const globalState = globalThis as typeof globalThis & {
   chorusExternalComms?: {
     registry: ProviderRegistry;
     handlers: Map<string, InboundHandler>;
     slack?: Promise<void>;
+    stop?: AbortController;
+    provider?: SlackProvider;
+    queue?: InboundQueue;
+    tokens?: string;
   };
 };
 const state: NonNullable<typeof globalState.chorusExternalComms> = globalState.chorusExternalComms ??= {
@@ -36,54 +41,78 @@ export function registerExternalInboundHandler(provider: string, handler: Inboun
   };
 }
 
+// Settings that need a new socket (and worker) when they change; everything else is read live.
+const tokenKey = ({ appToken, botToken }: SlackSettings) => [appToken, botToken].join("\0");
+const connectionKey = (settings: SlackSettings) => [tokenKey(settings), settings.adminUserId].join("\0");
+
+// Idempotent: starts the Slack runner when the current settings enable it, stops it when they do not.
 export function startExternalComms(): void {
-  if (process.env.EXTERNAL_COMMS_SLACK_ENABLED !== "true" || state.slack) return;
-  const appToken = process.env.SLACK_APP_TOKEN;
-  const botToken = process.env.SLACK_BOT_TOKEN;
-  const admin = process.env.EXTERNAL_COMMS_SLACK_ADMIN_USER_ID;
-  const after = process.env.EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER || undefined;
-  const quietDays = Number(process.env.EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS ?? 14);
-  if (!appToken || !botToken || !admin || !Number.isFinite(quietDays) || quietDays <= 0) {
-    log.error("Slack external communications requires app and bot tokens, an admin user ID, and a positive subscription quiet window");
+  const settings = slackSettings();
+  if (!settings.enabled) {
+    state.stop?.abort();
     return;
   }
+  const { appToken, botToken, adminUserId } = settings;
+  const quietWindowMs = settings.subscriptionWindowMs;
+  if (!appToken || !botToken || !adminUserId || !Number.isFinite(quietWindowMs) || quietWindowMs <= 0) {
+    log.error("Slack external communications requires app and bot tokens, an admin user ID, and a positive subscription quiet window");
+    state.stop?.abort(); // Unusable settings must not leave a runner on the old credentials.
+    return;
+  }
+  if (state.slack) return;
   if (process.env.CHORUS_USE_PGLITE === "1") {
     log.error("Slack external communications requires a PostgreSQL server for its dedicated connection lock");
     return;
   }
 
+  const after = process.env.EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER || undefined;
   if (after && !/^\d{1,13}(?:\.\d{1,6})?$/.test(after)) {
     log.error("EXTERNAL_COMMS_SLACK_DM_HISTORY_AFTER must be a Slack timestamp");
     return;
   }
 
-  const queue = new InboundQueue(SLACK);
-  const provider = new SlackProvider({
-    appToken, botToken,
-    subscribe: request => queue.subscribe(request),
-    onOutbound: recordSlackOutbound,
-  });
-  state.registry.register(provider);
-  const route = createInboundRouter(provider, quietDays * DAY_MS);
-  state.slack = supervise(provider, queue, {
-    adminConversation: {
-      user: admin,
-      open: async () => ({ channel: await provider.openDirectMessage(admin), after }),
-    },
-    quietWindowMs: quietDays * DAY_MS,
-    route,
+  const queue = state.queue ??= new InboundQueue(SLACK);
+  let provider = state.provider;
+  if (!provider) {
+    provider = state.provider = new SlackProvider({
+      appToken, botToken,
+      subscribe: request => queue.subscribe(request),
+      onOutbound: recordSlackOutbound,
+    });
+    state.tokens = tokenKey(settings);
+    state.registry.register(provider);
+  }
+  const route = createInboundRouter(provider, () => slackSettings().subscriptionWindowMs);
+  const stop = state.stop = new AbortController();
+  state.slack = supervise(provider, queue, { route, after, stop: stop.signal }).finally(() => {
+    if (state.stop !== stop) return;
+    state.slack = undefined;
+    state.stop = undefined;
+    // Re-enabled while this runner was still draining.
+    if (!stop.signal.aborted) return;
+    try {
+      startExternalComms();
+    } catch {
+      log.error("Could not restart Slack external communications");
+    }
   });
 }
 
 interface ReplaySettings {
   route: InboundHandler;
-  adminConversation: { user: string; open: () => Promise<ReadRequest> };
-  quietWindowMs: number;
+  after?: string;
+  stop: AbortSignal;
 }
 
 async function supervise(provider: SlackProvider, queue: InboundQueue, replay: ReplaySettings) {
-  while (true) {
+  while (!replay.stop.aborted) {
     try {
+      const settings = slackSettings();
+      const tokens = tokenKey(settings);
+      if (settings.appToken && settings.botToken && tokens !== state.tokens) {
+        provider.setTokens({ appToken: settings.appToken, botToken: settings.botToken });
+        state.tokens = tokens;
+      }
       const lock = await acquireExternalConnectionLock(provider.id);
       if (lock) {
         log.info({ provider: provider.id, pid: process.pid }, "External socket ownership acquired");
@@ -96,7 +125,7 @@ async function supervise(provider: SlackProvider, queue: InboundQueue, replay: R
     } catch {
       log.warn({ provider: provider.id }, "External socket ownership unavailable and will retry");
     }
-    await delay(TICK_MS, undefined, { ref: false });
+    await delay(TICK_MS, undefined, { ref: false, signal: replay.stop }).catch(() => {});
   }
 }
 
@@ -106,11 +135,14 @@ async function runOwnedSocket(
   queue: InboundQueue,
   replay: ReplaySettings,
 ) {
+  const started = slackSettings();
+  const startedKey = connectionKey(started);
+  const admin = started.adminUserId!;
   const worker = new InboundWorker(
     queue,
-    replay.adminConversation,
+    { user: admin, open: async () => ({ channel: await provider.openDirectMessage(admin), after: replay.after }) },
     request => provider.readInbound(request),
-    replay.quietWindowMs,
+    () => slackSettings().subscriptionWindowMs,
     () => state.handlers.get(provider.id) ?? replay.route,
     () => !lock.signal.aborted,
     request => provider.send(request),
@@ -134,14 +166,16 @@ async function runOwnedSocket(
     socketGeneration++;
     readyGeneration = undefined;
     if (!connected) worker.setConnected(false);
-  }, notice => { notices.push(notice); }, lock.initialHealth);
+  }, notice => { notices.push(notice); }, lock.initialHealth, () => slackSettings().watchdog);
 
   let lastPublished = "";
   let publishAt = 0;
   try {
-    while (!lock.signal.aborted) {
+    // Leaving the loop releases the lock; supervise() then reconnects with the new tokens or admin.
+    const owned = () => !lock.signal.aborted && !replay.stop.aborted && connectionKey(slackSettings()) === startedKey;
+    while (owned()) {
       await lock.check();
-      if (lock.signal.aborted) break;
+      if (!owned()) break;
       const now = Date.now();
       void watchdog.tick(now);
       const generation = socketGeneration;
@@ -164,7 +198,7 @@ async function runOwnedSocket(
         const current = () => isReady(generation);
         processingInbound = (async () => {
           const receiptCompanyUuid = await configuredSlackCompany();
-          const recovered = await reconcileOutboundReceipts(provider, replay.quietWindowMs, current).catch(() => {
+          const recovered = await reconcileOutboundReceipts(provider, slackSettings().subscriptionWindowMs, current).catch(() => {
             log.warn("Could not reconcile Slack outbound receipts and will retry");
             return undefined;
           });

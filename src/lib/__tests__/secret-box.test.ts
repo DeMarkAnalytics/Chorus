@@ -95,4 +95,14 @@ describe("secret-box", () => {
   it("reports available with a valid key", () => {
     expect(getSecretBoxStatus()).toEqual({ available: true });
   });
+
+  it("reads the key from the env var the caller names, independent of the design key", () => {
+    vi.stubEnv("OTHER_KEY", randomBytes(32).toString("base64"));
+    vi.stubEnv("DESIGN_CREDENTIALS_KEY", undefined);
+    expect(getSecretBoxStatus()).toEqual({ available: false, reason: "key_missing" });
+    expect(getSecretBoxStatus("OTHER_KEY")).toEqual({ available: true });
+    const stored = encryptSecret("tok", AAD, "OTHER_KEY");
+    expect(decryptSecret(stored, AAD, "OTHER_KEY")).toBe("tok");
+    expect(codeOf(() => decryptSecret(stored, AAD))).toBe("key_missing");
+  });
 });

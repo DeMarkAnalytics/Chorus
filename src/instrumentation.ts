@@ -14,9 +14,8 @@ export async function register() {
     startPendingDigestScheduler();
     const { startDesignPlugins } = await import("./services/design-plugins");
     startDesignPlugins();
-    if (process.env.EXTERNAL_COMMS_SLACK_ENABLED === "true") {
-      const { startExternalComms } = await import("./services/external-comms");
-      startExternalComms();
-    }
+    // Always run: stored settings (Settings → Integrations) can enable Slack without the env flag.
+    const { startExternalCommsConfigSync } = await import("./services/external-comms/config/sync");
+    void startExternalCommsConfigSync().catch(() => {});
   }
 }

@@ -14,6 +14,7 @@ import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import { enqueueAdminRelays, isAdminRelayCandidate } from "./external-comms/admin-relay-enqueue";
+import { slackSettings } from "@/services/external-comms/slack-settings";
 
 export interface CommentListParams {
   companyUuid: string;
@@ -270,7 +271,7 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
-  const slackMentions = authorType === "agent" && process.env.EXTERNAL_COMMS_SLACK_ENABLED === "true"
+  const slackMentions = authorType === "agent" && slackSettings().enabled
     ? mentionService.parseMentions(content).filter(isAdminRelayCandidate) : [];
   const comment = slackMentions.length ? await prisma.$transaction(async tx => {
     const row = await insertComment(tx, params);

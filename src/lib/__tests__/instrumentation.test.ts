@@ -10,7 +10,7 @@ const listenerLoaded = vi.fn();
 const startScheduler = vi.fn();
 const startTaskAssignmentRecovery = vi.fn();
 const startPendingDigestScheduler = vi.fn();
-const startExternalComms = vi.fn();
+const startExternalCommsConfigSync = vi.fn().mockResolvedValue(undefined);
 const startDesignPlugins = vi.fn();
 
 vi.mock("@/lib/secret-check", () => ({
@@ -27,7 +27,7 @@ vi.mock("@/services/pending-digest.service", () => ({
   startPendingDigestScheduler,
 }));
 
-vi.mock("@/services/external-comms", () => ({ startExternalComms }));
+vi.mock("@/services/external-comms/config/sync", () => ({ startExternalCommsConfigSync }));
 vi.mock("@/services/design-plugins", () => ({ startDesignPlugins }));
 
 const originalSlackFlag = process.env.EXTERNAL_COMMS_SLACK_ENABLED;
@@ -76,16 +76,17 @@ describe("instrumentation.register", () => {
     expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest"]);
   });
 
-  it("only starts external comms with the Slack flag enabled on Node.js", async () => {
+  it("always starts the external comms config sync on Node.js, even without the Slack env flag", async () => {
     process.env.NEXT_RUNTIME = "nodejs";
     process.env.EXTERNAL_COMMS_SLACK_ENABLED = "false";
     const { register } = await import("@/instrumentation");
     await register();
-    expect(startExternalComms).not.toHaveBeenCalled();
+    expect(startExternalCommsConfigSync).toHaveBeenCalledOnce();
 
-    process.env.EXTERNAL_COMMS_SLACK_ENABLED = "true";
+    startExternalCommsConfigSync.mockClear();
+    process.env.NEXT_RUNTIME = "edge";
     await register();
-    expect(startExternalComms).toHaveBeenCalledOnce();
+    expect(startExternalCommsConfigSync).not.toHaveBeenCalled();
   });
 
   it("starts the design plugin registry on Node.js only", async () => {

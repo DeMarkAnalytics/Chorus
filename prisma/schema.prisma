@@ -1428,6 +1428,17 @@ model ExternalOutboundReceipt {
   @@index([provider, createdAt])
 }
 
+// Admin-edited external-comms provider settings. `values` holds non-secret fields; `secrets` maps
+// field key -> secret-box ciphertext (CHORUS_SECRETS_KEY). One row per provider (deployment-wide, like the env it overrides).
+model ExternalProviderConfig {
+  provider      String   @id
+  companyUuid   String
+  values        Json
+  secrets       Json
+  updatedByUuid String
+  updatedAt     DateTime @updatedAt
+}
+
 // Design-system plugins: per-company provider config.
 model DesignPluginConfig {
   uuid          String   @id @default(uuid())

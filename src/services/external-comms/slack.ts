@@ -131,7 +131,9 @@ function isInbound(raw: Record<string, unknown>, botUser: string): boolean {
 
 export class SlackProvider implements ExternalChannelProvider {
   readonly id = "slack";
-  private readonly web: WebClient;
+  private web: WebClient;
+  private appToken: string;
+  private readonly requestOptions: WebClientOptions;
   private readonly createSocket: () => SlackSocket;
   private readonly saveSubscription: SlackProviderOptions["subscribe"];
   private readonly receivers = new Set<InboundReceiver>();
@@ -148,15 +150,24 @@ export class SlackProvider implements ExternalChannelProvider {
       rejectRateLimitedCalls: true,
       retryConfig: { retries: 0 },
     };
-    this.web = new WebClient(botToken, { ...requestOptions, ...webOptions });
+    this.requestOptions = { ...requestOptions, ...webOptions };
+    this.web = new WebClient(botToken, this.requestOptions);
+    this.appToken = appToken;
     this.saveSubscription = subscribe;
     this.onOutbound = onOutbound;
     this.createSocket = createSocket ?? (() => new SocketModeClient({
-      appToken,
+      appToken: this.appToken,
       // Slack's automatic refresh overlaps connections. The owner reconnects after close.
       autoReconnectEnabled: false,
       clientOptions: requestOptions,
     }));
+  }
+
+  // Takes effect on the next connect(). Subscriptions are stored by the queue, so they survive a token change.
+  setTokens({ appToken, botToken }: { appToken: string; botToken: string }): void {
+    this.web = new WebClient(botToken, this.requestOptions);
+    this.appToken = appToken;
+    this.botIdentity = undefined;
   }
 
   async connect(lifecycle: ProviderLifecycle): Promise<void> {
@@ -440,4 +451,23 @@ export class SlackProvider implements ExternalChannelProvider {
       throw error;
     }
   }
+}
+
+const authErrors = new Set(["invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired", "not_allowed_token_type", "missing_scope"]);
+
+export class SlackTokenRejected extends Error {
+  constructor(readonly field: "appToken" | "botToken") {
+    super(field === "botToken" ? "Slack rejected the bot token" : "Slack rejected the app token");
+  }
+}
+
+// Checks both tokens against Slack without touching the running provider.
+export async function verifySlackTokens({ appToken, botToken }: { appToken: string; botToken: string }, webOptions?: WebClientOptions): Promise<void> {
+  const options = { timeout: requestTimeoutMs, retryConfig: { retries: 0 }, ...webOptions };
+  // Only a Slack answer means the token is bad; network errors and rate limits are rethrown.
+  const rejected = (field: "appToken" | "botToken") => (error: unknown) => {
+    throw error instanceof WebAPIPlatformError && authErrors.has(String(error.data.error)) ? new SlackTokenRejected(field) : error;
+  };
+  await new WebClient(botToken, options).auth.test().catch(rejected("botToken"));
+  await new WebClient(appToken, options).apps.connections.open().catch(rejected("appToken"));
 }

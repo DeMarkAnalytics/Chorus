@@ -1,0 +1,471 @@
+import { randomBytes } from "node:crypto";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { decryptSecret, secretAad } from "@/lib/secret-box";
+
+const mocks = vi.hoisted(() => ({
+  getAuthContext: vi.fn(),
+  verify: vi.fn(),
+  startExternalComms: vi.fn(),
+  rows: new Map<string, Record<string, unknown>>(),
+  identities: [] as { provider: string; companyUuid: string; userUuid: string; externalUser: string }[],
+  users: new Set<string>(),
+  companies: [] as { uuid: string }[],
+  served: undefined as string | undefined,
+  targets: new Set<string>(),
+}));
+
+vi.mock("@/lib/auth", () => ({ getAuthContext: mocks.getAuthContext }));
+vi.mock("@/lib/logger", async importOriginal => {
+  const quiet = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), child: () => quiet };
+  return { ...(await importOriginal<typeof import("@/lib/logger")>()), default: quiet, createRequestLogger: () => quiet };
+});
+vi.mock("../../index", () => ({ startExternalComms: mocks.startExternalComms }));
+vi.mock("../../routing", () => ({
+  boundSlackCompany: async () => process.env.EXTERNAL_COMMS_SLACK_COMPANY_UUID || mocks.served,
+  findTarget: async (_db: unknown, _type: string, uuid: string, companyUuid: string) => mocks.targets.has(`${companyUuid}:${uuid}`) ? { uuid } : null,
+}));
+vi.mock("../../slack", async importOriginal => ({
+  ...(await importOriginal<typeof import("../../slack")>()),
+  verifySlackTokens: mocks.verify,
+}));
+vi.mock("@/lib/prisma", () => {
+  const db: Record<string, unknown> = {
+    externalProviderConfig: {
+      findUnique: async ({ where }: { where: { provider: string } }) => mocks.rows.get(where.provider) ?? null,
+      create: async ({ data }: { data: Record<string, unknown> }) => {
+        mocks.rows.set(data.provider as string, { ...data, updatedAt: new Date() });
+      },
+      updateMany: async ({ where, data }: { where: { provider: string; updatedAt: Date }; data: Record<string, unknown> }) => {
+        const row = mocks.rows.get(where.provider);
+        if (!row || +(row.updatedAt as Date) !== +where.updatedAt) return { count: 0 };
+        mocks.rows.set(where.provider, { ...row, ...data, updatedAt: new Date(+(row.updatedAt as Date) + 1) });
+        return { count: 1 };
+      },
+    },
+    externalUserIdentity: {
+      findMany: async ({ where }: { where: { companyUuid: string } }) => mocks.identities.filter(row => row.companyUuid === where.companyUuid),
+      deleteMany: async ({ where }: { where: { userUuid: { in: string[] } } }) => {
+        mocks.identities = mocks.identities.filter(row => !where.userUuid.in.includes(row.userUuid));
+      },
+      create: async ({ data }: { data: (typeof mocks.identities)[number] }) => { mocks.identities.push(data); },
+    },
+    company: { findMany: async () => mocks.companies },
+    user: {
+      findMany: async ({ where }: { where: { uuid: { in: string[] } } }) => where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid })),
+    },
+  };
+  db.$transaction = async (fn: (tx: unknown) => unknown) => fn(db);
+  return { prisma: db };
+});
+
+import { GET, PUT } from "@/app/api/external-comms/config/[provider]/route";
+import { SlackTokenRejected } from "../../slack";
+import { ConfigReloadError } from "../runtime";
+import { slackCompanyUuid, slackSettings, resetSlackSettings } from "../../slack-settings";
+import { loadSlackSettings } from "../service";
+import { SocketWatchdog } from "../../watchdog";
+import { SLACK_FIELDS } from "../slack-config";
+
+const KEY = randomBytes(32).toString("base64");
+const company = "11111111-1111-4111-8111-111111111111";
+const user = "22222222-2222-4222-8222-222222222222";
+const admin = { type: "user", companyUuid: company, actorUuid: "admin-1", workspaceAdmin: true };
+const params = { params: Promise.resolve({ provider: "slack" }) };
+const url = "http://localhost/api/external-comms/config/slack";
+const BOT = "xoxb-bot-secret-1";
+const APP = "xapp-app-secret-1";
+
+const get = () => GET(new NextRequest(url), params);
+const put = (fields: Record<string, unknown>) => PUT(new NextRequest(url, { method: "PUT", body: JSON.stringify({ fields }) }), params);
+const field = async (res: Response, key: string) => ((await res.json()).data.fields as { key: string }[]).find(f => f.key === key) as Record<string, unknown>;
+const stored = () => JSON.stringify(mocks.rows.get("slack") ?? null);
+const ENV = ["EXTERNAL_COMMS_SLACK_ENABLED", "SLACK_APP_TOKEN", "SLACK_BOT_TOKEN", "EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", "EXTERNAL_COMMS_SLACK_OPS_ENTITY",
+  "EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", "EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS", "EXTERNAL_COMMS_SLACK_COMPANY_UUID", "CHORUS_SECRETS_KEY"];
+
+beforeEach(() => {
+  for (const name of ENV) vi.stubEnv(name, undefined);
+  vi.stubEnv("CHORUS_SECRETS_KEY", KEY);
+  mocks.getAuthContext.mockResolvedValue(admin);
+  mocks.verify.mockResolvedValue(undefined);
+  mocks.rows.clear();
+  mocks.identities = [];
+  mocks.users = new Set([user]);
+  mocks.companies = [{ uuid: company }];
+  mocks.served = undefined;
+  mocks.targets = new Set();
+  resetSlackSettings();
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
+
+describe("schema", () => {
+  it("covers every editable item", () => {
+    expect(SLACK_FIELDS.map(f => f.key)).toEqual(expect.arrayContaining([
+      "enabled", "defaultDmEntity", "opsEntity", "subscriptionWindow", "watchdogErrorWindow", "watchdogErrorStorm",
+      "watchdogShortSession", "watchdogShortSessionLimit", "watchdogRetryMin", "watchdogRetryMax", "identityMap", "appToken", "botToken",
+    ]));
+  });
+});
+
+describe("secrets", () => {
+  it("encrypts at rest with AES-GCM under CHORUS_SECRETS_KEY and never returns the value", async () => {
+    const res = await put({ botToken: BOT, appToken: APP });
+    expect(res.status).toBe(200);
+    expect(await res.clone().text()).not.toContain("secret-1");
+    expect(await field(res.clone(), "botToken")).toEqual(expect.objectContaining({ isSet: true, source: "stored" }));
+    expect(await field(res, "botToken")).not.toHaveProperty("value");
+
+    const row = mocks.rows.get("slack")!;
+    expect(stored()).not.toContain("secret-1");
+    const ciphertext = (row.secrets as Record<string, string>).botToken;
+    expect(ciphertext.startsWith("v1:")).toBe(true);
+    expect(decryptSecret(ciphertext, secretAad("external-provider-config", "slack", "botToken"), "CHORUS_SECRETS_KEY")).toBe(BOT);
+    expect(await (await get()).text()).not.toContain("secret-1");
+  });
+
+  it("returns 409, stores nothing and reports secretsWritable=false when the key is unset", async () => {
+    vi.stubEnv("CHORUS_SECRETS_KEY", undefined);
+    const view = (await (await get()).json()).data;
+    expect(view.secretsWritable).toBe(false);
+
+    const res = await put({ botToken: BOT });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.details.errors.botToken).toContain("CHORUS_SECRETS_KEY");
+    expect(mocks.rows.size).toBe(0);
+    expect(stored()).not.toContain("xoxb");
+  });
+
+  it("still lets an admin clear a stored secret and keeps env-supplied tokens working without the key", async () => {
+    await put({ botToken: BOT });
+    vi.stubEnv("CHORUS_SECRETS_KEY", undefined);
+    vi.stubEnv("SLACK_APP_TOKEN", APP);
+    expect((await put({ botToken: null })).status).toBe(200);
+    expect((mocks.rows.get("slack")!.secrets as object)).toEqual({});
+    expect(await field(await get(), "appToken")).toEqual(expect.objectContaining({ isSet: true, source: "env" }));
+  });
+
+  it("rejects a secret with the wrong shape without echoing it", async () => {
+    const res = await put({ botToken: "not-a-token" });
+    expect(res.status).toBe(422);
+    expect(await res.text()).not.toContain("not-a-token");
+  });
+});
+
+describe("env precedence", () => {
+  it("reports source per field and lets env override a stored value", async () => {
+    mocks.targets.add(`${company}:${user}`);
+    await put({ opsEntity: `task:${user}`, watchdogErrorStorm: 7 });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${user}`);
+    const res = await get();
+    expect(await field(res.clone(), "opsEntity")).toEqual(expect.objectContaining({ value: `idea:${user}`, source: "env", readOnly: true }));
+    expect(await field(res.clone(), "watchdogErrorStorm")).toEqual(expect.objectContaining({ value: 7, source: "stored" }));
+    expect(await field(res, "watchdogRetryMax")).toEqual(expect.objectContaining({ value: 60_000, source: "default" }));
+  });
+
+  it("rejects a PUT to an env-set field with 409 and changes nothing", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_OPS_ENTITY", `idea:${user}`);
+    const res = await put({ opsEntity: `task:${user}`, watchdogErrorStorm: 3 });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.details.errors.opsEntity).toContain("EXTERNAL_COMMS_SLACK_OPS_ENTITY");
+    expect(mocks.rows.size).toBe(0);
+  });
+});
+
+describe("access", () => {
+  it.each([
+    ["a non-admin user", { ...admin, workspaceAdmin: false }],
+    ["an agent", { type: "agent", companyUuid: company, actorUuid: "agent-1", permissions: ["project:admin"] }],
+  ])("rejects GET and PUT from %s", async (_name, auth) => {
+    mocks.getAuthContext.mockResolvedValue(auth);
+    expect((await get()).status).toBe(403);
+    expect((await put({ watchdogErrorStorm: 3 })).status).toBe(403);
+    expect(mocks.rows.size).toBe(0);
+  });
+
+  it("rejects unauthenticated requests and another workspace's admin", async () => {
+    mocks.getAuthContext.mockResolvedValue(null);
+    expect((await get()).status).toBe(401);
+    mocks.getAuthContext.mockResolvedValue(admin);
+    await put({ watchdogErrorStorm: 3 });
+    mocks.getAuthContext.mockResolvedValue({ ...admin, companyUuid: "other" });
+    expect((await get()).status).toBe(403);
+  });
+
+  it("returns 404 for an unknown provider", async () => {
+    const res = await GET(new NextRequest(url), { params: Promise.resolve({ provider: "nope" }) });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("hot reload", () => {
+  it("applies a changed watchdog threshold to the running watchdog without a restart", async () => {
+    let connects = 0;
+    let lifecycle!: { connected(): void; error(e: unknown): void };
+    const connection = { connect: async (l: typeof lifecycle) => { connects++; lifecycle = l; l.connected(); }, disconnect: async () => {} };
+    const watchdog = new SocketWatchdog(connection as never, () => {}, () => {}, "starting", () => slackSettings().watchdog);
+    await watchdog.tick(Date.now());
+    expect(connects).toBe(1);
+
+    for (let i = 0; i < 3; i++) lifecycle.error(new Error("boom"));
+    await watchdog.tick(Date.now() + 1);
+    expect(connects).toBe(1); // default storm threshold is 20
+
+    expect((await put({ watchdogErrorStorm: 3 })).status).toBe(200);
+    expect(slackSettings().watchdog.errorStormCount).toBe(3);
+    expect(mocks.startExternalComms).toHaveBeenCalled();
+
+    lifecycle.error(new Error("boom"));
+    await watchdog.tick(Date.now() + 2);
+    expect(connects).toBe(2); // the new threshold rebuilt the connection
+  });
+
+  it("does not touch stored subscriptions when it reloads", async () => {
+    const { SlackProvider } = await import("../../slack");
+    const subscriptions: unknown[] = [{ channel: "C1", thread: "1.1" }, { channel: "C2", thread: "2.2" }];
+    const provider = new SlackProvider({ appToken: APP, botToken: BOT, subscribe: async request => { subscriptions.push(request); } });
+    const before = subscriptions.length;
+    expect((await put({ botToken: "xoxb-rotated", appToken: "xapp-rotated", enabled: true, adminUserId: "UADMIN1" })).status).toBe(200);
+    provider.setTokens({ appToken: "xapp-rotated", botToken: "xoxb-rotated" });
+    expect(subscriptions).toHaveLength(before);
+    expect(slackSettings()).toEqual(expect.objectContaining({ enabled: true, botToken: "xoxb-rotated" }));
+  });
+
+  it("verifies changed tokens before swapping and keeps the old config when Slack rejects them", async () => {
+    await put({ watchdogErrorStorm: 5 });
+    const before = stored();
+    const settings = slackSettings();
+    mocks.verify.mockRejectedValueOnce(new SlackTokenRejected("botToken"));
+    const res = await put({ enabled: true, adminUserId: "UADMIN1", botToken: BOT, appToken: APP });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.details.errors.botToken).toBe("Slack rejected the bot token");
+    expect(stored()).toBe(before);
+    expect(slackSettings()).toEqual(settings);
+  });
+
+  it("keeps the old config when saving fails after a successful prepare", async () => {
+    await put({ watchdogErrorStorm: 5 });
+    const row = mocks.rows.get("slack")!;
+    // Another instance saved between our read and write.
+    const { prisma } = await import("@/lib/prisma");
+    const original = prisma.externalProviderConfig.updateMany;
+    prisma.externalProviderConfig.updateMany = (async () => ({ count: 0 })) as never;
+    try {
+      const res = await put({ watchdogErrorStorm: 9 });
+      expect(res.status).toBe(409);
+    } finally {
+      prisma.externalProviderConfig.updateMany = original;
+    }
+    expect(mocks.rows.get("slack")).toEqual(row);
+    expect(slackSettings().watchdog.errorStormCount).toBe(5);
+  });
+});
+
+describe("validation", () => {
+  it("rejects wrong types and out-of-range values with per-field errors and applies nothing", async () => {
+    await put({ watchdogErrorStorm: 5 });
+    const before = stored();
+    const res = await put({ watchdogErrorStorm: "many", subscriptionWindow: 5, opsEntity: "somewhere", enabled: "yes" });
+    expect(res.status).toBe(422);
+    const errors = (await res.json()).error.details.errors;
+    expect(Object.keys(errors).sort()).toEqual(["enabled", "opsEntity", "subscriptionWindow", "watchdogErrorStorm"]);
+    expect(stored()).toBe(before);
+    expect(slackSettings().watchdog.errorStormCount).toBe(5);
+  });
+
+  it("rejects an unknown field", async () => {
+    const res = await put({ nope: 1 });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.details.errors.nope).toBe("Unknown field");
+  });
+
+  it("requires tokens and an admin user while enabled, and a retry range that makes sense", async () => {
+    const enable = await put({ enabled: true });
+    expect(enable.status).toBe(422);
+    expect(Object.keys((await enable.json()).error.details.errors).sort()).toEqual(["adminUserId", "appToken", "botToken"]);
+    const retry = await put({ watchdogRetryMin: 30_000, watchdogRetryMax: 10_000 });
+    expect((await retry.json()).error.details.errors).toHaveProperty("watchdogRetryMax");
+  });
+
+  it("requires a non-empty body", async () => {
+    expect((await put({})).status).toBe(422);
+  });
+});
+
+describe("identity map", () => {
+  it("writes the existing identity table and reads it back", async () => {
+    const res = await put({ identityMap: { U0ABC123: user } });
+    expect(res.status).toBe(200);
+    expect(mocks.identities).toEqual([{ provider: "slack", companyUuid: company, userUuid: user, externalUser: "U0ABC123" }]);
+    expect(await field(await get(), "identityMap")).toEqual(expect.objectContaining({ value: { U0ABC123: user } }));
+    expect((await put({ identityMap: {} })).status).toBe(200);
+    expect(mocks.identities).toEqual([]);
+  });
+
+  it("rejects users that are not active in the workspace", async () => {
+    const res = await put({ identityMap: { U0ABC123: "33333333-3333-4333-8333-333333333333" } });
+    expect(res.status).toBe(422);
+    expect(mocks.identities).toEqual([]);
+  });
+});
+
+describe("workspace binding", () => {
+  it("refuses an unbound integration in a multi-company deployment instead of letting the first admin claim it", async () => {
+    mocks.companies = [{ uuid: company }, { uuid: "other" }];
+    expect((await get()).status).toBe(403);
+    expect((await put({ watchdogErrorStorm: 3 })).status).toBe(403);
+    expect(mocks.rows.size).toBe(0);
+  });
+
+  it("binds to the workspace Slack already serves, and to the env company when set", async () => {
+    mocks.companies = [{ uuid: company }, { uuid: "other" }];
+    mocks.served = "other";
+    expect((await get()).status).toBe(403);
+    mocks.served = company;
+    expect((await get()).status).toBe(200);
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
+    expect((await get()).status).toBe(403);
+  });
+
+  it("rejects a default DM or ops entity that is not in the saving workspace", async () => {
+    const own = "44444444-4444-4444-8444-444444444444";
+    const foreign = "55555555-5555-4555-8555-555555555555";
+    mocks.targets = new Set([`${company}:${own}`, `other:${foreign}`]);
+    const bad = await put({ defaultDmEntity: `task:${foreign}`, opsEntity: `idea:${own}` });
+    expect(bad.status).toBe(422);
+    expect(Object.keys((await bad.json()).error.details.errors)).toEqual(["defaultDmEntity"]);
+    expect(mocks.rows.size).toBe(0);
+    expect((await put({ defaultDmEntity: `task:${own}` })).status).toBe(200);
+  });
+});
+
+describe("edge cases", () => {
+  it("clears the identity map with null instead of failing", async () => {
+    await put({ identityMap: { U0ABC123: user } });
+    expect((await put({ identityMap: null })).status).toBe(200);
+    expect(mocks.identities).toEqual([]);
+  });
+
+  it("keeps non-secret fields editable when stored secrets cannot be decrypted", async () => {
+    await put({ botToken: BOT, appToken: APP, enabled: true, adminUserId: "UADMIN1" });
+    vi.stubEnv("CHORUS_SECRETS_KEY", randomBytes(32).toString("base64"));
+    const res = await put({ watchdogErrorStorm: 6 });
+    expect(res.status).toBe(200);
+    expect(await field(await get(), "botToken")).toEqual(expect.objectContaining({ isSet: true, source: "stored" }));
+    expect(slackSettings().watchdog.errorStormCount).toBe(6);
+    expect(slackSettings().botToken).toBeUndefined();
+  });
+
+  it("reports an unreachable Slack as a general reload failure, not a rejected token", async () => {
+    mocks.verify.mockRejectedValueOnce(new Error("socket hang up"));
+    const res = await put({ enabled: true, adminUserId: "UADMIN1", botToken: BOT, appToken: APP });
+    expect(res.status).toBe(422);
+    const body = (await res.json()).error;
+    expect(body.message).toBe("Could not reach Slack to verify the tokens");
+    expect(body.details.errors).toEqual({});
+    expect(new ConfigReloadError("x").fieldErrors).toEqual({});
+  });
+
+  it("caps string, secret and map sizes", async () => {
+    expect((await put({ adminUserId: `U${"A".repeat(600)}` })).status).toBe(422);
+    expect((await put({ botToken: `xoxb-${"a".repeat(600)}` })).status).toBe(422);
+    const many = Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`U${i}AAA`, user]));
+    expect((await put({ identityMap: many })).status).toBe(422);
+  });
+
+  it("still answers 200 when applying the saved config fails after the save", async () => {
+    mocks.startExternalComms.mockImplementationOnce(() => { throw new Error("start failed"); });
+    expect((await put({ watchdogErrorStorm: 8 })).status).toBe(200);
+    expect((mocks.rows.get("slack")!.values as Record<string, unknown>).watchdogErrorStorm).toBe(8);
+    // Settings the runner could not start with are not left active.
+    expect(slackSettings().watchdog.errorStormCount).toBe(20);
+  });
+});
+
+describe("review follow-ups", () => {
+  it("does not let enabled=true pass on tokens that cannot be decrypted", async () => {
+    await put({ botToken: BOT, appToken: APP, adminUserId: "UADMIN1" });
+    vi.stubEnv("CHORUS_SECRETS_KEY", randomBytes(32).toString("base64"));
+    const res = await put({ enabled: true });
+    expect(res.status).toBe(422);
+    expect(Object.keys((await res.json()).error.details.errors).sort()).toEqual(["appToken", "botToken"]);
+  });
+
+  it("answers 422 for a __proto__ field instead of failing", async () => {
+    const res = await PUT(new NextRequest(url, { method: "PUT", body: '{"fields":{"__proto__":1}}' }), params);
+    expect(res.status).toBe(422);
+  });
+
+  it("gives the same 403 for a workspace that is bound elsewhere and one that is unbound", async () => {
+    mocks.companies = [{ uuid: company }, { uuid: "other" }];
+    const unbound = await (await get()).json();
+    mocks.served = "other";
+    const bound = await (await get()).json();
+    expect(unbound.error.message).toBe(bound.error.message);
+  });
+
+  it("does not start from another workspace's saved row", async () => {
+    mocks.targets.add(`${company}:${user}`);
+    await put({ watchdogErrorStorm: 5 });
+    mocks.getAuthContext.mockResolvedValue({ ...admin, companyUuid: "other" });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
+    const res = await get();
+    expect(await field(res, "watchdogErrorStorm")).toEqual(expect.objectContaining({ value: 20, source: "default" }));
+  });
+
+  it("ignores a stored entity that is not in the row's workspace when loading at boot", async () => {
+    const own = "44444444-4444-4444-8444-444444444444";
+    const foreign = "55555555-5555-4555-8555-555555555555";
+    mocks.targets = new Set([`${company}:${own}`]);
+    await put({ opsEntity: `task:${own}` });
+    const row = mocks.rows.get("slack")!;
+    mocks.rows.set("slack", { ...row, values: { ...(row.values as object), defaultDmEntity: `task:${foreign}` } });
+    const loaded = await loadSlackSettings();
+    expect(loaded?.settings.defaultDmEntity).toBeUndefined();
+    expect(loaded?.settings.opsEntity).toBe(`task:${own}`);
+  });
+
+  it("still checks cross-field rules when an unrelated field already has an error", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS", "abc");
+    const res = await put({ enabled: true });
+    expect(res.status).toBe(422);
+    expect(Object.keys((await res.json()).error.details.errors)).toEqual(expect.arrayContaining(["appToken", "botToken", "adminUserId"]));
+    expect(mocks.rows.size).toBe(0);
+  });
+
+  it("lets an unrelated edit through despite a pre-existing error it did not cause", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS", "abc");
+    expect((await put({ watchdogErrorStorm: 6 })).status).toBe(200);
+  });
+
+  it("does not apply a row saved for a workspace the deployment is no longer bound to", async () => {
+    await put({ watchdogErrorStorm: 5 });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
+    const loaded = await loadSlackSettings();
+    expect(loaded?.settings.watchdog.errorStormCount).toBe(20);
+    // The sync loop keys on the saved row, so an ignored row is not re-read every tick.
+    expect(loaded?.updatedAt).toBe(+(mocks.rows.get("slack")!.updatedAt as Date));
+  });
+
+  it("carries the saved row's workspace into the running settings, with env still winning", async () => {
+    expect((await put({ watchdogErrorStorm: 5 })).status).toBe(200);
+    expect(slackSettings().companyUuid).toBe(company);
+    expect(slackCompanyUuid()).toBe(company);
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "env-company");
+    expect(slackCompanyUuid()).toBe("env-company");
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", undefined);
+    mocks.rows.set("slack", { ...mocks.rows.get("slack")!, companyUuid: company });
+    expect((await loadSlackSettings())?.settings.companyUuid).toBe(company);
+  });
+
+  it("replaces a row saved for another workspace after the deployer rebinds, carrying none of its data", async () => {
+    mocks.targets.add(`${company}:${user}`);
+    await put({ opsEntity: `task:${user}`, botToken: BOT, appToken: APP, watchdogErrorStorm: 5 });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_COMPANY_UUID", "other");
+    mocks.getAuthContext.mockResolvedValue({ ...admin, companyUuid: "other" });
+    expect((await put({ watchdogErrorStorm: 7 })).status).toBe(200);
+    const row = mocks.rows.get("slack")!;
+    expect(row.companyUuid).toBe("other");
+    expect(row.values).toEqual({ watchdogErrorStorm: 7 });
+    expect(row.secrets).toEqual({});
+  });
+});

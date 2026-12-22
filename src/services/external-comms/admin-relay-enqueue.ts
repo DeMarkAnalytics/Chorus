@@ -2,6 +2,7 @@ import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { isLegacySlackMention } from "./legacy-mention";
 import { hasSlackWorkspace } from "./routing";
+import { slackSettings } from "./slack-settings";
 
 interface SlackMention {
   type: string;
@@ -23,7 +24,7 @@ export function isAdminRelayCandidate(mention: SlackMention): boolean {
 export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment: RelayComment, mentions: SlackMention[]) {
   const { companyUuid, commentUuid, targetType, targetUuid, authorUuid } = comment;
   const candidateUsers = mentions.filter(mention => mention.type === "user").map(mention => mention.uuid);
-  const defaultAdmin = mentions.some(isLegacySlackMention) && process.env.EXTERNAL_COMMS_SLACK_ADMIN_USER_ID;
+  const defaultAdmin = mentions.some(isLegacySlackMention) && slackSettings().adminUserId;
   if (!candidateUsers.length && !defaultAdmin) return;
 
   const identities = await tx.externalUserIdentity.findMany({
