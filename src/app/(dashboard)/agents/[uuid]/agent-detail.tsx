@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
-import { getAgentTab, type getAgentBackLink } from "../navigation";
+import { getAgentBackLink, getAgentTab } from "../navigation";
 
 export type AgentSummary = Pick<DashboardAgent, "online" | "lastHeartbeatAt" | "busyPct" | "historyComplete"> & {
   ownerName: string | null;
