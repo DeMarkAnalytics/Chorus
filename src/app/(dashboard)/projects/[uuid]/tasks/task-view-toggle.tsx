@@ -18,7 +18,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { isAgentAssignee } from "@/lib/assignee-identity";
 import { motion } from "framer-motion";
-import { parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
+import { buildTaskScopeQuery, parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
@@ -97,6 +97,10 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const searchParams = useSearchParams();
   const [view, setView] = useState<"kanban" | "dag" | "list">("kanban");
   const [refreshBoardOnMount, setRefreshBoardOnMount] = useState(false);
+  const [lastBoard, setLastBoard] = useState<{ projectUuid: string; scopeKey: string; data: BoardTasks }>();
+  const rememberBoard = useCallback((data: BoardTasks, scopeKey: string) => {
+    setLastBoard({ projectUuid, scopeKey, data });
+  }, [projectUuid]);
   const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
 
   const basePath = `/projects/${projectUuid}/tasks`;
@@ -113,6 +117,9 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
     get: (name) => name === PROPOSAL_UUIDS_PARAM ? proposalParam : ideaParam,
   }), [proposalParam, ideaParam]);
   const boardScope = useMemo(() => toBoardScope(scopeFilter), [scopeFilter]);
+  const scopeKey = buildTaskScopeQuery(boardScope?.proposalUuids ?? [], boardScope?.ideaUuid);
+  const currentBoard = lastBoard?.projectUuid === projectUuid && lastBoard.scopeKey === scopeKey
+    ? lastBoard : null;
   const scopeIdeaUuid = scopeFilter?.ideaUuid ?? null;
 
   // Title of the idea the scope is limited to, for the removable filter chip.
@@ -371,8 +378,9 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
       ) : view === "kanban" ? (
         <KanbanBoard
           projectUuid={projectUuid}
-          initialBoard={initialBoard}
-          initialScopeKey={initialScopeKey}
+          initialBoard={currentBoard?.data ?? initialBoard}
+          initialScopeKey={currentBoard?.scopeKey ?? initialScopeKey}
+          onBoardLoaded={rememberBoard}
           refreshOnMount={refreshBoardOnMount}
           selectedListTask={selectedTask && taskMatchesScope(selectedTask, scopeFilter) ? selectedTask : null}
           currentUserUuid={currentUserUuid}

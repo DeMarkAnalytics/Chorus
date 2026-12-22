@@ -85,7 +85,9 @@ describe("Kanban view - ProposalFilter integration", () => {
     );
     const content = fs.readFileSync(filePath, "utf-8");
 
-    expect(content).toContain("initialBoard={initialBoard}");
+    expect(content).toContain("initialBoard={currentBoard?.data ?? initialBoard}");
+    expect(content).toContain("onBoardLoaded={rememberBoard}");
+    expect(content).toContain("lastBoard.scopeKey === scopeKey");
     expect(content).toContain("scope={boardScope}");
   });
 });

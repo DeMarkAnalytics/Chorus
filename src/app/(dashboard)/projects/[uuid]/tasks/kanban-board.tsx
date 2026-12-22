@@ -59,6 +59,7 @@ interface Task {
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
   dependsOn?: { uuid: string; title: string; status: string }[];
+  acceptanceCriteriaItems?: TaskResponse["acceptanceCriteriaItems"];
   acceptanceStatus?: string;
   acceptanceSummary?: { total: number; required: number; passed: number; failed: number; pending: number; requiredPassed: number; requiredFailed: number; requiredPending: number };
 }
@@ -76,6 +77,7 @@ interface KanbanBoardProps {
   initialBoard: Omit<BoardTasks, "tasks"> & { tasks: Task[] };
   initialScopeKey?: string;
   refreshOnMount?: boolean;
+  onBoardLoaded?: (data: BoardTasks, scopeKey: string) => void;
   selectedListTask?: Task | null;
   currentUserUuid: string;
   selectedTaskUuid?: string | null;
@@ -137,15 +139,17 @@ function getUnresolvedDeps(task: Task): { uuid: string; title: string; status: s
   );
 }
 
-export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
+export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
   const t = useTranslations();
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
   const scopeKey = buildTaskScopeQuery(scope?.proposalUuids ?? [], scope?.ideaUuid);
-  const canUseInitialBoard = !refreshOnMount && initialScopeKey === scopeKey;
-  const [{ tasks, hiddenDoneCount }, setBoard] = useState(() => canUseInitialBoard
-    ? initialBoard
-    : { ...initialBoard, tasks: [], hiddenDoneCount: 0 });
+  const initialScopeMatches = initialScopeKey === scopeKey;
+  const [{ tasks, hiddenDoneCount, loadedScopeKey }, setBoard] = useState({
+    ...initialBoard,
+    loadedScopeKey: initialScopeKey,
+  });
+  const [failedScopeKey, setFailedScopeKey] = useState<string | null>(null);
   const [workerCounts, setWorkerCounts] = useState<Record<string, number>>({});
   const [forceDialogOpen, setForceDialogOpen] = useState(false);
   const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
@@ -157,6 +161,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
   // Discard superseded responses when a task event or scope change starts a newer read.
   const boardRequest = useRef(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const refreshWorkerCounts = useCallback(async (boardTasks: Task[], request: number) => {
     const result = await getBoardWorkerCountsAction(projectUuid, boardTasks.map((task) => task.uuid));
     if (request === boardRequest.current && result.success && result.data) {
@@ -166,18 +175,26 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
   const refetchTasks = useCallback(async () => {
     const request = ++boardRequest.current;
-    const result = await fetchBoardTasksAction(projectUuid, scope);
-    if (result.success && request === boardRequest.current) {
-      setBoard(result.data);
-      await refreshWorkerCounts(result.data.tasks, request);
+    setFailedScopeKey(null);
+    const result = await fetchBoardTasksAction(projectUuid, scope).catch((error) => {
+      clientLogger.error("Failed to refresh board tasks:", error);
+      return null;
+    });
+    if (!mounted.current || request !== boardRequest.current) return;
+    if (!result?.success) {
+      setFailedScopeKey(scopeKey);
+      return;
     }
-  }, [projectUuid, scope, refreshWorkerCounts]);
+    setBoard({ ...result.data, loadedScopeKey: scopeKey });
+    onBoardLoaded?.(result.data, scopeKey);
+    await refreshWorkerCounts(result.data.tasks, request);
+  }, [projectUuid, scope, scopeKey, onBoardLoaded, refreshWorkerCounts]);
 
   useRealtimeEntityTypeEvent("task", refetchTasks);
 
   // Returning from another view needs a fresh board, since both the scope
   // and the tasks may have changed since the initial server snapshot.
-  const currentRefetch = useRef(canUseInitialBoard ? refetchTasks : null);
+  const currentRefetch = useRef(!refreshOnMount && initialScopeMatches ? refetchTasks : null);
   useEffect(() => {
     if (currentRefetch.current !== refetchTasks) {
       currentRefetch.current = refetchTasks;
@@ -191,36 +208,68 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }
   }, [initialBoard, refreshWorkerCounts]);
 
-  const boardSelectedTask = useMemo(
-    () => tasks.find((task) => task.uuid === selectedTaskUuid),
-    [selectedTaskUuid, tasks],
+  const taskScope = useMemo(
+    () => scope && { proposalUuids: new Set(scope.proposalUuids), ideaUuid: scope.ideaUuid },
+    [scope],
   );
-  const selectedTask = boardSelectedTask ?? selectedListTask;
+  const boardSelectedTask = useMemo(
+    () => loadedScopeKey === scopeKey
+      ? tasks.find((task) => task.uuid === selectedTaskUuid && taskMatchesScope(task, taskScope))
+      : undefined,
+    [loadedScopeKey, scopeKey, selectedTaskUuid, tasks, taskScope],
+  );
+  const [taskDetail, setTaskDetail] = useState<{ projectUuid: string; scopeKey: string; task: Task } | null>(null);
+  const lastSelectedTask = taskDetail?.projectUuid === projectUuid
+    && taskDetail.scopeKey === scopeKey
+    && taskDetail.task.uuid === selectedTaskUuid
+    ? taskDetail.task : null;
+  const selectedTask = boardSelectedTask ?? lastSelectedTask ?? selectedListTask;
+  const selectedFallbackUuid = (lastSelectedTask ?? selectedListTask)?.uuid;
 
-  // A hidden task can still be opened from the list snapshot. Validate that
-  // fallback after a board read, since SSE can coalesce several task events.
+  // The list can seed a deep link, while a previously visible card can
+  // disappear from the board on an SSE refresh. Check the current task before
+  // keeping the detail open, since a task may also have been moved or deleted.
   useEffect(() => {
-    if (!selectedListTask || boardSelectedTask) return;
+    if (boardSelectedTask) {
+      setTaskDetail({ projectUuid, scopeKey, task: boardSelectedTask });
+      return;
+    }
+    if (!selectedFallbackUuid) return;
     const controller = new AbortController();
-    const listScope = scope && { proposalUuids: new Set(scope.proposalUuids), ideaUuid: scope.ideaUuid };
+
+    function closeSelection() {
+      setTaskDetail(null);
+      onPanelClose();
+    }
 
     async function validateSelection(taskUuid: string) {
       const response = await fetch(`/api/tasks/${encodeURIComponent(taskUuid)}`, { signal: controller.signal });
-      if (response.status === 404 || response.status === 403) {
-        if (!controller.signal.aborted) onPanelClose();
+      if (controller.signal.aborted) return;
+      if (response.status === 401 || response.status === 403 || response.status === 404) {
+        closeSelection();
       } else if (response.ok) {
         const { data }: { data: TaskResponse } = await response.json();
-        if (!controller.signal.aborted && (data.project?.uuid !== projectUuid || !taskMatchesScope(data, listScope))) {
-          onPanelClose();
+        if (controller.signal.aborted) return;
+        if (data.uuid !== taskUuid || data.project?.uuid !== projectUuid || !taskMatchesScope(data, taskScope)) {
+          closeSelection();
+        } else {
+          // Revalidating an identical set of criteria should not reset edits.
+          setTaskDetail((previous) => {
+            const oldTask = previous?.task.uuid === data.uuid ? previous.task : selectedListTask;
+            const acceptanceCriteriaItems = oldTask
+              && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
+              ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
+            return { projectUuid, scopeKey, task: { ...data, acceptanceCriteriaItems } };
+          });
         }
       }
     }
 
-    validateSelection(selectedListTask.uuid).catch((error) => {
+    validateSelection(selectedFallbackUuid).catch((error) => {
       if (!controller.signal.aborted) clientLogger.error("Failed to validate selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [boardSelectedTask, selectedListTask, tasks, projectUuid, scope, onPanelClose]);
+  }, [boardSelectedTask, selectedFallbackUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onPanelClose]);
 
   const getTasksForColumn = (statuses: string[]) => {
     return tasks.filter((task) => statuses.includes(task.status));
@@ -341,6 +390,15 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     setForceDialogTask(null);
     setForceDialogBlockers([]);
   };
+
+  if (loadedScopeKey !== scopeKey) {
+    const failed = failedScopeKey === scopeKey;
+    return (
+      <p role={failed ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">
+        {t(failed ? "common.genericError" : "tasks.loadingTasks")}
+      </p>
+    );
+  }
 
   return (
     <>
