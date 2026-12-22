@@ -427,6 +427,17 @@ describe("ScheduleEditor round trips", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
     expect(onSave.mock.calls[0][0].cron).toBe("0 9 * * 1-5");
   }, SLOW_TEST);
+
+  it.each(["0 9 * * MON-FRI", "0 9 * * 1,2,3,4,5"])("saves %s typed in Advanced on a new schedule as typed", async (typed) => {
+    const { dialog, onSave } = renderEditor();
+    fireEvent.click(advancedSwitch(dialog));
+    fireEvent.change(dialog.getByLabelText(e.cron), { target: { value: typed } });
+    await fillRequired(dialog);
+    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
+    fireEvent.click(save(dialog));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
+    expect(onSave.mock.calls[0][0].cron).toBe(typed);
+  }, SLOW_TEST);
 });
 
 describe("ScheduleEditor existing schedules", () => {

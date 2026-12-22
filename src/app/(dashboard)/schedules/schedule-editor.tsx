@@ -91,7 +91,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   const [projectUuid, setProjectUuid] = useState(schedule?.projectUuid ?? "");
   const [assigneeUuid, setAssigneeUuid] = useState(schedule?.assigneeUuid ?? "");
   const [name, setName] = useState(schedule?.name ?? "");
-  const initialCron = recurring?.cron ?? DEFAULT_BUILDER_CRON;
+  const storedCron = recurring?.cron;
+  const initialCron = storedCron ?? DEFAULT_BUILDER_CRON;
   const [cron, setCron] = useState(initialCron);
   // Keep picks that cannot round-trip through text (step 1 or a date that never runs).
   const [view, setView] = useState(() => initialBuilderView(initialCron));
@@ -195,7 +196,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     // Changing views alone must preserve the spelling typed in Advanced.
     if (view.mode !== "advanced" && text === serializeCronModel(view.model)) return;
     // Picking back the stored schedule keeps its original text, so an unedited cron is never rewritten.
-    setCron(text === canonicalCron(initialCron) ? initialCron : text);
+    setCron(storedCron !== undefined && text === canonicalCron(storedCron) ? storedCron : text);
   }
 
   function errorMessage(error: unknown, fallback: "saveError" | "previewError") {
@@ -237,10 +238,10 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
         // Freeze the preview so a relative phrase cannot drift while the template is edited.
         await atJob.save({ ...input, local: resolved.instant });
       } else {
-        // Advanced edits can return to the stored model using a different spelling.
-        const unchanged = cron === initialCron ||
-          (model && serializeCronModel(model) === canonicalCron(initialCron));
-        await onSave({ ...input, cron: unchanged ? initialCron : previewCron, isDeploy });
+        // Advanced edits can return to the stored model using a different spelling; a new schedule has none.
+        const unchanged = storedCron !== undefined &&
+          (cron === storedCron || (model && serializeCronModel(model) === canonicalCron(storedCron)));
+        await onSave({ ...input, cron: unchanged ? storedCron : previewCron, isDeploy });
       }
       onOpenChange(false);
     } catch (error) {

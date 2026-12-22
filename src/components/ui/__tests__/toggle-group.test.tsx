@@ -1,8 +1,5 @@
 // @vitest-environment jsdom
-//
-// Toggle / ToggleGroup — shadcn primitives over the `radix-ui` umbrella package.
-// Pins selection, the Radix ARIA contract, variant/size inheritance, `spacing`
-// and the theme-token-only styling.
+// Toggle / ToggleGroup: selection, Radix ARIA contract, variant/size inheritance, spacing, theme tokens.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
