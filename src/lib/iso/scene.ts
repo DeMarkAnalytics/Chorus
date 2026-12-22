@@ -43,6 +43,8 @@ export function agentHitBounds(scale: number): SpriteBounds {
 // Seats are modelled with their back toward +gy at facing 0; the layout seats agents facing -gy, so turn them half way round.
 const PROP_FACING: Partial<Record<IsoProp["kind"], PropFacing>> = { chair: 180, libseat: 180 };
 
+export const FLAT_KINDS: ReadonlySet<IsoProp["kind"]> = new Set(["rug"]);
+
 function wallItem(w: WallSegment, index: number): StaticItem {
   // A "gy" edge lies along gx on the line gy = ty; a "gx" edge lies along gy on the line gx = tx.
   const alongX = w.edge === "gy";
@@ -60,11 +62,12 @@ function wallItem(w: WallSegment, index: number): StaticItem {
 
 /** Props and walls of a layout in back-to-front order. Sorted once per layout; agents are merged in per frame. */
 export function buildStatics(layout: IsoLayout): StaticItem[] {
-  const props: StaticItem[] = layout.props.map((p) => ({
+  // Rugs lie flat under everything, so the floor pass draws them; they never join the depth sort.
+  const props: StaticItem[] = layout.props.filter((p) => !FLAT_KINDS.has(p.kind)).map((p) => ({
     ...propDrawable(p),
     kind: "prop",
     assetId: propAssetId(p.kind, p.index),
-    facing: PROP_FACING[p.kind] ?? 0,
+    facing: p.facing ?? PROP_FACING[p.kind] ?? 0,
   }));
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }

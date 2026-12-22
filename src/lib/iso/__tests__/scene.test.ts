@@ -21,7 +21,10 @@ describe("buildStatics", () => {
   it("lists every prop and wall of the layout once, turning wall edges to lie along their edge", () => {
     const layout = buildLayout(20);
     const statics = buildStatics(layout);
-    expect(statics).toHaveLength(layout.props.length + layout.walls.length);
+    // Rugs lie flat and are drawn with the floor, so they never join the depth sort.
+    const standing = layout.props.filter((p) => p.kind !== "rug");
+    expect(standing.length).toBeLessThan(layout.props.length);
+    expect(statics).toHaveLength(standing.length + layout.walls.length);
     expect(new Set(statics.map((s) => s.id)).size).toBe(statics.length);
     const back = statics.find((s) => s.kind === "wall" && s.id.startsWith("wall:gy:0:0"))!;
     expect([back.facing, back.w, back.d]).toEqual([0, 1, 0.15]);
@@ -29,11 +32,17 @@ describe("buildStatics", () => {
     expect([side.facing, side.w, side.d]).toEqual([90, 0.15, 1]);
   });
 
-  it("turns seats toward the desk side and leaves other props at facing 0", () => {
-    const statics = buildStatics(buildLayout(4));
-    for (const s of statics.filter((p) => p.kind === "prop")) {
-      expect(s.facing).toBe(/chair|libseat/.test(s.assetId) ? 180 : 0);
+  it("uses each prop's own facing, else turns seats toward the desk side and leaves other props at facing 0", () => {
+    const layout = buildLayout(4);
+    const byId = new Map(layout.props.map((p) => [p.id, p]));
+    const props = buildStatics(layout).filter((s) => s.kind === "prop");
+    for (const s of props) {
+      const p = byId.get(s.id)!;
+      expect(s.facing).toBe(p.facing ?? (/chair|libseat/.test(s.assetId) ? 180 : 0));
     }
+    // Both kinds of entry occur: turned props and props left at the default.
+    expect(props.some((s) => byId.get(s.id)!.facing !== undefined)).toBe(true);
+    expect(props.some((s) => byId.get(s.id)!.facing === undefined)).toBe(true);
   });
 });
 

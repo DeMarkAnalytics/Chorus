@@ -87,7 +87,9 @@ describe("iso/layout geometry", () => {
     }
     expect(layout.bounds.minGx).toBe(0);
     expect(layout.bounds.maxGx).toBe(ZONE_ORDER.reduce((w, id) => w + layout.zones[id].w, 0));
-    expect(layout.bounds.maxGy).toBe(1 + Math.max(...ZONE_ORDER.map((id) => layout.zones[id].d)));
+    // Two corridor rows, then the zone blocks.
+    expect(ZONE_ORDER.every((id) => layout.zones[id].ty === 2)).toBe(true);
+    expect(layout.bounds.maxGy).toBe(2 + Math.max(...ZONE_ORDER.map((id) => layout.zones[id].d)));
   });
 
   it("gives every zone the full depth, so zone floors cover the whole walkable area", () => {
@@ -103,8 +105,9 @@ describe("iso/layout geometry", () => {
     const chair = layout.props.find((p) => p.id === "workstation:0:chair")!;
     expect(propDrawable(chair)).toEqual({ id: chair.id, gx: slot.tx + 0.5, gy: slot.ty + 0.5, w: 1, d: 1 });
     expect(tileCentre(slot.tx, slot.ty)).toEqual({ gx: slot.tx + 0.5, gy: slot.ty + 0.5 });
+    // The first seat is in a pod's back row, with its desk on the camera side of it.
     const desk = propDrawable(layout.props.find((p) => p.id === "workstation:0:desk")!);
-    expect(desk).toMatchObject({ gx: 1, gy: 1.5, w: 2, d: 1 });
+    expect(desk).toMatchObject({ gx: slot.tx + 1, gy: slot.ty + 1.5, w: 2, d: 1 });
     const agent = { id: "0-agent", ...tileCentre(slot.tx, slot.ty), w: 0.6, d: 0.6 };
     const order = sortDrawables([agent, propDrawable(chair), desk]).map((d) => d.id);
     expect(order.indexOf(agent.id)).toBeGreaterThan(order.indexOf(chair.id));
@@ -195,26 +198,86 @@ describe("iso/layout slot assignment", () => {
 describe("iso/layout slots", () => {
   it("stores slot facings the renderer can use", () => {
     const layout = buildLayout(0);
-    expect(layout.zones.workstation.slots[0]).toMatchObject({ seated: true, facing: "ne" });
+    // A pod's back row faces the camera across the desks; its front row faces away.
+    expect(layout.zones.workstation.slots[0]).toMatchObject({ seated: true, facing: "sw" });
+    expect(layout.zones.workstation.slots[3]).toMatchObject({ seated: true, facing: "ne" });
     expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: false, facing: "sw" });
   });
 
-  it("stands whiteboard agents beside their board, clear of the wide panel of the row in front", () => {
+  it("stands whiteboard agents on the board's front side, clear of any board in front of them", () => {
     const layout = buildLayout(22);
     const boards = layout.props.filter((p) => p.kind === "board");
     for (const slot of layout.zones.whiteboard.slots) {
-      const own = boards.find((b) => b.index === slot.index)!;
-      expect(slot).toMatchObject({ tx: own.tx - 1, ty: own.ty, seated: false, facing: "sw" });
-      // The zone divider on the presenter's side is the one behind them (the zone's left edge), never the one ahead.
-      expect(slot.tx).toBeLessThan(layout.zones.whiteboard.tx + layout.zones.whiteboard.w - 1);
+      const own = boards.find((b) => b.index === slot.index - (slot.index % 3))!;
+      // The board is turned side-on (one tile along gx, two along gy) and its front faces the group.
+      expect([own.w, own.d]).toEqual([1, 2]);
+      expect(own.facing === 270 ? slot.tx > own.tx : slot.tx < own.tx).toBe(true);
+      expect(slot).toMatchObject({ seated: false });
       expect(layout.walkable.has(tileKey(slot.tx, slot.ty))).toBe(true);
-      // No board sits in the slot's screen column (same gx - gy) within one tile in front of it.
+      // No board sits in the slot's screen column (same gx - gy) within two tiles in front of it.
       for (const b of boards) {
         for (let x = b.tx; x < b.tx + b.w; x++) {
-          const ahead = x + b.ty - (slot.tx + slot.ty);
-          if (x - b.ty === slot.tx - slot.ty) expect(ahead <= 0 || ahead > 2, `board ${b.id} hides ${slot.key}`).toBe(true);
+          for (let y = b.ty; y < b.ty + b.d; y++) {
+            const ahead = x + y - (slot.tx + slot.ty);
+            if (x - y === slot.tx - slot.ty) expect(ahead <= 0 || ahead > 2, `board ${b.id} hides ${slot.key}`).toBe(true);
+          }
         }
       }
     }
+    // Alternate rows turn the board the other way from the far side, so boards are not lined up behind each other.
+    expect(boards.slice(0, 2).map((b) => b.facing)).toEqual([270, 90]);
+    expect(boards[0].tx).not.toBe(boards[1].tx);
+  });
+
+  it("seats every seated agent facing the way its seat faces", () => {
+    // Seat facing 0 faces +gy ("sw"); each quarter turn swings it a quarter round.
+    const SEAT: Record<string, number> = { sw: 0, nw: 90, ne: 180, se: 270 };
+    const layout = buildLayout(22);
+    for (const id of ZONE_ORDER) {
+      for (const slot of layout.zones[id].slots.filter((s) => s.seated)) {
+        const seat = layout.props.find((p) => p.index === slot.index && p.zone === id && !p.blocks && p.tx === slot.tx && p.ty === slot.ty && p.kind !== "rug")!;
+        expect(seat, slot.key).toBeDefined();
+        expect(seat.facing ?? 0, slot.key).toBe(SEAT[slot.facing]);
+      }
+    }
+  });
+});
+
+describe("iso/layout room", () => {
+  it("pairs desk rows into pods facing each other, every other pod shifted a tile", () => {
+    const layout = buildLayout(22);
+    const desk = (i: number) => layout.props.find((p) => p.id === `workstation:${i}:desk`)!;
+    // Slots 0 and 3 are the back and front rows of the first pod: their desks touch and face opposite ways.
+    expect(desk(3).ty).toBe(desk(0).ty + 1);
+    expect([desk(0).facing, desk(3).facing]).toEqual([180, 0]);
+    expect(layout.zones.workstation.slots[3].ty - layout.zones.workstation.slots[0].ty).toBe(3);
+    // The second pod (slots 6-11) is one tile along from the first.
+    expect(desk(6).tx).toBe(desk(0).tx + 1);
+  });
+
+  it("keeps fixed decor on the corridor's back row and leaves its second row open end to end", () => {
+    for (const n of [0, 21]) {
+      const layout = buildLayout(n);
+      const decor = layout.props.filter((p) => p.index === -1);
+      expect(new Set(decor.map((p) => p.kind))).toEqual(new Set(["plant", "lamp", "cooler", "coffee", "clock"]));
+      expect(decor.every((p) => p.ty === 0)).toBe(true);
+      for (let tx = 0; tx < layout.bounds.maxGx; tx++) expect(layout.walkable.has(tileKey(tx, 1))).toBe(true);
+    }
+  });
+
+  it("lays rugs flat: never blocking, never under a blocking prop", () => {
+    const layout = buildLayout(22);
+    const rugs = layout.props.filter((p) => p.kind === "rug");
+    expect(rugs.length).toBeGreaterThan(0);
+    for (const r of rugs) {
+      expect(r.blocks).toBe(false);
+      for (let x = r.tx; x < r.tx + r.w; x++) for (let y = r.ty; y < r.ty + r.d; y++) expect(layout.walkable.has(tileKey(x, y))).toBe(true);
+    }
+  });
+
+  it("gives every prop a unique id, numbering a second prop of one kind on one slot", () => {
+    const layout = buildLayout(22);
+    expect(new Set(layout.props.map((p) => p.id)).size).toBe(layout.props.length);
+    expect(layout.props.some((p) => p.id === "library:0:shelf:2")).toBe(true);
   });
 });

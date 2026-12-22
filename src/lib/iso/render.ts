@@ -1,8 +1,8 @@
 // Canvas drawing for the iso scene. Everything draws in CSS px; the caller scales the context by the device pixel ratio.
 
-import { drawContactShadow, floorAssetId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
+import { drawContactShadow, floorAssetId, propAssetId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
 import type { IsoLayout } from "@/lib/iso/layout";
-import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
+import { AGENT_HEIGHT_M, FLAT_KINDS, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { getAgentColor } from "@/lib/agent-color";
@@ -84,6 +84,11 @@ export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view
       const at = gridToScreen(tx + 0.5, ty + 0.5, 0, view.camera);
       drawSprite(ctx, sprite, at.sx, at.sy, scale * FLOOR_OVERLAP);
     }
+  }
+  for (const p of layout.props) {
+    if (!FLAT_KINDS.has(p.kind)) continue;
+    const at = gridToScreen(p.tx + p.w / 2, p.ty + p.d / 2, 0, view.camera);
+    drawSprite(ctx, assets.props.get(propAssetId(p.kind, p.index), p.facing ?? 0, spriteDpr), at.sx, at.sy, scale);
   }
 }
 

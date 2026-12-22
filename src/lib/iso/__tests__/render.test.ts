@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AssetProvider, Sprite } from "@/lib/iso/assets";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
-import { liftClearOf, nameTagRect, placeNameTags, zoneLabelBoxes, zoneLabelMeasure } from "@/lib/iso/render";
+import { drawFloor, liftClearOf, nameTagRect, placeNameTags, zoneLabelBoxes, zoneLabelMeasure } from "@/lib/iso/render";
 import { agentItem, fitScene } from "@/lib/iso/scene";
 import { sortDrawables } from "@/lib/iso/depth";
 import type { Facing8 } from "@/lib/iso/path";
@@ -151,5 +151,27 @@ describe("iso/render name tags", () => {
     const lifted = liftClearOf({ x: 0, y: 100, w: 50, h: 15 }, labelsAbove);
     expect(lifted.y).toBe(80 - 2 - 15);
     for (const l of labelsAbove) expect(overlaps(lifted, l)).toBe(false);
+  });
+});
+
+describe("iso/render floor", () => {
+  it("draws every rug with the floor, after the tiles, at its own facing", () => {
+    const layout = buildLayout(12);
+    const view = fitScene(layout.bounds, 900);
+    const calls: { id: string; facing: unknown }[] = [];
+    const get = (id: string, facing: unknown) => {
+      calls.push({ id, facing });
+      return { ...WIDEST_TAG, source: "placeholder" as const };
+    };
+    const drawn: number[] = [];
+    const ctx = { drawImage: () => drawn.push(drawn.length) } as unknown as CanvasRenderingContext2D;
+    drawFloor(ctx, layout, view, 1, { props: { get } as unknown as AssetProvider, actors });
+    const rugs = layout.props.filter((p) => p.kind === "rug");
+    const tiles = layout.bounds.maxGx * layout.bounds.maxGy;
+    expect(drawn).toHaveLength(tiles + rugs.length);
+    // Tile sprites are fetched once per floor kind; the rug fetches follow them, one per rug, in layout order.
+    const rugCalls = calls.filter((c) => c.id.startsWith("rug"));
+    expect(rugCalls).toEqual(rugs.map((r) => ({ id: "rug", facing: r.facing ?? 0 })));
+    expect(calls.findIndex((c) => c.id.startsWith("rug"))).toBeGreaterThan(calls.findLastIndex((c) => c.id.startsWith("floor")));
   });
 });

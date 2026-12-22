@@ -21,6 +21,12 @@ const VARIANTS: Record<IsoProp["kind"], readonly string[]> = {
   libseat: ["libseat-a", "libseat-b"],
   board: ["board-a", "board-b"],
   arcade: ["arcade-a", "arcade-b", "arcade-c"],
+  plant: ["plant"],
+  rug: ["rug"],
+  lamp: ["lamp"],
+  clock: ["clock"],
+  cooler: ["cooler"],
+  coffee: ["coffee"],
 };
 
 export function propAssetId(kind: IsoProp["kind"], index: number): string {
