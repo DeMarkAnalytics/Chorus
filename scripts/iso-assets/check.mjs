@@ -54,6 +54,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     const rec = sprites.props?.[id];
     if (!rec) { fail(`${id}: not in sprites.json`); continue; }
     if (rec.footprint?.w !== e.footprint?.w || rec.footprint?.d !== e.footprint?.d) fail(`${id}: sprites.json footprint differs from the manifest`);
+    if (rec.mountHeightM !== e.mountHeightM) fail(`${id}: sprites were baked at mountHeightM ${rec.mountHeightM}, the manifest says ${e.mountHeightM} (re-run iso:bake)`);
     if (rec.glb !== e.committed?.sha256) fail(`${id}: sprites were baked from a different GLB than the manifest's (re-run iso:bake)`);
     for (const s of frameSpecs(id, frame)) {
       const f = rec.frames?.[s.key];

@@ -56,11 +56,25 @@ describe('iso:check on the committed fixture (static checks)', () => {
     const glb = await (await makeIO()).read(join(d.assetsDir, 'fixture-orb.glb'));
     const { min, max } = getBounds(glb.getRoot().listScenes()[0]);
     const finalM = max.map((v, i) => +(v - min[i]).toFixed(3));
-    const set = (size) => editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'].sizing = { method: 'fit height', targetM: [1, 1, 1], scale: 1, finalM: size }; });
+    const set = (size) => editJson(join(d.assetsDir, 'manifest.json'), (m) => { const e = m.assets['fixture-orb']; e.sizing = { method: 'fit height', targetM: [1, 1, 1], scale: 1, finalM: size }; e.raw.sha256 = e.committed.sha256; });
     set(finalM);
     expect((await run(d)).errors).toEqual([]);
     set([finalM[0], finalM[1] + 0.01, finalM[2]]);
     expect((await run(d)).errors.join('\n')).toMatch(/fixture-orb: GLB measures .* sizing\.finalM says/);
+  });
+
+  it('fails a sized entry without a valid raw.sha256', () => {
+    const m = readJson(join(copyFixture().assetsDir, 'manifest.json')), e = m.assets['fixture-orb'];
+    e.sizing = { method: 'fit height', targetM: [1, 1, 1], scale: 1, finalM: [1, 1, 1] };
+    for (const sha of [undefined, 'abc']) { e.raw.sha256 = sha; expect(validateManifest(m).join(), String(sha)).toMatch(/fixture-orb\.raw\.sha256/); }
+    e.raw.sha256 = 'a'.repeat(64);
+    expect(validateManifest(m)).toEqual([]);
+  });
+
+  it('fails sprites baked at another mount height', async () => {
+    const d = copyFixture();
+    editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'].mountHeightM = 1.8; });
+    expect((await run(d)).errors.join('\n')).toMatch(/baked at mountHeightM undefined, the manifest says 1\.8/);
   });
 
   it('fails credits that are not numbers', async () => {
@@ -198,6 +212,9 @@ describe('manifest validation', () => {
     expect(validateManifest(m).join()).toMatch(/fixture-orb\.preview\.model_urls\.glb: looks like a URL/);
     delete m.assets['fixture-orb'].preview.model_urls;
     for (const auth of ['Bearer abc', 'msy_abc']) expect(validateManifest({ ...m, assets: { x: { ...m.assets['fixture-orb'], discarded: [{ credits: 0, auth }] } } }).join(), auth).toMatch(/x\.discarded\.0\.auth: looks like a URL/);
+    const url = 'https://assets.example/x?Signature=abc';
+    expect(validateManifest({ ...m, note: url }).join()).toMatch(/manifest\.note: looks like a URL/);
+    expect(validateManifest({ ...m, assets: { x: { ...m.assets['fixture-orb'], discarded: [{ credits: 0, [url]: 1 }] } } }).join()).toMatch(/x\.discarded\.0 key: looks like a URL/);
     m.assets['fixture-orb'].frame = { w: 5000, h: 5000, anchorY: 10 };
     expect(validateManifest(m).join()).toMatch(/fixture-orb\.frame/);
   });

@@ -90,7 +90,7 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
         writeFileSync(join(outDir, s.src), png);
         out[s.key] = { src: s.src, w: s.w, h: s.h, anchor: s.anchor, bytes: png.length, sha256: sha256(png) };
       }
-      sprites.props[id] = { footprint: entry.footprint, glb: sha256(glb), frames: out };
+      sprites.props[id] = { footprint: entry.footprint, mountHeightM: entry.mountHeightM, glb: sha256(glb), frames: out };
       log(`${id}: ${Object.keys(out).length} sprites`);
     }
     writeJson(join(outDir, 'sprites.json'), sprites);

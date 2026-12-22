@@ -70,7 +70,7 @@ const isStr = (s) => typeof s === 'string' && s.length > 0;
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 // NFR-4: nothing that looks like a URL, a signed-URL parameter or an API key may reach the committed manifest.
 const URLISH = /https?:\/\/|\bmsy_\w|\bBearer\s|[?&](Signature|Expires|X-Amz-[A-Za-z-]*|Key-Pair-Id)=/i;
-const urlish = (v, path) => (typeof v === 'string' ? (URLISH.test(v) ? [path] : []) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => urlish(x, `${path}.${k}`)) : []);
+const urlish = (v, path) => (typeof v === 'string' ? (URLISH.test(v) ? [path] : []) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => (URLISH.test(k) ? [`${path} key`] : urlish(x, `${path}.${k}`))) : []);
 const gen = (o, f) => o && typeof o === 'object' && isStr(o.model) && isStr(o.taskId) && isNum(o.credits) && (f !== 'preview' || isInt(o.targetPolycount));
 
 // Returns a list of "<path>: <problem>" strings; empty means the entry matches the tech-design schema.
@@ -78,7 +78,6 @@ export function validateEntry(id, e) {
   const errs = [];
   const bad = (field, why) => errs.push(`${id}.${field}: ${why}`);
   if (!e || typeof e !== 'object') return [`${id}: not an object`];
-  for (const p of urlish(e, id)) errs.push(`${p}: looks like a URL or signed token; the manifest records ids only (NFR-4)`);
   if (!isStr(e.prompt)) bad('prompt', 'missing or not a non-empty string');
   if (e.negativePrompt !== null && typeof e.negativePrompt !== 'string') bad('negativePrompt', 'must be a string or null');
   if (!gen(e.preview, 'preview')) bad('preview', 'needs model, targetPolycount, taskId, credits');
@@ -90,6 +89,7 @@ export function validateEntry(id, e) {
     if (!o || !isInt(o.bytes) || !isInt(o.tris) || !isInt(o.texture)) bad(k, 'needs integer bytes, tris, texture');
   }
   if (!e.committed || !/^[0-9a-f]{64}$/.test(e.committed.sha256 ?? '')) bad('committed.sha256', 'missing or not a sha256 hex digest');
+  if ((e.sizing !== undefined || e.raw?.sha256 !== undefined) && !/^[0-9a-f]{64}$/.test(e.raw?.sha256 ?? '')) bad('raw.sha256', 'a sized entry needs the sha256 of its raw GLB, so a rebuild can recognise it');
   const fp = e.footprint;
   if (!fp || !isPos(fp.w) || !isPos(fp.d)) bad('footprint', 'needs integer w and d >= 1 (tiles)');
   if (e.frame !== undefined) {
@@ -114,6 +114,8 @@ export const recordedCredits = (assets) =>
 export function validateManifest(m) {
   if (!m || typeof m !== 'object') return ['manifest: not an object'];
   const errs = [];
+  const { assets, ...top } = m;
+  for (const p of [...urlish(top, 'manifest'), ...Object.entries(assets ?? {}).flatMap(([id, e]) => urlish(e, id))]) errs.push(`${p}: looks like a URL or signed token; the manifest records ids only (NFR-4)`);
   if (m.version !== 1) errs.push('manifest.version: must be 1');
   if (!isInt(m.creditCap)) errs.push('manifest.creditCap: missing or not an integer');
   if (!isInt(m.creditsSpent)) errs.push('manifest.creditsSpent: missing or not an integer');

@@ -62,6 +62,30 @@ describe('prepareDoc sizing', () => {
     expect(size(doc).whd.map((v) => +v.toFixed(4))).toEqual([2, 0.02, 2]);
   });
 
+  it('fits the whole model inside the target when the axes need different scales', async () => {
+    const doc = await load();
+    expect(await prepareDoc(doc, { sizing: { method: 'uniform fit inside [w, h, d]', targetM: [2, 1, 4] } })).toMatchObject({ scale: 0.5, finalM: [1, 1, 0.5] });
+  });
+
+  // The cable lies on the floor, reaching out along -x from the tower.
+  it.each([['rotateYDeg', 90, 2, 1], ['rotateYDeg', -90, 2, -1], ['rotateXDeg', 180, 1, 1]])('turns the right way for %s %d', async (key, deg, axis, side) => {
+    const doc = await load();
+    await prepareDoc(doc, { sizing: { method: 'fit height', targetM: [1, 2, 1], [key]: deg } });
+    const P = doc.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('POSITION'), { min, max } = size(doc);
+    const cable = P.getElement(P.getCount() - 1, []);
+    expect(Math.sign(cable[axis] - (min[axis] + max[axis]) / 2)).toBe(side);
+  });
+
+  it('tips a model forward or back by the sign of rotateXDeg', async () => {
+    for (const [deg, side] of [[90, 1], [-90, -1]]) {
+      const doc = await load();
+      const N = doc.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('NORMAL');
+      const up = Array.from({ length: N.getCount() }, (_, i) => i).find((i) => N.getElement(i, [])[1] > 0.9);
+      await prepareDoc(doc, { sizing: { method: 'fit height', targetM: [1, 1, 1], rotateXDeg: deg } });
+      expect(Math.sign(Math.round(doc.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('NORMAL').getElement(up, [])[2])), String(deg)).toBe(side);
+    }
+  });
+
   it('turns the model about y', async () => {
     const doc = await load();
     await prepareDoc(doc, { sizing: { method: 'fit height', targetM: [1, 2, 1], rotateYDeg: 90 } });
@@ -208,6 +232,7 @@ describe('prepareDoc local edits', () => {
   it('fails when a step matches nothing or the wrong thing', async () => {
     const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit(step) });
     await expect(run({ ...RECOLOUR, match: { ...RECOLOUR.match, hue: [200, 220] } })).rejects.toThrow(/no texel matched/);
+    for (const match of [{ belowY: 0.001, reachesX: -0.4 }, { belowY: 0.05, reachesX: -0.6 }]) await expect(run({ ...DROP, match })).rejects.toThrow(/no component matched/);
     await expect(run({ ...DROP, tris: 11 })).rejects.toThrow(/expected 1 component\(s\) with 11 triangles in total, matched \[12\]/);
     await expect(run({ op: 'constructor' })).rejects.toThrow(/unknown localEdit op/);
   });
@@ -257,8 +282,18 @@ describe('iso:optimize --prepare', () => {
       writeFileSync(input, await io.writeBinary(doc));
       await expect(optimize()).rejects.toThrow(/not the recorded raw GLB of task one/);
       await expect(optimize({ refine: task('one') })).rejects.toThrow(/not the recorded raw GLB of task one/);
-      await expect(optimize({ refine: task('two') })).rejects.toThrow(/pass --credits-spent/);
-      expect((await optimize({ refine: task('two') }, { creditsSpent: 20 })).raw.sha256).toBe(sha256(readFileSync(input)));
+      await expect(optimize({ refine: task('two') })).rejects.toThrow(/must also give meshyGlbBytes/);
+      const two = { refine: task('two'), meshyGlbBytes: null };
+      await expect(optimize(two)).rejects.toThrow(/pass --credits-spent/);
+      expect((await optimize(two, { creditsSpent: 20 })).raw.sha256).toBe(sha256(readFileSync(input)));
+    });
+
+    it('measures a new task\'s model again instead of holding it to the old scale', async () => {
+      const io = await makeIO(), doc = await load();
+      const P = doc.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('POSITION');
+      for (let i = 0; i < P.getCount(); i++) P.setElement(i, P.getElement(i, []).map((v) => v * 2));
+      writeFileSync(input, await io.writeBinary(doc));
+      expect((await optimize({ refine: task('two'), meshyGlbBytes: null }, { creditsSpent: 20 })).sizing).toEqual({ ...HALF, scale: 0.25 });
     });
 
     it('adds re-texture and discarded credits to creditsSpent once, and clears a field set to null', async () => {
