@@ -16,6 +16,7 @@ import { assertNoOpenRound } from "./question-round-gate";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
+import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
@@ -1145,6 +1146,10 @@ export async function revokeProposal(
     const docUuids = (await tx.document.findMany({ where: { proposalUuid: proposal.uuid }, select: { uuid: true } })).map((d) => d.uuid);
 
     if (taskUuids.length > 0) {
+      // Keep the two status groups stable even if the proposal moved to another project.
+      await tx.$queryRaw`SELECT "uuid" FROM "Task"
+        WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposal.uuid}
+        ORDER BY "uuid" FOR UPDATE`;
       await tx.sessionTaskCheckin.deleteMany({
         where: { taskUuid: { in: taskUuids } },
       });
@@ -1158,9 +1163,14 @@ export async function revokeProposal(
         },
       });
 
+      const scope = { companyUuid, proposalUuid: proposal.uuid };
       await tx.task.updateMany({
-        where: { proposalUuid: proposal.uuid },
+        where: { ...scope, status: { in: FINISHED_TASK_STATUSES } },
         data: { status: "closed" },
+      });
+      await tx.task.updateMany({
+        where: { ...scope, status: { notIn: FINISHED_TASK_STATUSES } },
+        data: { status: "closed", completedAt: new Date() },
       });
     }
 
@@ -1221,8 +1231,8 @@ export async function rejectProposal(
 // Closes the proposal's unfinished design tasks and returns their uuids. All other tasks are left alone.
 async function closeDesignTasksInTx(tx: ExtendedTransactionClient, companyUuid: string, proposalUuid: string): Promise<string[]> {
   const closed = await tx.task.updateManyAndReturn({
-    where: { companyUuid, proposalUuid, isDesign: true, status: { notIn: ["done", "closed"] } },
-    data: { status: "closed" },
+    where: { companyUuid, proposalUuid, isDesign: true, status: { notIn: FINISHED_TASK_STATUSES } },
+    data: { status: "closed", completedAt: new Date() },
     select: { uuid: true },
   });
   return closed.map((task) => task.uuid);

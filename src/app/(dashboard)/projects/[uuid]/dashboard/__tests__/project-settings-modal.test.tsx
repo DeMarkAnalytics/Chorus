@@ -45,7 +45,7 @@ import { ProjectSettingsModal } from "../project-settings-modal";
 function stubProject(visibility: "public" | "private", accessLevel: "viewer" | "editor" | "admin") {
   vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response(JSON.stringify({
     success: true,
-    data: { uuid: "project-1", name: "Project One", visibility, accessLevel },
+    data: { uuid: "project-1", name: "Project One", visibility, accessLevel, doneVisibleDays: 30 },
   }))));
 }
 
@@ -83,6 +83,25 @@ describe("ProjectSettingsModal", () => {
     expect(screen.queryByTestId("settings-locked-hint")).not.toBeInTheDocument();
   });
 
+  it("loads the Done window, blocks invalid drafts, and saves zero as a number", async () => {
+    renderModal();
+    const input = screen.getByRole("spinbutton", { name: "projectSettings.doneVisibleDays" });
+    const save = screen.getByRole("button", { name: "projectSettings.saveChanges" });
+    await waitFor(() => expect(input).toHaveValue(30));
+    for (const value of ["", "-1", "2.5", "366"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(save).toBeDisabled();
+      expect(input).toHaveAttribute("aria-invalid", "true");
+    }
+    fireEvent.change(input, { target: { value: "365" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(input, { target: { value: "0" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(updateProjectAction).toHaveBeenCalledWith(
+      "project-1", expect.objectContaining({ doneVisibleDays: 0 }),
+    ));
+  });
+
   it.each(["viewer", "editor"] as const)(
     "locks basic info and delete for a non-admin %s on a private project",
     async (accessLevel) => {
@@ -92,6 +111,7 @@ describe("ProjectSettingsModal", () => {
         "projectAccess.settingsLockedHint",
       );
       expect(screen.getByDisplayValue("Project One")).toBeDisabled();
+      expect(screen.getByRole("spinbutton")).toBeDisabled();
       expect(screen.getByRole("button", { name: "projectSettings.saveChanges" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "common.delete" })).toBeDisabled();
       expect(screen.getByText("projectAccess.deleteLockedHint")).toBeInTheDocument();
@@ -141,7 +161,7 @@ describe("ProjectSettingsModal", () => {
     const save = screen.getByRole("button", { name: "projectSettings.saveChanges" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     expect(screen.queryByTestId("settings-locked-hint")).toBeNull();
-    release(new Response(JSON.stringify({ success: true, data: { visibility: "public", accessLevel: "editor" } })));
+    release(new Response(JSON.stringify({ success: true, data: { visibility: "public", accessLevel: "editor", doneVisibleDays: 7 } })));
     await waitFor(() => expect(save.disabled).toBe(false));
   });
 

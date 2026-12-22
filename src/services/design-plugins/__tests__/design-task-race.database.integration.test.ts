@@ -50,6 +50,6 @@ describe.skipIf(!url)("creating a design task while its proposal closes", () => 
       return task.uuid;
     });
     await ending;
-    expect(await db.task.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "closed", proposalUuid: action === "close" ? proposalUuid : null });
+    expect(await db.task.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "closed", completedAt: expect.any(Date), proposalUuid: action === "close" ? proposalUuid : null });
   });
 });

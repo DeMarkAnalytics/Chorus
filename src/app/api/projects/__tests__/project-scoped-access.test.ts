@@ -70,11 +70,11 @@ const now = new Date("2026-10-01T00:00:00Z");
 
 vi.mock("@/services/project.service", () => ({
   getProject: vi.fn(async (_c: string, uuid: string) => ({
-    uuid, name: "P", description: null, groupUuid: null, createdAt: now, updatedAt: now,
+    uuid, name: "P", description: null, doneVisibleDays: 30, groupUuid: null, createdAt: now, updatedAt: now,
     _count: { ideas: 0, documents: 0, tasks: 0, proposals: 0, activities: 0 },
   })),
-  updateProject: vi.fn(async (_c: string, uuid: string, data: { name?: string }) => ({
-    uuid, name: data.name ?? "P", description: null, createdAt: now, updatedAt: now,
+  updateProject: vi.fn(async (_c: string, uuid: string, data: { name?: string; doneVisibleDays?: number }) => ({
+    uuid, name: data.name ?? "P", description: null, doneVisibleDays: data.doneVisibleDays, createdAt: now, updatedAt: now,
   })),
   deleteProject: vi.fn(async () => true),
   getProjectStats: vi.fn(async () => ({})),
@@ -216,7 +216,7 @@ const contentWrites: Case[] = [
 ];
 
 const manageProject: Case[] = [
-  { name: "PATCH project settings", handler: h(projectRoute.PATCH), method: "PATCH", path: "", body: () => ({ name: "Renamed" }) },
+  { name: "PATCH project settings", handler: h(projectRoute.PATCH), method: "PATCH", path: "", body: () => ({ name: "Renamed", doneVisibleDays: 7 }) },
   { name: "DELETE project", handler: h(projectRoute.DELETE), method: "DELETE", path: "" },
   { name: "PATCH group", handler: h(groupRoute.PATCH), method: "PATCH", path: "/group", body: () => ({ groupUuid: null }) },
 ];
@@ -350,12 +350,24 @@ describe("response shapes", () => {
     currentUser = "u-viewer";
     const res = await call(reads[0], PRIV);
     const body = await res.json();
-    expect(body.data).toMatchObject({ uuid: PRIV, visibility: "private", accessLevel: "viewer" });
+    expect(body.data).toMatchObject({ uuid: PRIV, visibility: "private", accessLevel: "viewer", doneVisibleDays: 30 });
     expect(body.data).not.toHaveProperty("id");
 
     currentUser = "u-out";
     const pub = await (await call(reads[0], PUB)).json();
     expect(pub.data).toMatchObject({ visibility: "public", accessLevel: "editor" });
+  });
+
+  it.each([0, 365])("PATCH saves and returns a Done window of %i days", async (doneVisibleDays) => {
+    const res = await call({ ...manageProject[0], body: () => ({ doneVisibleDays }) }, PUB);
+    expect((await res.json()).data.doneVisibleDays).toBe(doneVisibleDays);
+  });
+
+  it.each([-1, 366, 1.5, "7", null, false])("PATCH rejects an invalid Done window of %j", async (doneVisibleDays) => {
+    const { updateProject } = await import("@/services/project.service");
+    const res = await call({ ...manageProject[0], body: () => ({ doneVisibleDays }) }, PUB);
+    expect(res.status).toBe(422);
+    expect(updateProject).not.toHaveBeenCalled();
   });
 
   it("PATCH visibility returns the new visibility", async () => {

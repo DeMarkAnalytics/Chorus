@@ -736,6 +736,8 @@
     "basicInfo": "Basic information",
     "projectName": "Project name",
     "description": "Description",
+    "doneVisibleDays": "Days to keep finished tasks on the board",
+    "doneVisibleDaysHint": "Enter a whole number from 0 to {max}. Use 0 to always show finished tasks.",
     "saveChanges": "Save changes",
     "saving": "Saving...",
     "saveSuccess": "Project updated successfully",

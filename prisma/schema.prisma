@@ -293,6 +293,7 @@ model Project {
   group       ProjectGroup? @relation(fields: [groupUuid], references: [uuid], onDelete: Restrict)
   // Access control: "public" (every company member) | "private" (ProjectMember rows only)
   visibility    String   @default("public")
+  doneVisibleDays Int    @default(7) // 0 keeps all finished tasks on the Kanban
   // Creator User UUID (agent-created → agent's owner). Legacy rows backfilled to the company's first user.
   createdByUuid String?
   // Shared order inside its group (or Ungrouped); NULL = not positioned yet, listed first. Must stay optional: Prisma's `nulls` ordering needs it.
@@ -429,6 +430,7 @@ model Task {
   description             String?
   // Status and assignment (ARCHITECTURE.md §7.2)
   status                  String                @default("open") // open | assigned | in_progress | to_verify | done | closed
+  completedAt             DateTime?
   priority                String                @default("medium") // low | medium | high
   storyPoints             Float? // Effort estimate (unit: Agent hours)
   isDeploy                Boolean               @default(false)
@@ -465,6 +467,7 @@ model Task {
 
   @@index([companyUuid])
   @@index([projectUuid])
+  @@index([projectUuid, status, completedAt])
   @@index([proposalUuid])
   @@index([ideaUuid])
   @@index([assigneeUuid])

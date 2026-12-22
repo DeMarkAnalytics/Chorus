@@ -736,6 +736,8 @@
     "basicInfo": "基本情報",
     "projectName": "プロジェクト名",
     "description": "説明",
+    "doneVisibleDays": "完了したタスクをボードに表示する日数",
+    "doneVisibleDaysHint": "0 から {max} までの整数を入力してください。0 にすると完了したタスクを常に表示します。",
     "saveChanges": "変更を保存",
     "saving": "保存中...",
     "saveSuccess": "プロジェクトを更新しました",

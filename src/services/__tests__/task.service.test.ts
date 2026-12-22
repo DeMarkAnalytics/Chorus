@@ -1866,6 +1866,49 @@ describe("createAcceptanceCriteria", () => {
 // ---------- updateTask (mention processing) ----------
 
 describe("updateTask", () => {
+  it.each(["", "unknown", "constructor", { set: "done" }])("rejects malformed status %j before writing", async (status) => {
+    await expect(updateTask(TASK_UUID, { status: status as string })).rejects.toMatchObject({ status: 400 });
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["to_verify", "done", { completedAt: expect.any(Date) }],
+    ["open", "closed", { completedAt: expect.any(Date) }],
+    ["done", "closed", {}],
+    ["closed", "in_progress", { completedAt: null }],
+  ] as const)("writes the completion patch for %s → %s", async (previous, status, patch) => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: previous, proposalUuid: null }));
+    mockPrisma.task.update.mockResolvedValue({
+      ...rawTask({ status }), project: { uuid: PROJECT_UUID, name: "Test Project" },
+    });
+
+    await updateTask(TASK_UUID, { status });
+
+    expect(mockPrisma.task.update.mock.calls[0][0].where).toEqual({ uuid: TASK_UUID, projectUuid: PROJECT_UUID, status: previous });
+    expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ status, ...patch });
+  });
+
+  it("rejects a project move before recording history, even if a later write could succeed", async () => {
+    mockPrisma.task.findUnique
+      .mockResolvedValueOnce(rawTask({ projectUuid: PROJECT_UUID, status: "to_verify" }))
+      .mockResolvedValueOnce(rawTask({ projectUuid: "destination", status: "to_verify", proposalUuid: null }));
+    mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations({ status: "done" }));
+
+    await expect(updateTask(TASK_UUID, { status: "done" })).rejects.toMatchObject({ status: 409 });
+    expect(mockPrisma.$queryRaw.mock.calls[1][0].join("?")).toMatch(/FROM "Task"[\s\S]*FOR UPDATE/);
+    expect(mockPrisma.$queryRaw.mock.invocationCallOrder[1]).toBeLessThan(mockPrisma.task.findUnique.mock.invocationCallOrder[1]);
+    expect(mockPrisma.activity.create).not.toHaveBeenCalled();
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
+  });
+
+  it("reports a conflict when the status read under the project lock has changed", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: "open" }));
+    mockPrisma.task.update.mockRejectedValueOnce({ code: "P2025" });
+    await expect(updateTask(TASK_UUID, { status: "assigned" })).rejects.toMatchObject({ status: 409 });
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
+  });
+
   it("should update task fields", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(null);
     const updated = {

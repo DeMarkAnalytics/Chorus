@@ -40,6 +40,7 @@ export async function updateProjectAction(
   data: {
     name?: string;
     description?: string | null;
+    doneVisibleDays?: number;
     agentCwds: ProjectAgentCwdMutations;
   },
 ): Promise<
@@ -65,6 +66,7 @@ export async function updateProjectAction(
     const updated = await updateProjectWithAgentCwds({
       name: data.name,
       description: data.description,
+      doneVisibleDays: data.doneVisibleDays,
       agentCwds: data.agentCwds,
       companyUuid: auth.companyUuid,
       userUuid: auth.actorUuid,

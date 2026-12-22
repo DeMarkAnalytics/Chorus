@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { Settings, Loader2, Lock } from "lucide-react";
+import { isDoneVisibleDays, MAX_DONE_VISIBLE_DAYS } from "@/lib/project-done-window";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,6 +46,7 @@ interface ProjectAccessInfo {
   visibility: ProjectVisibility;
   accessLevel: ProjectAccessLevel;
   publicAllowed?: boolean;
+  doneVisibleDays: number;
 }
 
 interface ProjectSettingsModalProps {
@@ -79,6 +81,7 @@ export function ProjectSettingsModal({
   };
   const [name, setName] = useState(projectName);
   const [description, setDescription] = useState(projectDescription || "");
+  const [doneDaysDraft, setDoneDaysDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const cwdSettingsRef = useRef<ProjectAgentCwdSettingsHandle>(null);
@@ -98,7 +101,7 @@ export function ProjectSettingsModal({
         const res = await fetch(`/api/projects/${projectUuid}`);
         const body = await res.json();
         if (cancelled) return;
-        if (res.ok && body?.success) {
+        if (res.ok && body?.success && isDoneVisibleDays(body.data.doneVisibleDays)) {
           let publicAllowed = !body.data.groupUuid;
           if (body.data.groupUuid) {
             const groupRes = await fetch(`/api/project-groups/${body.data.groupUuid}`);
@@ -106,7 +109,12 @@ export function ProjectSettingsModal({
             publicAllowed = groupRes.ok && groupBody?.success && groupBody.data.visibility === "public";
             if (cancelled) return;
           }
-          setAccess({ visibility: body.data.visibility, accessLevel: body.data.accessLevel, publicAllowed });
+          setAccess({
+            visibility: body.data.visibility,
+            accessLevel: body.data.accessLevel,
+            doneVisibleDays: body.data.doneVisibleDays,
+            publicAllowed,
+          });
           setAccessFailed(false);
         } else {
           setAccess(null);
@@ -131,12 +139,15 @@ export function ProjectSettingsModal({
   // Fail closed: also disabled while access is loading or could not be read
   // (the hint shows only once access is known; a load error is shown instead).
   const settingsLocked = lockedByAccess || !access;
+  const doneDays = doneDaysDraft ?? String(access?.doneVisibleDays ?? "");
+  const invalidDoneDays = doneDays === "" || !isDoneVisibleDays(Number(doneDays));
 
   const handleVisibilityChange = (visibility: ProjectVisibility) => {
     setAccess((prev) => (prev ? { ...prev, visibility } : prev));
     router.refresh();
   };
   const handleSave = async () => {
+    if (settingsLocked || invalidDoneDays) return;
     setSaving(true);
     setCwdError(null);
     const cwdMutations = await cwdSettingsRef.current?.validate();
@@ -147,6 +158,7 @@ export function ProjectSettingsModal({
     const result = await updateProjectAction(projectUuid, {
       name,
       description: description || null,
+      ...(Number(doneDays) !== access.doneVisibleDays ? { doneVisibleDays: Number(doneDays) } : {}),
       agentCwds: {
         upserts: cwdMutations.upserts.map(({ agentUuid, validationRequestUuid }) => ({
           agentUuid,
@@ -176,7 +188,15 @@ export function ProjectSettingsModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (next) setOpen(true); else navigateSettings("close"); }}>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (next) {
+        setAccess(null);
+        setDoneDaysDraft(null);
+        setOpen(true);
+      } else {
+        navigateSettings("close");
+      }
+    }}>
       <DialogTrigger asChild>
         <Button
           variant="outline"
@@ -255,6 +275,28 @@ export function ProjectSettingsModal({
               />
             </div>
 
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="doneVisibleDays" className="text-[12px] font-medium text-muted-foreground">
+                {t("projectSettings.doneVisibleDays")}
+              </Label>
+              <Input
+                id="doneVisibleDays"
+                type="number"
+                min={0}
+                max={MAX_DONE_VISIBLE_DAYS}
+                step={1}
+                required
+                value={doneDays}
+                onChange={(e) => setDoneDaysDraft(e.target.value)}
+                disabled={settingsLocked}
+                aria-invalid={!settingsLocked && invalidDoneDays}
+                aria-describedby="doneVisibleDaysHint"
+                className="h-11 w-28 rounded-[10px] text-[14px] text-foreground focus-visible:ring-primary"
+              />
+              <p id="doneVisibleDaysHint" className="text-[12px] text-muted-foreground">
+                {t("projectSettings.doneVisibleDaysHint", { max: MAX_DONE_VISIBLE_DAYS })}
+              </p>
+            </div>
           </div>
 
           <Separator className="bg-[#E5E2DC] dark:bg-[#26241f]" />
@@ -268,7 +310,7 @@ export function ProjectSettingsModal({
 
           <Button
             onClick={handleSave}
-            disabled={saving || settingsLocked || !name.trim()}
+            disabled={saving || settingsLocked || invalidDoneDays || !name.trim()}
             className="w-fit rounded-[10px] bg-primary px-6 text-[13px] font-semibold text-white hover:bg-[#B56A42]"
           >
             {saving ? (
