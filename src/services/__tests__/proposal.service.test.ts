@@ -1659,6 +1659,8 @@ describe("revokeProposal", () => {
     // Verify transaction operations
     expect(txMock.sessionTaskCheckin.deleteMany).toHaveBeenCalled();
     const scope = { companyUuid: COMPANY_UUID, proposalUuid: proposal.uuid };
+    expect(txMock.$queryRaw).toHaveBeenCalledWith(expect.any(Array), COMPANY_UUID, proposal.uuid);
+    expect(txMock.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(txMock.task.updateMany.mock.invocationCallOrder[0]);
     expect(txMock.task.updateMany.mock.calls).toEqual([
       [{
         where: { ...scope, status: { in: ["done", "closed"] } },

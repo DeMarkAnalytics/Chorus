@@ -17,7 +17,6 @@ import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
-import { lockResearchProject } from "./research-eligibility.service";
 import { createTasksFromProposal } from "./task.service";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
@@ -1147,8 +1146,10 @@ export async function revokeProposal(
     const docUuids = (await tx.document.findMany({ where: { proposalUuid: proposal.uuid }, select: { uuid: true } })).map((d) => d.uuid);
 
     if (taskUuids.length > 0) {
-      // Serialize with updateTask's read of the previous status.
-      await lockResearchProject(tx, companyUuid, proposal.projectUuid);
+      // Keep the two status groups stable even if the proposal moved to another project.
+      await tx.$queryRaw`SELECT "uuid" FROM "Task"
+        WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposal.uuid}
+        ORDER BY "uuid" FOR UPDATE`;
       await tx.sessionTaskCheckin.deleteMany({
         where: { taskUuid: { in: taskUuids } },
       });
