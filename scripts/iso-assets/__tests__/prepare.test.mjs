@@ -310,10 +310,10 @@ describe('iso:optimize --prepare', () => {
       expect(entry.sizing).toEqual(HALF);
     });
 
-    it.each([[{}, /attempts \(/], [{ why: 'y' }, /attempts, sizing \(/], [{ rotateXDeg: 180 }, /attempts, sizing \(/]])('asks a new preview task for a sizing only when the old one has %j', async (extra, asked) => {
+    it.each([[{}, /give meshyGlbBytes, prompt, attempts \(/], [{ why: 'y' }, /attempts, sizing \(/], [{ rotateXDeg: 180 }, /attempts, sizing \(/]])('asks a new preview task for a sizing only when the old one has %j', async (extra, asked) => {
       await optimize({ refine: task('one'), sizing: { method: HALF.method, targetM: HALF.targetM, ...extra } });
       const metaPath = join(dir, 'meta.json');
-      writeJson(metaPath, { ...FIXTURE_META, prompt: undefined, attempts: undefined, preview: { ...FIXTURE_META.preview, taskId: 'new' }, refine: task('one') });
+      writeJson(metaPath, { ...FIXTURE_META, prompt: undefined, attempts: undefined, negativePrompt: undefined, seed: undefined, preview: { ...FIXTURE_META.preview, taskId: 'new' }, refine: task('one') });
       const run = () => optimizeToManifest({ input, id: 'lamp', metaPath, prepare: true, creditsSpent: 20, assetsDir: dir });
       await expect(run()).rejects.toThrow(/still the old task's raw GLB/);
       editJson(join(dir, 'manifest.json'), (m) => { delete m.assets.lamp.raw.sha256; });
