@@ -5,6 +5,7 @@ const mockTx = vi.hoisted(() => ({
   agentPlanLimitSample: { deleteMany: vi.fn(), createMany: vi.fn() },
 }));
 const mockPrisma = vi.hoisted(() => ({
+  agentSessionLimit: { findMany: vi.fn() },
   agent: { findMany: vi.fn() },
   daemonConnection: { findMany: vi.fn() },
   $transaction: vi.fn(),
@@ -63,6 +64,7 @@ const codexWeekly = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mockPrisma.agentSessionLimit.findMany.mockResolvedValue([]);
   mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockTx) => unknown) => fn(mockTx));
   mockTx.agentPlanLimitSample.createMany.mockImplementation(({ data }: { data: unknown[] }) => ({ count: data.length }));
   mockTx.$queryRaw.mockResolvedValue([{ name: "homer" }]);
@@ -431,13 +433,55 @@ describe("getAgentPlanLimitsForCaller", () => {
           { account: "shared", stale: true, staleReason: "older_than_6h" },
           { account: "acct-d5f08f92", aliased: false, stale: true, staleReason: "reset_since_reading" },
         ] },
-        { uuid: "c", name: "C", readings: [] },
+        { uuid: "c", name: "C", readings: [], effectiveState: "ok", windows: [
+          { window: "five_hour", usedPercent: null, stale: true, staleReason: "no_reading", state: "ok" },
+          { window: "seven_day", usedPercent: null, stale: true, staleReason: "no_reading", state: "ok" },
+        ] },
       ] });
       expect(JSON.stringify(result)).not.toMatch(/credentialKey|Bob:|token|cost/i);
     } finally {
       vi.unstubAllEnvs();
     }
   });
+
+  const globalLimit = {
+    agentUuid: null, fiveHourSlowPercent: 50, fiveHourStopPercent: 60,
+    weeklySlowPercent: 75, weeklyStopPercent: 95,
+  };
+
+  it("resolves scoped overrides and company limits and selects the worst fresh state", async () => {
+    mockPrisma.agent.findMany.mockResolvedValueOnce([{ uuid: "agent-b", name: "Bob" }, { uuid: "c", name: "C" }]);
+    mockPrisma.agentSessionLimit.findMany.mockResolvedValueOnce([
+      globalLimit, { ...globalLimit, agentUuid: "agent-b", fiveHourSlowPercent: 40, weeklyStopPercent: 80 },
+    ]);
+    mockPrisma.$queryRaw.mockResolvedValueOnce([
+      sample({ usedPercent: 40 }), sample({ window: "seven_day", usedPercent: 80 }),
+      sample({ agentUuid: "c", usedPercent: 50 }),
+      sample({ agentUuid: "c", window: "seven_day", usedPercent: 99, observedAt: at(7 * H) }),
+    ]);
+    expect(await getAgentPlanLimitsForCaller(params)).toMatchObject({ agents: [
+      { effectiveState: "stop", windows: [
+        { usedPercent: 40, slow: 40, stop: 60, state: "slow", source: "agent" },
+        { usedPercent: 80, slow: 75, stop: 80, state: "stop", source: "agent" },
+      ] },
+      { effectiveState: "slow", windows: [
+        { slow: 50, stop: 60, state: "slow", source: "global" },
+        { slow: 75, stop: 95, state: "ok", stale: true, source: "global" },
+      ] },
+    ] });
+    expect(mockPrisma.agentSessionLimit.findMany).toHaveBeenCalledWith({
+      where: { companyUuid, OR: [{ agentUuid: { in: ["agent-b", "c"] } }, { agentUuid: null }] },
+    });
+  });
+
+  it.each([[0, 90], [70, 101], [70.5, 90], [80, 80], [90, 80]])(
+    "rejects invalid stored thresholds %s/%s", async (fiveHourSlowPercent, fiveHourStopPercent) => {
+      mockPrisma.agent.findMany.mockResolvedValueOnce([{ uuid: "agent-b", name: "Bob" }]);
+      mockPrisma.$queryRaw.mockResolvedValueOnce([]);
+      mockPrisma.agentSessionLimit.findMany.mockResolvedValueOnce([{ ...globalLimit, fiveHourSlowPercent, fiveHourStopPercent }]);
+      await expect(getAgentPlanLimitsForCaller(params)).rejects.toThrow(/fiveHour|Slow must be below stop/);
+    },
+  );
 
   it("agrees with the dashboard limit state on reading, time and staleness per window", async () => {
     const samples = [sample({ observedAt: at(H) }), sample({ window: "seven_day", observedAt: at(7 * H) })];
@@ -452,6 +496,8 @@ describe("getAgentPlanLimitsForCaller", () => {
       fiveHourSlowPercent: 70, fiveHourStopPercent: 90, weeklySlowPercent: 70, weeklyStopPercent: 90, source: "builtin",
     }, now);
 
+    expect(agents[0]).toMatchObject(limits);
+    expect(agents[0].windows[0]).toMatchObject({ slow: 70, stop: 90, source: "default", state: "ok" });
     expect(limits.windows.map(({ window, usedPercent, observedAt, staleReason }) => ({ window, usedPercent, observedAt, staleReason })))
       .toEqual(agents[0].readings.map(({ window, usedPercent, observedAt, staleReason }) => ({ window, usedPercent, observedAt, staleReason })));
   });
