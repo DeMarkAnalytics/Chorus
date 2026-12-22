@@ -61,15 +61,10 @@ export function boundsToScreenRect(
   b: GridBounds,
   camera: Camera = DEFAULT_CAMERA,
 ): { x: number; y: number; w: number; h: number } {
-  const corners = [
-    gridToScreen(b.minGx, b.minGy, 0, camera),
-    gridToScreen(b.maxGx, b.minGy, 0, camera),
-    gridToScreen(b.minGx, b.maxGy, 0, camera),
-    gridToScreen(b.maxGx, b.maxGy, 0, camera),
-  ];
-  const xs = corners.map((c) => c.sx);
-  const ys = corners.map((c) => c.sy);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  // Under a 45° yaw the left and right extremes are the side corners, the top and bottom the near and far ones.
+  const left = gridToScreen(b.minGx, b.maxGy, 0, camera);
+  const right = gridToScreen(b.maxGx, b.minGy, 0, camera);
+  const top = gridToScreen(b.minGx, b.minGy, 0, camera);
+  const bottom = gridToScreen(b.maxGx, b.maxGy, 0, camera);
+  return { x: left.sx, y: top.sy, w: right.sx - left.sx, h: bottom.sy - top.sy };
 }

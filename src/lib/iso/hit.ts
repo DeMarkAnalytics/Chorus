@@ -1,7 +1,7 @@
 // Click targeting: every agent under a screen point, topmost first.
 
-import { sortDrawables, type Drawable } from "@/lib/iso/depth";
-import { DEFAULT_CAMERA, gridToScreen, type Camera } from "@/lib/iso/projection";
+import { halfExtent, sortDrawables, type Drawable } from "@/lib/iso/depth";
+import { DEFAULT_CAMERA, gridToScreen, screenToGrid, type Camera } from "@/lib/iso/projection";
 
 /** Sprite rectangle in screen px at DPR 1 and the default camera scale, relative to the base-centre point. */
 export interface SpriteBounds {
@@ -17,21 +17,10 @@ export interface HitDrawable extends Drawable {
 }
 
 function inFootprint(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {
-  const hw = (d.w ?? 0) / 2;
-  const hd = (d.d ?? 0) / 2;
+  const { hw, hd } = halfExtent(d);
   if (hw === 0 && hd === 0) return false;
-  const z = d.gz ?? 0;
-  // The diamond is an axis-aligned box in grid space, so test the point's grid position instead.
-  const a = gridToScreen(d.gx - hw, d.gy - hd, z, camera);
-  const b = gridToScreen(d.gx + hw, d.gy - hd, z, camera);
-  const c = gridToScreen(d.gx - hw, d.gy + hd, z, camera);
-  const u = { x: b.sx - a.sx, y: b.sy - a.sy };
-  const v = { x: c.sx - a.sx, y: c.sy - a.sy };
-  const p = { x: sx - a.sx, y: sy - a.sy };
-  const det = u.x * v.y - u.y * v.x;
-  const s = (p.x * v.y - p.y * v.x) / det;
-  const t = (u.x * p.y - u.y * p.x) / det;
-  return s >= 0 && s <= 1 && t >= 0 && t <= 1;
+  const g = screenToGrid(sx, sy, d.gz ?? 0, camera);
+  return Math.abs(g.gx - d.gx) <= hw && Math.abs(g.gy - d.gy) <= hd;
 }
 
 function inSprite(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {

@@ -1,5 +1,7 @@
 // Tile pathfinding for walking agents. Tile (tx, ty) covers grid cell [tx, tx+1) x [ty, ty+1).
 
+import { MinHeap } from "@/lib/iso/heap";
+
 /** Screen compass of a step: gx+ runs down-right (se), gy+ down-left (sw), gx+gy+ straight down (s). */
 export type Facing8 = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
 
@@ -21,22 +23,8 @@ export interface WallEdge extends Tile {
   edge: "gx" | "gy";
 }
 
-export const tileKey = (tx: number, ty: number): string => `${tx},${ty}`;
-
-const STEP_FACING: Readonly<Record<string, Facing8>> = {
-  "1,0": "se",
-  "0,1": "sw",
-  "-1,0": "nw",
-  "0,-1": "ne",
-  "1,1": "s",
-  "-1,-1": "n",
-  "1,-1": "e",
-  "-1,1": "w",
-};
-
-export function stepFacing(dx: number, dy: number): Facing8 {
-  return STEP_FACING[`${Math.sign(dx)},${Math.sign(dy)}`] ?? "s";
-}
+// One number per tile (tx, ty in 0..65535), so sets and maps avoid building strings.
+export const tileKey = (tx: number, ty: number): number => tx * 65536 + ty;
 
 export interface NavGrid {
   isWalkable(tx: number, ty: number): boolean;
@@ -44,13 +32,16 @@ export interface NavGrid {
   wallBetween(ax: number, ay: number, bx: number, by: number): boolean;
 }
 
-export function createNavGrid(walkable: ReadonlySet<string>, walls: readonly WallEdge[]): NavGrid {
-  const blocked = new Set(walls.map((w) => `${w.edge}:${w.tx},${w.ty}`));
+// An edge key is its tile's key doubled, plus one for a "gy" edge.
+const edgeKey = (tx: number, ty: number, edge: WallEdge["edge"]): number => tileKey(tx, ty) * 2 + (edge === "gy" ? 1 : 0);
+
+export function createNavGrid(walkable: ReadonlySet<number>, walls: readonly WallEdge[]): NavGrid {
+  const blocked = new Set(walls.map((w) => edgeKey(w.tx, w.ty, w.edge)));
   return {
     isWalkable: (tx, ty) => walkable.has(tileKey(tx, ty)),
     wallBetween(ax, ay, bx, by) {
-      if (ay === by) return blocked.has(`gx:${Math.max(ax, bx)},${ay}`);
-      return blocked.has(`gy:${ax},${Math.max(ay, by)}`);
+      if (ay === by) return blocked.has(edgeKey(Math.max(ax, bx), ay, "gx"));
+      return blocked.has(edgeKey(ax, Math.max(ay, by), "gy"));
     },
   };
 }
@@ -70,15 +61,16 @@ function canMove(nav: NavGrid, ax: number, ay: number, dx: number, dy: number): 
   );
 }
 
-const DIRECTIONS: readonly (readonly [number, number])[] = [
-  [0, -1],
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-  [-1, -1],
-  [1, -1],
-  [1, 1],
-  [-1, 1],
+/** The eight moves with the facing each one gives, named by where the step lands on screen. */
+export const MOVES: readonly { dx: number; dy: number; facing: Facing8 }[] = [
+  { dx: 0, dy: -1, facing: "ne" },
+  { dx: 1, dy: 0, facing: "se" },
+  { dx: 0, dy: 1, facing: "sw" },
+  { dx: -1, dy: 0, facing: "nw" },
+  { dx: -1, dy: -1, facing: "n" },
+  { dx: 1, dy: -1, facing: "e" },
+  { dx: 1, dy: 1, facing: "s" },
+  { dx: -1, dy: 1, facing: "w" },
 ];
 
 interface Node {
@@ -90,46 +82,6 @@ interface Node {
 }
 
 const before = (a: Node, b: Node) => a.f < b.f || (a.f === b.f && (a.g > b.g || (a.g === b.g && a.order < b.order)));
-
-class MinHeap {
-  private items: Node[] = [];
-
-  get size() {
-    return this.items.length;
-  }
-
-  push(node: Node) {
-    const items = this.items;
-    let i = items.push(node) - 1;
-    while (i > 0) {
-      const parent = (i - 1) >> 1;
-      if (!before(items[i], items[parent])) break;
-      [items[i], items[parent]] = [items[parent], items[i]];
-      i = parent;
-    }
-  }
-
-  pop(): Node {
-    const items = this.items;
-    const top = items[0];
-    const last = items.pop()!;
-    if (items.length > 0) {
-      items[0] = last;
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1;
-        const r = l + 1;
-        let best = i;
-        if (l < items.length && before(items[l], items[best])) best = l;
-        if (r < items.length && before(items[r], items[best])) best = r;
-        if (best === i) break;
-        [items[i], items[best]] = [items[best], items[i]];
-        i = best;
-      }
-    }
-    return top;
-  }
-}
 
 /**
  * Shortest 8-connected tile path from `from` to `to`, excluding the start tile.
@@ -144,9 +96,11 @@ export function findPath(nav: NavGrid, from: Tile, to: Tile): PathStep[] | null 
     const dy = Math.abs(ty - to.ty);
     return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
   };
-  const best = new Map<string, number>([[tileKey(from.tx, from.ty), 0]]);
-  const parent = new Map<string, string>();
-  const open = new MinHeap();
+  const startKey = tileKey(from.tx, from.ty);
+  // Cheapest known cost to each tile, and the step that reached it.
+  const best = new Map<number, number>([[startKey, 0]]);
+  const arrived = new Map<number, PathStep & { prev: number }>();
+  const open = new MinHeap<Node>(before);
   let order = 0;
   open.push({ tx: from.tx, ty: from.ty, g: 0, f: heuristic(from.tx, from.ty), order: order++ });
 
@@ -154,8 +108,15 @@ export function findPath(nav: NavGrid, from: Tile, to: Tile): PathStep[] | null 
     const node = open.pop();
     const key = tileKey(node.tx, node.ty);
     if (node.g > (best.get(key) ?? Infinity)) continue;
-    if (node.tx === to.tx && node.ty === to.ty) return rebuild(parent, from, to);
-    for (const [dx, dy] of DIRECTIONS) {
+    if (node.tx === to.tx && node.ty === to.ty) {
+      const steps: PathStep[] = [];
+      for (let at = key; at !== startKey; at = arrived.get(at)!.prev) {
+        const { tx, ty, facing } = arrived.get(at)!;
+        steps.push({ tx, ty, facing });
+      }
+      return steps.reverse();
+    }
+    for (const { dx, dy, facing } of MOVES) {
       if (!canMove(nav, node.tx, node.ty, dx, dy)) continue;
       const nx = node.tx + dx;
       const ny = node.ty + dy;
@@ -163,23 +124,9 @@ export function findPath(nav: NavGrid, from: Tile, to: Tile): PathStep[] | null 
       const nKey = tileKey(nx, ny);
       if (g >= (best.get(nKey) ?? Infinity)) continue;
       best.set(nKey, g);
-      parent.set(nKey, key);
+      arrived.set(nKey, { tx: nx, ty: ny, facing, prev: key });
       open.push({ tx: nx, ty: ny, g, f: g + heuristic(nx, ny), order: order++ });
     }
   }
   return null;
-}
-
-function rebuild(parent: ReadonlyMap<string, string>, from: Tile, to: Tile): PathStep[] {
-  const tiles: Tile[] = [];
-  let key = tileKey(to.tx, to.ty);
-  const start = tileKey(from.tx, from.ty);
-  while (key !== start) {
-    const [tx, ty] = key.split(",").map(Number);
-    tiles.push({ tx, ty });
-    key = parent.get(key)!;
-  }
-  tiles.push(from);
-  tiles.reverse();
-  return tiles.slice(1).map((t, i) => ({ ...t, facing: stepFacing(t.tx - tiles[i].tx, t.ty - tiles[i].ty) }));
 }

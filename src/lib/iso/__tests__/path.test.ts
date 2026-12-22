@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createNavGrid, findPath, stepFacing, tileKey, type Facing8, type WallEdge } from "@/lib/iso/path";
+import { MOVES, createNavGrid, findPath, tileKey, type WallEdge } from "@/lib/iso/path";
 import { gridToScreen } from "@/lib/iso/projection";
 
 function room(w: number, h: number, blocked: [number, number][] = [], walls: WallEdge[] = []) {
-  const walkable = new Set<string>();
+  const walkable = new Set<number>();
   const hard = new Set(blocked.map(([x, y]) => tileKey(x, y)));
   for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) if (!hard.has(tileKey(x, y))) walkable.add(tileKey(x, y));
   return createNavGrid(walkable, walls);
@@ -92,7 +92,7 @@ describe("iso/path", () => {
     const cost = a.reduce((c, s) => c + (s.facing.length === 1 ? Math.SQRT2 : 1), 0);
 
     // Reference: relax every move until nothing improves (Bellman-Ford), using the same movement rules.
-    const dist = new Map<string, number>([[tileKey(0, 0), 0]]);
+    const dist = new Map<string, number>([["0,0", 0]]);
     const open = (ax: number, ay: number, bx: number, by: number) => nav.isWalkable(bx, by) && !nav.wallBetween(ax, ay, bx, by);
     for (let changed = true; changed; ) {
       changed = false;
@@ -104,29 +104,24 @@ describe("iso/path", () => {
             ? open(x, y, x + dx, y) && open(x + dx, y, x + dx, y + dy) && open(x, y, x, y + dy) && open(x, y + dy, x + dx, y + dy)
             : open(x, y, x + dx, y + dy);
           const next = dist.get(k)! + (diagonal ? Math.SQRT2 : 1);
-          if (ok && next < (dist.get(tileKey(x + dx, y + dy)) ?? Infinity) - 1e-9) {
-            dist.set(tileKey(x + dx, y + dy), next);
+          if (ok && next < (dist.get(`${x + dx},${y + dy}`) ?? Infinity) - 1e-9) {
+            dist.set(`${x + dx},${y + dy}`, next);
             changed = true;
           }
         }
       }
     }
-    expect(cost).toBeCloseTo(dist.get(tileKey(to.tx, to.ty))!, 9);
+    expect(cost).toBeCloseTo(dist.get(`${to.tx},${to.ty}`)!, 9);
   });
 
-  it("names facings by the screen direction of the step", () => {
-    const expected: Record<string, Facing8> = {
-      "1,0": "se", "0,1": "sw", "-1,0": "nw", "0,-1": "ne", "1,1": "s", "-1,-1": "n", "1,-1": "e", "-1,1": "w",
-    };
-    for (const [delta, facing] of Object.entries(expected)) {
-      const [dx, dy] = delta.split(",").map(Number);
-      expect(stepFacing(dx, dy)).toBe(facing);
-      // Cross-check against the projection: the compass word must match where the step lands on screen.
+  it("names each move's facing by where the step lands on screen", () => {
+    expect(MOVES).toHaveLength(8);
+    for (const { dx, dy, facing } of MOVES) {
       const to = gridToScreen(dx, dy);
       const vertical = to.sy < -1e-9 ? "n" : to.sy > 1e-9 ? "s" : "";
       const horizontal = to.sx < -1e-9 ? "w" : to.sx > 1e-9 ? "e" : "";
       expect(facing).toBe(`${vertical}${horizontal}`);
     }
-    expect(stepFacing(0, 0)).toBe("s");
+    expect(new Set(MOVES.map((m) => m.facing)).size).toBe(8);
   });
 });

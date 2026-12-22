@@ -1,19 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { MIN_CAPACITY, SLOTS_PER_ROW, ZONE_ORDER, assignHomeSlots, buildLayout, layoutCapacity } from "@/lib/iso/layout";
-import { createNavGrid, findPath } from "@/lib/iso/path";
+import { MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity } from "@/lib/iso/layout";
+import { assignHomeSlots } from "@/lib/pixel-scene-layout";
+import { createNavGrid, findPath, tileKey } from "@/lib/iso/path";
 
 const keys = (n: number, prefix = "agent") => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 
 describe("iso/layout capacity", () => {
   it("is ceil(count * 1.1) with a minimum, at 0, 1, 20 and 21 agents", () => {
-    expect(layoutCapacity(0)).toBe(MIN_CAPACITY);
-    expect(layoutCapacity(1)).toBe(MIN_CAPACITY); // ceil(1.1) = 2, below the minimum
-    expect(layoutCapacity(20)).toBe(22); // 20 * 1.1 is 22.000000000000004 in floats
-    expect(layoutCapacity(21)).toBe(24);
-    expect(buildLayout(0).capacity).toBe(MIN_CAPACITY);
-    expect(buildLayout(1).capacity).toBe(MIN_CAPACITY);
-    expect(buildLayout(20).capacity).toBe(22);
-    expect(buildLayout(21).capacity).toBe(24);
+    for (const [count, capacity] of [[0, MIN_CAPACITY], [1, MIN_CAPACITY], [20, 22], [21, 24]]) {
+      // ceil(1.1) = 2 is below the minimum; 20 * 1.1 is 22.000000000000004 in floats, which would give 23.
+      expect(layoutCapacity(count)).toBe(capacity);
+      expect(buildLayout(count).capacity).toBe(capacity);
+    }
   });
 
   it("follows ceil(count * 1.1) once above the minimum", () => {
@@ -50,7 +48,7 @@ describe("iso/layout geometry", () => {
           const k = `${id}@${s.tx},${s.ty}`;
           expect(seen.has(k)).toBe(false);
           seen.add(k);
-          expect(layout.walkable.has(`${s.tx},${s.ty}`)).toBe(true);
+          expect(layout.walkable.has(tileKey(s.tx, s.ty))).toBe(true);
         }
       }
     }
@@ -76,7 +74,7 @@ describe("iso/layout geometry", () => {
     const layout = buildLayout(5);
     for (const p of layout.props) {
       for (let x = p.tx; x < p.tx + p.w; x++) {
-        for (let y = p.ty; y < p.ty + p.d; y++) expect(layout.walkable.has(`${x},${y}`)).toBe(!p.blocks);
+        for (let y = p.ty; y < p.ty + p.d; y++) expect(layout.walkable.has(tileKey(x, y))).toBe(!p.blocks);
       }
     }
     expect(layout.props.some((p) => p.kind === "desk" && p.blocks)).toBe(true);
@@ -159,6 +157,5 @@ describe("iso/layout slots", () => {
     const layout = buildLayout(0);
     expect(layout.zones.workstation.slots[0]).toMatchObject({ seated: true, facing: "ne" });
     expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: false, facing: "sw" });
-    expect(SLOTS_PER_ROW).toBe(3);
   });
 });
