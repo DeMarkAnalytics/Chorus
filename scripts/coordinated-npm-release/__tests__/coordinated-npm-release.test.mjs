@@ -79,7 +79,7 @@ const packageDefinitions = [
 ];
 const expectedLifecycleCommands = {
   "@chorus-aidlc/chorus": {
-    installCommands: ["pnpm install --frozen-lockfile"],
+    installCommands: ["pnpm install --frozen-lockfile", "npm ci --prefix scripts/design --ignore-scripts"],
     checkCommands: [
       "pnpm exec prisma generate",
       "pnpm exec eslint src cli chorus.mjs scripts/prepack-pglite.mjs scripts/coordinated-npm-release",

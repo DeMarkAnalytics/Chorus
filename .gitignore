@@ -12,6 +12,8 @@ node_modules
 package-lock.json
 # OpenClaw is an npm-managed package published via `npm ci`; its lockfile is tracked.
 !packages/openclaw-plugin/package-lock.json
+# The design scripts install their own dependencies with `npm ci`, outside the app's.
+!scripts/design/package-lock.json
 
 # testing
 /coverage

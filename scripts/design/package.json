@@ -1,0 +1,32 @@
+{
+  "name": "chorus-design-scripts",
+  "private": true,
+  "type": "module",
+  "description": "OpenPencil tooling for the Chorus design files. Kept out of the app's dependencies.",
+  "engines": { "node": ">=22.12" },
+  "dependencies": {
+    "@open-pencil/cloud": "0.19.0-beta.2",
+    "@open-pencil/core": "0.19.0-beta.2",
+    "@open-pencil/scene-graph": "0.19.0-beta.2"
+  },
+  "overrides": {
+    "@open-pencil/canvaskit": "0.19.0-beta.2",
+    "@open-pencil/cloud": "0.19.0-beta.2",
+    "@open-pencil/collab": "0.19.0-beta.2",
+    "@open-pencil/comark": "0.19.0-beta.2",
+    "@open-pencil/core": "0.19.0-beta.2",
+    "@open-pencil/design-jsx": "0.19.0-beta.2",
+    "@open-pencil/dom-css": "0.19.0-beta.2",
+    "@open-pencil/drawio": "0.19.0-beta.2",
+    "@open-pencil/emit": "0.19.0-beta.2",
+    "@open-pencil/fig": "0.19.0-beta.2",
+    "@open-pencil/html-engine": "0.19.0-beta.2",
+    "@open-pencil/kiwi": "0.19.0-beta.2",
+    "@open-pencil/mermaid": "0.19.0-beta.2",
+    "@open-pencil/pen": "0.19.0-beta.2",
+    "@open-pencil/scene-graph": "0.19.0-beta.2",
+    "@open-pencil/sketch": "0.19.0-beta.2",
+    "@open-pencil/std": "0.19.0-beta.2",
+    "@open-pencil/taffy": "0.19.0-beta.2"
+  }
+}
