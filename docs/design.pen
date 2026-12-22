@@ -201690,7 +201690,17 @@
       "name": "NOTE Pixel View shipped iso workspace (task e75617ee)",
       "width": 1896,
       "height": 0,
-      "content": "Pixel View — shipped isometric workspace (task e75617ee; demark/main 68b2403c: #96 iso scene, #101 tag fixes, #102 Flat 2D setting + automatic fallback, #103 Meshy characters). Supersedes the pre-#96 flat pixel-art frames pxz100/pxz200 and pxa101/pxa201/pxa301, which show a scene that no longer exists.\n• Entry: presence pill (bottom right) → popover → 'Open pixel workspace'. Dialog sm:max-w-4xl, p-4, gap-4. Header: '<scope> — Workspace' + scope Select (All projects / Groups / Projects).\n• Iso scene: canvas render captured from a local build of 68b2403c with 20 seeded agents in all five states (Meshy character atlases from #103; props are still placeholder art, and the #109 office layout is still open and not drawn here).\n• Flat 2D view (PixelFlatScene): DOM only — five zone Cards in ZONE_ORDER (Desks, Waiting, Library, Whiteboards, Arcade) with a count; agents as Button sm chips (avatar + name), selected = default/primary variant, aria-pressed. lg:grid-cols-5, sm:2, 1 col below. Empty zone shows 'No agents'. Avatars are drawn as tinted squares standing in for the hash-derived pixel robot.\n• Mode = flat when the per-user setting is on OR a fallback reason is set; iso otherwise.\n• Fallback triggers: canvas (getContext('2d') null), sprites (a manifest frame fails to load; a missing sprites.json does not count; a character-atlas failure keeps the iso view and draws agents as 2D sprites, with no notice), render (draw loop throws or SceneErrorBoundary). The notice is bg-muted border rounded-md role=status, dismissible (ghost icon button), lasts the page session and never writes the setting.\n• Settings → Pixel View card (/settings, after the avatar and name cards, before Agent teams; mb-8): shadcn Switch + Label 'Flat 2D view', hint, live status line (Loading… / Saved. / Could not save. Try again. in destructive / load failed). Default off = isometric.\n• Strings: messages/*.json pixelCanvas.* and settings.pixelView.*. Colors: $chorus-* for text and primary; surfaces use the globals.css token hexes (Light) and the computed hexes read back from the build (Dark). Not drawn: the empty-zone 'No agents' text and the '(+N not shown)' overflow count."
+      "content": "Pixel View — shipped isometric workspace (task e75617ee; demark/main 68b2403c: #96 iso scene, #101 tag fixes, #102 Flat 2D setting + automatic fallback, #103 Meshy characters). Supersedes the pre-#96 flat pixel-art frames pxz100/pxz200 and pxa101/pxa201/pxa301, which show a scene that no longer exists, and pxi100, the pre-#103 iso scene. pxi110 (#103) stays as the character reference (atlases, tint, 8 headings, name tags); isowsLI00/isowsDI00 are the reference for the whole dialog.\n• Entry: presence pill (bottom right) → popover → 'Open pixel workspace'. Dialog sm:max-w-4xl, p-4, gap-4. Header: '<scope> — Workspace' + scope Select (All projects / Groups / Projects).\n• Iso scene: canvas render captured from a local build of 68b2403c with 20 seeded agents in all five states (Meshy character atlases from #103; props are still placeholder art, and the #109 office layout is still open and not drawn here).\n• Flat 2D view (PixelFlatScene): DOM only — five zone Cards in ZONE_ORDER (Desks, Waiting, Library, Whiteboards, Arcade) with a count; agents as Button sm chips (avatar + name), selected = default/primary variant, aria-pressed. lg:grid-cols-5, sm:2, 1 col below. Empty zone shows 'No agents'. Avatars are drawn as tinted squares standing in for the hash-derived pixel robot.\n• Mode = flat when the per-user setting is on OR a fallback reason is set; iso otherwise.\n• Fallback triggers: canvas (getContext('2d') null), sprites (a manifest frame fails to load; a missing sprites.json does not count; a character-atlas failure keeps the iso view and draws agents as 2D sprites, with no notice), render (draw loop throws or SceneErrorBoundary). The notice is bg-muted border rounded-md role=status, dismissible (ghost icon button), lasts the page session and never writes the setting.\n• Settings → Pixel View card (/settings, after the avatar and name cards, before Agent teams; mb-8): shadcn Switch + Label 'Flat 2D view', hint, live status line (Loading… / Saved. / Could not save. Try again. in destructive / load failed). Default off = isometric.\n• Strings: messages/*.json pixelCanvas.* and settings.pixelView.*. Colors: $chorus-* for text and primary; surfaces use the globals.css token hexes (Light) and the computed hexes read back from the build (Dark). Not drawn: the empty-zone 'No agents' text and the '(+N not shown)' overflow count."
+    },
+    {
+      "type": "note",
+      "id": "isowsnote02",
+      "x": 0,
+      "y": 38800,
+      "name": "NOTE superseded Pixel Workspace frames (see isowsnote01)",
+      "width": 8344,
+      "height": 0,
+      "content": "SUPERSEDED: pxz100/pxz200 and pxa101/pxa201/pxa301 below show the pre-#96 flat pixel scene, which no longer exists, and pxi100 shows the pre-#103 iso scene. The shipped Pixel View is isowsLI00/isowsDI00 onward (y 71300); pxi110 remains the character reference. See isowsnote01."
     },
     {
       "type": "frame",
@@ -206024,12 +206034,13 @@
                         {
                           "type": "text",
                           "id": "isowsL342",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 1
                         }
                       ]
                     },
@@ -206163,12 +206174,13 @@
                         {
                           "type": "text",
                           "id": "isowsL354",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 1
                         }
                       ]
                     },
@@ -206312,12 +206324,13 @@
                         {
                           "type": "text",
                           "id": "isowsL367",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 1
                         }
                       ]
                     },
@@ -206461,12 +206474,13 @@
                         {
                           "type": "text",
                           "id": "isowsL380",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 0.5
                         }
                       ]
                     },
@@ -206610,12 +206624,13 @@
                         {
                           "type": "text",
                           "id": "isowsL393",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 0.5
                         }
                       ]
                     },
@@ -210979,12 +210994,13 @@
                         {
                           "type": "text",
                           "id": "isowsD342",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 1
                         }
                       ]
                     },
@@ -211118,12 +211134,13 @@
                         {
                           "type": "text",
                           "id": "isowsD354",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 1
                         }
                       ]
                     },
@@ -211267,12 +211284,13 @@
                         {
                           "type": "text",
                           "id": "isowsD367",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 1
                         }
                       ]
                     },
@@ -211416,12 +211434,13 @@
                         {
                           "type": "text",
                           "id": "isowsD380",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 0.5
                         }
                       ]
                     },
@@ -211565,12 +211584,13 @@
                         {
                           "type": "text",
                           "id": "isowsD393",
-                          "name": "Label",
+                          "name": "Label (peer-disabled:opacity-50)",
                           "content": "Flat 2D view",
                           "fill": "$chorus-foreground",
                           "fontFamily": "IBM Plex Sans",
                           "fontSize": 14,
-                          "fontWeight": "500"
+                          "fontWeight": "500",
+                          "opacity": 0.5
                         }
                       ]
                     },
