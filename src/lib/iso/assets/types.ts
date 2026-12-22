@@ -2,7 +2,7 @@
 
 import type { Facing8 } from "@/lib/iso/path";
 
-/** The 4 view facings props are baked at (degrees). The layout has no prop facing, so callers pass 0. */
+/** The 4 view facings props are baked at (degrees). A layout prop with no facing of its own is drawn at 0. */
 export type PropFacing = 0 | 90 | 180 | 270;
 export type Facing = PropFacing | Facing8;
 

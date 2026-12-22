@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sortDrawables } from "@/lib/iso/depth";
-import { MAX_AGENTS, MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
+import { MAX_AGENTS, MIN_CAPACITY, SLOTS_PER_ROW, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
 import { assignHomeSlots } from "@/lib/pixel-scene-layout";
 import { findPath, tileKey } from "@/lib/iso/path";
 
@@ -125,7 +125,8 @@ describe("iso/layout geometry", () => {
   });
 
   it("makes every slot reachable from every zone through the corridor", () => {
-    for (const n of [0, 21]) {
+    // 0 and 21 cover both pod parities and mirrored whiteboard rows; 60 adds partly filled rows further back.
+    for (const n of [0, 21, 60]) {
       const layout = buildLayout(n);
       const nav = navGridFromLayout(layout);
       const first = layout.zones.workstation.slots[0];
@@ -208,7 +209,7 @@ describe("iso/layout slots", () => {
     const layout = buildLayout(22);
     const boards = layout.props.filter((p) => p.kind === "board");
     for (const slot of layout.zones.whiteboard.slots) {
-      const own = boards.find((b) => b.index === slot.index - (slot.index % 3))!;
+      const own = boards.find((b) => b.index === slot.index - (slot.index % SLOTS_PER_ROW))!;
       // The board is turned side-on (one tile along gx, two along gy) and its front faces the group.
       expect([own.w, own.d]).toEqual([1, 2]);
       expect(own.facing === 270 ? slot.tx > own.tx : slot.tx < own.tx).toBe(true);

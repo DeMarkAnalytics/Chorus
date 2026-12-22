@@ -104,7 +104,7 @@ const flat = (kind: IsoProp["kind"], dx: number, dy: number, w: number, d: numbe
 
 // Workstations: pods of two desk rows facing each other across a shared desk line, with an aisle after each pod.
 // Every other pod is shifted one tile so the desk lines do not form one long grid. The free column beside a pod is the
-// only way between its two sides, so the pod's plant stands in the aisle, never in that column.
+// only way between its two sides, so the pod's plant stands at that column's aisle end, never between the desk rows.
 const POD_DEPTH = 5;
 const DESK_W = 7;
 // Library and whiteboard rows are three tiles deep.
