@@ -22,7 +22,10 @@ const unavailable = (embedReason: EmbedReason): Preview => ({ embedUrl: null, em
 // Bind even a late result to the configuration that issued it. A different
 // server must never see it in an iframe, renewal or close request.
 const aad = (link: LinkRow, ctx: ProviderContext) =>
-  secretAad("design-embed", link.companyUuid, link.providerId, link.uuid, JSON.stringify(ctx.config));
+  secretAad("design-embed", link.companyUuid, link.providerId, link.uuid,
+    // OpenPencil shares are scoped to the Cloud server (including its path). The MCP
+    // hint and default workspace for new files do not change the issuer of existing links.
+    JSON.stringify(link.providerId === "openpencil" ? { baseUrl: ctx.config.baseUrl } : ctx.config));
 
 function readGrant(ciphertext: string, binding: string): string | null {
   try {

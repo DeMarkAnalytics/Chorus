@@ -3143,6 +3143,7 @@
       "frame": "Frame links show snapshots only."
     },
     "openEditor": "Open in editor",
+    "sharePreview": "Share a view-only link for 90 days",
     "refresh": "Refresh",
     "unlink": "Unlink",
     "confirmUnlink": "Confirm unlink",

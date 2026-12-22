@@ -177,6 +177,37 @@ describe("file preview grants", () => {
     build.mockResolvedValue("https://other.example/embed#" + secret);
     expect(await readPreview(reader, uuid)).toEqual({ embedUrl: null, embedReason: "failed" });
     expect(await openSession(user, uuid)).toMatchObject({ embedUrl: null, embedReason: "failed" });
+    const close = vi.spyOn(provider, "closeEmbed");
+    await updateProviderConfig(writer, provider.id, { config: { baseUrl: origin + "/other", workspaceId } });
+    await setOwnCredential(writer, provider.id, { token: "other-token", scope: "write" });
+    expect(await readPreview(reader, uuid)).toMatchObject({ embedUrl: null });
+    await unlinkDesign(user, uuid);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it("requires consent for another writer's share, reuses it after a hint change and expires it at its issuer", async () => {
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    const provider = getDesignProvider("openpencil")!;
+    const baseUrl = "https://pencil.example/cloud";
+    const config = { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" };
+    await updateProviderConfig(writer, provider.id, { enabled: true, config });
+    await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write" });
+    const { uuid } = seedLink({ providerId: provider.id, externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d", createdByUuid: "another-user" });
+    const open = vi.spyOn(provider, "openEmbed").mockResolvedValue({ grant: secret, expiresAt: new Date(Date.now() + 15 * 86400000) });
+    const close = vi.spyOn(provider, "closeEmbed").mockResolvedValue(undefined);
+    const embedUrl = baseUrl + "/embed/share/test#" + secret;
+    vi.spyOn(provider, "embedUrl").mockResolvedValue(embedUrl);
+
+    expect(await openSession(user, uuid, { automatic: true })).toMatchObject({ embedUrl: null, embedReason: "not_opened" });
+    expect(open).not.toHaveBeenCalled();
+    expect(await openSession(user, uuid)).toMatchObject({ embedUrl });
+    await updateProviderConfig(writer, provider.id, { config: { ...config, mcpUrl: "https://tools.example/mcp" } });
+    expect(await readPreview(user, uuid)).toMatchObject({ embedUrl });
+    expect(await openSession(user, uuid, { automatic: true })).toMatchObject({ embedUrl });
+    expect(await openSession(user, uuid)).toMatchObject({ embedUrl });
+    expect(open).toHaveBeenCalledOnce();
+    await unlinkDesign(user, uuid);
+    expect(close).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.anything(), secret);
   });
 
   it("preserves direct session embeds without exposing ungranted URLs on the reader route", async () => {

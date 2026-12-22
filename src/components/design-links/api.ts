@@ -50,5 +50,7 @@ export const designApi = {
   refresh: (linkUuid: string) => designRequest<{ snapshot: DesignSnapshotDto }>(`/api/design/links/${linkUuid}/snapshot`, { method: "POST" }),
   listAssets: (linkUuid: string) => designRequest<{ assets: DesignAssetRef[] }>(`/api/design/links/${linkUuid}/assets`).then((d) => d.assets),
   preview: (linkUuid: string) => designRequest<Pick<DesignSession, "embedUrl" | "embedReason" | "embedOrigin">>(`/api/design/links/${linkUuid}/preview`),
-  session: (linkUuid: string) => designRequest<DesignSession>(`/api/design/links/${linkUuid}/session`, { method: "POST" }),
+  session: (linkUuid: string, intent?: "share") => designRequest<DesignSession>(`/api/design/links/${linkUuid}/session`, {
+    method: "POST", ...(intent && { headers: { "X-Design-Session": intent } }),
+  }),
 };
