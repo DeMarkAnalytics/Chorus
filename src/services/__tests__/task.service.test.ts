@@ -1866,6 +1866,22 @@ describe("createAcceptanceCriteria", () => {
 // ---------- updateTask (mention processing) ----------
 
 describe("updateTask", () => {
+  it.each([
+    ["to_verify", "done", { completedAt: expect.any(Date) }],
+    ["open", "closed", { completedAt: expect.any(Date) }],
+    ["done", "closed", {}],
+    ["closed", "in_progress", { completedAt: null }],
+  ] as const)("writes the completion patch for %s → %s", async (previous, status, patch) => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: previous, proposalUuid: null }));
+    mockPrisma.task.update.mockResolvedValue({
+      ...rawTask({ status }), project: { uuid: PROJECT_UUID, name: "Test Project" },
+    });
+
+    await updateTask(TASK_UUID, { status });
+
+    expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ status, ...patch });
+  });
+
   it("should update task fields", async () => {
     mockPrisma.task.findUnique.mockResolvedValue(null);
     const updated = {

@@ -1630,6 +1630,7 @@ describe("revokeProposal", () => {
     ]);
 
     const txMock = {
+      $queryRaw: vi.fn(),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },
@@ -1657,10 +1658,17 @@ describe("revokeProposal", () => {
 
     // Verify transaction operations
     expect(txMock.sessionTaskCheckin.deleteMany).toHaveBeenCalled();
-    expect(txMock.task.updateMany).toHaveBeenCalledWith({
-      where: { proposalUuid: proposal.uuid },
-      data: { status: "closed" },
-    });
+    const scope = { companyUuid: COMPANY_UUID, proposalUuid: proposal.uuid };
+    expect(txMock.task.updateMany.mock.calls).toEqual([
+      [{
+        where: { ...scope, status: { in: ["done", "closed"] } },
+        data: { status: "closed" },
+      }],
+      [{
+        where: { ...scope, status: { notIn: ["done", "closed"] } },
+        data: { status: "closed", completedAt: expect.any(Date) },
+      }],
+    ]);
     expect(txMock.document.deleteMany).toHaveBeenCalledWith({
       where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-uuid-1"] } },
     });
@@ -1708,6 +1716,7 @@ describe("revokeProposal", () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.document.findMany.mockResolvedValue([{ uuid: "doc-early", title: "Early" }]);
     const txMock = {
+      $queryRaw: vi.fn(),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },
@@ -1735,6 +1744,7 @@ describe("revokeProposal", () => {
     ]);
 
     const txMock = {
+      $queryRaw: vi.fn(),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },
@@ -1763,6 +1773,7 @@ describe("revokeProposal", () => {
     mockPrisma.document.findMany.mockResolvedValue([]);
 
     const txMock = {
+      $queryRaw: vi.fn(),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },

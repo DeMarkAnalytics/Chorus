@@ -3,6 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, TransactionClient } from "@/lib/prisma";
+import { completionPatch } from "./task-completion";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
@@ -902,11 +903,13 @@ export async function updateTask(
         }, tx);
       }
     }
+    let previousStatus: string | undefined;
     if (data.status) {
       const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
       if (anchor) {
         await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
         const current = await tx.task.findUnique({ where: { uuid } });
+        previousStatus = current?.status;
         if (data.status === "to_verify" && current && current.status !== "to_verify") {
           await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
         }
@@ -927,30 +930,29 @@ export async function updateTask(
         }
       }
     }
-    if (data.status && data.status !== "done") {
-      const current = await tx.task.findUnique({ where: { uuid }, select: { status: true } });
-      if (current?.status === "to_verify") {
-        await tx.acceptanceCriterion.updateMany({
-          where: { taskUuid: uuid },
-          data: {
-            status: "pending",
-            evidence: null,
-            markedByType: null,
-            markedBy: null,
-            markedAt: null,
-            devStatus: "pending",
-            devEvidence: null,
-            devMarkedByType: null,
-            devMarkedBy: null,
-            devMarkedAt: null,
-          },
-        });
-      }
+    if (previousStatus === "to_verify" && data.status !== "done") {
+      await tx.acceptanceCriterion.updateMany({
+        where: { taskUuid: uuid },
+        data: {
+          status: "pending",
+          evidence: null,
+          markedByType: null,
+          markedBy: null,
+          markedAt: null,
+          devStatus: "pending",
+          devEvidence: null,
+          devMarkedByType: null,
+          devMarkedBy: null,
+          devMarkedAt: null,
+        },
+      });
     }
 
     return tx.task.update({
       where: { uuid },
-      data,
+      data: previousStatus && data.status
+        ? { ...data, ...completionPatch(previousStatus, data.status) }
+        : data,
       include: {
         project: { select: { uuid: true, name: true } },
       },
@@ -1024,7 +1026,7 @@ export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma
     // project isolation). A task outside this company reads as not claimable.
     const anchor = await db.task.findFirst({
       where: { uuid: taskUuid, companyUuid },
-      select: { projectUuid: true },
+      select: { projectUuid: true, status: true },
     });
     if (!anchor) throw new AlreadyClaimedError("Task");
     await assertAssigneeProjectAccess(
@@ -1038,6 +1040,7 @@ export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma
       where: { uuid: taskUuid, status: { in: ["open", "assigned"] } },
       data: {
         status: "assigned",
+        ...completionPatch(anchor.status, "assigned"),
         assigneeType: resolved.assigneeType,
         assigneeUuid: resolved.assigneeUuid,
         cwdSource: runtimeCwd && cwdSource?.trim() ? cwdSource : null,
@@ -1077,6 +1080,7 @@ export async function releaseTask(uuid: string): Promise<TaskResponse> {
       where: { uuid, status: "assigned" },
       data: {
         status: "open",
+        ...completionPatch("assigned", "open"),
         assigneeType: null,
         assigneeUuid: null,
         cwdSource: null,
