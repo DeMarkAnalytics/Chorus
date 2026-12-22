@@ -197,6 +197,7 @@ describe('manifest validation', () => {
     m.assets['fixture-orb'].preview.model_urls = { glb: 'https://assets.example/x.glb?Signature=abc&Expires=1' };
     expect(validateManifest(m).join()).toMatch(/fixture-orb\.preview\.model_urls\.glb: looks like a URL/);
     delete m.assets['fixture-orb'].preview.model_urls;
+    for (const auth of ['Bearer abc', 'msy_abc']) expect(validateManifest({ ...m, assets: { x: { ...m.assets['fixture-orb'], discarded: [{ credits: 0, auth }] } } }).join(), auth).toMatch(/x\.discarded\.0\.auth: looks like a URL/);
     m.assets['fixture-orb'].frame = { w: 5000, h: 5000, anchorY: 10 };
     expect(validateManifest(m).join()).toMatch(/fixture-orb\.frame/);
   });

@@ -129,8 +129,9 @@ describe('prepareDoc local edits', () => {
   });
 
   it('refuses a drop that matches no component, even when the step records none', async () => {
-    const empty = { op: 'dropComponent', match: { min: [2, 2, 2], max: [3, 3, 3] }, components: 0, tris: 0 };
+    const empty = { op: 'dropComponent', match: { min: [2, 2, 2], max: [3, 3, 3] }, tris: 12 };
     await expect(prepareDoc(await load(), { sizing: HALF, localEdit: edit(empty) })).rejects.toThrow(/dropComponent: no component matched/);
+    await expect(prepareDoc(await load(), { sizing: HALF, localEdit: edit({ ...empty, components: 0, tris: 0 }) })).rejects.toThrow(/dropComponent: .*malformed tris, components/);
   });
 
   it('drops a component after a step that left the mesh unindexed', async () => {
@@ -198,10 +199,10 @@ describe('prepareDoc local edits', () => {
       if (prim.getIndices()) expect([...prim.getIndices().getArray().slice(-6)]).toEqual([0, 1, 2, 3, 4, 5].map((i) => n - 6 + i));
     }
     const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit({ ...quad, ...step }) });
-    await expect(run({ corners: [[0.6, 0.1, 0.1], ...quad.corners.slice(1)] })).rejects.toThrow(/four corners inside the model bounds/);
-    await expect(run({ corners: quad.corners.slice(1) })).rejects.toThrow(/four corners inside the model bounds/);
-    await expect(run({ corners: [quad.corners[0], quad.corners[0], quad.corners[0], quad.corners[3]] })).rejects.toThrow(/no area/);
-    await expect(run({ uv: [0.25, 1.5] })).rejects.toThrow(/uv must be two numbers from 0 to 1/);
+    await expect(run({ corners: quad.corners.map(([, y, z]) => [0.6, y, z]) })).rejects.toThrow(/four corners inside the model bounds/);
+    await expect(run({ corners: quad.corners.slice(1) })).rejects.toThrow(/addQuad: .*malformed corners/);
+    await expect(run({ corners: [quad.corners[0], quad.corners[0], quad.corners[0], quad.corners[3]] })).rejects.toThrow(/addQuad: .*malformed corners/);
+    await expect(run({ uv: [0.25, 1.5] })).rejects.toThrow(/addQuad: .*malformed uv/);
   });
 
   it('fails when a step matches nothing or the wrong thing', async () => {
@@ -273,11 +274,32 @@ describe('iso:optimize --prepare', () => {
   });
 
   it('rejects a localEdit that only describes the edit in words', () => {
-    const bad = (localEdit) => validateEntry('x', { ...FIXTURE_META, localEdit }).filter((e) => e.startsWith('x.localEdit'));
+    const bad = (localEdit) => validateEntry('x', { ...FIXTURE_META, sizing: HALF, localEdit }).filter((e) => e.startsWith('x.localEdit'));
     expect(bad({ credits: 0, what: 'w', why: 'y' })).toHaveLength(1);
     expect(bad(edit())).toHaveLength(1);
     expect(bad(edit(DROP))).toEqual([]);
     expect(bad(edit({ ...DROP, op: 'dropComponnt' }))).toEqual(['x.localEdit.steps: unknown op "dropComponnt"']);
+  });
+
+  it('rejects a step with a missing, misspelt or malformed field', () => {
+    const bad = (step, extra) => validateEntry('x', { ...FIXTURE_META, sizing: HALF, localEdit: edit(step), ...extra }).filter((e) => /^x\.(localEdit|sizing)/.test(e)).map((e) => e.split(':')[0].replace('x.localEdit.steps[0].', ''));
+    const BORROW = { op: 'borrowTexel', match: { min: [0, 0, 0], max: [1, 1, 1] }, uv: [0.5, 0.5], faces: 3 };
+    const QUAD = { op: 'addQuad', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], uv: [0.5, 0.5] };
+    for (const good of [RECOLOUR, DROP, DROP_BOX, BORROW, QUAD, { op: 'alignNormals' }, { op: 'repaint', match: { maxLuma: 9, uv: { min: [0, 0], max: [1, 1] } }, to: '#62AE99' }]) expect(bad(good), good.op).toEqual([]);
+    expect(bad({ ...RECOLOUR, maxShade: undefined })).toEqual(['maxShade']);
+    expect(bad({ ...RECOLOUR, to: 'red' })).toEqual(['to']);
+    const { minValue, ...match } = RECOLOUR.match;
+    expect(bad({ ...RECOLOUR, match: { ...match, minvalue: minValue } })).toEqual(['match.minvalue', 'match.minValue']);
+    expect(bad({ ...RECOLOUR, match: { ...RECOLOUR.match, uv: { min: [0, 0] } } })).toEqual(['match.uv']);
+    expect(bad({ ...BORROW, faces: 0 })).toEqual(['faces']);
+    expect(bad({ ...DROP_BOX, match: { min: [0, 0, 0] } })).toEqual(['match']);
+    expect(bad({ ...QUAD, corners: QUAD.corners.slice(1), UV: [0, 0] })).toEqual(['UV', 'corners']);
+    expect(bad({ ...QUAD, corners: [[0, 0], ...QUAD.corners.slice(1)], uv: undefined })).toEqual(['corners', 'uv']);
+    const [a, b, c, d] = QUAD.corners;
+    for (const [why, corners] of Object.entries({ 'no first triangle': [a, a, c, d], 'no second triangle': [a, b, c, c], bent: [a, b, c, [0, 1, 0.5]], crossed: [a, b, d, c], 'null corner': [a, null, c, d] })) expect(bad({ ...QUAD, corners }), why).toEqual(['corners']);
+    expect(bad({ ...QUAD, uv: ['0.5', '0.5'] })).toEqual(['uv']);
+    expect(bad({ ...QUAD, uv: [0.5, 1.5] })).toEqual(['uv']);
+    expect(bad(DROP, { sizing: undefined })).toEqual(['x.sizing']);
   });
 
   it('rejects a sizing that --prepare could not repeat', () => {

@@ -68,8 +68,8 @@ const isInt = (n) => Number.isInteger(n) && n >= 0;
 const isPos = (n) => Number.isInteger(n) && n >= 1;
 const isStr = (s) => typeof s === 'string' && s.length > 0;
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
-// NFR-4: nothing that looks like a URL or a signed-URL parameter may reach the committed manifest.
-const URLISH = /https?:\/\/|[?&](Signature|Expires|X-Amz-[A-Za-z-]*|Key-Pair-Id)=/i;
+// NFR-4: nothing that looks like a URL, a signed-URL parameter or an API key may reach the committed manifest.
+const URLISH = /https?:\/\/|\bmsy_\w|\bBearer\s|[?&](Signature|Expires|X-Amz-[A-Za-z-]*|Key-Pair-Id)=/i;
 const urlish = (v, path) => (typeof v === 'string' ? (URLISH.test(v) ? [path] : []) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => urlish(x, `${path}.${k}`)) : []);
 const gen = (o, f) => o && typeof o === 'object' && isStr(o.model) && isStr(o.taskId) && isNum(o.credits) && (f !== 'preview' || isInt(o.targetPolycount));
 

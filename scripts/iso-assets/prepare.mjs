@@ -86,6 +86,14 @@ function components(prim) {
   return { idx, rootOf: (v) => find(id[v]), byRoot: out };
 }
 
+// Unit normal of a quad drawn as triangles 0-1-2 and 0-2-3; null when either has no area or the two do not face the same way.
+function quadNormal([a, ...rest]) {
+  const [b, c, d] = rest.map((p) => p.map((x, k) => x - a[k]));
+  const unit = (e, f) => { const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], len = Math.hypot(...n); return len > 1e-9 ? n.map((x) => x / len) : null; };
+  const n = unit(b, c), m = unit(c, d);
+  return n && m && n.reduce((t, x, k) => t + x * m[k], 0) > 0.999 ? n : null;
+}
+
 const OPS = {
   // Texels in the hue range (degrees; from > to wraps through 0) with at least minSaturation and minValue (HSV, 0-1) become `to`,
   // scaled by value / referenceValue (at most maxShade) to keep their shading.
@@ -168,13 +176,10 @@ const OPS = {
     const [mesh, ...more] = doc.getRoot().listMeshes(), prim = mesh.listPrimitives()[0];
     if (more.length || mesh.listPrimitives().length !== 1) throw new Error('addQuad: needs a single mesh with one primitive');
     const { min, max } = getBounds(doc.getRoot().listScenes()[0]);
-    if (!(Array.isArray(corners) && corners.length === 4 && corners.every((c) => c.length === 3 && c.every((v, a) => v >= min[a] && v <= max[a])))) throw new Error('addQuad: needs four corners inside the model bounds');
-    if (!(uv?.length === 2 && uv.every((v) => v >= 0 && v <= 1))) throw new Error('addQuad: uv must be two numbers from 0 to 1');
-    const [a, b, c] = corners, e = b.map((x, k) => x - a[k]), f = c.map((x, k) => x - a[k]);
-    const cross = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], len = Math.hypot(...cross);
-    if (!len) throw new Error('addQuad: the corners have no area');
+    if (!corners.every((c) => c.every((v, a) => v >= min[a] && v <= max[a]))) throw new Error('addQuad: needs four corners inside the model bounds');
+    const normal = quadNormal(corners);
     const verts = [0, 1, 2, 0, 2, 3].map((i) => corners[i]);
-    const values = { POSITION: (i) => verts[i], NORMAL: () => cross.map((x) => x / len), TEXCOORD_0: () => uv };
+    const values = { POSITION: (i) => verts[i], NORMAL: () => normal, TEXCOORD_0: () => uv };
     const first = prim.getAttribute('POSITION').getCount();
     for (const semantic of prim.listSemantics()) {
       if (!values[semantic]) throw new Error(`addQuad: vertex attribute ${semantic} is not handled`);
@@ -196,6 +201,30 @@ export function sizeProblem(doc, finalM) {
   return size.every((v, i) => Math.abs(v - finalM?.[i]) <= SIZE_TOLERANCE_M) ? null : `GLB measures ${size.map(round3)} m, the manifest's sizing.finalM says ${finalM}`;
 }
 
+const num = Number.isFinite;
+const list = (n, min = -Infinity, max = Infinity) => (v) => Array.isArray(v) && v.length === n && v.every((x) => num(x) && x >= min && x <= max);
+const uvPoint = list(2, 0, 1);
+const count = (v) => Number.isInteger(v) && v > 0;
+const optional = (test) => (v) => v === undefined || test(v);
+const hex = (v) => /^#[0-9a-f]{6}$/i.test(v);
+const uvBox = optional((v) => uvPoint(v?.min) && uvPoint(v?.max));
+const BOX = { min: list(3), max: list(3) };
+// The fields each op takes; a step with any other, missing or malformed field is refused.
+const STEP_FIELDS = {
+  recolour: { match: { hue: list(2, 0), minSaturation: num, minValue: num, uv: uvBox }, to: hex, referenceValue: (v) => num(v) && v > 0, maxShade: (v) => num(v) && v > 0 },
+  repaint: { match: { maxLuma: num, uv: uvBox }, to: hex },
+  borrowTexel: { match: BOX, uv: uvPoint, faces: count },
+  alignNormals: {},
+  dropComponent: { match: (m) => fieldProblems(m, m?.min || m?.max ? BOX : { belowY: num, reachesX: num }).length === 0, tris: count, components: optional(count) },
+  addQuad: { corners: (v) => Array.isArray(v) && v.length === 4 && v.every(list(3)) && quadNormal(v) !== null, uv: uvPoint },
+};
+
+// Names of the fields of `o` that are unknown, missing or malformed for `spec` (a test per field, or a nested spec).
+function fieldProblems(o, spec) {
+  const unknown = Object.keys(o ?? {}).filter((k) => !Object.hasOwn(spec, k));
+  return [...unknown, ...Object.entries(spec).flatMap(([k, t]) => (typeof t === 'function' ? (t(o?.[k]) ? [] : [k]) : fieldProblems(o?.[k], t).map((f) => `${k}.${f}`)))];
+}
+
 const SIZING_KEYS = ['method', 'targetM', 'scale', 'finalM', 'rotateXDeg', 'rotateYDeg', 'why'];
 const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n) && n > 0);
 
@@ -209,7 +238,12 @@ export function recipeProblems({ sizing, localEdit }) {
     for (const k of ['rotateXDeg', 'rotateYDeg']) if (sizing?.[k] !== undefined && !Number.isFinite(sizing[k])) out.push([`sizing.${k}`, 'optional; must be a number (degrees)']);
     for (const k of Object.keys(sizing ?? {})) if (!SIZING_KEYS.includes(k)) out.push([`sizing.${k}`, 'unknown field']);
   }
-  if (Array.isArray(localEdit?.steps)) for (const s of localEdit.steps) if (!Object.hasOwn(OPS, s?.op ?? '')) out.push(['localEdit.steps', `unknown op "${s?.op}"`]);
+  if (localEdit !== undefined && sizing === undefined) out.push(['sizing', 'required with a localEdit, whose boxes are measured after sizing']);
+  if (Array.isArray(localEdit?.steps)) for (const [i, s] of localEdit.steps.entries()) {
+    const { op, ...fields } = s ?? {};
+    if (!Object.hasOwn(OPS, op ?? '')) out.push(['localEdit.steps', `unknown op "${op}"`]);
+    else for (const f of fieldProblems(fields, STEP_FIELDS[op])) out.push([`localEdit.steps[${i}].${f}`, `missing, unknown or malformed for ${op}`]);
+  }
   return out;
 }
 
@@ -221,7 +255,9 @@ export async function prepareDoc(doc, { sizing, localEdit }) {
   if (sizing.scale !== undefined && Math.abs(scale - sizing.scale) > 1e-4) throw new Error(`sizing.scale: this GLB needs ${scale.toFixed(4)}, the manifest records ${sizing.scale}; is it the recorded raw GLB?`);
   for (const step of localEdit?.steps ?? []) {
     if (!Object.hasOwn(OPS, step.op)) throw new Error(`unknown localEdit op "${step.op}"`);
-    await OPS[step.op](doc, step);
+    const { op, ...fields } = step, bad = fieldProblems(fields, STEP_FIELDS[op]);
+    if (bad.length) throw new Error(`${op}: missing, unknown or malformed ${bad.join(', ')}`);
+    await OPS[op](doc, step);
   }
   const got = sizeOf(doc).map(round3);
   if (sizing.finalM !== undefined && got.some((v, i) => Math.abs(v - sizing.finalM[i]) > 0.0011)) throw new Error(`prepared size ${got} m, the manifest records ${sizing.finalM}`);
