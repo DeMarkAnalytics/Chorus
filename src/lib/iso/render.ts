@@ -5,6 +5,8 @@ import type { IsoLayout } from "@/lib/iso/layout";
 import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { getAgentColor } from "@/lib/agent-color";
+import { CLIP_HEAD_M, clipFor } from "@/lib/iso/characters";
+import { hashKey } from "@/lib/pixel-scene-layout";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 
 export interface ZoneLabels {
@@ -31,7 +33,7 @@ const TAG_SCALE = 0.75;
 export interface Assets {
   // Furniture, floor and walls: placeholder art, with baked sprites over it once loaded.
   props: AssetProvider;
-  // Characters and name tags are always drawn in code.
+  // Characters (the Meshy atlases once loaded, else the 2D placeholder) and name tags, which are drawn in code.
   actors: AssetProvider;
 }
 
@@ -44,8 +46,19 @@ const tagText = (name: string): string => {
 const sceneScale = (view: SceneView): number => view.camera.pxPerM / PX_PER_M;
 
 function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, sy: number, scale: number): void {
-  const r = spriteDrawRect(sprite, sx, sy, scale);
-  ctx.drawImage(sprite.image, r.x, r.y, r.w, r.h);
+  if (!sprite.src && !sprite.flip) {
+    const r = spriteDrawRect(sprite, sx, sy, scale);
+    ctx.drawImage(sprite.image, r.x, r.y, r.w, r.h);
+    return;
+  }
+  // An atlas cell, possibly mirrored about the anchor: draw it relative to the anchor point.
+  ctx.save();
+  ctx.translate(sx, sy);
+  if (sprite.flip) ctx.scale(-1, 1);
+  const r = spriteDrawRect(sprite, 0, 0, scale);
+  const src = sprite.src ?? { x: 0, y: 0 };
+  ctx.drawImage(sprite.image, src.x, src.y, sprite.w, sprite.h, r.x, r.y, r.w, r.h);
+  ctx.restore();
 }
 
 /** The floor tiles: static for a layout and view, so the caller can keep the result as a bitmap. */
@@ -97,15 +110,21 @@ interface FrameInput {
   // Walls, props and agents in back-to-front order.
   order: readonly (StaticItem | AgentItem)[];
   selected: ReadonlySet<string>;
+  // Clock for character clips (ms); a still scene (reduced motion) passes undefined and holds each clip's first frame.
+  now?: number;
 }
 
+// Agents do not animate in lockstep: each clip starts at an offset from the agent's key.
+const CLIP_PHASE_MS = 10_000;
+
 /** Walls, props, agents, then name tags above everything. The floor is drawn by the caller. */
-export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected }: FrameInput): void {
+export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now }: FrameInput): void {
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
+  const heads = new Map<string, number>();
   for (const item of order) {
     if (item.kind === "agent") {
-      drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale);
+      heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
       continue;
     }
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
@@ -117,15 +136,30 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   const tagDpr = snapDpr(dpr * TAG_SCALE);
   for (const item of order) {
     if (item.kind !== "agent") continue;
-    const head = gridToScreen(item.pose.gx, item.pose.gy, AGENT_HEIGHT_M, view.camera);
+    const head = gridToScreen(item.pose.gx, item.pose.gy, heads.get(item.id) ?? AGENT_HEIGHT_M, view.camera);
     const tag = assets.actors.get("nametag", 0, tagDpr, { label: tagText(item.name) });
     drawSprite(ctx, tag, head.sx, head.sy - TAG_GAP_PX, TAG_SCALE);
   }
 }
 
-function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: AgentItem, selected: boolean, actors: AssetProvider, spriteDpr: number, scale: number): void {
+/** Draw one agent and return the height of its head in metres, where its name tag goes. */
+function drawAgent(
+  ctx: CanvasRenderingContext2D,
+  view: SceneView,
+  agent: AgentItem,
+  selected: boolean,
+  actors: AssetProvider,
+  spriteDpr: number,
+  scale: number,
+  now: number | undefined,
+): number {
   const { pose } = agent;
-  const bob = pose.walking && pose.step === 1 ? 0.04 : 0;
+  const clip = clipFor(agent.activity, pose.walking);
+  const timeMs = now === undefined ? 0 : now + (hashKey(agent.id) % CLIP_PHASE_MS);
+  const sprite = actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name), clip, timeMs });
+  const atlas = sprite.source === "character";
+  // The atlas walk cycle carries its own bob; the placeholder block hops instead.
+  const bob = !atlas && pose.walking && pose.step === 1 ? 0.04 : 0;
   const foot = gridToScreen(pose.gx, pose.gy, 0, view.camera);
   drawContactShadow(ctx, 0.5, 0.5, view.camera, foot.sx, foot.sy);
   if (selected) {
@@ -139,5 +173,6 @@ function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: AgentI
     ctx.restore();
   }
   const at = gridToScreen(pose.gx, pose.gy, bob, view.camera);
-  drawSprite(ctx, actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name) }), at.sx, at.sy, scale);
+  drawSprite(ctx, sprite, at.sx, at.sy, scale);
+  return atlas ? CLIP_HEAD_M[clip] : AGENT_HEIGHT_M;
 }

@@ -5,6 +5,8 @@ import { propAssetId, wallAssetId, type PropFacing } from "@/lib/iso/assets";
 import type { HitDrawable, SpriteBounds } from "@/lib/iso/hit";
 import { propDrawable, type IsoLayout, type IsoProp, type WallSegment } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
+import { CHARACTER_HEAD_M } from "@/lib/iso/characters";
+import type { AgentActivity } from "@/lib/agent-activity";
 import { PX_PER_M, gridToScreen, type Camera, type GridBounds } from "@/lib/iso/projection";
 
 /** A prop or wall that never moves while a layout stands. */
@@ -18,17 +20,21 @@ export interface AgentItem extends HitDrawable {
   kind: "agent";
   pose: AgentPose;
   name: string;
+  // Picks the character's clip; absent plays the waiting clip.
+  activity?: AgentActivity;
 }
 
 const WALL_THICKNESS = 0.15;
 // Agent footprint in metres: smaller than any seat or mat under it, so the occupant draws in front.
 const AGENT_FOOTPRINT = 0.4;
+// Height of the 2D placeholder character, used when the character atlases are not loaded.
 export const AGENT_HEIGHT_M = 1.2;
 // Screen px per metre of height at DPR 1 and scene scale 1.
 const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
 // Where the character stands in its sprite frame, relative to the base centre, at DPR 1 and scene scale 1.
-const SPRITE_HALF_WIDTH = 26;
-const SPRITE_TOP = AGENT_HEIGHT_M * PX_PER_M_HEIGHT + 8;
+// Sized for the atlas character (the taller of the two), so a click on its head or shoulders lands.
+const SPRITE_HALF_WIDTH = 40;
+const SPRITE_TOP = CHARACTER_HEAD_M * PX_PER_M_HEIGHT + 8;
 // A click target never shrinks below this many screen px, however far the scene is scaled down.
 const MIN_HIT_HALF_WIDTH_PX = 12;
 const MIN_HIT_HEIGHT_PX = 36;
@@ -69,8 +75,8 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
 
-export function agentItem(pose: AgentPose, name = "", scale = 1): AgentItem {
-  return { id: pose.key, kind: "agent", pose, name, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale) };
+export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: AgentActivity): AgentItem {
+  return { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale) };
 }
 
 // Space the scene needs around the floor diamond: walls and tall props rise above its back edges.

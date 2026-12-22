@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
+import { CharacterProvider, DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
 import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
@@ -27,13 +27,24 @@ export function slotsInUse(agents: readonly PlacedAgent[]): number {
   return agents.reduce((n, a) => Math.max(n, a.home + 1), 0);
 }
 
-// One provider pair for the page: furniture falls back to placeholder art until (and unless) baked sprites load.
-let sharedAssets: { assets: Assets; ready: Promise<void> } | undefined;
+// Character clips redraw at this rate when nothing walks; the fastest clip runs under 7 fps.
+const CLIP_REDRAW_MS = 1000 / 12;
+
+// One provider pair for the page: furniture and characters fall back to placeholder art until (and unless) the
+// baked sprites and character atlases load.
+let sharedAssets: { assets: Assets; characters: CharacterProvider; ready: Promise<void>; charactersReady: Promise<void> } | undefined;
 function getAssets() {
   sharedAssets ??= (() => {
     // eslint-disable-next-line no-console
     const props = createAssetProvider({ manifest: { manifestUrl: DEFAULT_MANIFEST_URL, onWarn: (m) => console.debug(m) } });
-    return { assets: { props: props.provider, actors: new PlaceholderProvider() }, ready: props.ready };
+    // eslint-disable-next-line no-console
+    const characters = new CharacterProvider({ fallback: new PlaceholderProvider(), onWarn: (m, e) => console.warn(m, e) });
+    return {
+      assets: { props: props.provider, actors: characters },
+      characters,
+      ready: props.ready,
+      charactersReady: characters.load(),
+    };
   })();
   return sharedAssets;
 }
@@ -71,10 +82,11 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   const layout = useMemo(() => buildLayout(count, inUse), [count, inUse]);
   const nav = useMemo(() => navGridFromLayout(layout), [layout]);
   const statics = useMemo(() => buildStatics(layout), [layout]);
-  const names = useMemo(() => new Map(agents.map((a) => [a.key, a.name])), [agents]);
+  const roster = useMemo(() => new Map(agents.map((a) => [a.key, a])), [agents]);
 
-  const live = useRef({ layout, statics, names, labels, collapsed, selected: new Set(selectedKeys ?? []) });
-  live.current = { layout, statics, names, labels, collapsed, selected: new Set(selectedKeys ?? []) };
+  const live = useRef({ layout, statics, roster, labels, collapsed, reducedMotion, selected: new Set(selectedKeys ?? []) });
+  live.current = { layout, statics, roster, labels, collapsed, reducedMotion, selected: new Set(selectedKeys ?? []) };
+  const lastDrawRef = useRef(-Infinity);
 
   useEffect(() => {
     const targets: MotionTarget[] = [];
@@ -98,7 +110,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const ctx = canvas?.getContext("2d");
       if (!canvas || !ctx || widthRef.current <= 0) return;
       const { assets } = getAssets();
-      const { layout, statics, names, labels, selected } = live.current;
+      const { layout, statics, roster, labels, selected, reducedMotion } = live.current;
       const view = sceneView();
       const dpr = window.devicePixelRatio || 1;
       dprRef.current = dpr;
@@ -125,9 +137,13 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       ctx.drawImage(floorRef.current.bitmap, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const poses = motion.poses(now);
-      const agents = poses.map((pose) => agentItem(pose, names.get(pose.key)));
-      drawItems({ ctx, layout, labels, view, dpr, assets, order: mergeDrawables(statics, agents), selected });
+      const agents = poses.map((pose) => {
+        const agent = roster.get(pose.key);
+        return agentItem(pose, agent?.name, 1, agent?.activity);
+      });
+      drawItems({ ctx, layout, labels, view, dpr, assets, order: mergeDrawables(statics, agents), selected, now: reducedMotion ? undefined : now });
       dirtyRef.current = false;
+      lastDrawRef.current = now;
     },
     [sceneView, motion],
   );
@@ -149,12 +165,19 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     const loop = (now: number) => {
       // A window dragged to another monitor changes the DPR without a resize.
       if ((window.devicePixelRatio || 1) !== dprRef.current) dirtyRef.current = true;
-      if (!live.current.collapsed && (dirtyRef.current || motion.walking)) draw(now);
+      const { collapsed, reducedMotion, roster } = live.current;
+      // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
+      const clipsDue =
+        !reducedMotion && roster.size > 0 && getAssets().characters.status === "ready" && now - lastDrawRef.current >= CLIP_REDRAW_MS;
+      if (!collapsed && (dirtyRef.current || motion.walking || clipsDue)) draw(now);
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
     void getAssets().ready.then(() => {
       spritesVersionRef.current++;
+      dirtyRef.current = true;
+    });
+    void getAssets().charactersReady.then(() => {
       dirtyRef.current = true;
     });
     return () => {

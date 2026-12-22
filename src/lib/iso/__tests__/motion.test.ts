@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildLayout, navGridFromLayout, tileCentre } from "@/lib/iso/layout";
 import { IsoMotion, STEP_MS, TILES_PER_SECOND, type MotionTarget } from "@/lib/iso/motion";
 import { MOVES, createNavGrid, tileKey } from "@/lib/iso/path";
+import { headingFromGrid } from "@/lib/iso/characters";
 
 const layout = buildLayout(20);
 const nav = navGridFromLayout(layout);
@@ -84,6 +85,25 @@ describe("IsoMotion", () => {
     const soon = pose(m, 1516);
     expect(Math.hypot(soon.gx - mid.gx, soon.gy - mid.gy)).toBeLessThan((16 / 1000) * TILES_PER_SECOND * 1.5);
     expect(pose(m, 120_000)).toMatchObject({ ...at(slot("library", 2)), walking: false });
+  });
+
+  it("faces along the direction it is actually moving on every frame of a walk, including a redirect", () => {
+    const m = new IsoMotion();
+    m.update([slot("workstation", 4)], nav, 0, false);
+    m.update([slot("arcade", 4)], nav, 0, false);
+    let previous = pose(m, 0);
+    const check = (t: number) => {
+      const p = pose(m, t);
+      if (!p.walking) return false;
+      const moved = headingFromGrid(p.gx - previous.gx, p.gy - previous.gy);
+      // A frame that crosses a corner moves along two legs; only frames on one leg must match exactly.
+      if (moved && Math.hypot(p.gx - previous.gx, p.gy - previous.gy) > 1e-6 && previous.facing === p.facing) expect(p.facing).toBe(moved);
+      previous = p;
+      return true;
+    };
+    for (let t = 16; t < 1500; t += 16) check(t);
+    m.update([slot("library", 2)], nav, 1500, false);
+    for (let t = 1500; t < 120_000 && check(t); t += 16);
   });
 
   it("snaps straight to the slot under reduced motion", () => {
