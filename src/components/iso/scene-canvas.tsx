@@ -137,7 +137,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     dirtyRef.current = true;
   }, [selectedKeys, labels]);
 
-  const sceneView = useCallback(() => fitScene(live.current.layout.bounds, widthRef.current), []);
+  const sceneView = useCallback(() => fitScene(live.current.layout.bounds, widthRef.current, live.current.layout.floors), []);
 
   const draw = useCallback(
     (now: number) => {

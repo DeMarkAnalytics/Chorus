@@ -58,7 +58,8 @@ vi.mock("@/lib/prisma", () => mockPrisma);
 
 vi.mock("@/services/idea.service", () => ({}));
 vi.mock("@/services/document.service", () => ({}));
-vi.mock("@/services/comment.service", () => ({}));
+const mockComments = vi.hoisted(() => ({ createComment: vi.fn(), resolveProjectUuid: vi.fn() }));
+vi.mock("@/services/comment.service", () => mockComments);
 vi.mock("@/services/assignment.service", () => ({}));
 vi.mock("@/services/notification.service", () => ({}));
 vi.mock("@/services/elaboration.service", () => ({}));
@@ -96,6 +97,16 @@ beforeEach(() => {
   vi.clearAllMocks();
   Object.keys(toolHandlers).forEach((k) => delete toolHandlers[k]);
   registerPublicTools(fakeMcpServer as never, AUTH);
+});
+
+it.each([true, false])("reports whether the Slack reply hint was used (%s)", async used => {
+  const input = { targetType: "task", targetUuid: "task-1", content: "Answer", replyToCommentUuid: "comment-1" };
+  const parsed = toolMetas.chorus_add_comment.inputSchema!.safeParse(input);
+  expect(parsed).toMatchObject({ success: true, data: input });
+  mockComments.createComment.mockResolvedValue({ uuid: "comment-2", replyToCommentUuidUsed: used });
+  const result = await toolHandlers.chorus_add_comment(input) as { content: { text: string }[] };
+  expect(JSON.parse(result.content[0].text)).toMatchObject({ uuid: "comment-2", replyToCommentUuidUsed: used });
+  expect(mockComments.createComment).toHaveBeenCalledWith(expect.objectContaining(input));
 });
 
 // ===== chorus_create_tasks =====

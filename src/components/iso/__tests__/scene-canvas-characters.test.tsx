@@ -154,7 +154,8 @@ describe("SceneCanvas with character atlases", () => {
     const onAgentsSelect = vi.fn();
     // Standing agents (the play clip): a seated clip's name tag would sit low enough to take this click itself.
     const idle = (key: string, home: number): PlacedAgent => ({ key, name: key, activity: "idle", zone: "arcade", home });
-    render(<SceneCanvas countText="" labels={labels} agents={[idle("a", 0), idle("b", 1)]} onAgentsSelect={onAgentsSelect} />);
+    // Homes in different banks of cabinets: the players of one bank stand shoulder to shoulder, and a click there lists both.
+    render(<SceneCanvas countText="" labels={labels} agents={[idle("a", 0), idle("b", 3)]} onAgentsSelect={onAgentsSelect} />);
     await settle();
     const layout = buildLayout(2);
     const view = fitScene(layout.bounds, CSS_WIDTH);

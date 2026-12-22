@@ -22,12 +22,21 @@ const VARIANTS: Record<IsoProp["kind"], readonly string[]> = {
   libseat: ["libseat-a", "libseat-b"],
   board: ["board-a", "board-b"],
   arcade: ["arcade-a", "arcade-b", "arcade-c"],
+  plant: ["plant"],
+  rug: ["rug"],
+  lamp: ["lamp"],
+  clock: ["clock"],
+  cooler: ["cooler"],
+  coffee: ["coffee"],
 };
 
 export function propAssetId(kind: IsoProp["kind"], index: number): string {
   const v = VARIANTS[kind];
   return v[((index % v.length) + v.length) % v.length];
 }
+
+// The art a placed prop draws: the variant it names, else the one its slot index picks.
+export const propArtId = (p: Pick<IsoProp, "kind" | "index" | "variant">) => propAssetId(p.kind, p.variant ?? p.index);
 
 export const floorAssetId = (floor: "carpet" | "wood") => `floor-${floor}` as const;
 export const wallAssetId = (height: "full" | "half") => `wall-${height}` as const;

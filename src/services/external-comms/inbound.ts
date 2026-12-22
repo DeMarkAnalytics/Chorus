@@ -17,6 +17,8 @@ export interface InboundDelivery {
 }
 
 interface InboundDeliveryResult {
+  commentUuids?: string[];
+  replay?: Subscription;
   publish?: () => Promise<void>;
   countAsActivity?: boolean;
   feedback?: { text: string; thread?: string };
@@ -52,10 +54,9 @@ export class InboundQueue {
     });
   }
 
-  async subscribe(conversation: Subscription, transaction?: ExtendedTransactionClient): Promise<void> {
+  async subscribe(conversation: Subscription, transaction?: ExtendedTransactionClient, subscribedAt = new Date()): Promise<void> {
     const { route } = conversation;
     const key = { provider: this.provider, channel: conversation.channel, thread: conversation.thread };
-    const subscribedAt = new Date();
     const persist = async (tx: ExtendedTransactionClient) => {
       await tx.externalConversation.upsert({
         where: { provider_channel_thread: key },
@@ -162,7 +163,11 @@ export class InboundQueue {
     handler: InboundHandler,
     blocked: Conversation[],
     current: () => boolean,
-    options: { blockedDmSender?: string; receiptCompanyUuid?: string } = {},
+    options: {
+      blockedDmSender?: string;
+      receiptCompanyUuid?: string;
+      onReplay?: (request: Subscription) => void;
+    } = {},
   ): Promise<void> {
     const excluded = blocked.map(conversationKey);
     for (let count = 0; count < 50 && current(); count++) {
@@ -197,6 +202,24 @@ export class InboundQueue {
                 FROM jsonb_to_recordset(${JSON.stringify(excluded)}::jsonb) AS blocked(channel text, thread text)
                 WHERE blocked.channel = candidate."channel" AND blocked.thread = candidate."thread"
               )
+              -- A threaded send may already be visible in Slack while its receipt is
+              -- being recovered. Wait for the post and subscription to commit together.
+              AND NOT EXISTS (
+                SELECT 1 FROM "ExternalAdminRelay" AS relay
+                WHERE relay."provider" = candidate."provider" AND relay."channel" = candidate."channel"
+                  AND relay."thread" = candidate."thread" AND relay."attemptedAt" IS NOT NULL
+                  AND relay."nextAttemptAt" IS NOT NULL
+              )
+              -- A top-level DM is queued under the empty thread. Its replies must also
+              -- wait for the root's routing transaction, including during retry backoff.
+              AND NOT EXISTS (
+                SELECT 1 FROM "ExternalInboundEvent" AS parent
+                WHERE candidate."thread" <> ''
+                  AND (candidate."message"->>'directMessage' = 'true' OR candidate."channel" LIKE 'D%')
+                  AND parent."provider" = candidate."provider" AND parent."channel" = candidate."channel"
+                  AND parent."ts" = candidate."thread" AND parent."thread" = ''
+                  AND parent."status" IN ('pending', 'failed')
+              )
               AND NOT EXISTS (
                 SELECT 1 FROM "ExternalInboundEvent" AS earlier
                 WHERE earlier."provider" = candidate."provider"
@@ -221,7 +244,7 @@ export class InboundQueue {
           await tx.externalInboundEvent.update({
             where: { provider_channel_ts: { provider, channel, ts } },
             data: {
-              status: "delivered", attempts: { increment: 1 }, retryAt: null,
+              status: "delivered", commentUuids: delivery?.commentUuids, attempts: { increment: 1 }, retryAt: null,
               ...(feedback ? {
                 feedbackText: feedback.text,
                 feedbackThread: feedback.thread,
@@ -230,10 +253,15 @@ export class InboundQueue {
             },
           });
           await this.markProcessed(tx, event, delivery?.countAsActivity !== false);
-          return { publish: delivery?.publish, key: { provider, channel, ts } };
+          return { publish: delivery?.publish, replay: delivery?.replay, key: { provider, channel, ts } };
         }, { timeout: 20_000 });
         if (!deliveryResult) return;
-        const { publish, key } = deliveryResult;
+        const { publish, replay, key } = deliveryResult;
+        if (replay && options.onReplay && current()) {
+          // Older offline replies must arrive before any live replies in this drain.
+          excluded.push(conversationKey(replay));
+          options.onReplay(replay);
+        }
         if (publish) {
           await publish().catch(() => log.warn(key, "Could not publish external delivery effects"));
         }

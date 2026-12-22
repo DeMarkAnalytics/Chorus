@@ -15,6 +15,10 @@ const documentSchema = z.object({
 const shareSchema = z.object({
   id: z.uuid(), documentId: z.uuid(), permission: z.literal("view"), expiresAt: z.iso.datetime(),
 });
+// A guest can have view access even when the same link grants signed-in users edit access.
+const viewResolution = z.object({
+  resolution: z.object({ documentId: z.uuid(), linkPermission: z.literal("view"), permission: z.literal("view") }),
+});
 const secretSchema = z.string().regex(/^[a-f0-9]{48}$/);
 const createdShare = z.object({ share: shareSchema, secret: secretSchema });
 const updatedShare = z.object({ share: shareSchema.extend({ permission: z.enum(["view", "edit"]) }) });
@@ -115,6 +119,8 @@ async function request<T>(ctx: ProviderContext, path: string, schema: z.ZodType<
       body: body && JSON.stringify(body),
     });
     if (response.ok || response.status === 409) data = await readMetadata(response);
+    // Release unused error bodies. A cleanup failure must not mask the HTTP status.
+    else await response.body?.cancel().catch(() => undefined);
   } catch {
     if (ctx.signal.aborted) throw new DesignProviderError("timeout", "OpenPencil timed out");
     throw upstream();
@@ -208,6 +214,27 @@ export function createOpenPencilProvider(): DesignProvider {
     },
     async closeEmbed(ctx, ref, grant) {
       await setExpiry(ctx, ref, grant, { expiresAt: new Date() });
+    },
+    async canReuseEmbed(ctx, ref, grant) {
+      const id = documentId(ctx, ref);
+      const [shareId, secret] = readGrant(grant);
+      const { baseUrl } = config(ctx);
+      // Cloud owners can change a share in place. Resolve it as a guest, never
+      // with the current writer's token. A failed check must not reveal the URL.
+      try {
+        const response = await fetch(baseUrl + "/api/shares/" + shareId + "/resolve", {
+          method: "POST", signal: ctx.signal, redirect: "error", cache: "no-store", credentials: "omit",
+          headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secret }),
+        });
+        if (response.status !== 200) {
+          await response.body?.cancel();
+          return false;
+        }
+        const result = viewResolution.safeParse(await readMetadata(response));
+        return result.success && result.data.resolution.documentId === id;
+      } catch {
+        return false;
+      }
     },
     async embedUrl(ctx, ref, grant) {
       if (ref.kind !== "file" || !grant) return null;

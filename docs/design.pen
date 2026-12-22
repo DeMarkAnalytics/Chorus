@@ -212168,6 +212168,266 @@
     },
     {
       "type": "frame",
+      "id": "ofbL0000",
+      "name": "Iso office layout option B mock — Light",
+      "x": 0,
+      "y": 68600,
+      "width": 2816,
+      "height": 802,
+      "layout": "none",
+      "fill": "#FAF8F4",
+      "clip": true,
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "ofbL0001",
+          "name": "Title",
+          "x": 32,
+          "y": 24,
+          "content": "Iso office layout — option B, L-shape, revised (light)",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 18,
+          "fontWeight": "700"
+        },
+        {
+          "type": "text",
+          "id": "ofbL0002",
+          "name": "Description",
+          "x": 32,
+          "y": 54,
+          "width": 2752,
+          "textGrowth": "fixed-width",
+          "content": "Option B, L-shape, revised after the layout review on PR #109 (2026-12-22). Real renders of the implemented layout in the Pixel workspace dialog, with the baked furniture and the shipped characters (the mock was approved on 2026-12-22 with placeholder furniture). Back-left wall: a framed, wall-mounted whiteboard every four tiles, each with a rug and six standing places in an arc. Back-right wall: one continuous book wall from the coffee point in the corner to the far end, with a ring of six reading seats (armchairs and beanbags) round a rug in front of each bay. Centre, behind a one-tile corridor: desks as benches of eight (four a side, every other bench shifted a tile), waiting stools in two rows facing each other across a rug, and the arcade as banks of three cabinets in teal, coral and mustard with an aisle between banks. Seats still depend only on zone and slot number, so nobody moves when the office grows; the room grows along both walls with headcount, and is an L once the library is longer than the centre is wide (above about 22 agents). Scale and zoom rules are unchanged.",
+          "fill": "#6B6B6B",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 12,
+          "fontWeight": "400"
+        },
+        {
+          "type": "text",
+          "id": "ofbL0003",
+          "name": "Before: the shipped grid, 20 agents caption",
+          "x": 32,
+          "y": 112,
+          "content": "Before: the shipped grid, 20 agents",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "ofbL0004",
+          "name": "Before: the shipped grid, 20 agents",
+          "x": 32,
+          "y": 140,
+          "width": 896,
+          "height": 504,
+          "cornerRadius": 8,
+          "clip": true,
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/pixel-workspace-iso-shipped-light.png",
+            "mode": "fill"
+          }
+        },
+        {
+          "type": "text",
+          "id": "ofbL0005",
+          "name": "Option B (L-shape, revised), 12 agents caption",
+          "x": 960,
+          "y": 112,
+          "content": "Option B (L-shape, revised), 12 agents",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "ofbL0006",
+          "name": "Option B (L-shape, revised), 12 agents",
+          "x": 960,
+          "y": 140,
+          "width": 896,
+          "height": 630,
+          "cornerRadius": 8,
+          "clip": true,
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/iso-office-layout-b-12-light.png",
+            "mode": "fill"
+          }
+        },
+        {
+          "type": "text",
+          "id": "ofbL0007",
+          "name": "Option B (L-shape, revised), 22 agents caption",
+          "x": 1888,
+          "y": 112,
+          "content": "Option B (L-shape, revised), 22 agents",
+          "fill": "#2C2C2C",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "ofbL0008",
+          "name": "Option B (L-shape, revised), 22 agents",
+          "x": 1888,
+          "y": 140,
+          "width": 896,
+          "height": 622,
+          "cornerRadius": 8,
+          "clip": true,
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/iso-office-layout-b-22-light.png",
+            "mode": "fill"
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "ofbD0000",
+      "name": "Iso office layout option B mock — Dark",
+      "x": 0,
+      "y": 69602,
+      "width": 2816,
+      "height": 802,
+      "layout": "none",
+      "fill": "#1C1A17",
+      "clip": true,
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "ofbD0001",
+          "name": "Title",
+          "x": 32,
+          "y": 24,
+          "content": "Iso office layout — option B, L-shape, revised (dark)",
+          "fill": "#ECE8E1",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 18,
+          "fontWeight": "700"
+        },
+        {
+          "type": "text",
+          "id": "ofbD0002",
+          "name": "Description",
+          "x": 32,
+          "y": 54,
+          "width": 2752,
+          "textGrowth": "fixed-width",
+          "content": "Option B, L-shape, revised after the layout review on PR #109 (2026-12-22). Real renders of the implemented layout in the Pixel workspace dialog, with the baked furniture and the shipped characters (the mock was approved on 2026-12-22 with placeholder furniture). Back-left wall: a framed, wall-mounted whiteboard every four tiles, each with a rug and six standing places in an arc. Back-right wall: one continuous book wall from the coffee point in the corner to the far end, with a ring of six reading seats (armchairs and beanbags) round a rug in front of each bay. Centre, behind a one-tile corridor: desks as benches of eight (four a side, every other bench shifted a tile), waiting stools in two rows facing each other across a rug, and the arcade as banks of three cabinets in teal, coral and mustard with an aisle between banks. Seats still depend only on zone and slot number, so nobody moves when the office grows; the room grows along both walls with headcount, and is an L once the library is longer than the centre is wide (above about 22 agents). Scale and zoom rules are unchanged.",
+          "fill": "#A09A90",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 12,
+          "fontWeight": "400"
+        },
+        {
+          "type": "text",
+          "id": "ofbD0007",
+          "name": "Before: the shipped grid, 20 agents caption",
+          "x": 32,
+          "y": 112,
+          "content": "Before: the shipped grid, 20 agents",
+          "fill": "#ECE8E1",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "ofbD0008",
+          "name": "Before: the shipped grid, 20 agents",
+          "x": 32,
+          "y": 140,
+          "width": 896,
+          "height": 504,
+          "cornerRadius": 8,
+          "clip": true,
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/pixel-workspace-iso-shipped-dark.png",
+            "mode": "fill"
+          }
+        },
+        {
+          "type": "text",
+          "id": "ofbD0003",
+          "name": "Option B (L-shape, revised), 12 agents caption",
+          "x": 960,
+          "y": 112,
+          "content": "Option B (L-shape, revised), 12 agents",
+          "fill": "#ECE8E1",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "ofbD0004",
+          "name": "Option B (L-shape, revised), 12 agents",
+          "x": 960,
+          "y": 140,
+          "width": 896,
+          "height": 630,
+          "cornerRadius": 8,
+          "clip": true,
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/iso-office-layout-b-12-dark.png",
+            "mode": "fill"
+          }
+        },
+        {
+          "type": "text",
+          "id": "ofbD0005",
+          "name": "Option B (L-shape, revised), 22 agents caption",
+          "x": 1888,
+          "y": 112,
+          "content": "Option B (L-shape, revised), 22 agents",
+          "fill": "#ECE8E1",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 13,
+          "fontWeight": "600"
+        },
+        {
+          "type": "frame",
+          "id": "ofbD0006",
+          "name": "Option B (L-shape, revised), 22 agents",
+          "x": 1888,
+          "y": 140,
+          "width": 896,
+          "height": 622,
+          "cornerRadius": 8,
+          "clip": true,
+          "fill": {
+            "type": "image",
+            "enabled": true,
+            "url": "images/iso-office-layout-b-22-dark.png",
+            "mode": "fill"
+          }
+        }
+      ]
+    },
+    {
+      "type": "frame",
       "id": "pxi110",
       "name": "Pixel Workspace Iso Characters — Meshy atlases, per-agent tint, 8 headings, name tags",
       "x": 7448,
