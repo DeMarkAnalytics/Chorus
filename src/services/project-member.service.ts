@@ -10,6 +10,7 @@
 // row. Cache invalidation and realtime events are published only after commit,
 // so a failed audit write can never leave an unannounced access change behind.
 
+import { DONE_VISIBLE_DAYS_ERROR, isDoneVisibleDays } from "@/lib/project-done-window";
 import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { ApiError } from "@/lib/api-handler";
@@ -31,6 +32,7 @@ import {
   type ProjectOperation,
   type ProjectVisibility,
 } from "@/services/project-access.service";
+import type { ProjectUpdateParams } from "@/services/project.service";
 import type { AuthContext } from "@/types/auth";
 import type { ProjectUpdateParams } from "@/services/project.service";
 import { lockProjectAccess, getProjectVisibilityPreview, assertAccessConfirmation } from "@/services/project-access-preview.service";
@@ -361,6 +363,9 @@ export async function setVisibility(
   auth: AuthContext, projectUuid: string, visibility: ProjectVisibility, confirmationToken?: string,
   settings: ProjectUpdateParams = {},
 ) {
+  if (settings.doneVisibleDays !== undefined && !isDoneVisibleDays(settings.doneVisibleDays)) {
+    throw badRequest(DONE_VISIBLE_DAYS_ERROR);
+  }
   if (!isProjectVisibility(visibility)) throw badRequest(`Invalid visibility: ${visibility}`);
   const principal = membershipPrincipal(auth);
   if (visibility === "private" && !principal) {

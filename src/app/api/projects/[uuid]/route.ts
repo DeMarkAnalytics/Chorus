@@ -3,11 +3,13 @@
 // UUID-Based Architecture: All operations use UUIDs
 // Access: GET viewer; PATCH settings / DELETE → manage_project; visibility → setVisibility (admin)
 
+import { DONE_VISIBLE_DAYS_ERROR, isDoneVisibleDays } from "@/lib/project-done-window";
 import { NextRequest } from "next/server";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
 import {
+  type ProjectUpdateParams,
   getProject,
   updateProject,
   deleteProject,
@@ -44,6 +46,7 @@ export const GET = withErrorHandler(async (request: NextRequest, context: RouteC
     uuid: project.uuid,
     name: project.name,
     description: project.description,
+    doneVisibleDays: project.doneVisibleDays,
     groupUuid: project.groupUuid,
     visibility: access.visibility,
     accessLevel: access.accessLevel,
@@ -81,6 +84,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
   const body = await parseBody<{
     name?: string;
     description?: string;
+    doneVisibleDays?: unknown;
     visibility?: unknown;
     confirmationToken?: string;
     requireDesign?: unknown;
@@ -98,6 +102,13 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
 
   if (body.description !== undefined) {
     updateData.description = body.description?.trim() || null;
+  }
+
+  if (body.doneVisibleDays !== undefined) {
+    if (!isDoneVisibleDays(body.doneVisibleDays)) {
+      return errors.validationError({ doneVisibleDays: DONE_VISIBLE_DAYS_ERROR });
+    }
+    updateData.doneVisibleDays = body.doneVisibleDays;
   }
 
   if (body.visibility !== undefined && !isProjectVisibility(body.visibility)) {
@@ -141,6 +152,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
     uuid: source.uuid,
     name: source.name,
     description: source.description,
+    doneVisibleDays: source.doneVisibleDays,
     visibility,
     ...(await getProjectDesignSettings(auth.companyUuid, uuid)),
     createdAt: source.createdAt.toISOString(),

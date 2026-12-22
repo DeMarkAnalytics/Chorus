@@ -177,6 +177,17 @@ describe("project-agent cwd request service", () => {
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 
+  it("rejects an invalid Done window before saving any project settings", async () => {
+    await expect(updateProjectWithAgentCwds({
+      companyUuid: "company-1",
+      userUuid: "user-1",
+      projectUuid: "project-1",
+      doneVisibleDays: 1.5,
+      agentCwds: { upserts: [], clears: [] },
+    })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
   it("updates metadata, cwd replacements, and explicit clears in one transaction", async () => {
     prismaMock.daemonDirectoryRequest.findFirst.mockResolvedValue({
       targetConnectionUuid: "conn-1",
@@ -197,6 +208,7 @@ describe("project-agent cwd request service", () => {
       projectUuid: "project-1",
       name: "Updated",
       description: null,
+      doneVisibleDays: 0,
       agentCwds: {
         upserts: [{
           agentUuid: "agent-1",
@@ -209,7 +221,7 @@ describe("project-agent cwd request service", () => {
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(prismaMock.project.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { uuid: "project-1" },
-      data: { name: "Updated", description: null },
+      data: { name: "Updated", description: null, doneVisibleDays: 0 },
     }));
     expect(prismaMock.projectAgentCwdPreference.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
