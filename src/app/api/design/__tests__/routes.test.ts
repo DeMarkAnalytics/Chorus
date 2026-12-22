@@ -17,6 +17,7 @@ const admin = { type: "user", companyUuid: company, actorUuid: "admin-1", worksp
 const projectAdmin = { type: "user", companyUuid: company, actorUuid: "padmin-1", workspaceAdmin: false };
 const regular = { type: "user", companyUuid: company, actorUuid: "user-1" };
 const agent = { type: "agent", companyUuid: company, actorUuid: "agent-1", roles: ["admin_agent"], permissions: ["document:write"], agentName: "A" };
+const designAdmin = { ...agent, permissions: ["design:read", "design:write", "design:admin"] };
 
 const ctx = { params: Promise.resolve({ providerId: "fake" }) };
 const noCtx = { params: Promise.resolve({}) };
@@ -51,8 +52,8 @@ describe("config routes", () => {
     expect(memoryPrisma.designPluginConfig.all()).toEqual([]);
   });
 
-  it("lets a workspace admin save config and returns validation errors as 422", async () => {
-    as(admin);
+  it.each([admin, designAdmin])("lets a design admin save config and returns validation errors as 422", async (auth) => {
+    as(auth);
     const ok = await putConfig(req("/api/design/config/fake", "PUT", { enabled: true, config: { mcpUrl: "https://mcp.example.com/a" } }), ctx);
     expect(ok.status).toBe(200);
     expect((await ok.json()).data).toMatchObject({ enabled: true, config: { mcpUrl: "https://mcp.example.com/a" } });
@@ -65,8 +66,9 @@ describe("config routes", () => {
 describe("credential routes", () => {
   it("denies member and designer credential changes", async () => {
     await enable();
-    for (const auth of [regular, { ...regular, designer: true }]) {
+    for (const auth of [regular, { ...regular, designer: true }, agent, { ...agent, permissions: ["design:write"] }]) {
       as(auth);
+      expect((await getCredential(req("/api/design/credentials/fake"), ctx)).status).toBe(403);
       expect((await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "write" }), ctx)).status).toBe(403);
       expect((await deleteCredential(req("/api/design/credentials/fake", "DELETE"), ctx)).status).toBe(403);
     }
@@ -75,7 +77,7 @@ describe("credential routes", () => {
 
   it("lets a workspace admin and an agent (Chorus API key context) set, read and revoke their own token", async () => {
     await enable();
-    for (const auth of [admin, agent]) {
+    for (const auth of [admin, designAdmin]) {
       as(auth);
       const put = await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "write" }), ctx);
       const text = await put.text();
@@ -94,7 +96,7 @@ describe("credential routes", () => {
   it("503 with a clear message and nothing stored when DESIGN_CREDENTIALS_KEY is unset", async () => {
     await enable();
     vi.stubEnv("DESIGN_CREDENTIALS_KEY", "");
-    as(agent);
+    as(designAdmin);
     const res = await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx);
     const text = await res.text();
     expect(res.status).toBe(503);
@@ -103,7 +105,7 @@ describe("credential routes", () => {
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 
-  it("only a workspace admin may list or revoke another actor's token", async () => {
+  it("only a design admin may list or revoke another actor's token", async () => {
     await enable();
     as({ ...regular, workspaceAdmin: true });
     await putCredential(req("/api/design/credentials/fake", "PUT", { token: TOKEN, scope: "read" }), ctx);
@@ -154,6 +156,8 @@ describe("GET /api/design/providers", () => {
 
   it("hides the connection of a disabled provider and rejects anonymous callers", async () => {
     as(agent);
+    expect((await getProviders(req("/api/design/providers"), noCtx)).status).toBe(403);
+    as({ ...agent, permissions: ["design:read"] });
     expect(JSON.parse(await (await getProviders(req("/api/design/providers"), noCtx)).text()).data.providers[0]).toMatchObject({ enabled: false, connection: null });
     as(null);
     expect((await getProviders(req("/api/design/providers"), noCtx)).status).toBe(401);

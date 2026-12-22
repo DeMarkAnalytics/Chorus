@@ -7,8 +7,8 @@ const user = (workspaceAdmin?: boolean): UserAuthContext => ({ type: "user", com
 const agent: AgentAuthContext = { type: "agent", companyUuid: "c", actorUuid: "a", roles: ["admin"], permissions: ["project:admin"], agentName: "x" };
 
 describe("design permissions", () => {
-  it("maps read/write to the interim document permissions", () => {
-    expect(DESIGN_PERMISSIONS).toEqual({ read: "document:read", write: "document:write" });
+  it("maps design actions to design permissions", () => {
+    expect(DESIGN_PERMISSIONS).toEqual({ read: "design:read", write: "design:write", admin: "design:admin" });
   });
 
   it("allows a workspace admin user", () => {
@@ -53,9 +53,9 @@ describe("requireDesignPermission", () => {
 
   it("requires the mapped permission for an agent", () => {
     const withPerms = (permissions: AgentAuthContext["permissions"]) => ({ ...agent, permissions });
-    expect(refuses(withPerms(["document:read"]), "read")).toBeNull();
-    expect(refuses(withPerms(["document:read"]), "write")).toBe(403);
-    expect(refuses(withPerms(["document:write"]), "write")).toBeNull();
+    expect(refuses(withPerms(["design:read"]), "read")).toBeNull();
+    expect(refuses(withPerms(["design:read"]), "write")).toBe(403);
+    expect(refuses(withPerms(["design:write"]), "write")).toBeNull();
     expect(refuses(withPerms(["project:admin"]), "read")).toBe(403);
   });
 

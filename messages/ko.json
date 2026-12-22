@@ -162,6 +162,13 @@
         "month": "개월",
         "dayOfWeek": "요일"
       },
+      "minutes": {
+        "add": "분 추가",
+        "confirm": "추가",
+        "remove": "{minute} 삭제",
+        "inputLabel": "분 (0-59)",
+        "invalid": "아직 선택하지 않은 0~59 사이의 정수를 입력하세요."
+      },
       "dayHint": "날짜와 요일 중 하나만 선택하세요. 하나를 선택하면 다른 하나는 매일로 바뀝니다."
     },
     "editor": {
@@ -512,6 +519,13 @@
     "asOf": "{time} 기준",
     "noLimitData": "보고되지 않음",
     "staleValue": "오래됨",
+    "effectiveState": "상태(가장 높은 기간)",
+    "worstCredential": "막대는 가장 높은 최신 자격 증명을 표시",
+    "markerSlow": "{percent}%에서 느림",
+    "markerStop": "{percent}%에서 중지",
+    "markerTooltip": "{label} · 출처: {source}",
+    "limitState": { "ok": "정상", "slow": "느림", "stop": "중지", "neutral": "측정값 없음" },
+    "limitSource": { "agent": "에이전트별", "global": "전역", "default": "기본값" },
     "notAvailable": "해당 없음",
     "credential": {
       "daemon": "데몬 토큰",
@@ -1218,6 +1232,16 @@
     "fetchingContent": "문서를 불러오는 중..."
   },
   "settings": {
+    "pixelView": {
+      "title": "Pixel View",
+      "description": "작업 공간 활동 보기에서 에이전트를 표시하는 방식을 선택합니다.",
+      "label": "평면 2D 보기",
+      "hint": "끄면 아이소메트릭 장면을 표시합니다. 켜면 구역을 평면 목록으로 표시하며, 더 가볍고 Canvas 없이도 작동합니다.",
+      "loading": "불러오는 중…",
+      "loadFailed": "이 설정을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.",
+      "saved": "저장했습니다.",
+      "failed": "저장하지 못했습니다. 다시 시도하세요."
+    },
     "teams": {
       "title": "에이전트 팀",
       "subtitle": "내 에이전트를 재사용 가능한 역할별 템플릿으로 구성합니다.",
@@ -1477,8 +1501,17 @@
     "checkins": "작업 {count}개"
   },
   "pixelCanvas": {
+    "zoneEmpty": "에이전트 없음",
+    "fallback": {
+      "canvas": "평면 보기로 전환했습니다: 이 브라우저에서는 아이소메트릭 장면을 그릴 수 없습니다.",
+      "sprites": "평면 보기로 전환했습니다: 일부 작업 공간 이미지를 불러오지 못했습니다.",
+      "render": "평면 보기로 전환했습니다: 아이소메트릭 장면에서 오류가 발생했습니다.",
+      "settingKept": "Pixel View 설정은 변경되지 않았습니다.",
+      "dismiss": "알림 닫기"
+    },
     "title": "워크스페이스",
     "zoneDesks": "책상",
+    "zoneWaiting": "대기실",
     "zoneLibrary": "도서관",
     "zoneWhiteboards": "화이트보드",
     "zoneArcade": "오락실",

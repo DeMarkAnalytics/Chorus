@@ -198,4 +198,23 @@ describe("iso/layout slots", () => {
     expect(layout.zones.workstation.slots[0]).toMatchObject({ seated: true, facing: "ne" });
     expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: false, facing: "sw" });
   });
+
+  it("stands whiteboard agents beside their board, clear of the wide panel of the row in front", () => {
+    const layout = buildLayout(22);
+    const boards = layout.props.filter((p) => p.kind === "board");
+    for (const slot of layout.zones.whiteboard.slots) {
+      const own = boards.find((b) => b.index === slot.index)!;
+      expect(slot).toMatchObject({ tx: own.tx - 1, ty: own.ty, seated: false, facing: "sw" });
+      // The zone divider on the presenter's side is the one behind them (the zone's left edge), never the one ahead.
+      expect(slot.tx).toBeLessThan(layout.zones.whiteboard.tx + layout.zones.whiteboard.w - 1);
+      expect(layout.walkable.has(tileKey(slot.tx, slot.ty))).toBe(true);
+      // No board sits in the slot's screen column (same gx - gy) within one tile in front of it.
+      for (const b of boards) {
+        for (let x = b.tx; x < b.tx + b.w; x++) {
+          const ahead = x + b.ty - (slot.tx + slot.ty);
+          if (x - b.ty === slot.tx - slot.ty) expect(ahead <= 0 || ahead > 2, `board ${b.id} hides ${slot.key}`).toBe(true);
+        }
+      }
+    }
+  });
 });

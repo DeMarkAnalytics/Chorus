@@ -48,18 +48,18 @@ it.skipIf(!connectionString)("serializes concurrent first writes and records eac
     const { uuid } = await db.agent.create({ data: { companyUuid, name: "test" } });
     await Promise.all([setCompanyDefault(admin, limit), setCompanyDefault(admin, { ...limit, weeklyStopPercent: 99 })]);
     expect(await db.agentSessionLimit.count({ where: { companyUuid } })).toBe(1);
-    const [first, second] = await db.activity.findMany({ where: { companyUuid }, orderBy: { id: "asc" } });
-    expect(first.value).toMatchObject({ oldValue: null });
-    expect(second.value).toMatchObject({ oldValue: (first.value as { newValue: unknown }).newValue });
+    const entries = await db.activity.findMany({ where: { companyUuid }, orderBy: { id: "asc" } });
+    // Whichever write wins the lock: four "set" entries, then one "changed" with the winner's value as old.
+    expect(entries.map(e => e.action)).toEqual([...Array(4).fill("session_limit_set"), "session_limit_changed"]);
+    const weeklyStop = entries[3].value as { newValue: number };
+    expect(entries[4].value).toMatchObject({ scope: "global", window: "weekly", kind: "stop", oldValue: weeklyStop.newValue });
     const effective = await getEffectiveLimit(companyUuid, uuid);
-    expect(second.value).toEqual(expect.objectContaining({ newValue: expect.objectContaining({
-      weeklyStopPercent: effective.weeklyStopPercent,
-    }) }));
+    expect(effective.weeklyStopPercent).toBe((entries[4].value as { newValue: number }).newValue);
     await setAgentLimit(admin, uuid, limit);
     expect(await getEffectiveLimit(companyUuid, uuid)).toEqual({ ...limit, source: "override" });
     await clearAgentLimit(admin, uuid);
     expect(await getEffectiveLimit(companyUuid, uuid)).toEqual(effective);
-    expect(await db.activity.count({ where: { companyUuid, projectUuid: null, actorUuid: admin.actorUuid } })).toBe(4);
+    expect(await db.activity.count({ where: { companyUuid, projectUuid: null, actorUuid: admin.actorUuid } })).toBe(5 + 4 + 4);
     await setAgentLimit(admin, uuid, limit);
     await db.agent.delete({ where: { uuid, companyUuid } });
     expect(await db.agentSessionLimit.findMany({ where: { companyUuid } })).toMatchObject([{ agentUuid: null }]);

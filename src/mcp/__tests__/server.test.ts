@@ -312,8 +312,7 @@ describe("MCP tool permission wiring", () => {
   describe("backward-compat: developer_agent preset (AC4)", () => {
     it("developer_agent with empty custom permissions sees exactly the 0.6.x developer tool set", () => {
       const registered = registeredFor([...ROLE_PRESETS.developer_agent]);
-      // document:read also exposes the two design read tools.
-      expect(registered).toEqual(new Set([...OLD_DEVELOPER_TOOLS, ...DESIGN_READ_TOOLS]));
+      expect(registered).toEqual(new Set(OLD_DEVELOPER_TOOLS));
     });
   });
 
@@ -387,7 +386,7 @@ describe("MCP tool permission wiring", () => {
         // idea:admin-gated (a directed reassignment/takeover). admin_agent
         // carries idea:admin; pm_agent (idea:write only) does not.
         "chorus_pm_assign_idea",
-        // Design plugins: document:read / document:write gated.
+        // Design plugins: design:read / design:write gated.
         ...DESIGN_READ_TOOLS,
         ...DESIGN_WRITE_TOOLS,
       ]);
@@ -408,14 +407,14 @@ describe("MCP tool permission wiring", () => {
   });
 
   describe("design tools", () => {
-    it("reads need document:read and writes need document:write", () => {
-      for (const name of DESIGN_READ_TOOLS) expect(TOOL_PERMISSIONS[name as keyof typeof TOOL_PERMISSIONS]).toBe("document:read");
-      for (const name of DESIGN_WRITE_TOOLS) expect(TOOL_PERMISSIONS[name as keyof typeof TOOL_PERMISSIONS]).toBe("document:write");
+    it("reads need design:read and writes need design:write", () => {
+      for (const name of DESIGN_READ_TOOLS) expect(TOOL_PERMISSIONS[name as keyof typeof TOOL_PERMISSIONS]).toBe("design:read");
+      for (const name of DESIGN_WRITE_TOOLS) expect(TOOL_PERMISSIONS[name as keyof typeof TOOL_PERMISSIONS]).toBe("design:write");
     });
 
-    it("a document:read agent sees only the read tools; document:write adds the rest", () => {
-      expect(registeredFor(["document:read"])).toEqual(new Set(DESIGN_READ_TOOLS));
-      const both = registeredFor(["document:read", "document:write"]);
+    it("a design:read agent sees only the read tools; design:write adds the rest", () => {
+      expect(registeredFor(["design:read"])).toEqual(new Set(DESIGN_READ_TOOLS));
+      const both = registeredFor(["design:read", "design:write"]);
       expect([...both].filter((n) => n.startsWith("chorus_design_")).sort()).toEqual([...DESIGN_READ_TOOLS, ...DESIGN_WRITE_TOOLS].sort());
     });
   });

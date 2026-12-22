@@ -94,6 +94,8 @@ export type ManifestStatus = "idle" | "loading" | "ready" | "failed";
  */
 export class ManifestProvider implements AssetProvider {
   status: ManifestStatus = "idle";
+  // URLs of frames the manifest lists that failed to load or decode. A missing manifest is not counted (no baked art shipped).
+  readonly failedFrames: string[] = [];
   private manifest?: SpriteManifest;
   private readonly images = new Map<string, CanvasImageSource>();
   private readonly dir: string;
@@ -139,6 +141,7 @@ export class ManifestProvider implements AssetProvider {
           this.images.set(f.src, await withTimeout(this.loadImage(url), this.timeoutMs));
         } catch (error) {
           this.warn(`Iso sprite ${url} failed to load; using placeholder art for it`, error);
+          this.failedFrames.push(url);
         }
       }),
     );

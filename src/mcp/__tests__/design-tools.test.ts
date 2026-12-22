@@ -15,7 +15,7 @@ type Handler = (input: Record<string, unknown>) => Promise<{ content: { text: st
 interface Registered { handler: Handler; inputSchema: z.ZodObject<z.ZodRawShape>; description: string }
 
 const AGENT_UUID = "11111111-1111-4111-8111-111111111111";
-const agentAuth = (permissions: AgentAuthContext["permissions"] = ["document:read", "document:write"]): AgentAuthContext => ({
+const agentAuth = (permissions: AgentAuthContext["permissions"] = ["design:read", "design:write", "document:write"]): AgentAuthContext => ({
   type: "agent", companyUuid: COMPANY, actorUuid: AGENT_UUID, agentName: "A", roles: [], permissions,
 });
 const asService = (a: AgentAuthContext) => a as never;
@@ -37,7 +37,7 @@ function tools(auth = agentAuth()) {
 
 const LINK_INPUT = { providerId: "fake", urlOrId: "abc", proposalUuid: "p1" };
 const AUTH_ROUTE = "PUT /api/design/credentials/[providerId]";
-const linkCredential = () => setOwnCredential(asService(agentAuth()), "fake", { token: "agent-secret-token", scope: "write" });
+const linkCredential = () => setOwnCredential(asService(agentAuth(["design:admin"])), "fake", { token: "agent-secret-token", scope: "write" });
 
 beforeEach(() => {
   resetWorld();
@@ -46,12 +46,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("registration", () => {
-  it("registers the five write tools only with document:write, and the two reads with document:read", () => {
+  it("registers the five write tools only with design:write, and the two reads with design:read", () => {
     expect([...tools().registered.keys()].sort()).toEqual([
       "chorus_design_create", "chorus_design_link", "chorus_design_list_links", "chorus_design_list_providers",
       "chorus_design_open_session", "chorus_design_snapshot", "chorus_design_unlink",
     ]);
-    expect([...tools(agentAuth(["document:read"])).registered.keys()].sort()).toEqual(["chorus_design_list_links", "chorus_design_list_providers"]);
+    expect([...tools(agentAuth(["design:read"])).registered.keys()].sort()).toEqual(["chorus_design_list_links", "chorus_design_list_providers"]);
     expect(tools(agentAuth(["task:write"])).registered.size).toBe(0);
   });
 
@@ -114,6 +114,8 @@ describe("credential handling", () => {
     expect(isError).toBe(true);
     expect(body).toMatchObject({ ok: false, code: "auth" });
     expect(body.message).toContain(AUTH_ROUTE);
+    expect(body.message).toContain("design:admin");
+    expect(body.message).toContain("same agent");
     expect(resolve).not.toHaveBeenCalled();
   });
 
@@ -144,7 +146,7 @@ describe("credential handling", () => {
   });
 
   it("treats an expired credential as missing", async () => {
-    await setOwnCredential(asService(agentAuth()), "fake", { token: "t", scope: "write", expiresAt: new Date(Date.now() + 60_000).toISOString() });
+    await setOwnCredential(asService(agentAuth(["design:admin"])), "fake", { token: "t", scope: "write", expiresAt: new Date(Date.now() + 60_000).toISOString() });
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3_600_000 });
     try {
       const { body } = await tools().call("chorus_design_link", LINK_INPUT);

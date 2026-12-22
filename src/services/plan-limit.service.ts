@@ -8,7 +8,8 @@ import logger from "@/lib/logger";
 import {
   CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow,
 } from "@/lib/plan-limit-constants";
-import { isOlderThanStale, staleReasonFor, type StaleReason } from "@/lib/plan-limit-state";
+import { getEffectiveLimits } from "./session-limit.service";
+import { agentLimitState, type AgentLimitState, isOlderThanStale, staleReasonFor, type StaleReason } from "@/lib/plan-limit-state";
 
 export const PLAN_LIMIT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
 // Tolerated reporter clock skew; a far-future observedAt would never turn stale.
@@ -377,7 +378,7 @@ interface PlanLimitReading {
 
 interface AgentPlanLimitsResult {
   generatedAt: string;
-  agents: Array<{ uuid: string; name: string; readings: PlanLimitReading[] }>;
+  agents: Array<AgentLimitState & { uuid: string; name: string; readings: PlanLimitReading[] }>;
 }
 
 export async function getAgentPlanLimitsForCaller({
@@ -396,9 +397,13 @@ export async function getAgentPlanLimitsForCaller({
     select: { uuid: true, name: true },
     orderBy: { name: "asc" },
   });
-  if (agentUuid && !agents.length) return { notFound: true };
+  if (!agents.length) return agentUuid ? { notFound: true } : { generatedAt, agents: [] };
 
-  const samples = await latestPlanLimitSamples(companyUuid, agents.map((a) => a.uuid), now);
+  const agentUuids = agents.map((a) => a.uuid);
+  const [samples, limits] = await Promise.all([
+    latestPlanLimitSamples(companyUuid, agentUuids, now),
+    getEffectiveLimits(companyUuid, agentUuids),
+  ]);
   const byAgent = Map.groupBy(samples, (sample) => sample.agentUuid);
   const aliases = parseAccountAliases(process.env[ACCOUNT_ALIASES_ENV]);
   return {
@@ -426,7 +431,7 @@ export async function getAgentPlanLimitsForCaller({
           staleReason,
         });
       }
-      return { uuid, name, readings };
+      return { uuid, name, readings, ...agentLimitState(readings, limits.get(uuid)!, now) };
     }),
   };
 }

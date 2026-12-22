@@ -171,7 +171,7 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     }
     expect((await db.proposal.findUniqueOrThrow({ where: { uuid: w.proposalUuid } })).status).toBe("approved");
 
-    const builder: AgentAuthContext = { type: "agent", companyUuid: w.companyUuid, actorUuid: "builder-agent", roles: ["developer_agent"], permissions: ["document:read"], agentName: "Builder" };
+    const builder: AgentAuthContext = { type: "agent", companyUuid: w.companyUuid, actorUuid: "builder-agent", roles: ["developer_agent"], permissions: ["design:read"], agentName: "Builder" };
     const links = await listLinks(builder, { proposalUuid: w.proposalUuid });
     expect(links).toHaveLength(2);
     for (const link of links) {

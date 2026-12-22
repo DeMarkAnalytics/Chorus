@@ -2,9 +2,10 @@ import type { ExternalAdminRelay } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { agentIcon } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
 import { InboundQueue } from "./inbound";
-import { agentIconUrl, externalEntityTypes, type ExternalAudit } from "./outbound";
+import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type SentMessage } from "./provider";
 import { DEPLOY_REMINDER, configuredSlackCompany } from "./routing";
 import { slackSettings } from "./slack-settings";
@@ -147,7 +148,7 @@ async function deliverAdminRelay(
       sent = await provider.send({
         destination: { channel, thread },
         displayName: agent.name,
-        iconUrl: agentIconUrl(agent.name),
+        ...agentIcon(agent.name),
         text,
         metadata: { type: "chorus_post", payload: { agentUuid, entityType, entityUuid, relayUuid: job.uuid } },
       });

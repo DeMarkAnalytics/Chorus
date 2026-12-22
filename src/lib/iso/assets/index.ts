@@ -41,14 +41,16 @@ export interface IsoAssets {
   provider: AssetProvider;
   // Resolves once the manifest and its frames are loaded or have failed; never rejects.
   ready: Promise<void>;
+  // Frame URLs the manifest listed that failed to load; read after `ready`. Empty without a manifest.
+  failedFrames: () => readonly string[];
 }
 
 /** Placeholder art immediately; with `manifest`, Meshy sprites replace it per asset as they load. */
 export function createAssetProvider(options: CreateAssetProviderOptions = {}): IsoAssets {
   const placeholder = new PlaceholderProvider({ createCanvas: options.createCanvas });
-  if (!options.manifest) return { provider: placeholder, ready: Promise.resolve() };
+  if (!options.manifest) return { provider: placeholder, ready: Promise.resolve(), failedFrames: () => [] };
   const m = options.manifest === true ? {} : options.manifest;
   const provider = new ManifestProvider({ manifestUrl: DEFAULT_MANIFEST_URL, ...m, fallback: placeholder });
-  return { provider, ready: provider.load() };
+  return { provider, ready: provider.load(), failedFrames: () => provider.failedFrames };
 }
 export { clipGraphemes } from "@/lib/iso/assets/text";
