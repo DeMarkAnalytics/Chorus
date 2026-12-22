@@ -434,7 +434,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await drainAdminRelays(provider, () => true);
     await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      destination: { channel }, displayName: "Bob", text: "@Slack Please confirm.",
+      destination: { channel }, displayName: "Bob", text: expect.stringContaining("\n\n@Slack Please confirm.\n\n"),
     }));
   }, 10_000);
 
@@ -640,8 +640,14 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await mention("@[Slack](agent:" + legacy.uuid + ") Following up.");
     await drainAdminRelays(provider, () => true);
     expect(await db.externalPost.count({ where: { companyUuid } })).toBe(2);
-    expect(send.mock.calls[0][0]).toMatchObject({ destination: { channel }, displayName: "Bob" });
-    expect(send.mock.calls[1][0]).toMatchObject({ destination: { channel, thread: root.thread }, displayName: "Bob" });
+    const taskUrl = "https://chorus.example.test/projects/" + projectUuid + "/tasks/" + taskUuid;
+    expect(send.mock.calls[0][0]).toMatchObject({
+      destination: { channel }, displayName: "Bob",
+      text: "*Bob* on task <" + taskUrl + "|External routing>:\n\n@Admin Please confirm.\n\n_Reply in this thread to answer Bob._",
+    });
+    expect(send.mock.calls[1][0]).toMatchObject({
+      destination: { channel, thread: root.thread }, displayName: "Bob", text: "@Slack Following up.",
+    });
     expect(await db.notification.count({ where: { companyUuid, recipientUuid: legacy.uuid } })).toBe(0);
     await receive("Yes", { thread: root.thread });
     const row = (await comments()).find(entry => entry.author.builtInKind === "external_comms")!;
