@@ -1,8 +1,9 @@
 // Placeholder art: blocks and shapes drawn in code, sized from the art-direction table so Meshy sprites swap in 1:1.
 
-import { DEFAULT_CAMERA, PX_PER_M } from "@/lib/iso/projection";
-import { parseHex, type Rgb } from "@/lib/iso/assets/color";
+import { DEFAULT_CAMERA, PX_PER_M, type Camera } from "@/lib/iso/projection";
+import { CHARCOAL, parseHex, shade, type Rgb } from "@/lib/iso/assets/color";
 import { drawContactShadow, drawPrism, type Prism } from "@/lib/iso/assets/draw";
+import { MOVES, type Facing8 } from "@/lib/iso/path";
 import type { AssetOptions, AssetProvider, CanvasFactory, Facing, Sprite } from "@/lib/iso/assets/types";
 
 // Frame classes from assets/iso/props/art-direction.json (style.frames), at DPR 1.
@@ -19,7 +20,7 @@ const C = {
   walnut: [0x8a, 0x5a, 0x3b],
   cream: [0xef, 0xe6, 0xd4],
   carpet: [0xa3, 0x9e, 0x93],
-  charcoal: [0x3a, 0x3a, 0x3c],
+  charcoal: CHARCOAL,
   teal: [0x3f, 0x8f, 0x8a],
   coral: [0xd0, 0x70, 0x5a],
   mustard: [0xd9, 0xa4, 0x41],
@@ -136,19 +137,8 @@ const CHAR_FRAME = { w: 192, h: 320, anchorY: 272 };
 const SKIN: Rgb = [0xe8, 0xc4, 0xa0];
 const DEFAULT_TINT: Rgb = [0xa3, 0x9e, 0x93];
 
-// Heading of each Facing8 as a unit vector in grid metres (gx+ runs down-right, gy+ down-left).
-const HEADING: Record<string, [number, number]> = {
-  se: [1, 0],
-  sw: [0, 1],
-  s: [Math.SQRT1_2, Math.SQRT1_2],
-  e: [Math.SQRT1_2, -Math.SQRT1_2],
-  w: [-Math.SQRT1_2, Math.SQRT1_2],
-  n: [-Math.SQRT1_2, -Math.SQRT1_2],
-  ne: [0, -1],
-  nw: [-1, 0],
-};
-
-const PROP_FACINGS = new Set<number>([0, 90, 180, 270]);
+// Heading of each Facing8 as a unit vector in grid metres, from the pathfinder's own move table.
+const HEADING = Object.fromEntries(MOVES.map((m) => [m.facing, [m.dx / Math.hypot(m.dx, m.dy), m.dy / Math.hypot(m.dx, m.dy)]])) as Record<Facing8, [number, number]>;
 
 /** Base kind of a variant id (`desk-b` -> `desk`); ids without a variant suffix are returned as they are. */
 export function baseAssetId(id: string): string {
@@ -178,6 +168,7 @@ function defaultCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanva
 export class PlaceholderProvider implements AssetProvider {
   private readonly createCanvas: CanvasFactory;
   private readonly cache = new Map<string, Sprite>();
+  private readonly tags = new Map<string, Sprite>();
   private measure?: CanvasRenderingContext2D;
 
   constructor(options: PlaceholderOptions = {}) {
@@ -186,18 +177,35 @@ export class PlaceholderProvider implements AssetProvider {
 
   get(id: string, facing: Facing, dpr: number, opts: AssetOptions = {}): Sprite {
     const d = Number.isFinite(dpr) && dpr > 0 ? Math.min(4, dpr) : 1;
-    const kind = id === "character" || id === "nametag" ? id : baseAssetId(id);
-    if (kind !== "character" && kind !== "nametag" && !SPECS[kind]) throw new Error(`Unknown iso asset id: ${id}`);
-    const label = kind === "nametag" ? (opts.label ?? "").slice(0, MAX_LABEL) : "";
-    const tint = kind === "character" ? parseHex(opts.tint, DEFAULT_TINT) : DEFAULT_TINT;
-    const key = [kind, kind === "nametag" ? "" : facing, d, kind === "character" ? tint.join(",") : "", label].join("|");
-    const hit = this.cache.get(key);
-    if (hit) return hit;
-    const sprite = kind === "character" ? this.character(facing, d, tint) : kind === "nametag" ? this.nameTag(label, d) : this.prop(kind, facing, d);
-    // Name tags are the only unbounded key space (one per label), so only they are evicted.
-    if (kind === "nametag" && this.cache.size >= MAX_TAGS) this.cache.delete(this.cache.keys().next().value as string);
-    this.cache.set(key, sprite);
-    return sprite;
+    const kind = baseAssetId(id);
+    if (kind === "nametag") return this.tag((opts.label ?? "").slice(0, MAX_LABEL), d);
+    if (kind === "character") {
+      const tint = parseHex(opts.tint, DEFAULT_TINT);
+      // A prop facing on a character draws as "s" (toward the camera).
+      const heading: Facing8 = typeof facing === "string" ? facing : "s";
+      return this.cached(`character|${heading}|${d}|${tint}`, () => this.character(heading, d, tint));
+    }
+    if (!SPECS[kind]) throw new Error(`Unknown iso asset id: ${id}`);
+    // Facings other than the four view angles (a Facing8 on a prop) draw as 0.
+    const turns = typeof facing === "number" ? facing / 90 : 0;
+    return this.cached(`${kind}|${turns}|${d}`, () => this.prop(kind, turns, d));
+  }
+
+  private cached(key: string, make: () => Sprite): Sprite {
+    let s = this.cache.get(key);
+    if (!s) this.cache.set(key, (s = make()));
+    return s;
+  }
+
+  // One tag per label is the only unbounded key space, so tags live in their own capped map.
+  private tag(label: string, dpr: number): Sprite {
+    const key = `${dpr}|${label}`;
+    let s = this.tags.get(key);
+    if (!s) {
+      if (this.tags.size >= MAX_TAGS) this.tags.delete(this.tags.keys().next().value as string);
+      this.tags.set(key, (s = this.nameTag(label, dpr)));
+    }
+    return s;
   }
 
   private surface(w: number, h: number, dpr: number) {
@@ -207,34 +215,33 @@ export class PlaceholderProvider implements AssetProvider {
     return { canvas, ctx };
   }
 
-  private prop(kind: string, facing: Facing, dpr: number): Sprite {
-    const spec = SPECS[kind];
-    const f = FRAMES[spec.frame];
+  // Draw one frame: the bitmap, the camera at this DPR and the base-centre anchor, then the sprite record.
+  private frame(f: { w: number; h: number; anchorY: number }, dpr: number, draw: (ctx: CanvasRenderingContext2D, camera: Camera, ox: number, oy: number) => void): Sprite {
     const { canvas, ctx } = this.surface(f.w, f.h, dpr);
     const ox = (f.w / 2) * dpr;
     const oy = f.anchorY * dpr;
-    const camera = { ...DEFAULT_CAMERA, pxPerM: PX_PER_M * dpr };
-    // Facings other than the four view angles (a Facing8 on a prop) draw as 0.
-    const turns = typeof facing === "number" && PROP_FACINGS.has(facing) ? facing / 90 : 0;
-    if (spec.shadow) drawContactShadow(ctx, spec.fw, spec.fd, camera, ox, oy);
-    for (const p of spec.boxes((turns * Math.PI) / 2).sort((a, b) => a.z0 - b.z0 || a.cx + a.cy - (b.cx + b.cy))) drawPrism(ctx, p, camera, ox, oy);
+    draw(ctx, { ...DEFAULT_CAMERA, pxPerM: PX_PER_M * dpr }, ox, oy);
     return { image: canvas, w: Math.round(f.w * dpr), h: Math.round(f.h * dpr), anchor: { x: ox, y: oy }, dpr, source: "placeholder" };
   }
 
-  private character(facing: Facing, dpr: number, tint: Rgb): Sprite {
-    const f = CHAR_FRAME;
-    const { canvas, ctx } = this.surface(f.w, f.h, dpr);
-    const ox = (f.w / 2) * dpr;
-    const oy = f.anchorY * dpr;
-    const camera = { ...DEFAULT_CAMERA, pxPerM: PX_PER_M * dpr };
-    const [hx, hy] = HEADING[typeof facing === "string" ? facing : "s"] ?? HEADING.s;
-    const rot = Math.atan2(hy, hx);
-    drawContactShadow(ctx, 0.5, 0.5, camera, ox, oy);
-    drawPrism(ctx, box(0, 0, 0.4, 0.3, 0, 0.9, tint, rot), camera, ox, oy);
-    drawPrism(ctx, box(0, 0, 0.3, 0.3, 0.9, 1.2, SKIN, rot), camera, ox, oy);
-    // The visor shows only when the character faces the camera (heading toward larger gx + gy).
-    if (hx + hy > 0.01) drawPrism(ctx, box(hx * 0.16, hy * 0.16, 0.04, 0.2, 1.0, 1.1, C.charcoal, rot), camera, ox, oy);
-    return { image: canvas, w: Math.round(f.w * dpr), h: Math.round(f.h * dpr), anchor: { x: ox, y: oy }, dpr, source: "placeholder" };
+  private prop(kind: string, turns: number, dpr: number): Sprite {
+    const spec = SPECS[kind];
+    return this.frame(FRAMES[spec.frame], dpr, (ctx, camera, ox, oy) => {
+      if (spec.shadow) drawContactShadow(ctx, spec.fw, spec.fd, camera, ox, oy);
+      for (const p of spec.boxes((turns * Math.PI) / 2).sort((a, b) => a.z0 - b.z0 || a.cx + a.cy - (b.cx + b.cy))) drawPrism(ctx, p, camera, ox, oy);
+    });
+  }
+
+  private character(heading: Facing8, dpr: number, tint: Rgb): Sprite {
+    return this.frame(CHAR_FRAME, dpr, (ctx, camera, ox, oy) => {
+      const [hx, hy] = HEADING[heading];
+      const rot = Math.atan2(hy, hx);
+      drawContactShadow(ctx, 0.5, 0.5, camera, ox, oy);
+      drawPrism(ctx, box(0, 0, 0.4, 0.3, 0, 0.9, tint, rot), camera, ox, oy);
+      drawPrism(ctx, box(0, 0, 0.3, 0.3, 0.9, 1.2, SKIN, rot), camera, ox, oy);
+      // The visor shows only when the character faces the camera (heading toward larger gx + gy).
+      if (hx + hy > 0.01) drawPrism(ctx, box(hx * 0.16, hy * 0.16, 0.04, 0.2, 1.0, 1.1, C.charcoal, rot), camera, ox, oy);
+    });
   }
 
   // The tag's anchor is its bottom centre, so the scene places it above the character's head.
@@ -246,7 +253,7 @@ export class PlaceholderProvider implements AssetProvider {
     const w = Math.max(24 * dpr, Math.ceil(textW + 12 * dpr));
     const h = Math.round(20 * dpr);
     const { canvas, ctx } = this.surface(w / dpr, h / dpr, dpr);
-    ctx.fillStyle = "#3A3A3C";
+    ctx.fillStyle = shade(CHARCOAL, 1);
     ctx.globalAlpha = 0.85;
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;

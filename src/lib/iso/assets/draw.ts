@@ -1,7 +1,7 @@
 // Prism drawing for placeholder art: shaded boxes in grid metres, projected with the scene camera.
 
 import { gridToScreen, type Camera } from "@/lib/iso/projection";
-import { shade, type Rgb } from "@/lib/iso/assets/color";
+import { CHARCOAL, shade, type Rgb } from "@/lib/iso/assets/color";
 
 // Face shading from the art direction (drawnFaceShading): top 1, left (+gy side) 0.88, right (+gx side) 0.72.
 const TOP = 1;
@@ -53,15 +53,14 @@ export function drawPrism(ctx: CanvasRenderingContext2D, p: Prism, camera: Camer
     ctx.fill();
   };
   // The camera looks along (-1, -1), so a side faces it when its normal points toward larger gx + gy.
-  const visible = sides(p).filter((f) => f.nx + f.ny > 1e-9);
-  for (const f of visible) {
+  const all = sides(p);
+  for (const f of all.filter((s) => s.nx + s.ny > 1e-9)) {
     // t runs -1 (pure +gx side) to 1 (pure +gy side), which maps onto the right and left shades.
-    const t = (f.ny - f.nx) / Math.SQRT2;
-    const k = (LEFT + RIGHT) / 2 + ((LEFT - RIGHT) / 2) * Math.max(-1, Math.min(1, t * Math.SQRT2));
+    const t = Math.max(-1, Math.min(1, f.ny - f.nx));
+    const k = (LEFT + RIGHT) / 2 + ((LEFT - RIGHT) / 2) * t;
     poly([pt(f.a.gx, f.a.gy, p.z0), pt(f.b.gx, f.b.gy, p.z0), pt(f.b.gx, f.b.gy, p.z1), pt(f.a.gx, f.a.gy, p.z1)], shade(p.colour, k));
   }
-  const top = sides(p).map((f) => pt(f.a.gx, f.a.gy, p.z1));
-  poly(top, shade(p.colour, TOP));
+  poly(all.map((f) => pt(f.a.gx, f.a.gy, p.z1)), shade(p.colour, TOP));
 }
 
 /** Soft ellipse on the floor under a footprint (the art direction draws contact shadows in the renderer). */
@@ -70,7 +69,7 @@ export function drawContactShadow(ctx: CanvasRenderingContext2D, w: number, d: n
   const b = gridToScreen(w / 2, -d / 2, 0, camera);
   ctx.save();
   ctx.globalAlpha = 0.3;
-  ctx.fillStyle = "#3A3A3C";
+  ctx.fillStyle = shade(CHARCOAL, 1);
   ctx.beginPath();
   ctx.ellipse(ox, oy, 0.8 * Math.max(Math.abs(a.sx), Math.abs(b.sx)), 0.8 * Math.max(Math.abs(a.sy), Math.abs(b.sy)), 0, 0, Math.PI * 2);
   ctx.fill();

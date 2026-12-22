@@ -133,6 +133,18 @@ describe("PlaceholderProvider", () => {
     expect(canvases.length).toBeGreaterThan(300);
   });
 
+  it("evicts only name tags and shares one sprite between equivalent facings", () => {
+    const { provider } = setup();
+    const desk = provider.get("desk-a", 0, 1);
+    const char = provider.get("character", "s", 1, { tint: "#E06C75" });
+    for (let i = 0; i < 300; i++) provider.get("nametag", 0, 1, { label: `agent-${i}` });
+    expect(provider.get("desk-a", 0, 1)).toBe(desk);
+    expect(provider.get("character", "s", 1, { tint: "#E06C75" })).toBe(char);
+    expect(provider.get("desk-a", "se", 1)).toBe(desk);
+    expect(provider.get("desk-b", 0, 1)).toBe(provider.get("desk-c", 0, 1));
+    expect(provider.get("character", 0, 1, { tint: "#E06C75" })).toBe(char);
+  });
+
   it("clamps a bad DPR to 1 and caps a huge one", () => {
     const { provider } = setup();
     expect(provider.get("wait-a", 0, Number.NaN).dpr).toBe(1);

@@ -9,8 +9,11 @@ export function parseHex(hex: string | undefined, fallback: Rgb): Rgb {
   return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
 }
 
+export const CHARCOAL: Rgb = [0x3a, 0x3a, 0x3c];
+
+const scale = (v: number, k: number) => Math.max(0, Math.min(255, Math.round(v * k)));
+
 /** `rgb()` string of `c` with each channel scaled by `k` (clamped). */
 export function shade(c: Rgb, k: number): string {
-  const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
-  return `rgb(${f(c[0])},${f(c[1])},${f(c[2])})`;
+  return `rgb(${scale(c[0], k)},${scale(c[1], k)},${scale(c[2], k)})`;
 }
