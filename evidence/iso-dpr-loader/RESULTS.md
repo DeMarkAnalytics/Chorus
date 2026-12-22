@@ -53,7 +53,7 @@ The scene only renders in the workspace dialog, which is at most 896 CSS px wide
 Consequences at DPR 2:
 
 - Before this change both scales were downloaded and the 1x frames were drawn. The 2x frames were never drawn.
-- With this change only the 2x frames are downloaded, and they are drawn at 5% of their size (20 agents).
+- With this change only the 2x frames are downloaded, and they are drawn at 11% of their size (20 agents; measured 0.108 device px per source px).
 - The picture is the same to the eye: `compare-dpr2-before-top-after-bottom.png` (before is from the 20-agent evidence at `238d7a59`; agents sit in different places because seating differs by run).
 - Drawing the 2x frames costs more on this software renderer. Time inside the frame callback, 95th percentile over 10 s idle with 20 agents, three alternating runs each:
 
