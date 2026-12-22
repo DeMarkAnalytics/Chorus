@@ -183,6 +183,27 @@ describe('prepareDoc local edits', () => {
     await expect(prepareDoc(await load(), { sizing: HALF, localEdit: edit({ op: 'alignNormals' }) })).rejects.toThrow(/no normal needed/);
   });
 
+  it('closes a gap with a quad of two triangles that takes one texel', async () => {
+    const quad = { op: 'addQuad', corners: [[0.2, 0.1, 0.1], [0.2, 0.1, -0.1], [0.2, 0.3, -0.1], [0.2, 0.3, 0.1]], uv: [0.25, 0.75] };
+    const borrow = { op: 'borrowTexel', match: { min: [-1, -0.01, -1], max: [1, 0.02, 1] }, uv: [0.25, 0.75], faces: 14 }; // leaves the mesh unindexed
+    for (const steps of [[quad], [borrow, quad]]) {
+      const doc = await load();
+      await prepareDoc(doc, { sizing: HALF, localEdit: edit(...steps) });
+      expect(glbStats(doc).tris).toBe(26);
+      const prim = doc.getRoot().listMeshes()[0].listPrimitives()[0], n = prim.getAttribute('POSITION').getCount();
+      const last = (semantic) => Array.from({ length: 6 }, (_, i) => prim.getAttribute(semantic).getElement(n - 6 + i, []).map((v) => +v.toFixed(4)));
+      expect(last('POSITION')).toEqual([0, 1, 2, 0, 2, 3].map((i) => quad.corners[i]));
+      expect(last('NORMAL')).toEqual(Array(6).fill([1, 0, 0]));
+      expect(last('TEXCOORD_0')).toEqual(Array(6).fill(quad.uv));
+      if (prim.getIndices()) expect([...prim.getIndices().getArray().slice(-6)]).toEqual([0, 1, 2, 3, 4, 5].map((i) => n - 6 + i));
+    }
+    const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit({ ...quad, ...step }) });
+    await expect(run({ corners: [[0.6, 0.1, 0.1], ...quad.corners.slice(1)] })).rejects.toThrow(/four corners inside the model bounds/);
+    await expect(run({ corners: quad.corners.slice(1) })).rejects.toThrow(/four corners inside the model bounds/);
+    await expect(run({ corners: [quad.corners[0], quad.corners[0], quad.corners[0], quad.corners[3]] })).rejects.toThrow(/no area/);
+    await expect(run({ uv: [0.25, 1.5] })).rejects.toThrow(/uv must be two numbers from 0 to 1/);
+  });
+
   it('fails when a step matches nothing or the wrong thing', async () => {
     const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit(step) });
     await expect(run({ ...RECOLOUR, match: { ...RECOLOUR.match, hue: [200, 220] } })).rejects.toThrow(/no texel matched/);

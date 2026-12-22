@@ -1,6 +1,6 @@
 // The scripted steps between a raw Meshy GLB and iso:optimize, driven only by an asset's manifest entry (iso:optimize --prepare):
 //   sizing          rotate and scale the model to its art-direction size, standing on y = 0 and centred on x/z
-//   localEdit.steps zero-credit repairs, in order: recolour, repaint (both optionally bounded by a UV rectangle), borrowTexel, alignNormals, dropComponent
+//   localEdit.steps zero-credit repairs, in order: recolour, repaint (both optionally bounded by a UV rectangle), borrowTexel, alignNormals, dropComponent, addQuad
 import { getBounds } from '@gltf-transform/core';
 import { compactPrimitive, prune, transformMesh, unweld, weld } from '@gltf-transform/functions';
 import sharp from 'sharp';
@@ -161,6 +161,30 @@ const OPS = {
     const { min, max } = getBounds(doc.getRoot().listScenes()[0]);
     transformMesh(mesh, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -(min[0] + max[0]) / 2, -min[1], -(min[2] + max[2]) / 2, 1]);
     await doc.transform(prune());
+  },
+  // Closes a see-through gap between parts with a flat quad: two triangles over `corners` (four points in order around it; m, after sizing),
+  // coloured by the single texel at `uv`. The corners must lie inside the model's bounds, so the quad cannot change its size.
+  addQuad: async (doc, { corners, uv }) => {
+    const [mesh, ...more] = doc.getRoot().listMeshes(), prim = mesh.listPrimitives()[0];
+    if (more.length || mesh.listPrimitives().length !== 1) throw new Error('addQuad: needs a single mesh with one primitive');
+    const { min, max } = getBounds(doc.getRoot().listScenes()[0]);
+    if (!(Array.isArray(corners) && corners.length === 4 && corners.every((c) => c.length === 3 && c.every((v, a) => v >= min[a] && v <= max[a])))) throw new Error('addQuad: needs four corners inside the model bounds');
+    if (!(uv?.length === 2 && uv.every((v) => v >= 0 && v <= 1))) throw new Error('addQuad: uv must be two numbers from 0 to 1');
+    const [a, b, c] = corners, e = b.map((x, k) => x - a[k]), f = c.map((x, k) => x - a[k]);
+    const cross = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], len = Math.hypot(...cross);
+    if (!len) throw new Error('addQuad: the corners have no area');
+    const verts = [0, 1, 2, 0, 2, 3].map((i) => corners[i]);
+    const values = { POSITION: (i) => verts[i], NORMAL: () => cross.map((x) => x / len), TEXCOORD_0: () => uv };
+    const first = prim.getAttribute('POSITION').getCount();
+    for (const semantic of prim.listSemantics()) {
+      if (!values[semantic]) throw new Error(`addQuad: vertex attribute ${semantic} is not handled`);
+      const acc = prim.getAttribute(semantic), old = acc.getArray(), grown = new old.constructor(old.length + verts.length * acc.getElementSize());
+      grown.set(old);
+      acc.setArray(grown);
+      verts.forEach((_, i) => acc.setElement(first + i, values[semantic](i)));
+    }
+    const indices = prim.getIndices();
+    if (indices) indices.setArray(Uint32Array.from([...indices.getArray(), ...verts.map((_, i) => first + i)]));
   },
 };
 

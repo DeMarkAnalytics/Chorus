@@ -30,10 +30,10 @@
         "sha256": "3ba63af2c1af03da419557794ddf893be8d911724deffeee5ef774243022a894"
       },
       "committed": {
-        "bytes": 147536,
+        "bytes": 147240,
         "tris": 2934,
         "texture": 1024,
-        "sha256": "6550e7296227f3dc251a0989e877c31f48e8ae4604a91aa986cccd78700fbb15"
+        "sha256": "c182f09c8767f37d82ad7b8cf1337ad0a8999541af5fb4f1afdacbefb097fae0"
       },
       "footprint": {
         "w": 1,
@@ -60,8 +60,8 @@
       },
       "localEdit": {
         "credits": 0,
-        "what": "the near-black screen repainted flat screen teal #22403E; the bright cyan marquee and buttons recoloured to muted teal #3F8F8A; the pale cyan joystick ball and button caps recoloured to cream #EFE6D4",
-        "why": "Meshy textured the screen black, the marquee bright cyan and the joystick ball pale cyan, all outside the palette",
+        "what": "the near-black screen repainted flat screen teal #22403E; the bright cyan marquee and buttons recoloured to muted teal #3F8F8A; the pale cyan joystick ball and button caps recoloured to cream #EFE6D4; the bright red buttons recoloured to coral #D0705A",
+        "why": "Meshy textured the screen black, the marquee bright cyan, the joystick ball pale cyan and some buttons bright red, all outside the palette",
         "steps": [
           {
             "op": "repaint",
@@ -96,6 +96,20 @@
             },
             "to": "#EFE6D4",
             "referenceValue": 0.95,
+            "maxShade": 1
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                330,
+                25
+              ],
+              "minSaturation": 0.3,
+              "minValue": 0.2
+            },
+            "to": "#D0705A",
+            "referenceValue": 0.8,
             "maxShade": 1
           }
         ]
@@ -276,10 +290,10 @@
         "sha256": "96a2ff8e6f1023213c0af556cd0cf414f461ac26b6cc59c40a4f3f248c79b5d4"
       },
       "committed": {
-        "bytes": 150356,
+        "bytes": 150284,
         "tris": 2902,
         "texture": 1024,
-        "sha256": "840dc3bf643e45616c3c3ee21cb3f52a57dbef90de5f49924a33a3fe3c8f8692"
+        "sha256": "35a15cdfda726d4b40495f8e1e0a6a9b1601b176663bf479de48649abc821a2f"
       },
       "footprint": {
         "w": 1,
@@ -306,8 +320,8 @@
       },
       "localEdit": {
         "credits": 0,
-        "what": "the bright cyan marquee recoloured to mustard #D9A441, the variant's accent; the bright cyan screen recoloured to screen teal #22403E",
-        "why": "Meshy textured them bright cyan, outside the palette; a marquee in the screen's colour reads as one block with it",
+        "what": "the bright cyan marquee recoloured to mustard #D9A441, the variant's accent; the bright cyan screen recoloured to screen teal #22403E; the bright red buttons recoloured to coral #D0705A",
+        "why": "Meshy textured the marquee and screen bright cyan and the buttons bright red, outside the palette; a marquee in the screen's colour reads as one block with it",
         "steps": [
           {
             "op": "recolour",
@@ -346,6 +360,20 @@
             "to": "#22403E",
             "referenceValue": 0.9,
             "maxShade": 1
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                335,
+                12
+              ],
+              "minSaturation": 0.4,
+              "minValue": 0.2
+            },
+            "to": "#D0705A",
+            "referenceValue": 0.98,
+            "maxShade": 1
           }
         ]
       },
@@ -372,9 +400,10 @@
       "seed": null,
       "attempts": 2,
       "raw": {
-        "bytes": 1869704,
+        "bytes": 1886192,
         "tris": 2661,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "7c144797d159e5847f09af1ba05a1483b84ac9fc3bd2d492c10637c33ea5dc59"
       },
       "committed": {
         "bytes": 209100,
@@ -438,15 +467,16 @@
       "seed": null,
       "attempts": 2,
       "raw": {
-        "bytes": 1916588,
+        "bytes": 1934884,
         "tris": 2959,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "a3bf89c72c5a51fb268743f320ea23921dec8f1a96afa4eaa7401a3d242e0025"
       },
       "committed": {
-        "bytes": 207848,
+        "bytes": 207272,
         "tris": 2959,
         "texture": 1024,
-        "sha256": "9073e5b837aa9be677f2cb40d58bfd16766587c4eaa404bd907fae413050ed8b"
+        "sha256": "6b711d77c5217421820c9662e72f6b1d3f622e6bab89aacb25f585537c77b602"
       },
       "footprint": {
         "w": 2,
@@ -471,8 +501,57 @@
           0.494
         ]
       },
+      "localEdit": {
+        "credits": 0,
+        "what": "the script-like lettering and the small boxed mark on the marker painted over in the marker body's white",
+        "why": "Meshy wrote on the marker; the style rules allow no text or logos",
+        "steps": [
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 250,
+              "uv": {
+                "min": [
+                  0.8887,
+                  0.9766
+                ],
+                "max": [
+                  0.9238,
+                  0.9961
+                ]
+              }
+            },
+            "to": "#FEFEFE"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 250,
+              "uv": {
+                "min": [
+                  0.5576,
+                  0.8164
+                ],
+                "max": [
+                  0.583,
+                  0.833
+                ]
+              }
+            },
+            "to": "#FEFEFE"
+          }
+        ]
+      },
       "meshyGlbBytes": 1934884,
       "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "retexture": {
+        "textureOnly": true,
+        "credits": 10,
+        "kept": "new",
+        "firstRefineTaskId": "01a29bc1-01ef-763c-9241-ae087f24027f",
+        "retextureTaskId": "01a29bc5-0d7d-719e-8155-1991c5cb59ec",
+        "why": "writing surface textured as a grey, smudged chalkboard"
+      },
       "discarded": [
         {
           "attempt": 1,
@@ -481,15 +560,7 @@
           "credits": 15,
           "why": "portrait door-like board: 1.16 m wide vs 2.0 m"
         }
-      ],
-      "retexture": {
-        "textureOnly": true,
-        "credits": 10,
-        "kept": "new",
-        "firstRefineTaskId": "01a29bc1-01ef-763c-9241-ae087f24027f",
-        "retextureTaskId": "01a29bc5-0d7d-719e-8155-1991c5cb59ec",
-        "why": "writing surface textured as a grey, smudged chalkboard"
-      }
+      ]
     },
     "chair-a": {
       "prompt": "Stylized low-poly office task chair with a five-star wheeled base, teal fabric seat and backrest #3F8F8A, charcoal frame and base #3A3A3C. Simple bevelled shapes, soft matte materials, warm office palette: muted teal #3F8F8A, charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.6 x 0.6 x 1.0 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
@@ -511,9 +582,10 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 2801952,
+        "bytes": 2820676,
         "tris": 3029,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "9d4401a559d55b4c098f96ba8863fb189da784fd0e65b0c831c26af5b2fa197f"
       },
       "committed": {
         "bytes": 242540,
@@ -567,9 +639,10 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 2379292,
+        "bytes": 2397908,
         "tris": 3009,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "d026ade6aecf036a1fc9b24042dab98bd990f8d7e52a228751f2fd038e43df51"
       },
       "committed": {
         "bytes": 220704,
@@ -690,15 +763,16 @@
       "seed": null,
       "attempts": 3,
       "raw": {
-        "bytes": 1986304,
+        "bytes": 2003168,
         "tris": 2714,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "928c6b08df9d1a1738e0a6a128fd27745c9afacadd57748daf210db5661d91c5"
       },
       "committed": {
-        "bytes": 189384,
-        "tris": 2714,
+        "bytes": 188072,
+        "tris": 2716,
         "texture": 1024,
-        "sha256": "e03afaf1d44d59ad991a287410afce1aa9ffcb62b52f539842b9055f68966b72"
+        "sha256": "905df8a9c8a2c8c344c5ce0a0b5dc9b6257e43950714e9454532ec28b95b8884"
       },
       "footprint": {
         "w": 1,
@@ -721,6 +795,110 @@
           0.668,
           0.857,
           0.5
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the near-black texels on the back, both sides and the top of the upper cabinet repainted in its wood colour; the slit between the right side wall and the upper cabinet closed with a wood quad",
+        "why": "Meshy left black gashes on the back of the upper cabinet (seen at 180 and 270 degrees) and a see-through slit above the right side wall (seen at 270 degrees)",
+        "steps": [
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 100,
+              "uv": {
+                "min": [
+                  0.7391,
+                  0.7399
+                ],
+                "max": [
+                  0.8224,
+                  1
+                ]
+              }
+            },
+            "to": "#9B643D"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 100,
+              "uv": {
+                "min": [
+                  0.5295,
+                  0.0488
+                ],
+                "max": [
+                  0.6819,
+                  0.1324
+                ]
+              }
+            },
+            "to": "#9B643D"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 100,
+              "uv": {
+                "min": [
+                  0.5885,
+                  0.7399
+                ],
+                "max": [
+                  0.6033,
+                  1
+                ]
+              }
+            },
+            "to": "#9B643D"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 100,
+              "uv": {
+                "min": [
+                  0.2753,
+                  0.0376
+                ],
+                "max": [
+                  0.2901,
+                  0.1209
+                ]
+              }
+            },
+            "to": "#9B643D"
+          },
+          {
+            "op": "addQuad",
+            "corners": [
+              [
+                0.308,
+                0.645,
+                -0.21
+              ],
+              [
+                0.308,
+                0.645,
+                0.127
+              ],
+              [
+                0.308,
+                0.668,
+                0.127
+              ],
+              [
+                0.308,
+                0.668,
+                -0.21
+              ]
+            ],
+            "uv": [
+              0.79,
+              0.88
+            ]
+          }
         ]
       },
       "meshyGlbBytes": 2003168,
@@ -760,9 +938,10 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 1354816,
+        "bytes": 1373988,
         "tris": 3107,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "1c336acb98a4902796df6127c17abc56d0dd98f8036cef9984da923363934faa"
       },
       "committed": {
         "bytes": 146900,
@@ -1216,9 +1395,10 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 2714092,
+        "bytes": 2732568,
         "tris": 2987,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "d3a8a249d3b14b9cf06c9209f656716af3ac6767995c458fc21badd98300fc78"
       },
       "committed": {
         "bytes": 168944,
@@ -1272,9 +1452,10 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 2363204,
+        "bytes": 2382724,
         "tris": 3155,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "d247417db45ce34c5a1ae53f8897df2f83030f8801a6ffcb0c117c0a296fc515"
       },
       "committed": {
         "bytes": 130200,
@@ -1328,9 +1509,10 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 2181344,
+        "bytes": 2198508,
         "tris": 2759,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "b0bd121d4f7015b705d83ad73061a7d6ca7b2f6abb98b4bd7dfbced9573a341d"
       },
       "committed": {
         "bytes": 193584,
@@ -1470,9 +1652,10 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 2281908,
+        "bytes": 2300364,
         "tris": 2990,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "0c7ee150be072d52c3e722280a4c0fdde8235952298c3689761ccffbbd42b827"
       },
       "committed": {
         "bytes": 242192,
@@ -1526,9 +1709,10 @@
       "seed": null,
       "attempts": 2,
       "raw": {
-        "bytes": 3212548,
+        "bytes": 3230348,
         "tris": 2874,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "7c8b72e521006e45669db5012bda40714a2a5d7a3847c844dff6c0fe9f56e9f4"
       },
       "committed": {
         "bytes": 292068,
@@ -1591,9 +1775,10 @@
       "seed": null,
       "attempts": 4,
       "raw": {
-        "bytes": 2663260,
+        "bytes": 2681792,
         "tris": 3000,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "1e303f730ae8305fae1b4765dabad8c182dd39778cc962cc4f395d85ac62abf5"
       },
       "committed": {
         "bytes": 222952,
@@ -1673,9 +1858,10 @@
       "seed": null,
       "attempts": 2,
       "raw": {
-        "bytes": 2680824,
+        "bytes": 2699556,
         "tris": 3028,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "2f15ca75dc9025091ff80655142c884bb06d29247dd238cf02ec4afbac89ccd3"
       },
       "committed": {
         "bytes": 204332,
@@ -1738,15 +1924,16 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 1703560,
+        "bytes": 1723032,
         "tris": 3154,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "b4b65ebd73c301afbef5f07a5de4feaa41f25d0b152be415044160b54155c69e"
       },
       "committed": {
-        "bytes": 128580,
+        "bytes": 103764,
         "tris": 2940,
         "texture": 1024,
-        "sha256": "fe451150db0b66502b3c0d35f572da021525600dd2a46d348bc1dc77702ce493"
+        "sha256": "6b2ff3022d81939578641c867f3b066b727e78a4228ce1a71a7cb0d97bf4a24a"
       },
       "footprint": {
         "w": 1,
@@ -1769,6 +1956,27 @@
           0.5,
           0.215,
           0.499
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the bright red pouf recoloured to coral #D0705A, keeping its shading",
+        "why": "Meshy textured the pouf bright red, outside the palette",
+        "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                340,
+                15
+              ],
+              "minSaturation": 0.4,
+              "minValue": 0.5
+            },
+            "to": "#D0705A",
+            "referenceValue": 0.9882,
+            "maxShade": 1
+          }
         ]
       },
       "meshyGlbBytes": 1723032,
