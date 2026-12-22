@@ -16,13 +16,8 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { dedup, prune, textureCompress } from '@gltf-transform/functions';
 import { CAPS, glbStats, makeIO, parseArgs, sha256 } from './lib.mjs';
+import { greyWeight } from './clothing.mjs';
 
-const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-// Weight of a texel in the clothing cluster: 1 for a neutral mid-to-light grey, 0 for saturated or dark texels.
-const greyWeight = (r, g, b) => {
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0, lum = (r + g + b) / 3;
-  return smoothstep(55, 85, lum) * (1 - smoothstep(0.1, 0.2, sat));
-};
 
 // Returns the lifted image plus the clothing-cluster mean before and after (texels with weight 1).
 export async function liftGrey(image, target) {
