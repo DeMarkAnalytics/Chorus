@@ -17,6 +17,7 @@ export interface InboundDelivery {
 }
 
 interface InboundDeliveryResult {
+  commentUuids?: string[];
   publish?: () => Promise<void>;
   countAsActivity?: boolean;
   feedback?: { text: string; thread?: string };
@@ -221,7 +222,7 @@ export class InboundQueue {
           await tx.externalInboundEvent.update({
             where: { provider_channel_ts: { provider, channel, ts } },
             data: {
-              status: "delivered", attempts: { increment: 1 }, retryAt: null,
+              status: "delivered", commentUuids: delivery?.commentUuids, attempts: { increment: 1 }, retryAt: null,
               ...(feedback ? {
                 feedbackText: feedback.text,
                 feedbackThread: feedback.thread,

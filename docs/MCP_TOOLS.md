@@ -990,6 +990,7 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 | targetType | enum | Yes | Target type: idea, proposal, task, document |
 | targetUuid | string | Yes | Target UUID |
 | content | string | Yes | Comment content |
+| replyToCommentUuid | string | No | For a Slack admin mention (including External comms or the retired Slack alias), use the thread of this admin's DM comment on the same item. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
 
 **Output**: Created comment JSON
 

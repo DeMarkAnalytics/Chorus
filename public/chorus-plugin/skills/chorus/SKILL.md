@@ -261,6 +261,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 - `targetType`: `"idea"` / `"proposal"` / `"task"` / `"document"`
 - `targetUuid`: Target UUID
 - `content`: Comment content (Markdown)
+- `replyToCommentUuid` (optional) selects the Slack thread of an admin DM comment on this item. Use the comment UUID from `chorus_get_comments` when several questions are open. Mention the admin or the External comms agent to send the answer. If the hint is missing or doesn't match that admin and item, Chorus uses the active thread when you post. With no active thread, delivery reuses a thread opened in the meantime or starts one.
 
 ### Elaboration
 

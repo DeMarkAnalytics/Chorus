@@ -1,5 +1,6 @@
 import type { ExtendedTransactionClient } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { replyDestination } from "./admin-thread";
 import { isLegacySlackMention } from "./legacy-mention";
 import { hasSlackWorkspace } from "./routing";
 import { slackSettings } from "./slack-settings";
@@ -15,16 +16,20 @@ interface RelayComment {
   targetType: string;
   targetUuid: string;
   authorUuid: string;
-}
-
-export function isAdminRelayCandidate(mention: SlackMention): boolean {
-  return mention.type === "user" || isLegacySlackMention(mention);
+  replyToCommentUuid?: string;
 }
 
 export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment: RelayComment, mentions: SlackMention[]) {
   const { companyUuid, commentUuid, targetType, targetUuid, authorUuid } = comment;
   const candidateUsers = mentions.filter(mention => mention.type === "user").map(mention => mention.uuid);
-  const defaultAdmin = mentions.some(isLegacySlackMention) && slackSettings().adminUserId;
+  const actor = await tx.agent.findUnique({
+    where: { companyUuid_builtInKind: { companyUuid, builtInKind: "external_comms" } },
+    select: { uuid: true },
+  });
+  if (actor?.uuid === authorUuid) return;
+  const alias = mentions.some(mention => isLegacySlackMention(mention) ||
+    (mention.type === "agent" && mention.uuid === actor?.uuid));
+  const defaultAdmin = alias && slackSettings().adminUserId;
   if (!candidateUsers.length && !defaultAdmin) return;
 
   const identities = await tx.externalUserIdentity.findMany({
@@ -51,13 +56,14 @@ export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment:
   if (!projectUuid || !await canActorAccessProject(companyUuid, { type: "agent", uuid: authorUuid }, projectUuid, "viewer", tx)) return;
 
   const mappedAdmins = new Set(admins.map(admin => admin.uuid));
+  const route = { companyUuid, agentUuid: authorUuid, entityType: targetType, entityUuid: targetUuid };
   const rows = [];
   for (const { userUuid, externalUser } of identities) {
     if (!mappedAdmins.has(userUuid) ||
         !await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, projectUuid, "viewer", tx)) continue;
     rows.push({
-      provider: "slack", companyUuid, commentUuid, userUuid, externalUser,
-      agentUuid: authorUuid, entityType: targetType, entityUuid: targetUuid,
+      provider: "slack", ...route, commentUuid, userUuid, externalUser,
+      ...await replyDestination(tx, route, externalUser, comment.replyToCommentUuid),
       legacyAlias: !candidateUsers.includes(userUuid),
     });
   }

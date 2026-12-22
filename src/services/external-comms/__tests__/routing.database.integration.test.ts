@@ -286,6 +286,186 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(await comments()).toHaveLength(1);
   });
 
+  async function answer(authorUuid = bob.uuid, replyToCommentUuid?: string) {
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    return createComment({
+      companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid,
+      content: "@[Admin](user:" + adminUuid + ") Answer", replyToCommentUuid,
+    });
+  }
+
+  function destinations() {
+    return send.mock.calls.map(([request]) => request.destination);
+  }
+
+  it("answers each new DM under its own root and follows a reply back to an older thread", async () => {
+    const first = timestamp();
+    await receive("First?", { ts: first });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    const second = timestamp();
+    await receive("Second?", { ts: second });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    await receive("More on the first", { thread: first });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([first, second, first].map(thread => ({ channel, thread })));
+    const followUp = (await comments()).find(row => row.content.includes("> More on the first"))!;
+    expect(followUp.content).toContain("@[Bob]");
+    expect(marker(followUp.content).approvalEligible).toBe(true);
+  });
+
+  it("pins explicit and implicit answers at enqueue, including a retry after another DM", async () => {
+    const first = timestamp();
+    const second = timestamp();
+    const third = timestamp();
+    await receive("First?", { ts: first });
+    const [question] = await comments();
+    await receive("Second?", { ts: second });
+    const explicit = await answer(bob.uuid, question.uuid);
+    await answer();
+    await receive("Third?", { ts: third });
+    send.mockRejectedValueOnce(new Error("Lost receipt"));
+    await drainAdminRelays(provider, () => true);
+    await db.externalAdminRelay.updateMany({ where: { commentUuid: explicit.uuid }, data: { nextAttemptAt: new Date(0) } });
+    provider.findRelayedMessage = vi.fn(async () => ({ channel, ts: timestamp() }));
+    await drainAdminRelays(provider, () => true);
+    expect(provider.findRelayedMessage).toHaveBeenCalledWith(expect.objectContaining({ channel, thread: first }));
+    await drainAdminRelays(provider, () => true);
+    await answer(bob.uuid, explicit.uuid); // Ordinary comments cannot redirect the relay.
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([first, second, third].map(thread => ({ channel, thread })));
+  });
+
+  it("ignores hints from another item, another sender, or a public channel", async () => {
+    const other = await db.task.create({ data: {
+      companyUuid, projectUuid, title: "Separate item", createdByUuid: bob.uuid,
+      assigneeType: "agent", assigneeUuid: bob.uuid,
+    } });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", "task:" + other.uuid);
+    await receive("Other item?");
+    const differentItem = await db.comment.findFirstOrThrow({ where: { companyUuid, targetUuid: other.uuid } });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", "task:" + taskUuid);
+    const { ts } = await postRoot();
+    await receive("In public", { channel: groupChannel, thread: ts });
+    await receive("Different sender", { user: "UOTHER" });
+    expect(await db.externalAdminThread.count({ where: { companyUuid, entityUuid: taskUuid } })).toBe(0);
+    const invalid = [differentItem, ...await comments()];
+    const current = timestamp();
+    await receive("Here", { ts: current });
+    send.mockClear();
+    for (const hint of invalid) {
+      await answer(bob.uuid, hint.uuid);
+      await drainAdminRelays(provider, () => true);
+    }
+    expect(destinations()).toEqual(Array(3).fill({ channel, thread: current }));
+  });
+
+  it.each([-60, 60])("keeps a question arriving during a new send with Slack clock skew of %i seconds", async skew => {
+    await answer();
+    const ts = (Math.floor(Date.now() / 1000) + skew) + ".123457";
+    send.mockImplementationOnce(async () => {
+      await receive("During send", { ts });
+      return { channel, ts: timestamp() };
+    });
+    await drainAdminRelays(provider, () => true);
+    await receive("Older replay", { ts: ts.replace("123457", "123456") }, true);
+    expect(await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } }))
+      .toMatchObject({ thread: ts, questionTs: ts, externalUser: slackUser });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel }, { channel, thread: ts }]);
+  });
+
+  it("preserves a new question while an answer to the previous thread is in flight", async () => {
+    const first = timestamp();
+    const second = timestamp();
+    await receive("First", { ts: first });
+    await answer();
+    send.mockImplementationOnce(async () => {
+      await receive("Second", { ts: second });
+      return { channel, ts: timestamp() };
+    });
+    await drainAdminRelays(provider, () => true);
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel, thread: first }, { channel, thread: second }]);
+  });
+
+  it("routes both named questions before and after answers even when the default item changes", async () => {
+    const roots = [timestamp(), timestamp()];
+    for (const ts of roots) await receive("Riker: check", { ts });
+    const other = await db.task.create({ data: {
+      companyUuid, projectUuid, title: "New default", createdByUuid: bob.uuid,
+      assigneeType: "agent", assigneeUuid: bob.uuid,
+    } });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", "task:" + other.uuid);
+    for (const thread of roots) {
+      await receive("Before " + thread, { thread });
+      await answer(riker.uuid);
+      await drainAdminRelays(provider, () => true);
+      await receive("After " + thread, { thread });
+    }
+    expect(destinations()).toEqual(roots.map(thread => ({ channel, thread })));
+    const replies = (await comments()).filter(row => row.content.includes("> Before") || row.content.includes("> After"));
+    expect(replies).toHaveLength(4);
+    for (const row of replies) {
+      expect(row.content).toContain("@[Riker]");
+      expect(marker(row.content).approvalEligible).toBe(row.content.includes("> After"));
+    }
+    expect(await db.comment.count({ where: { companyUuid, targetUuid: other.uuid } })).toBe(0);
+  });
+
+  it("does not revive a named question after the subscription window", async () => {
+    const thread = timestamp();
+    await receive("Riker: old question", { ts: thread, originalAt: new Date(Date.now() - 15 * 86_400_000) }, true);
+    await receive("Expired reply", { thread });
+    await receive("Still expired", { thread });
+    const replies = (await comments()).filter(row => row.content.includes("expired") || row.content.includes("Expired"));
+    expect(replies).toHaveLength(2);
+    for (const row of replies) {
+      expect(row.content).toContain("@[Bob]");
+      expect(marker(row.content).approvalEligible).toBe(false);
+    }
+  });
+
+  it("relays both aliases to the mapped admin without an External comms feedback loop", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", slackUser);
+    const thread = timestamp();
+    await receive("Hello", { ts: thread });
+    const [question] = await comments();
+    const actor = question.author.uuid;
+    const legacy = randomUUID();
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_LEGACY_AGENT_UUID", legacy);
+    for (const [name, uuid] of [["External comms", actor], ["Slack", legacy]]) {
+      await createComment({
+        companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: bob.uuid,
+        content: "@[" + name + "](agent:" + uuid + ") Answer",
+      });
+      await drainAdminRelays(provider, () => true);
+    }
+    await answer(actor);
+    expect(await db.externalAdminRelay.count({ where: { companyUuid } })).toBe(2);
+    expect(destinations()).toEqual([{ channel, thread }, { channel, thread }]);
+  });
+
+  it("starts a new thread after 24 hours and still warns about deploy items", async () => {
+    await receive("Question");
+    await db.externalAdminThread.updateMany({ where: { companyUuid }, data: { lastSentAt: new Date(0) } });
+    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel }]);
+    expect(send.mock.calls[0][0].text).toMatch(/not a deploy approval/i);
+    const root = await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
+    expect(root.thread).not.toBe(root.questionTs);
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()[1]).toEqual({ channel, thread: root.thread });
+  });
+
   it("routes named admin DMs and preserves information-only messages", async () => {
     await receive("Riker: please check");
     await receive("Missing: check");
@@ -588,6 +768,23 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1][0]).toMatchObject({ destination: { channel, thread: receipt.ts } });
     expect(await db.externalPost.count({ where: { companyUuid } })).toBe(2);
+  });
+
+  it("recovers all queued replies when a deleted root has several question timestamps", async () => {
+    const thread = timestamp();
+    await receive("Question", { ts: thread });
+    await answer();
+    const followUp = timestamp();
+    await receive("Follow-up", { thread, ts: followUp });
+    await answer();
+    send.mockRejectedValueOnce(new ExternalThreadUnavailable(channel, thread));
+    await drainAdminRelays(provider, () => true);
+    await drainAdminRelays(provider, () => true);
+    const replacement = await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
+    expect(replacement.questionTs).toBe(followUp);
+    expect(replacement.thread).not.toBe(thread);
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel, thread }, { channel }, { channel, thread: replacement.thread }]);
   });
 
   it.each(["send", "receipt lookup"])("replaces a deleted admin DM root after a definitive %s error", async failure => {

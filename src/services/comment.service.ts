@@ -13,7 +13,7 @@ import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
-import { enqueueAdminRelays, isAdminRelayCandidate } from "./external-comms/admin-relay-enqueue";
+import { enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
 import { slackSettings } from "@/services/external-comms/slack-settings";
 
 export interface CommentListParams {
@@ -97,6 +97,7 @@ export interface CommentCreateParams {
   content: string;
   authorType: "user" | "agent";
   authorUuid: string;
+  replyToCommentUuid?: string;
   /** Set only by the structured review-request service; see mention.service. */
   reviewAnchor?: { agentUuid: string; sessionAnchorHint: string };
 }
@@ -272,11 +273,11 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
   }
 
   const slackMentions = authorType === "agent" && slackSettings().enabled
-    ? mentionService.parseMentions(content).filter(isAdminRelayCandidate) : [];
+    ? mentionService.parseMentions(content) : [];
   const comment = slackMentions.length ? await prisma.$transaction(async tx => {
     const row = await insertComment(tx, params);
     await enqueueAdminRelays(tx, {
-      companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid,
+      companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
     }, slackMentions);
     return row;
   }) : await insertComment(prisma, params);

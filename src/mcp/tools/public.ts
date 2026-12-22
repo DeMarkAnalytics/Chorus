@@ -537,11 +537,13 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         targetType: z.enum(["idea", "proposal", "task", "document"]).describe("Target type"),
         targetUuid: z.string().describe("Target UUID"),
         content: z.string().describe("Comment content"),
+        replyToCommentUuid: z.string().optional().describe("For a Slack admin mention, reply under this admin DM comment on the same item. Otherwise use the current thread."),
       }),
     },
-    async ({ targetType, targetUuid, content }) => {
+    async ({ targetType, targetUuid, content, replyToCommentUuid }) => {
       try {
         const comment = await commentService.createComment({
+          replyToCommentUuid,
           companyUuid: auth.companyUuid,
           targetType,
           targetUuid,

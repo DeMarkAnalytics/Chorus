@@ -1,0 +1,71 @@
+import type { ExternalAdminThread } from "@/generated/prisma/client";
+import type { ExtendedTransactionClient } from "@/lib/prisma";
+import type { InboundDelivery } from "./inbound";
+import type { ExternalMessage, SubscriptionRoute } from "./provider";
+
+const THREAD_WINDOW_MS = 24 * 60 * 60_000;
+
+export function isDm(message: Pick<ExternalMessage, "directMessage" | "channel">) {
+  return message.directMessage ?? message.channel.startsWith("D");
+}
+
+// Slack timestamps have microsecond precision. Compare them to each other, never to the
+// local delivery clock. Use the receipt time for the 24-hour activity window, even on replay.
+export async function recordQuestion(db: ExtendedTransactionClient, event: InboundDelivery, route: SubscriptionRoute) {
+  const { provider, message, receivedAt } = event;
+  const { channel, thread, ts, user } = message;
+  const { companyUuid, agentUuid, entityType, entityUuid } = route;
+  if (!user || !isDm(message)) return;
+  await db.$executeRaw`
+    INSERT INTO "ExternalAdminThread"
+      ("provider", "channel", "companyUuid", "agentUuid", "entityType", "entityUuid", "thread", "questionTs", "externalUser", "lastSentAt")
+    VALUES (${provider}, ${channel}, ${companyUuid}, ${agentUuid}, ${entityType}, ${entityUuid}, ${thread ?? ts}, ${ts}, ${user}, ${receivedAt})
+    ON CONFLICT ("provider", "channel", "companyUuid", "agentUuid", "entityType", "entityUuid")
+    DO UPDATE SET "thread" = EXCLUDED."thread", "questionTs" = EXCLUDED."questionTs",
+      "externalUser" = EXCLUDED."externalUser", "lastSentAt" = EXCLUDED."lastSentAt"
+    WHERE "ExternalAdminThread"."questionTs" IS NULL
+       OR "ExternalAdminThread"."questionTs"::numeric < EXCLUDED."questionTs"::numeric
+  `;
+}
+
+export async function activeThread(db: ExtendedTransactionClient, existing: ExternalAdminThread | null) {
+  if (!existing?.thread) return;
+  const { provider, channel, thread, questionTs, lastSentAt } = existing;
+  const cutoff = Date.now() - THREAD_WINDOW_MS;
+  if (+lastSentAt < cutoff) {
+    const conversation = await db.externalConversation.findUnique({
+      where: { provider_channel_thread: { provider, channel, thread } },
+      select: { lastActivityAt: true },
+    });
+    if (!conversation?.lastActivityAt || +conversation.lastActivityAt < cutoff) return;
+  }
+  return { channel, thread, questionTs };
+}
+
+export async function replyDestination(
+  db: ExtendedTransactionClient, route: SubscriptionRoute, externalUser: string, replyToCommentUuid?: string,
+) {
+  const { companyUuid, entityType: targetType, entityUuid: targetUuid } = route;
+  if (replyToCommentUuid) {
+    // Only the delivery transaction links comments to events. Never infer a DM from comment text.
+    const comment = await db.comment.findFirst({
+      where: { uuid: replyToCommentUuid, companyUuid, targetType, targetUuid },
+      select: { uuid: true },
+    });
+    const event = comment && await db.externalInboundEvent.findFirst({
+      where: {
+        provider: "slack", status: "delivered", commentUuids: { has: comment.uuid },
+        message: { path: ["user"], equals: externalUser },
+      },
+      select: { channel: true, thread: true, ts: true, message: true },
+    });
+    if (event && isDm(event.message as unknown as ExternalMessage)) {
+      return { channel: event.channel, thread: event.thread || event.ts, questionTs: event.ts };
+    }
+  }
+  const existing = await db.externalAdminThread.findFirst({
+    where: { provider: "slack", ...route, externalUser },
+    orderBy: { lastSentAt: "desc" },
+  });
+  return activeThread(db, existing);
+}
