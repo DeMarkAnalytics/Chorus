@@ -1,5 +1,6 @@
 import logger from "@/lib/logger";
 import type { DesignProvider } from "./provider";
+import { createOpenPencilProvider } from "./providers/openpencil";
 import { createFakeProvider } from "./providers/fake";
 
 const log = logger.child({ module: "design-plugins" });
@@ -50,6 +51,7 @@ function fakeEnabled() {
 
 export function initDesignProviders(): void {
   if (state.initialized) return;
+  if (!state.factories.has("openpencil")) registerDesignProviderFactory("openpencil", createOpenPencilProvider);
   state.initialized = true;
   if (fakeEnabled()) registerDesignProvider(createFakeProvider());
   for (const [id, factory] of state.factories) activateFactory(id, factory);

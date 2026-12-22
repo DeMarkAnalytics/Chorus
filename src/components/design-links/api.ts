@@ -12,12 +12,12 @@ export interface DesignTargetRef { proposalUuid?: string; documentUuid?: string 
 export interface ProviderView {
   id: string;
   displayName: string;
-  capabilities: { embed: boolean; liveSession: boolean; create: boolean; listAssets: boolean };
+  capabilities: { embed: boolean; liveSession: boolean; create: boolean; listAssets: boolean; snapshot?: string[] };
   enabled: boolean;
   credential: CredentialStatus;
 }
 
-export type DesignPreviewData = Pick<DesignSession, "embedUrl"> & Partial<Pick<DesignSession, "editorUrl" | "embedPending" | "embedReason">>;
+export type DesignPreviewData = Pick<DesignSession, "embedUrl" | "embedOrigin"> & Partial<Pick<DesignSession, "editorUrl" | "embedPending" | "embedReason">>;
 
 export interface DesignApiError { code?: string; message?: string }
 
@@ -49,6 +49,6 @@ export const designApi = {
   unlink: (linkUuid: string) => designRequest<{ uuid: string }>(`/api/design/links/${linkUuid}`, { method: "DELETE" }),
   refresh: (linkUuid: string) => designRequest<{ snapshot: DesignSnapshotDto }>(`/api/design/links/${linkUuid}/snapshot`, { method: "POST" }),
   listAssets: (linkUuid: string) => designRequest<{ assets: DesignAssetRef[] }>(`/api/design/links/${linkUuid}/assets`).then((d) => d.assets),
-  preview: (linkUuid: string) => designRequest<Pick<DesignSession, "embedUrl" | "embedReason">>(`/api/design/links/${linkUuid}/preview`),
+  preview: (linkUuid: string) => designRequest<Pick<DesignSession, "embedUrl" | "embedReason" | "embedOrigin">>(`/api/design/links/${linkUuid}/preview`),
   session: (linkUuid: string) => designRequest<DesignSession>(`/api/design/links/${linkUuid}/session`, { method: "POST" }),
 };

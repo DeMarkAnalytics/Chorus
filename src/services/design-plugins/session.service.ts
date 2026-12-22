@@ -11,6 +11,7 @@ import { DesignProviderError, type AgentConnectionHint, type DesignResult } from
 export interface DesignSession {
   editorUrl: string;
   embedAvailable: boolean;
+  embedOrigin?: string;
   embedReason: EmbedReason | null;
   embedPending: boolean;
   // Only people receive the URL, which may carry a bare share secret.
@@ -34,10 +35,11 @@ export async function openSession(auth: AuthContext, linkUuid: string, opts: { r
     return { editorUrl };
   });
   if (!opened.ok) return opened;
-  const { embedUrl, embedReason } = await previewForLink(link, auth);
+  const { embedUrl, embedReason, embedOrigin } = await previewForLink(link, auth);
   return {
     ...opened,
     embedUrl: auth.type === "user" ? embedUrl : null,
+    ...(auth.type === "user" && embedOrigin && { embedOrigin }),
     embedAvailable: !!embedUrl,
     embedReason,
     embedPending: embedReason === "pending",

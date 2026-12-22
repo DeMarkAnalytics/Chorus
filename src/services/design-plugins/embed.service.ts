@@ -14,6 +14,7 @@ const CLAIM_TTL = 60_000;
 
 export type EmbedReason = "unsupported" | "no_credential" | "pending" | "not_saved" | "failed" | "not_opened";
 interface Preview {
+  embedOrigin?: string;
   embedUrl: string | null;
   embedReason: EmbedReason | null;
 }
@@ -38,7 +39,15 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   const ref = refOfLink(link);
   const urlFor = async (grant?: string): Promise<Preview> => {
     const embedUrl = httpUrlOrNull(await provider.embedUrl!(ctx, ref, grant));
-    return embedUrl ? { embedUrl, embedReason: null } : unavailable("failed");
+    if (!embedUrl) return unavailable("failed");
+    // Supply the origin from the same configuration that authenticated the grant.
+    // Readers do not have access to plugin settings.
+    if (provider.id === "openpencil") {
+      const base = httpUrlOrNull(ctx.config.baseUrl);
+      if (!base || new URL(base).origin !== new URL(embedUrl).origin) return unavailable("failed");
+      return { embedUrl, embedReason: null, embedOrigin: new URL(base).origin };
+    }
+    return { embedUrl, embedReason: null };
   };
   // Providers that construct direct embeds need no grant or key.
   if (!provider.openEmbed) return write ? urlFor() : unavailable("unsupported");
@@ -128,7 +137,10 @@ export async function previewForLink(link: LinkRow, writer?: AuthContext): Promi
       return unavailable(isDesignProviderError(error) && error.code === "auth" ? "no_credential" : "failed");
     }
   });
-  if (result.ok) return { embedUrl: result.embedUrl, embedReason: result.embedReason };
+  if (result.ok) {
+    const { embedUrl, embedReason, embedOrigin } = result;
+    return { embedUrl, embedReason, ...(embedOrigin && { embedOrigin }) };
+  }
   // A provider that ignores cancellation during renewal may still have a live grant.
   if (writer && result.code === "timeout") {
     const fallback = await previewForLink(link);
