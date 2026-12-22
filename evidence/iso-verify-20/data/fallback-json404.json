@@ -1,0 +1,35 @@
+{
+  "how": "json404",
+  "blocked": [
+    "http://localhost:8738/iso/characters/characters.json"
+  ],
+  "caption": "20 agents",
+  "notice": [],
+  "flatView": false,
+  "console": [
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:8738/iso/characters/characters.json"
+    },
+    {
+      "type": "warning",
+      "text": "Iso characters unavailable (/iso/characters/characters.json); drawing agents as 2D sprites Error: HTTP 404\n    at http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js:1:28228\n    at async eF.run (http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js:1:41445)",
+      "url": "http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js"
+    }
+  ],
+  "errors": [
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:8738/iso/characters/characters.json"
+    }
+  ],
+  "warnings": [
+    {
+      "type": "warning",
+      "text": "Iso characters unavailable (/iso/characters/characters.json); drawing agents as 2D sprites Error: HTTP 404\n    at http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js:1:28228\n    at async eF.run (http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js:1:41445)",
+      "url": "http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js"
+    }
+  ]
+}

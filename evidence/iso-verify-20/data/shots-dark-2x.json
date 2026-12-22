@@ -1,0 +1,62 @@
+{
+  "theme": "dark",
+  "dpr": 2,
+  "caption": "20 agents",
+  "isDark": true,
+  "canvas": {
+    "x": 290,
+    "y": 258,
+    "width": 860,
+    "height": 484
+  },
+  "bytes": {
+    "characters": {
+      "files": 3,
+      "decoded": 1083132,
+      "wire": 1070644,
+      "list": [
+        {
+          "file": "characters/characters.json",
+          "status": 200,
+          "decoded": 15703,
+          "wire": 2649,
+          "encoding": "gzip"
+        },
+        {
+          "file": "characters/characters.png",
+          "status": 200,
+          "decoded": 912677,
+          "wire": 912960,
+          "encoding": ""
+        },
+        {
+          "file": "characters/characters-mask.png",
+          "status": 200,
+          "decoded": 154752,
+          "wire": 155035,
+          "encoding": ""
+        }
+      ]
+    },
+    "props": {
+      "files": 185,
+      "decoded": 11315499,
+      "wire": 11318676,
+      "at1x": {
+        "files": 92,
+        "decoded": 2660536
+      },
+      "at2x": {
+        "files": 92,
+        "decoded": 8595286
+      },
+      "manifest": 59677
+    },
+    "total": {
+      "files": 188,
+      "decoded": 12398631,
+      "wire": 12389320
+    }
+  },
+  "console": []
+}

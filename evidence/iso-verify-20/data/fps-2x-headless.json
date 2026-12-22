@@ -1,0 +1,68 @@
+{
+  "mode": "headless",
+  "env": {
+    "dpr": 2,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+    "cores": 32
+  },
+  "canvasCss": {
+    "x": 290,
+    "y": 258,
+    "width": 860,
+    "height": 484
+  },
+  "caption": "20 agents",
+  "idle": {
+    "seconds": 10,
+    "frames": 405,
+    "fps": 40.5,
+    "frameMs": {
+      "p50": 16.7,
+      "p95": 66.7,
+      "p99": 99.9,
+      "max": 133.3
+    },
+    "over20ms": 95,
+    "over33ms": 56,
+    "sceneDraws": 104,
+    "drawsPerSecond": 10.4,
+    "callbackMs": {
+      "p50": 0,
+      "p95": 8.1,
+      "max": 76.5,
+      "total": 702
+    }
+  },
+  "walking": {
+    "seconds": 9.98,
+    "frames": 271,
+    "fps": 27.1,
+    "frameMs": {
+      "p50": 33.4,
+      "p95": 50.1,
+      "p99": 66.7,
+      "max": 66.7
+    },
+    "over20ms": 244,
+    "over33ms": 122,
+    "sceneDraws": 272,
+    "drawsPerSecond": 27.2,
+    "callbackMs": {
+      "p50": 3.9,
+      "p95": 7.3,
+      "max": 16.6,
+      "total": 1118
+    }
+  },
+  "console": [
+    {
+      "type": "requestfailed",
+      "text": "http://localhost:8738/pending?_rsc=IF82-T_g_FIZOv6N net::ERR_ABORTED"
+    },
+    {
+      "type": "requestfailed",
+      "text": "http://localhost:8738/projects net::ERR_ABORTED"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+ "frames": 261,
+ "staticFrames": 32,
+ "canvasCss": {
+  "x": 290,
+  "y": 258,
+  "width": 860,
+  "height": 484
+ },
+ "static": {
+  "characters": 20,
+  "clips": {
+   "type": 6,
+   "idle-wait": 4,
+   "read": 4,
+   "write": 3,
+   "play": 3
+  },
+  "views": {
+   "ne": 13,
+   "sw": 7
+  },
+  "props": 154,
+  "placeholderDraws": 157,
+  "tags": 20,
+  "zoneLabels": 5,
+  "standingHeightCssPx": 29.4,
+  "cellScale": 0.108,
+  "agentsWhoseFrameChanged": 20,
+  "framesSeenPerAgent": [
+   4,
+   4,
+   4,
+   4,
+   5,
+   5,
+   5,
+   5,
+   6,
+   6,
+   6,
+   6,
+   6,
+   6,
+   8,
+   8,
+   8,
+   8,
+   8,
+   8
+  ]
+ },
+ "tagsStatic": {
+  "tags": 20,
+  "tagHeightCssPx": 15,
+  "tagPairsOverlapping": 0,
+  "maxTagCoveredByLaterTag": 0.0,
+  "tagsOutsideCanvas": 0,
+  "tagsUnderZoneLabel": 0,
+  "propsDrawnAfterTags": 0,
+  "bodiesCoveredOver25pctByATag": 2,
+  "bodyCover": [
+   0.55,
+   0.52,
+   0.05,
+   0.0,
+   0.0
+  ]
+ },
+ "tagsAllFrames": {
+  "frames": 261,
+  "minTags": 20,
+  "maxTags": 20,
+  "framesWithTagOverlap": 0,
+  "maxTagCoveredByLaterTag": 0.0,
+  "framesWithTagOutsideCanvas": 0,
+  "framesWithTagUnderZoneLabel": 0,
+  "framesWithPropAfterTags": 0,
+  "maxBodiesCoveredOver25pct": 4
+ },
+ "walking": {
+  "maxWalkersInAFrame": 5,
+  "walkSeconds": 15.6,
+  "samples": 735,
+  "facingMatchesTravel": 720,
+  "atACornerTurn": 15,
+  "mismatch": 0,
+  "facingsDrawn": {
+   "se": 123,
+   "e": 25,
+   "nw": 167,
+   "ne": 197,
+   "w": 31,
+   "sw": 192
+  },
+  "mismatches": [],
+  "clipsWhileWalking": {
+   "type": 5,
+   "walk": 5,
+   "idle-wait": 3,
+   "read": 3,
+   "write": 2,
+   "play": 2
+  }
+ }
+}

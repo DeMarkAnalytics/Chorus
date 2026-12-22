@@ -1,0 +1,46 @@
+{
+  "how": "404",
+  "blocked": [
+    "http://localhost:8738/iso/characters/characters.png",
+    "http://localhost:8738/iso/characters/characters-mask.png"
+  ],
+  "caption": "20 agents",
+  "notice": [],
+  "flatView": false,
+  "console": [
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:8738/iso/characters/characters.png"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:8738/iso/characters/characters-mask.png"
+    },
+    {
+      "type": "warning",
+      "text": "Iso characters unavailable (/iso/characters/characters.json); drawing agents as 2D sprites Error: image failed to load\n    at r.onerror (http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js:1:28369)",
+      "url": "http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js"
+    }
+  ],
+  "errors": [
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:8738/iso/characters/characters.png"
+    },
+    {
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://localhost:8738/iso/characters/characters-mask.png"
+    }
+  ],
+  "warnings": [
+    {
+      "type": "warning",
+      "text": "Iso characters unavailable (/iso/characters/characters.json); drawing agents as 2D sprites Error: image failed to load\n    at r.onerror (http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js:1:28369)",
+      "url": "http://localhost:8738/_next/static/chunks/app/(dashboard)/layout-908b815473dbef99.js"
+    }
+  ]
+}
