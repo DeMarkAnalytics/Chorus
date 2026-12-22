@@ -52,6 +52,7 @@ function inSprite(sx: number, sy: number, d: HitDrawable, camera: Camera): boole
 
 /**
  * Every agent whose footprint, sprite bounds or name tag contains the screen point, topmost (drawn last) first.
+ * Name tags draw above every body, so agents hit through their tag come first, each group in reverse depth order.
  * Other kinds in `drawables` take part in nothing here; they are accepted so one list serves draw and hit.
  */
 export function hitTest<T extends HitDrawable>(
@@ -60,6 +61,12 @@ export function hitTest<T extends HitDrawable>(
   drawables: readonly T[],
   camera: Camera = DEFAULT_CAMERA,
 ): T[] {
-  const agents = drawables.filter((d) => d.kind === "agent" && (inTag(sx, sy, d) || inSprite(sx, sy, d, camera) || inFootprint(sx, sy, d, camera)));
-  return sortDrawables(agents).reverse();
+  const byTag: T[] = [];
+  const byBody: T[] = [];
+  for (const d of drawables) {
+    if (d.kind !== "agent") continue;
+    if (inTag(sx, sy, d)) byTag.push(d);
+    else if (inSprite(sx, sy, d, camera) || inFootprint(sx, sy, d, camera)) byBody.push(d);
+  }
+  return [...sortDrawables(byTag).reverse(), ...sortDrawables(byBody).reverse()];
 }

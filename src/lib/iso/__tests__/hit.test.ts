@@ -91,12 +91,19 @@ describe("iso/hit", () => {
     expect(hitTest(430, 57, [agent("a", 3, 3)])).toEqual([]);
   });
 
-  it("returns every agent whose tag or body is under the point once, topmost first", () => {
+  it("puts an agent hit through its tag before one hit through its body, as tags draw above bodies", () => {
     const base = gridToScreen(3, 3);
     // The back agent's tag hangs over the front agent's body.
     const back = agent("back", 2, 2, { tag: { x: base.sx - 30, y: base.sy - 70, w: 60, h: 15 } });
-    const front = agent("front", 3, 3, { tag: { x: base.sx - 30, y: base.sy - 70, w: 60, h: 15 } });
-    expect(hitTest(base.sx, base.sy - 65, [back, front]).map((h) => h.id)).toEqual(["front", "back"]);
+    const front = agent("front", 3, 3);
+    expect(hitTest(base.sx, base.sy - 65, [back, front]).map((h) => h.id)).toEqual(["back", "front"]);
+  });
+
+  it("orders agents hit through stacked tags topmost (drawn last) first, each once", () => {
+    const tag = { x: 0, y: 0, w: 60, h: 15 };
+    const back = agent("back", 2, 2, { tag });
+    const front = agent("front", 3, 3, { tag });
+    expect(hitTest(30, 7, [front, back]).map((h) => h.id)).toEqual(["front", "back"]);
   });
 
   it("ignores a drawable with neither sprite nor footprint", () => {

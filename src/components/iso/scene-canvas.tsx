@@ -6,8 +6,7 @@ import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
 import { IsoMotion, type MotionTarget } from "@/lib/iso/motion";
-import { drawFloor, drawItems, type Assets, type ZoneLabels } from "@/lib/iso/render";
-import type { ScreenRect } from "@/lib/iso/hit";
+import { drawFloor, drawItems, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -66,7 +65,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   const spritesVersionRef = useRef(0);
   const dprRef = useRef(1);
   // Name tag rectangles from the last frame drawn: clicks and hovers reuse them instead of re-placing every tag.
-  const tagsRef = useRef<Map<string, ScreenRect>>(new Map());
+  const tagsRef = useRef<ReadonlyMap<string, PlacedTag>>(new Map());
 
   // The layout depends only on these two numbers, so a roster refresh that changes neither keeps it (and any walks).
   const count = agents.length;
@@ -177,7 +176,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const items = motion.poses(performance.now()).map((pose) => {
         const item = agentItem(pose, "", scale);
         // The name tag as last drawn, so a click on a name selects its agent, as in the flat scene.
-        item.tag = tagsRef.current.get(pose.key);
+        item.tag = tagsRef.current.get(pose.key)?.rect;
         return item;
       });
       // Reading poses can finish a walk the loop has not drawn yet; repaint so the arrival pose shows.

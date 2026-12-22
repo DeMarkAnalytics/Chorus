@@ -142,30 +142,36 @@ export function nameTagSprite(actors: AssetProvider, name: string, dpr: number):
   return actors.get("nametag", 0, snapDpr(dpr * TAG_SCALE), { label: tagText(name) });
 }
 
-const overlaps = (a: ScreenRect, b: ScreenRect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
 /** A tag rectangle moved straight up until it covers none of `labels`; a tag already clear stays above its head. */
 export function clearOfLabels(tag: ScreenRect, labels: readonly ScreenRect[]): ScreenRect {
   let y = tag.y;
-  // Each pass lifts the tag above the lowest label it still touches; a label can be cleared at most once, as the tag only rises.
+  // Each pass lifts the tag above the highest label it still touches; a label can be cleared at most once, as the tag only rises.
   for (let pass = 0; pass <= labels.length; pass++) {
-    const hit = labels.filter((l) => overlaps({ ...tag, y }, l));
-    if (hit.length === 0) break;
-    y = Math.min(...hit.map((l) => l.y)) - TAG_CLEARANCE_PX - tag.h;
+    let top = Infinity;
+    for (const l of labels) {
+      if (tag.x < l.x + l.w && l.x < tag.x + tag.w && y < l.y + l.h && l.y < y + tag.h) top = Math.min(top, l.y);
+    }
+    if (top === Infinity) break;
+    y = top - TAG_CLEARANCE_PX - tag.h;
   }
-  return { ...tag, y };
+  return y === tag.y ? tag : { ...tag, y };
 }
 
-/** Where every agent's name tag goes: above its head, lifted clear of any zone label. Drawing and hit testing both use this. */
+/** Where every agent's name tag goes: above its head, lifted clear of any zone label. drawItems draws these and returns them for hit tests. */
+export interface PlacedTag {
+  sprite: Sprite;
+  rect: ScreenRect;
+}
+
 export function placeNameTags(
   agents: readonly AgentItem[],
   view: SceneView,
   actors: AssetProvider,
   dpr: number,
   labelBoxes: readonly ZoneLabelBox[],
-): Map<string, { sprite: Sprite; rect: ScreenRect }> {
+): Map<string, PlacedTag> {
   const labels = labelBoxes.map((b) => b.rect);
-  const placed = new Map<string, { sprite: Sprite; rect: ScreenRect }>();
+  const placed = new Map<string, PlacedTag>();
   for (const agent of agents) {
     const sprite = nameTagSprite(actors, agent.name, dpr);
     placed.set(agent.id, { sprite, rect: clearOfLabels(nameTagRect(sprite, agent.pose.gx, agent.pose.gy, view), labels) });
@@ -189,7 +195,7 @@ interface FrameInput {
  * Walls, props, agents, name tags, then zone labels above everything. The floor is drawn by the caller.
  * Returns each agent's name tag rectangle as drawn, so hit tests target exactly what is on screen.
  */
-export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected }: FrameInput): Map<string, ScreenRect> {
+export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected }: FrameInput): Map<string, PlacedTag> {
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
   for (const item of order) {
@@ -204,13 +210,10 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
   const agents = order.filter((item): item is AgentItem => item.kind === "agent");
-  const drawn = new Map<string, ScreenRect>();
-  for (const [id, { sprite, rect }] of placeNameTags(agents, view, assets.actors, dpr, boxes)) {
-    ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
-    drawn.set(id, rect);
-  }
+  const placed = placeNameTags(agents, view, assets.actors, dpr, boxes);
+  for (const { sprite, rect } of placed.values()) ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
   drawZoneLabels(ctx, boxes);
-  return drawn;
+  return placed;
 }
 
 function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: AgentItem, selected: boolean, actors: AssetProvider, spriteDpr: number, scale: number): void {
