@@ -151,6 +151,16 @@ describe("refreshLink (manual snapshot)", () => {
 });
 
 describe("captured design version", () => {
+  it.each(["proposal_submit", "proposal_approve"] as const)("skips preview-only files and frames on %s", async trigger => {
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    const supported = seedLink();
+    seedLink({ providerId: "openpencil" });
+    seedLink({ providerId: "openpencil", kind: "frame", externalId: "abc/12:3" });
+    expect(await pinForProposal("p1", trigger)).toEqual({ pinned: 1, failed: 0 });
+    expect(memoryPrisma.designSnapshot.all()).toMatchObject([{ linkUuid: supported.uuid, trigger }]);
+    expect(createActivity).not.toHaveBeenCalled();
+  });
+
   it.each(["proposal_submit", "proposal_approve"] as const)("keeps the %s version separate from a later refresh", async (trigger) => {
     const pin = { revision: "rev-1", savedAt: new Date("2026-01-01T01:02:03.456Z") };
     const manual = { revision: "rev-2", savedAt: new Date("2026-02-03T07:08:09.123Z") };

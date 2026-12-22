@@ -28,7 +28,7 @@ export async function callDesignProvider<T extends object>(
 
   let credential: Awaited<ReturnType<typeof providerCredential>>;
   for (const actor of scope.actors) {
-    credential = await providerCredential(scope.companyUuid, scope.providerId, actor);
+    credential = await providerCredential(scope.companyUuid, scope.providerId, actor, config);
     if (credential) break;
   }
 

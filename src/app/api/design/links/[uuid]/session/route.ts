@@ -9,7 +9,8 @@ import { designResponse } from "../../../respond";
 export const POST = withErrorHandler<{ uuid: string }>(async (request: NextRequest, { params }) => {
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();
-  const response = designResponse(await openSession(auth, (await params).uuid));
+  const automatic = request.headers.get("X-Design-Session") !== "share";
+  const response = designResponse(await openSession(auth, (await params).uuid, { automatic }));
   response.headers.set("Cache-Control", "no-store");
   return response;
 });
