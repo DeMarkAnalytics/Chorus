@@ -22,9 +22,10 @@ export async function listAssets(auth: AuthContext, linkUuid: string): Promise<D
       if (!clean || clean.kind !== "frame" || frame.providerId !== link.providerId) {
         throw new DesignProviderError("upstream", "The design provider returned an unusable frame");
       }
+      // Link by ID only. Even a bare provider URL fragment can carry a secret.
       return {
         providerId: link.providerId, kind: clean.kind, externalId: clean.externalId,
-        title: clean.title ?? undefined, url: clean.url ?? undefined,
+        title: clean.title ?? undefined,
       };
     });
     return { assets };

@@ -140,7 +140,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
   }), async ({ linkUuid, page, pageSize }) => {
     const result = await listAssets(auth, linkUuid);
     if (!result.ok) return present(result);
-    const rows = result.assets.slice((page - 1) * pageSize, page * pageSize).map((asset) => ({ ...asset, url: scrubUrl(asset.url) }));
+    const rows = result.assets.slice((page - 1) * pageSize, page * pageSize);
     return { content: [{ type: "text" as const, text: serializeBoundedCollection({ collectionKey: "assets", rows, total: result.assets.length, page, pageSize }) }] };
   });
 

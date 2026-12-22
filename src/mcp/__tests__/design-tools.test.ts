@@ -122,13 +122,13 @@ describe("chorus_design_list_assets", () => {
     expect(await call("chorus_design_list_assets", input)).toMatchObject({ isError: true, body: { code: "unsupported" } });
   });
 
-  it("scrubs frame URLs and omits provider-private fields", async () => {
+  it("omits frame URLs and provider-private fields", async () => {
     customProvider({ listAssets: async () => [{
       providerId: "fake", externalId: "abc/frame-1", kind: "frame",
-      url: "https://fake-design.example/doc?token=SECRET#node=a", embedGrant: "SECRET",
+      url: "https://fake-design.example/doc?token=SECRET#SECRET", embedGrant: "SECRET",
     }] });
     const { body } = await tools().call("chorus_design_list_assets", { linkUuid: seedLink().uuid, page: 1, pageSize: 20 });
-    expect(body.assets[0].url).toBe("https://fake-design.example/doc#node=a");
+    expect(body.assets[0]).not.toHaveProperty("url");
     expect(JSON.stringify(body)).not.toContain("SECRET");
   });
 });

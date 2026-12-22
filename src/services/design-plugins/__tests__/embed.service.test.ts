@@ -8,6 +8,7 @@ vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn() }));
 
 import { createActivity } from "@/services/activity.service";
 import { setOwnCredential } from "../credential.service";
+import { readPreview } from "../embed.service";
 import { listLinks, unlinkDesign } from "../link.service";
 import { LINK_SELECT } from "../link-row";
 import { DesignProviderError } from "../provider";
@@ -132,9 +133,12 @@ describe("file preview grants", () => {
     expect(JSON.stringify([links, session, log.mock.calls, vi.mocked(createActivity).mock.calls])).not.toContain(secret);
   });
 
-  it("preserves direct embeds for a provider without grant methods", async () => {
+  it("preserves direct session embeds without exposing ungranted URLs on the reader route", async () => {
     customProvider({ openEmbed: undefined, renewEmbed: undefined, closeEmbed: undefined, listAssets: undefined });
-    expect(await openSession(user, seedLink().uuid)).toMatchObject({ ok: true, embedUrl: "https://fake-design.example/file/abc/embed" });
+    const { uuid } = seedLink();
+    expect(await openSession(user, uuid)).toMatchObject({ ok: true, embedUrl: "https://fake-design.example/file/abc/embed" });
+    const reader = { ...user, designer: false };
+    expect(await readPreview(reader, uuid)).toEqual({ embedUrl: null, embedReason: "unsupported" });
   });
 
   it.each(["create", "renew"])("closes a late %s after unlink commits", async (operation) => {

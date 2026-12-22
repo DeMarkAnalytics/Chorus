@@ -59,12 +59,14 @@ describe("GET /api/design/links/[uuid]/assets", () => {
     expect((await response.json()).error.code).toBe("DESIGN_UNSUPPORTED");
   });
 
-  it("projects only validated frame fields, even when the provider adds internal data", async () => {
-    customProvider({ listAssets: async () => [{
-      providerId: "fake", kind: "frame", externalId: "child", title: " Child ",
-      url: "javascript:alert(1)", embedGrant: "private",
-    }] });
-    const response = await assets(seedLink().uuid);
-    expect((await response.json()).data.assets).toEqual([{ providerId: "fake", kind: "frame", externalId: "child", title: "Child" }]);
-  });
+  it.each(["javascript:alert(1)", "https://fake-design.example/doc?signature=private", "https://fake-design.example/doc#private"])(
+    "omits provider URLs and private fields from listed frames (%s)", async (url) => {
+      customProvider({ listAssets: async () => [{
+        providerId: "fake", kind: "frame", externalId: "child", title: " Child ",
+        url, embedGrant: "private",
+      }] });
+      const response = await assets(seedLink().uuid);
+      expect((await response.json()).data.assets).toEqual([{ providerId: "fake", kind: "frame", externalId: "child", title: "Child" }]);
+    },
+  );
 });
