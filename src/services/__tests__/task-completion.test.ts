@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { completionPatch } from "../task-completion";
 
@@ -25,30 +25,29 @@ describe("completionPatch", () => {
 
   it("accounts for every production Task update, including indirect data writes", () => {
     const writes: string[] = [];
-    for (const root of ["src/services", "src/app", "src/lib"]) {
-      for (const path of readdirSync(root, { recursive: true, encoding: "utf8" })) {
-        if (!/\.tsx?$/.test(path) || path.includes("__tests__")) continue;
-        const source = readFileSync(join(root, path), "utf8");
-        for (const match of source.matchAll(/\btask\s*\.\s*(update|updateMany|updateManyAndReturn|upsert)\s*\(/g)) {
-          const functions = source.slice(0, match.index).matchAll(/function\s+(\w+)\s*\(/g);
-          const name = Array.from(functions).at(-1)?.[1];
-          writes.push(`${path} ${name} ${match[1]}`);
-        }
+    for (const path of readdirSync("src", { recursive: true, encoding: "utf8" })) {
+      const file = path.split(sep).join("/");
+      if (!/\.tsx?$/.test(file) || /(^|\/)(generated|__tests__|__mocks__|__test-utils__)\//.test(file)) continue;
+      const source = readFileSync(join("src", path), "utf8");
+      for (const match of source.matchAll(/\btask\s*\.\s*(update|updateMany|updateManyAndReturn|upsert)\s*\(/g)) {
+        const functions = source.slice(0, match.index).matchAll(/function\s+(\w+)\s*\(/g);
+        const name = Array.from(functions).at(-1)?.[1];
+        writes.push(`${file} ${name} ${match[1]}`);
       }
     }
     // Include non-status writes so a newly added call must be classified here.
     expect(writes.sort()).toEqual([
-      "activity.service.ts createTaskAssignmentActivityInTx update", // activity pointer
-      "agent-assignment-release.service.ts releaseAgentAssignments updateMany", // active only
-      "idea.service.ts deleteIdea updateMany", // unlink
-      "idea.service.ts moveIdea updateMany", // project only
-      "proposal.service.ts closeDesignTasksInTx updateManyAndReturn", // stamp
-      "proposal.service.ts deleteProposal updateMany", // unlink
-      "proposal.service.ts revokeProposal updateMany", // preserve
-      "proposal.service.ts revokeProposal updateMany", // stamp
-      "task.service.ts claimTaskInTx update",
-      "task.service.ts releaseTask update",
-      "task.service.ts updateTask update",
+      "services/activity.service.ts createTaskAssignmentActivityInTx update", // activity pointer
+      "services/agent-assignment-release.service.ts releaseAgentAssignments updateMany", // active only
+      "services/idea.service.ts deleteIdea updateMany", // unlink
+      "services/idea.service.ts moveIdea updateMany", // project only
+      "services/proposal.service.ts closeDesignTasksInTx updateManyAndReturn", // stamp
+      "services/proposal.service.ts deleteProposal updateMany", // unlink
+      "services/proposal.service.ts revokeProposal updateMany", // preserve
+      "services/proposal.service.ts revokeProposal updateMany", // stamp
+      "services/task.service.ts claimTaskInTx update",
+      "services/task.service.ts releaseTask update",
+      "services/task.service.ts updateTask update",
     ]);
   });
 });
