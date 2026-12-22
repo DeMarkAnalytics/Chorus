@@ -99,12 +99,13 @@ beforeEach(() => {
   registerPublicTools(fakeMcpServer as never, AUTH);
 });
 
-it("accepts and forwards the optional Slack reply hint on chorus_add_comment", async () => {
+it.each([true, false])("reports whether the Slack reply hint was used (%s)", async used => {
   const input = { targetType: "task", targetUuid: "task-1", content: "Answer", replyToCommentUuid: "comment-1" };
   const parsed = toolMetas.chorus_add_comment.inputSchema!.safeParse(input);
   expect(parsed).toMatchObject({ success: true, data: input });
-  mockComments.createComment.mockResolvedValue({ uuid: "comment-2" });
-  await toolHandlers.chorus_add_comment(input);
+  mockComments.createComment.mockResolvedValue({ uuid: "comment-2", replyToCommentUuidUsed: used });
+  const result = await toolHandlers.chorus_add_comment(input);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({ uuid: "comment-2", replyToCommentUuidUsed: used });
   expect(mockComments.createComment).toHaveBeenCalledWith(expect.objectContaining(input));
 });
 

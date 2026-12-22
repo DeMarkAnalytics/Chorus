@@ -58,12 +58,15 @@ export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment:
   const mappedAdmins = new Set(admins.map(admin => admin.uuid));
   const route = { companyUuid, agentUuid: authorUuid, entityType: targetType, entityUuid: targetUuid };
   const rows = [];
+  let hintUsed = false;
   for (const { userUuid, externalUser } of identities) {
     if (!mappedAdmins.has(userUuid) ||
         !await canActorAccessProject(companyUuid, { type: "user", uuid: userUuid }, projectUuid, "viewer", tx)) continue;
+    const reply = await replyDestination(tx, route, externalUser, comment.replyToCommentUuid);
+    hintUsed ||= reply.hintUsed;
     rows.push({
       provider: "slack", ...route, commentUuid, userUuid, externalUser,
-      ...await replyDestination(tx, route, externalUser, comment.replyToCommentUuid),
+      ...reply.destination,
       legacyAlias: !candidateUsers.includes(userUuid),
     });
   }
@@ -72,4 +75,5 @@ export async function enqueueAdminRelays(tx: ExtendedTransactionClient, comment:
   const conversation = JSON.stringify(["slack-admin-relay", companyUuid, authorUuid, targetType, targetUuid]);
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${conversation}, 0))`;
   await tx.externalAdminRelay.createMany({ data: rows, skipDuplicates: true });
+  return hintUsed;
 }

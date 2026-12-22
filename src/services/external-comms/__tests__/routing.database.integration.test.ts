@@ -325,7 +325,8 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     const [question] = await comments();
     await receive("Second?", { ts: second });
     const explicit = await answer(bob.uuid, question.uuid);
-    await answer();
+    expect(explicit.replyToCommentUuidUsed).toBe(true);
+    expect(await answer()).not.toHaveProperty("replyToCommentUuidUsed");
     await receive("Third?", { ts: third });
     send.mockRejectedValueOnce(new Error("Lost receipt"));
     await drainAdminRelays(provider, () => true);
@@ -357,7 +358,7 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await receive("Here", { ts: current });
     send.mockClear();
     for (const hint of invalid) {
-      await answer(bob.uuid, hint.uuid);
+      expect((await answer(bob.uuid, hint.uuid)).replyToCommentUuidUsed).toBe(false);
       await drainAdminRelays(provider, () => true);
     }
     expect(destinations()).toEqual(Array(3).fill({ channel, thread: current }));
@@ -416,6 +417,40 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
       expect(marker(row.content).approvalEligible).toBe(row.content.includes("> After"));
     }
     expect(await db.comment.count({ where: { companyUuid, targetUuid: other.uuid } })).toBe(0);
+  });
+
+  it("holds only the affected thread until a lost relay receipt restores the answering agent", async () => {
+    const thread = timestamp();
+    await receive("Riker: question", { ts: thread });
+    const [question] = await comments();
+    const other = timestamp();
+    await receive("Riker: another question", { ts: other });
+    const reply = await answer(bob.uuid, question.uuid);
+    const before = timestamp();
+    const sent = { channel, ts: timestamp() };
+    send.mockRejectedValueOnce(new Error("Lost receipt"));
+    await drainAdminRelays(provider, () => true);
+    await receive("Before receipt", { ts: before, thread });
+    await receive("After receipt", { thread });
+    await receive("Separate follow-up", { thread: other });
+    const pending = await comments();
+    expect(pending.some(row => row.content.includes("> Separate follow-up"))).toBe(true);
+    expect(pending.some(row => row.content.includes("receipt"))).toBe(false);
+
+    provider.findRelayedMessage = vi.fn(async () => sent);
+    await db.externalAdminRelay.updateMany({
+      where: { commentUuid: reply.uuid }, data: { nextAttemptAt: new Date(0) },
+    });
+    await drainAdminRelays(provider, () => true);
+    await queue.drain(createInboundRouter(provider, 14 * 86_400_000), [], () => true);
+    const delivered = (await comments()).filter(row => row.content.includes("receipt"));
+    expect(delivered).toHaveLength(2);
+    for (const row of delivered) {
+      expect(row.content).toContain("@[Riker]");
+      expect(marker(row.content).approvalEligible).toBe(row.content.includes("> After receipt"));
+    }
+    expect(delivered.find(row => row.content.includes("> After receipt"))!.content).toContain("@[Bob]");
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("keeps a follow-up sent before the first answer informational even when drained later", async () => {

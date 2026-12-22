@@ -123,6 +123,8 @@ export interface CommentResponse {
   };
   createdAt: string;
   updatedAt: string;
+  /** Returned only on creation when the caller supplied a Slack reply hint. */
+  replyToCommentUuidUsed?: boolean;
   /**
    * Present only for structured review requests: the named reviewer's notification
    * and queued wake turn, or null when the reviewer was not notified.
@@ -274,14 +276,15 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
 
   const slackMentions = authorType === "agent" && slackSettings().enabled
     ? mentionService.parseMentions(content) : [];
-  const comment = slackMentions.length ? await prisma.$transaction(async tx => {
+  const { comment, hintUsed } = slackMentions.length ? await prisma.$transaction(async tx => {
     const row = await insertComment(tx, params);
-    await enqueueAdminRelays(tx, {
+    const hintUsed = await enqueueAdminRelays(tx, {
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
     }, slackMentions);
-    return row;
-  }) : await insertComment(prisma, params);
+    return { comment: row, hintUsed };
+  }) : { comment: await insertComment(prisma, params), hintUsed: false };
   const [response] = await toCommentResponses([comment], companyUuid);
+  if (params.replyToCommentUuid !== undefined) response.replyToCommentUuidUsed = hintUsed === true;
 
   resolveProjectUuid(targetType, targetUuid, companyUuid).then((projectUuid) => {
     if (projectUuid) publishCommentChange(params, projectUuid);

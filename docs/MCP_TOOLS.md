@@ -995,7 +995,7 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 | content | string | Yes | Comment content |
 | replyToCommentUuid | string | No | For a Slack admin mention (including External comms or the retired Slack alias), use the thread of this admin's DM comment on the same item. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
 
-**Output**: Created comment JSON
+**Output**: Created comment JSON. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
 
 ### chorus_request_review
 

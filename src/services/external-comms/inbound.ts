@@ -202,6 +202,14 @@ export class InboundQueue {
                 FROM jsonb_to_recordset(${JSON.stringify(excluded)}::jsonb) AS blocked(channel text, thread text)
                 WHERE blocked.channel = candidate."channel" AND blocked.thread = candidate."thread"
               )
+              -- A threaded send may already be visible in Slack while its receipt is
+              -- being recovered. Wait for the post and subscription to commit together.
+              AND NOT EXISTS (
+                SELECT 1 FROM "ExternalAdminRelay" AS relay
+                WHERE relay."provider" = candidate."provider" AND relay."channel" = candidate."channel"
+                  AND relay."thread" = candidate."thread" AND relay."attemptedAt" IS NOT NULL
+                  AND relay."nextAttemptAt" IS NOT NULL
+              )
               -- A top-level DM is queued under the empty thread. Its replies must also
               -- wait for the root's routing transaction, including during retry backoff.
               AND NOT EXISTS (

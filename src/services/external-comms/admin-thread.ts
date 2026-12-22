@@ -60,12 +60,15 @@ export async function replyDestination(
       select: { channel: true, thread: true, ts: true, message: true },
     });
     if (event && isDm(event.message as unknown as ExternalMessage)) {
-      return { channel: event.channel, thread: event.thread || event.ts, questionTs: event.ts };
+      return {
+        destination: { channel: event.channel, thread: event.thread || event.ts, questionTs: event.ts },
+        hintUsed: true,
+      };
     }
   }
   const existing = await db.externalAdminThread.findFirst({
     where: { provider: "slack", ...route, externalUser },
     orderBy: { lastSentAt: "desc" },
   });
-  return activeThread(db, existing);
+  return { destination: await activeThread(db, existing), hintUsed: false };
 }

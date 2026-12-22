@@ -569,7 +569,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         }
 
         return {
-          content: [{ type: "text", text: JSON.stringify({ uuid: comment.uuid, targetType, targetUuid }, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify({
+            uuid: comment.uuid, targetType, targetUuid, replyToCommentUuidUsed: comment.replyToCommentUuidUsed,
+          }, null, 2) }],
         };
       } catch (error) {
         if (error instanceof Error && error.message.includes("not found")) {
