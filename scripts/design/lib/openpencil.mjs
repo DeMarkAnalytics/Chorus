@@ -7,7 +7,10 @@ import { populateAllFigPages } from "@open-pencil/core/io/formats/fig";
 import { measureDocumentText, measureTextHeadlessly } from "@open-pencil/core/io/formats/raster";
 import { computeAllLayouts, layoutAuthoredNodes } from "@open-pencil/core/layout";
 import { writeFileAtomic } from "@open-pencil/core/node/fs";
+import { isDataURL, isDocumentAssetPath, penAssets } from "@open-pencil/pen";
 import { hasLayerOverride, recordInstanceOverride } from "@open-pencil/scene-graph/instances";
+
+import { imageUrls, walk } from "./pen.mjs";
 
 const io = new IORegistry(BUILTIN_IO_FORMATS);
 
@@ -40,10 +43,25 @@ function recordStrokeWidths(graph) {
   }
 }
 
+/** The images and icons the .pen reader leaves out without asking for them. */
+function skippedAssets(doc) {
+  const skipped = (layer) => penAssets({ ...doc, children: [layer] }).icons.length === 0;
+  // An override with only an icon name takes its library from the component.
+  const icons = [...walk(doc.children)].filter((n) => n.icon && (n.type === "icon" || (!n.type && n.library)));
+  return {
+    images: imageUrls(doc.children).filter((url) => !isDocumentAssetPath(url) && !isDataURL(url)),
+    icons: icons
+      .map(({ type, icon, library, weight }) => ({ type, icon, library, weight }))
+      .filter(skipped)
+      .map(({ icon, library }) => `${library ?? "no library"}:${icon}`),
+  };
+}
+
 /** Reads a .pen document. `assetRoot` is the folder its image paths start from. */
 export async function readPen(doc, assetRoot) {
   await measureTextHeadlessly();
-  const missing = { images: new Set(), icons: new Set() };
+  const skipped = skippedAssets(doc);
+  const missing = { images: new Set(skipped.images), icons: new Set(skipped.icons) };
   const readAsset = async (path) => {
     const file = resolve(assetRoot, path);
     const inside = !relative(assetRoot, file).startsWith("..");

@@ -31,7 +31,8 @@ It needs the network, for icons and Google fonts. It stops when:
 - a layer sets a theme other than Mode (Light or Dark), because only Mode is kept;
 - the text of a note is lost, or a variable changes color;
 - an instance or variable does not point at the kit;
-- an image, icon or font can't be loaded and is not listed under `knownGaps`.
+- an image, icon or font can't be loaded and is not listed under `knownGaps`. That includes images outside the design
+  file's folder or on the web, and icons from a set OpenPencil doesn't have.
 
 ### Frame map
 

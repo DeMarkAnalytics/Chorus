@@ -63,8 +63,8 @@ export async function verify(job) {
   const dangling = references.filter((id) => !graph.variables.has(id)).length;
   const local = job.kit ? 0 : references.filter((id) => !graph.variables.get(id)?.key).length;
   const tops = topLevel(graph);
-  const descendants = tops.flatMap((top) => graph.flattenTree(top.id));
-  const kitInstances = descendants.filter(({ node }) => {
+  const layers = [...tops, ...tops.flatMap((top) => graph.flattenTree(top.id).map(({ node }) => node))];
+  const kitInstances = layers.filter((node) => {
     // An instance inside another one came with that component; the design file does not list it.
     if (findInstanceAncestor(graph, node.parentId)) return false;
     const component = componentOf(graph, node);
@@ -76,6 +76,5 @@ export async function verify(job) {
     throw new Error(`${kitInstances} of ${job.instances} component instances use the kit`);
   if (!job.kit && !graph.enabledLibraries.get(KIT_LIBRARY.libraryId)?.enabled)
     throw new Error("The document does not use the kit, so it would never be offered an update");
-  const layers = tops.length + descendants.length;
-  return { frames, layers, variables: graph.variables.size, variableReferences: references.length, kitInstances };
+  return { frames, layers: layers.length, variables: graph.variables.size, variableReferences: references.length, kitInstances };
 }

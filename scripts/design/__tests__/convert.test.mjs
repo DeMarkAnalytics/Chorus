@@ -23,7 +23,7 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
   }, 240_000);
   afterAll(() => rm(root, { recursive: true, force: true }));
 
-  /** The design file later: a new variable, a new first layer in Chip, a component that uses Chip, and a note in a screen. */
+  /** The design file later: a new variable, a new first layer in Chip, a component that uses Chip, a Chip outside any frame, and a note in a screen. */
   const nextVersion = (doc, { frames }) => {
     doc.variables = { added: { type: "number", value: 1 }, ...doc.variables };
     const [chip, light] = doc.children;
@@ -32,6 +32,8 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     doc.children.unshift({ type: "frame", id: "kitCard", name: "Card", reusable: true, width: 100, height: 40, children: [inner] });
     frames.kitCard = { name: "Card", area: "ui-kit", action: "move" };
     light.children.push({ type: "ref", id: "card", ref: "kitCard", x: 100, y: 10 });
+    doc.children.push({ type: "ref", id: "loose", ref: "kitChip", x: 600, y: 300 });
+    frames.loose = { name: "Chip", area: "screens", action: "move" };
     light.children.push({ type: "note", id: "inside", name: "Inside", width: 80, content: "In a screen" });
   };
 
@@ -124,8 +126,8 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     }
   });
 
-  it("counts an instance of a component that uses another one once", () => {
-    expect(second.mapping.documents.find((d) => d.area === "screens")).toMatchObject({ kitInstances: 3, notes: 2 });
+  it("counts an instance of a component that uses another one once, and one outside any frame", () => {
+    expect(second.mapping.documents.find((d) => d.area === "screens")).toMatchObject({ kitInstances: 4, notes: 2 });
   });
 
   it("writes what each note says, and fails when a written file has lost it", async () => {
@@ -190,5 +192,21 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     await expect(convertChanged((d) => (d.children[1].fill = image))).rejects.toThrow(/images nowhere\.png/);
     // Without it, upload.mjs can't send what the failed run left behind.
     await expect(readFile(join(root, "changed/mapping.json"))).rejects.toThrow(/ENOENT/);
+  });
+
+  it("fails when the reader would leave out an image or icon without asking for it", async () => {
+    const image = (url) => ({ type: "image", url, mode: "fill" });
+    const icon = { type: "icon", width: 16, height: 16, icon: "star", fill: "#000000" };
+    const change = (doc) => {
+      const [, light, dark] = doc.children;
+      light.fill = image("https://example.com/remote.png");
+      light.children[0].descendants.kitLabel.fill = [image("../outside.png")];
+      dark.stroke = image("/absolute.png");
+      dark.children.push({ ...icon, id: "odd", library: "No Such Set" }, { ...icon, id: "bare" });
+    };
+    const error = await convertChanged(change).catch((e) => e.message);
+    for (const gap of ["images https://example.com/remote.png", "images ../outside.png", "images /absolute.png"])
+      expect(error).toContain(`Screens: ${gap}`);
+    for (const gap of ["icons No Such Set:star", "icons no library:star"]) expect(error).toContain(`Screens: ${gap}`);
   });
 });
