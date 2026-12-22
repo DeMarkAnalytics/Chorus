@@ -298,6 +298,38 @@ describe("file preview grants", () => {
     expect(close).toHaveBeenCalledWith(expect.anything(), expect.anything(), secret);
   });
 
+  it("does not restart a stalled cached permission check after the writer timeout", async () => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    await openSession(user, row.uuid);
+    const check = vi.fn(() => new Promise<boolean>(() => {}));
+    fake.canReuseEmbed = check;
+    vi.useFakeTimers();
+    const session = openSession(user, row.uuid);
+    await vi.advanceTimersByTimeAsync(DESIGN_PROVIDER_TIMEOUT_MS + 1);
+    expect(check).toHaveBeenCalledOnce();
+    expect(await session).toMatchObject({ embedUrl: null, embedReason: "failed" });
+  });
+
+  it("still checks the cached grant once if a renewal rejects on cancellation", async () => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    await openSession(user, row.uuid);
+    row.embedGrantExpiresAt = nearExpiry();
+    const check = vi.fn().mockResolvedValue(true);
+    fake.canReuseEmbed = check;
+    vi.spyOn(fake, "renewEmbed").mockImplementation(({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }));
+    vi.useFakeTimers();
+    const session = openSession(user, row.uuid);
+    await vi.advanceTimersByTimeAsync(DESIGN_PROVIDER_TIMEOUT_MS + 1);
+    expect(check).toHaveBeenCalledOnce();
+    expect(await session).toMatchObject({ embedAvailable: true });
+  });
+
   it.each(["create", "renew"])("recovers only a live grant on %s timeout and cleans up late results", async (operation) => {
     const fake = fakeProvider();
     await token();
