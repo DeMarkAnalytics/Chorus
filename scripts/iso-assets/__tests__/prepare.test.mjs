@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { glbStats, makeIO, readJson, sha256, validateEntry, writeJson } from '../lib.mjs';
 import { FIXTURE_META, box } from '../make-fixture.mjs';
+import { editJson } from './helpers.mjs';
 import { optimizeToManifest } from '../optimize.mjs';
 import { prepareDoc } from '../prepare.mjs';
 
@@ -293,20 +294,30 @@ describe('iso:optimize --prepare', () => {
     });
 
     it('lists every field of the old model that a new task must give or clear', async () => {
-      const edits = { localEdit: edit(RECOLOUR), retexture: { credits: 0 }, variantChange: 'v', promptSource: 'p' };
+      const edits = { localEdit: edit(RECOLOUR), retexture: { credits: 0 }, variantChange: 'v', promptSource: 'p', negativePrompt: 'n', seed: 7 };
       const turned = { method: HALF.method, targetM: HALF.targetM, rotateYDeg: 90 };
       await optimize({ refine: task('one'), ...edits, sizing: turned });
       const io = await makeIO(), doc = await load();
       doc.getRoot().listMaterials()[0].setRoughnessFactor(0.5);
       writeFileSync(input, await io.writeBinary(doc));
-      const { prompt, attempts, ...bare } = FIXTURE_META;
+      const { prompt, attempts, negativePrompt, seed, ...bare } = FIXTURE_META;
       const run = (meta) => { const metaPath = join(dir, 'meta.json'); writeJson(metaPath, { ...bare, ...meta }); return optimizeToManifest({ input, id: 'lamp', metaPath, prepare: true, creditsSpent: 20, assetsDir: dir }); };
       await expect(run({ refine: task('two') })).rejects.toThrow(/must also give localEdit, retexture, meshyGlbBytes, variantChange \(/);
       const next = { preview: { ...FIXTURE_META.preview, taskId: 'new' }, refine: task('two') };
-      await expect(run(next)).rejects.toThrow(/must also give localEdit, retexture, meshyGlbBytes, variantChange, prompt, promptSource, attempts, sizing \(/);
-      const { entry } = await run({ ...next, prompt, attempts, promptSource: null, localEdit: null, retexture: null, meshyGlbBytes: null, variantChange: null, sizing: { method: HALF.method, targetM: HALF.targetM } });
-      for (const k of [...Object.keys(edits), 'meshyGlbBytes']) expect(entry).not.toHaveProperty(k);
+      await expect(run(next)).rejects.toThrow(/must also give localEdit, retexture, meshyGlbBytes, variantChange, prompt, negativePrompt, promptSource, seed, attempts, sizing \(/);
+      const { entry } = await run({ ...next, prompt, attempts, negativePrompt, seed, promptSource: null, localEdit: null, retexture: null, meshyGlbBytes: null, variantChange: null, sizing: { method: HALF.method, targetM: HALF.targetM } });
+      for (const k of [...Object.keys(edits), 'meshyGlbBytes']) expect(entry[k] ?? null, k).toBeNull();
       expect(entry.sizing).toEqual(HALF);
+    });
+
+    it.each([[{}, /attempts \(/], [{ why: 'y' }, /attempts, sizing \(/], [{ rotateXDeg: 180 }, /attempts, sizing \(/]])('asks a new preview task for a sizing only when the old one has %j', async (extra, asked) => {
+      await optimize({ refine: task('one'), sizing: { method: HALF.method, targetM: HALF.targetM, ...extra } });
+      const metaPath = join(dir, 'meta.json');
+      writeJson(metaPath, { ...FIXTURE_META, prompt: undefined, attempts: undefined, preview: { ...FIXTURE_META.preview, taskId: 'new' }, refine: task('one') });
+      const run = () => optimizeToManifest({ input, id: 'lamp', metaPath, prepare: true, creditsSpent: 20, assetsDir: dir });
+      await expect(run()).rejects.toThrow(/still the old task's raw GLB/);
+      editJson(join(dir, 'manifest.json'), (m) => { delete m.assets.lamp.raw.sha256; });
+      await expect(run()).rejects.toThrow(asked);
     });
 
     it('measures a new task\'s model again instead of holding it to the old scale', async () => {

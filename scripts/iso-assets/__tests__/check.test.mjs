@@ -69,6 +69,9 @@ describe('iso:check on the committed fixture (static checks)', () => {
     for (const sha of [undefined, 'abc']) { e.raw.sha256 = sha; expect(validateManifest(m).join(), String(sha)).toMatch(/fixture-orb\.raw\.sha256/); }
     e.raw.sha256 = 'a'.repeat(64);
     expect(validateManifest(m)).toEqual([]);
+    delete e.sizing;
+    e.raw.sha256 = 'abc';
+    expect(validateManifest(m).join()).toMatch(/fixture-orb\.raw\.sha256/);
   });
 
   it('fails sprites baked at another mount height', async () => {
@@ -162,6 +165,9 @@ describe('iso:check, more faults', () => {
     const d = copyFixture();
     writeFileSync(join(d.assetsDir, 'manifest.json'), 'null');
     expect(await run(d)).toMatchObject({ ok: false, errors: ['manifest: not an object'] });
+    const e = copyFixture();
+    writeFileSync(join(e.spritesDir, 'sprites.json'), 'null');
+    expect((await run(e)).errors.join('\n')).toMatch(/sprites\.json camera is undefined/);
   });
 
   it('fails a recorded byte count that does not match the PNG', async () => {

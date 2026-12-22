@@ -46,7 +46,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     fail(`${spritesPath}: missing (run iso:bake)`);
     return { ok: false, errors, notes, totals };
   }
-  const sprites = readJson(spritesPath);
+  const sprites = readJson(spritesPath) ?? {};
   const want = { camera: { elevation: CAMERA.elevationDeg, yaw: CAMERA.yawDeg, pxPerMetre: CAMERA.pxPerMetre }, dprs: DPRS, facings: FACINGS };
   for (const k of Object.keys(want)) if (JSON.stringify(sprites[k]) !== JSON.stringify(want[k])) fail(`sprites.json ${k} is ${JSON.stringify(sprites[k])}, expected ${JSON.stringify(want[k])} (stale bake?)`);
   if (sprites.bake?.override) fail('sprites.json was baked with a CHROME_PATH override; re-bake in the pinned environment (override bakes are never byte-compared)');

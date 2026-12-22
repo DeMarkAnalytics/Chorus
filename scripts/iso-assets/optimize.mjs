@@ -17,7 +17,7 @@ const KEEP_FIELDS = ['frame', 'mountHeightM', 'sizing', 'localEdit', 'meshyGlbBy
 // Fields that describe one Meshy model, so they never carry over to a new task unnoticed.
 const MODEL_FIELDS = ['localEdit', 'retexture', 'meshyGlbBytes', 'variantChange'];
 // A new preview task also has a new shape, so its prompt record and orientation are new too.
-const SHAPE_FIELDS = ['prompt', 'promptSource', 'attempts'];
+const SHAPE_FIELDS = ['prompt', 'negativePrompt', 'promptSource', 'seed', 'attempts'];
 const pick = (o, keys) => (o && typeof o === 'object' ? Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]])) : o);
 
 async function optimizeGlb(rawBuf, prepare) {
@@ -63,10 +63,10 @@ export async function optimizeToManifest({ input, id, footprint, metaPath, credi
   const isNew = (k) => Boolean(prior[k] && meta[k] && meta[k].taskId !== prior[k].taskId);
   const newShape = isNew('preview'), newTask = newShape || isNew('refine');
   if (newTask && prior.raw?.sha256 === sha256(rawBuf)) throw new Error(`${id}: --meta names a new Meshy task, but --in is still the old task's raw GLB (to correct a mistyped task id, edit manifest.json)`);
-  const turned = ['rotateXDeg', 'rotateYDeg', 'why'].some((k) => k in (prior.sizing ?? {}));
+  const turned = ['rotateXDeg', 'rotateYDeg', 'why'].some((k) => prior.sizing?.[k] !== undefined);
   const perModel = [...MODEL_FIELDS, ...(newShape ? SHAPE_FIELDS : []), ...(newShape && turned ? ['sizing'] : [])];
-  const stale = newTask ? perModel.filter((k) => k in prior && !(k in meta)) : [];
-  if (stale.length) throw new Error(`${id}: --meta names a new Meshy task, so it must also give ${stale.join(', ')} (null drops one)`);
+  const stale = newTask ? perModel.filter((k) => (prior[k] ?? null) !== null && !(k in meta)) : [];
+  if (stale.length) throw new Error(`${id}: --meta names a new Meshy task, so it must also give ${stale.join(', ')} (null drops an optional one)`);
   if (newTask && kept.sizing && !meta.sizing) kept.sizing = { ...kept.sizing, scale: undefined, finalM: undefined };
   // A replaced task was paid for too, and only the caller knows what it cost in total.
   if (newTask && creditsSpent === undefined) throw new Error(`${id}: --meta names a new Meshy task, so pass --credits-spent <total>`);
