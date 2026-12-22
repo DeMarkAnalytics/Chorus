@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret, getSecretBoxStatus, secretAad, SecretBoxError } from "@/lib/secret-box";
 import type { AuthContext } from "@/types/auth";
-import { isProviderEnabled, requireProvider } from "./config.service";
+import { getProviderConfig, requireProvider } from "./config.service";
+import { getDesignProvider } from "./registry";
 import type { CredentialActor, CredentialActorType } from "./credential-cleanup";
 import { requireDesignPermission } from "./permissions";
 
@@ -26,13 +28,13 @@ export interface CredentialStatusWithActor extends CredentialStatus, CredentialA
 const MAX_TOKEN_LENGTH = 4096;
 export const UNLINKED: CredentialStatus = { linked: false, scope: null, expiresAt: null, updatedAt: null };
 
-type CredentialRow = { scope: string; expiresAt: Date | null; updatedAt: Date };
+type CredentialRow = { secret: string; scope: string; expiresAt: Date | null; updatedAt: Date };
 
 const isExpired = (row: { expiresAt: Date | null }) => !!row.expiresAt && row.expiresAt.getTime() <= Date.now();
 
 // An expired token reads as unlinked, matching getCredentialForActor.
-function toStatus(row: CredentialRow | null): CredentialStatus {
-  if (!row) return UNLINKED;
+function toStatus(row: CredentialRow | null, binding: string | null): CredentialStatus {
+  if (!row || binding === null || !row.secret.startsWith(binding)) return UNLINKED;
   return { linked: !isExpired(row), scope: row.scope as CredentialScope, expiresAt: row.expiresAt?.toISOString() ?? null, updatedAt: row.updatedAt.toISOString() };
 }
 
@@ -44,8 +46,22 @@ export function credentialActorOf(auth: AuthContext): CredentialActor {
   return { actorType: auth.type, actorUuid: auth.actorUuid };
 }
 
-function aadFor(companyUuid: string, providerId: string, actor: CredentialActor) {
-  return secretAad(companyUuid, providerId, actor.actorType, actor.actorUuid);
+// OpenPencil tokens belong to the normalized server URL, including its path prefix.
+// The public prefix lets status reads detect server changes without decrypting tokens.
+// Authenticate it as well, preserving the existing format for other providers.
+function serverBinding(providerId: string, config: Record<string, unknown>): string | null {
+  if (providerId !== "openpencil") return "";
+  if (typeof config.baseUrl !== "string" || !config.baseUrl) return null;
+  return createHash("sha256").update(config.baseUrl).digest("hex") + ":";
+}
+
+async function currentBinding(companyUuid: string, providerId: string) {
+  if (providerId !== "openpencil") return "";
+  return serverBinding(providerId, (await getProviderConfig(companyUuid, providerId)).config);
+}
+
+function aadFor(companyUuid: string, providerId: string, actor: CredentialActor, binding: string) {
+  return secretAad(companyUuid, providerId, actor.actorType, actor.actorUuid, ...(binding ? [binding] : []));
 }
 
 function key(companyUuid: string, providerId: string, actor: CredentialActor) {
@@ -56,13 +72,14 @@ export async function getOwnCredentialStatus(auth: AuthContext, providerId: stri
   requireDesignPermission(auth, "admin");
   const actor = credentialActorOf(auth);
   const row = await prisma.designCredential.findUnique({ where: key(auth.companyUuid, providerId, actor) });
-  return toStatus(row);
+  return toStatus(row, await currentBinding(auth.companyUuid, providerId));
 }
 
 export async function listOwnCredentialStatuses(auth: AuthContext): Promise<Map<string, CredentialStatus>> {
   const actor = credentialActorOf(auth);
   const rows = await prisma.designCredential.findMany({ where: { companyUuid: auth.companyUuid, ...actor } });
-  return new Map(rows.map((row) => [row.providerId, toStatus(row)]));
+  return new Map(await Promise.all(rows.map(async (row) =>
+    [row.providerId, toStatus(row, await currentBinding(auth.companyUuid, row.providerId))] as const)));
 }
 
 // Design admin only: list linked actors for provider credential revocation.
@@ -82,8 +99,9 @@ export async function listProviderCredentials(auth: AuthContext, providerId: str
     ...users.map((u) => [`user:${u.uuid}`, u.name ?? u.email ?? null] as const),
     ...agents.map((a) => [`agent:${a.uuid}`, a.name] as const),
   ]);
+  const binding = await currentBinding(auth.companyUuid, providerId);
   return rows.map((row) => ({
-    ...toStatus(row),
+    ...toStatus(row, binding),
     actorType: row.actorType as CredentialActorType,
     actorUuid: row.actorUuid,
     actorName: names.get(`${row.actorType}:${row.actorUuid}`) ?? null,
@@ -99,15 +117,21 @@ function parseExpiresAt(value: unknown): Date | null {
   return date;
 }
 
-export interface SetCredentialInput { token?: unknown; scope?: unknown; expiresAt?: unknown }
+export interface SetCredentialInput { expectedBaseUrl?: unknown; token?: unknown; scope?: unknown; expiresAt?: unknown }
 
 // Sets or replaces the caller's own token. The plaintext is only ever passed to encryptSecret.
 export async function setOwnCredential(auth: AuthContext, providerId: string, input: SetCredentialInput): Promise<CredentialStatus> {
   requireDesignPermission(auth, "admin");
   const actor = credentialActorOf(auth);
   requireProvider(providerId);
-  if (!(await isProviderEnabled(auth.companyUuid, providerId))) {
+  const { enabled, config } = await getProviderConfig(auth.companyUuid, providerId);
+  const binding = serverBinding(providerId, config);
+  if (!enabled || binding === null) {
     throw new ApiError("CONFLICT", "This design provider is not enabled for the workspace", 409);
+  }
+
+  if (providerId === "openpencil" && input.expectedBaseUrl !== config.baseUrl) {
+    throw new ApiError("CONFLICT", "Confirm the current OpenPencil server before saving a token. Reload Settings or supply its baseUrl as expectedBaseUrl.", 409);
   }
 
   const token = typeof input.token === "string" ? input.token.trim() : "";
@@ -124,7 +148,7 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
     const problem = storage.reason === "key_invalid" ? "DESIGN_CREDENTIALS_KEY is invalid (it must be 32 bytes, base64-encoded)" : "DESIGN_CREDENTIALS_KEY is not set";
     throw new ApiError("SERVICE_UNAVAILABLE", `Credential storage is not configured: ${problem}. Nothing was stored.`, 503);
   }
-  const secret = encryptSecret(token, aadFor(auth.companyUuid, providerId, actor));
+  const secret = binding + encryptSecret(token, aadFor(auth.companyUuid, providerId, actor, binding));
   const data = { secret, scope: input.scope, expiresAt };
   const row = await prisma.designCredential.upsert({
     where: key(auth.companyUuid, providerId, actor),
@@ -132,7 +156,7 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
     update: data,
   });
   log.info({ providerId, ...actor }, "Design credential set");
-  return toStatus(row);
+  return toStatus(row, binding);
 }
 
 // Own token by default; naming another actor needs a design admin. Idempotent.
@@ -151,12 +175,21 @@ export async function getCredentialForActor(companyUuid: string, providerId: str
 }
 
 // Read scope and token together so a concurrent replacement cannot mix their permissions.
-export async function providerCredential(companyUuid: string, providerId: string, actor: CredentialActor) {
-  if (!(await isProviderEnabled(companyUuid, providerId))) return undefined;
+export async function providerCredential(
+  companyUuid: string, providerId: string, actor: CredentialActor, callConfig?: Record<string, unknown>,
+) {
+  if (!getDesignProvider(providerId)) return undefined;
+  // Use the very same destination as the request even if an admin switches servers mid-call.
+  if (!callConfig) {
+    const current = await getProviderConfig(companyUuid, providerId);
+    if (!current.enabled) return undefined;
+    callConfig = current.config;
+  }
+  const binding = serverBinding(providerId, callConfig);
   const row = await prisma.designCredential.findUnique({ where: key(companyUuid, providerId, actor) });
-  if (!row || isExpired(row)) return undefined;
+  if (!row || isExpired(row) || binding === null || !row.secret.startsWith(binding)) return undefined;
   try {
-    return { token: decryptSecret(row.secret, aadFor(companyUuid, providerId, actor)), scope: row.scope as CredentialScope };
+    return { token: decryptSecret(row.secret.slice(binding.length), aadFor(companyUuid, providerId, actor, binding)), scope: row.scope as CredentialScope };
   } catch (err) {
     log.error({ providerId, ...actor, code: err instanceof SecretBoxError ? err.code : "unknown" }, "Design credential could not be decrypted");
     return undefined;

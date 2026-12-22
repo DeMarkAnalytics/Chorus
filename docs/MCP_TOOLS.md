@@ -2416,6 +2416,8 @@ Use `design:read` to list providers, links and frames. Listing links or frames a
 
 **Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. Keep this window short because design admins can also change plugin settings and revoke credentials. The route stores credentials only for the caller. Never send tokens through MCP or chat.
 
+For OpenPencil, verify the destination in Settings or `GET /api/design/providers` before storing a personal token. Include the configured `baseUrl` as `expectedBaseUrl` in the credential PUT alongside `token` and `scope`. A missing or changed address returns 409. Confirm the intended server before trying again.
+
 Without a usable credential, `chorus_design_link`, `chorus_design_create`, `chorus_design_snapshot` and `chorus_design_open_session` return `code: "auth"`. Frame listing uses the caller's credential when available and can also return `auth` if the provider requires one. Other provider errors include `not_found`, `unsupported`, `editor_not_open`, `timeout` and `upstream`.
 
 Snapshot metadata includes `sourceRevision`, `sourceSavedAt` (ISO time or `null`) and `saveTimeLabel`. When the provider omits the save time, the label reads “Save time unknown”. `createdAt` records the snapshot capture time.
