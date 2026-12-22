@@ -174,7 +174,7 @@ function MinuteGrid({ values, mode, onChange }: {
 
   function commit() {
     const text = draft.trim();
-    const minute = /^\d+$/.test(text) ? Number(text) : NaN;
+    const minute = /^\d{1,2}$/.test(text) ? Number(text) : NaN;
     if (!(minute >= 0 && minute <= 59)) {
       setRejected(true);
       return;

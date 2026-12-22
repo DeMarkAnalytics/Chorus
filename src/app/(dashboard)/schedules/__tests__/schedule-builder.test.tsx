@@ -279,7 +279,7 @@ describe("MinuteGrid", () => {
     expect(chip(7)).toBeNull();
   });
 
-  it.each(["60", "100", "-1", "7.5", "", "abc", "1e1", "+7", "1e999", "99999999999999999999"])("rejects %j without changing the model", (text) => {
+  it.each(["60", "100", "-1", "7.5", "", "abc", "1e1", "+7", "1e999", "007", "99999999999999999999"])("rejects %j without changing the model", (text) => {
     const { changed } = renderBuilder("hour", "0 * * * *");
     addMinute(text);
     expect(changed).not.toHaveBeenCalled();
@@ -303,7 +303,7 @@ describe("MinuteGrid", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("reads a leading zero as the same minute", () => {
+  it("reads a two-digit leading zero as the same minute", () => {
     renderBuilder("hour", "0 * * * *");
     addMinute("07");
     expect(status()).toBe("0,7 * * * *");
