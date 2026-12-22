@@ -113,7 +113,7 @@ export function createFakeProvider(): FakeDesignProvider {
           throw new DesignProviderError("not_found", "Not a fake design URL");
         }
       }
-      if (!id || id.startsWith("missing")) throw new DesignProviderError("not_found", "No such fake design asset");
+      if (!id || id === "." || id === ".." || id.startsWith("missing")) throw new DesignProviderError("not_found", "No such fake design asset");
       return ref(ctx, kind, id, `Fake ${kind} ${id}`);
     },
 
