@@ -40,7 +40,6 @@ const mockProjectService = vi.hoisted(() => ({
 }));
 
 const mockTaskService = vi.hoisted(() => ({
-  assertValidDesignTaskLink: vi.fn(),
   listTasks: vi.fn(),
   getUnblockedTasks: vi.fn(),
   createTask: vi.fn(),

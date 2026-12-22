@@ -1381,7 +1381,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
           storyPoints: z.number().optional().describe("Effort estimate (agent hours)"),
           isDeploy: z.boolean().optional().describe("Mark the task as a deployment"),
-          isDesign: z.boolean().optional().describe("Mark the task as the design work of its proposal, so it never counts as development of the idea. Requires proposalUuid; cannot be changed later."),
+          isDesign: z.boolean().optional().describe("Mark the task as the design work of its proposal, so working on it does not start development of the idea. Requires proposalUuid; cannot be changed later."),
           acceptanceCriteriaItems: zArray(z.object({
             description: z.string().describe("Criterion description"),
             required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
@@ -1401,10 +1401,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
       }
 
-      try {
-        for (const task of tasks) taskService.assertValidDesignTaskLink({ isDesign: task.isDesign, proposalUuid, ideaUuid });
-      } catch (error) {
-        return { content: [{ type: "text", text: error instanceof Error ? error.message : "Invalid design task" }], isError: true };
+      // createTask checks this too; checked up front so the batch is all-or-nothing.
+      if (tasks.some((task) => task.isDesign) && (!proposalUuid || ideaUuid)) {
+        return { content: [{ type: "text", text: taskService.DESIGN_TASK_LINK_MESSAGE }], isError: true };
       }
 
       // Direct Idea link is Quick Task mode only (proposal tasks reach their Idea

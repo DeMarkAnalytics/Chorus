@@ -97,6 +97,15 @@ describe("design tasks and role presets", () => {
       expect(await ideaState(idea)).toEqual(expected);
     }, 30_000);
 
+    it("except in its displayed progress once the proposal is approved", async () => {
+      const idea = await w.newIdea();
+      const proposal = await w.newProposal([idea]);
+      const design = await newTask(proposal);
+      await approve(proposal);
+      await setStatus(design, "to_verify");
+      expect(await ideaState(idea)).toMatchObject({ badge: "verify_work", research: { eligible: true } });
+    });
+
     it("while a started build task still counts, also after its proposal is revoked", async () => {
       const idea = await w.newIdea();
       const proposal = await w.newProposal([idea]);

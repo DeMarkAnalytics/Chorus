@@ -77,9 +77,11 @@ export async function designGateIssues(proposal: GateProposal): Promise<Validati
 async function updateWaiver(
   auth: AuthContext,
   proposalUuid: string,
-  change: { reason: string } | null,
+  waiver: { reason: unknown } | null,
 ): Promise<void> {
   if (auth.type !== "user") throw new ApiError("FORBIDDEN", "Only people can waive a design", 403);
+  const change = waiver && { reason: typeof waiver.reason === "string" ? waiver.reason.trim() : "" };
+  if (change && !change.reason) throw new ApiError("VALIDATION_ERROR", "A reason is required to waive the design", 422);
   const { companyUuid } = auth;
   const { projectUuid, publish } = await prisma.$transaction(async (tx) => {
     const where = { uuid: proposalUuid, companyUuid };
@@ -111,9 +113,7 @@ async function updateWaiver(
 }
 
 export async function waiveDesign(auth: AuthContext, proposalUuid: string, reason: unknown): Promise<void> {
-  const text = typeof reason === "string" ? reason.trim() : "";
-  if (auth.type === "user" && !text) throw new ApiError("VALIDATION_ERROR", "A reason is required to waive the design", 422);
-  await updateWaiver(auth, proposalUuid, { reason: text });
+  await updateWaiver(auth, proposalUuid, { reason });
 }
 
 export async function removeDesignWaiver(auth: AuthContext, proposalUuid: string): Promise<void> {

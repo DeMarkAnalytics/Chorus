@@ -432,7 +432,7 @@ model Task {
   priority                String                @default("medium") // low | medium | high
   storyPoints             Float? // Effort estimate (unit: Agent hours)
   isDeploy                Boolean               @default(false)
-  isDesign                Boolean               @default(false) // Set at creation only; never counts as development of the idea
+  isDesign                Boolean               @default(false) // Set at creation only; working on it does not start development of the idea
   acceptanceCriteria      String? // Acceptance criteria (Markdown)
   // Polymorphic assignee: user | agent | agent_instance. A pinned assignment is
   // assigneeType="agent_instance" with assigneeUuid = AgentInstance.uuid (the

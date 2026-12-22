@@ -64,7 +64,6 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockIsA
 // task.service is imported by BOTH proposal.service (createTasksFromProposal) and
 // public.ts (createTask, getTaskByUuid, ...). One mock satisfies both.
 const mockTaskService = vi.hoisted(() => ({
-  assertValidDesignTaskLink: vi.fn(),
   createTask: vi.fn(),
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),

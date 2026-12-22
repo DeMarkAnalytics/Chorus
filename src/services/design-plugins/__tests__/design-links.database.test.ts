@@ -1,12 +1,5 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
-import { PrismaPg } from "@prisma/adapter-pg";
-import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PrismaClient } from "../../../generated/prisma/client";
+import type { PrismaClient } from "../../../generated/prisma/client";
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
@@ -18,37 +11,19 @@ vi.mock("@/services/project-access.service", async () => {
 });
 
 import type { AgentAuthContext } from "@/types/auth";
+import { startDatabase } from "./design-database-kit";
 import { access, fakeProvider, resetWorld, user } from "./design-test-kit";
 
 // The queries the services issue, run through the real Prisma engine on in-memory PostgreSQL.
 describe("design links and snapshots against isolated in-memory PostgreSQL", () => {
-  let database: PGlite;
-  let server: PGLiteSocketServer;
-  let directory: string;
-  let pool: pg.Pool;
   let db: PrismaClient;
+  let stop: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
-    database = new PGlite();
-    const migrations = (await readdir("prisma/migrations")).filter((name) => /^\d/.test(name)).sort();
-    for (const migration of migrations) {
-      await database.exec(await readFile(join("prisma/migrations", migration, "migration.sql"), "utf8"));
-    }
-    directory = await mkdtemp(join(tmpdir(), "chorus-design-links-test-"));
-    server = new PGLiteSocketServer({ db: database, path: join(directory, ".s.PGSQL.5432") });
-    await server.start();
-    pool = new pg.Pool({ host: directory, port: 5432, database: "postgres", user: "postgres", max: 1 });
-    db = new PrismaClient({ adapter: new PrismaPg(pool) });
+    ({ db, stop } = await startDatabase());
     state.db = db;
   }, 60_000);
-
-  afterAll(async () => {
-    await db?.$disconnect();
-    await pool?.end();
-    await server?.stop();
-    await database?.close();
-    if (directory) await rm(directory, { recursive: true, force: true });
-  });
+  afterAll(() => stop?.());
 
   async function world(name: string) {
     resetWorld();
