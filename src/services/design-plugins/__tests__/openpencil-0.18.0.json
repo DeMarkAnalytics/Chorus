@@ -1,0 +1,164 @@
+{
+  "create": {
+    "status": 201,
+    "body": {
+      "document": {
+        "id": "0c0b3e9e-9d44-4fd3-af71-c0c29c6de4d1",
+        "workspaceId": "b4380642-55ec-4744-bdf5-de8559ca2d3f",
+        "name": "Preview fixture",
+        "description": null,
+        "license": null,
+        "credits": [],
+        "kind": "design",
+        "currentRevisionId": null,
+        "version": 0,
+        "createdAt": "2026-12-22T19:35:07.015Z",
+        "updatedAt": "2026-12-22T19:35:07.015Z"
+      }
+    }
+  },
+  "unsaved": {
+    "status": 200,
+    "body": {
+      "document": {
+        "id": "0c0b3e9e-9d44-4fd3-af71-c0c29c6de4d1",
+        "workspaceId": "b4380642-55ec-4744-bdf5-de8559ca2d3f",
+        "name": "Preview fixture",
+        "description": null,
+        "license": null,
+        "credits": [],
+        "kind": "design",
+        "currentRevisionId": null,
+        "version": 0,
+        "createdAt": "2026-12-22T19:35:07.015Z",
+        "updatedAt": "2026-12-22T19:35:07.015Z"
+      }
+    }
+  },
+  "noRevision": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "not_found"
+      }
+    }
+  },
+  "unauthorized": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "unauthorized"
+      }
+    }
+  },
+  "missing": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "not_found"
+      }
+    }
+  },
+  "badRequest": {
+    "status": 400,
+    "body": {
+      "error": {
+        "code": "invalid_request"
+      }
+    }
+  },
+  "forbidden": {
+    "status": 403,
+    "body": {
+      "error": {
+        "code": "insufficient_scope"
+      }
+    }
+  },
+  "saved": {
+    "status": 200,
+    "body": {
+      "document": {
+        "id": "0c0b3e9e-9d44-4fd3-af71-c0c29c6de4d1",
+        "workspaceId": "b4380642-55ec-4744-bdf5-de8559ca2d3f",
+        "name": "Preview fixture",
+        "description": null,
+        "license": null,
+        "credits": [],
+        "kind": "design",
+        "currentRevisionId": "f0cf2341-92ee-4aad-bd1a-3fe84a7b22fb",
+        "version": 1,
+        "createdAt": "2026-12-22T19:35:07.015Z",
+        "updatedAt": "2026-12-22T19:35:07.015Z"
+      }
+    }
+  },
+  "conflict": {
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "revision_conflict"
+      }
+    }
+  },
+  "editorNotOpen": {
+    "status": 200,
+    "body": {
+      "ok": false,
+      "failure": "editor_not_open"
+    }
+  },
+  "share": {
+    "status": 201,
+    "body": {
+      "share": {
+        "id": "9c461be5-0e84-4d29-b897-f3af30a9a14e",
+        "documentId": "0c0b3e9e-9d44-4fd3-af71-c0c29c6de4d1",
+        "permission": "view",
+        "roomEpoch": 0,
+        "createdBy": "04422f23-5234-44d5-926c-abae9f65d63c",
+        "createdAt": "2026-12-22T19:35:07.815Z",
+        "updatedAt": "2026-12-22T19:35:07.815Z",
+        "expiresAt": "2027-03-22T19:35:07.757Z",
+        "revokedAt": null,
+        "lastUsedAt": null
+      },
+      "secret": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "path": "/share/9c461be5-0e84-4d29-b897-f3af30a9a14e#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "renew": {
+    "status": 200,
+    "body": {
+      "share": {
+        "id": "9c461be5-0e84-4d29-b897-f3af30a9a14e",
+        "documentId": "0c0b3e9e-9d44-4fd3-af71-c0c29c6de4d1",
+        "permission": "view",
+        "roomEpoch": 0,
+        "createdBy": "04422f23-5234-44d5-926c-abae9f65d63c",
+        "createdAt": "2026-12-22T19:35:07.815Z",
+        "updatedAt": "2026-12-22T19:35:07.899Z",
+        "expiresAt": "2027-03-22T19:35:07.837Z",
+        "revokedAt": null,
+        "lastUsedAt": null
+      }
+    }
+  },
+  "close": {
+    "status": 200,
+    "body": {
+      "share": {
+        "id": "9c461be5-0e84-4d29-b897-f3af30a9a14e",
+        "documentId": "0c0b3e9e-9d44-4fd3-af71-c0c29c6de4d1",
+        "permission": "view",
+        "roomEpoch": 0,
+        "createdBy": "04422f23-5234-44d5-926c-abae9f65d63c",
+        "createdAt": "2026-12-22T19:35:07.815Z",
+        "updatedAt": "2026-12-22T19:35:07.951Z",
+        "expiresAt": "2026-12-22T19:35:07.909Z",
+        "revokedAt": null,
+        "lastUsedAt": null
+      }
+    }
+  }
+}

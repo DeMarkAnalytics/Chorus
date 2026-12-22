@@ -1,0 +1,10 @@
+{
+  "areas": { "ui-kit": "Test Kit", "screens": "Screens", "plain": "Colors only" },
+  "frames": {
+    "kitChip": { "name": "Chip", "area": "ui-kit", "action": "move" },
+    "scrLight": { "name": "Screen — Light", "area": "screens", "action": "move" },
+    "scrDark": { "name": "Screen — Dark", "area": "screens", "action": "move" },
+    "plain": { "name": "Colors only", "area": "plain", "action": "move" },
+    "note1": { "name": "Why", "area": "screens", "action": "move" }
+  }
+}

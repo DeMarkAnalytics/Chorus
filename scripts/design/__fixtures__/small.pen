@@ -1,0 +1,37 @@
+{
+  "version": "2.10",
+  "themes": { "Mode": ["Light", "Dark"], "Accent": ["Clay", "Blue"] },
+  "variables": {
+    "primary": {
+      "type": "color",
+      "value": [
+        { "value": "#C67A52" },
+        { "value": "#C47447", "theme": { "Mode": "Dark" } },
+        { "value": "#0000FF", "theme": { "Accent": "Blue" } }
+      ]
+    },
+    "gap": { "type": "number", "value": 8 }
+  },
+  "children": [
+    {
+      "type": "frame", "id": "kitChip", "name": "Chip", "reusable": true, "x": 0, "y": 0,
+      "width": 80, "height": 24, "fill": "$primary", "stroke": "#111111", "strokeWidth": 1,
+      "children": [{ "type": "text", "id": "kitLabel", "name": "Label", "content": "Chip", "fontFamily": "Inter", "fontSize": 12, "fill": "#FFFFFF" }]
+    },
+    {
+      "type": "frame", "id": "scrLight", "name": "Screen — Light", "x": 0, "y": 200, "width": 200, "height": 100, "fill": "#FFFFFF",
+      "theme": { "Mode": "Light" },
+      "children": [{ "type": "ref", "id": "chipL", "ref": "kitChip", "x": 10, "y": 10, "stroke": "#111111", "strokeWidth": 3, "descendants": { "kitLabel": { "content": "One" } } }]
+    },
+    {
+      "type": "frame", "id": "scrDark", "name": "Screen — Dark", "x": 300, "y": 200, "width": 200, "height": 100, "fill": "#000000",
+      "theme": { "Mode": "Dark" },
+      "children": [
+        { "type": "ref", "id": "chipD", "ref": "kitChip", "x": 10, "y": 10 },
+        { "type": "rectangle", "id": "bar", "name": "Bar", "x": 10, "y": 60, "width": 50, "height": 4, "fill": "$primary" }
+      ]
+    },
+    { "type": "frame", "id": "plain", "name": "Colors only", "x": 600, "y": 200, "width": 50, "height": 50, "fill": "$primary" },
+    { "type": "note", "id": "note1", "name": "Why", "x": 0, "y": 180, "width": 200, "content": "Keep “quotes”,\nlines and ünïcode." }
+  ]
+}

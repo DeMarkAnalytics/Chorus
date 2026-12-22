@@ -27,7 +27,7 @@ const link = (over: Record<string, unknown> = {}) => ({
 });
 const provider = (over: Record<string, unknown> = {}, caps: Record<string, unknown> = {}) => ({
   id: "fake", displayName: "Fake design provider", enabled: true, credential: linked,
-  capabilities: { listAssets: true, embed: true, liveSession: true, create: true, ...caps }, ...over,
+  capabilities: { snapshot: ["image"], listAssets: true, embed: true, liveSession: true, create: true, ...caps }, ...over,
 });
 
 const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ success: true, data }), { status });
@@ -120,6 +120,61 @@ describe("DesignsPanel", () => {
       expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
       expect(frame).toHaveAttribute("referrerpolicy", "no-referrer");
       expect(screen.queryByRole("img", { name: /Latest snapshot/ })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["openpencil", "https://pencil.example", "https://pencil.example", true, "allow-scripts allow-same-origin"],
+      ["openpencil", "https://pencil.example", "https://pencil.example", false, "allow-scripts allow-same-origin"],
+      ["openpencil", "https://pencil.example:8640", "https://pencil.example", true, "allow-scripts"],
+      ["openpencil", window.location.origin, window.location.origin, false, "allow-scripts"],
+      ["openpencil", "https://pencil.example", undefined, true, "allow-scripts"],
+      ["fake", "https://pencil.example", "https://pencil.example", true, "allow-scripts"],
+    ] as const)("restricts real iframe origins to configured cross-origin OpenPencil previews %#",
+      async (providerId, origin, embedOrigin, canWrite, sandbox) => {
+        const preview = () => ok({ embedUrl: origin + "/embed/share/example#view", embedOrigin });
+        setup({ links: [link({ providerId })], providers: [provider({ id: providerId })], session: preview, preview });
+        mount({ canWrite });
+        expect(await screen.findByTitle("Live preview of Checkout flow")).toHaveAttribute("sandbox", sandbox);
+      });
+
+    it("only opts in to sharing another writer's file after an explicit click", async () => {
+      const session = vi.fn()
+        .mockImplementationOnce(() => ok({ embedReason: "not_opened", embedUrl: null }))
+        .mockImplementation(() => ok({ embedUrl: "https://pencil.example/embed/share/example#view", embedOrigin: "https://pencil.example" }));
+      const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" }, { snapshot: [] })], session });
+      mount();
+      const share = await screen.findByRole("button", { name: "Share a view-only link for 90 days" });
+      const calls = () => authFetch.mock.calls.filter(([path]) => path.endsWith("/session"));
+      expect(calls()[0][1].headers).toBeUndefined();
+      await user.click(share);
+      await screen.findByTitle("Live preview of Checkout flow");
+      expect(calls()[1][1].headers).toEqual({ "X-Design-Session": "share" });
+    });
+
+    it("waits for provider capabilities before offering Refresh", async () => {
+      let finish!: (response: Response) => void;
+      const pending = new Promise<Response>(resolve => { finish = resolve; });
+      authFetch.mockImplementation(async (path: string) => path.endsWith("/providers") ? pending :
+        path.endsWith("/session") ? ok({ embedUrl: null }) : ok({ links: [link()] }));
+      mount();
+      await screen.findByTestId("design-link");
+      expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+      finish(ok({ providers: [provider()] }));
+      expect(await screen.findByRole("button", { name: "Refresh" })).toBeInTheDocument();
+    });
+
+    it("retries after the first editor save and refreshes a preview without requesting unsupported snapshots", async () => {
+      const session = vi.fn()
+        .mockImplementationOnce(() => ok({ embedReason: "not_saved", embedUrl: null }))
+        .mockImplementation(() => ok({ embedUrl: "https://pencil.example/embed/share/example#view", embedOrigin: "https://pencil.example" }));
+      const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" }, { snapshot: [] })], session });
+      mount();
+      await screen.findByText(/save once to see a preview/);
+      window.dispatchEvent(new Event("focus"));
+      await screen.findByTitle("Live preview of Checkout flow");
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() => expect(session).toHaveBeenCalledTimes(3));
+      expect(writes().every(([, path]) => path.endsWith("/session"))).toBe(true);
     });
 
     it("keeps the snapshot image and renders no iframe when embedUrl is null", async () => {
@@ -317,15 +372,16 @@ describe("DesignsPanel", () => {
       expect(writes()).toEqual([]);
     });
 
-    it("retries a pending session until the live preview is ready", async () => {
+    it.each([true, false])("retries a pending preview on the same route with canWrite=%s", async canWrite => {
       let attempts = 0;
-      setup({ links: [link()], providers: [provider()], session: () => ++attempts === 1
+      setup({ links: [link()], providers: [provider()], [canWrite ? "session" : "preview"]: () => ++attempts === 1
         ? ok({ embedPending: true, embedReason: "pending", embedUrl: null })
         : ok({ embedUrl: "https://fake-design.example/embed" }) });
-      mount();
+      mount({ canWrite });
       expect(await screen.findByText("Preparing live preview…")).toBeInTheDocument();
       await screen.findByTitle("Live preview of Checkout flow", {}, { timeout: 2500 });
       expect(attempts).toBe(2);
+      if (!canWrite) expect(writes()).toEqual([]);
       expect(screen.queryByText("Preparing live preview…")).not.toBeInTheDocument();
     });
 

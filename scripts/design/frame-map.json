@@ -1,0 +1,1060 @@
+{
+  "areas": {
+    "ui-kit": "UI Kit",
+    "projects": "Projects",
+    "ideas": "Ideas",
+    "proposals-documents": "Proposals and Documents",
+    "tasks": "Tasks",
+    "agents": "Agents",
+    "schedules": "Schedules",
+    "settings-admin": "Settings and Admin",
+    "pixel-view": "Pixel View",
+    "notifications-questions": "Notifications and Questions"
+  },
+  "knownGaps": {
+    "fonts": [],
+    "images": [],
+    "icons": []
+  },
+  "frames": {
+    "projectTeamLight": {
+      "name": "Personal Project Team — Light",
+      "area": "projects",
+      "action": "move"
+    },
+    "projectTeamDark": {
+      "name": "Personal Project Team — Dark",
+      "area": "projects",
+      "action": "move"
+    },
+    "XlN0Q": {
+      "name": "Chorus - Project Proposals",
+      "area": "proposals-documents",
+      "action": "archive",
+      "reason": "The Proposals page is now the kanban board in vij2t. This card list is no longer rendered."
+    },
+    "511Kf": {
+      "name": "Chorus - Project Tasks (Kanban)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "rNq1h": {
+      "name": "Chorus - Project Ideas",
+      "area": "ideas",
+      "action": "archive",
+      "reason": "The Ideas list page was removed. Ideas are browsed in Overview (the Idea Tracker frames), and /ideas redirects there."
+    },
+    "1wqLo": {
+      "name": "Task Detail Panel",
+      "area": "tasks",
+      "action": "move"
+    },
+    "q2i2n": {
+      "name": "Chorus - Documents List",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "B1x5H": {
+      "name": "Chorus - Document Preview",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "VobiB": {
+      "name": "Modal - Assign Idea",
+      "area": "ideas",
+      "action": "move"
+    },
+    "QAR54": {
+      "name": "Modal - Claim Task",
+      "area": "tasks",
+      "action": "move"
+    },
+    "9KawK": {
+      "name": "Idea Detail Panel",
+      "area": "ideas",
+      "action": "move"
+    },
+    "ngF3a": {
+      "name": "Idea Detail Panel - Edit Mode",
+      "area": "ideas",
+      "action": "move"
+    },
+    "vij2t": {
+      "name": "Chorus - Proposal Kanban",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "SSZxp": {
+      "name": "Task Detail Panel (with Dependencies)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "3UHVK": {
+      "name": "Chorus - Project Tasks (DAG View)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "wQEqV": {
+      "name": "Chorus - Proposal Detail (v2)",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "TeeML": {
+      "name": "Chorus - Project Overview",
+      "area": "projects",
+      "action": "move"
+    },
+    "QPZoL": {
+      "name": "Modal - Project Settings",
+      "area": "projects",
+      "action": "move"
+    },
+    "nNgBL": {
+      "name": "Notification - Sidebar Bell Placement",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "bH79n": {
+      "name": "Notification - Panel Dropdown",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "B1wOt": {
+      "name": "Notification - Preferences",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "tOQ05": {
+      "name": "Notification - Panel Open (Full Screen)",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "vJtrO": {
+      "name": "Idea Detail - Elaboration",
+      "area": "ideas",
+      "action": "move"
+    },
+    "0tGWE": {
+      "name": "Chorus - Projects (Grouped)",
+      "area": "projects",
+      "action": "move"
+    },
+    "R5Nfg": {
+      "name": "Chorus - Project Group Dashboard",
+      "area": "projects",
+      "action": "move"
+    },
+    "X51eI": {
+      "name": "Modal - New Project Group",
+      "area": "projects",
+      "action": "move"
+    },
+    "sQbVK": {
+      "name": "Modal - New Project",
+      "area": "projects",
+      "action": "move"
+    },
+    "ZVQkc": {
+      "name": "Modal - Move Project Confirm",
+      "area": "projects",
+      "action": "move"
+    },
+    "dDaNm": {
+      "name": "Mobile - Login",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "pShOQ": {
+      "name": "Mobile - Projects",
+      "area": "projects",
+      "action": "archive",
+      "reason": "Unfinished early draft of the mobile Projects screen. 2ROTz is the current one."
+    },
+    "kZzPd": {
+      "name": "Mobile - Project Overview",
+      "area": "projects",
+      "action": "move"
+    },
+    "t3m23": {
+      "name": "Mobile - Projects",
+      "area": "projects",
+      "action": "archive",
+      "reason": "Near-duplicate of pShOQ: unfinished early draft of the mobile Projects screen."
+    },
+    "5fjyU": {
+      "name": "Mobile - Ideas",
+      "area": "ideas",
+      "action": "archive",
+      "reason": "Mobile view of the removed Ideas list page."
+    },
+    "9m2S2": {
+      "name": "Mobile - Projects",
+      "area": "projects",
+      "action": "archive",
+      "reason": "Older mobile Projects screen with stat tiles the app no longer has. 2ROTz is the current one."
+    },
+    "9xgE4": {
+      "name": "Mobile - Idea Detail",
+      "area": "ideas",
+      "action": "move"
+    },
+    "kdCz2": {
+      "name": "Mobile - Tasks",
+      "area": "tasks",
+      "action": "move"
+    },
+    "Oc1gJ": {
+      "name": "Mobile - Proposals",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "kkcnk": {
+      "name": "Mobile - Task Detail",
+      "area": "tasks",
+      "action": "move"
+    },
+    "KeZHQ": {
+      "name": "Mobile - Documents",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "0Ye3y": {
+      "name": "Mobile - Document Preview",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "wf0Ha": {
+      "name": "Mobile - Settings",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "uwUUU": {
+      "name": "Mobile - Agents",
+      "area": "agents",
+      "action": "archive",
+      "reason": "Mobile view of the old agent list with role tabs, replaced by the Agents Dashboard."
+    },
+    "mwViO": {
+      "name": "Mobile - Notifications",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "UeGyW": {
+      "name": "Mobile - Group Dashboard",
+      "area": "projects",
+      "action": "move"
+    },
+    "e0Ddo": {
+      "name": "Mobile - Hamburger Drawer",
+      "area": "projects",
+      "action": "move"
+    },
+    "OghRP": {
+      "name": "Mobile - Tasks DAG",
+      "area": "tasks",
+      "action": "move"
+    },
+    "6YthZ": {
+      "name": "Mobile - Drawer Open",
+      "area": "projects",
+      "action": "move"
+    },
+    "y9a0O": {
+      "name": "Mobile - Proposal Detail",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "z7zoo": {
+      "name": "Mobile - Proposal Task DAG",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "bboBS": {
+      "name": "Mobile - Pixel Workspace",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "Mobile view of the old per-project pixel workspace (\"2 workers active\"), which no longer exists. Its image file is missing from the repo."
+    },
+    "Impnz": {
+      "name": "Modal - Move Idea to Project",
+      "area": "ideas",
+      "action": "move"
+    },
+    "2RDCC": {
+      "name": "Mobile - Move Idea",
+      "area": "ideas",
+      "action": "move"
+    },
+    "qfhar": {
+      "name": "Desktop - Kanban Blocked Tasks",
+      "area": "tasks",
+      "action": "move"
+    },
+    "Ex1If": {
+      "name": "Desktop - Force Move Modal",
+      "area": "tasks",
+      "action": "move"
+    },
+    "hAjqM": {
+      "name": "Mobile - Tasks Blocked",
+      "area": "tasks",
+      "action": "move"
+    },
+    "aqOxn": {
+      "name": "Mobile - Force Move Modal",
+      "area": "tasks",
+      "action": "move"
+    },
+    "i1Pnf": {
+      "name": "Task Detail Panel — Acceptance Criteria",
+      "area": "tasks",
+      "action": "move"
+    },
+    "9jqTL": {
+      "name": "Mobile - Task Detail (AC)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "CF7vp": {
+      "name": "Dialog — AC Gate Blocked",
+      "area": "tasks",
+      "action": "move"
+    },
+    "UFoMk": {
+      "name": "Chorus - Tasks (Kanban) with Proposal Filter",
+      "area": "tasks",
+      "action": "move"
+    },
+    "ZzMh5": {
+      "name": "Chorus - Tasks (DAG) with Proposal Filter",
+      "area": "tasks",
+      "action": "move"
+    },
+    "DrPAJ": {
+      "name": "Proposal Filter Dropdown (Open State)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "DIpir": {
+      "name": "Chorus - Global Search",
+      "area": "projects",
+      "action": "move"
+    },
+    "6TTmg": {
+      "name": "Super Admin - New Company",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "3K9jb": {
+      "name": "Super Admin - Companies",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "vmMeP": {
+      "name": "Login - Email Input",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "hTYLA": {
+      "name": "Super Admin - Password Login",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "3xsuC": {
+      "name": "Chorus - All Agents",
+      "area": "agents",
+      "action": "archive",
+      "reason": "The Agents page is now the Agents Dashboard (agg0137 and the frames after it). This list with role tabs no longer exists."
+    },
+    "WU9KX": {
+      "name": "Chorus - Settings",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "BjBrG": {
+      "name": "Modal - Create API Key",
+      "area": "agents",
+      "action": "archive",
+      "reason": "Replaced by GzE00. The form now picks a permission preset or matrix, not role checkboxes."
+    },
+    "ssV33": {
+      "name": "Modal - Edit Agent",
+      "area": "agents",
+      "action": "archive",
+      "reason": "Replaced by g9xEOQ. The form now picks a permission preset or matrix, not role checkboxes."
+    },
+    "pmc5L": {
+      "name": "Chorus - Projects (List View)",
+      "area": "projects",
+      "action": "move"
+    },
+    "dtZLz": {
+      "name": "Idea Tracker - Main List",
+      "area": "ideas",
+      "action": "move"
+    },
+    "AdMPm": {
+      "name": "Idea Tracker - Elaboration Panel",
+      "area": "ideas",
+      "action": "move"
+    },
+    "qP1Ku": {
+      "name": "Idea Tracker - Proposal Panel",
+      "area": "ideas",
+      "action": "move"
+    },
+    "dz0pd": {
+      "name": "Idea Tracker - Verify Panel",
+      "area": "ideas",
+      "action": "move"
+    },
+    "Dl2RB": {
+      "name": "Idea Tracker - PRD Expanded",
+      "area": "ideas",
+      "action": "move"
+    },
+    "jziY2": {
+      "name": "Chorus - Projects (Grid View)",
+      "area": "projects",
+      "action": "move"
+    },
+    "2ROTz": {
+      "name": "Chorus - Projects List (Mobile)",
+      "area": "projects",
+      "action": "move"
+    },
+    "rHUWU": {
+      "name": "Proposal Detail B — Drawer Closed",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "BX3LB": {
+      "name": "Proposal Detail B — Drawer Open",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "l5X47": {
+      "name": "Unified Comment Component",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "e8jrXt": {
+      "name": "Login - Workspace Picker (2 matches)",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "GzE00": {
+      "name": "Modal - Create Agent (v0.7.0 Permissions)",
+      "area": "agents",
+      "action": "move"
+    },
+    "g9xEOQ": {
+      "name": "Modal - Edit Agent (v0.7.0 Permissions)",
+      "area": "agents",
+      "action": "move"
+    },
+    "SEU2G": {
+      "name": "Onboarding - Create Admin Agent (v0.7.0)",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "gKGZ6": {
+      "name": "Onboarding - Install Guide (OpenCode tab) (v0.7.0)",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "whWtH": {
+      "name": "Idea Tracker - Overview Tab with Reports List",
+      "area": "ideas",
+      "action": "move"
+    },
+    "rODtO": {
+      "name": "Modal - Create API Key (Success + Install Guide)",
+      "area": "agents",
+      "action": "move"
+    },
+    "rRjfZ": {
+      "name": "Login - Role Picker (email collision)",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "u3lvU": {
+      "name": "Idea Tracker - Lineage (Tree) View",
+      "area": "ideas",
+      "action": "move"
+    },
+    "v79rd0": {
+      "name": "Idea Detail - Lineage Section",
+      "area": "ideas",
+      "action": "move"
+    },
+    "A1ry8": {
+      "name": "Modal - Set Idea Parent",
+      "area": "ideas",
+      "action": "move"
+    },
+    "iVp8a": {
+      "name": "Chorus - Daemon Conversations (Modal)",
+      "area": "agents",
+      "action": "move"
+    },
+    "a3aZRC": {
+      "name": "Mobile - Daemon Conversations (List)",
+      "area": "agents",
+      "action": "move"
+    },
+    "OYbTA": {
+      "name": "Mobile - Daemon Transcript (Drill-down)",
+      "area": "agents",
+      "action": "move"
+    },
+    "O1m13A": {
+      "name": "Chorus - Agent Presence Popover",
+      "area": "agents",
+      "action": "move"
+    },
+    "d5BN6F": {
+      "name": "Component - Daemon Connect CTA (Prominent)",
+      "area": "agents",
+      "action": "move"
+    },
+    "Moiwv": {
+      "name": "Idea Tracker - Verify Elaborate (ready)",
+      "area": "ideas",
+      "action": "move"
+    },
+    "rJSQr": {
+      "name": "Path Chip",
+      "area": "ui-kit",
+      "action": "move"
+    },
+    "Gy5au": {
+      "name": "Chorus - Presence Popover (cwd drill-down)",
+      "area": "agents",
+      "action": "move"
+    },
+    "zMQTC": {
+      "name": "Chorus - @mention cwd Picker",
+      "area": "agents",
+      "action": "move"
+    },
+    "vdnY0": {
+      "name": "Chorus - Assign Task (pin cwd)",
+      "area": "agents",
+      "action": "move"
+    },
+    "DRY0i": {
+      "name": "Chorus - Ad-hoc Send (pick path, live)",
+      "area": "agents",
+      "action": "move"
+    },
+    "zQ0hK": {
+      "name": "NOTE Screen 1 — Presence popover, cwd drill-down (idea A · Q1=a, Q5, Q6)",
+      "area": "agents",
+      "action": "move"
+    },
+    "KJWat": {
+      "name": "NOTE Screen 2 — @mention secondary cwd picker (idea A · Q3=b, Q4, Q7=c)",
+      "area": "agents",
+      "action": "move"
+    },
+    "UXwtz": {
+      "name": "NOTE Screen 3 — Assign task, pin a cwd (idea A · Q2=c, Q4 durable, Q7=c)",
+      "area": "agents",
+      "action": "move"
+    },
+    "hmFUH": {
+      "name": "NOTE Screen 4 — Ad-hoc send, live (idea A · Q4 live gate)",
+      "area": "agents",
+      "action": "move"
+    },
+    "U3JQ0L": {
+      "name": "NOTE R2 host decision",
+      "area": "agents",
+      "action": "move"
+    },
+    "WbKBY": {
+      "name": "Chorus - Path & Host Truncation (spec)",
+      "area": "agents",
+      "action": "move"
+    },
+    "vD6et": {
+      "name": "Chorus - Project Graph View",
+      "area": "projects",
+      "action": "move"
+    },
+    "BvDss": {
+      "name": "NOTE Graph View — main",
+      "area": "projects",
+      "action": "move"
+    },
+    "l2z5H": {
+      "name": "Graph Node",
+      "area": "ui-kit",
+      "action": "move"
+    },
+    "x6xsNh": {
+      "name": "Chorus - Project Graph View (Node Selected)",
+      "area": "projects",
+      "action": "move"
+    },
+    "raIag": {
+      "name": "NOTE Graph View — node selected",
+      "area": "projects",
+      "action": "move"
+    },
+    "I2Cn9V": {
+      "name": "NOTE Theme (Container Idea) — full chain",
+      "area": "ideas",
+      "action": "move"
+    },
+    "Tda4j": {
+      "name": "Theme — New Idea Dialog (form tab)",
+      "area": "ideas",
+      "action": "move"
+    },
+    "Vz82G": {
+      "name": "Theme — Detail Panel",
+      "area": "ideas",
+      "action": "move"
+    },
+    "CMb57": {
+      "name": "Theme — Tracker Rows",
+      "area": "ideas",
+      "action": "move"
+    },
+    "FZlHP": {
+      "name": "Theme — Describe to Agent (decompose)",
+      "area": "ideas",
+      "action": "move"
+    },
+    "Qrxqj": {
+      "name": "NOTE Theme — decompose round reuse",
+      "area": "ideas",
+      "action": "move"
+    },
+    "teamsUi71": {
+      "name": "Settings Teams — Light",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "teamsUi142": {
+      "name": "Settings Teams — Dark",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "sch00102": {
+      "name": "Chorus - Schedules — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch00272": {
+      "name": "Modal - Create Schedule — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch00441": {
+      "name": "Modal - Edit Schedule — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch00580": {
+      "name": "Drawer - Schedule Run History — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch00591": {
+      "name": "Nav - Schedules — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch00693": {
+      "name": "Chorus - Schedules — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch00863": {
+      "name": "Modal - Create Schedule — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch01032": {
+      "name": "Modal - Edit Schedule — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch01171": {
+      "name": "Drawer - Schedule Run History — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sch01182": {
+      "name": "Nav - Schedules — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "pxa301": {
+      "name": "Dialog - Pixel Workspace Walking — Dark",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    "pxi100": {
+      "name": "Pixel Workspace Iso Scene — 20 agents, all five states",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the iso scene from before #103; isowsLI00 and isowsDI00 replace it."
+    },
+    "pxa101": {
+      "name": "Dialog - Pixel Workspace Agent Details — Light",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    "pxa201": {
+      "name": "Dialog - Pixel Workspace Agent Details — Dark",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    "pxz100": {
+      "name": "Dialog - Pixel Workspace Zones — Light",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    "pxz200": {
+      "name": "Dialog - Pixel Workspace Zones — Dark",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    "sfbal0033": {
+      "name": "Schedule form - Advanced cron — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sfbad0033": {
+      "name": "Schedule form - Advanced cron — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "agg0137": {
+      "name": "Chorus - Agents Dashboard (List View) — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "agg0290": {
+      "name": "Chorus - Agents Dashboard (Grid View) — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "agg0427": {
+      "name": "Chorus - Agents Dashboard (List View) — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "agg0580": {
+      "name": "Chorus - Agents Dashboard (Grid View) — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "alo10194": {
+      "name": "Agents Dashboard - List overflow — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "alo20194": {
+      "name": "Agents Dashboard - List overflow — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "aguL0304": {
+      "name": "Chorus - Agents Dashboard (Usage) — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "aguD0304": {
+      "name": "Chorus - Agents Dashboard (Usage) — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "qpL0031": {
+      "name": "Chorus - Questions Task Detail Questions — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qpD0031": {
+      "name": "Chorus - Questions Task Detail Questions — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qcL0018": {
+      "name": "Chorus - Questions Task Cards (Questions pending) — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qcD0018": {
+      "name": "Chorus - Questions Task Cards (Questions pending) — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qsL0007": {
+      "name": "Chorus - Questions Submit Blocked Tooltip — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qsD0007": {
+      "name": "Chorus - Questions Submit Blocked Tooltip — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qdL0010": {
+      "name": "Chorus - Questions Withdraw Confirm Dialog — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qdD0010": {
+      "name": "Chorus - Questions Withdraw Confirm Dialog — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "sgdL0001": {
+      "name": "Chorus - Schedules Dashboard (Grid View) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "sgdD0001": {
+      "name": "Chorus - Schedules Dashboard (Grid View) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "qrL0067": {
+      "name": "Chorus - Questions Proposal & Document Detail Questions — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qrD0067": {
+      "name": "Chorus - Questions Proposal & Document Detail Questions — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qkL0036": {
+      "name": "Chorus - Questions Proposal & Document Cards (Questions pending) — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qkD0036": {
+      "name": "Chorus - Questions Proposal & Document Cards (Questions pending) — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qmL0017": {
+      "name": "Chorus - Questions Proposal Submit Blocked Menu — Light",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "qmD0017": {
+      "name": "Chorus - Questions Proposal Submit Blocked Menu — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "A47dCK": {
+      "name": "Schedule builder",
+      "area": "ui-kit",
+      "action": "move"
+    },
+    "lKWiI": {
+      "name": "Schedule builder states — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "slhl0001": {
+      "name": "Notification - Slack Inbound Health",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "slhl0100": {
+      "name": "Notification - Slack Inbound Health — Dark",
+      "area": "notifications-questions",
+      "action": "move"
+    },
+    "dpf0029": {
+      "name": "NOTE Deployment flag (T4 099ff76a)",
+      "area": "tasks",
+      "action": "move"
+    },
+    "dpf0069": {
+      "name": "Task Detail Panel — Edit task, Deployment switch — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "dpf0121": {
+      "name": "Task Detail Panel — Edit task, Deployment switch — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "dpf0147": {
+      "name": "Task Detail Panel — header with Deployment badge — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "dpf0176": {
+      "name": "Task Detail Panel — header with Deployment badge — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "isoz000": {
+      "name": "Iso art direction — sample zone",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "A style mock made for the 2026-12-17 art-direction approval, not a screen. Its own text says it stays preview-only; the shipped scene is isowsLI00 and isowsDI00."
+    },
+    "intgnote01": {
+      "name": "NOTE Settings → Integrations (task 0418d670)",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "intgL232": {
+      "name": "Settings - Integrations (env override, write-only token, validation error) — Light",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "intgD232": {
+      "name": "Settings - Integrations (env override, write-only token, validation error) — Dark",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "intgKL215": {
+      "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Light",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "intgKD215": {
+      "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Dark",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "dsgnnote01": {
+      "name": "NOTE Designs panel + Link design and Add frames dialogs (tasks a4931029, 1e74c3b1)",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "dsgnL000": {
+      "name": "Designs panel — proposal & document sidebar states — Light",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "dsgnD000": {
+      "name": "Designs panel — proposal & document sidebar states — Dark",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "dsgdL000": {
+      "name": "Link design dialog — Light",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "dsgdD000": {
+      "name": "Link design dialog — Dark",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "dsgfL000": {
+      "name": "Add frames dialog — Light",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "dsgfD000": {
+      "name": "Add frames dialog — Dark",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "capInv061": {
+      "name": "Agent capability inventory — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "capInv123": {
+      "name": "Agent capability inventory — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "slbL0000": {
+      "name": "Agents dashboard session limit bars — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "slbD0000": {
+      "name": "Agents dashboard session limit bars — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "pxi110": {
+      "name": "Pixel Workspace Iso Characters — Meshy atlases, per-agent tint, 8 headings, name tags",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsnote01": {
+      "name": "NOTE Pixel View shipped iso workspace (task e75617ee)",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsnote02": {
+      "name": "NOTE superseded Pixel Workspace frames (see isowsnote01)",
+      "area": "pixel-view",
+      "action": "archive",
+      "reason": "A label for the six superseded Pixel Workspace frames. It stays with them."
+    },
+    "isowsLI00": {
+      "name": "Dialog - Pixel Workspace Iso (shipped) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsLF00": {
+      "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsLN00": {
+      "name": "Dialog - Pixel Workspace automatic fallback notice (canvas) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsLV00": {
+      "name": "Fallback notice — reason variants — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsLS00": {
+      "name": "Settings - Pixel View card (Flat 2D toggle) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsDI00": {
+      "name": "Dialog - Pixel Workspace Iso (shipped) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsDF00": {
+      "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsDN00": {
+      "name": "Dialog - Pixel Workspace automatic fallback notice (canvas) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsDV00": {
+      "name": "Fallback notice — reason variants — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "isowsDS00": {
+      "name": "Settings - Pixel View card (Flat 2D toggle) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    }
+  }
+}

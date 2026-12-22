@@ -14,7 +14,7 @@ import { LinkDesignDialog } from "./link-design-dialog";
 import { TokenPrompt } from "./token-prompt";
 import { useDesignErrorText } from "./use-design-error";
 
-const canEmbed = (provider?: ProviderView) => !!provider?.capabilities.embed && provider.capabilities.liveSession;
+const canEmbed = (provider?: ProviderView) => !!provider?.enabled && !!provider.capabilities.embed && provider.capabilities.liveSession;
 
 interface DesignsPanelProps extends DesignTargetRef {
   canWrite: boolean;
@@ -99,6 +99,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
                 link={link}
                 providerName={provider?.displayName ?? link.providerId}
                 canWrite={canWrite}
+                canSnapshot={!!provider?.enabled && !!provider.capabilities.snapshot?.length}
                 embeddable={link.kind !== "frame" && canEmbed(provider)}
                 onChanged={load}
                 onAddFrames={canList ? () => setFrameFile(link) : undefined}

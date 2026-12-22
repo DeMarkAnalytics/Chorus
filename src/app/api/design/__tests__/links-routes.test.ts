@@ -13,6 +13,8 @@ import { GET as listLinks, POST as postLink } from "../links/route";
 import { POST as postCreate } from "../links/create/route";
 import { DELETE as deleteLink } from "../links/[uuid]/route";
 import { POST as postSnapshot } from "../links/[uuid]/snapshot/route";
+import { updateProviderConfig } from "@/services/design-plugins/config.service";
+import { getDesignProvider } from "@/services/design-plugins/registry";
 import { setOwnCredential } from "@/services/design-plugins/credential.service";
 import { GET as getPreview } from "../links/[uuid]/preview/route";
 import { POST as postSession } from "../links/[uuid]/session/route";
@@ -74,6 +76,27 @@ describe("link routes", () => {
     expect((await preview()).status).toBe(404);
     expect(open).toHaveBeenCalledOnce();
     expect(renew).not.toHaveBeenCalled();
+  });
+
+  it("only shares another user's OpenPencil file on explicit request, and shares the creator's own file on load", async () => {
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    resetWorld();
+    const admin = { ...user, workspaceAdmin: true };
+    const provider = getDesignProvider("openpencil")!;
+    const config = { baseUrl: "https://cloud.example", workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" };
+    await updateProviderConfig(admin, provider.id, { enabled: true, config });
+    await setOwnCredential(admin, provider.id, { token: "design-token", scope: "write", expectedBaseUrl: config.baseUrl });
+    const open = vi.spyOn(provider, "openEmbed").mockResolvedValue(null);
+    const file = { providerId: provider.id, url: config.baseUrl + "/documents/b68eb237-f651-40a7-92e3-4ec3eac8d24d", externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d" };
+    const other = seedLink({ ...file, createdByUuid: "another-user" });
+    const mine = seedLink({ ...file, createdByUuid: user.actorUuid });
+    const request = req("/api/design/links/" + other.uuid + "/session", "POST");
+    expect((await (await postSession(request, withId(other.uuid))).json()).data.embedReason).toBe("not_opened");
+    expect(open).not.toHaveBeenCalled();
+    request.headers.set("X-Design-Session", "share");
+    expect((await (await postSession(request, withId(other.uuid))).json()).data.embedReason).toBe("not_saved");
+    await postSession(req("/api/design/links/" + mine.uuid + "/session", "POST"), withId(mine.uuid));
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it("401 without authentication on every route", async () => {
