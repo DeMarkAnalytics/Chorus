@@ -268,9 +268,10 @@ describe("download proof", () => {
     expect(session.download).toHaveBeenCalledOnce();
     expect(session.press).not.toHaveBeenCalled();
   });
-  it("fails with the mismatch within 90 seconds even if an upload never finishes", async () => {
+  it.each([true, false])("reports the missing edit within 90 seconds if uploads stall (dirty=%s)", async dirty => {
     vi.useFakeTimers();
     const { session } = fixture();
+    session.dirty = async () => dirty;
     session.press.mockImplementation(() => new Promise(() => {}));
     const check = expect(verifySave(session)).rejects.toThrow(/name of layer 3:5/);
     await vi.advanceTimersByTimeAsync(89000);
