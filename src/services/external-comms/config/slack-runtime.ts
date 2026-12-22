@@ -2,7 +2,7 @@ import { startExternalComms } from "../index";
 import { SlackTokenRejected, verifySlackTokens } from "../slack";
 import { applySlackSettings, slackSettings } from "../slack-settings";
 import { ConfigReloadError, registerConfigRuntime, type ProviderConfigRuntime } from "./runtime";
-import { slackSettingsFromValues } from "./slack-config";
+import { slackProblem, slackSettingsFromValues } from "./slack-config";
 
 const slackRuntime: ProviderConfigRuntime = {
   async prepare(next, previous, companyUuid) {
@@ -15,9 +15,10 @@ const slackRuntime: ProviderConfigRuntime = {
         await verifySlackTokens({ appToken: settings.appToken, botToken: settings.botToken });
       } catch (error) {
         if (error instanceof SlackTokenRejected) {
-          throw new ConfigReloadError(error.message, { [error.field]: error.message });
+          const problem = slackProblem(error.field === "botToken" ? "botTokenRejected" : "appTokenRejected");
+          throw new ConfigReloadError(problem, { [error.field]: problem });
         }
-        throw new ConfigReloadError("Could not reach Slack to verify the tokens");
+        throw new ConfigReloadError(slackProblem("unreachable"));
       }
     }
     return {

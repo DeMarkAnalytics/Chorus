@@ -1,11 +1,26 @@
-import type { ConfigField, FieldErrors, ProviderConfigDeclaration } from "./schema";
+import { defineProblems, type FieldProblems } from "./problems";
+import type { ConfigField, ProviderConfigDeclaration } from "./schema";
 import { effectiveValues, resolveFields } from "./schema";
 
 export const DAY_MS = 24 * 60 * 60 * 1_000;
 const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const ENTITY = new RegExp(`^(?:task|idea):${UUID}$`, "i");
 export const DEFAULT_SUBSCRIPTION_WINDOW_MS = 14 * DAY_MS;
-const entityHint = "Use task:<uuid> or idea:<uuid>";
+
+export const slackProblem = defineProblems("slack.", {
+  required: "Required while Slack is enabled",
+  retryOrder: "Must be at least the minimum retry delay",
+  memberFormat: "Use a Slack member ID such as U0123ABCD",
+  entityFormat: "Use task:<uuid> or idea:<uuid>",
+  entityMissing: "No such task or idea in this workspace",
+  botTokenFormat: "Bot tokens start with xoxb-",
+  appTokenFormat: "App-level tokens start with xapp-",
+  botTokenRejected: "Slack rejected the bot token",
+  appTokenRejected: "Slack rejected the app token",
+  unreachable: "Could not reach Slack to verify the tokens",
+  userMappedTwice: "Each user can map to only one Slack ID",
+  userInactive: "User {user} is not an active user in this workspace",
+});
 
 export interface WatchdogThresholds {
   errorWindowMs: number;
@@ -44,9 +59,9 @@ const field = (section: string, key: string, type: ConfigField["type"], extra: P
 
 export const SLACK_FIELDS: ConfigField[] = [
   field("general", "enabled", "bool", { default: false, envVar: "EXTERNAL_COMMS_SLACK_ENABLED" }),
-  field("general", "adminUserId", "string", { envVar: "EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", pattern: /^[UW][A-Z0-9]+$/, patternHint: "Use a Slack member ID such as U0123ABCD" }),
-  field("general", "defaultDmEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", pattern: ENTITY, patternHint: entityHint }),
-  field("general", "opsEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_OPS_ENTITY", pattern: ENTITY, patternHint: entityHint }),
+  field("general", "adminUserId", "string", { envVar: "EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", pattern: /^[UW][A-Z0-9]+$/, patternProblem: slackProblem("memberFormat") }),
+  field("general", "defaultDmEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", pattern: ENTITY, patternProblem: slackProblem("entityFormat") }),
+  field("general", "opsEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_OPS_ENTITY", pattern: ENTITY, patternProblem: slackProblem("entityFormat") }),
   // Env is in days (EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS); the value is milliseconds.
   field("watchdog", "subscriptionWindow", "duration", {
     default: DEFAULT_SUBSCRIPTION_WINDOW_MS, min: 60 * 60 * 1_000, max: 365 * DAY_MS,
@@ -61,26 +76,26 @@ export const SLACK_FIELDS: ConfigField[] = [
   // Slack member ID -> Chorus user UUID. Backed by ExternalUserIdentity.
   field("identity", "identityMap", "map", {
     table: true, default: {}, mapValue: "user",
-    keyPattern: /^[UW][A-Z0-9]{2,32}$/, patternHint: "Use a Slack member ID such as U0123ABCD", valuePattern: new RegExp(`^${UUID}$`, "i"),
+    keyPattern: /^[UW][A-Z0-9]{2,32}$/, patternProblem: slackProblem("memberFormat"), valuePattern: new RegExp(`^${UUID}$`, "i"),
   }),
   // Printable ASCII only: the Slack client logs the whole token when it is not a valid header value.
-  field("tokens", "botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-[\x21-\x7e]+$/, patternHint: "Bot tokens start with xoxb-" }),
-  field("tokens", "appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-[\x21-\x7e]+$/, patternHint: "App-level tokens start with xapp-" }),
+  field("tokens", "botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-[\x21-\x7e]+$/, patternProblem: slackProblem("botTokenFormat") }),
+  field("tokens", "appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-[\x21-\x7e]+$/, patternProblem: slackProblem("appTokenFormat") }),
 ];
 
-function validateSlack(values: Record<string, unknown>): FieldErrors {
-  const errors: FieldErrors = {};
+function validateSlack(values: Record<string, unknown>): FieldProblems {
+  const problems: FieldProblems = {};
   if (typeof values.watchdogRetryMin === "number" && typeof values.watchdogRetryMax === "number" &&
       values.watchdogRetryMin > values.watchdogRetryMax) {
-    errors.watchdogRetryMax = "Must be at least the minimum retry delay";
+    problems.watchdogRetryMax = slackProblem("retryOrder");
   }
   if (values.enabled === true) {
     for (const key of ["adminUserId", "appToken", "botToken"]) {
       // An undecryptable stored secret (a symbol) is not a usable token.
-      if (typeof values[key] !== "string" || values[key] === "") errors[key] = "Required while Slack is enabled";
+      if (typeof values[key] !== "string" || values[key] === "") problems[key] = slackProblem("required");
     }
   }
-  return errors;
+  return problems;
 }
 
 export const SLACK_DECLARATION: ProviderConfigDeclaration = {

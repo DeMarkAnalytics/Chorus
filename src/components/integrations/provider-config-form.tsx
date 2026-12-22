@@ -9,18 +9,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { MappableUser, ProviderConfigView } from "@/services/external-comms/config/service";
+import type { ProblemRef } from "@/services/external-comms/config/problems";
 import type { FieldView } from "@/services/external-comms/config/schema";
 import { ConfigField, type UserOption } from "./config-field";
 import { buildPatch, initialDrafts, type Draft, type Drafts, type LocalError } from "./form-state";
 import { Notice } from "./notice";
-import { translateServerMessage } from "./server-messages";
+import { problemText } from "./server-messages";
 
 // `unconfirmed`: no usable answer came back, so the save may or may not have been applied.
 // `superseded`: the config changed elsewhere, so the previous one may no longer be running.
 interface Failure { message?: string; unconfirmed?: boolean; superseded?: boolean; fields: Record<string, string> }
-type ApiError = { code?: string; message?: string; details?: { errors?: Record<string, string> } };
-
-const NOT_BOUND = "This integration is not available to this workspace";
+type ApiError = { code?: string; message?: string; details?: { problem?: ProblemRef; errors?: Record<string, string>; problems?: Record<string, ProblemRef> } };
 
 async function loadUsers(provider: string): Promise<UserOption[]> {
   const response = await authFetch(`/api/external-comms/config/${provider}/users`, { cache: "no-store" });
@@ -102,13 +101,15 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
         return;
       }
       const error = (result.error ?? {}) as ApiError;
+      const { problem, errors: messages = {}, problems } = error.details ?? {};
+      const notAvailable = problem?.code === "notAvailable";
       const known = new Set(view.fields.map(field => field.key));
-      const fields = Object.fromEntries(Object.entries(error.details?.errors ?? {})
-        .filter(([key]) => known.has(key)).map(([key, message]) => [key, translateServerMessage(message, ti)]));
+      const fields = Object.fromEntries(Object.entries(messages)
+        .filter(([key]) => known.has(key)).map(([key, message]) => [key, problemText(problems?.[key], message, ti)]));
       if (Object.keys(fields).length) setFailure({ fields });
       else if (response.status === 401) setFailure({ fields, message: ti("signInAgain") });
-      else if (response.status === 403) setFailure({ fields, message: ti(error.message === NOT_BOUND ? `${view.provider}.unavailable` : "denied"), superseded: error.message === NOT_BOUND });
-      else if (response.status < 500 && error.message) setFailure({ fields, message: translateServerMessage(error.message, ti), superseded: error.code === "CONFLICT" });
+      else if (response.status === 403) setFailure({ fields, message: ti(notAvailable ? `${view.provider}.unavailable` : "denied"), superseded: notAvailable });
+      else if (response.status < 500 && error.message) setFailure({ fields, message: problemText(problem, error.message, ti), superseded: error.code === "CONFLICT" });
       else setFailure({ fields, unconfirmed: true });
     } catch {
       setFailure({ fields: {}, unconfirmed: true });
