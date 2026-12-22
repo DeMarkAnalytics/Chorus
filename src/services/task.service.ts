@@ -892,46 +892,48 @@ export async function updateTask(
   // If moving FROM to_verify to any status EXCEPT done, reset acceptance criteria
   // Wrapped in transaction to prevent TOCTOU race condition
   const task = await prisma.$transaction(async (tx) => {
-    // Direct Idea link (D2): validate against the current row's project/proposal.
-    if (data.ideaUuid !== undefined) {
-      const linkAnchor = await tx.task.findUnique({
-        where: { uuid },
-        select: { companyUuid: true, projectUuid: true, proposalUuid: true, isDesign: true },
-      });
-      if (linkAnchor) {
-        if (linkAnchor.isDesign && data.ideaUuid) throw new ApiError("BAD_REQUEST", DESIGN_TASK_LINK_MESSAGE, 400);
-        await assertValidTaskIdeaLink(linkAnchor.companyUuid, {
-          projectUuid: linkAnchor.projectUuid,
-          proposalUuid: linkAnchor.proposalUuid,
-          ideaUuid: data.ideaUuid,
-        }, tx);
-      }
+    const anchor = data.status || data.ideaUuid !== undefined
+      ? await tx.task.findUnique({
+          where: { uuid },
+          select: { companyUuid: true, projectUuid: true, proposalUuid: true, isDesign: true },
+        })
+      : null;
+    if (anchor && data.ideaUuid !== undefined) {
+      if (anchor.isDesign && data.ideaUuid) throw new ApiError("BAD_REQUEST", DESIGN_TASK_LINK_MESSAGE, 400);
+      await assertValidTaskIdeaLink(anchor.companyUuid, {
+        projectUuid: anchor.projectUuid,
+        proposalUuid: anchor.proposalUuid,
+        ideaUuid: data.ideaUuid,
+      }, tx);
     }
     let previous: { projectUuid: string; status: string } | undefined;
-    if (data.status) {
-      const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
-      if (anchor) {
-        await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
-        const current = await tx.task.findUnique({ where: { uuid } });
-        if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
-        if (data.status === "to_verify" && current && current.status !== "to_verify") {
-          await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
-        }
-        // Route activity writes happen later: persist history atomically with execution.
-        if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
-          await tx.activity.create({ data: {
-            companyUuid: anchor.companyUuid, projectUuid: anchor.projectUuid,
-            targetType: "task", targetUuid: uuid, action: "execution_started",
-            actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
-            value: { from: current.status, to: data.status },
-          } });
-          // Attribute to the post-update Idea link when this same call changes it.
-          await preserveIdeaExecution(
-            tx,
-            data.ideaUuid !== undefined ? { ...current, ideaUuid: data.ideaUuid } : current,
-            actorContext,
-          );
-        }
+    if (data.status && anchor) {
+      await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
+      // moveIdea does not lock the project. Keep the task in place throughout history attribution.
+      await tx.$queryRaw`SELECT "uuid" FROM "Task"
+        WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
+      const current = await tx.task.findUnique({ where: { uuid } });
+      if (current && current.projectUuid !== anchor.projectUuid) {
+        throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+      }
+      if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
+      if (data.status === "to_verify" && current && current.status !== "to_verify") {
+        await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
+      }
+      // Route activity writes happen later: persist history atomically with execution.
+      if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
+        await tx.activity.create({ data: {
+          companyUuid: anchor.companyUuid, projectUuid: anchor.projectUuid,
+          targetType: "task", targetUuid: uuid, action: "execution_started",
+          actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
+          value: { from: current.status, to: data.status },
+        } });
+        // Attribute to the post-update Idea link when this same call changes it.
+        await preserveIdeaExecution(
+          tx,
+          data.ideaUuid !== undefined ? { ...current, ideaUuid: data.ideaUuid } : current,
+          actorContext,
+        );
       }
     }
     if (previous?.status === "to_verify" && data.status !== "done") {
