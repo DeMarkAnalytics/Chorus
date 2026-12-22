@@ -187,9 +187,34 @@ describe("ManifestProvider", () => {
     expect(provider.get("desk-a", 180, 1).source).toBe("manifest");
     expect(onWarn).toHaveBeenCalledTimes(1);
   });
+
+  it("records each failed frame so the Pixel View can fall back to flat", async () => {
+    const { provider } = setup({ failImage: (u) => u.endsWith("90@1x.png") });
+    expect(provider.failedFrames).toEqual([]);
+    await provider.load();
+    expect(provider.failedFrames).toEqual(["/iso/props/fixture-orb/90@1x.png"]);
+  });
+
+  it("does not count a missing manifest as a failed sprite (no baked art shipped yet)", async () => {
+    const { provider } = setup({ failJson: true });
+    await provider.load();
+    expect(provider.failedFrames).toEqual([]);
+  });
 });
 
 describe("createAssetProvider", () => {
+  it("exposes failed frames through failedFrames()", async () => {
+    const f = fakeCanvasFactory();
+    const none = createAssetProvider({ createCanvas: f.create });
+    expect(none.failedFrames()).toEqual([]);
+    const bad = createAssetProvider({
+      createCanvas: f.create,
+      manifest: { manifestUrl: URL, fetchJson: async () => FIXTURE, loadImage: async () => Promise.reject(new Error("404")), onWarn: () => {} },
+    });
+    await bad.ready;
+    expect(bad.failedFrames().length).toBeGreaterThan(0);
+  });
+
   it("is placeholder-only without a manifest", async () => {
     const f = fakeCanvasFactory();
     const { provider, ready } = createAssetProvider({ createCanvas: f.create });

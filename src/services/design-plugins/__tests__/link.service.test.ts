@@ -65,7 +65,7 @@ describe("linkDesign", () => {
     expect(await status(linkDesign(auth(user), { proposalUuid: "p1", providerId: "fake", urlOrId: "x".repeat(2049) }))).toBe(422);
   });
 
-  it("enforces access: unknown target 404, view-only project 403, agent without document:write 403, super admin 403", async () => {
+  it("enforces access: unknown target 404, view-only project 403, agent without design:write 403, super admin 403", async () => {
     fakeProvider();
     expect(await status(linkDesign(auth(user), { proposalUuid: "nope", providerId: "fake", urlOrId: "x" }))).toBe(404);
     access.viewOnly.add(PROJECT);

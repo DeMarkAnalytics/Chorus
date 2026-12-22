@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { createActivity } from "@/services/activity.service";
 import { requireProjectAccess } from "@/services/project-access.service";
-import type { AuthContext } from "@/types/auth";
+import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import { credentialActorOf } from "./credential.service";
 import type { CredentialActor } from "./credential-cleanup";
 import { LINK_SELECT, loadLink, refOfLink, type LinkRow } from "./link-row";
@@ -167,6 +167,9 @@ export async function refreshLink(auth: AuthContext, linkUuid: string, opts: { r
   const actor = credentialActorOf(auth);
   const link = await loadLink(auth.companyUuid, linkUuid);
   await requireProjectAccess(auth, link.projectUuid, "editor");
+  if (link.proposalUuid && auth.type === "agent" && !(auth as AgentAuthContext).permissions.includes("document:write")) {
+    throw new ApiError("FORBIDDEN", "Missing permission: document:write", 403);
+  }
   return snapshotLinkRow(link, [actor], actor, "manual", false, opts.requireCredential);
 }
 

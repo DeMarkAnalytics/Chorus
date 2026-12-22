@@ -145,6 +145,7 @@ describe("refreshLink (manual snapshot)", () => {
     expect(await status(refreshLink(auth(readOnlyAgent), link.uuid))).toBe(403);
     access.hidden.add(PROJECT);
     expect(await status(refreshLink(auth(user), link.uuid))).toBe(404);
+    expect(await status(refreshLink(auth({ ...agent, permissions: ["design:write"] }), link.uuid))).toBe(404);
     expect(memoryPrisma.designSnapshot.all()).toEqual([]);
   });
 });
@@ -233,7 +234,7 @@ describe("pinForProposal", () => {
       if (ref.externalId === "a") await new Promise((r) => setTimeout(r, 20));
       throw new (await import("../provider")).DesignProviderError("auth", "rejected");
     } });
-    await setOwnCredential(auth(agent), "fake", { token: "t", scope: "write" });
+    await setOwnCredential(auth({ ...agent, permissions: ["design:admin"] }), "fake", { token: "t", scope: "write" });
     const first = seedLink({ externalId: "a", title: "First" });
     const second = seedLink({ externalId: "b", title: "Second" });
     await pinForProposal("p1", "proposal_approve");
@@ -243,7 +244,7 @@ describe("pinForProposal", () => {
 
   it("does not count or report a link that was removed mid-pin", async () => {
     customProvider({ snapshot: async () => { memoryPrisma.designLink.reset(); return { tokens: { a: 1 } }; } });
-    await setOwnCredential(auth(agent), "fake", { token: "t", scope: "write" });
+    await setOwnCredential(auth({ ...agent, permissions: ["design:admin"] }), "fake", { token: "t", scope: "write" });
     seedLink({ externalId: "a" });
     expect(await pinForProposal("p1", "proposal_approve")).toEqual({ pinned: 0, failed: 0 });
     expect(createActivity).not.toHaveBeenCalled();
@@ -254,7 +255,7 @@ describe("pinForProposal", () => {
     const seen: (string | undefined)[] = [];
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
     await setOwnCredential(auth({ ...user, workspaceAdmin: true }), "fake", { token: "linker-token", scope: "write" });
-    await setOwnCredential(auth(agent), "fake", { token: "author-token", scope: "write" });
+    await setOwnCredential(auth({ ...agent, permissions: ["design:admin"] }), "fake", { token: "author-token", scope: "write" });
     await setOwnCredential(auth({ ...user, workspaceAdmin: true, actorUuid: "reviewer-1" }), "fake", { token: "reviewer-token", scope: "read" });
     seedLink({ createdByUuid: "user-1" });
     await pinForProposal("p1", "proposal_approve", { actorType: "user", actorUuid: "reviewer-1" });
@@ -271,7 +272,7 @@ describe("pinForProposal", () => {
   it("finds an agent creator's credential and attributes the snapshot to the proposal author when no actor is given", async () => {
     const seen: (string | undefined)[] = [];
     customProvider({ snapshot: async (ctx: ProviderContext) => { seen.push(ctx.credential); return {}; } });
-    await setOwnCredential(auth(agent), "fake", { token: "agent-token", scope: "write" });
+    await setOwnCredential(auth({ ...agent, permissions: ["design:admin"] }), "fake", { token: "agent-token", scope: "write" });
     seedLink({ createdByUuid: "agent-1" });
     await pinForProposal("p1", "proposal_submit");
     expect(seen).toEqual(["agent-token"]);

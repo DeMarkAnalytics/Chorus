@@ -29,6 +29,7 @@ import { defaultWorkspaceScope } from "@/lib/workspace-scope";
 import { RealtimeProvider } from "@/contexts/realtime-context";
 import { AgentPresenceProvider } from "@/contexts/agent-presence-context";
 import { PixelActivityProvider } from "@/contexts/pixel-activity-context";
+import { PixelViewPreferenceProvider } from "@/contexts/pixel-view-preference-context";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { UserIdentityAvatar } from "@/components/user-identity-avatar";
 import { UserIdentityName } from "@/components/user-identity-name";
@@ -635,6 +636,8 @@ export default function DashboardLayout({
     <AgentPresenceProvider>
     {/* PixelActivityProvider: open-state bridge between the presence entry and the workspace view. */}
     <PixelActivityProvider>
+    {/* The user's "Flat 2D view" setting, shared by /settings and the workspace view below. */}
+    <PixelViewPreferenceProvider>
     {/* "View all" modal — mounted once in the shell, open-state bound to the
         provider's modalOpen/setModalOpen. The floating entry's "Open chat"
         action opens it via setModalOpen(true); there is no standalone route. */}
@@ -699,6 +702,7 @@ export default function DashboardLayout({
         <main className="flex-1 flex flex-col overflow-auto pt-14 md:pt-0"><div className={`mx-auto w-full flex-1 flex flex-col ${isFullWidthPage ? "" : "max-w-[1200px]"}`}><PageTransition>{children}</PageTransition></div></main>
       )}
     </div>
+    </PixelViewPreferenceProvider>
     </PixelActivityProvider>
     </AgentPresenceProvider>
     </ProjectQuickAccessProvider>

@@ -7,7 +7,7 @@ import { getSecretBoxStatus } from "@/lib/secret-box";
 import { listProviderConfigs } from "@/services/design-plugins/config.service";
 import { connectionHintFor } from "@/services/design-plugins/connection.service";
 import { UNLINKED, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
-import { isWorkspaceAdmin } from "@/services/design-plugins/permissions";
+import { hasDesignPermission, requireDesignPermission } from "@/services/design-plugins/permissions";
 import { listDesignProviders } from "@/services/design-plugins/registry";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
@@ -15,7 +15,8 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   if (!auth) return errors.unauthorized();
   if (auth.type !== "user" && auth.type !== "agent") return errors.forbidden("Only users and agents can use design providers");
 
-  const canConfigure = isWorkspaceAdmin(auth);
+  requireDesignPermission(auth, "read");
+  const canConfigure = hasDesignPermission(auth, "admin");
   const [configs, credentials] = await Promise.all([listProviderConfigs(auth.companyUuid), listOwnCredentialStatuses(auth)]);
 
   const providers = listDesignProviders().map((provider) => {
@@ -26,7 +27,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
       displayName: provider.displayName,
       capabilities: provider.capabilities,
       enabled,
-      // Config holds admin-edited URLs only; it is shown to workspace admins.
+      // Config holds admin-edited URLs only; it is shown to design admins.
       ...(canConfigure ? { config: stored?.config ?? {} } : {}),
       credential: credentials.get(provider.id) ?? UNLINKED,
       connection: enabled ? connectionHintFor(provider, auth.companyUuid, stored?.config ?? {}) : null,
