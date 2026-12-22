@@ -106,9 +106,13 @@ export class InboundWorker {
       this.targets = unresolved;
       const handler = this.getHandler();
       if (handler) {
-        // Until conversations.open identifies the admin DM, don't advance its cursor past replay gaps.
-        const blockedDmSender = this.adminDiscovered ? undefined : this.adminConversation.user;
-        await this.queue.drain(handler, unresolved.map(({ request }) => request), current, { blockedDmSender, receiptCompanyUuid });
+        // A live follow-up may need a named root still missing from DM history.
+        const historyPending = !this.adminDiscovered || unresolved.some(target => target.request === this.admin);
+        const blockedDmSender = historyPending ? this.adminConversation.user : undefined;
+        await this.queue.drain(handler, unresolved.map(({ request }) => request), current, {
+          blockedDmSender, receiptCompanyUuid,
+          onReplay: request => { unresolved.push({ request }); },
+        });
       }
       if (this.sendFeedback && current()) await this.queue.flushFeedback(this.sendFeedback, current);
     } catch {
