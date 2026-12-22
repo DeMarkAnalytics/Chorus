@@ -1,0 +1,111 @@
+// Back-to-front draw order for the iso scene. Larger gx + gy is nearer the camera.
+
+import { MinHeap } from "@/lib/iso/heap";
+
+export interface Drawable {
+  id: string;
+  // Base centre of the sprite, in grid metres.
+  gx: number;
+  gy: number;
+  gz?: number;
+  // Footprint extent along gx and gy, centred on the base centre. Absent means a point.
+  w?: number;
+  d?: number;
+}
+
+interface Box {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  z: number;
+  depth: number;
+  area: number;
+  id: string;
+}
+
+/** Half the footprint along gx and gy; a drawable without one is a point. */
+export function halfExtent(d: Drawable): { hw: number; hd: number } {
+  return { hw: (d.w ?? 0) / 2, hd: (d.d ?? 0) / 2 };
+}
+
+function toBox(d: Drawable): Box {
+  const { hw, hd } = halfExtent(d);
+  return {
+    minX: d.gx - hw,
+    maxX: d.gx + hw,
+    minY: d.gy - hd,
+    maxY: d.gy + hd,
+    z: d.gz ?? 0,
+    depth: d.gx + d.gy,
+    area: 4 * hw * hd,
+    id: d.id,
+  };
+}
+
+// Fallback order: centre distance, then height, then id.
+const byKey = (a: Box, b: Box) => a.depth - b.depth || a.z - b.z || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** -1 when `a` must be drawn before `b`, 1 when after, 0 when footprints give no verdict (the key decides). */
+function drawOrder(a: Box, b: Box): -1 | 0 | 1 {
+  const xBefore = a.maxX <= b.minX;
+  const xAfter = b.maxX <= a.minX;
+  const yBefore = a.maxY <= b.minY;
+  const yAfter = b.maxY <= a.minY;
+  if (xBefore || xAfter || yBefore || yAfter) {
+    const first = (xBefore && !yAfter) || (yBefore && !xAfter);
+    const last = (xAfter && !yBefore) || (yAfter && !xBefore);
+    return first === last ? 0 : first ? -1 : 1;
+  }
+  // Footprints overlap: the lower one is behind; at one height the smaller footprint (an occupant, so it must be
+  // smaller than its seat) is in front.
+  if (a.z !== b.z) return a.z < b.z ? -1 : 1;
+  return a.area === b.area ? 0 : a.area > b.area ? -1 : 1;
+}
+
+/**
+ * Order drawables back to front. Footprints decide wherever two drawables are separated along an
+ * axis, so a long desk cannot be mis-ordered against an agent beside its end; the key breaks ties.
+ */
+export function sortDrawables<T extends Drawable>(drawables: readonly T[]): T[] {
+  const boxes = drawables.map(toBox);
+  const behind = drawables.map(() => 0);
+  const edges: number[][] = drawables.map(() => []);
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const order = drawOrder(boxes[i], boxes[j]);
+      if (order < 0) {
+        edges[i].push(j);
+        behind[j]++;
+      } else if (order > 0) {
+        edges[j].push(i);
+        behind[i]++;
+      }
+    }
+  }
+
+  // Draw order among free nodes is the key order; `rank` is each node's place in it.
+  const byRank = boxes.map((_, i) => i).sort((a, b) => byKey(boxes[a], boxes[b]));
+  const rank = new Array<number>(boxes.length);
+  byRank.forEach((node, r) => (rank[node] = r));
+  const free = new MinHeap<number>((a, b) => rank[a] < rank[b]);
+  behind.forEach((n, i) => n === 0 && free.push(i));
+
+  const sorted: T[] = [];
+  const done = new Array<boolean>(boxes.length).fill(false);
+  let cursor = 0;
+  while (sorted.length < drawables.length) {
+    let next: number;
+    if (free.size > 0) {
+      next = free.pop();
+    } else {
+      // A cycle (overlapping footprints) has no free node; break it with the lowest key left.
+      while (done[byRank[cursor]]) cursor++;
+      next = byRank[cursor];
+    }
+    done[next] = true;
+    sorted.push(drawables[next]);
+    for (const j of edges[next]) if (--behind[j] === 0 && !done[j]) free.push(j);
+  }
+  return sorted;
+}

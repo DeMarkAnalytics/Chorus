@@ -1,0 +1,50 @@
+// Click targeting: every agent under a screen point, topmost first.
+
+import { halfExtent, sortDrawables, type Drawable } from "@/lib/iso/depth";
+import { DEFAULT_CAMERA, gridToScreen, screenToGrid, type Camera } from "@/lib/iso/projection";
+
+/** Sprite rectangle in screen px at DPR 1 and the default camera scale, relative to the base-centre point. */
+export interface SpriteBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface HitDrawable extends Drawable {
+  kind: "agent" | (string & {});
+  sprite?: SpriteBounds;
+}
+
+function inFootprint(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {
+  const { hw, hd } = halfExtent(d);
+  if (hw === 0 && hd === 0) return false;
+  const g = screenToGrid(sx, sy, d.gz ?? 0, camera);
+  return Math.abs(g.gx - d.gx) <= hw && Math.abs(g.gy - d.gy) <= hd;
+}
+
+function inSprite(sx: number, sy: number, d: HitDrawable, camera: Camera): boolean {
+  if (!d.sprite) return false;
+  const base = gridToScreen(d.gx, d.gy, d.gz ?? 0, camera);
+  const k = camera.pxPerM / DEFAULT_CAMERA.pxPerM;
+  return (
+    sx >= base.sx + d.sprite.left * k &&
+    sx <= base.sx + d.sprite.right * k &&
+    sy >= base.sy + d.sprite.top * k &&
+    sy <= base.sy + d.sprite.bottom * k
+  );
+}
+
+/**
+ * Every agent whose footprint or sprite bounds contains the screen point, topmost (drawn last) first.
+ * Other kinds in `drawables` take part in nothing here; they are accepted so one list serves draw and hit.
+ */
+export function hitTest<T extends HitDrawable>(
+  sx: number,
+  sy: number,
+  drawables: readonly T[],
+  camera: Camera = DEFAULT_CAMERA,
+): T[] {
+  const agents = drawables.filter((d) => d.kind === "agent" && (inSprite(sx, sy, d, camera) || inFootprint(sx, sy, d, camera)));
+  return sortDrawables(agents).reverse();
+}

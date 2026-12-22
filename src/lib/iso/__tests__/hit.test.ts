@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { hitTest, type HitDrawable } from "@/lib/iso/hit";
+import { gridToScreen } from "@/lib/iso/projection";
+
+const sprite = { left: -20, top: -90, right: 20, bottom: 0 };
+const agent = (id: string, gx: number, gy: number, extra: Partial<HitDrawable> = {}): HitDrawable => ({
+  id,
+  kind: "agent",
+  gx,
+  gy,
+  w: 0.6,
+  d: 0.6,
+  sprite,
+  ...extra,
+});
+
+describe("iso/hit", () => {
+  it("returns nothing on empty ground", () => {
+    expect(hitTest(0, 5000, [agent("a", 3, 3)])).toEqual([]);
+    expect(hitTest(0, 0, [])).toEqual([]);
+  });
+
+  it("hits an agent by sprite bounds, above its feet", () => {
+    const a = agent("a", 3, 3);
+    const base = gridToScreen(3, 3);
+    expect(hitTest(base.sx, base.sy - 60, [a])).toEqual([a]);
+    expect(hitTest(base.sx + 21, base.sy - 60, [a])).toEqual([]);
+    expect(hitTest(base.sx, base.sy - 91, [a])).toEqual([]);
+  });
+
+  it("hits by footprint where the sprite does not reach", () => {
+    const a = agent("a", 3, 3, { sprite: undefined });
+    const base = gridToScreen(3, 3);
+    expect(hitTest(base.sx, base.sy, [a])).toEqual([a]);
+    const edge = gridToScreen(3.29, 3);
+    expect(hitTest(edge.sx, edge.sy, [a])).toEqual([a]);
+    const outside = gridToScreen(3.31, 3);
+    expect(hitTest(outside.sx, outside.sy, [a])).toEqual([]);
+  });
+
+  it("tests a non-square footprint on both axes, at the drawable's height", () => {
+    const a = agent("a", 3, 3, { sprite: undefined, w: 1.0, d: 0.2, gz: 0.5 });
+    const inside = gridToScreen(3.45, 3.05, 0.5);
+    expect(hitTest(inside.sx, inside.sy, [a])).toEqual([a]);
+    const longAxisOut = gridToScreen(3.55, 3, 0.5);
+    expect(hitTest(longAxisOut.sx, longAxisOut.sy, [a])).toEqual([]);
+    const shortAxisOut = gridToScreen(3, 3.15, 0.5);
+    expect(hitTest(shortAxisOut.sx, shortAxisOut.sy, [a])).toEqual([]);
+    // The same grid point on the floor is not under the raised footprint's screen shape.
+    const floor = gridToScreen(3.45, 3.05, 0);
+    expect(hitTest(floor.sx, floor.sy, [a])).toEqual([]);
+  });
+
+  it("returns every overlapping agent, topmost (drawn last) first", () => {
+    const back = agent("back", 3, 3);
+    const mid = agent("mid", 3.3, 3.1);
+    const front = agent("front", 3.6, 3.4);
+    const far = agent("far", 9, 9);
+    const p = gridToScreen(3.3, 3.1);
+    const hits = hitTest(p.sx, p.sy - 30, [back, far, front, mid]);
+    expect(hits.map((h) => h.id)).toEqual(["front", "mid", "back"]);
+  });
+
+  it("returns only agents, never props", () => {
+    const desk: HitDrawable = { id: "desk", kind: "desk", gx: 3, gy: 3, w: 2, d: 1, sprite: { left: -60, top: -100, right: 60, bottom: 0 } };
+    const a = agent("a", 3, 3);
+    const base = gridToScreen(3, 3);
+    expect(hitTest(base.sx, base.sy - 10, [desk, a]).map((h) => h.id)).toEqual(["a"]);
+  });
+
+  it("follows the camera origin and scale", () => {
+    const a = agent("a", 3, 3);
+    const camera = { pxPerM: 90, originX: 200, originY: 100 };
+    const base = gridToScreen(3, 3, 0, camera);
+    expect(hitTest(base.sx, base.sy - 40, [a], camera)).toEqual([a]);
+    // The sprite halves with the camera scale: 60 px above the feet is outside its 45 px height.
+    expect(hitTest(base.sx, base.sy - 60, [a], camera)).toEqual([]);
+    // Its half-width halves too: 15 px right of centre is outside the 10 px bound.
+    expect(hitTest(base.sx + 9, base.sy - 20, [a], camera)).toEqual([a]);
+    expect(hitTest(base.sx + 15, base.sy - 20, [a], camera)).toEqual([]);
+  });
+
+  it("ignores a drawable with neither sprite nor footprint", () => {
+    const ghost: HitDrawable = { id: "g", kind: "agent", gx: 1, gy: 1 };
+    const p = gridToScreen(1, 1);
+    expect(hitTest(p.sx, p.sy, [ghost])).toEqual([]);
+  });
+});
