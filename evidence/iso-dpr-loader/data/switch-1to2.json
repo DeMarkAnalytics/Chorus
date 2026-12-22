@@ -1,0 +1,61 @@
+{
+  "from": 1,
+  "to": 2,
+  "devicePixelRatioAfter": 2,
+  "caption": "20 agents",
+  "flatView": false,
+  "notice": [],
+  "beforeChange": {
+    "props1x": {
+      "files": 92,
+      "bytes": 2660536,
+      "wire": 2686380,
+      "not200": 0
+    },
+    "props2x": {
+      "files": 0,
+      "bytes": 0,
+      "wire": 0,
+      "not200": 0
+    },
+    "allPngs": {
+      "files": 94,
+      "bytes": 3727965,
+      "wire": 3754375,
+      "not200": 0
+    }
+  },
+  "afterChange": {
+    "requests": 92,
+    "props1x": {
+      "files": 0,
+      "bytes": 0,
+      "wire": 0,
+      "not200": 0
+    },
+    "props2x": {
+      "files": 92,
+      "bytes": 8595286,
+      "wire": 8621221,
+      "not200": 0
+    },
+    "characterPngs": {
+      "files": 0,
+      "bytes": 0,
+      "wire": 0,
+      "not200": 0
+    },
+    "manifests": {
+      "files": 0,
+      "bytes": 0,
+      "wire": 0,
+      "not200": 0
+    }
+  },
+  "blitsIn1500msAfter": {
+    "1x": 924,
+    "2x": 0,
+    "characters": 0,
+    "other": 0
+  }
+}

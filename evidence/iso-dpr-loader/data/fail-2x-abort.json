@@ -1,0 +1,23 @@
+{
+  "dpr": 2,
+  "how": "abort",
+  "blocked": [
+    "props/desk-b/90@2x.png"
+  ],
+  "devicePixelRatio": 2,
+  "flatView": true,
+  "notice": [
+    "Showing the flat view: some workspace art failed to load. Your Pixel View setting is unchanged."
+  ],
+  "caption": "",
+  "requested": {
+    "props1x": 0,
+    "props2x": 91
+  },
+  "spriteLog": [
+    {
+      "type": "debug",
+      "text": "Iso sprite /iso/props/desk-b/90@2x.png failed to load; using placeholder art for it"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "mode": "switch2",
+  "tag": "c",
+  "load": 63.8,
+  "devicePixelRatio": 2,
+  "canvasPx": [
+    1720,
+    968
+  ],
+  "blits": {
+    "1x": 16170,
+    "2x": 0,
+    "characters": 0,
+    "other": 0
+  },
+  "fps": 44.9,
+  "frameMs": {
+    "p50": 16.7,
+    "p95": 50
+  },
+  "sceneDrawsPerSecond": 10.5,
+  "callbackMs": {
+    "p50": 0,
+    "p95": 5.6
+  }
+}

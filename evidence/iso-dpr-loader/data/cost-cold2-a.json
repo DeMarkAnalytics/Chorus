@@ -1,0 +1,26 @@
+{
+  "mode": "cold2",
+  "tag": "a",
+  "load": 41.48,
+  "devicePixelRatio": 2,
+  "canvasPx": [
+    1720,
+    968
+  ],
+  "blits": {
+    "1x": 0,
+    "2x": 16170,
+    "characters": 0,
+    "other": 0
+  },
+  "fps": 51.5,
+  "frameMs": {
+    "p50": 16.7,
+    "p95": 33.4
+  },
+  "sceneDrawsPerSecond": 10.5,
+  "callbackMs": {
+    "p50": 0,
+    "p95": 26.8
+  }
+}
