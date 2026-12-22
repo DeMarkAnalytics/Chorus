@@ -446,6 +446,9 @@
     "yesterday": "어제"
   },
   "agentCapabilities": {
+    "searchDetail": "이름 또는 출처로 기능 검색",
+    "matchCount": "전체 {total, number}개 중 {matches, number}개",
+    "noMatchingCapabilities": "일치하는 기능 없음",
     "unavailable": "기능 목록을 사용할 수 없음",
     "title": "사용자 지정 기능",
     "missing": "보고되지 않음",
@@ -462,6 +465,14 @@
     "hook": "훅",
     "setting": "설정",
     "tool": "도구"
+  },
+  "agentPage": {
+    "backToAgents": "에이전트 목록으로 돌아가기",
+    "backToSettings": "설정으로 돌아가기",
+    "tabsLabel": "에이전트 페이지 섹션",
+    "capabilities": "기능",
+    "limits": "세션 한도",
+    "asOf": "{time} 기준"
   },
   "agentsDashboard": {
     "title": "에이전트",

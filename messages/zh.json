@@ -446,6 +446,9 @@
     "yesterday": "昨天"
   },
   "agentCapabilities": {
+    "searchDetail": "按名称或来源搜索能力",
+    "matchCount": "共 {total, number} 项，匹配 {matches, number} 项",
+    "noMatchingCapabilities": "没有匹配的能力",
     "unavailable": "能力清单不可用",
     "title": "自定义能力",
     "missing": "尚未上报",
@@ -462,6 +465,14 @@
     "hook": "钩子",
     "setting": "设置",
     "tool": "工具"
+  },
+  "agentPage": {
+    "backToAgents": "返回智能体列表",
+    "backToSettings": "返回设置",
+    "tabsLabel": "智能体页面分区",
+    "capabilities": "能力",
+    "limits": "会话限制",
+    "asOf": "截至 {time}"
   },
   "agentsDashboard": {
     "title": "智能体",
