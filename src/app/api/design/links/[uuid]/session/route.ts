@@ -9,5 +9,7 @@ import { designResponse } from "../../../respond";
 export const POST = withErrorHandler<{ uuid: string }>(async (request: NextRequest, { params }) => {
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();
-  return designResponse(await openSession(auth, (await params).uuid));
+  const response = designResponse(await openSession(auth, (await params).uuid));
+  response.headers.set("Cache-Control", "no-store");
+  return response;
 });

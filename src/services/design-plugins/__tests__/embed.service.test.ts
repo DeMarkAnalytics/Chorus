@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const log = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/logger", () => ({ default: { child: () => ({ error: log, warn: log, info: log, debug: log }) } }));
+vi.mock("@/lib/prisma", async () => ({ prisma: (await import("./memory-prisma")).memoryPrisma }));
+vi.mock("@/services/project-access.service", async () => (await import("./design-test-kit")).accessMock);
+vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn() }));
+
+import { createActivity } from "@/services/activity.service";
+import { setOwnCredential } from "../credential.service";
+import { listLinks, unlinkDesign } from "../link.service";
+import { LINK_SELECT } from "../link-row";
+import { DesignProviderError } from "../provider";
+import { openSession } from "../session.service";
+import { agent, customProvider, fakeProvider, resetWorld, seedLink, user } from "./design-test-kit";
+import { memoryPrisma } from "./memory-prisma";
+
+const writer = { ...user, workspaceAdmin: true };
+const token = (scope = "write") => setOwnCredential(writer, "fake", { token: "design-token", scope });
+const nearExpiry = () => new Date(Date.now() + 6 * 86_400_000);
+const secret = "bare-preview-secret";
+
+beforeEach(resetWorld);
+afterEach(() => vi.unstubAllEnvs());
+
+describe("file preview grants", () => {
+  it("creates once, reuses, renews within seven days, and closes only after the delete", async () => {
+    const fake = fakeProvider();
+    const open = vi.spyOn(fake, "openEmbed");
+    const renew = vi.spyOn(fake, "renewEmbed");
+    let linksAtClose = -1;
+    const close = vi.spyOn(fake, "closeEmbed").mockImplementation(async () => {
+      linksAtClose = memoryPrisma.designLink.all().length;
+      throw new Error(secret);
+    });
+    await token();
+    const row = seedLink();
+    const first = await openSession(user, row.uuid);
+    expect(first).toMatchObject({ ok: true, embedUrl: expect.stringContaining("/embed#"), embedReason: null, embedAvailable: true, embedPending: false });
+    if (!first.ok) throw new Error("missing session");
+    const grant = new URL(first.embedUrl!).hash.slice(1);
+    expect(row.embedGrant).toMatch(/^v1:/);
+    expect(row.embedGrant).not.toContain(grant);
+    expect(await openSession(user, row.uuid)).toEqual(first);
+    expect(renew).not.toHaveBeenCalled();
+    const soon = nearExpiry();
+    row.embedGrantExpiresAt = soon;
+    expect(await openSession(user, row.uuid)).toEqual(first);
+    expect(row.embedGrantExpiresAt.getTime()).toBeGreaterThan(soon.getTime());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(renew).toHaveBeenCalledTimes(1);
+    await unlinkDesign(user, row.uuid);
+    expect(linksAtClose).toBe(0);
+    expect(close).toHaveBeenCalledWith(expect.anything(), expect.anything(), grant);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(secret);
+  });
+
+  it("makes one create call under contention and lets a later caller take over an abandoned claim", async () => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink({ embedGrantClaimedAt: new Date(Date.now() - 61_000) });
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const open = vi.spyOn(fake, "openEmbed").mockImplementation(async () => {
+      await wait;
+      return { grant: secret, expiresAt: nearExpiry() };
+    });
+    const first = openSession(user, row.uuid);
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    const second = await openSession(user, row.uuid);
+    release();
+    expect(second).toMatchObject({ embedPending: true, embedReason: "pending", embedUrl: null });
+    expect(await first).toMatchObject({ embedAvailable: true });
+    expect(open).toHaveBeenCalledOnce();
+    expect(row.embedGrantClaimedAt).toBeNull();
+  });
+
+  it("keeps the live preview on transient renewal failure and replaces a forgotten grant", async () => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    const first = await openSession(user, row.uuid);
+    row.embedGrantExpiresAt = nearExpiry();
+    const old = row.embedGrant;
+    const renew = vi.spyOn(fake, "renewEmbed").mockRejectedValueOnce(new Error(secret));
+    expect(await openSession(user, row.uuid)).toEqual(first);
+    expect(row.embedGrant).toBe(old);
+    renew.mockRejectedValueOnce(new DesignProviderError("not_found", secret));
+    expect(await openSession(user, row.uuid)).toMatchObject({ embedAvailable: true });
+    expect(row.embedGrant).not.toBe(old);
+    expect(JSON.stringify(log.mock.calls)).not.toContain(secret);
+  });
+
+  it.each(["read", "missing", "missing_key", "frame"])("never claims for %s", async (mode) => {
+    const open = vi.spyOn(fakeProvider(), "openEmbed");
+    if (mode !== "missing") await token(mode === "read" ? "read" : "write");
+    if (mode === "missing_key") vi.stubEnv("DESIGN_CREDENTIALS_KEY", "");
+    const row = seedLink({ kind: mode === "frame" ? "frame" : "file" });
+    const update = vi.spyOn(memoryPrisma.designLink, "updateMany");
+    expect(await openSession(user, row.uuid)).toMatchObject({
+      ok: true, embedUrl: null, embedAvailable: false, embedPending: false,
+      embedReason: mode === "frame" ? "unsupported" : mode === "missing_key" ? "failed" : "no_credential",
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("releases the claim without a grant for an unsaved file or upstream failure", async () => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    vi.spyOn(fake, "openEmbed").mockResolvedValueOnce(null).mockRejectedValueOnce(new Error(secret));
+    for (const embedReason of ["not_saved", "failed"]) {
+      expect(await openSession(user, row.uuid)).toMatchObject({ ok: true, embedReason, embedUrl: null });
+      expect(row.embedGrant ?? null).toBeNull();
+      expect(row.embedGrantClaimedAt).toBeNull();
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain(secret);
+  });
+
+  it("withholds bare-fragment URLs from agents and keeps private fields out of links, activity and logs", async () => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    vi.spyOn(fake, "openEmbed").mockResolvedValue({ grant: secret, expiresAt: nearExpiry() });
+    expect(await openSession(user, row.uuid)).toMatchObject({ embedUrl: expect.stringContaining("#" + secret) });
+    const session = await openSession({ ...agent, roles: [...agent.roles] }, row.uuid);
+    expect(session).toMatchObject({ ok: true, embedUrl: null, embedAvailable: true });
+    const links = await listLinks(user, { proposalUuid: "p1" });
+    expect(JSON.stringify([LINK_SELECT, links, session])).not.toContain("embedGrant");
+    expect(JSON.stringify([links, session, log.mock.calls, vi.mocked(createActivity).mock.calls])).not.toContain(secret);
+  });
+
+  it("preserves direct embeds for a provider without grant methods", async () => {
+    customProvider({ openEmbed: undefined, renewEmbed: undefined, closeEmbed: undefined, listAssets: undefined });
+    expect(await openSession(user, seedLink().uuid)).toMatchObject({ ok: true, embedUrl: "https://fake-design.example/file/abc/embed" });
+  });
+});

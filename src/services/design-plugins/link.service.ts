@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireEntityAccess, requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { credentialActorOf } from "./credential.service";
+import { endPreview } from "./embed.service";
 import { LINK_SELECT, loadLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { callDesignProvider, httpUrlOrNull } from "./provider-call";
@@ -64,7 +65,7 @@ async function resolveTarget(auth: AuthContext, target: DesignTarget, level: "vi
 }
 
 // The provider is untrusted: kind, id and url are checked before they are stored.
-function cleanRef(ref: DesignAssetRef): { externalId: string; kind: DesignAssetKind; url: string | null; title: string | null } | null {
+export function cleanRef(ref: DesignAssetRef): { externalId: string; kind: DesignAssetKind; url: string | null; title: string | null } | null {
   if (!ref || typeof ref.externalId !== "string" || !ref.externalId || ref.externalId.length > 512) return null;
   if (!DESIGN_ASSET_KINDS.includes(ref.kind)) return null;
   const title = typeof ref.title === "string" && ref.title.trim() ? ref.title.trim().slice(0, 300) : null;
@@ -146,10 +147,14 @@ export async function unlinkDesign(auth: AuthContext, linkUuid: string): Promise
   const link = await loadLink(auth.companyUuid, linkUuid);
   await requireProjectAccess(auth, link.projectUuid, "editor");
   // Lock first so a snapshot insert in flight lands before the cascade, not after it.
-  await prisma.$transaction(async (tx) => {
+  const grant = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "uuid" FROM "DesignLink" WHERE "uuid" = ${link.uuid} FOR UPDATE`;
-    await tx.designLink.deleteMany({ where: { uuid: link.uuid, companyUuid: auth.companyUuid } });
+    const where = { uuid: link.uuid, companyUuid: auth.companyUuid };
+    const row = await tx.designLink.findFirst({ where, select: { embedGrant: true } });
+    await tx.designLink.deleteMany({ where });
+    return row?.embedGrant;
   });
+  if (grant) await endPreview(auth, link, grant);
   return { uuid: link.uuid };
 }
 

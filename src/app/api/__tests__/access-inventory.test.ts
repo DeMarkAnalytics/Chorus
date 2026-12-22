@@ -35,10 +35,10 @@ const SCHEDULE_ROUTE = /^src\/app\/api\/(?:schedules|at-jobs)\//;
 const SCHEDULE_ACCESS = /withScheduleAccess\b/;
 const SCHEDULE_SERVICE = /@\/services\/(?:schedule|at-job)(?:-runner)?\.service/;
 
-// Design link, snapshot and session routes delegate project authorization to the design services.
+// Design link and snapshot routes delegate project authorization to the design services.
 const DESIGN_ROUTE = /^src\/app\/api\/design\/(?:links|snapshots)\//;
-const DESIGN_SERVICE = /@\/services\/design-plugins\/(?:link|snapshot|session)\.service/;
-const DESIGN_SERVICE_FILES = ["link", "snapshot", "session"].map((n) => `src/services/design-plugins/${n}.service.ts`);
+const DESIGN_SERVICE = /@\/services\/design-plugins\/(?:link|snapshot|session|assets|embed)\.service/;
+const DESIGN_SERVICE_FILES = ["link", "snapshot", "session", "assets", "embed"].map((n) => `src/services/design-plugins/${n}.service.ts`);
 
 const GROUP_ROUTE = /^src\/app\/api\/project-groups(?:\/|\/\[uuid\]\/)/;
 const GROUP_ACCESS = /\b(requireGroupOperation|getGroupAccess)\b|project-group(-member|-preview)?\.service/;

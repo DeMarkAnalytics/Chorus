@@ -285,7 +285,7 @@ const AT_JOB_TOOLS = [
   "chorus_get_at_job",
 ];
 
-const DESIGN_READ_TOOLS = ["chorus_design_list_providers", "chorus_design_list_links"];
+const DESIGN_READ_TOOLS = ["chorus_design_list_providers", "chorus_design_list_links", "chorus_design_list_assets"];
 const DESIGN_WRITE_TOOLS = [
   "chorus_design_link",
   "chorus_design_create",

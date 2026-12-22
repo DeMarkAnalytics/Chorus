@@ -147,11 +147,16 @@ export async function revokeCredential(auth: AuthContext, providerId: string, ta
 
 // Internal: the plaintext for provider calls. Missing, expired, undecryptable or disabled-provider rows read as "not linked".
 export async function getCredentialForActor(companyUuid: string, providerId: string, actor: CredentialActor): Promise<string | undefined> {
+  return (await providerCredential(companyUuid, providerId, actor))?.token;
+}
+
+// Read scope and token together so a concurrent replacement cannot mix their permissions.
+export async function providerCredential(companyUuid: string, providerId: string, actor: CredentialActor) {
   if (!(await isProviderEnabled(companyUuid, providerId))) return undefined;
   const row = await prisma.designCredential.findUnique({ where: key(companyUuid, providerId, actor) });
   if (!row || isExpired(row)) return undefined;
   try {
-    return decryptSecret(row.secret, aadFor(companyUuid, providerId, actor));
+    return { token: decryptSecret(row.secret, aadFor(companyUuid, providerId, actor)), scope: row.scope as CredentialScope };
   } catch (err) {
     log.error({ providerId, ...actor, code: err instanceof SecretBoxError ? err.code : "unknown" }, "Design credential could not be decrypted");
     return undefined;

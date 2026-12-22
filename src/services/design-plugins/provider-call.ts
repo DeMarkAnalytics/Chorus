@@ -1,4 +1,4 @@
-import { getCredentialForActor } from "./credential.service";
+import { providerCredential } from "./credential.service";
 import { getProviderConfig } from "./config.service";
 import type { CredentialActor } from "./credential-cleanup";
 import { DesignProviderError, toDesignResult, type DesignProvider, type DesignResult, type ProviderContext } from "./provider";
@@ -26,9 +26,9 @@ export async function callDesignProvider<T extends object>(
   const { enabled, config } = await getProviderConfig(scope.companyUuid, scope.providerId);
   if (!enabled) return { ok: false, code: "unsupported", message: "This design provider is not enabled for the workspace" };
 
-  let credential: string | undefined;
+  let credential: Awaited<ReturnType<typeof providerCredential>>;
   for (const actor of scope.actors) {
-    credential = await getCredentialForActor(scope.companyUuid, scope.providerId, actor);
+    credential = await providerCredential(scope.companyUuid, scope.providerId, actor);
     if (credential) break;
   }
 
@@ -37,7 +37,7 @@ export async function callDesignProvider<T extends object>(
   }
 
   const controller = new AbortController();
-  const ctx: ProviderContext = { companyUuid: scope.companyUuid, config, credential, signal: controller.signal };
+  const ctx: ProviderContext = { companyUuid: scope.companyUuid, config, credential: credential?.token, credentialScope: credential?.scope, signal: controller.signal };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {

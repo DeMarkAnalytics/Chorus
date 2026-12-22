@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   DESIGN_ASSET_KINDS,
   DesignProviderError,
@@ -51,6 +52,8 @@ function assetUrl(config: Record<string, unknown>, kind: DesignAssetKind, id: st
 export function createFakeProvider(): FakeDesignProvider {
   let failure: FakeFailureMode | null = null;
   let created = 0;
+  const grants = new Map<string, string>();
+  const expiry = () => new Date(Date.now() + 90 * 86_400_000);
 
   // auth and timeout hit every call; editor_not_open only the calls that need an open editor.
   function guard(ctx: Pick<ProviderContext, "signal">, needsEditor = false) {
@@ -92,6 +95,7 @@ export function createFakeProvider(): FakeDesignProvider {
       const prefix = `${baseUrl(ctx.config)}/`;
       let kind: DesignAssetKind = "file";
       let id = input;
+      if (/\/frame-[12]$/.test(input)) kind = "frame";
       if (/^https?:\/\//.test(input)) {
         const [k, ...rest] = input.startsWith(prefix) ? input.slice(prefix.length).split("/") : [];
         // Ids are percent-encoded, so one segment is the id; our own editor/embed URLs add a trailing verb.
@@ -118,6 +122,7 @@ export function createFakeProvider(): FakeDesignProvider {
     async snapshot(ctx, asset): Promise<SnapshotArtifacts> {
       guard(ctx, true);
       return {
+        source: { revision: "fake-v1", savedAt: new Date("2026-01-01T00:00:00Z") },
         image: { mime: "image/png", bytes: Buffer.from(PNG_1X1) },
         tokens: { source: asset.externalId, color: { primary: "#336699" }, space: { md: 16 } },
         code: { lang: "tsx", text: `export const Design = () => <div data-design={${JSON.stringify(asset.externalId)}} />;\n` },
@@ -129,9 +134,32 @@ export function createFakeProvider(): FakeDesignProvider {
       return `${assetUrl(ctx.config, asset.kind, asset.externalId)}/edit`;
     },
 
-    async embedUrl(ctx, asset) {
+    async listAssets(ctx, file) {
       guard(ctx);
-      return `${assetUrl(ctx.config, asset.kind, asset.externalId)}/embed`;
+      return [1, 2].map((n) => ref(ctx, "frame", `${file.externalId}/frame-${n}`, `Frame ${n}`));
+    },
+
+    async openEmbed(ctx, asset) {
+      guard(ctx);
+      const grant = randomUUID();
+      grants.set(grant, asset.externalId);
+      return { grant, expiresAt: expiry() };
+    },
+
+    async renewEmbed(ctx, asset, grant) {
+      guard(ctx);
+      if (grants.get(grant) !== asset.externalId) throw new DesignProviderError("not_found", "Unknown preview");
+      return { expiresAt: expiry() };
+    },
+
+    async closeEmbed(ctx, asset, grant) {
+      guard(ctx);
+      if (grants.get(grant) === asset.externalId) grants.delete(grant);
+    },
+
+    async embedUrl(ctx, asset, grant) {
+      guard(ctx);
+      return `${assetUrl(ctx.config, asset.kind, asset.externalId)}/embed${grant ? "#" + grant : ""}`;
     },
 
     agentConnection(ctx): AgentConnectionHint {

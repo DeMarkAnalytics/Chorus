@@ -2,6 +2,7 @@ import { requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { agentConnectionFor } from "./connection.service";
 import { credentialActorOf } from "./credential.service";
+import { previewForLink, type EmbedReason } from "./embed.service";
 import { loadLink, refOfLink } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { callDesignProvider, httpUrlOrNull } from "./provider-call";
@@ -9,7 +10,10 @@ import { DesignProviderError, type AgentConnectionHint, type DesignResult } from
 
 export interface DesignSession {
   editorUrl: string;
-  // Null when the provider cannot embed.
+  embedAvailable: boolean;
+  embedReason: EmbedReason | null;
+  embedPending: boolean;
+  // Only people receive the URL, which may carry a bare share secret.
   embedUrl: string | null;
   // Null when the provider publishes no hint. Secret-free by construction (connection.service).
   agentConnection: AgentConnectionHint | null;
@@ -27,9 +31,16 @@ export async function openSession(auth: AuthContext, linkUuid: string, opts: { r
     if (!provider.capabilities.liveSession) throw new DesignProviderError("unsupported", "This design provider does not support live sessions");
     const editorUrl = httpUrlOrNull(await provider.editorUrl(ctx, ref));
     if (!editorUrl) throw new DesignProviderError("upstream", "The design provider returned an unusable editor URL");
-    const embed = provider.capabilities.embed && provider.embedUrl ? await provider.embedUrl(ctx, ref) : null;
-    return { editorUrl, embedUrl: httpUrlOrNull(embed) };
+    return { editorUrl };
   });
   if (!opened.ok) return opened;
-  return { ...opened, agentConnection: await agentConnectionFor(auth.companyUuid, link.providerId) };
+  const { embedUrl, embedReason } = await previewForLink(link, auth);
+  return {
+    ...opened,
+    embedUrl: auth.type === "user" ? embedUrl : null,
+    embedAvailable: !!embedUrl,
+    embedReason,
+    embedPending: embedReason === "pending",
+    agentConnection: await agentConnectionFor(auth.companyUuid, link.providerId),
+  };
 }

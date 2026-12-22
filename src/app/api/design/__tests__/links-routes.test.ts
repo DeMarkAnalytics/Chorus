@@ -13,6 +13,8 @@ import { GET as listLinks, POST as postLink } from "../links/route";
 import { POST as postCreate } from "../links/create/route";
 import { DELETE as deleteLink } from "../links/[uuid]/route";
 import { POST as postSnapshot } from "../links/[uuid]/snapshot/route";
+import { setOwnCredential } from "@/services/design-plugins/credential.service";
+import { GET as getPreview } from "../links/[uuid]/preview/route";
 import { POST as postSession } from "../links/[uuid]/session/route";
 import { GET as getSnapshot } from "../snapshots/[uuid]/route";
 import { GET as getImage } from "../snapshots/[uuid]/image/route";
@@ -32,6 +34,48 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("link routes", () => {
+  it("serves existing previews to people with read access only and never discloses them to an agent key", async () => {
+    const row = seedLink();
+    const id = withId(row.uuid);
+    const preview = () => getPreview(req("/api/design/links/" + row.uuid + "/preview"), id);
+    const reader = { ...user, actorUuid: "reader", designer: false };
+    const fake = fakeProvider();
+    const open = vi.spyOn(fake, "openEmbed");
+    const renew = vi.spyOn(fake, "renewEmbed");
+    as(reader);
+    access.viewOnly.add(PROJECT);
+    expect((await (await preview()).json()).data).toEqual({ embedUrl: null, embedReason: "not_opened" });
+    expect(open).not.toHaveBeenCalled();
+    access.viewOnly.clear();
+
+    const admin = { ...agent, roles: [...agent.roles], permissions: ["design:admin"] };
+    await setOwnCredential(admin, "fake", { token: "agent-token", scope: "write" });
+    const secret = "bare-share-secret";
+    open.mockResolvedValueOnce({ grant: secret, expiresAt: new Date(Date.now() + 60_000) });
+    as(agent);
+    const session = await postSession(req("/api/design/links/" + row.uuid + "/session", "POST"), id);
+    const body = await session.json();
+    expect(body.data).toMatchObject({ embedAvailable: true, embedUrl: null });
+    const denied = await preview();
+    expect(denied.status).toBe(403);
+    const listed = await listLinks(req("/api/design/links?proposalUuid=p1"), noCtx);
+    expect(JSON.stringify([body, await denied.json(), await listed.json()])).not.toMatch(/bare-share-secret|embedGrant/);
+
+    as(reader);
+    access.viewOnly.add(PROJECT);
+    const response = await preview();
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect((await response.json()).data).toEqual({ embedUrl: "https://fake-design.example/file/abc/embed#" + secret, embedReason: null });
+    const copy = seedLink({ embedGrant: row.embedGrant, embedGrantExpiresAt: row.embedGrantExpiresAt });
+    expect((await (await getPreview(req("/x"), withId(copy.uuid))).json()).data).toEqual({ embedUrl: null, embedReason: "failed" });
+    row.embedGrantExpiresAt = new Date(0);
+    expect((await (await preview()).json()).data).toEqual({ embedUrl: null, embedReason: "not_opened" });
+    access.hidden.add(PROJECT);
+    expect((await preview()).status).toBe(404);
+    expect(open).toHaveBeenCalledOnce();
+    expect(renew).not.toHaveBeenCalled();
+  });
+
   it("401 without authentication on every route", async () => {
     as(null);
     const id = withId("x");
@@ -42,10 +86,11 @@ describe("link routes", () => {
       (await deleteLink(req("/api/design/links/x", "DELETE"), id)).status,
       (await postSnapshot(req("/api/design/links/x/snapshot", "POST"), id)).status,
       (await postSession(req("/api/design/links/x/session", "POST"), id)).status,
+      (await getPreview(req("/api/design/links/x/preview"), id)).status,
       (await getSnapshot(req("/api/design/snapshots/x"), id)).status,
       (await getImage(req("/api/design/snapshots/x/image"), id)).status,
     ];
-    expect(statuses).toEqual(Array(8).fill(401));
+    expect(statuses).toEqual(Array(9).fill(401));
   });
 
   it("links a URL (201), lists it, and unlinks it", async () => {
@@ -95,6 +140,8 @@ describe("link routes", () => {
 
   it("refreshes (201) and opens a session", async () => {
     const link = seedLink();
+    const admin = { ...user, workspaceAdmin: true };
+    await setOwnCredential(admin, "fake", { token: "test", scope: "write" });
     const snap = await postSnapshot(req(`/api/design/links/${link.uuid}/snapshot`, "POST"), withId(link.uuid));
     expect(snap.status).toBe(201);
     expect((await snap.json()).data.snapshot).toMatchObject({ trigger: "manual", pinned: false, imageMime: "image/png" });

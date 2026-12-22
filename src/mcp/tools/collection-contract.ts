@@ -302,6 +302,7 @@ export const COLLECTION_TOOL_INVENTORY = {
   },
   chorus_list_at_jobs: { mode: "page", collectionKey: "atJobs", detailSource: "single-get" },
   chorus_list_sessions: { mode: "page", collectionKey: "sessions", detailSource: "single-get" },
+  chorus_design_list_assets: { mode: "page", collectionKey: "assets", detailSource: "list-authoritative" },
   chorus_design_list_links: { mode: "page", collectionKey: "links", detailSource: "list-authoritative" },
   chorus_search: {
     mode: "bounded",
@@ -400,6 +401,7 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_get_at_job: "non-collection",
   chorus_design_list_providers: "non-collection",
   chorus_design_list_links: "collection",
+  chorus_design_list_assets: "collection",
   chorus_design_link: "non-collection",
   chorus_design_create: "non-collection",
   chorus_design_unlink: "non-collection",
