@@ -16,11 +16,11 @@ const THREE_DIR = dirname(dirname(fileURLToPath(import.meta.resolve('three'))));
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.glb': 'model/gltf-binary' };
 const CHROME_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--font-render-hinting=none'];
 
-// Serves only the bake page, camera module, three.js and the asset GLBs, on a random loopback port.
+// Serves only the bake page, its camera and rng modules, three.js and the asset GLBs, on a random loopback port.
 function serve(assetsDir) {
   const routes = [
     [/^\/$/, () => join(HERE, 'bake.html')],
-    [/^\/(bake-page|camera)\.mjs$/, (m) => join(HERE, `${m[1]}.mjs`)],
+    [/^\/(bake-page|camera|rng)\.mjs$/, (m) => join(HERE, `${m[1]}.mjs`)],
     [/^\/vendor\/three\/(build\/three\.(module|core)\.js|examples\/jsm\/.+\.js)$/, (m) => join(THREE_DIR, m[1])],
     [/^\/glb\/([a-z0-9-]+)\.glb$/, (m) => join(assetsDir, `${m[1]}.glb`)],
   ];

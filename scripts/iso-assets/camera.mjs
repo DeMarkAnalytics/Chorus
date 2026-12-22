@@ -1,5 +1,5 @@
 // Single source of the iso camera and lights; the prop bake and the characters render both import it.
-import { AmbientLight, DirectionalLight, OrthographicCamera } from 'three';
+import { DirectionalLight, HemisphereLight, OrthographicCamera } from 'three';
 
 export const CAMERA = Object.freeze({ elevationDeg: 30, yawDeg: 45, pxPerMetre: 180 });
 
@@ -18,10 +18,19 @@ export function makeCamera({ dpr = 1, frameW, frameH, anchorY }) {
   return cam;
 }
 
+// Warm key from the upper left plus a palette-coloured hemisphere fill (PRD "Isometric art direction", Lighting); no cast shadows.
+export const LIGHTS = Object.freeze({
+  key: { color: 0xfff4e0, intensity: 1.5, position: [-4, 8, 5] },
+  fill: { sky: 0xefe6d4, ground: 0xa39e93, intensity: 2.8 },
+});
+
+// Tuned GTAO softness for the bake page's AO pass; radius is in metres, the rest stays at three's defaults.
+export const AO = Object.freeze({ radius: 0.25, blendIntensity: 0.8 });
+
 export function addLights(scene) {
-  scene.add(new AmbientLight(0xffffff, 1.6));
-  const sun = new DirectionalLight(0xfff4e0, 2.4);
-  sun.position.set(-4, 8, 5);
-  scene.add(sun);
+  scene.add(new HemisphereLight(LIGHTS.fill.sky, LIGHTS.fill.ground, LIGHTS.fill.intensity));
+  const key = new DirectionalLight(LIGHTS.key.color, LIGHTS.key.intensity);
+  key.position.set(...LIGHTS.key.position);
+  scene.add(key);
   return scene;
 }

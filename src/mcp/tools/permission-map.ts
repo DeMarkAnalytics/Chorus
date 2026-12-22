@@ -108,6 +108,16 @@ export const TOOL_PERMISSIONS = {
   chorus_admin_run_schedule_now: "project:admin",
   chorus_list_schedules: "project:admin",
   chorus_get_schedule: "project:admin",
+
+  chorus_preview_at_time: "project:admin",
+  chorus_admin_create_at_job: "project:admin",
+  chorus_admin_update_at_job: "project:admin",
+  chorus_admin_delete_at_job: "project:admin",
+  chorus_admin_pause_at_job: "project:admin",
+  chorus_admin_resume_at_job: "project:admin",
+  chorus_admin_run_at_job_now: "project:admin",
+  chorus_list_at_jobs: "project:admin",
+  chorus_get_at_job: "project:admin",
 } as const satisfies Record<string, Permission>;
 
 export type ManagedToolName = keyof typeof TOOL_PERMISSIONS;
@@ -196,6 +206,10 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
 
   chorus_get_schedule: { scope: "resource", required: "viewer" },
   chorus_list_schedules: { scope: "filtered" },
+  chorus_get_at_job: { scope: "resource", required: "viewer" },
+  chorus_list_at_jobs: { scope: "filtered" },
+  // Resolves text to an instant; touches no project.
+  chorus_preview_at_time: { scope: "company" },
   chorus_list_projects: { scope: "filtered" },
   chorus_search: { scope: "filtered" },
   chorus_get_my_assignments: { scope: "filtered" },

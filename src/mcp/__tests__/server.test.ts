@@ -34,6 +34,7 @@ import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { registerScheduleTools } from "@/mcp/tools/schedule";
+import { registerAtJobTools } from "@/mcp/tools/at-job";
 import { registerSessionTools } from "@/mcp/tools/session";
 import { registerExternalCommsTools } from "@/mcp/tools/external-comms";
 import {
@@ -81,6 +82,7 @@ function registeredTools(): Array<{ name: string; collection: boolean }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerAdminTools(server as any, auth);
   registerScheduleTools(server as never, auth);
+  registerAtJobTools(server as never, auth);
   registerExternalCommsTools(server as never, auth);
 
   return tools;
@@ -113,6 +115,7 @@ function registeredFor(permissions: Permission[]): Set<string> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerAdminTools(server as any, auth);
   registerScheduleTools(server as never, auth);
+  registerAtJobTools(server as never, auth);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerPublicTools(server as any, auth);
   const gated = new Set(Object.keys(TOOL_PERMISSIONS));
@@ -266,6 +269,18 @@ const SCHEDULE_TOOLS = [
   "chorus_get_schedule",
 ];
 
+const AT_JOB_TOOLS = [
+  "chorus_preview_at_time",
+  "chorus_admin_create_at_job",
+  "chorus_admin_update_at_job",
+  "chorus_admin_delete_at_job",
+  "chorus_admin_pause_at_job",
+  "chorus_admin_resume_at_job",
+  "chorus_admin_run_at_job_now",
+  "chorus_list_at_jobs",
+  "chorus_get_at_job",
+];
+
 describe("MCP tool permission wiring", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -335,6 +350,7 @@ describe("MCP tool permission wiring", () => {
         ...OLD_PM_TOOLS,
         ...OLD_DEVELOPER_TOOLS,
         ...SCHEDULE_TOOLS,
+        ...AT_JOB_TOOLS,
         // 0.9.0: public-namespaced, document:write-gated. admin_agent carries
         // document:write so the tool is visible to admin presets.
         "chorus_create_report",

@@ -130,7 +130,7 @@ describe('glb stats and caps', () => {
     const io = await makeIO();
     const doc = await io.readBinary(new Uint8Array(readFileSync(fileURLToPath(new URL('../__fixtures__/assets/fixture-orb.glb', import.meta.url)))));
     const lists = glbStats(doc).tris;
-    expect(lists).toBe(2945);
+    expect(lists).toBe(2946);
     const mesh = doc.getRoot().listMeshes()[0];
     doc.getRoot().listScenes()[0].addChild(doc.createNode('again').setMesh(mesh));
     expect(glbStats(doc).tris).toBe(lists * 2);

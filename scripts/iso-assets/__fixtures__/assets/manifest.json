@@ -25,10 +25,10 @@
         "texture": 2048
       },
       "committed": {
-        "bytes": 170708,
-        "tris": 2945,
+        "bytes": 170740,
+        "tris": 2946,
         "texture": 1024,
-        "sha256": "d6aa7dd7d147d784efe77b4a6e142b9d56e40c3751657c11668af3bb1cea9242"
+        "sha256": "7b1949ff4e077aba97081e20584b8c252d23ecb7c5ff23fb4e8239478e1ab619"
       },
       "footprint": {
         "w": 1,
