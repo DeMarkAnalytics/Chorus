@@ -69,22 +69,25 @@ function fill(count: number, perZone: number) {
 }
 
 describe("iso/render tag decluttering", () => {
+  for (const [kind, sprite] of [["typical", TYPICAL_TAG], ["widest", WIDEST_TAG]] as const) {
   for (const count of [20, 22]) {
     for (const width of [900, 1200]) {
-      it(`keeps name tags off one another and off the labels at ${count} agents, ${width} px wide`, () => {
+      it(`keeps ${kind} name tags off one another and off the labels at ${count} agents, ${width} px wide`, () => {
         const { layout, agents } = fill(count, Math.ceil(count / 5));
         const view = fitScene(layout.bounds, width);
         const boxes = zoneLabelBoxes(layout, view, labels, measure);
-        const tags = [...placeNameTags(agents, view, { get: () => TYPICAL_TAG }, 1, boxes).values()];
+        const tags = [...placeNameTags(agents, view, { get: () => sprite }, 1, boxes).values()];
         for (let i = 0; i < tags.length; i++) {
           for (let j = i + 1; j < tags.length; j++) expect(overlaps(tags[i].rect, tags[j].rect), `tags ${i} and ${j}`).toBe(false);
           for (const box of boxes) expect(overlaps(tags[i].rect, box.rect)).toBe(false);
-          // Never more than four of its own heights above its head, and never below it.
+          // Never more than four steps (tag height plus the 2 px gap) above its head, never below it, and slid at most half its width.
           expect(tags[i].home.y - tags[i].rect.y).toBeGreaterThanOrEqual(0);
-          expect(tags[i].home.y - tags[i].rect.y).toBeLessThanOrEqual(4 * tags[i].home.h);
+          expect(tags[i].home.y - tags[i].rect.y).toBeLessThanOrEqual(4 * (tags[i].home.h + 2) + 1e-6);
+          expect(Math.abs(tags[i].rect.x - tags[i].home.x)).toBeLessThanOrEqual(tags[i].home.w / 2 + 1e-6);
         }
       });
     }
+  }
   }
 
   it("keeps the nearest agent's tag above its head and steps the one behind it up", () => {
@@ -100,12 +103,15 @@ describe("iso/render tag decluttering", () => {
 
   it("leaves a tag where it is when clearing the others would carry it too far from its agent", () => {
     const view = fitScene(buildLayout(6).bounds, 900);
-    // Six agents on one spot: the sixth tag from the front would have to rise five tag heights.
-    const stack = Array.from({ length: 6 }, (_, i) => agentItem(pose(`a${i}`, 4.5, 4.5), `a${i}`));
-    const tags = placeNameTags(stack, view, { get: () => TYPICAL_TAG }, 1, []);
-    const lifts = stack.map((a) => tags.get(a.id)!.home.y - tags.get(a.id)!.rect.y);
-    expect(Math.max(...lifts)).toBeLessThanOrEqual(4 * 15 + 1e-9);
-    expect(lifts[0]).toBe(0);
+    // Twelve agents on one spot: past the four steps up and the half-width slides, the furthest tags keep their place.
+    const stack = Array.from({ length: 12 }, (_, i) => agentItem(pose(`a${i}`, 4.5, 4.5), `a${i}`));
+    const tags = [...placeNameTags(stack, view, { get: () => TYPICAL_TAG }, 1, []).values()];
+    for (const { rect, home } of tags) {
+      expect(home.y - rect.y).toBeLessThanOrEqual(4 * (15 + 2) + 1e-6);
+      expect(Math.abs(rect.x - home.x)).toBeLessThanOrEqual(home.w / 2 + 1e-6);
+    }
+    // The furthest back (first in draw order) found no clear spot in reach, so it stays above its head.
+    expect(tags[0].rect).toEqual(tags[0].home);
   });
 
   it("only clears zone labels, not other tags, in a scene of more than 60 agents", () => {

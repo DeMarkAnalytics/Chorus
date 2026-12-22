@@ -41,9 +41,11 @@ const TAG_CLEARANCE_PX = 2;
 // Tags also step around each other up to this many agents; past it the scene is too dense for any placement to help,
 // and the per-frame cost stays linear in the roster.
 const DECLUTTER_MAX_AGENTS = 60;
-// A tag moves at most this many of its own heights above its head to clear other tags; past that it keeps its place.
-const MAX_TAG_LIFT_HEIGHTS = 4;
-// A tag lifted further than this from its head gets a leader line back to it.
+// To clear other tags, a tag rises at most this many steps (its height plus the clearance gap) above its head, and slides
+// sideways at most this fraction of its width; past that it keeps its place.
+const MAX_TAG_LIFT_STEPS = 4;
+const TAG_SLIDES = [0, -0.25, 0.25, -0.5, 0.5];
+// A tag moved further than this from its head gets a leader line back to it.
 const LEADER_MIN_PX = 4;
 
 export interface Assets {
@@ -164,11 +166,6 @@ export function liftClearOf(tag: ScreenRect, obstacles: readonly ScreenRect[]): 
   return y === tag.y ? tag : { ...tag, y };
 }
 
-/**
- * Where every agent's name tag goes: above its head, lifted clear of every zone label and, in scenes of up to
- * DECLUTTER_MAX_AGENTS agents, of nearer agents' tags. `agents` is in draw order (back to front), and so is the result.
- * drawItems draws these and returns them for hit tests.
- */
 export interface PlacedTag {
   sprite: Sprite;
   rect: ScreenRect;
@@ -176,6 +173,12 @@ export interface PlacedTag {
   home: ScreenRect;
 }
 
+/**
+ * Where every agent's name tag goes: above its head, lifted clear of every zone label and, in scenes of up to
+ * DECLUTTER_MAX_AGENTS agents, lifted or slid a little clear of nearer agents' tags. `agents` is in draw order (back to
+ * front), and so is the result.
+ * drawItems draws these and returns them for hit tests.
+ */
 export function placeNameTags(
   agents: readonly AgentItem[],
   view: SceneView,
@@ -195,8 +198,22 @@ export function placeNameTags(
     // Zone labels are always cleared; other tags only within the lift limit, so a tag never strays far from its agent.
     let rect = liftClearOf(home, labels);
     if (declutter) {
-      const clear = liftClearOf(rect, obstacles);
-      if (home.y - clear.y <= MAX_TAG_LIFT_HEIGHTS * home.h) rect = clear;
+      const maxLift = MAX_TAG_LIFT_STEPS * (home.h + TAG_CLEARANCE_PX) + 1e-6;
+      let best: ScreenRect | undefined;
+      let bestCost = Infinity;
+      // The nearest clear spot: straight up first, then slid a little to either side; a slide counts as much as a lift.
+      for (const slide of TAG_SLIDES) {
+        const dx = slide * home.w;
+        if (Math.abs(dx) >= bestCost) break;
+        const clear = liftClearOf({ ...rect, x: rect.x + dx }, obstacles);
+        const lift = home.y - clear.y;
+        const cost = lift + Math.abs(dx);
+        if (lift <= maxLift && cost < bestCost) {
+          best = clear;
+          bestCost = cost;
+        }
+      }
+      if (best) rect = best;
       obstacles.push(rect);
     }
     tags[i] = { sprite, rect, home };
@@ -219,14 +236,14 @@ interface FrameInput {
   selected: ReadonlySet<string>;
 }
 
-/** A thin line from each lifted tag back down to the head it names. */
+/** A thin line from each moved tag straight down to the head it names (a tag slides at most half its width, so it stays above). */
 function drawLeaders(ctx: CanvasRenderingContext2D, tags: Iterable<PlacedTag>): void {
   ctx.save();
   ctx.strokeStyle = "rgba(58,58,60,0.7)";
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (const { rect, home } of tags) {
-    if (home.y - rect.y < LEADER_MIN_PX) continue;
+    if (Math.hypot(rect.x - home.x, rect.y - home.y) < LEADER_MIN_PX) continue;
     const x = home.x + home.w / 2;
     ctx.moveTo(x, rect.y + rect.h);
     ctx.lineTo(x, home.y + home.h);

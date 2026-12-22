@@ -186,6 +186,22 @@ describe("SceneCanvas clicks", () => {
     expect([...lower, ...upper].sort()).toEqual(["a", "b"]);
   });
 
+  it("draws a leader line from a tag that stepped aside back to its agent, and none for a tag in place", () => {
+    const { unmount } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} />);
+    tick();
+    expect(calls.filter((c) => c.name === "lineTo")).toHaveLength(0);
+    unmount();
+    calls.length = 0;
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 0)]} />);
+    tick();
+    const h = head(0);
+    const lines = calls.filter((c) => c.name === "lineTo");
+    expect(lines).toHaveLength(1);
+    // Down to the bottom of the tag's spot above the head: 3 px above the head point.
+    expect(lines[0].args[0]).toBeCloseTo(h.sx);
+    expect(lines[0].args[1]).toBeCloseTo(h.sy - 3);
+  });
+
   it("hit-tests hovers against the tags last drawn, without re-rendering any tag", () => {
     // More distinct names than the placeholder's 256-entry tag cache holds: re-placing tags per hover would redraw them all.
     const roster = Array.from({ length: 300 }, (_, i) => agent(`a${i}`, i));
