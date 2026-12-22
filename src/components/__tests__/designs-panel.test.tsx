@@ -372,15 +372,16 @@ describe("DesignsPanel", () => {
       expect(writes()).toEqual([]);
     });
 
-    it("retries a pending session until the live preview is ready", async () => {
+    it.each([true, false])("retries a pending preview on the same route with canWrite=%s", async canWrite => {
       let attempts = 0;
-      setup({ links: [link()], providers: [provider()], session: () => ++attempts === 1
+      setup({ links: [link()], providers: [provider()], [canWrite ? "session" : "preview"]: () => ++attempts === 1
         ? ok({ embedPending: true, embedReason: "pending", embedUrl: null })
         : ok({ embedUrl: "https://fake-design.example/embed" }) });
-      mount();
+      mount({ canWrite });
       expect(await screen.findByText("Preparing live preview…")).toBeInTheDocument();
       await screen.findByTitle("Live preview of Checkout flow", {}, { timeout: 2500 });
       expect(attempts).toBe(2);
+      if (!canWrite) expect(writes()).toEqual([]);
       expect(screen.queryByText("Preparing live preview…")).not.toBeInTheDocument();
     });
 

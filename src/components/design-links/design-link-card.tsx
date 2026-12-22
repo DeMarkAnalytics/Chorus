@@ -63,7 +63,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
         const data: DesignPreviewData = await (canWrite ? designApi.session(link.uuid) : designApi.preview(link.uuid));
         if (cancelled) return;
         // Back off through the 60-second claim lifetime. A crashed owner can then be replaced.
-        if (canWrite && data.embedReason === "pending") {
+        if (data.embedReason === "pending") {
           if (attempt >= 6) {
             setSession({ ...data, embedPending: false, embedReason: "failed" });
             return;
