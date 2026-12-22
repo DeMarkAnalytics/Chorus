@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { customItems, initSnapshot } from "@/__test-utils__/inventory-fixture";
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -10,7 +9,6 @@ import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { AGENT_DASHBOARD_ACCESS_HEADER } from "@/types/auth";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
 import en from "../../../../../messages/en.json";
-import { CapabilityDetail } from "../capabilities";
 import AgentsPage from "../page";
 import { AgentsDashboard, LIST_MIN_TABLE_WIDTH, LIST_MODE_HYSTERESIS, LIST_WRAP_MIN_WIDTH, listOverflow } from "../agents-dashboard";
 
@@ -23,6 +21,12 @@ vi.mock("@/hooks/use-progress-router", () => {
   const router = { push: vi.fn() };
   return { useRouter: () => router };
 });
+
+const { observedSearch } = vi.hoisted(() => ({ observedSearch: { value: "" } }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  useSearchParams: () => new URLSearchParams(observedSearch.value),
+}));
 
 function TestSidebar() {
   return useAuth().canViewAgentDashboard ? <a href="/agents">Agents</a> : null;
@@ -105,6 +109,8 @@ function rowNames() {
 }
 
 beforeEach(() => {
+  observedSearch.value = "";
+  window.history.replaceState(null, "", "/agents");
   Element.prototype.scrollIntoView = vi.fn();
   Element.prototype.hasPointerCapture = vi.fn().mockReturnValue(false);
   Element.prototype.setPointerCapture = vi.fn();
@@ -114,6 +120,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.resetAllMocks();
@@ -729,34 +736,76 @@ describe("Custom capabilities", () => {
     expect(screen.getAllByText(/Inventory unavailable/)).toHaveLength(2);
   });
 
-  it("shows only custom items in the detail view", async () => {
-    const { visibleCapabilities } = await import("@/services/agent-capabilities.service");
-    renderLocalized(<CapabilityDetail snapshot={visibleCapabilities(initSnapshot)} />);
-    for (const { name } of customItems) expect(screen.getByText(name)).toBeVisible();
-    expect(screen.queryByText(/CronCreate|CronDelete|CronList|Read|Bash/)).toBeNull();
+  it("restores filters and sort from the URL and carries them into both detail links", async () => {
+    observedSearch.value = "q=tri&type=skill&sort=name&dir=descending";
+    window.history.replaceState(null, "", `/agents?${observedSearch.value}`);
+    localStorage.setItem("chorus_agents_view_mode", "grid");
+    vi.mocked(authFetch).mockResolvedValueOnce(response([
+      { ...AGENTS[0], capabilities: [...items] },
+      { ...AGENTS[1], capabilities: [...items] },
+      { ...AGENTS[2], capabilities: [] },
+    ]));
+    renderLocalized();
+
+    await screen.findByRole("table");
+    expect(screen.getByRole("searchbox")).toHaveValue("tri");
+    expect(screen.getByRole("combobox", { name: "All capability types" })).toHaveTextContent("Skills");
+    expect(rowNames()).toEqual(["Zoe", "Abe"]);
+    const links = screen.getAllByRole("link", { name: "Abe" });
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link).toHaveAttribute("href", "/agents/Abe?from=agents&q=tri&type=skill&sort=name&dir=descending");
+    }
   });
 
-  it("groups names and sources under the report time", () => {
-    renderLocalized(<CapabilityDetail snapshot={{ status: "reported", reportedAt: new Date(GENERATED_AT), items: [...items] }} />);
-    expect(screen.getByText(/As of/)).toHaveAttribute("datetime", GENERATED_AT);
-    expect(screen.getByRole("heading", { name: "Skills" }).parentElement).toHaveTextContent("triage support");
-    expect(screen.getByRole("heading", { name: "Tools" }).parentElement).toHaveTextContent("capture browser");
+  it("flushes typed text before navigating and restores it on browser Back", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(response([{ ...AGENTS[0], capabilities: [...items] }]));
+    renderLocalized();
+    await screen.findByRole("table");
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "triage" } });
+    const link = screen.getByRole("link", { name: "Abe" });
+    expect(link).toHaveAttribute("href", "/agents/Abe?from=agents&q=triage");
+    // The Link click handler reads the URL from the prior history entry before leaving.
+    let priorSearch = "";
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      priorSearch = window.location.search;
+      window.history.pushState(null, "", link.getAttribute("href"));
+    }, { once: true });
+    fireEvent.click(link);
+    expect(priorSearch).toBe("?q=triage");
+    const detailUrl = window.location.href;
+    await waitFor(() => expect(window.location.pathname).toBe("/agents/Abe"));
+    expect(window.location.href).toBe(detailUrl);
+
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.pathname).toBe("/agents"));
+    expect(window.location.search).toBe("?q=triage");
+    expect(screen.getByRole("searchbox")).toHaveValue("triage");
   });
 
-  it("shows the timestamp for an unavailable inventory without claiming it is empty", () => {
-    renderLocalized(<CapabilityDetail snapshot={{ status: "unavailable", reportedAt: new Date(GENERATED_AT), items: null }} />);
-    expect(screen.getByText("Inventory unavailable")).toBeVisible();
-    expect(screen.getByText(/As of/)).toHaveAttribute("datetime", GENERATED_AT);
-    expect(screen.queryByText("No custom capabilities")).toBeNull();
-  });
+  it("mirrors its retained filter state back to the URL when the sidebar opens bare Agents", async () => {
+    observedSearch.value = "q=tri&type=skill&sort=name";
+    window.history.replaceState(null, "", `/agents?${observedSearch.value}`);
+    vi.mocked(authFetch).mockResolvedValueOnce(response([{ ...AGENTS[0], capabilities: [...items] }]));
+    const tree = () => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <a href="/agents" onClick={(event) => {
+          event.preventDefault();
+          observedSearch.value = "";
+          window.history.pushState(null, "", "/agents");
+        }}>Agents sidebar</a>
+        <AgentsDashboard canViewAgents />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(tree());
+    await screen.findByText("Skills 2");
 
-  it("distinguishes missing reports from empty reports", () => {
-    renderLocalized(<CapabilityDetail snapshot={{ status: "not reported", reportedAt: null, items: null }} />);
-    expect(screen.getByText("Not reported")).toBeVisible();
-    expect(screen.queryByText(/As of/)).toBeNull();
-    cleanup();
-    renderLocalized(<CapabilityDetail snapshot={{ status: "reported", reportedAt: new Date(GENERATED_AT), items: [] }} />);
-    expect(screen.getByText("No custom capabilities")).toBeVisible();
-    expect(screen.getByText(/As of/)).toBeVisible();
+    fireEvent.click(screen.getByRole("link", { name: "Agents sidebar" }));
+    rerender(tree());
+    expect(screen.getByRole("searchbox")).toHaveValue("tri");
+    expect(screen.getByRole("combobox", { name: "All capability types" })).toHaveTextContent("Skills");
+    await waitFor(() => expect(window.location.search).toBe("?q=tri&type=skill&sort=name"));
   });
 });
