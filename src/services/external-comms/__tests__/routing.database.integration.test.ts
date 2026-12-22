@@ -438,6 +438,21 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     }));
   }, 10_000);
 
+  it("relays an admin mention with an emoji icon when Chorus has no HTTPS URL", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    vi.stubEnv("NEXTAUTH_URL", undefined);
+    await createComment({
+      companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: bob.uuid,
+      content: "@[Admin](user:" + adminUuid + ") Please confirm.",
+    });
+
+    await drainAdminRelays(provider, () => true);
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      displayName: "Bob", iconEmoji: expect.stringMatching(/^:[a-z_]+:$/),
+    }));
+    expect(send.mock.calls[0][0]).not.toHaveProperty("iconUrl");
+  });
+
   it("retries a failed admin recipient after restart without resending a successful recipient", async () => {
     vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
     const another = await db.user.create({ data: { companyUuid, oidcSub: "another-admin", workspaceAdmin: true } });
