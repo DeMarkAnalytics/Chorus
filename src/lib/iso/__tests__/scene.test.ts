@@ -59,7 +59,7 @@ describe("buildStatics", () => {
     expect([0, 1, 2, 3].map((i) => asset.get(`arcade:${i}:arcade`))).toEqual(["arcade-a", "arcade-b", "arcade-c", "arcade-a"]);
   });
 
-  it("sets a full wall's footprint just outside its line and centres a half divider on it", () => {
+  it("sets every wall's footprint on the far side of its line", () => {
     const layout = buildLayout(4);
     const statics = buildStatics(layout);
     const back = statics.find((s) => s.id.startsWith("wall:gy:0:0"))!;
@@ -67,8 +67,35 @@ describe("buildStatics", () => {
     // Outside the room, so nothing standing on the first tile overlaps the wall.
     expect(back.gy + back.d! / 2).toBeLessThanOrEqual(0);
     expect(side.gx + side.w! / 2).toBeLessThanOrEqual(0);
-    const divider = statics.find((s) => s.assetId === "wall-half")!;
-    expect(divider.gx).toBe(layout.zones.waiting.tx);
+    // A divider keeps clear of the tiles on the camera's side of it.
+    const dividers = statics.filter((s) => s.assetId === "wall-half");
+    expect(dividers.length).toBeGreaterThan(0);
+    for (const d of dividers) expect([layout.zones.waiting.tx, layout.zones.arcade.tx]).toContain(d.gx + d.w! / 2);
+  });
+
+  it("draws what stands on the camera's side of a divider over it, and the divider over what stands behind it", () => {
+    for (const n of [12, 22]) {
+      const layout = buildLayout(n);
+      const statics = buildStatics(layout);
+      const rank = new Map(statics.map((s, i) => [s.id, i]));
+      const dividerAt = (tx: number, ty: number) => rank.get(statics.find((s) => s.id.startsWith(`wall:gx:${tx}:${ty}:`))!.id)!;
+      const lines = [layout.zones.waiting.tx, layout.zones.arcade.tx];
+      const blocking = layout.props.filter((p) => p.blocks && p.w === 1 && p.d === 1 && p.ty >= layout.zones.workstation.ty);
+      const inFront = blocking.filter((p) => lines.includes(p.tx));
+      const behind = blocking.filter((p) => lines.includes(p.tx + 1));
+      // The waiting cooler and the arcade plant stand right in front of a divider; the desks' lamp stands right behind one.
+      expect(inFront.map((p) => p.id)).toEqual(expect.arrayContaining(["waiting:-1:cooler", "arcade:-1:plant"]));
+      expect(behind.map((p) => p.id)).toContain("workstation:-1:lamp");
+      for (const p of inFront) expect(rank.get(p.id)!, p.id).toBeGreaterThan(dividerAt(p.tx, p.ty));
+      for (const p of behind) expect(rank.get(p.id)!, p.id).toBeLessThan(dividerAt(p.tx + 1, p.ty));
+    }
+  });
+
+  it("marks what hangs on a wall, and nothing else", () => {
+    const layout = buildLayout(22);
+    const hung = buildStatics(layout).filter((s) => s.mounted);
+    expect(hung.map((s) => s.id).sort()).toEqual(layout.props.filter((p) => p.kind === "board" || p.kind === "clock").map((p) => p.id).sort());
+    expect(hung.length).toBeGreaterThan(1);
   });
 });
 
@@ -196,6 +223,23 @@ describe("fitScene", () => {
 
   it("never draws larger than the art's native scale", () => {
     expect(fitScene(bounds, 100_000).camera.pxPerM).toBe(180);
+  });
+
+  it("ends an L-shaped room's canvas at its floor, with the same camera as for the box round it", () => {
+    for (const n of [12, 22]) {
+      const layout = buildLayout(n);
+      expect(fitScene(layout.bounds, 900, layout.floors)).toEqual(fitScene(layout.bounds, 900));
+    }
+    const layout = buildLayout(61);
+    const boxed = fitScene(layout.bounds, 900);
+    const fitted = fitScene(layout.bounds, 900, layout.floors);
+    expect(fitted.camera).toEqual(boxed.camera);
+    expect(fitted.height).toBeLessThan(boxed.height);
+    // The lowest floor corner sits one margin above the canvas's bottom edge.
+    const lowest = Math.max(...layout.floors.map((f) => gridToScreen(f.tx + f.w, f.ty + f.d, 0, fitted.camera).sy));
+    expect(fitted.height - lowest).toBeGreaterThan(0);
+    expect(fitted.height - lowest).toBeLessThan(boxed.height - fitted.height);
+    expect(fitScene(layout.bounds, 900, [])).toEqual(boxed);
   });
 
   it("copes with a zero-width container", () => {

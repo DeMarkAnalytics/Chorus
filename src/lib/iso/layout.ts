@@ -11,8 +11,6 @@ import { createNavGrid, tileKey, type Facing8, type NavGrid, type WallEdge } fro
 export const MIN_CAPACITY = 4;
 // Counts above this are clamped, so a bad count cannot build an unbounded scene.
 export const MAX_AGENTS = 1000;
-// Slots across one row of a zone; a zone grows by adding rows, away from the corridor.
-export const SLOTS_PER_ROW = 3;
 export const ZONE_ORDER: readonly ZoneId[] = ["workstation", "waiting", "library", "whiteboard", "arcade"];
 
 export interface IsoSlot {
@@ -39,10 +37,12 @@ export interface IsoProp {
   d: number;
   // A blocking prop's tiles are not walkable; seats, rugs and mats sit under an agent.
   blocks: boolean;
-  // Placeholder rotation in degrees; omitted means 0.
+  // Quarter turns about the base centre, in degrees; omitted means 0. See PropFacing for which way the front points.
   facing?: PropFacing;
   // Which of the kind's art variants to draw; omitted means the slot index picks one.
   variant?: number;
+  // Hangs on a wall, so it casts no shadow on the floor.
+  mounted?: true;
 }
 
 // Kinds that lie flat on the floor: they never block, and the floor pass draws them, outside the depth sort.
@@ -63,13 +63,23 @@ export interface IsoZone {
 
 export type WallSegment = WallEdge & { height: "full" | "half" };
 
+export interface TileRect {
+  tx: number;
+  ty: number;
+  w: number;
+  d: number;
+}
+
 export interface IsoLayout {
   capacity: number;
   zones: Record<ZoneId, IsoZone>;
   props: IsoProp[];
   walkable: ReadonlySet<number>;
   walls: WallSegment[];
-  // Floor area in grid metres, from the back corner.
+  // The room's floor, as tile rectangles that do not overlap. Once the library is longer than the centre is wide the
+  // room is an L, and the corner of `bounds` in front of the library, beside the centre, is not part of it.
+  floors: readonly TileRect[];
+  // The box round the floor in grid metres, from the back corner.
   bounds: GridBounds;
 }
 
@@ -82,6 +92,7 @@ interface PropSpec {
   blocks: boolean;
   facing?: PropFacing;
   variant?: number;
+  mounted?: true;
 }
 
 interface Placed {
@@ -92,24 +103,25 @@ interface Placed {
 interface ZoneSpec {
   floor: IsoZone["floor"];
   width: number;
-  // Slot cells of a zone, relative to the zone's origin tile. A slot's cell depends only on its index, so growing a
-  // zone only adds cells; `row` and `col` are the slot's row of SLOTS_PER_ROW and its place in it.
-  place: (row: number, col: number) => Placed;
+  // The slot at `index` and the props it brings, relative to the zone's origin tile. A slot's cell depends only on
+  // its index, so growing a zone only adds cells.
+  place: (index: number) => Placed;
   // Room decor, relative to the tile one row behind the zone's origin: fixed, never moves with headcount.
   decor: PropSpec[];
 }
 
-// Seat rotation for the way its occupant faces: a seat at facing 0 faces +gy ("sw"), and each quarter turn swings it
-// a quarter round.
-const SEAT_FACING: Partial<Record<Facing8, PropFacing>> = { sw: 0, nw: 90, ne: 180, se: 270 };
+// Seat rotation for the way its occupant faces: a seat at facing 0 faces +gy ("sw"), and each quarter turn swings its
+// front towards +gx ("se"), then -gy ("ne"), then -gx ("nw").
+const SEAT_FACING: Partial<Record<Facing8, PropFacing>> = { sw: 0, se: 90, ne: 180, nw: 270 };
 
 const seat = (kind: IsoProp["kind"], dx: number, dy: number, occupant: Facing8): PropSpec => ({ kind, dx, dy, w: 1, d: 1, blocks: false, facing: SEAT_FACING[occupant] });
 const block = (kind: IsoProp["kind"], dx: number, dy: number, w = 1, d = 1, facing?: PropFacing): PropSpec => ({ kind, dx, dy, w, d, blocks: true, facing });
 const flat = (kind: IsoProp["kind"], dx: number, dy: number, w: number, d: number, facing?: PropFacing): PropSpec => ({ kind, dx, dy, w, d, blocks: false, facing });
+const hung = (spec: PropSpec): PropSpec => ({ ...spec, mounted: true });
 
 // Desks: benches of eight, four a side, facing each other across a shared desk line, with an aisle after each bench.
-// Every other bench is shifted one tile so the desk lines do not form one long grid. The free column beside a bench
-// is the only way between its two sides, so the bench's plant stands at that column's aisle end.
+// Every other bench is shifted one tile so the desk lines do not form one long grid. That leaves a free column beside
+// each bench, and the bench's plant stands in it.
 const BENCH = 8;
 const BENCH_SIDE = BENCH / 2;
 const BENCH_DEPTH = 5;
@@ -142,7 +154,7 @@ const bookWall = (x: number): PropSpec => {
 const BOARD_W = 4;
 const BOARD_PITCH = 4;
 const WALL_BOARD = 1;
-// Footprint depth of something mounted on a wall: thin, so it is drawn against the wall and casts next to no shadow.
+// Footprint depth of something mounted on a wall: thin, so the depth sort sees it against the wall, not out in the room.
 const WALL_MOUNT = 0.2;
 const BOARD_SLOTS: readonly { dx: number; dy: number; facing: Facing8 }[] = [
   { dx: 1, dy: 1, facing: "nw" },
@@ -164,12 +176,19 @@ const CENTRE_Y0 = LIB_D + CORRIDOR;
 const WALL_LABEL_Z = 2.2;
 const CENTRE_LABEL_Z = 1;
 
+// The back corner, in room tiles: the coffee point against the back-right wall, with the clock hung on that wall above
+// it. The clock blocks nothing.
+const CORNER: readonly PropSpec[] = [block("coffee", 1, 0), block("cooler", 2, 0), block("plant", 0, 1), hung(flat("clock", 3, 0, 1, WALL_MOUNT))];
+
+// Stools in a waiting row, and cabinets in an arcade bank.
+const WAIT_ROW = 3;
+const BANK = 3;
+
 const SPECS: Record<ZoneId, ZoneSpec> = {
   workstation: {
     floor: "carpet",
     width: DESK_W,
-    place: (row, col) => {
-      const i = row * SLOTS_PER_ROW + col;
+    place: (i) => {
       const bench = Math.floor(i / BENCH);
       const y0 = bench * BENCH_DEPTH;
       const x = (bench % 2) + (i % BENCH_SIDE) * 2;
@@ -187,9 +206,10 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
     floor: "carpet",
     width: 5,
     // Two rows of three stools facing each other across a rug; a group every four tiles.
-    place: (row, col) => {
-      const y0 = Math.floor(row / 2) * 4;
-      const back = row % 2 === 0;
+    place: (i) => {
+      const y0 = Math.floor(i / (2 * WAIT_ROW)) * 4;
+      const back = i % (2 * WAIT_ROW) < WAIT_ROW;
+      const col = i % WAIT_ROW;
       const y = back ? y0 : y0 + 2;
       const props = [seat("wait", 1 + col, y, back ? "sw" : "ne")];
       if (back && col === 0) props.push(flat("rug", 1, y0 + 1, 3, 1, 90));
@@ -201,12 +221,11 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
     floor: "wood",
     width: LIB_BAY,
     // A bay's first seat brings its rug.
-    place: (row, col) => {
-      const x0 = Math.floor(row / 2) * LIB_BAY;
-      const i = (row % 2) * SLOTS_PER_ROW + col;
-      const at = LIB_SEATS[i];
+    place: (i) => {
+      const x0 = Math.floor(i / LIB_SEATS.length) * LIB_BAY;
+      const at = LIB_SEATS[i % LIB_SEATS.length];
       const props = [seat("libseat", x0 + at.dx, at.dy, at.facing)];
-      if (i === 0) props.push(flat("rug", x0 + 1, 2, 2, 1, 90));
+      if (i % LIB_SEATS.length === 0) props.push(flat("rug", x0 + 1, 2, 2, 1, 90));
       return { slot: { dx: x0 + at.dx, dy: at.dy, seated: true, facing: at.facing }, props };
     },
     decor: [],
@@ -214,26 +233,28 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
   whiteboard: {
     floor: "wood",
     width: BOARD_W,
-    // The first board starts one tile down the wall, clear of the coffee point in the corner.
-    place: (row, col) => {
-      const y0 = 1 + Math.floor(row / 2) * BOARD_PITCH;
-      const half = row % 2;
-      const at = BOARD_SLOTS[half * SLOTS_PER_ROW + col];
-      const props = half === 0 && col === 0 ? [{ ...block("board", 0, y0 + 1, WALL_MOUNT, 2, 270), variant: WALL_BOARD }, flat("rug", 1, y0 + 1, 2, 2)] : [];
+    // The first board starts one tile down the wall, clear of the coffee point in the corner. A group's first place
+    // brings its board, turned to face the room, and its rug.
+    place: (i) => {
+      const y0 = 1 + Math.floor(i / BOARD_SLOTS.length) * BOARD_PITCH;
+      const at = BOARD_SLOTS[i % BOARD_SLOTS.length];
+      const first = i % BOARD_SLOTS.length === 0;
+      const props = first ? [hung({ ...block("board", 0, y0 + 1, WALL_MOUNT, 2, 90), variant: WALL_BOARD }), flat("rug", 1, y0 + 1, 2, 2)] : [];
       return { slot: { dx: at.dx, dy: y0 + at.dy, seated: false, facing: at.facing }, props };
     },
-    // The coffee point in the back corner, on the back-right wall; the clock hangs on the wall and blocks nothing.
-    decor: [block("coffee", 1, -CENTRE_Y0 + 1), block("cooler", 2, -CENTRE_Y0 + 1), block("plant", 0, -CENTRE_Y0 + 2), flat("clock", 3, -CENTRE_Y0 + 1, 1, WALL_MOUNT)],
+    decor: [],
   },
   arcade: {
     floor: "wood",
     width: 9,
     // Banks of three cabinets shoulder to shoulder, a player in front of each on the bank's rug. Two banks to a line
     // with a one-tile aisle between, and lines three tiles apart (cabinet, player, walkway).
-    place: (row, col) => {
-      // Rows fill a bank, then the bank in front of it, before the pair across the aisle: neighbours by index stay apart.
-      const x0 = 1 + (Math.floor(row / 2) % 2) * 4;
-      const y = ((row % 2) + 2 * Math.floor(row / 4)) * 3;
+    place: (i) => {
+      // Slots fill a bank, then the bank in front of it, before the pair across the aisle.
+      const bank = Math.floor(i / BANK);
+      const col = i % BANK;
+      const x0 = 1 + (Math.floor(bank / 2) % 2) * 4;
+      const y = ((bank % 2) + 2 * Math.floor(bank / 4)) * 3;
       const props = [block("arcade", x0 + col, y)];
       if (col === 0) props.push(flat("rug", x0, y + 1, 3, 1, 90));
       return { slot: { dx: x0 + col, dy: y + 1, seated: false, facing: "ne" }, props };
@@ -256,7 +277,7 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
   const blocked = new Set<number>();
   const idCount = new Map<string, number>();
   const addProp = (zone: ZoneId, index: number, spec: PropSpec, tx: number, ty: number) => {
-    const { kind, w, d, blocks, facing, variant } = spec;
+    const { kind, w, d, blocks, facing, variant, mounted } = spec;
     // Room decor can repeat a kind (the book wall's shelves), so later ones get a numbered id, in the order they are added.
     const base = `${zone}:${index}:${kind}`;
     const n = (idCount.get(base) ?? 0) + 1;
@@ -265,6 +286,7 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     const prop: IsoProp = { id, kind, zone, index, tx, ty, w, d, blocks };
     if (facing !== undefined) prop.facing = facing;
     if (variant !== undefined) prop.variant = variant;
+    if (mounted) prop.mounted = true;
     props.push(prop);
     if (blocks) for (let x = tx; x < tx + w; x++) for (let y = ty; y < ty + d; y++) blocked.add(tileKey(x, y));
   };
@@ -288,7 +310,7 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     const zone: IsoZone = { id, floor: spec.floor, tx: o.x, ty: o.y, w: spec.width, d: 0, slots: [], label: { gx: 0, gy: 0, z: 0 } };
     for (const dec of spec.decor) addProp(id, -1, dec, o.x + dec.dx, o.y - 1 + dec.dy);
     for (let index = 0; index < capacity; index++) {
-      const placed = spec.place(Math.floor(index / SLOTS_PER_ROW), index % SLOTS_PER_ROW);
+      const placed = spec.place(index);
       const tx = o.x + placed.slot.dx;
       const ty = o.y + placed.slot.dy;
       zone.slots.push({ key: `${id}:${index}`, zone: id, index, tx, ty, seated: placed.slot.seated, facing: placed.slot.facing });
@@ -304,8 +326,9 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     zones[id] = zone;
   }
 
-  // The book wall, from the coffee point to the far end of the back wall. A wider room only adds to its end, so the
-  // shelves already standing keep their ids and tiles.
+  // Room decor that belongs to no slot: the back corner, then the book wall from there to the far end of the back wall.
+  // A wider room only adds to the wall's end, so the shelves already standing keep their ids and tiles.
+  for (const dec of CORNER) addProp("whiteboard", -1, dec, dec.dx, dec.dy);
   for (let x = 0; BOARD_W + x < width; x++) addProp("library", -1, bookWall(x), BOARD_W + x, 0);
 
   // Floor blocks: the wall zones run the length of their wall; centre zones fill down to the far edge, decor row included.
@@ -317,10 +340,17 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     const z = zones[id];
     Object.assign(z, { ty: CENTRE_Y0, d: height - CENTRE_Y0, label: { gx: z.tx + z.w / 2, gy: CENTRE_Y0 - 0.5, z: CENTRE_LABEL_Z } });
   }
+  // The floor: the centre block at full depth, and the arm of the library and its corridor where they run on past
+  // it. Nothing ever stands in the corner between the two, so it is not floor; the room then grows with headcount
+  // along each wall, not by their product.
+  const floors: TileRect[] = [{ tx: 0, ty: 0, w: cx, d: height }];
+  if (width > cx) floors.push({ tx: cx, ty: 0, w: width - cx, d: CENTRE_Y0 });
   const walkable = new Set<number>();
-  for (let tx = 0; tx < width; tx++) {
-    for (let ty = 0; ty < height; ty++) {
-      if (!blocked.has(tileKey(tx, ty))) walkable.add(tileKey(tx, ty));
+  for (const f of floors) {
+    for (let tx = f.tx; tx < f.tx + f.w; tx++) {
+      for (let ty = f.ty; ty < f.ty + f.d; ty++) {
+        if (!blocked.has(tileKey(tx, ty))) walkable.add(tileKey(tx, ty));
+      }
     }
   }
 
@@ -332,7 +362,7 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     for (let ty = CENTRE_Y0; ty < height; ty++) walls.push({ tx: zones[id].tx, ty, edge: "gx", height: "half" });
   }
 
-  return { capacity, zones, props, walkable, walls, bounds: { minGx: 0, minGy: 0, maxGx: width, maxGy: height } };
+  return { capacity, zones, props, walkable, walls, floors, bounds: { minGx: 0, minGy: 0, maxGx: width, maxGy: height } };
 }
 
 /** Pathfinding grid for a layout, so callers never touch the tile key encoding. */

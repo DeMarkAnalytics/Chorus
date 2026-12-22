@@ -52,9 +52,12 @@ describe("iso/render zone labels", () => {
         const layout = buildLayout(count);
         const view = fitScene(layout.bounds, width);
         const boxes = zoneLabelBoxes(layout, view, labels, measure);
-        // An agent in every slot, and on every corridor tile an agent walks along between zones.
+        // An agent in every slot, and on every tile of the two corridors agents walk along between zones: the row in
+        // front of the library and the column beside the whiteboards.
         const spots = Object.values(layout.zones).flatMap((z) => z.slots.map((s) => tileCentre(s.tx, s.ty)));
-        for (let tx = 0; tx < layout.bounds.maxGx; tx++) spots.push(tileCentre(tx, 0));
+        const { library, whiteboard } = layout.zones;
+        for (let tx = 0; tx < layout.bounds.maxGx; tx++) spots.push(tileCentre(tx, library.d));
+        for (let ty = library.d; ty < layout.bounds.maxGy; ty++) spots.push(tileCentre(whiteboard.w, ty));
         const agents = spots.map(({ gx, gy }, i) => agentItem(pose(`a${i}`, gx, gy), `agent-${i}`));
         const tags = placeNameTags(agents, view, actors, 1, boxes);
         expect(tags.size).toBe(agents.length);
@@ -183,5 +186,16 @@ describe("iso/render floor", () => {
     expect(facings.length).toBeGreaterThan(1);
     expect(rugCalls).toEqual(facings.map((facing) => ({ id: "rug", facing })));
     expect(calls.findIndex((c) => c.id.startsWith("rug"))).toBeGreaterThan(calls.findLastIndex((c) => c.id.startsWith("floor")));
+  });
+
+  it("tiles only an L-shaped room's own floor, not the bare corner of its bounds", () => {
+    const layout = buildLayout(61);
+    const floor = layout.floors.reduce((sum, f) => sum + f.w * f.d, 0);
+    expect(floor).toBeLessThan(layout.bounds.maxGx * layout.bounds.maxGy);
+    let drawn = 0;
+    const ctx = { drawImage: () => drawn++ } as unknown as CanvasRenderingContext2D;
+    const get = () => ({ ...WIDEST_TAG, source: "placeholder" as const });
+    drawFloor(ctx, layout, fitScene(layout.bounds, 900, layout.floors), 1, { props: { get } as unknown as AssetProvider, actors });
+    expect(drawn).toBe(floor + layout.props.filter((p) => p.kind === "rug").length);
   });
 });

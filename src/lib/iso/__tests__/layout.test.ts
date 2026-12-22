@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 import { sortDrawables } from "@/lib/iso/depth";
 import { MAX_AGENTS, MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
 import { assignHomeSlots } from "@/lib/pixel-scene-layout";
-import { findPath, tileKey } from "@/lib/iso/path";
+import { MOVES, findPath, tileKey, type Facing8 } from "@/lib/iso/path";
+
+// The way a prop's front points at each facing (PropFacing): +gy at 0, then towards +gx, -gy and -gx. The baked
+// sprites are drawn to this, so the layout has to ask for these facings and no others.
+const FRONT: Record<number, [number, number]> = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] };
+const heading = (facing: Facing8) => {
+  const move = MOVES.find((m) => m.facing === facing)!;
+  return [move.dx, move.dy];
+};
+const area = (rects: readonly { w: number; d: number }[]) => rects.reduce((sum, r) => sum + r.w * r.d, 0);
+const inRect = (r: { tx: number; ty: number; w: number; d: number }, tx: number, ty: number) => tx >= r.tx && tx < r.tx + r.w && ty >= r.ty && ty < r.ty + r.d;
 
 const keys = (n: number, prefix = "agent") => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 
@@ -105,6 +115,48 @@ describe("iso/layout geometry", () => {
       }
       expect(arcade.tx + arcade.w).toBeLessThanOrEqual(bounds.maxGx);
     }
+  });
+
+  it("is one rectangle of floor while the library is no longer than the centre is wide, as in the approved mock", () => {
+    for (const n of [0, 12, 22]) {
+      const { floors, bounds, walkable, props } = buildLayout(n);
+      expect(floors).toEqual([{ tx: 0, ty: 0, w: bounds.maxGx, d: bounds.maxGy }]);
+      const blocked = new Set(props.filter((p) => p.blocks).flatMap((p) => Array.from({ length: Math.ceil(p.w) * p.d }, (_, i) => tileKey(p.tx + (i % Math.ceil(p.w)), p.ty + Math.floor(i / Math.ceil(p.w))))));
+      expect(walkable.size).toBe(bounds.maxGx * bounds.maxGy - blocked.size);
+    }
+  });
+
+  it("becomes an L when the library outgrows the centre: the corner in front of it is not floor", () => {
+    for (const n of [30, 61, 250]) {
+      const layout = buildLayout(n);
+      const { floors, bounds, zones } = layout;
+      const [core, arm] = floors;
+      const centreRight = zones.arcade.tx + zones.arcade.w;
+      // The centre block at full depth, and the library with its corridor running on past it.
+      expect(core).toEqual({ tx: 0, ty: 0, w: centreRight, d: bounds.maxGy });
+      expect(arm).toEqual({ tx: centreRight, ty: 0, w: bounds.maxGx - centreRight, d: zones.library.d + 1 });
+      expect(floors).toHaveLength(2);
+      // Everything the room holds stands on its floor.
+      const onFloor = (tx: number, ty: number) => floors.some((f) => inRect(f, tx, ty));
+      for (const id of ZONE_ORDER) for (const s of zones[id].slots) expect(onFloor(s.tx, s.ty), s.key).toBe(true);
+      for (const p of layout.props) {
+        for (let x = p.tx; x < p.tx + p.w; x++) for (let y = p.ty; y < p.ty + p.d; y++) expect(onFloor(x, y), p.id).toBe(true);
+      }
+      for (const w of layout.walls) expect(onFloor(w.tx, w.ty), `${w.edge} wall ${w.tx},${w.ty}`).toBe(true);
+      // Nobody can walk off it, and the bare corner is no part of the room.
+      for (const key of layout.walkable) expect(onFloor(Math.floor(key / 65536), key % 65536)).toBe(true);
+      expect(layout.walkable.has(tileKey(bounds.maxGx - 1, bounds.maxGy - 1))).toBe(false);
+      expect(layout.walkable.has(tileKey(centreRight, zones.library.d + 1))).toBe(false);
+    }
+  });
+
+  it("grows its floor with headcount along each wall, not by their product", () => {
+    const floor = (n: number) => area(buildLayout(n).floors);
+    const box = (n: number) => buildLayout(n).bounds.maxGx * buildLayout(n).bounds.maxGy;
+    // Four times the agents is about four times the floor, while the box round it grows about sixteen times.
+    expect(floor(1000) / floor(250)).toBeLessThan(4.5);
+    expect(box(1000) / box(250)).toBeGreaterThan(12);
+    expect(buildLayout(1000).walkable.size).toBeLessThan(floor(1000));
   });
 
   it("never lets two zone floors overlap", () => {
@@ -253,8 +305,10 @@ describe("iso/layout slots", () => {
     expect(boards).toHaveLength(Math.ceil(layout.capacity / 6));
     for (const b of boards) {
       // Against the wall: a thin footprint at gx 0, two tiles along it, blocking those tiles, always the wall-mounted art.
-      expect([b.tx, b.d, b.facing, b.variant, b.blocks]).toEqual([0, 2, 270, 1, true]);
+      expect([b.tx, b.d, b.variant, b.blocks, b.mounted]).toEqual([0, 2, 1, true, true]);
       expect(b.w).toBeLessThan(1);
+      // Its front faces the room, away from the wall at gx 0.
+      expect(FRONT[b.facing!]).toEqual([1, 0]);
       for (let y = b.ty; y < b.ty + b.d; y++) expect(layout.walkable.has(tileKey(0, y))).toBe(false);
     }
     // A board every four tiles leaves two tiles of bare wall between neighbours.
@@ -271,16 +325,26 @@ describe("iso/layout slots", () => {
     expect(boards[0].ty - coffee.ty).toBeGreaterThan(layout.zones.library.d);
   });
 
-  it("seats every seated agent facing the way its seat faces", () => {
-    // Seat facing 0 faces +gy ("sw"); each quarter turn swings it a quarter round.
-    const SEAT: Record<string, number> = { sw: 0, nw: 90, ne: 180, se: 270 };
+  it("turns every seat's front the way its occupant faces", () => {
     const layout = buildLayout(22);
+    const used = new Set<number>();
     for (const id of ZONE_ORDER) {
       for (const slot of layout.zones[id].slots.filter((s) => s.seated)) {
         const seat = layout.props.find((p) => p.index === slot.index && p.zone === id && !p.blocks && p.tx === slot.tx && p.ty === slot.ty && p.kind !== "rug")!;
         expect(seat, slot.key).toBeDefined();
-        expect(seat.facing ?? 0, slot.key).toBe(SEAT[slot.facing]);
+        expect(FRONT[seat.facing ?? 0], slot.key).toEqual(heading(slot.facing));
+        used.add(seat.facing ?? 0);
       }
+    }
+    // The library ring uses all four, so both quarter turns are covered.
+    expect(used).toEqual(new Set([0, 90, 180, 270]));
+  });
+
+  it("turns every desk's front to the seat it belongs to", () => {
+    const layout = buildLayout(22);
+    for (const slot of layout.zones.workstation.slots) {
+      const desk = layout.props.find((p) => p.id === `workstation:${slot.index}:desk`)!;
+      expect(FRONT[desk.facing ?? 0], slot.key).toEqual([0, Math.sign(slot.ty - desk.ty)]);
     }
   });
 });
@@ -360,8 +424,12 @@ describe("iso/layout room", () => {
   it("hangs the clock on the back wall, where it blocks nothing", () => {
     const layout = buildLayout(0);
     const clock = layout.props.find((p) => p.kind === "clock")!;
-    expect([clock.ty, clock.blocks]).toEqual([0, false]);
+    expect([clock.ty, clock.blocks, clock.mounted]).toEqual([0, false, true]);
     expect(clock.d).toBeLessThan(1);
+    // On the back-right wall, facing the room.
+    expect(FRONT[clock.facing ?? 0]).toEqual([0, 1]);
+    // Nothing else hangs: only the boards and the clock are mounted.
+    expect(new Set(buildLayout(22).props.filter((p) => p.mounted).map((p) => p.kind))).toEqual(new Set(["board", "clock"]));
     expect(layout.walkable.has(tileKey(clock.tx, clock.ty))).toBe(true);
   });
 

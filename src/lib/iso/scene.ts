@@ -3,7 +3,7 @@
 import { sortDrawables, type Drawable } from "@/lib/iso/depth";
 import { propArtId, wallAssetId, type PropFacing } from "@/lib/iso/assets";
 import type { HitDrawable, SpriteBounds } from "@/lib/iso/hit";
-import { FLAT_KINDS, propDrawable, type IsoLayout, type WallSegment } from "@/lib/iso/layout";
+import { FLAT_KINDS, propDrawable, type IsoLayout, type TileRect, type WallSegment } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
 import { CHARACTER_HEAD_M } from "@/lib/iso/characters";
 import type { AgentActivity } from "@/lib/agent-activity";
@@ -14,6 +14,8 @@ export interface StaticItem extends Drawable {
   kind: "prop" | "wall";
   assetId: string;
   facing: PropFacing;
+  // A prop hung on a wall: it casts no shadow on the floor.
+  mounted?: true;
 }
 
 export interface AgentItem extends HitDrawable {
@@ -57,9 +59,10 @@ export function agentHitBounds(scale: number, atlas = false): SpriteBounds {
 function wallItem(w: WallSegment, index: number): StaticItem {
   // A "gy" edge lies along gx on the line gy = ty; a "gx" edge lies along gy on the line gx = tx.
   const alongX = w.edge === "gy";
-  // A full wall's footprint lies just outside its line. Centred on the line it would overlap the tile inside it, and the
-  // depth sort would then draw the wall over anything mounted on it (a whiteboard, the clock).
-  const out = w.height === "full" ? WALL_THICKNESS / 2 : 0;
+  // A wall's footprint lies on the far side of its line. Centred on the line it would overlap the tile on the camera's
+  // side, and the depth sort would then draw the wall over what stands or hangs there: a whiteboard or the clock on a
+  // back wall, the cooler beside a divider.
+  const out = WALL_THICKNESS / 2;
   return {
     id: `wall:${w.edge}:${w.tx}:${w.ty}:${index}`,
     kind: "wall",
@@ -80,6 +83,7 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
     kind: "prop",
     assetId: propArtId(p),
     facing: p.facing ?? 0,
+    ...(p.mounted ? { mounted: true as const } : {}),
   }));
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
@@ -101,13 +105,17 @@ export interface SceneView {
   height: number;
 }
 
-/** Camera that fits the layout's floor and the walls above it into `width` CSS px, and the height that leaves. */
-export function fitScene(bounds: GridBounds, width: number): SceneView {
+/**
+ * Camera that fits the layout's floor and the walls above it into `width` CSS px, and the height that leaves.
+ * `floors` only shortens the height: an L-shaped room ends above the front corner of its bounds. The camera is the
+ * same with or without it.
+ */
+export function fitScene(bounds: GridBounds, width: number, floors?: readonly TileRect[]): SceneView {
   const at = (gx: number, gy: number, gz = 0) => gridToScreen(gx, gy, gz);
   const left = at(bounds.minGx, bounds.maxGy).sx;
   const right = at(bounds.maxGx, bounds.minGy).sx;
   const top = at(bounds.minGx, bounds.minGy, HEAD_ROOM_M).sy;
-  const bottom = at(bounds.maxGx, bounds.maxGy).sy;
+  const bottom = floors?.length ? Math.max(...floors.map((f) => at(f.tx + f.w, f.ty + f.d).sy)) : at(bounds.maxGx, bounds.maxGy).sy;
   const contentW = right - left;
   const contentH = bottom - top;
   const inner = Math.max(1, width - 2 * MARGIN_PX);

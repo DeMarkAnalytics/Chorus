@@ -83,19 +83,21 @@ function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, s
 export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view: SceneView, dpr: number, assets: Assets): void {
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
-  const { minGx, minGy, maxGx, maxGy } = layout.bounds;
   const zones = Object.values(layout.zones);
   const zoneAt = (tx: number, ty: number) => zones.find((z) => tx >= z.tx && tx < z.tx + z.w && ty >= z.ty && ty < z.ty + z.d);
   const tiles = new Map<string, Sprite>();
-  for (let ty = minGy; ty < maxGy; ty++) {
-    for (let tx = minGx; tx < maxGx; tx++) {
-      // Corridors are wood.
-      const zone = zoneAt(tx, ty);
-      const id = floorAssetId(zone?.floor ?? "wood");
-      let sprite = tiles.get(id);
-      if (!sprite) tiles.set(id, (sprite = assets.props.get(id, 0, spriteDpr)));
-      const at = gridToScreen(tx + 0.5, ty + 0.5, 0, view.camera);
-      drawSprite(ctx, sprite, at.sx, at.sy, scale * FLOOR_OVERLAP);
+  // Only the room's own floor: an L-shaped room leaves a corner of its bounds bare.
+  for (const floor of layout.floors) {
+    for (let ty = floor.ty; ty < floor.ty + floor.d; ty++) {
+      for (let tx = floor.tx; tx < floor.tx + floor.w; tx++) {
+        // Corridors are wood.
+        const zone = zoneAt(tx, ty);
+        const id = floorAssetId(zone?.floor ?? "wood");
+        let sprite = tiles.get(id);
+        if (!sprite) tiles.set(id, (sprite = assets.props.get(id, 0, spriteDpr)));
+        const at = gridToScreen(tx + 0.5, ty + 0.5, 0, view.camera);
+        drawSprite(ctx, sprite, at.sx, at.sy, scale * FLOOR_OVERLAP);
+      }
     }
   }
   // Flat props (rugs) lie on the tiles, under everything the depth sort draws.
@@ -303,8 +305,8 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
       continue;
     }
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
-    // Walls and furniture standing on the floor cast a contact shadow; flat rugs and floors do not.
-    if (item.kind === "prop" && item.w && item.d) drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
+    // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
+    if (item.kind === "prop" && !item.mounted && item.w && item.d) drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
     drawSprite(ctx, assets.props.get(item.assetId, item.facing, spriteDpr), at.sx, at.sy, scale);
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));

@@ -47,7 +47,7 @@ function at(rot: number, x: number, y: number) {
   return { x: x * c - y * s, y: x * s + y * c };
 }
 
-// Placeholder front is +gy at facing 0, the side a seated agent faces the desk from; rot turns it 90 degrees a step.
+// Placeholder front is +gy at facing 0, the side a seated agent faces the desk from; see `prop` for how a facing turns it.
 function part(rot: number, x: number, y: number, w: number, d: number, z0: number, z1: number, colour: Rgb): Prism {
   const o = at(rot, x, y);
   return box(o.x, o.y, w, d, z0, z1, colour, rot);
@@ -242,7 +242,8 @@ export class PlaceholderProvider implements AssetProvider {
   private prop(kind: string, turns: number, dpr: number): Sprite {
     const spec = SPECS[kind];
     return this.frame(FRAMES[spec.frame], dpr, (ctx, camera, ox, oy) => {
-      for (const p of spec.boxes((turns * Math.PI) / 2).sort((a, b) => a.z0 - b.z0 || a.cx + a.cy - (b.cx + b.cy))) drawPrism(ctx, p, camera, ox, oy);
+      // A quarter turn swings the front from +gy towards +gx, as the baked sprites turn (PropFacing); `at` turns the other way.
+      for (const p of spec.boxes((-turns * Math.PI) / 2).sort((a, b) => a.z0 - b.z0 || a.cx + a.cy - (b.cx + b.cy))) drawPrism(ctx, p, camera, ox, oy);
     });
   }
 
