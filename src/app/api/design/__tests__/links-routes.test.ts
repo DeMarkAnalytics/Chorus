@@ -85,9 +85,9 @@ describe("link routes", () => {
     const provider = getDesignProvider("openpencil")!;
     const config = { baseUrl: "https://cloud.example", workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" };
     await updateProviderConfig(admin, provider.id, { enabled: true, config });
-    await setOwnCredential(admin, provider.id, { token: "design-token", scope: "write" });
+    await setOwnCredential(admin, provider.id, { token: "design-token", scope: "write", expectedBaseUrl: config.baseUrl });
     const open = vi.spyOn(provider, "openEmbed").mockResolvedValue(null);
-    const file = { providerId: provider.id, externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d" };
+    const file = { providerId: provider.id, url: config.baseUrl + "/documents/b68eb237-f651-40a7-92e3-4ec3eac8d24d", externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d" };
     const other = seedLink({ ...file, createdByUuid: "another-user" });
     const mine = seedLink({ ...file, createdByUuid: user.actorUuid });
     const request = req("/api/design/links/" + other.uuid + "/session", "POST");

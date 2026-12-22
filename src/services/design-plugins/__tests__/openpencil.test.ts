@@ -51,11 +51,23 @@ describe("OpenPencil Cloud 0.18.0", () => {
     expect(JSON.stringify(result)).not.toContain(ctx.credential);
   });
 
+  it("enforces the deployment's optional Cloud address restriction on config and use", async () => {
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_BASE_URL", baseUrl + "/");
+    expect(provider.validateConfig(config).ok).toBe(true);
+    const other = { ...config, baseUrl: baseUrl + "/elsewhere" };
+    expect(provider.validateConfig(other).ok).toBe(false);
+    await expect(provider.resolve({ ...ctx, config: other }, id)).rejects.toMatchObject({ code: "unsupported" });
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_BASE_URL", "invalid");
+    expect(provider.validateConfig(config).ok).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("normalizes origins and provides a secret-free connection with an optional override", () => {
     expect(provider.validateConfig({ ...config, baseUrl: baseUrl + "/" })).toEqual({ ok: true, config });
     const hint = provider.agentConnection!(ctx);
     expect(hint).toMatchObject({ serverName: "openpencil", auth: "bearer", url: baseUrl + "/mcp", transport: "http" });
     expect(hint?.preconditions?.[0]).toContain("chorus design-tab start");
+    expect(hint?.preconditions?.[0]).toContain("--password-file");
     expect(JSON.stringify(hint)).not.toContain(ctx.credential);
     const mcpUrl = "https://mcp.example/pencil";
     expect(provider.agentConnection!({ ...ctx, config: { ...config, mcpUrl } })?.url).toBe(mcpUrl);
@@ -78,6 +90,31 @@ describe("OpenPencil Cloud 0.18.0", () => {
       await expect(provider.resolve(ctx, input)).rejects.toMatchObject({ code: "not_found" });
       expect(fetchMock).not.toHaveBeenCalled();
     });
+
+  it("refuses to reopen or share a stored address after a server change, even with the same document ID", async () => {
+    const moved = { ...ctx, config: { ...config, baseUrl: baseUrl + "/other" } };
+    const old = { ...file, url: editor };
+    await expect(provider.editorUrl(moved, old)).rejects.toMatchObject({ code: "not_found" });
+    await expect(provider.openEmbed!(moved, old)).rejects.toMatchObject({ code: "not_found" });
+    await expect(provider.embedUrl!(moved, old, records.share.body.share.id + "#" + records.share.body.secret)).rejects.toMatchObject({ code: "not_found" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("treats a share confirmed editable during renewal as a lost view grant", async () => {
+    const { share, secret } = records.share.body;
+    answer({ status: 200, body: { share: { ...share, permission: "edit" } } });
+    await expect(provider.renewEmbed!(ctx, file, share.id + "#" + secret)).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("rejects oversized replies before reading an upstream JSON body", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(records.saved.body, { headers: { "Content-Length": "50000000" } }));
+    await expect(provider.resolve(ctx, id)).rejects.toMatchObject({ code: "upstream" });
+  });
+
+  it("bounds decoded data even without a content length", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(" ".repeat(1024 * 1024) + JSON.stringify(records.saved.body)));
+    await expect(provider.resolve(ctx, id)).rejects.toMatchObject({ code: "upstream" });
+  });
 
   it("creates in the selected workspace and links an unsaved file without creating a share", async () => {
     answer(records.create);
@@ -118,7 +155,7 @@ describe("OpenPencil Cloud 0.18.0", () => {
     expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method, init?.body && JSON.parse(String(init.body))])).toEqual([
       [baseUrl + "/api/documents/" + id + "/summary", "GET", undefined],
       [path, "POST", { permission: "view", expiresAt: share.expiresAt }],
-      [path + "/" + share.id, "PATCH", { expiresAt: records.renew.body.share.expiresAt }],
+      [path + "/" + share.id, "PATCH", { permission: "view", expiresAt: records.renew.body.share.expiresAt }],
       [path + "/" + share.id, "PATCH", { expiresAt: records.close.body.share.expiresAt }],
     ]);
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);

@@ -166,8 +166,8 @@ describe("file preview grants", () => {
     const provider = getDesignProvider("openpencil")!;
     const workspaceId = "8f59cdc2-f077-4dfa-90df-efb686f9164c";
     await updateProviderConfig(writer, provider.id, { enabled: true, config: { baseUrl: origin + "/cloud", workspaceId } });
-    await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write" });
-    const { uuid } = seedLink({ providerId: provider.id, externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d" });
+    await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write", expectedBaseUrl: origin + "/cloud" });
+    const { uuid } = seedLink({ providerId: provider.id, url: origin + "/cloud/documents/b68eb237-f651-40a7-92e3-4ec3eac8d24d", externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d" });
     vi.spyOn(provider, "openEmbed").mockResolvedValue({ grant: secret, expiresAt: new Date(Date.now() + 15 * 86400000) });
     const embedUrl = origin + "/cloud/embed/share/test#" + secret;
     const build = vi.spyOn(provider, "embedUrl").mockResolvedValue(embedUrl);
@@ -179,7 +179,7 @@ describe("file preview grants", () => {
     expect(await openSession(user, uuid)).toMatchObject({ embedUrl: null, embedReason: "failed" });
     const close = vi.spyOn(provider, "closeEmbed");
     await updateProviderConfig(writer, provider.id, { config: { baseUrl: origin + "/other", workspaceId } });
-    await setOwnCredential(writer, provider.id, { token: "other-token", scope: "write" });
+    await setOwnCredential(writer, provider.id, { token: "other-token", scope: "write", expectedBaseUrl: origin + "/other" });
     expect(await readPreview(reader, uuid)).toMatchObject({ embedUrl: null });
     await unlinkDesign(user, uuid);
     expect(close).not.toHaveBeenCalled();
@@ -191,8 +191,8 @@ describe("file preview grants", () => {
     const baseUrl = "https://pencil.example/cloud";
     const config = { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" };
     await updateProviderConfig(writer, provider.id, { enabled: true, config });
-    await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write" });
-    const { uuid } = seedLink({ providerId: provider.id, externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d", createdByUuid: "another-user" });
+    await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write", expectedBaseUrl: baseUrl });
+    const { uuid } = seedLink({ providerId: provider.id, url: baseUrl + "/documents/b68eb237-f651-40a7-92e3-4ec3eac8d24d", externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d", createdByUuid: "another-user" });
     const open = vi.spyOn(provider, "openEmbed").mockResolvedValue({ grant: secret, expiresAt: new Date(Date.now() + 15 * 86400000) });
     const close = vi.spyOn(provider, "closeEmbed").mockResolvedValue(undefined);
     const embedUrl = baseUrl + "/embed/share/test#" + secret;
@@ -200,6 +200,10 @@ describe("file preview grants", () => {
 
     expect(await openSession(user, uuid, { automatic: true })).toMatchObject({ embedUrl: null, embedReason: "not_opened" });
     expect(open).not.toHaveBeenCalled();
+    const link = memoryPrisma.designLink.all().find(row => row.uuid === uuid)!;
+    link.embedGrantClaimedAt = new Date();
+    expect(await openSession(user, uuid, { automatic: true })).toMatchObject({ embedPending: true });
+    link.embedGrantClaimedAt = null;
     expect(await openSession(user, uuid)).toMatchObject({ embedUrl });
     await updateProviderConfig(writer, provider.id, { config: { ...config, mcpUrl: "https://tools.example/mcp" } });
     expect(await readPreview(user, uuid)).toMatchObject({ embedUrl });

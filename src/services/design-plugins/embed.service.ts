@@ -59,7 +59,7 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
 
   const where = { uuid: link.uuid, companyUuid: link.companyUuid };
   const row = await prisma.designLink.findFirst({
-    where, select: { embedGrant: true, embedGrantExpiresAt: true },
+    where, select: { embedGrant: true, embedGrantExpiresAt: true, embedGrantClaimedAt: true },
   });
   if (!row) return unavailable("failed");
   const expiry = row.embedGrantExpiresAt?.getTime() ?? 0;
@@ -68,6 +68,11 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   const canWrite = write && !!ctx.credential && ctx.credentialScope === "write";
   if (live && (!canWrite || !provider.renewEmbed || expiry > Date.now() + RENEW_WITHIN)) return urlFor(live);
   if (!canWrite && row.embedGrant && expiry > Date.now()) return unavailable("failed");
+  // An automatic retry from a different writer can observe the claim without
+  // obtaining permission to make a second share on that writer's behalf.
+  if (!canWrite && row.embedGrantClaimedAt && row.embedGrantClaimedAt.getTime() > Date.now() - CLAIM_TTL) {
+    return unavailable("pending");
+  }
   if (!canWrite) return unavailable(write ? "no_credential" : "not_opened");
 
   // Compare the observed grant as well as the lease. Another session may have already

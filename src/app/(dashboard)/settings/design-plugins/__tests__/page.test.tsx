@@ -90,6 +90,17 @@ describe("design plugins settings page", () => {
     expect(document.body.textContent).not.toContain("sk-secret-value");
   });
 
+  it("shows the saved OpenPencil destination and includes it when storing the token", async () => {
+    const baseUrl = "https://pencil.example/cloud";
+    const user = setup(providers({}, { id: "openpencil", config: { baseUrl } }));
+    mount();
+    const field = await screen.findByLabelText("Token");
+    expect(screen.getByText(baseUrl)).toBeInTheDocument();
+    await user.type(field, "test-token");
+    await user.click(screen.getByRole("button", { name: "Save token" }));
+    expect(JSON.parse(writes()[0][1].body)).toMatchObject({ expectedBaseUrl: baseUrl });
+  });
+
   it("keeps Revoke available for an expired token that reads as not linked", async () => {
     setup(providers({}, { credential: { linked: false, scope: "read", expiresAt: "2020-01-01T00:00:00.000Z", updatedAt: "2019-01-01T00:00:00.000Z" } }));
     mount();

@@ -153,6 +153,7 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const status = provider.credential;
+  const expectedBaseUrl = provider.id === "openpencil" && typeof provider.config?.baseUrl === "string" ? provider.config.baseUrl : undefined;
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -162,7 +163,7 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
     try {
       await request(`/api/design/credentials/${provider.id}`, {
         method: "PUT", headers: JSON_HEADERS,
-        body: JSON.stringify({ token, scope, ...(expiresAt ? { expiresAt: new Date(`${expiresAt}T23:59:59`).toISOString() } : {}) }),
+        body: JSON.stringify({ token, scope, expectedBaseUrl, ...(expiresAt ? { expiresAt: new Date(`${expiresAt}T23:59:59`).toISOString() } : {}) }),
       });
       setToken("");
       setExpiresAt("");
@@ -201,6 +202,7 @@ function TokenCard({ provider, storageAvailable, onChanged }: { provider: Provid
         <form className="grid gap-3 sm:grid-cols-2" onSubmit={save}>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor={`token-${provider.id}`}>{t("token")}</Label>
+            {expectedBaseUrl && <p className="break-all text-xs text-muted-foreground">{expectedBaseUrl}</p>}
             <Input id={`token-${provider.id}`} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
           </div>
           <div className="space-y-1.5">
@@ -328,7 +330,7 @@ export default function DesignPluginsSettingsPage() {
                 <h2 id="dp-tokens" className="text-lg font-semibold">{t("tokensTitle")}</h2>
                 <p className="text-sm text-muted-foreground">{t("tokensDesc")}</p>
                 {enabled.length === 0 ? <p className="text-sm text-muted-foreground">{t("noEnabled")}</p>
-                  : enabled.map((p) => <TokenCard key={p.id} provider={p} storageAvailable={data.credentialStorage} onChanged={load} />)}
+                  : enabled.map((p) => <TokenCard key={JSON.stringify([p.id, p.config?.baseUrl])} provider={p} storageAvailable={data.credentialStorage} onChanged={load} />)}
               </section>
             )}
 

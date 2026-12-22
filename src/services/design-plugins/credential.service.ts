@@ -117,7 +117,7 @@ function parseExpiresAt(value: unknown): Date | null {
   return date;
 }
 
-export interface SetCredentialInput { token?: unknown; scope?: unknown; expiresAt?: unknown }
+export interface SetCredentialInput { expectedBaseUrl?: unknown; token?: unknown; scope?: unknown; expiresAt?: unknown }
 
 // Sets or replaces the caller's own token. The plaintext is only ever passed to encryptSecret.
 export async function setOwnCredential(auth: AuthContext, providerId: string, input: SetCredentialInput): Promise<CredentialStatus> {
@@ -128,6 +128,10 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
   const binding = serverBinding(providerId, config);
   if (!enabled || binding === null) {
     throw new ApiError("CONFLICT", "This design provider is not enabled for the workspace", 409);
+  }
+
+  if (providerId === "openpencil" && input.expectedBaseUrl !== config.baseUrl) {
+    throw new ApiError("CONFLICT", "Confirm the current OpenPencil server before saving a token. Reload Settings or supply its baseUrl as expectedBaseUrl.", 409);
   }
 
   const token = typeof input.token === "string" ? input.token.trim() : "";

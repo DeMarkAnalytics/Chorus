@@ -108,12 +108,14 @@ describe("credential.service", () => {
     const a = "https://pencil.example/a";
     const b = "https://pencil.example/b";
     await server(a + "/");
-    await setOwnCredential(admin, providerId, { token: TOKEN, scope: "write" });
+    await setOwnCredential(admin, providerId, { token: TOKEN, scope: "write", expectedBaseUrl: a });
     await server(a);
     expect(await getCredentialForActor(company, providerId, actor)).toBe(TOKEN);
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 404 }));
     try {
       await server(b);
+      await expect(setOwnCredential(admin, providerId, { token: TOKEN, scope: "write", expectedBaseUrl: a })).rejects.toMatchObject({ code: "CONFLICT" });
+      await expect(setOwnCredential(admin, providerId, { token: TOKEN, scope: "write" })).rejects.toMatchObject({ code: "CONFLICT" });
       expect(await getOwnCredentialStatus(admin, providerId)).toMatchObject({ linked: false });
       expect((await listOwnCredentialStatuses(admin)).get(providerId)?.linked).toBe(false);
       expect(await listProviderCredentials(admin, providerId)).toMatchObject([{ linked: false }]);
@@ -127,7 +129,7 @@ describe("credential.service", () => {
       expect(await call()).toMatchObject({ ok: false, code: "auth" });
       expect(fetch).not.toHaveBeenCalled();
       await server(b);
-      await setOwnCredential(admin, providerId, { token: "replacement", scope: "write" });
+      await setOwnCredential(admin, providerId, { token: "replacement", scope: "write", expectedBaseUrl: b });
       await call();
       expect(fetch).toHaveBeenCalledWith(expect.stringContaining(b + "/api/"), expect.objectContaining({ headers: { Authorization: "Bearer replacement" } }));
     } finally {

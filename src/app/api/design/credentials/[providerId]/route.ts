@@ -9,6 +9,7 @@ import {
   listProviderCredentials,
   revokeCredential,
   setOwnCredential,
+  type SetCredentialInput,
 } from "@/services/design-plugins/credential.service";
 import type { CredentialActorType } from "@/services/design-plugins/credential-cleanup";
 
@@ -27,7 +28,7 @@ export const GET = withErrorHandler<Params>(async (request: NextRequest, { param
 export const PUT = withErrorHandler<Params>(async (request: NextRequest, { params }) => {
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();
-  const body = await parseBody<{ token?: unknown; scope?: unknown; expiresAt?: unknown }>(request);
+  const body = await parseBody<SetCredentialInput>(request);
   if (!body || typeof body !== "object") return errors.validationError({ body: "must be an object" });
   return success(await setOwnCredential(auth, (await params).providerId, body));
 });
