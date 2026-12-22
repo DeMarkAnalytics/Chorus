@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { fixture, skipWithoutOpenPencil } from "./helpers.mjs";
 
@@ -147,10 +147,11 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
       variables: doc.variables,
       defaultTheme: { Mode: "Light", Accent: "Clay" },
       kitComponentNames: ["Chip"],
-      instances: 2,
+      instanceIds: ["chipL", "chipD"],
     };
     await writeFig(graph, output);
     await expect(verify(job)).resolves.toMatchObject({ kitInstances: 2 });
+    await expect(verify({ ...job, kitComponentNames: [] })).rejects.toThrow(/0 of 2 component instances use the kit/);
     graph.updateNode(layer.id, { text: "" });
     await writeFig(graph, output);
     await expect(verify(job)).rejects.toThrow(/Note text was lost or changed[\s\S]*note1/);
@@ -194,20 +195,65 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     await expect(readFile(join(root, "changed/mapping.json"))).rejects.toThrow(/ENOENT/);
   });
 
-  it("fails when the reader would leave out an image or icon without asking for it", async () => {
-    const image = (url) => ({ type: "image", url, mode: "fill" });
-    const icon = { type: "icon", width: 16, height: 16, icon: "star", fill: "#000000" };
-    const change = (doc) => {
-      const [, light, dark] = doc.children;
-      light.fill = image("https://example.com/remote.png");
-      light.children[0].descendants.kitLabel.fill = [image("../outside.png")];
-      dark.stroke = image("/absolute.png");
-      dark.children[0].descendants = { kitIcon: { library: "No Such Set" } };
-      dark.children.push({ ...icon, id: "bare" });
+  it("fails when a kit component is no longer one because a screen replaced what is inside it", async () => {
+    const change = (doc, maps) => {
+      nextVersion(doc, maps);
+      doc.children[0].children.push({ type: "frame", id: "slot", name: "Slot", width: 20, height: 20, children: [] });
+      const card = doc.children.find((n) => n.id === "scrLight").children.find((n) => n.id === "card");
+      card.descendants = { slot: { children: [{ type: "rectangle", id: "own", width: 5, height: 5, fill: "#FF0000" }] } };
     };
-    const error = await convertChanged(change).catch((e) => e.message);
-    for (const gap of ["images https://example.com/remote.png", "images ../outside.png", "images /absolute.png"])
-      expect(error).toContain(`Screens: ${gap}`);
-    for (const gap of ['icons from set "No Such Set"', 'icons from set "none"']) expect(error).toContain(`Screens: ${gap}`);
+    await expect(convertChanged(change)).rejects.toThrow(/no longer instances of a kit component: card/);
+  });
+
+  describe("readPen", () => {
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const missingIn = async (children) => {
+      const { defaultIcons } = await import("@open-pencil/core/icons");
+      const { readPen } = await import("../lib/openpencil.mjs");
+      const path = { vectorNetwork: { vertices: [{ x: 2, y: 2 }, { x: 22, y: 22 }], segments: [], regions: [] }, fills: [], strokes: [], tint: [] };
+      const drawn = (name) => [name, { prefix: name.split(":")[0], name, width: 24, height: 24, paths: [path] }];
+      const service = vi.spyOn(defaultIcons, "icons");
+      service.mockImplementation(async (names) => new Map(names.filter((name) => name !== "lucide:gone").map(drawn)));
+      const variables = { set: { type: "string", value: [{ value: "lucide" }, { value: "Nope", theme: { Mode: "Dark" } }] } };
+      try {
+        return (await readPen({ version: "2.10", themes: { Mode: ["Light", "Dark"] }, variables, children }, root)).missing;
+      } finally {
+        service.mockRestore();
+      }
+    };
+
+    it("reports images that were not loaded, and only those", async () => {
+      await mkdir(join(root, "my images"), { recursive: true });
+      await writeFile(join(root, "my images/a.png"), png);
+      const outside = await mkdtemp(join(tmpdir(), "design-outside-"));
+      await writeFile(join(outside, "secret.png"), png);
+      await symlink(join(outside, "secret.png"), join(root, "link.png"));
+      const loaded = ["my%20images/a.png", "my images/a.png", `data:image/png;base64,${png.toString("base64")}`];
+      const lost = ["https://example.com/a.png", "/a.png", "../a.png", "data:image/png;base64,%%%", "nowhere.png", "link.png"];
+      const frame = (url, i) => ({ type: "frame", id: `f${i}`, width: 9, height: 9, fill: { type: "image", url, mode: "fill" } });
+      const { images } = await missingIn([...loaded, ...lost].map(frame));
+      await rm(outside, { recursive: true });
+      expect(images.sort()).toEqual(lost.sort());
+    });
+
+    it("reports named icons that came out empty, and only those", async () => {
+      const icon = (id, rest) => ({ type: "icon", id, width: 16, height: 16, fill: "#000000", ...rest });
+      const use = (id, kitIcon) => ({ type: "ref", id, ref: "kit", descendants: { kitIcon } });
+      const { icons } = await missingIn([
+        { type: "frame", id: "kit", reusable: true, width: 20, height: 20, children: [icon("kitIcon", { library: "lucide", icon: "star" })] },
+        use("fine", { icon: "house" }),
+        use("setOnly", { library: "phosphor" }),
+        icon("drawn", { library: "lucide", icon: "star" }),
+        icon("unnamed", { library: "lucide" }),
+        icon("gone", { library: "lucide", icon: "gone" }),
+        icon("noSet", { icon: "star" }),
+        icon("unknownSet", { library: "No Such Set", icon: "star" }),
+        { type: "frame", id: "dark", theme: { Mode: "Dark" }, children: [icon("bySet", { library: "$set", icon: "star" })] },
+      ]);
+      expect(icons.sort()).toEqual(["$set:star", "No Such Set:star", "lucide:gone", "no set:star", "phosphor:star"]);
+    });
   });
 });

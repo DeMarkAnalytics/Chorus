@@ -89,7 +89,7 @@ export async function convertDesign({ pen, map: mapPath, out, previousRevisionId
       itemIds: source.map((node) => node.id),
       kitRootIds: components.map((node) => node.id),
       kitComponentNames: components.map((node) => node.name),
-      instances: [...walk(source, { overrides: false })].filter((layer) => layer.ref).length,
+      instanceIds: [...walk(source, { overrides: false })].filter((layer) => layer.ref).map((layer) => layer.id),
       unnamedIcons: unnamedIcons(source),
     };
   };
