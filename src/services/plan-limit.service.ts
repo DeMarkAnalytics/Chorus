@@ -6,7 +6,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import {
-  CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow,
+  CREDENTIAL_KINDS, PLAN_LIMIT_EXPIRY_MS, PLAN_LIMIT_WINDOWS, type CredentialKind, type PlanLimitWindow,
 } from "@/lib/plan-limit-constants";
 import { getEffectiveLimits } from "./session-limit.service";
 import { agentLimitState, type AgentLimitState, isOlderThanStale, staleReasonFor, type StaleReason } from "@/lib/plan-limit-state";
@@ -151,14 +151,14 @@ export interface PlanLimitSampleRow {
   observedAt: Date;
 }
 
-/** Newest sample per (agent, credentialKey, window) within retention. One query for any agent count. */
+/** Newest unexpired sample per (agent, credentialKey, window). One query for any agent count. */
 export async function latestPlanLimitSamples(
   companyUuid: string,
   agentUuids: string[],
   now: Date
 ): Promise<PlanLimitSampleRow[]> {
   if (agentUuids.length === 0) return [];
-  const since = new Date(now.getTime() - PLAN_LIMIT_RETENTION_MS);
+  const since = new Date(now.getTime() - PLAN_LIMIT_EXPIRY_MS);
   return prisma.$queryRaw<PlanLimitSampleRow[]>`
     -- All-DESC order lets a backward scan of the (agentUuid, credentialKey, window, observedAt) index serve it.
     SELECT DISTINCT ON ("agentUuid", "credentialKey", "window")

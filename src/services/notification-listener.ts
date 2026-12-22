@@ -688,12 +688,16 @@ export async function notifyIdeaTeamHandoff(event: ActivityEvent): Promise<void>
       reviewGuidance = ` Route the task review via chorus_recommend_team_agent({ideaUuid, role:'review', taskUuid:'${event.targetUuid}'}); ` +
         `verify only after a current-round PASS or PASS WITH NOTES VERDICT.`;
     }
-    const lastTaskIdeas = event.targetType === "task" ? (await Promise.all(orchestrators.map(async (entry) => {
+    // Design tasks come before the build, so they neither trigger nor hold up the whole-Idea review.
+    const isBuildTask = event.targetType === "task" && !(await prisma.task.findFirst({
+      where: { companyUuid: event.companyUuid, uuid: event.targetUuid }, select: { isDesign: true },
+    }))?.isDesign;
+    const lastTaskIdeas = isBuildTask ? (await Promise.all(orchestrators.map(async (entry) => {
       const proposalUuids = await ideaSourceProposalUuids(event.companyUuid, entry.ideaUuid);
       const remaining = await prisma.task.count({
         // Proposal tasks ∪ Quick Tasks linked directly to the Idea (task.ideaUuid).
         where: {
-          companyUuid: event.companyUuid, uuid: { not: event.targetUuid }, status: { notIn: ["to_verify", "done", "closed"] },
+          companyUuid: event.companyUuid, uuid: { not: event.targetUuid }, isDesign: false, status: { notIn: ["to_verify", "done", "closed"] },
           OR: [{ proposalUuid: { in: proposalUuids } }, { ideaUuid: entry.ideaUuid }],
         },
       });

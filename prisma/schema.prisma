@@ -293,10 +293,13 @@ model Project {
   group       ProjectGroup? @relation(fields: [groupUuid], references: [uuid], onDelete: Restrict)
   // Access control: "public" (every company member) | "private" (ProjectMember rows only)
   visibility    String   @default("public")
+  doneVisibleDays Int    @default(7) // 0 keeps all finished tasks on the Kanban
   // Creator User UUID (agent-created → agent's owner). Legacy rows backfilled to the company's first user.
   createdByUuid String?
   // Shared order inside its group (or Ungrouped); NULL = not positioned yet, listed first. Must stay optional: Prisma's `nulls` ordering needs it.
   sortOrder   Int?
+  requireDesign     Boolean @default(false) // Proposals for UI ideas need a captured design or a waiver
+  designerAgentUuid String? // Agent that gets this project's design tasks
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -379,6 +382,8 @@ model Idea {
   parentUuid        String? // Single parent Idea UUID (nullable = top-level). One undifferentiated edge; semantics by context.
   parent            Idea?     @relation("IdeaLineage", fields: [parentUuid], references: [uuid], onDelete: Restrict, onUpdate: Restrict)
   children          Idea[]    @relation("IdeaLineage")
+  includesUi          Boolean? // null = not set
+  includesUiSetByType String? // user | agent; an agent cannot change a person's choice
   isContainer       Boolean   @default(false) // Container idea: groups derived children; may elaborate but MUST NOT create a proposal. Orthogonal to parentUuid.
   createdByUuid     String // User UUID
   createdAt         DateTime  @default(now())
@@ -425,9 +430,11 @@ model Task {
   description             String?
   // Status and assignment (ARCHITECTURE.md §7.2)
   status                  String                @default("open") // open | assigned | in_progress | to_verify | done | closed
+  completedAt             DateTime?
   priority                String                @default("medium") // low | medium | high
   storyPoints             Float? // Effort estimate (unit: Agent hours)
   isDeploy                Boolean               @default(false)
+  isDesign                Boolean               @default(false) // Set at creation only; working on it does not start development of the idea
   acceptanceCriteria      String? // Acceptance criteria (Markdown)
   // Polymorphic assignee: user | agent | agent_instance. A pinned assignment is
   // assigneeType="agent_instance" with assigneeUuid = AgentInstance.uuid (the
@@ -460,6 +467,7 @@ model Task {
 
   @@index([companyUuid])
   @@index([projectUuid])
+  @@index([projectUuid, status, completedAt])
   @@index([proposalUuid])
   @@index([ideaUuid])
   @@index([assigneeUuid])
@@ -614,6 +622,9 @@ model Proposal {
   reviewedByUuid String? // User UUID
   reviewNote     String? // Review note
   reviewedAt     DateTime?
+  designWaivedByUuid String? // User UUID
+  designWaivedAt     DateTime?
+  designWaiverReason String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

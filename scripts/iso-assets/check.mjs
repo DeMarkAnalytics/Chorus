@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_ASSETS_DIR, DEFAULT_SPRITES_DIR, DPRS, FACINGS, ID_RE, capProblems, frameOf, frameSpecs, glbStats, makeIO, parseArgs, readJson, sha256, validateManifest } from './lib.mjs';
 import { CAMERA } from './camera.mjs';
 import { bakeProps } from './bake.mjs';
+import { sizeProblem } from './prepare.mjs';
 
 export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = DEFAULT_SPRITES_DIR, rebake = true } = {}) {
   const errors = [];
@@ -16,6 +17,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
   if (!existsSync(manifestPath)) return { ok: false, errors: [`${manifestPath}: missing`], notes, totals: null };
   const manifest = readJson(manifestPath);
   errors.push(...validateManifest(manifest));
+  if (!manifest || typeof manifest !== 'object') return { ok: false, errors, notes, totals: null };
   const entries = Object.entries(manifest.assets ?? {}).filter(([id, e]) => ID_RE.test(id) && e && typeof e === 'object'); // bad ids and non-object entries are already reported and must never reach a path or a property read
   const io = await makeIO();
   const totals = { glbBytes: 0, spriteBytes: 0, assets: entries.length };
@@ -27,10 +29,11 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     totals.glbBytes += buf.length;
     const tooBig = capProblems({ bytes: buf.length });
     if (tooBig.length) { errors.push(...tooBig.map((m) => `${id}: ${m}`)); continue; } // not parsed: an oversized file could exhaust memory
-    let stats = null;
-    try { stats = glbStats(await io.readBinary(new Uint8Array(buf))); } catch (err) { fail(`${id}: GLB does not parse (${err.message})`); }
+    let stats = null, wrongSize = null;
+    try { const doc = await io.readBinary(new Uint8Array(buf)); stats = glbStats(doc); if (e.sizing) wrongSize = sizeProblem(doc, e.sizing.finalM); } catch (err) { fail(`${id}: GLB does not parse (${err.message})`); }
     errors.push(...capProblems({ bytes: buf.length, ...stats }).map((m) => `${id}: ${m}`));
     if (!stats) continue;
+    if (wrongSize) fail(`${id}: ${wrongSize}`);
     const c = e.committed ?? {};
     if (c.sha256 && c.sha256 !== sha256(buf)) fail(`${id}: GLB sha256 differs from the manifest`);
     if (c.bytes !== undefined && c.bytes !== buf.length) fail(`${id}: manifest says ${c.bytes} B, GLB is ${buf.length} B`);
@@ -43,7 +46,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     fail(`${spritesPath}: missing (run iso:bake)`);
     return { ok: false, errors, notes, totals };
   }
-  const sprites = readJson(spritesPath);
+  const sprites = readJson(spritesPath) ?? {};
   const want = { camera: { elevation: CAMERA.elevationDeg, yaw: CAMERA.yawDeg, pxPerMetre: CAMERA.pxPerMetre }, dprs: DPRS, facings: FACINGS };
   for (const k of Object.keys(want)) if (JSON.stringify(sprites[k]) !== JSON.stringify(want[k])) fail(`sprites.json ${k} is ${JSON.stringify(sprites[k])}, expected ${JSON.stringify(want[k])} (stale bake?)`);
   if (sprites.bake?.override) fail('sprites.json was baked with a CHROME_PATH override; re-bake in the pinned environment (override bakes are never byte-compared)');
@@ -52,6 +55,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
     const rec = sprites.props?.[id];
     if (!rec) { fail(`${id}: not in sprites.json`); continue; }
     if (rec.footprint?.w !== e.footprint?.w || rec.footprint?.d !== e.footprint?.d) fail(`${id}: sprites.json footprint differs from the manifest`);
+    if (rec.mountHeightM !== e.mountHeightM) fail(`${id}: sprites were baked at mountHeightM ${rec.mountHeightM}, the manifest says ${e.mountHeightM} (re-run iso:bake)`);
     if (rec.glb !== e.committed?.sha256) fail(`${id}: sprites were baked from a different GLB than the manifest's (re-run iso:bake)`);
     for (const s of frameSpecs(id, frame)) {
       const f = rec.frames?.[s.key];

@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
 import { createActivity } from "./activity.service";
+import { designGateIssues } from "./design-plugins/design-gate.service";
 import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
@@ -15,6 +16,7 @@ import { assertNoOpenRound } from "./question-round-gate";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
+import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
@@ -129,6 +131,12 @@ export interface ProposalResponse {
     reviewNote: string | null;
     reviewedAt: string | null;
   } | null;
+  // Set when a person decided the proposal needs no design.
+  designWaiver: {
+    waivedBy: { type: string; uuid: string; name: string; avatarSeed?: string | null } | null;
+    waivedAt: string;
+    reason: string;
+  } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -208,6 +216,9 @@ async function formatProposalResponse(
     reviewedByUuid: string | null;
     reviewNote: string | null;
     reviewedAt: Date | null;
+    designWaivedByUuid: string | null;
+    designWaivedAt: Date | null;
+    designWaiverReason: string | null;
     createdAt: Date;
     updatedAt: Date;
     project?: { uuid: string; name: string };
@@ -215,9 +226,10 @@ async function formatProposalResponse(
   identities?: ActorIdentityMap,
 ): Promise<ProposalResponse> {
   const creatorType = proposal.createdByType === "user" ? "user" : "agent";
-  const [createdBy, review] = await Promise.all([
+  const [createdBy, review, waivedBy] = await Promise.all([
     formatCreatedBy(proposal.createdByUuid, creatorType, proposal.companyUuid, identities),
     formatReview(proposal.reviewedByUuid, proposal.reviewNote, proposal.reviewedAt, proposal.companyUuid, identities),
+    proposal.designWaivedByUuid ? formatCreatedBy(proposal.designWaivedByUuid, "user", proposal.companyUuid, identities) : null,
   ]);
 
   const response: ProposalResponse = {
@@ -232,6 +244,9 @@ async function formatProposalResponse(
     createdBy,
     createdByType: proposal.createdByType,
     review,
+    designWaiver: proposal.designWaivedAt
+      ? { waivedBy, waivedAt: proposal.designWaivedAt.toISOString(), reason: proposal.designWaiverReason ?? "" }
+      : null,
     createdAt: proposal.createdAt.toISOString(),
     updatedAt: proposal.updatedAt.toISOString(),
   };
@@ -253,6 +268,7 @@ async function formatProposalResponses(
       { type: "user", uuid: proposal.reviewedByUuid },
       { type: "agent", uuid: proposal.reviewedByUuid },
     ] : []),
+    ...(proposal.designWaivedByUuid ? [{ type: "user", uuid: proposal.designWaivedByUuid }] : []),
   ]);
   const identities = await batchResolveActorIdentities(companyUuid, actors);
   return Promise.all(proposals.map(proposal => formatProposalResponse({ ...proposal, companyUuid }, identities)));
@@ -381,6 +397,8 @@ export async function validateProposal(
       }
     }
   }
+
+  issues.push(...await designGateIssues(proposal));
 
   // --- Warning Level ---
 
@@ -652,6 +670,9 @@ export async function getProposalsByIdeaUuid(
       reviewedByUuid: true,
       reviewNote: true,
       reviewedAt: true,
+      designWaivedByUuid: true,
+      designWaivedAt: true,
+      designWaiverReason: true,
       createdAt: true,
       updatedAt: true,
     },
@@ -699,6 +720,9 @@ export async function listProposals({
         reviewedByUuid: true,
         reviewNote: true,
         reviewedAt: true,
+        designWaivedByUuid: true,
+        designWaivedAt: true,
+        designWaiverReason: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -849,6 +873,9 @@ export async function createProposal(
       reviewedByUuid: true,
       reviewNote: true,
       reviewedAt: true,
+      designWaivedByUuid: true,
+      designWaivedAt: true,
+      designWaiverReason: true,
       createdAt: true,
       updatedAt: true,
     },
@@ -1119,6 +1146,10 @@ export async function revokeProposal(
     const docUuids = (await tx.document.findMany({ where: { proposalUuid: proposal.uuid }, select: { uuid: true } })).map((d) => d.uuid);
 
     if (taskUuids.length > 0) {
+      // Keep the two status groups stable even if the proposal moved to another project.
+      await tx.$queryRaw`SELECT "uuid" FROM "Task"
+        WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposal.uuid}
+        ORDER BY "uuid" FOR UPDATE`;
       await tx.sessionTaskCheckin.deleteMany({
         where: { taskUuid: { in: taskUuids } },
       });
@@ -1132,9 +1163,14 @@ export async function revokeProposal(
         },
       });
 
+      const scope = { companyUuid, proposalUuid: proposal.uuid };
       await tx.task.updateMany({
-        where: { proposalUuid: proposal.uuid },
+        where: { ...scope, status: { in: FINISHED_TASK_STATUSES } },
         data: { status: "closed" },
+      });
+      await tx.task.updateMany({
+        where: { ...scope, status: { notIn: FINISHED_TASK_STATUSES } },
+        data: { status: "closed", completedAt: new Date() },
       });
     }
 
@@ -1192,26 +1228,46 @@ export async function rejectProposal(
   return formatProposalResponse(proposal);
 }
 
+// Closes the proposal's unfinished design tasks and returns their uuids. All other tasks are left alone.
+async function closeDesignTasksInTx(tx: ExtendedTransactionClient, companyUuid: string, proposalUuid: string): Promise<string[]> {
+  const closed = await tx.task.updateManyAndReturn({
+    where: { companyUuid, proposalUuid, isDesign: true, status: { notIn: FINISHED_TASK_STATUSES } },
+    data: { status: "closed", completedAt: new Date() },
+    select: { uuid: true },
+  });
+  return closed.map((task) => task.uuid);
+}
+
+function emitTasksUpdated(companyUuid: string, projectUuid: string, taskUuids: string[]) {
+  for (const entityUuid of taskUuids) {
+    eventBus.emitChange({ companyUuid, projectUuid, entityType: "task", entityUuid, action: "updated" });
+  }
+}
+
 // Close Proposal (terminal state)
 export async function closeProposal(
   proposalUuid: string,
   closedByUuid: string,
   reviewNote: string
 ): Promise<ProposalResponse> {
-  const proposal = await prisma.proposal.update({
-    where: { uuid: proposalUuid },
-    data: {
-      status: "closed",
-      reviewedByUuid: closedByUuid,
-      reviewNote,
-      reviewedAt: new Date(),
-    },
-    include: {
-      project: { select: { uuid: true, name: true } },
-    },
+  const { proposal, closedTasks } = await prisma.$transaction(async (tx) => {
+    const proposal = await tx.proposal.update({
+      where: { uuid: proposalUuid },
+      data: {
+        status: "closed",
+        reviewedByUuid: closedByUuid,
+        reviewNote,
+        reviewedAt: new Date(),
+      },
+      include: {
+        project: { select: { uuid: true, name: true } },
+      },
+    });
+    return { proposal, closedTasks: await closeDesignTasksInTx(tx, proposal.companyUuid, proposalUuid) };
   });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "updated" });
+  emitTasksUpdated(proposal.companyUuid, proposal.projectUuid, closedTasks);
 
   return formatProposalResponse(proposal);
 }
@@ -1229,13 +1285,17 @@ export async function deleteProposal(
     throw new Error("Proposal not found");
   }
 
-  await prisma.$transaction(async (tx) => {
-    // Parent first: a concurrent link holds the proposal row lock, and its link must be gone once we proceed.
+  const closedTasks = await prisma.$transaction(async (tx) => {
+    // Parent first: a concurrent link or design task holds the proposal row lock, and must be visible once we proceed.
     await tx.proposal.delete({ where: { uuid: proposalUuid } });
     await tx.designLink.deleteMany({ where: { companyUuid, proposalUuid } });
+    const closed = await closeDesignTasksInTx(tx, companyUuid, proposalUuid);
+    await tx.task.updateMany({ where: { companyUuid, proposalUuid, isDesign: true }, data: { proposalUuid: null } });
+    return closed;
   });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "deleted" });
+  emitTasksUpdated(companyUuid, proposal.projectUuid, closedTasks);
 }
 
 // ===== Draft Management Functions =====

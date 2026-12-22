@@ -1,4 +1,112 @@
 <!-- agy-continued-from: SKILL.md (chorus-develop); the first part of this skill is SKILL.md -->
+### Subagent Workflow
+
+```
+# 1. Checkin to task
+chorus_session_checkin_task({ sessionUuid: "<my-session-uuid>", taskUuid: "<my-task-uuid>" })
+
+# 2. Move to in_progress
+chorus_update_task({ taskUuid: "<my-task-uuid>", status: "in_progress", sessionUuid: "<my-session-uuid>" })
+
+# 3. Do work... code, test, commit...
+
+# 4. Report progress
+chorus_report_work({ taskUuid: "<my-task-uuid>", report: "...", sessionUuid: "<my-session-uuid>" })
+
+# 5. Checkout and submit
+chorus_session_checkout_task({ sessionUuid: "<my-session-uuid>", taskUuid: "<my-task-uuid>" })
+chorus_submit_for_verify({ taskUuid: "<my-task-uuid>", summary: "..." })
+
+# 6. Report back to the orchestrator (agy subagents send_message their summary to the main agent)
+```
+
+### Handling Task Dependencies (DAG)
+
+> **Server-side enforcement**: `chorus_update_task(status: "in_progress")` rejects if any `dependsOn` task is not `done` or `closed`.
+
+**Wave-based execution (recommended):**
+1. `chorus_get_unblocked_tasks` — find ready tasks
+2. Spawn subagents for Wave 1 (max 4 concurrent)
+3. Wait for `to_verify`, then **verify each task** (`chorus_admin_verify_task` → `done`)
+4. `chorus_get_unblocked_tasks` — find newly unblocked tasks (Wave 2)
+5. Repeat until all tasks done
+
+> **Critical:** `to_verify` does NOT resolve dependencies — only `done` or `closed` does. The orchestrator must verify tasks between waves.
+
+### MCP Access for Subagents
+
+The `chorus` MCP server is registered globally in agy (`~/.gemini/config/mcp_config.json`), and subagents inherit MCP servers by default (`inheritMcp: true`), so a dispatched subagent reaches Chorus through the same `call_mcp_tool` (`ServerName: "chorus"`) as the main agent. For the plugin's hooks, ensure `CHORUS_AGENT_PROFILE` (or `CHORUS_URL` + `CHORUS_API_KEY`) is set in the environment agy was launched from.
+
+### Troubleshooting
+
+| Problem | Solution |
+|---------|----------|
+| Subagent can't access Chorus MCP tools | Verify `agy mcp list` shows the `chorus` server, the subagent was not spawned with `inheritMcp: false`, and the API key has developer role |
+| UI doesn't show active workers | Subagent forgot `chorus_session_checkin_task`. Check: `chorus_get_session` |
+| Session disappears from Settings | No activity for 1h (default lists hide stale sessions). The session row still exists — reachable via MCP `chorus_list_sessions` / `chorus_get_session`. Send a heartbeat (or any session-touching tool) to make it visible again |
+| Task stuck in wrong status | Use `chorus_update_task` to reset, or reopen via admin |
+
+---
+
+## Work Report Best Practices
+
+**Good report (enables session continuity):**
+```
+Implemented password reset flow:
+
+Files created/modified:
+- src/services/auth.service.ts (new)
+- src/app/api/auth/reset/route.ts (new)
+- tests/auth/reset.test.ts (new)
+
+Git:
+- Commit: a1b2c3d "feat: password reset flow"
+- PR: https://github.com/org/repo/pull/15
+
+Implementation details:
+- POST /api/auth/reset-request: sends email with token
+- Token expires after 1 hour, single-use
+- Rate limiting: 3 requests/hour/email
+- 12 new tests, all passing
+
+Acceptance criteria:
+- [x] User can request reset via email
+- [x] Reset link expires after 1 hour
+- [x] Rate limiting prevents abuse
+```
+
+**Bad report:** `Done.`
+
+---
+
+## Tips
+
+- **Read task comments first** — they contain previous work reports for session continuity
+- **Check upstream dependencies** — read `dependsOn` tasks and their comments for interfaces/APIs
+- **Read the originating proposal** — understand design rationale and task DAG
+- **Use `commentCount`** — skip fetching comments on entities with count 0
+- Report progress frequently — include file paths, commits, and PRs
+- Write detailed submit summaries — Admin needs them to verify
+- If blocked, add a comment and consider releasing the task
+- One task at a time (per subagent): finish or release before claiming another
+- Use meaningful subagent names — they become Chorus session names
+
+---
+
+## When to Release a Task
+
+Release if:
+- You can't complete it (missing knowledge, blocked)
+- A higher-priority task needs attention
+- You won't finish in a reasonable timeframe
+
+```
+chorus_release_task({ taskUuid: "<task-uuid>" })
+chorus_add_comment({ targetType: "task", targetUuid: "<task-uuid>", content: "Releasing: reason..." })
+```
+
+---
+
 ## Next
 
 - After submitting for verification, an Admin reviews using `/chorus-review`

@@ -59,7 +59,7 @@ window.iso = {
     return { renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown' };
   },
 
-  // job: { id, glbUrl, frame: {w,h,anchorY}, facings: number[], dprs: number[], keepForSheet: boolean } -> [{ deg, dpr, width, height, rgba: Uint8Array, clipped }]
+  // job: { id, glbUrl, frame: {w,h,anchorY}, mountHeightM?: number, facings: number[], dprs: number[], keepForSheet: boolean } -> [{ deg, dpr, width, height, rgba: Uint8Array, clipped }]
   async bakeAsset(job) {
     const canvas = document.createElement('canvas');
     const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
@@ -69,7 +69,8 @@ window.iso = {
     const gltf = await new GLTFLoader().loadAsync(job.glbUrl);
     const box = new Box3().setFromObject(gltf.scene);
     const c = box.getCenter(new Vector3());
-    gltf.scene.position.set(-c.x, -box.min.y, -c.z); // centred on x/z, standing on y = 0
+    // Centred on x/z; standing on y = 0, or hung with its centre at mountHeightM.
+    gltf.scene.position.set(-c.x, job.mountHeightM === undefined ? -box.min.y : job.mountHeightM - c.y, -c.z);
     const holder = new Group();
     holder.add(gltf.scene);
     scene.add(holder);

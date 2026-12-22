@@ -1,0 +1,2590 @@
+{
+  "version": 1,
+  "creditCap": 600,
+  "creditsSpent": 570,
+  "assets": {
+    "arcade-a": {
+      "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain muted teal side panels #3F8F8A in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, muted teal #3F8F8A, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-cbac-736f-a5f3-7604b1587470",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bc5-1fde-70b5-b01a-3a9f2ae3e99a",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false,
+        "texturePrompt": "Charcoal #3A3A3C arcade cabinet body with both large side panels painted plain flat muted teal #3F8F8A, flat dark screen-teal #22403E screen, small joystick and buttons, matte finish."
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 1356904,
+        "tris": 2934,
+        "texture": 2048,
+        "sha256": "3ba63af2c1af03da419557794ddf893be8d911724deffeee5ef774243022a894"
+      },
+      "committed": {
+        "bytes": 147112,
+        "tris": 2934,
+        "texture": 1024,
+        "sha256": "597a89bd38c0b898ec39716a607de0fb7da7bf21e9d3d5e6e93d6bd3dbb91d99"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.7,
+          1.8,
+          0.8
+        ],
+        "scale": 1.6787,
+        "finalM": [
+          0.7,
+          1.596,
+          0.764
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the near-black screen repainted flat screen teal #22403E; the bright cyan marquee and buttons recoloured to muted teal #3F8F8A; the pale cyan joystick ball and button caps recoloured to cream #EFE6D4; the bright red buttons recoloured to coral #D0705A; the white outlined slot and the small mark above it on the coin door painted over in the door's charcoal",
+        "why": "Meshy textured the screen black, the marquee bright cyan, the joystick ball pale cyan and some buttons bright red, all outside the palette; the outlined slot on the coin door read like a word, and the style rules allow no text",
+        "steps": [
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 16
+            },
+            "to": "#22403E"
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                160,
+                190
+              ],
+              "minSaturation": 0.5,
+              "minValue": 0.62
+            },
+            "to": "#3F8F8A",
+            "referenceValue": 0.75,
+            "maxShade": 1
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                150,
+                200
+              ],
+              "minSaturation": 0.08,
+              "minValue": 0.6
+            },
+            "to": "#EFE6D4",
+            "referenceValue": 0.95,
+            "maxShade": 1
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                330,
+                25
+              ],
+              "minSaturation": 0.3,
+              "minValue": 0.2
+            },
+            "to": "#D0705A",
+            "referenceValue": 0.8,
+            "maxShade": 1
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 256,
+              "uv": {
+                "min": [
+                  0.7656,
+                  0.6455
+                ],
+                "max": [
+                  0.7871,
+                  0.6592
+                ]
+              }
+            },
+            "to": "#191B1F"
+          }
+        ]
+      },
+      "meshyGlbBytes": 1356904,
+      "promptSource": "art-direction.json",
+      "retexture": {
+        "textureOnly": true,
+        "credits": 10,
+        "kept": "new",
+        "firstRefineTaskId": "01a29bbb-e256-7241-ae30-539cf725f2b6",
+        "retextureTaskId": "01a29bc5-1fde-70b5-b01a-3a9f2ae3e99a",
+        "why": "side panels textured charcoal, not teal"
+      }
+    },
+    "arcade-b": {
+      "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain coral side panels #D0705A in simple geometric blocks, a plain blank marquee with no lettering, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, coral #D0705A, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29e77-ab17-76bf-a036-952374297951",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29e78-3a3a-70d9-bafd-112b7a5559b4",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 5,
+      "raw": {
+        "bytes": 1483844,
+        "tris": 2848,
+        "texture": 2048,
+        "sha256": "47780d6b939be35aeb5da45481e855954367cc68e8eb53fda644035b00c9fa9f"
+      },
+      "committed": {
+        "bytes": 156080,
+        "tris": 2848,
+        "texture": 1024,
+        "sha256": "7b76e8f34adb3bdf8b6765efd5e37cd9b0fff7014fc8fe286b855c7d345c2324"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.7,
+          1.8,
+          0.8
+        ],
+        "scale": 1.8924,
+        "finalM": [
+          0.69,
+          1.8,
+          0.781
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "red panels recoloured to coral #D0705A and the mint screen to screen teal #22403E, keeping their shading; the ledge across the back takes the back panel colour; the four neon-yellow buttons recoloured to mustard #D9A441, keeping their shading",
+        "why": "Meshy's reds and screen were outside the palette, and the ledge picked up yellow from the button texels beside it in the atlas; four of the buttons were neon yellow, also outside the palette",
+        "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                327,
+                33
+              ],
+              "minSaturation": 0.4445,
+              "minValue": 0.3157
+            },
+            "to": "#D0705A",
+            "referenceValue": 0.9725,
+            "maxShade": 1.15
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                155,
+                185
+              ],
+              "minSaturation": 0.5,
+              "minValue": 0.15
+            },
+            "to": "#22403E",
+            "referenceValue": 1,
+            "maxShade": 1
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.3,
+                0.76,
+                -0.38
+              ],
+              "max": [
+                0.3,
+                0.79,
+                -0.35
+              ]
+            },
+            "uv": [
+              0.2932,
+              0.0881
+            ],
+            "faces": 2
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                30,
+                75
+              ],
+              "minSaturation": 0.4,
+              "minValue": 0.3
+            },
+            "to": "#D9A441",
+            "referenceValue": 0.9922,
+            "maxShade": 1
+          }
+        ]
+      },
+      "meshyGlbBytes": 1483844,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bb9-d60c-70ee-a624-e7ff8937a0d8",
+          "refine": "01a29bbb-e76c-724f-9962-c37e1562f870",
+          "credits": 15,
+          "why": "side panel torn open in the Meshy geometry itself (0 and 270 degrees)"
+        },
+        {
+          "attempt": 2,
+          "preview": "01a29e75-95a6-71d4-bed9-92b8d5f744dd",
+          "credits": 5,
+          "why": "see-through gap between the screen and the control deck; not refined"
+        },
+        {
+          "attempt": 3,
+          "preview": "01a29e76-a0c4-70d5-b27a-082cdd4f3591",
+          "credits": 5,
+          "why": "side panel torn below the marquee; not refined"
+        },
+        {
+          "attempt": 4,
+          "preview": "01a29e76-aec6-7327-8ae4-51c275861576",
+          "credits": 5,
+          "why": "closed, but embossed lettering on the marquee (no text allowed); not refined"
+        }
+      ]
+    },
+    "arcade-c": {
+      "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain mustard side panels #D9A441 in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, mustard #D9A441, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-dfa7-770b-a28e-d2a42e2c37c5",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bbc-1a08-73f0-a384-25de740cc88c",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 1505044,
+        "tris": 2902,
+        "texture": 2048,
+        "sha256": "96a2ff8e6f1023213c0af556cd0cf414f461ac26b6cc59c40a4f3f248c79b5d4"
+      },
+      "committed": {
+        "bytes": 150284,
+        "tris": 2902,
+        "texture": 1024,
+        "sha256": "35a15cdfda726d4b40495f8e1e0a6a9b1601b176663bf479de48649abc821a2f"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.7,
+          1.8,
+          0.8
+        ],
+        "scale": 1.6787,
+        "finalM": [
+          0.7,
+          1.595,
+          0.701
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the bright cyan marquee recoloured to mustard #D9A441, the variant's accent; the bright cyan screen recoloured to screen teal #22403E; the bright red buttons recoloured to coral #D0705A",
+        "why": "Meshy textured the marquee and screen bright cyan and the buttons bright red, outside the palette; a marquee in the screen's colour reads as one block with it",
+        "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                155,
+                195
+              ],
+              "minSaturation": 0.5,
+              "minValue": 0.3,
+              "uv": {
+                "min": [
+                  0.229,
+                  0
+                ],
+                "max": [
+                  0.448,
+                  0.066
+                ]
+              }
+            },
+            "to": "#D9A441",
+            "referenceValue": 0.92,
+            "maxShade": 1
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                155,
+                195
+              ],
+              "minSaturation": 0.5,
+              "minValue": 0.3
+            },
+            "to": "#22403E",
+            "referenceValue": 0.9,
+            "maxShade": 1
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                335,
+                12
+              ],
+              "minSaturation": 0.4,
+              "minValue": 0.2
+            },
+            "to": "#D0705A",
+            "referenceValue": 0.98,
+            "maxShade": 1
+          }
+        ]
+      },
+      "meshyGlbBytes": 1505044,
+      "promptSource": "art-direction.json"
+    },
+    "board-a": {
+      "prompt": "Stylized low-poly mobile whiteboard on wheels, a wide landscape-format blank cream writing surface #EFE6D4, about twice as wide as it is tall, in a charcoal metal frame #3A3A3C on two wheeled feet, a thin charcoal marker tray. Simple bevelled shapes, soft matte materials, warm office palette: cream #EFE6D4, charcoal #3A3A3C. Single object, centred, upright, real-world size about 2 x 0.5 x 1.9 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bbf-b388-77c1-839e-234d36d7c1e0",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bc0-fdac-74a7-9fb3-2c9fdf972352",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 2,
+      "raw": {
+        "bytes": 1886192,
+        "tris": 2661,
+        "texture": 2048,
+        "sha256": "7c144797d159e5847f09af1ba05a1483b84ac9fc3bd2d492c10637c33ea5dc59"
+      },
+      "committed": {
+        "bytes": 177932,
+        "tris": 2134,
+        "texture": 1024,
+        "sha256": "7d2bb898913cb8fc1801034b457fe2a47014f34651aadf1a6cff47d0145aa0a7"
+      },
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "frame": {
+        "w": 384,
+        "h": 512,
+        "anchorY": 416
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          2,
+          1.9,
+          0.5
+        ],
+        "scale": 1.4734,
+        "finalM": [
+          1.284,
+          1.403,
+          0.5
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the eight thin fins inside the marker tray removed; the tray and its front lip take one charcoal-grey texel of the tray's own colour; the red and grey smear on the writing surface behind the tray painted over in the surface's cream",
+        "why": "Meshy textured the tray's inner edges bright red and filled it with upright fins in noisy red, green and black, outside the cream and charcoal palette; the same red bled onto the board behind it",
+        "steps": [
+          {
+            "op": "dropComponent",
+            "match": {
+              "min": [
+                0.297,
+                0.538,
+                0.053
+              ],
+              "max": [
+                0.461,
+                0.558,
+                0.1225
+              ]
+            },
+            "tris": 527,
+            "components": 8
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 256,
+              "uv": {
+                "min": [
+                  0.8301,
+                  0.5352
+                ],
+                "max": [
+                  0.8574,
+                  0.6406
+                ]
+              }
+            },
+            "to": "#FDF6EB"
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.27,
+                0.525,
+                0.038
+              ],
+              "max": [
+                0.494,
+                0.562,
+                0.135
+              ]
+            },
+            "uv": [
+              0.1936,
+              0.7737
+            ],
+            "faces": 281
+          }
+        ]
+      },
+      "meshyGlbBytes": 1886192,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bb9-b03b-755d-996b-cb4f874450d0",
+          "refine": "01a29bbb-d88c-708a-add3-50847e2b6688",
+          "credits": 15,
+          "why": "small square board: fits at 0.78 x 1.16 m vs 2.0 x 1.9 m"
+        }
+      ]
+    },
+    "board-b": {
+      "prompt": "Stylized low-poly wall-mounted whiteboard, a wide landscape-format blank cream writing surface #EFE6D4, about twice as wide as it is tall, with a thin walnut frame #8A5A3B and an oak marker tray #C99A66 along the bottom, mounted flat on a back plate. Simple bevelled shapes, soft matte materials, warm office palette: cream #EFE6D4, walnut #8A5A3B, oak #C99A66. Single object, centred, upright, real-world size about 2 x 0.5 x 1.9 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bbf-bd04-7342-93bd-9eba6e36f677",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bc5-0d7d-719e-8155-1991c5cb59ec",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false,
+        "texturePrompt": "Clean, blank, flat matte cream #EFE6D4 whiteboard writing surface with no marks or smudges, thin walnut #8A5A3B frame, oak #C99A66 marker tray, charcoal #3A3A3C marker."
+      },
+      "seed": null,
+      "attempts": 2,
+      "raw": {
+        "bytes": 1934884,
+        "tris": 2959,
+        "texture": 2048,
+        "sha256": "a3bf89c72c5a51fb268743f320ea23921dec8f1a96afa4eaa7401a3d242e0025"
+      },
+      "committed": {
+        "bytes": 207272,
+        "tris": 2959,
+        "texture": 1024,
+        "sha256": "6b711d77c5217421820c9662e72f6b1d3f622e6bab89aacb25f585537c77b602"
+      },
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "frame": {
+        "w": 384,
+        "h": 512,
+        "anchorY": 416
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          2,
+          1.9,
+          0.5
+        ],
+        "scale": 2.1059,
+        "finalM": [
+          2,
+          1.358,
+          0.494
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the script-like lettering and the small boxed mark on the marker painted over in the marker body's white",
+        "why": "Meshy wrote on the marker; the style rules allow no text or logos",
+        "steps": [
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 250,
+              "uv": {
+                "min": [
+                  0.8887,
+                  0.9766
+                ],
+                "max": [
+                  0.9238,
+                  0.9961
+                ]
+              }
+            },
+            "to": "#FEFEFE"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 250,
+              "uv": {
+                "min": [
+                  0.5576,
+                  0.8164
+                ],
+                "max": [
+                  0.583,
+                  0.833
+                ]
+              }
+            },
+            "to": "#FEFEFE"
+          }
+        ]
+      },
+      "meshyGlbBytes": 1934884,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "retexture": {
+        "textureOnly": true,
+        "credits": 10,
+        "kept": "new",
+        "firstRefineTaskId": "01a29bc1-01ef-763c-9241-ae087f24027f",
+        "retextureTaskId": "01a29bc5-0d7d-719e-8155-1991c5cb59ec",
+        "why": "writing surface textured as a grey, smudged chalkboard"
+      },
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bb9-b8c8-70a7-b02d-5f679182f607",
+          "refine": "01a29bbb-dd6f-7079-abf2-1c0da6f455a6",
+          "credits": 15,
+          "why": "portrait door-like board: 1.16 m wide vs 2.0 m"
+        }
+      ]
+    },
+    "chair-a": {
+      "prompt": "Stylized low-poly office task chair with a five-star wheeled base, teal fabric seat and backrest #3F8F8A, charcoal frame and base #3A3A3C. Simple bevelled shapes, soft matte materials, warm office palette: muted teal #3F8F8A, charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.6 x 0.6 x 1.0 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-291f-713d-8684-6107177d596e",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bba-7ac6-7047-a249-49dbafeb3d0a",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2820676,
+        "tris": 3029,
+        "texture": 2048,
+        "sha256": "9d4401a559d55b4c098f96ba8863fb189da784fd0e65b0c831c26af5b2fa197f"
+      },
+      "committed": {
+        "bytes": 242540,
+        "tris": 2939,
+        "texture": 1024,
+        "sha256": "d823ed1059696f4fd6eb4b964d2851d1a918cd8efca273efbeca0ead8c1d4ce6"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.6,
+          1,
+          0.6
+        ],
+        "scale": 0.879,
+        "finalM": [
+          0.6,
+          0.836,
+          0.531
+        ]
+      },
+      "meshyGlbBytes": 2820676,
+      "promptSource": "art-direction.json"
+    },
+    "chair-b": {
+      "prompt": "Stylized low-poly office task chair with a five-star wheeled base, charcoal mesh seat and backrest and charcoal frame #3A3A3C. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.6 x 0.6 x 1.0 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-3125-724b-8c39-358dc1ec1a01",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bba-7fe0-71c6-afb9-73205a9b8bc2",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2397908,
+        "tris": 3009,
+        "texture": 2048,
+        "sha256": "d026ade6aecf036a1fc9b24042dab98bd990f8d7e52a228751f2fd038e43df51"
+      },
+      "committed": {
+        "bytes": 220704,
+        "tris": 2939,
+        "texture": 1024,
+        "sha256": "9e484e48f7d44a69ae640542ace530632eaabb23dccd88faa94db8421231ec38"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.6,
+          1,
+          0.6
+        ],
+        "scale": 1.0492,
+        "finalM": [
+          0.538,
+          1,
+          0.572
+        ]
+      },
+      "meshyGlbBytes": 2397908,
+      "promptSource": "art-direction.json"
+    },
+    "clock": {
+      "prompt": "Stylized low-poly round wall clock, oak wood rim #C99A66 around a plain cream face #EFE6D4 with two charcoal hands #3A3A3C and no numerals. The face is one solid closed disc with no holes, on a solid flat back. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, cream #EFE6D4, charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.4 x 0.05 x 0.4 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29e75-9fd3-7262-a5ba-9c0b29844467",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29e76-9781-7238-a406-9b2b050b75c3",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 2,
+      "raw": {
+        "bytes": 1827660,
+        "tris": 2738,
+        "texture": 2048,
+        "sha256": "64e3640d90a09ebf226753891608e578cb7cb3ac20f6177ba6e383fa3869415e"
+      },
+      "committed": {
+        "bytes": 205796,
+        "tris": 2738,
+        "texture": 1024,
+        "sha256": "e9310be80ba2f81b41e94467bc09dfe26f0f76b8a72ee464e5180bb5067dba28"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "mountHeightM": 1.8,
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.4,
+          0.4,
+          0.05
+        ],
+        "scale": 0.4192,
+        "finalM": [
+          0.4,
+          0.399,
+          0.009
+        ]
+      },
+      "meshyGlbBytes": 1827660,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bba-02b4-7243-834b-0f68c3ab4fd2",
+          "refine": "01a29bbc-23d0-76d2-bce0-7c59d967a10d",
+          "credits": 15,
+          "why": "see-through holes in the clock face, in the Meshy geometry itself"
+        }
+      ]
+    },
+    "coffee": {
+      "prompt": "Stylized low-poly coffee station: a waist-high oak wood base cabinet #C99A66 with two walnut doors #8A5A3B, wider than it is tall, with a small boxy charcoal espresso machine #3A3A3C and two cream cups #EFE6D4 standing on its top. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, cream #EFE6D4, oak #C99A66, walnut #8A5A3B. Single object, centred, upright, real-world size about 1 x 0.5 x 1.1 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bc0-3abf-70a4-a7b1-58dad3e5dcec",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bc2-64d1-7384-a77e-e53d006397f1",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 3,
+      "raw": {
+        "bytes": 2003168,
+        "tris": 2714,
+        "texture": 2048,
+        "sha256": "928c6b08df9d1a1738e0a6a128fd27745c9afacadd57748daf210db5661d91c5"
+      },
+      "committed": {
+        "bytes": 188072,
+        "tris": 2716,
+        "texture": 1024,
+        "sha256": "905df8a9c8a2c8c344c5ce0a0b5dc9b6257e43950714e9454532ec28b95b8884"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          1,
+          1.1,
+          0.5
+        ],
+        "scale": 0.899,
+        "finalM": [
+          0.668,
+          0.857,
+          0.5
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the near-black texels on the back, both sides and the top of the upper cabinet repainted in its wood colour; the slit between the right side wall and the upper cabinet closed with a wood quad",
+        "why": "Meshy left black gashes on the back of the upper cabinet (seen at 180 and 270 degrees) and a see-through slit above the right side wall (seen at 270 degrees)",
+        "steps": [
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 100,
+              "uv": {
+                "min": [
+                  0.7391,
+                  0.7399
+                ],
+                "max": [
+                  0.8224,
+                  1
+                ]
+              }
+            },
+            "to": "#9B643D"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 100,
+              "uv": {
+                "min": [
+                  0.5295,
+                  0.0488
+                ],
+                "max": [
+                  0.6819,
+                  0.1324
+                ]
+              }
+            },
+            "to": "#9B643D"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 100,
+              "uv": {
+                "min": [
+                  0.5885,
+                  0.7399
+                ],
+                "max": [
+                  0.6033,
+                  1
+                ]
+              }
+            },
+            "to": "#9B643D"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 100,
+              "uv": {
+                "min": [
+                  0.2753,
+                  0.0376
+                ],
+                "max": [
+                  0.2901,
+                  0.1209
+                ]
+              }
+            },
+            "to": "#9B643D"
+          },
+          {
+            "op": "addQuad",
+            "corners": [
+              [
+                0.308,
+                0.645,
+                -0.21
+              ],
+              [
+                0.308,
+                0.645,
+                0.127
+              ],
+              [
+                0.308,
+                0.668,
+                0.127
+              ],
+              [
+                0.308,
+                0.668,
+                -0.21
+              ]
+            ],
+            "uv": [
+              0.79,
+              0.88
+            ]
+          }
+        ]
+      },
+      "meshyGlbBytes": 2003168,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bba-563b-7050-8f38-cd2e37e1fbb8",
+          "credits": 5,
+          "why": "espresso machine only, no counter; long side along depth"
+        },
+        {
+          "attempt": 2,
+          "preview": "01a29bbd-ccbd-721e-8033-bbffbb6f994f",
+          "credits": 5,
+          "why": "espresso machine only again, no counter"
+        }
+      ]
+    },
+    "cooler": {
+      "prompt": "Stylized low-poly office water cooler, cream body #EFE6D4 with a pale-blue water bottle #A9CFE0 upside down on top and a small charcoal tap #3A3A3C. Simple bevelled shapes, soft matte materials, warm office palette: cream #EFE6D4, pale blue #A9CFE0, charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.35 x 0.35 x 1.3 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bba-0c18-705a-ae8d-848b88cd1017",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bbd-d87c-759f-a98d-2ef0a73ca894",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 1373988,
+        "tris": 3107,
+        "texture": 2048,
+        "sha256": "1c336acb98a4902796df6127c17abc56d0dd98f8036cef9984da923363934faa"
+      },
+      "committed": {
+        "bytes": 146900,
+        "tris": 2940,
+        "texture": 1024,
+        "sha256": "74fdf7fa1f8e0553a759c7745b92b20911c2edf8e40a3eaeab8828f2dedb055e"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.35,
+          1.3,
+          0.35
+        ],
+        "scale": 1.3104,
+        "finalM": [
+          0.348,
+          1.246,
+          0.35
+        ]
+      },
+      "meshyGlbBytes": 1373988,
+      "promptSource": "art-direction.json"
+    },
+    "desk-a": {
+      "prompt": "Stylized low-poly office desk with a single flat-screen monitor and keyboard, oak wood top #C99A66 and charcoal metal legs #3A3A3C, monitor screen flat screen-teal #22403E. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, charcoal #3A3A3C, screen teal #22403E. Single object, centred, upright, real-world size about 1.2 x 0.7 x 0.75 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb8-ffdd-76e0-8b4b-a0bcf959de6a",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bba-5b18-72fe-9f6c-dee8243ebde4",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2903308,
+        "tris": 2671,
+        "texture": 2048,
+        "sha256": "add48d1c836f2136dbdc8e153a08f27ca8d9c1b207ac1eb0908ffa8ee9162d2b"
+      },
+      "committed": {
+        "bytes": 282968,
+        "tris": 2425,
+        "texture": 1024,
+        "sha256": "45cd05f177516334b9c8c545e1524c533bd0357ec60f9839a70d69d8e1926af2"
+      },
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          1.2,
+          1.1,
+          0.7
+        ],
+        "scale": 1.2668,
+        "finalM": [
+          1.2,
+          0.941,
+          0.589
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the bright cyan monitor screen recoloured to screen teal #22403E; the small tablet and the thin piece lying beside it removed from the desktop",
+        "why": "Meshy textured the screen bright cyan, outside the palette, and added desktop clutter the style rules exclude",
+        "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                150,
+                195
+              ],
+              "minSaturation": 0.4,
+              "minValue": 0.3
+            },
+            "to": "#22403E",
+            "referenceValue": 0.9,
+            "maxShade": 1
+          },
+          {
+            "op": "dropComponent",
+            "match": {
+              "min": [
+                -0.49,
+                0.535,
+                -0.15
+              ],
+              "max": [
+                -0.29,
+                0.58,
+                0.21
+              ]
+            },
+            "components": 2,
+            "tris": 246
+          }
+        ]
+      },
+      "meshyGlbBytes": 2903308,
+      "promptSource": "art-direction.json"
+    },
+    "desk-b": {
+      "prompt": "Stylized low-poly office desk with a single flat-screen monitor and keyboard, cream laminate top #EFE6D4 and oak wood legs #C99A66, monitor screen flat screen-teal #22403E. Simple bevelled shapes, soft matte materials, warm office palette: cream #EFE6D4, oak #C99A66, screen teal #22403E. Single object, centred, upright, real-world size about 1.2 x 0.7 x 0.75 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-08e7-752a-8e77-74331d71f999",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bba-710a-7552-b119-ad76d640ba79",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2641196,
+        "tris": 2639,
+        "texture": 2048,
+        "sha256": "72fbcef2a4000559cea9431f2a8c09db3b8fbe580d7a7462a9ba7c439af81ee8"
+      },
+      "committed": {
+        "bytes": 206992,
+        "tris": 1868,
+        "texture": 1024,
+        "sha256": "7ba97d6af100d752848bcfe91cef5413f5ded82b08299c27b13434d80aad7ac1"
+      },
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          1.2,
+          1.1,
+          0.7
+        ],
+        "scale": 1.2635,
+        "finalM": [
+          1.2,
+          0.868,
+          0.686
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the mint monitor screen recoloured to screen teal #22403E; the two pen cups with their pencils and the desktop organiser box removed; the logo on the monitor chin and the mark the pen cups left on the desktop painted over",
+        "why": "Meshy textured the screen mint green, outside the palette, added desktop clutter and put a logo on the monitor, which the style rules exclude",
+        "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                140,
+                185
+              ],
+              "minSaturation": 0.3,
+              "minValue": 0.3
+            },
+            "to": "#22403E",
+            "referenceValue": 0.7,
+            "maxShade": 1
+          },
+          {
+            "op": "dropComponent",
+            "match": {
+              "min": [
+                -0.49,
+                0.42,
+                -0.23
+              ],
+              "max": [
+                -0.31,
+                0.63,
+                -0.05
+              ]
+            },
+            "components": 22,
+            "tris": 707
+          },
+          {
+            "op": "dropComponent",
+            "match": {
+              "min": [
+                0.28,
+                0.44,
+                -0.35
+              ],
+              "max": [
+                0.53,
+                0.56,
+                -0.13
+              ]
+            },
+            "components": 1,
+            "tris": 64
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 190,
+              "uv": {
+                "min": [
+                  0.1211,
+                  0.1587
+                ],
+                "max": [
+                  0.1372,
+                  0.1777
+                ]
+              }
+            },
+            "to": "#C4C5C5"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 256,
+              "uv": {
+                "min": [
+                  0.209,
+                  0.4443
+                ],
+                "max": [
+                  0.2432,
+                  0.4775
+                ]
+              }
+            },
+            "to": "#F5DBBC"
+          }
+        ]
+      },
+      "meshyGlbBytes": 2641196,
+      "promptSource": "art-direction.json"
+    },
+    "desk-c": {
+      "prompt": "Stylized low-poly sit-stand office desk lowered to sitting height, with a single flat-screen monitor and keyboard, walnut wood top #8A5A3B on a charcoal metal frame #3A3A3C with a slim column under each end, monitor screen flat screen-teal #22403E. Simple bevelled shapes, soft matte materials, warm office palette: walnut #8A5A3B, charcoal #3A3A3C, screen teal #22403E. Single object, centred, upright, real-world size about 1.2 x 0.7 x 0.75 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-1377-778e-9870-2193026a9191",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bba-75ed-7174-8a2e-338f1710af2a",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2773892,
+        "tris": 2596,
+        "texture": 2048,
+        "sha256": "1922e6fe044d7ec6e3e7e337fe74e338c46a55510ece24855da67295395da2a5"
+      },
+      "committed": {
+        "bytes": 260548,
+        "tris": 2596,
+        "texture": 1024,
+        "sha256": "b2eee7bd84e7fd72b5b4cd98140d7987ef499555771b1c8af481a120b29b4065"
+      },
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          1.2,
+          1.1,
+          0.7
+        ],
+        "scale": 1.0053,
+        "finalM": [
+          0.954,
+          0.881,
+          0.7
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the pale teal monitor screen recoloured to screen teal #22403E",
+        "why": "Meshy textured the screen pale teal, outside the palette",
+        "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                150,
+                200
+              ],
+              "minSaturation": 0.25,
+              "minValue": 0.45
+            },
+            "to": "#22403E",
+            "referenceValue": 0.8,
+            "maxShade": 1
+          }
+        ]
+      },
+      "meshyGlbBytes": 2773892,
+      "promptSource": "art-direction.json"
+    },
+    "lamp": {
+      "prompt": "Stylized low-poly floor lamp, slim charcoal metal stem #3A3A3C on a round charcoal base, a drum shade in cream #EFE6D4. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, cream #EFE6D4. Single object, centred, upright, real-world size about 0.4 x 0.4 x 1.6 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-fa44-74fb-a2b4-9a92bc0e136f",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bbb-ebe2-7157-8818-b1d682e97764",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 2,
+      "raw": {
+        "bytes": 1649108,
+        "tris": 2975,
+        "texture": 2048,
+        "sha256": "7b01b23c1b4eceb6c674b00cf88b9187ffc963dd62ced3d4de183cf95eba111c"
+      },
+      "committed": {
+        "bytes": 158656,
+        "tris": 2654,
+        "texture": 1024,
+        "sha256": "1743cc398be3e1b1058c069195a6d777dc26e1d595127aaeb9463c7d6ddeef7c"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "fit height",
+        "targetM": [
+          0.4,
+          1.6,
+          0.4
+        ],
+        "scale": 1.6813,
+        "finalM": [
+          0.502,
+          1.6,
+          0.508
+        ],
+        "why": "fit the 1.6 m height; the floor cable that used to widen the bounds is removed (localEdit)"
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "floor-cable component (321 triangles) removed and the model recentred before optimize",
+        "why": "the cable pulled the anchor off the visible base",
+        "steps": [
+          {
+            "op": "dropComponent",
+            "match": {
+              "belowY": 0.05,
+              "reachesX": -0.4
+            },
+            "tris": 321
+          }
+        ]
+      },
+      "meshyGlbBytes": 1649108,
+      "promptSource": "art-direction.json",
+      "discarded": [
+        {
+          "attempt": 2,
+          "preview": "01a29bbf-c8fc-7594-b4a0-e85a9882cdfd",
+          "credits": 5,
+          "why": "floor cable again despite 'no cable'; attempt 1 kept and fitted by height instead"
+        }
+      ]
+    },
+    "libseat-a": {
+      "prompt": "Stylized low-poly reading armchair, chunky upholstered armchair in mustard fabric #D9A441 on short walnut legs #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: mustard #D9A441, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.8 x 0.8 x 0.9 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-96f6-71f2-837b-fa87ca458d87",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bbb-ce5b-76df-b7b1-fee6d123fd61",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2732568,
+        "tris": 2987,
+        "texture": 2048,
+        "sha256": "d3a8a249d3b14b9cf06c9209f656716af3ac6767995c458fc21badd98300fc78"
+      },
+      "committed": {
+        "bytes": 168944,
+        "tris": 2987,
+        "texture": 1024,
+        "sha256": "454782c07e324b48485e82a0cf0929067b60342543b8a4eadf922061625a5421"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.8,
+          0.9,
+          0.8
+        ],
+        "scale": 0.8372,
+        "finalM": [
+          0.598,
+          0.643,
+          0.8
+        ]
+      },
+      "meshyGlbBytes": 2732568,
+      "promptSource": "art-direction.json"
+    },
+    "libseat-b": {
+      "prompt": "Stylized low-poly beanbag reading seat, soft rounded beanbag in muted teal fabric #3F8F8A with a gentle seat dip. Simple bevelled shapes, soft matte materials, warm office palette: muted teal #3F8F8A. Single object, centred, upright, real-world size about 0.8 x 0.8 x 0.9 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-a7b0-704f-b8a1-9e63939ddec0",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bbb-d381-706d-8d44-39c510c53ff0",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2382724,
+        "tris": 3155,
+        "texture": 2048,
+        "sha256": "d247417db45ce34c5a1ae53f8897df2f83030f8801a6ffcb0c117c0a296fc515"
+      },
+      "committed": {
+        "bytes": 130200,
+        "tris": 2939,
+        "texture": 1024,
+        "sha256": "65ca0ec55cee2943479ef1a1b4a9c6f973471ae14bbc04f0ac99deef4739f4b5"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.8,
+          0.9,
+          0.8
+        ],
+        "scale": 0.8363,
+        "finalM": [
+          0.784,
+          0.476,
+          0.8
+        ]
+      },
+      "meshyGlbBytes": 2382724,
+      "promptSource": "art-direction.json"
+    },
+    "plant": {
+      "prompt": "Stylized low-poly potted floor plant with a few large monstera-like leaves #5F9A5A in a round walnut pot #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: leaf green #5F9A5A, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.5 x 0.5 x 1.2 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-e891-74bd-a438-ad98526da544",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bba-bfa0-7378-b5c9-608079624363",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2198508,
+        "tris": 2759,
+        "texture": 2048,
+        "sha256": "b0bd121d4f7015b705d83ad73061a7d6ca7b2f6abb98b4bd7dfbced9573a341d"
+      },
+      "committed": {
+        "bytes": 193584,
+        "tris": 2759,
+        "texture": 1024,
+        "sha256": "c2a4d369b0d2747e03c6c916b7475b3003dea9865deac0be12da509340f614bc"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.5,
+          1.2,
+          0.5
+        ],
+        "scale": 0.9225,
+        "finalM": [
+          0.439,
+          0.878,
+          0.5
+        ]
+      },
+      "meshyGlbBytes": 2198508,
+      "promptSource": "art-direction.json"
+    },
+    "rug": {
+      "prompt": "Stylized low-poly rectangular low-pile rug, muted teal field #3F8F8A with a plain cream border #EFE6D4. Simple bevelled shapes, soft matte materials, warm office palette: muted teal #3F8F8A, cream #EFE6D4. Single object, centred, lying flat, real-world size about 1.5 x 2 x 0.02 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-f176-7068-95b9-e2483066480e",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bbc-1ef9-77ed-97f5-5397f6f90eae",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 1130592,
+        "tris": 2694,
+        "texture": 2048,
+        "sha256": "5fa73182e9807f0f435336cfc0a02ad297b7a9864b4cef6a4bb00852e812effe"
+      },
+      "committed": {
+        "bytes": 172080,
+        "tris": 2694,
+        "texture": 1024,
+        "sha256": "cb1d530f3e7b287dcb09ab3ab1ef5292e755c01855f4f448c582993bab367ad9"
+      },
+      "footprint": {
+        "w": 2,
+        "d": 2
+      },
+      "frame": {
+        "w": 512,
+        "h": 256,
+        "anchorY": 128
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]; height set to spec",
+        "targetM": [
+          1.5,
+          0.02,
+          2
+        ],
+        "scale": 2.1059,
+        "finalM": [
+          1.247,
+          0.02,
+          2
+        ],
+        "rotateXDeg": -90,
+        "rotateYDeg": 90,
+        "why": "Meshy output stands upright; lay it flat and put the long side along the 2 m depth; flat item, so its height is set to the 0.02 m spec (Y only)"
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "dark texels repainted to the field teal; normals that opposed their face realigned",
+        "why": "dark blotch in one corner, and dark specks where inverted normals shaded slivers black",
+        "steps": [
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 140
+            },
+            "to": "#62AE99"
+          },
+          {
+            "op": "alignNormals"
+          }
+        ]
+      },
+      "meshyGlbBytes": 1130592,
+      "promptSource": "art-direction.json",
+      "retexture": {
+        "textureOnly": true,
+        "credits": 10,
+        "kept": "old",
+        "firstRefineTaskId": "01a29bbc-1ef9-77ed-97f5-5397f6f90eae",
+        "retextureTaskId": "01a29bc5-165f-76db-980c-1a66228ffbbb",
+        "why": "dark blotch in one corner",
+        "whyKept": "the re-texture dropped the cream border and washed the teal out; the original matches the spec apart from the corner blotch"
+      }
+    },
+    "shelf-a": {
+      "prompt": "Stylized low-poly tall bookshelf for a library wall, walnut wood frame #8A5A3B with five shelves fully packed with simple block books in muted teal #3F8F8A, coral #D0705A and mustard #D9A441. Simple bevelled shapes, soft matte materials, warm office palette: walnut #8A5A3B, muted teal #3F8F8A, coral #D0705A, mustard #D9A441. Single object, centred, upright, real-world size about 1 x 0.4 x 2 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-5f82-7362-9ead-56b872a0823d",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bba-8ef3-7546-b430-8bed3e0ace9f",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 2300364,
+        "tris": 2990,
+        "texture": 2048,
+        "sha256": "0c7ee150be072d52c3e722280a4c0fdde8235952298c3689761ccffbbd42b827"
+      },
+      "committed": {
+        "bytes": 208656,
+        "tris": 2990,
+        "texture": 1024,
+        "sha256": "664b0eb0371469780a5354e7cc82816d58e6755edff0420e13aebd1cc4046cee"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          1,
+          2,
+          0.4
+        ],
+        "scale": 2.0687,
+        "finalM": [
+          0.756,
+          1.966,
+          0.4
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "each of the 25 books takes one flat colour: a single texel of its own spine colour",
+        "why": "Meshy painted lettering-like marks and bands on the spines and emblems on the covers; the style rules allow no text or logos",
+        "steps": [
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.33,
+                1.545,
+                -0.16
+              ],
+              "max": [
+                -0.2735,
+                1.79,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9241,
+              0.4875
+            ],
+            "faces": 120
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2805,
+                1.545,
+                -0.16
+              ],
+              "max": [
+                -0.2215,
+                1.79,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8899,
+              0.8284
+            ],
+            "faces": 124
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2235,
+                1.545,
+                -0.16
+              ],
+              "max": [
+                -0.1655,
+                1.79,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8069,
+              0.0793
+            ],
+            "faces": 131
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.1725,
+                1.545,
+                -0.16
+              ],
+              "max": [
+                -0.1195,
+                1.79,
+                0.115
+              ]
+            },
+            "uv": [
+              0.177,
+              0.0071
+            ],
+            "faces": 103
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1075,
+                1.176,
+                -0.16
+              ],
+              "max": [
+                0.1525,
+                1.43,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8625,
+              0.3293
+            ],
+            "faces": 84
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1514,
+                1.176,
+                -0.16
+              ],
+              "max": [
+                0.2005,
+                1.43,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8059,
+              0.0793
+            ],
+            "faces": 88
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1999,
+                1.176,
+                -0.16
+              ],
+              "max": [
+                0.2456,
+                1.43,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9905,
+              0.0032
+            ],
+            "faces": 89
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.2415,
+                1.176,
+                -0.16
+              ],
+              "max": [
+                0.298,
+                1.43,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9612,
+              0.4553
+            ],
+            "faces": 90
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.33,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.2655,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9729,
+              0.428
+            ],
+            "faces": 109
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2695,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.2115,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.2561,
+              0.0051
+            ],
+            "faces": 109
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2195,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.1645,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9788,
+              0.3069
+            ],
+            "faces": 92
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.1675,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.1125,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8167,
+              0.3293
+            ],
+            "faces": 92
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.1195,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.0625,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9241,
+              0.4768
+            ],
+            "faces": 112
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.0705,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.0175,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8059,
+              0.0793
+            ],
+            "faces": 111
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.0825,
+                0.585,
+                -0.16
+              ],
+              "max": [
+                0.1527,
+                0.868,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9241,
+              0.4573
+            ],
+            "faces": 120
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1514,
+                0.585,
+                -0.16
+              ],
+              "max": [
+                0.2245,
+                0.868,
+                0.115
+              ]
+            },
+            "uv": [
+              0.3362,
+              0.1702
+            ],
+            "faces": 120
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.2255,
+                0.585,
+                -0.16
+              ],
+              "max": [
+                0.298,
+                0.868,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8167,
+              0.3303
+            ],
+            "faces": 116
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.341,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                -0.277,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9944,
+              0.0276
+            ],
+            "faces": 103
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2805,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                -0.2145,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9163,
+              0.4954
+            ],
+            "faces": 126
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2155,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                -0.1605,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8167,
+              0.3293
+            ],
+            "faces": 118
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.159,
+                0.162,
+                -0.065
+              ],
+              "max": [
+                -0.057,
+                0.478,
+                0.142
+              ]
+            },
+            "uv": [
+              0.9905,
+              0.0032
+            ],
+            "faces": 118
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.077,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                0.1305,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.4436,
+              0.0491
+            ],
+            "faces": 116
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1295,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                0.1715,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.7834,
+              0.0461
+            ],
+            "faces": 105
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1685,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                0.2285,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.2102,
+              0.0471
+            ],
+            "faces": 136
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.2255,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                0.282,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.801,
+              0.8723
+            ],
+            "faces": 112
+          }
+        ]
+      },
+      "meshyGlbBytes": 2300364,
+      "promptSource": "art-direction.json"
+    },
+    "shelf-b": {
+      "prompt": "Stylized low-poly tall bookshelf for a library wall, walnut wood frame #8A5A3B with five shelves half-filled with simple block books in muted teal #3F8F8A and mustard #D9A441, and one small potted plant #5F9A5A on a middle shelf. Simple bevelled shapes, soft matte materials, warm office palette: walnut #8A5A3B, muted teal #3F8F8A, mustard #D9A441, leaf green #5F9A5A. Single object, centred, upright, real-world size about 1 x 0.4 x 2 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bbd-b1c6-77a8-9bd9-509400567598",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bc0-2bdd-74c9-85cb-692fc8c8f4d5",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 2,
+      "raw": {
+        "bytes": 3230348,
+        "tris": 2874,
+        "texture": 2048,
+        "sha256": "7c8b72e521006e45669db5012bda40714a2a5d7a3847c844dff6c0fe9f56e9f4"
+      },
+      "committed": {
+        "bytes": 292068,
+        "tris": 2874,
+        "texture": 1024,
+        "sha256": "2530eda1575ca67ffcfb4f3e3dcaf96add0ba4a0e1688c592cd92cc5a50345ee"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          1,
+          2,
+          0.4
+        ],
+        "scale": 2.1027,
+        "finalM": [
+          0.975,
+          2,
+          0.397
+        ]
+      },
+      "meshyGlbBytes": 3230348,
+      "promptSource": "art-direction.json",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bb9-6a28-72e0-a490-7dacced3e4aa",
+          "refine": "01a29bba-9371-779a-8962-f4fd521d3fa3",
+          "credits": 15,
+          "why": "narrow tower: fits at 0.44 m wide vs 1.0 m"
+        }
+      ]
+    },
+    "shelf-c": {
+      "prompt": "Stylized low-poly tall open bookshelf for a library wall, as wide as a person's outstretched arms, oak wood frame and five shelves #C99A66 filled with simple block books in coral #D0705A and muted teal #3F8F8A. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, coral #D0705A, muted teal #3F8F8A. Single object, centred, upright, real-world size about 1 x 0.4 x 2 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29e41-69f0-775a-98e3-61d76b4a841c",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29e44-4ec8-77ae-bc44-d98f55bbabaf",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 4,
+      "raw": {
+        "bytes": 2681792,
+        "tris": 3000,
+        "texture": 2048,
+        "sha256": "1e303f730ae8305fae1b4765dabad8c182dd39778cc962cc4f395d85ac62abf5"
+      },
+      "committed": {
+        "bytes": 222952,
+        "tris": 3000,
+        "texture": 1024,
+        "sha256": "1a45d179696565fb42bde159df92aebf7b998ccf2340000480d5436323ae5c42"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 448,
+        "anchorY": 384
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          1,
+          2,
+          0.4
+        ],
+        "scale": 2.1037,
+        "finalM": [
+          0.829,
+          2,
+          0.365
+        ]
+      },
+      "meshyGlbBytes": 2681792,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bb9-8cd4-714c-8ec0-57d3438388ad",
+          "refine": "01a29bba-9c7c-770d-9b96-1fe3d3c3d523",
+          "credits": 15,
+          "why": "leaning ladder makes it depth-bound: 0.48 x 1.33 m vs 1.0 x 2.0 m"
+        },
+        {
+          "attempt": 2,
+          "preview": "01a29bbd-bb6c-7635-a860-fa76cb4916a7",
+          "credits": 5,
+          "why": "closed box with a loose ladder; depth-bound to 0.31 x 0.71 m"
+        },
+        {
+          "attempt": 3,
+          "preview": "01a29bc0-4493-7313-a3e7-2a4ffc0372c8",
+          "credits": 5,
+          "why": "floating shelf with a rod hanging below it; not refined; regeneration allowance used, asking BillW"
+        }
+      ],
+      "variantChange": {
+        "dropped": "rolling ladder",
+        "why": "the leaning ladder broke the 1.0 x 0.4 x 2.0 m fit in attempts 1-3",
+        "approvedBy": "BillW on Chorus task ae4e0797 (comment 5bd5c1ac, 2026-12-22)"
+      }
+    },
+    "wait-a": {
+      "prompt": "Stylized low-poly round stool for waiting beside a desk, round oak wood seat #C99A66 on three simple walnut legs #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.5 x 0.5 x 0.45 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bbd-c363-77de-b3d2-de556185fc5c",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bc0-30c2-75a8-8bcf-7f7580971d86",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 2,
+      "raw": {
+        "bytes": 2699556,
+        "tris": 3028,
+        "texture": 2048,
+        "sha256": "2f15ca75dc9025091ff80655142c884bb06d29247dd238cf02ec4afbac89ccd3"
+      },
+      "committed": {
+        "bytes": 204332,
+        "tris": 2939,
+        "texture": 1024,
+        "sha256": "5026c54eb5f7f8408a40745eeed3a7f71096f690aa3c82c5b4ffe9570fb5fc27"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 256,
+        "anchorY": 190
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.5,
+          0.45,
+          0.5
+        ],
+        "scale": 0.4738,
+        "finalM": [
+          0.358,
+          0.45,
+          0.355
+        ]
+      },
+      "meshyGlbBytes": 2699556,
+      "promptSource": "art-direction.json",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bb9-3979-76d2-bee6-df4f91db42a0",
+          "refine": "01a29bba-8502-736b-a845-bd7b17bada36",
+          "credits": 15,
+          "why": "tall bar stool; at 0.45 m high it is only 0.30 m wide"
+        }
+      ]
+    },
+    "wait-b": {
+      "prompt": "Stylized low-poly small round pouf seat for waiting beside a desk, soft coral fabric #D0705A. Simple bevelled shapes, soft matte materials, warm office palette: coral #D0705A. Single object, centred, upright, real-world size about 0.5 x 0.5 x 0.45 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "negativePrompt": null,
+      "preview": {
+        "model": "meshy-t2.5",
+        "targetPolycount": 3000,
+        "taskId": "01a29bb9-430a-74c7-a838-fe568fa7a736",
+        "credits": 5,
+        "topology": "triangle"
+      },
+      "refine": {
+        "model": "meshy-7",
+        "taskId": "01a29bba-8a0e-706f-bb92-07fafc7ae6e5",
+        "credits": 10,
+        "textureResolution": "2k",
+        "enablePbr": false
+      },
+      "seed": null,
+      "attempts": 1,
+      "raw": {
+        "bytes": 1723032,
+        "tris": 3154,
+        "texture": 2048,
+        "sha256": "b4b65ebd73c301afbef5f07a5de4feaa41f25d0b152be415044160b54155c69e"
+      },
+      "committed": {
+        "bytes": 103764,
+        "tris": 2940,
+        "texture": 1024,
+        "sha256": "6b2ff3022d81939578641c867f3b066b727e78a4228ce1a71a7cb0d97bf4a24a"
+      },
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "frame": {
+        "w": 256,
+        "h": 256,
+        "anchorY": 190
+      },
+      "sizing": {
+        "method": "uniform fit inside [w, h, d]",
+        "targetM": [
+          0.5,
+          0.45,
+          0.5
+        ],
+        "scale": 0.5257,
+        "finalM": [
+          0.5,
+          0.215,
+          0.499
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the bright red pouf recoloured to coral #D0705A, keeping its shading",
+        "why": "Meshy textured the pouf bright red, outside the palette",
+        "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                340,
+                15
+              ],
+              "minSaturation": 0.4,
+              "minValue": 0.5
+            },
+            "to": "#D0705A",
+            "referenceValue": 0.9882,
+            "maxShade": 1
+          }
+        ]
+      },
+      "meshyGlbBytes": 1723032,
+      "promptSource": "art-direction.json"
+    }
+  },
+  "creditsBreakdown": {
+    "styleMock": 50,
+    "pipelineRun": 475,
+    "defectFixes": 45
+  }
+}

@@ -1,0 +1,107 @@
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { NextRequest } from "next/server";
+import pg from "pg";
+import type { z } from "zod";
+import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { ALL_PERMISSIONS } from "@/lib/authz/types";
+import type { AgentAuthContext, UserAuthContext } from "@/types/auth";
+import { PrismaClient } from "../../../generated/prisma/client";
+
+export async function migrationSql(): Promise<{ name: string; sql: string }[]> {
+  const names = (await readdir("prisma/migrations")).filter((name) => /^\d/.test(name)).sort();
+  return Promise.all(names.map(async (name) => ({ name, sql: await readFile(join("prisma/migrations", name, "migration.sql"), "utf8") })));
+}
+
+/** The real Prisma engine on an in-memory PostgreSQL with every migration applied. */
+export async function startDatabase() {
+  const database = new PGlite();
+  for (const { sql } of await migrationSql()) await database.exec(sql);
+  const directory = await mkdtemp(join(tmpdir(), "chorus-design-db-"));
+  const server = new PGLiteSocketServer({ db: database, path: join(directory, ".s.PGSQL.5432") });
+  await server.start();
+  const pool = new pg.Pool({ host: directory, port: 5432, database: "postgres", user: "postgres", max: 1 });
+  const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+  const stop = async () => {
+    await db.$disconnect();
+    await pool.end();
+    await server.stop();
+    await database.close();
+    await rm(directory, { recursive: true, force: true });
+  };
+  return { db, stop };
+}
+
+const LONG_TEXT = "Build the linked design; the builder follows the pinned snapshot. ".repeat(4);
+
+/** A company with one private project, its admin, an outsider, and helpers to add the rest. */
+export async function createWorld(db: PrismaClient) {
+  const { uuid: companyUuid } = await db.company.create({ data: { name: "design" } });
+  const newUser = async (name: string): Promise<UserAuthContext> => {
+    const { uuid } = await db.user.create({ data: { companyUuid, oidcSub: `${name}-${companyUuid}`, name } });
+    return { type: "user", companyUuid, actorUuid: uuid, designer: true } as UserAuthContext;
+  };
+  const person = await newUser("person");
+  const outsider = await newUser("outsider");
+  const newProject = async (name: string) => {
+    const { uuid } = await db.project.create({ data: { companyUuid, name, visibility: "private", createdByUuid: person.actorUuid } });
+    await db.projectMember.create({ data: { companyUuid, projectUuid: uuid, userUuid: person.actorUuid, role: "admin" } });
+    return uuid;
+  };
+  const projectUuid = await newProject("project");
+  await db.designPluginConfig.create({ data: { companyUuid, providerId: "fake", enabled: true, config: {}, updatedByUuid: person.actorUuid } });
+
+  /** `stored` defaults to what assigning these roles stores; pass [] for an agent that predates a preset change. */
+  const newAgent = async (name: string, roles: string[], stored: string[] = assignedPermissions(roles)): Promise<AgentAuthContext> => {
+    const { uuid } = await db.agent.create({ data: { companyUuid, ownerUuid: person.actorUuid, name, roles, permissions: stored } });
+    return {
+      type: "agent", companyUuid, actorUuid: uuid, ownerUuid: person.actorUuid, agentName: name,
+      roles: roles as AgentAuthContext["roles"], permissions: [...computeEffectivePermissions(roles, stored)],
+    };
+  };
+  const newIdea = async (over: { includesUi?: boolean | null; includesUiSetByType?: string; title?: string } = {}) =>
+    (await db.idea.create({ data: {
+      companyUuid, projectUuid, title: "Idea", status: "elaborated", elaborationStatus: "resolved", createdByUuid: person.actorUuid, ...over,
+    } })).uuid;
+  const newProposal = async (inputUuids: string[], over: { inputType?: string; status?: string } = {}) =>
+    (await db.proposal.create({ data: {
+      companyUuid, projectUuid, title: "Proposal", inputType: "idea", inputUuids, createdByUuid: person.actorUuid, createdByType: "user",
+      documentDrafts: [{ uuid: "d1", type: "prd", title: "PRD", content: LONG_TEXT }],
+      taskDrafts: [{ uuid: "t1", title: "Build", description: "d", acceptanceCriteriaItems: [{ description: "works" }] }], ...over,
+    } })).uuid;
+
+  return { companyUuid, projectUuid, person, outsider, newProject, newAgent, newIdea, newProposal };
+}
+export type World = Awaited<ReturnType<typeof createWorld>>;
+
+/** An agent with every permission there is. */
+export const adminAgent = (world: World) => world.newAgent("Admin", ["admin_agent"], [...ALL_PERMISSIONS]);
+
+type RouteHandler = (request: NextRequest, context: { params: Promise<never> }) => Promise<Response>;
+
+export async function callRoute(handler: unknown, params: Record<string, string>, body?: unknown, method = "POST") {
+  const request = new NextRequest("http://chorus.test/api", { method, ...(body !== undefined && { body: JSON.stringify(body) }) });
+  const response = await (handler as RouteHandler)(request, { params: Promise.resolve(params as never) });
+  return { status: response.status, body: await response.json() };
+}
+
+type ToolHandler = (input: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+/** Registers MCP tools on a stub server and returns a caller for them. */
+export function mcpTools(register: (server: never) => void) {
+  const handlers = new Map<string, ToolHandler>();
+  register({
+    registerTool: (name: string, { inputSchema }: { inputSchema: z.ZodType<Record<string, unknown>> }, handler: ToolHandler) => {
+      handlers.set(name, (input) => handler(inputSchema.parse(input)));
+    },
+  } as never);
+  const call = async (name: string, input: Record<string, unknown>) => {
+    const { content, isError } = await handlers.get(name)!(input);
+    return { isError: isError ?? false, text: content[0].text };
+  };
+  return { names: [...handlers.keys()], call };
+}

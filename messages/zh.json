@@ -736,6 +736,8 @@
     "basicInfo": "基本信息",
     "projectName": "项目名称",
     "description": "描述",
+    "doneVisibleDays": "已完成任务在看板上的保留天数",
+    "doneVisibleDaysHint": "请输入 0 到 {max} 之间的整数。设为 0 可始终显示已完成的任务。",
     "saveChanges": "保存更改",
     "saving": "保存中...",
     "saveSuccess": "项目已更新",
@@ -1143,7 +1145,11 @@
     "E-DEP-SELF": "任务「{title}」依赖自身",
     "E-DEP-CYCLE": "任务草稿存在循环依赖：{cycle}",
     "W-IMPL": "没有任务标记为实现工作。提交前请确认已有任务涵盖实现工作。",
-    "I-KIND": "尚无任务声明 kind，无法检查实现工作的覆盖情况。请将每个任务的 kind 设为 implementation、verification、docs 或 other。"
+    "I-KIND": "尚无任务声明 kind，无法检查实现工作的覆盖情况。请将每个任务的 kind 设为 implementation、verification、docs 或 other。",
+    "E-UI-MARK": "想法“{title}”尚未标记是否包含 UI",
+    "E-DESIGN-MISSING": "此提案包含 UI，但没有关联的设计画框",
+    "E-DESIGN-CAPTURE": "设计画框“{title}”没有已捕获的图片",
+    "I-DESIGN-WAIVED": "已有人确认此提案不需要设计"
   },
   "documents": {
     "title": "文档",
@@ -2295,10 +2301,10 @@
         "admin": "管理"
       },
       "help": {
-        "designer": "阅读想法和提案，编辑文档和设计。",
+        "designer": "阅读想法、提案和项目，编辑文档和设计，并执行任务。",
         "admin": "对所有资源拥有完整权限，包含审批 / 验收 / 重开。推荐用于管理员 Agent。",
         "pm": "推进工作：管理想法、提案、文档、任务、项目。没有审批或验收权限。",
-        "dev": "执行工作：可读取想法、提案、文档与项目；可创建与更新任务。无审批或验收权限。",
+        "dev": "执行工作：可读取想法、提案、文档、项目与设计；可创建与更新任务。无审批或验收权限。",
         "custom": "自由勾选权限位。只有在自定义模式下，才能开启「管理」列的审批 / 验收 / 关闭动作。"
       }
     }
@@ -3259,26 +3265,49 @@
       "secretEmpty": "请粘贴令牌，或取消以保留当前令牌。"
     },
     "serverErrors": {
-      "required": "启用 Slack 时必填",
-      "retryOrder": "不得小于最小重试延迟",
-      "slackMember": "请使用 Slack 成员 ID，例如 U0123ABCD",
-      "entityFormat": "请使用 task:'<uuid>' 或 idea:'<uuid>'",
-      "entityMissing": "此工作区中没有该任务或想法",
-      "appTokenFormat": "应用级令牌以 xapp- 开头",
-      "botTokenFormat": "机器人令牌以 xoxb- 开头",
-      "appTokenRejected": "Slack 拒绝了应用令牌",
-      "botTokenRejected": "Slack 拒绝了机器人令牌",
-      "slackUnreachable": "无法连接 Slack 以验证令牌",
-      "userMappedTwice": "每个用户只能映射到一个 Slack ID",
-      "userInactive": "用户 {value} 不是此工作区的活跃用户",
-      "keyTooLong": "键过长",
-      "tooManyEntries": "最多 {value} 个条目",
-      "invalidValue": "{value} 的值无效",
-      "tooLong": "最多 {value} 个字符",
+      "unauthenticated": "需要登录",
+      "adminRequired": "需要工作区管理员权限",
+      "notAvailable": "此集成对此工作区不可用",
+      "unknownProvider": "未知的提供方",
+      "invalidJson": "请求正文不是有效的 JSON",
+      "noChanges": "请提供要更改的字段",
+      "conflict": "保存时配置已被更改；请刷新后重试",
+      "envOverride": "有字段由环境变量设置，无法在此更改",
+      "secretsUnavailable": "CHORUS_SECRETS_KEY 未设置，因此无法保存机密信息",
+      "invalidConfig": "配置无效",
+      "unknownField": "未知字段",
+      "notBoolean": "必须为 true 或 false",
+      "notString": "必须为字符串",
+      "notNumber": "必须为数字",
+      "notObject": "必须为对象",
+      "emptyObject": "必须为非空对象",
+      "empty": "不能为空",
+      "invalidFormat": "格式无效",
+      "invalidKey": "键无效",
+      "tooLong": "最多 {max} 个字符",
       "wholeNumber": "必须为整数",
-      "secretsKey": "CHORUS_SECRETS_KEY 未设置",
-      "envSet": "由环境变量 {value} 设置；请在部署环境中更改",
-      "conflict": "保存时配置已被更改；请刷新后重试"
+      "tooSmall": "不得小于 {min}",
+      "tooLarge": "不得大于 {max}",
+      "tooManyEntries": "最多 {max} 个条目",
+      "keyTooLong": "键过长",
+      "valueNotString": "{key} 的值必须为字符串",
+      "invalidValue": "{key} 的值无效",
+      "envSet": "由环境变量 {name} 设置；请在部署环境中更改",
+      "secretsKeyMissing": "CHORUS_SECRETS_KEY 未设置",
+      "slack": {
+        "required": "启用 Slack 时必填",
+        "retryOrder": "不得小于最小重试延迟",
+        "memberFormat": "请使用 Slack 成员 ID，例如 U0123ABCD",
+        "entityFormat": "请使用 task:'<uuid>' 或 idea:'<uuid>'",
+        "entityMissing": "此工作区中没有该任务或想法",
+        "botTokenFormat": "机器人令牌以 xoxb- 开头",
+        "appTokenFormat": "应用级令牌以 xapp- 开头",
+        "botTokenRejected": "Slack 拒绝了机器人令牌",
+        "appTokenRejected": "Slack 拒绝了应用令牌",
+        "unreachable": "无法连接 Slack 以验证令牌",
+        "userMappedTwice": "每个用户只能映射到一个 Slack ID",
+        "userInactive": "用户 {user} 不是此工作区的活跃用户"
+      }
     },
     "teams": {
       "name": "Microsoft Teams"

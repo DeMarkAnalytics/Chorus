@@ -3,6 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 // Access: GET viewer; PATCH settings / DELETE → manage_project; visibility → setVisibility (admin)
 
+import { DONE_VISIBLE_DAYS_ERROR, isDoneVisibleDays } from "@/lib/project-done-window";
 import { NextRequest } from "next/server";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
@@ -11,6 +12,7 @@ import {
   getProject,
   updateProject,
   deleteProject,
+  type ProjectUpdateParams,
 } from "@/services/project.service";
 import {
   isProjectVisibility,
@@ -18,6 +20,7 @@ import {
   requireProjectOperation,
 } from "@/services/project-access.service";
 import { setVisibility } from "@/services/project-member.service";
+import { getProjectDesignSettings, resolveProjectDesignUpdate } from "@/services/design-plugins/project-design.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -42,9 +45,11 @@ export const GET = withErrorHandler(async (request: NextRequest, context: RouteC
     uuid: project.uuid,
     name: project.name,
     description: project.description,
+    doneVisibleDays: project.doneVisibleDays,
     groupUuid: project.groupUuid,
     visibility: access.visibility,
     accessLevel: access.accessLevel,
+    ...(await getProjectDesignSettings(auth.companyUuid, uuid)),
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
     counts: {
@@ -78,11 +83,14 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
   const body = await parseBody<{
     name?: string;
     description?: string;
+    doneVisibleDays?: unknown;
     visibility?: unknown;
     confirmationToken?: string;
+    requireDesign?: unknown;
+    designerAgentUuid?: unknown;
   }>(request);
 
-  const updateData: { name?: string; description?: string | null } = {};
+  const updateData: ProjectUpdateParams = {};
 
   if (body.name !== undefined) {
     if (typeof body.name !== "string" || body.name.trim() === "") {
@@ -93,6 +101,13 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
 
   if (body.description !== undefined) {
     updateData.description = body.description?.trim() || null;
+  }
+
+  if (body.doneVisibleDays !== undefined) {
+    if (!isDoneVisibleDays(body.doneVisibleDays)) {
+      return errors.validationError({ doneVisibleDays: DONE_VISIBLE_DAYS_ERROR });
+    }
+    updateData.doneVisibleDays = body.doneVisibleDays;
   }
 
   if (body.visibility !== undefined && !isProjectVisibility(body.visibility)) {
@@ -114,6 +129,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
   if (visibilityChange !== undefined) {
     await requireProjectOperation(auth, uuid, "change_visibility");
   }
+  Object.assign(updateData, await resolveProjectDesignUpdate(auth, uuid, body));
 
   let project: Awaited<ReturnType<typeof updateProject>> = null;
   if (visibilityChange === undefined) {
@@ -135,7 +151,9 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
     uuid: source.uuid,
     name: source.name,
     description: source.description,
+    doneVisibleDays: source.doneVisibleDays,
     visibility,
+    ...(await getProjectDesignSettings(auth.companyUuid, uuid)),
     createdAt: source.createdAt.toISOString(),
     updatedAt: source.updatedAt.toISOString(),
   });

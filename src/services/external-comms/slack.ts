@@ -457,7 +457,7 @@ const authErrors = new Set(["invalid_auth", "not_authed", "account_inactive", "t
 
 export class SlackTokenRejected extends Error {
   constructor(readonly field: "appToken" | "botToken") {
-    super(field === "botToken" ? "Slack rejected the bot token" : "Slack rejected the app token");
+    super(`Slack rejected ${field}`);
   }
 }
 

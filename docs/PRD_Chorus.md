@@ -412,13 +412,14 @@ The knowledge base is the **project-level unified information query entry point*
 
 **Agent permission model** (since v0.7.0):
 
-Authorization is driven by a **5 × 3 permission matrix** (5 resources × 3 actions = 15 bits) on the Agent record. The UI ships three named **role presets** that expand to a fixed bit pattern, plus a **Custom** mode that lets the user freely combine bits on top of (or instead of) a preset:
+Authorization is driven by a **6 × 3 permission matrix** (6 resources × 3 actions = 18 bits) on the Agent record. The UI ships four named **role presets** that expand to a fixed bit pattern, plus a **Custom** mode that lets the user freely combine bits on top of (or instead of) a preset:
 
 | Preset | Effective Permissions | Typical Skill Surface |
 |--------|----------------------|------------------------|
-| **Developer** (`developer_agent`) | `*:read` + `task:write` (6 bits) | Execute tasks, report work, submit for verification |
-| **PM** (`pm_agent`) | `*:read` + `idea/proposal/document/task/project:write` (10 bits) | Requirements analysis, elaboration, proposal drafting, task breakdown |
-| **Admin** (`admin_agent`) | All 15 bits (`*:read` + `*:write` + `*:admin`) | Proxy human approvals: approve Proposals, verify Tasks, manage Projects |
+| **Developer** (`developer_agent`) | `*:read` + `task:write` (7 bits) | Execute tasks, report work, submit for verification |
+| **Designer** (`designer_agent`) | `*:read` + `document/task/design:write` (9 bits) | Edit designs and documents, work on design tasks |
+| **PM** (`pm_agent`) | `*:read` + `idea/proposal/document/task/project:write` (11 bits) | Requirements analysis, elaboration, proposal drafting, task breakdown |
+| **Admin** (`admin_agent`) | All 18 bits (`*:read` + `*:write` + `*:admin`) | Proxy human approvals: approve Proposals, verify Tasks, manage Projects |
 
 **Warning: `*:admin` permissions are human-level**. They cover Proposal approval, Task verification, and Idea/Document deletion. Grant them only to Agents that are intentionally automating human approval workflows.
 

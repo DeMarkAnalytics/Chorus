@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkProps } from '../check.mjs';
+import { getBounds } from '@gltf-transform/core';
 import { EXTMeshGPUInstancing } from '@gltf-transform/extensions';
 import { capProblems, glbStats, makeIO, readJson, validateManifest } from '../lib.mjs';
 import { buildFixtureGlb } from '../make-fixture.mjs';
@@ -10,6 +11,14 @@ import { copyFixture, editJson, flipByte } from './helpers.mjs';
 
 const run = (d) => checkProps({ assetsDir: d.assetsDir, spritesDir: d.spritesDir, rebake: false });
 const sprite = (d) => join(d.spritesDir, 'fixture-orb', '0@1x.png');
+
+describe('iso:check on the committed props (static checks)', () => {
+  it('passes', async () => {
+    const r = await checkProps({ rebake: false });
+    expect(r.errors).toEqual([]);
+    expect(r.totals.assets).toBeGreaterThan(0);
+  }, 60_000);
+});
 
 describe('iso:check on the committed fixture (static checks)', () => {
   it('passes untouched', async () => {
@@ -32,6 +41,51 @@ describe('iso:check on the committed fixture (static checks)', () => {
     const r = await run(d);
     expect(r.ok).toBe(false);
     expect(r.errors.join('\n')).toMatch(/fixture-orb\.footprint/);
+  });
+
+  it('fails a mountHeightM that is not a positive number', async () => {
+    for (const bad of [0, -1, '1.8', null]) {
+      const d = copyFixture();
+      editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'].mountHeightM = bad; });
+      expect((await run(d)).errors.join('\n'), String(bad)).toMatch(/fixture-orb\.mountHeightM/);
+    }
+  });
+
+  it('fails a GLB that is not the size its sizing records', async () => {
+    const d = copyFixture();
+    const glb = await (await makeIO()).read(join(d.assetsDir, 'fixture-orb.glb'));
+    const { min, max } = getBounds(glb.getRoot().listScenes()[0]);
+    const finalM = max.map((v, i) => +(v - min[i]).toFixed(3));
+    const set = (size) => editJson(join(d.assetsDir, 'manifest.json'), (m) => { const e = m.assets['fixture-orb']; e.sizing = { method: 'fit height', targetM: [1, 1, 1], scale: 1, finalM: size }; e.raw.sha256 = e.committed.sha256; });
+    set(finalM);
+    expect((await run(d)).errors).toEqual([]);
+    set([finalM[0], finalM[1] + 0.01, finalM[2]]);
+    expect((await run(d)).errors.join('\n')).toMatch(/fixture-orb: GLB measures .* sizing\.finalM says/);
+  });
+
+  it('fails a sized entry without a valid raw.sha256', () => {
+    const m = readJson(join(copyFixture().assetsDir, 'manifest.json')), e = m.assets['fixture-orb'];
+    e.sizing = { method: 'fit height', targetM: [1, 1, 1], scale: 1, finalM: [1, 1, 1] };
+    for (const sha of [undefined, 'abc']) { e.raw.sha256 = sha; expect(validateManifest(m).join(), String(sha)).toMatch(/fixture-orb\.raw\.sha256/); }
+    e.raw.sha256 = 'a'.repeat(64);
+    expect(validateManifest(m)).toEqual([]);
+    delete e.sizing;
+    e.raw.sha256 = 'abc';
+    expect(validateManifest(m).join()).toMatch(/fixture-orb\.raw\.sha256/);
+  });
+
+  it('fails sprites baked at another mount height', async () => {
+    const d = copyFixture();
+    editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'].mountHeightM = 1.8; });
+    expect((await run(d)).errors.join('\n')).toMatch(/baked at mountHeightM undefined, the manifest says 1\.8/);
+  });
+
+  it('fails credits that are not numbers', async () => {
+    for (const [field, value] of [['discarded', [{ credits: 'n/a' }]], ['discarded', { credits: 5 }], ['discarded', [{ credits: -5 }]], ['retexture', { credits: '5' }]]) {
+      const d = copyFixture();
+      editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'][field] = value; });
+      expect((await run(d)).errors.join('\n'), JSON.stringify(value)).toMatch(new RegExp(`fixture-orb\\.${field}:`));
+    }
   });
 
   it('fails a missing sprite', async () => {
@@ -107,6 +161,15 @@ describe('iso:check, more faults', () => {
     expect(r.errors.join('\n')).toMatch(/fixture-orb: not an object/);
   });
 
+  it('reports a manifest that is not an object instead of throwing', async () => {
+    const d = copyFixture();
+    writeFileSync(join(d.assetsDir, 'manifest.json'), 'null');
+    expect(await run(d)).toMatchObject({ ok: false, errors: ['manifest: not an object'] });
+    const e = copyFixture();
+    writeFileSync(join(e.spritesDir, 'sprites.json'), 'null');
+    expect((await run(e)).errors.join('\n')).toMatch(/sprites\.json camera is undefined/);
+  });
+
   it('fails a recorded byte count that does not match the PNG', async () => {
     const d = copyFixture();
     editJson(join(d.spritesDir, 'sprites.json'), (s) => { s.props['fixture-orb'].frames['0@1'].bytes += 1; });
@@ -160,6 +223,10 @@ describe('manifest validation', () => {
     m.assets['fixture-orb'].preview.model_urls = { glb: 'https://assets.example/x.glb?Signature=abc&Expires=1' };
     expect(validateManifest(m).join()).toMatch(/fixture-orb\.preview\.model_urls\.glb: looks like a URL/);
     delete m.assets['fixture-orb'].preview.model_urls;
+    for (const auth of ['Bearer abc', 'msy_abc']) expect(validateManifest({ ...m, assets: { x: { ...m.assets['fixture-orb'], discarded: [{ credits: 0, auth }] } } }).join(), auth).toMatch(/x\.discarded\.0\.auth: looks like a URL/);
+    const url = 'https://assets.example/x?Signature=abc';
+    expect(validateManifest({ ...m, note: url }).join()).toMatch(/manifest\.note: looks like a URL/);
+    expect(validateManifest({ ...m, assets: { x: { ...m.assets['fixture-orb'], discarded: [{ credits: 0, [url]: 1 }] } } }).join()).toMatch(/x\.discarded\.0 key: looks like a URL/);
     m.assets['fixture-orb'].frame = { w: 5000, h: 5000, anchorY: 10 };
     expect(validateManifest(m).join()).toMatch(/fixture-orb\.frame/);
   });

@@ -7,6 +7,7 @@ vi.mock("@/services/project-access.service", async () => (await import("./design
 vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn() }));
 
 import { createActivity } from "@/services/activity.service";
+import { updateProviderConfig } from "../config.service";
 import { setOwnCredential } from "../credential.service";
 import { readPreview } from "../embed.service";
 import { listLinks, unlinkDesign } from "../link.service";
@@ -55,6 +56,31 @@ describe("file preview grants", () => {
     expect(linksAtClose).toBe(0);
     expect(close).toHaveBeenCalledWith(expect.anything(), expect.anything(), grant);
     expect(JSON.stringify(log.mock.calls)).not.toContain(secret);
+  });
+
+  it.each(["before", "during"])("isolates grants created %s a provider server change", async (timing) => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    const old = seedLink({ externalId: "another" });
+    await openSession(user, old.uuid);
+    const close = vi.spyOn(fake, "closeEmbed");
+    const renew = vi.spyOn(fake, "renewEmbed");
+    const change = () => updateProviderConfig(writer, "fake", { config: { baseUrl: "https://new.example" } });
+    vi.spyOn(fake, "openEmbed").mockImplementationOnce(async () => {
+      if (timing === "during") await change();
+      return { grant: secret, expiresAt: nearExpiry() };
+    });
+    await openSession(user, row.uuid);
+    if (timing === "before") await change();
+
+    expect(await readPreview(user, row.uuid)).toMatchObject({ embedUrl: null });
+    await unlinkDesign(user, old.uuid);
+    expect(close).not.toHaveBeenCalled();
+    const next = await openSession(user, row.uuid);
+    expect(next).toMatchObject({ embedUrl: expect.stringContaining("https://new.example/") });
+    expect(JSON.stringify(next)).not.toContain(secret);
+    expect(renew).not.toHaveBeenCalled();
   });
 
   it("makes one create call under contention and lets a later caller take over an abandoned claim", async () => {

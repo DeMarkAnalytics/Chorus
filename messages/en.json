@@ -736,6 +736,8 @@
     "basicInfo": "Basic information",
     "projectName": "Project name",
     "description": "Description",
+    "doneVisibleDays": "Days to keep finished tasks on the board",
+    "doneVisibleDaysHint": "Enter a whole number from 0 to {max}. Use 0 to always show finished tasks.",
     "saveChanges": "Save changes",
     "saving": "Saving...",
     "saveSuccess": "Project updated successfully",
@@ -1143,7 +1145,11 @@
     "E-DEP-SELF": "Task \"{title}\" depends on itself",
     "E-DEP-CYCLE": "Task drafts form a dependency cycle: {cycle}",
     "W-IMPL": "No task is marked as implementation work. Confirm that implementation is covered by an existing task before submitting.",
-    "I-KIND": "No task has a declared kind; implementation coverage cannot be checked. Set each task's kind to implementation, verification, docs, or other."
+    "I-KIND": "No task has a declared kind; implementation coverage cannot be checked. Set each task's kind to implementation, verification, docs, or other.",
+    "E-UI-MARK": "Idea \"{title}\" is not marked as including UI or not",
+    "E-DESIGN-MISSING": "This proposal includes UI but has no linked design frame",
+    "E-DESIGN-CAPTURE": "Design frame \"{title}\" has no captured image",
+    "I-DESIGN-WAIVED": "A person decided that this proposal needs no design"
   },
   "documents": {
     "title": "Documents",
@@ -2295,10 +2301,10 @@
         "admin": "Admin"
       },
       "help": {
-        "designer": "Read ideas and proposals, edit documents and designs.",
+        "designer": "Read ideas, proposals and projects, edit documents and designs, and work on tasks.",
         "admin": "Full access across all resources, including approve / verify / reopen. Recommended for administrative agents.",
         "pm": "Plan and drive work: manage ideas, proposals, documents, tasks, and projects. No approval or verification authority.",
-        "dev": "Execute work: read ideas, proposals, documents, and projects; create and update tasks. Cannot approve or verify.",
+        "dev": "Execute work: read ideas, proposals, documents, projects, and designs; create and update tasks. Cannot approve or verify.",
         "custom": "Pick individual permissions. Admin-column actions (approve / verify / close) are only reachable in Custom mode."
       }
     }
@@ -3259,26 +3265,49 @@
       "secretEmpty": "Paste a token, or cancel to keep the current one."
     },
     "serverErrors": {
-      "required": "Required while Slack is enabled",
-      "retryOrder": "Must be at least the minimum retry delay",
-      "slackMember": "Use a Slack member ID such as U0123ABCD",
-      "entityFormat": "Use task:'<uuid>' or idea:'<uuid>'",
-      "entityMissing": "No such task or idea in this workspace",
-      "appTokenFormat": "App-level tokens start with xapp-",
-      "botTokenFormat": "Bot tokens start with xoxb-",
-      "appTokenRejected": "Slack rejected the app token",
-      "botTokenRejected": "Slack rejected the bot token",
-      "slackUnreachable": "Could not reach Slack to verify the tokens",
-      "userMappedTwice": "Each user can map to only one Slack ID",
-      "userInactive": "User {value} is not an active user in this workspace",
-      "keyTooLong": "Key is too long",
-      "tooManyEntries": "Must have at most {value} entries",
-      "invalidValue": "Invalid value for {value}",
-      "tooLong": "Must be at most {value} characters",
+      "unauthenticated": "Authentication required",
+      "adminRequired": "Workspace admin access required",
+      "notAvailable": "This integration is not available to this workspace",
+      "unknownProvider": "Unknown provider",
+      "invalidJson": "Invalid JSON body",
+      "noChanges": "Provide fields to change",
+      "conflict": "The configuration changed while saving; reload and retry",
+      "envOverride": "A field is set by the environment and cannot be changed here",
+      "secretsUnavailable": "CHORUS_SECRETS_KEY is not set, so secrets cannot be stored",
+      "invalidConfig": "Invalid configuration",
+      "unknownField": "Unknown field",
+      "notBoolean": "Must be true or false",
+      "notString": "Must be a string",
+      "notNumber": "Must be a number",
+      "notObject": "Must be an object",
+      "emptyObject": "Must be a non-empty object",
+      "empty": "Must not be empty",
+      "invalidFormat": "Invalid format",
+      "invalidKey": "Invalid key",
+      "tooLong": "Must be at most {max} characters",
       "wholeNumber": "Must be a whole number",
-      "secretsKey": "CHORUS_SECRETS_KEY is not set",
-      "envSet": "Set by the {value} environment variable; change it in the deployment environment",
-      "conflict": "The configuration changed while saving; reload and retry"
+      "tooSmall": "Must be at least {min}",
+      "tooLarge": "Must be at most {max}",
+      "tooManyEntries": "Must have at most {max} entries",
+      "keyTooLong": "Key is too long",
+      "valueNotString": "Value for {key} must be a string",
+      "invalidValue": "Invalid value for {key}",
+      "envSet": "Set by the {name} environment variable; change it in the deployment environment",
+      "secretsKeyMissing": "CHORUS_SECRETS_KEY is not set",
+      "slack": {
+        "required": "Required while Slack is enabled",
+        "retryOrder": "Must be at least the minimum retry delay",
+        "memberFormat": "Use a Slack member ID such as U0123ABCD",
+        "entityFormat": "Use task:'<uuid>' or idea:'<uuid>'",
+        "entityMissing": "No such task or idea in this workspace",
+        "botTokenFormat": "Bot tokens start with xoxb-",
+        "appTokenFormat": "App-level tokens start with xapp-",
+        "botTokenRejected": "Slack rejected the bot token",
+        "appTokenRejected": "Slack rejected the app token",
+        "unreachable": "Could not reach Slack to verify the tokens",
+        "userMappedTwice": "Each user can map to only one Slack ID",
+        "userInactive": "User {user} is not an active user in this workspace"
+      }
     },
     "teams": {
       "name": "Microsoft Teams"

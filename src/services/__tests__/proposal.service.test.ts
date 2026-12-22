@@ -37,9 +37,11 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockRes
       createMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    project: { findFirst: vi.fn(async (): Promise<unknown> => ({ requireDesign: false })) },
     task: {
       findMany: vi.fn(),
       updateMany: vi.fn(),
+      updateManyAndReturn: vi.fn(async (): Promise<unknown[]> => []),
       groupBy: vi.fn(),
     },
     document: {
@@ -1572,6 +1574,10 @@ describe("rejectProposal", () => {
 // ====================================================================
 
 describe("closeProposal", () => {
+  beforeEach(() => {
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
+  });
+
   it("should transition proposal to closed status", async () => {
     const updated = dbProposal({
       status: "closed",
@@ -1580,6 +1586,7 @@ describe("closeProposal", () => {
       reviewedAt: new Date(),
     });
     mockPrisma.proposal.update.mockResolvedValue(updated);
+    mockPrisma.task.updateManyAndReturn.mockResolvedValueOnce([{ uuid: "design-task" }]);
 
     const result = await closeProposal("proposal-uuid", "admin-uuid", "No longer needed");
 
@@ -1595,6 +1602,13 @@ describe("closeProposal", () => {
     expect(result.status).toBe("closed");
     expect(mockEventBus.emitChange).toHaveBeenCalledWith(
       expect.objectContaining({ entityType: "proposal", action: "updated" })
+    );
+    expect(mockPrisma.task.updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
+      where: { companyUuid: COMPANY_UUID, proposalUuid: "proposal-uuid", isDesign: true, status: { notIn: ["done", "closed"] } },
+      data: { status: "closed", completedAt: expect.any(Date) },
+    }));
+    expect(mockEventBus.emitChange).toHaveBeenCalledWith(
+      expect.objectContaining({ entityType: "task", entityUuid: "design-task", action: "updated" })
     );
   });
 });
@@ -1616,6 +1630,7 @@ describe("revokeProposal", () => {
     ]);
 
     const txMock = {
+      $queryRaw: vi.fn(),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },
@@ -1643,10 +1658,19 @@ describe("revokeProposal", () => {
 
     // Verify transaction operations
     expect(txMock.sessionTaskCheckin.deleteMany).toHaveBeenCalled();
-    expect(txMock.task.updateMany).toHaveBeenCalledWith({
-      where: { proposalUuid: proposal.uuid },
-      data: { status: "closed" },
-    });
+    const scope = { companyUuid: COMPANY_UUID, proposalUuid: proposal.uuid };
+    expect(txMock.$queryRaw).toHaveBeenCalledWith(expect.any(Array), COMPANY_UUID, proposal.uuid);
+    expect(txMock.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(txMock.task.updateMany.mock.invocationCallOrder[0]);
+    expect(txMock.task.updateMany.mock.calls).toEqual([
+      [{
+        where: { ...scope, status: { in: ["done", "closed"] } },
+        data: { status: "closed" },
+      }],
+      [{
+        where: { ...scope, status: { notIn: ["done", "closed"] } },
+        data: { status: "closed", completedAt: expect.any(Date) },
+      }],
+    ]);
     expect(txMock.document.deleteMany).toHaveBeenCalledWith({
       where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-uuid-1"] } },
     });
@@ -1694,6 +1718,7 @@ describe("revokeProposal", () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.document.findMany.mockResolvedValue([{ uuid: "doc-early", title: "Early" }]);
     const txMock = {
+      $queryRaw: vi.fn(),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },
@@ -1721,6 +1746,7 @@ describe("revokeProposal", () => {
     ]);
 
     const txMock = {
+      $queryRaw: vi.fn(),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },
@@ -1749,6 +1775,7 @@ describe("revokeProposal", () => {
     mockPrisma.document.findMany.mockResolvedValue([]);
 
     const txMock = {
+      $queryRaw: vi.fn(),
       sessionTaskCheckin: { deleteMany: vi.fn() },
       acceptanceCriterion: { deleteMany: vi.fn() },
       taskDependency: { deleteMany: vi.fn() },

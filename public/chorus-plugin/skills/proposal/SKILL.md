@@ -217,12 +217,32 @@ chorus_design_link({ providerId: "<id>", urlOrId: "<design URL>", proposalUuid: 
 chorus_design_create({ providerId: "<id>", title: "<name>", proposalUuid: "<proposal-uuid>" })   # new file, linked
 chorus_design_list_assets({ linkUuid: "<file-link-uuid>" })   # pass each chosen frame's externalId to chorus_design_link as urlOrId
 chorus_design_open_session({ linkUuid: "<link-uuid>" })   # editorUrl, agentConnection and embedAvailable. Agents never receive a preview URL.
-chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # pinnedSnapshot = the approved snapshot
+chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # check pinnedSnapshot.trigger before building
 ```
 
-- To store **your own** provider token, ask a workspace admin to grant you `design:admin` briefly. Call `PUT /api/design/credentials/[providerId]` with your own Chorus API key, then have the admin remove the temporary grant. Keep `design:write` for normal use. Never send tokens through MCP or chat.
+- Provider credentials are per caller. Use the temporary admin grant described below with `PUT /api/design/credentials/[providerId]`. Never send tokens through MCP or chat.
 - **Chorus only records links and snapshots. Edit the canvas through the design tool's own MCP.** Read `agentConnection` from `chorus_design_list_providers` or `chorus_design_open_session` (`null` means the provider offers none): `serverName`, `transport`, `url` or `command`, `auth`, and `preconditions` (for example "the file must be open in a signed-in editor"). Connect with its `setup` line for your client (for example `claude mcp add --transport http <serverName> <url> ...`), authenticate as `auth` says, then use that server's tools.
-- Submitting and approving the proposal snapshots each linked design, and approval pins it. Build tasks find the approved snapshot as `pinnedSnapshot` in `chorus_design_list_links`. Fetch its `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
+- Submission and approval both pin snapshots. In `chorus_design_list_links`, `pinnedSnapshot` is the latest successful pin. Treat it as an approval capture only when `pinnedSnapshot.trigger === "proposal_approve"`. If the pin is missing or shows `proposal_submit`, check whether approval capture is pending or failed before building. Fetch `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
+
+#### Live editing in OpenPencil Cloud
+
+Use system Chrome and install the optional browser driver and saved-file parser once on the agent's machine.
+
+```sh
+npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.18.0
+```
+
+For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Node MCP client and pass `--ca-file "$CA"` to `start` (Linux needs `certutil` from `libnss3-tools`). Only on an isolated devbox where Chrome cannot create sandbox namespaces, and only for a trusted server, set `CHORUS_DESIGN_TAB_CONTAINER=1` before `start`. This disables Chrome's sandbox. TLS verification stays on.
+
+1. **Store your own token.** A workspace admin briefly grants you `design:admin`. Using your own Chorus API key, send the OpenPencil token and `scope: "write"` to `PUT /api/design/credentials/openpencil`. Have the admin remove the grant immediately. Keep `design:write` for normal use. Keep secrets out of commands, logs and chat.
+2. **Connect your MCP client** to OpenPencil's `/mcp` using the `agentConnection` from `chorus_design_list_providers` and that account's bearer token. Create or link the file in Chorus. Set `URL` to the trusted document `editorUrl` from `chorus_design_open_session`.
+3. **Open the agent's tab** with `chorus design-tab start --url "$URL" --email "$EMAIL" --password-file "$FILE"`. Use the same account and an owner-only password file (mode 0600). Use `--chrome PATH` if Chrome is outside `PATH`. The tab survives the turn. Both `start` and `chorus design-tab status --url "$URL"` renew it for two hours.
+4. **Edit** through OpenPencil MCP. Check every tool result for `isError: true` even on HTTP 200. Agree on frames with the requester.
+5. **Save before submitting.** Run `chorus design-tab save --url "$URL" --expect "$NODE_ID"` (omit `--expect` if no specific layer is required). Wait for verification against the downloaded revision. If it fails, resolve the mismatch and save again before continuing. Autosave can lag by a minute.
+6. **Link the agreed frames.** Call `chorus_design_list_assets` on the file link. Pass each chosen `externalId` as `urlOrId` to `chorus_design_link` with `providerId: "openpencil"` and `proposalUuid`.
+7. **Snapshot each frame** with `chorus_design_snapshot({ linkUuid })` using the frame link UUID. Agents also need `document:write`. Check `sourceSavedAt` against the last edit and inspect the image. A null time means unknown. If stale, save and snapshot again.
+8. **Submit the proposal** through the normal validation and review flow. A `designer_agent` cannot submit. Hand the verified frames and proposal UUID to a person or agent with `proposal:write`. A `pm_agent` can submit but lacks `design:write` by default.
+9. **After submission**, close the agent's tab with `chorus design-tab stop --url "$URL"`.
 
 ### Step 5: Validate and Submit
 

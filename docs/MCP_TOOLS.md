@@ -12,8 +12,8 @@ Agents may use a **role preset** (`developer_agent`, `designer_agent`, `pm_agent
 
 | Preset | Permission Set |
 |--------|----------------|
-| `developer_agent` | Read all resources except design, plus `task:write` |
-| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` and inherited `design:read` |
+| `developer_agent` | Read all resources, plus `task:write` (7 permissions) |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `project:read`, `task:read`, `task:write`, `design:write` and inherited `design:read` |
 | `pm_agent` | `*:read` + `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` (11 permissions) |
 | `admin_agent` | all 18 permissions (`*:read` + `*:write` + `*:admin`) |
 
@@ -23,7 +23,7 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 `chorus_list_schedules`, `chorus_get_schedule`, `chorus_list_at_jobs`, `chorus_get_at_job` and `chorus_preview_at_time` are also permission-gated. They require `project:admin`. The list and get tools respect project access.
 
-The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
+The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing Developer, PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
 
 > Note: `chorus_create_tasks` and `chorus_update_task` field edits are public because handler-level assignee / authorship guards enforce who can actually mutate state. Operational status transitions (`in_progress`, `to_verify`) still require the caller to be the task's assignee at the service layer — the permission gate is about tool visibility, not operation authorization.
 
@@ -338,12 +338,14 @@ for the reported version and deduplicate identical triples. Unknown versions kee
 |-----------|------|----------|-------------|
 | projectUuid | string | Yes | Project UUID |
 
-**Output**: Project details JSON, plus two access fields:
+**Output**: Project details JSON, plus access and design fields:
 
 | Field | Type | Description |
 |-------|------|-------------|
 | visibility | `"public"` \| `"private"` | Project visibility (see [Project Access](#project-access)) |
 | accessLevel | `"viewer"` \| `"editor"` \| `"admin"` | The caller's effective level on this project (for agents: the owner's level). Public projects return at least `"editor"`; `"admin"` only for explicit admin members |
+| requireDesign | boolean | When `true`, a proposal made from an idea that includes UI needs a captured design or a person's waiver before it can be submitted. Only people can change it. |
+| designerAgent | `{ uuid, name }` \| `null` | The agent to assign this project's design tasks to; `null` when none is set or it was deleted. Only people can change it. |
 
 A project the caller cannot see returns the same `Project not found` error as a nonexistent UUID.
 
@@ -353,7 +355,7 @@ Only agents with the admin or PM preset can call `chorus_get_agent_plan_limits({
 
 The result contains `generatedAt` and `agents`. Each agent has `uuid`, `name` and `readings` (empty when unavailable). Each reading includes `account`, `aliased`, `credentialKind`, `source`, `window` (five_hour or seven_day), `usedPercent`, `status`, `resetsAt`, `observedAt`, `stale` and `staleReason`. Account labels use configured aliases or opaque company-specific hashes that can change on agent rename. Raw keys, token counts and costs are excluded.
 
-Each agent also has `windows` (five_hour and seven_day) and `effectiveState`, the worst window state. Each window reports `usedPercent`, `slow`, `stop`, `state`, `source`, `observedAt`, `stale` and `staleReason`. Window source identifies the threshold setting in precedence order (`agent`, `global`, then `default` at 70/90). Reading source still identifies the provider. The highest fresh usage in a window determines its state, with `slow` and `stop` inclusive and `ok` below slow. Missing windows have null usage and reason `no_reading`. Stale or missing windows report `ok` with `stale: true`. A reading older than six hours has reason `older_than_6h`, even if its reset has passed. Otherwise a reset at or before generation gives `reset_since_reading`. Fresh readings have `stale: false` and a null reason.
+Each agent also has `windows` (five_hour and seven_day) and `effectiveState`, the worst window state. Each window reports `usedPercent`, `slow`, `stop`, `state`, `source`, `observedAt`, `stale` and `staleReason`. Window source identifies the threshold setting in precedence order (`agent`, `global`, then `default` at 70/90). Reading source still identifies the provider. The highest fresh usage in a window determines its state, with `slow` and `stop` inclusive and `ok` below slow. Readings expire after 24 hours: they are left out of `readings`, and a window with only expired readings is reported as missing. Missing windows have null usage and reason `no_reading`. Stale or missing windows report `ok` with `stale: true`. A reading older than six hours has reason `older_than_6h`, even if its reset has passed. Otherwise a reset at or before generation gives `reset_since_reading`. Fresh readings have `stale: false` and a null reason.
 
 ### chorus_get_project_team
 
@@ -456,7 +458,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 |-----------|------|----------|-------------|
 | ideaUuid | string | Yes | Idea UUID |
 
-**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`).
+**Output**: Idea details JSON, with `reports: DocumentResponse[]` (full Markdown content, sorted by `createdAt` desc; empty when none), `references: ReferenceArtifact[]` (inline reference artifacts linked to the idea, oldest-first; empty when none), `parent`, `children[]`, and `descendantUuids[]` lineage fields. It also carries the server-computed `derivedStatus` (`todo` / `in_progress` / `human_conduct_required` / `done`) and `badgeHint` — the same computation as the tracker and dashboard (`ideaService.getIdeaWithDerivedStatus`): the union of the idea's approved-proposal tasks and Quick Tasks linked directly via `Task.ideaUuid`; a theme with children rolls up from its children (plus `childProgress`). `includesUi` is `true`, `false` or `null` (not set), and `includesUiSetByType` (`user` \| `agent` \| `null`) says who set it; an agent cannot change a value set by a person.
 
 > Plugin post-verify hooks (Claude Code, Codex/TRAE, Kiro, Hermes) gate the whole-Idea code-review gateway on `derivedStatus == "done"`, so a mixed idea (proposal tasks + linked Quick Tasks) only triggers the final review once both sides are complete. Older servers without the field fall back to the hooks' own task-count check.
 
@@ -519,7 +521,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 
 **Usage**: Start with `basic` to see what exists cheaply, then drill into `documents` or `tasks` using the same `proposalUuid`.
 
-**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
+**Output**: Proposal JSON sliced to the requested `section` (with a `section` discriminator field) and `designWaiver` (`{ waivedBy, waivedAt, reason }`, or `null`), plus `questionRounds: { open, pendingRoundUuid }` (see [Question rounds](#question-rounds)).
 
 ### chorus_list_tasks
 
@@ -555,6 +557,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 - `acceptanceSummary`: `{ total, required, passed, failed, pending, requiredPassed, requiredFailed, requiredPending }`
 - `proposalUuid`: The task's proposal, or `null` for a Quick Task
 - `ideaUuid`: The Idea a Quick Task is directly linked to, or `null` (always `null` for proposal tasks, whose Idea is reached via the proposal's `inputUuids`)
+- `isDesign`: `true` for a design task of a proposal
 - `questionRounds`: `{ open, pendingRoundUuid }`, whether a question round on the task is still open (see [Question rounds](#question-rounds))
 
 ### chorus_get_activity
@@ -1035,7 +1038,7 @@ The named reviewer is notified even if they have muted casual @mention notificat
 **Description**: Batch create tasks in a project. Public tool — available to any agent (no permission gate). Supports two modes:
 
 - **Quick Task** (skip Idea → Proposal): omit `proposalUuid`. Ideal for bug fixes, small features, or post-delivery patches. Lifecycle: create → claim → execute → verify → done. Optionally pass a top-level `ideaUuid` to link every task in the batch directly to an Idea: the Idea's derived status then follows those tasks (it reaches `done` when all linked tasks are `done`/`closed`) without any proposal, and the plugins' code-review gateway fires when the last linked Quick Task is verified.
-- **Proposal-linked** (traditional AI-DLC): pass `proposalUuid` to associate the new tasks with an approved proposal.
+- **Proposal-linked** (traditional AI-DLC): pass `proposalUuid` to associate the new tasks with an approved proposal. A draft proposal is also accepted, for its design tasks (`isDesign: true`).
 
 Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and dependencies on existing tasks via `dependsOnTaskUuids`.
 
@@ -1057,6 +1060,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | priority | enum | No | Priority: low, medium, high |
 | storyPoints | number | No | Effort estimate (Agent hours) |
 | isDeploy | boolean | No | Mark the task as a deployment. Defaults to false. |
+| isDesign | boolean | No | Mark the task as the design work of its proposal. Working on it does not start development of the idea. It shows in the idea's progress once the proposal is approved. An unfinished one closes when the proposal is closed or deleted. Requires `proposalUuid`, is rejected with `ideaUuid` or on a closed proposal, and cannot be changed later. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required; an empty or all-blank array is rejected. |
 | draftUuid | string | No | Temporary UUID for intra-batch `dependsOnDraftUuids` references |
 | dependsOnDraftUuids | string[] | No | Intra-batch draftUuids this task depends on |
@@ -1229,6 +1233,18 @@ must be a task or idea in the saving workspace.
   `identityMap` (`{slackUserId: chorusUserUuid}`, stored in `ExternalUserIdentity`), and the secrets `appToken`, `botToken`.
 - **Secrets** are write-only: responses carry `isSet` and `source`, never the value. They are stored with AES-256-GCM
   under `CHORUS_SECRETS_KEY` (32 bytes, base64). Without the key, secret writes return 409 and `secretsWritable` is false.
+- **Errors**: `error.code` and the English `error.message` are unchanged. Every error the config endpoints raise also has
+  `error.details.problem`, `{"code", "params"?}`. Errors about fields have `error.details.errors` (field key to English message)
+  and `error.details.problems` (the same keys to `{"code", "params"?}`). Match on codes, not on messages, and show the message for a code you
+  do not know. Codes and parameter names are stable. Unexpected server errors (500) have no `error.details`. No code or parameter contains a rejected key or token.
+  - Whole request: `unauthenticated`, `adminRequired`, `notAvailable` (not bound to this workspace), `unknownProvider`, `invalidJson`, `noChanges`,
+    `conflict`, `envOverride`, `secretsUnavailable`, `invalidConfig`, `unknownField`, and the Slack token codes below.
+  - Fields: `notBoolean`, `notString`, `notNumber`, `notObject`, `emptyObject`, `empty`, `invalidFormat`, `invalidKey`, `wholeNumber`, `keyTooLong`,
+    `unknownField`, `secretsKeyMissing`, `tooLong` (`max`), `tooSmall` (`min`), `tooLarge` (`max`), `tooManyEntries` (`max`), `valueNotString` (`key`),
+    `invalidValue` (`key`), `envSet` (`name`, the env var). Duration bounds are in milliseconds.
+  - Slack: `slack.required`, `slack.retryOrder`, `slack.memberFormat`, `slack.entityFormat`, `slack.entityMissing`, `slack.botTokenFormat`,
+    `slack.appTokenFormat`, `slack.botTokenRejected`, `slack.appTokenRejected`, `slack.unreachable`, `slack.userMappedTwice`, `slack.userInactive` (`user`).
+  - A provider declares its codes with `defineProblems("<provider>.", …)`. Each code needs a string at `integrations.serverErrors.<code>` in every locale.
 - **Hot reload**: the whole effective config is validated (422 with `error.details.errors` per field), changed tokens are
   checked with Slack, then the config is saved and applied without a restart. On any failure the old config stays active.
   Stored subscriptions are untouched; changed tokens or admin user reconnect the socket. Other instances pick up the change within 10 seconds.
@@ -1509,6 +1525,9 @@ logical agent without emitting a duplicate `assigned` Activity.
 | E3 | error | At least one task draft required |
 | E4 | error | inputUuids must be non-empty |
 | E5 | error | All input Ideas must have elaborationStatus = 'resolved' |
+| E-UI-MARK | error | Projects with `requireDesign` only: every input Idea must have `includesUi` set |
+| E-DESIGN-MISSING | error | Projects with `requireDesign` only: when an input Idea includes UI, the proposal needs a linked `frame`, `page` or `component` (a `file` link does not count) |
+| E-DESIGN-CAPTURE | error | Projects with `requireDesign` only: when an input Idea includes UI, each of those links needs at least one snapshot with an image |
 | E-DEP-UNKNOWN | error | Every dependency UUID must reference a task draft in this proposal |
 | E-DEP-SELF | error | A task draft must not depend on itself |
 | E-DEP-CYCLE | error | Task draft dependencies must be acyclic; reports the cycle path |
@@ -1520,6 +1539,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | W-IMPL | warning | Some drafts declare a kind, but none is `implementation` |
 | I1 | info | Every task draft should have priority set |
 | I2 | info | Every task draft should have storyPoints set |
+| I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING and E-DESIGN-CAPTURE. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver` |
 | I-KIND | info | No task draft declares a kind, so implementation coverage cannot be checked |
 
 **Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found.
@@ -1852,6 +1872,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | content | string | No | Idea detailed description |
 | parentUuid | string | No | Parent Idea UUID to derive from (must be in the same project). Establishes single-parent lineage. |
 | isContainer | boolean | No | Create the Idea as a **theme** (default `false`). A theme groups derived children and may elaborate, but MUST NOT create a proposal (see `chorus_pm_create_proposal`). Orthogonal to `parentUuid` and freely reversible. |
+| includesUi | boolean | No | Whether the idea adds or changes UI. Omit when it is not clear yet. |
 | references | array | No | Reference artifacts to attach to the new idea inline: `[{ type, url, title, notes? }]`. Fail-soft per item — a bad ref is skipped and reported in `referenceErrors`, not created. |
 
 **Output**: Created Idea JSON (`{ uuid, title, parentUuid }`; adds `referenceErrors` when an inline reference fails)
@@ -1872,6 +1893,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | content | string | No | New description / content (omit to leave unchanged) |
 | parentUuid | string \| null | No | Reparent under this same-project Idea (cycle-checked); `null` detaches to top-level; omit to leave the parent unchanged |
 | isContainer | boolean | No | Set/clear the **theme** flag (omit to leave unchanged). Counts toward the "at least one field" precondition, so `{ ideaUuid, isContainer }` is a valid edit. Freely reversible — clearing it re-enables proposal creation; setting it never cascades to existing proposals/tasks. |
+| includesUi | boolean \| null | No | Whether the idea adds or changes UI; `null` clears it; omit to leave unchanged. Refused when a person set a different value. |
 
 **Output**: Updated Idea JSON (`{ uuid, title, parentUuid }`)
 
@@ -1911,7 +1933,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 
 ## Developer Agent Tools
 
-Tools gated by `task:write`. Available to any agent whose effective permissions include `task:write` — by default this is `developer_agent`, `pm_agent`, and `admin_agent` presets, plus any custom agent with `task:write` added.
+Tools gated by `task:write`. Available to any agent whose effective permissions include `task:write` — by default this is the `developer_agent`, `designer_agent`, `pm_agent`, and `admin_agent` presets, plus any custom agent with `task:write` added.
 
 > Note: `task:write` grants tool visibility. Handler-level guards still enforce that only the assignee can execute operational transitions (e.g., `chorus_submit_for_verify`, `chorus_report_work`) — a `pm_agent` cannot operate on a task unless they have claimed/been assigned it.
 
@@ -2204,7 +2226,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_close_proposal
 
-**Description**: Close a Proposal (pending → closed). Permanently closes the proposal; cannot be edited after.
+**Description**: Close a Proposal (pending → closed). Permanently closes the proposal; cannot be edited after. Its unfinished design tasks are closed too.
 
 **Required Permission**: `proposal:admin`
 
@@ -2403,7 +2425,7 @@ To edit the canvas, connect to the design tool's own MCP server. The provider's 
 | Tool | Input | Result |
 |------|-------|--------|
 | `chorus_design_list_providers` | none | `{ providers }`: each with `id`, `displayName`, `capabilities`, `enabled`, `credential` (status only: `linked`, `scope`, `expiresAt`) and `agentConnection` (`null` unless enabled and the provider publishes one) |
-| `chorus_design_list_links` | exactly one of `proposalUuid`, `documentUuid`, `projectUuid`; optional `page` (default 1), `pageSize` (default and maximum 20) | `{ links, page, pageSize, returned, total }` (a project scope lists at most its 500 oldest links, and `total` counts only those): each link with `latestSnapshot` and `pinnedSnapshot` (the approved snapshot) as metadata plus `imageUrl`, a REST path such as `/api/design/snapshots/<uuid>/image`. Image, token and code bytes are never inline. |
+| `chorus_design_list_links` | exactly one of `proposalUuid`, `documentUuid`, `projectUuid`; optional `page` (default 1), `pageSize` (default and maximum 20) | `{ links, page, pageSize, returned, total }` (a project scope lists at most its 500 oldest links, and `total` counts only those): each link with `latestSnapshot` and `pinnedSnapshot` (the latest successful submission or approval pin, approved only when `pinnedSnapshot.trigger === "proposal_approve"`) as metadata plus `imageUrl`, a REST path such as `/api/design/snapshots/<uuid>/image`. Image, token and code bytes are never inline. |
 | `chorus_design_list_assets` | file `linkUuid`, optional `page` (default 1) and `pageSize` (default and maximum 20) | `{ assets, page, pageSize, returned, total }`. Pass a frame's `externalId` as `urlOrId` to link it separately. Providers without frame listing return `unsupported`. |
 | `chorus_design_link` | `providerId`, `urlOrId`, `proposalUuid` and/or `documentUuid` | `{ ok, link }`. Linking the same asset twice returns the existing link. |
 | `chorus_design_create` | `providerId`, `title`, `proposalUuid` and/or `documentUuid` | `{ ok, link }` for a new file the provider created. `unsupported` when the provider cannot create files. |

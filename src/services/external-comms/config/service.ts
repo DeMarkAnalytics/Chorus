@@ -5,10 +5,11 @@ import { CHORUS_SECRETS_KEY_ENV, decryptSecret, encryptSecret, getSecretBoxStatu
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { requireWorkspaceAdmin } from "@/services/design-plugins/permissions";
 import type { AuthContext } from "@/types/auth";
+import { configProblem, problemDetails, type FieldProblems, type Problem } from "./problems";
 import { getConfigRuntime, ConfigReloadError } from "./runtime";
 import {
   UNREADABLE, effectiveValues, resolveFields, toFieldView, validateResolved,
-  type FieldErrors, type FieldView, type ProviderConfigDeclaration, type ResolvedField, type StoredConfig,
+  type FieldView, type ProviderConfigDeclaration, type ResolvedField, type StoredConfig,
 } from "./schema";
 import { SLACK_DECLARATION, slackSettingsFromValues } from "./slack-config";
 import { isSlackConnected } from "../health";
@@ -41,9 +42,19 @@ function aad(provider: string, key: string) {
   return secretAad("external-provider-config", provider, key);
 }
 
+function failure(status: number, code: string, problem: Problem, fields?: FieldProblems): ApiError {
+  return new ApiError(code, problem.message, status, problemDetails(problem, fields));
+}
+
+const conflict = () => failure(409, "CONFLICT", configProblem("conflict"));
+
+function requireAdmin(auth: AuthContext): void {
+  requireWorkspaceAdmin(auth, problemDetails(configProblem("adminRequired")));
+}
+
 function declaration(provider: string): ProviderConfigDeclaration {
   const found = declarations.get(provider);
-  if (!found) throw new ApiError("NOT_FOUND", "Unknown provider", 404);
+  if (!found) throw failure(404, "NOT_FOUND", configProblem("unknownProvider"));
   return found;
 }
 
@@ -75,7 +86,7 @@ function readRow(provider: string, db: Db = prisma): Promise<Row | null> {
 async function assertCompany(decl: ProviderConfigDeclaration, auth: AuthContext, row: Row | null): Promise<void> {
   const owner = (await decl.boundCompany?.()) ?? row?.companyUuid ?? await soleCompany();
   if (owner !== auth.companyUuid) {
-    throw new ApiError("FORBIDDEN", "This integration is not available to this workspace", 403);
+    throw failure(403, "FORBIDDEN", configProblem("notAvailable"));
   }
 }
 
@@ -96,7 +107,7 @@ function resolveWithTables(decl: ProviderConfigDeclaration, stored: StoredConfig
 
 // Admin view. Secrets expose only isSet and source; stored ciphertext is never read into the response.
 export async function getProviderConfigView(auth: AuthContext, provider: string): Promise<ProviderConfigView> {
-  requireWorkspaceAdmin(auth);
+  requireAdmin(auth);
   const decl = declaration(provider);
   const row = await readRow(provider);
   await assertCompany(decl, auth, row);
@@ -121,7 +132,7 @@ export async function getProviderConfigView(auth: AuthContext, provider: string)
 export interface MappableUser { uuid: string; name: string | null; email: string | null }
 
 export async function listMappableUsers(auth: AuthContext, provider: string): Promise<MappableUser[]> {
-  requireWorkspaceAdmin(auth);
+  requireAdmin(auth);
   await assertCompany(declaration(provider), auth, await readRow(provider));
   const users = await prisma.user.findMany({
     where: mappableUsers(auth.companyUuid), select: { uuid: true, name: true, username: true, email: true, localEmail: true }, orderBy: [{ name: "asc" }, { uuid: "asc" }],
@@ -138,10 +149,6 @@ async function connectionState(decl: ProviderConfigDeclaration, resolved: Resolv
   return await decl.isConnected?.() ? "connected" : "disconnected";
 }
 
-function failure(status: number, code: string, message: string, errors: FieldErrors): ApiError {
-  return new ApiError(code, message, status, { errors });
-}
-
 function serialize<T>(provider: string, task: () => Promise<T>): Promise<T> {
   const run = (queues.get(provider) ?? Promise.resolve()).then(task, task);
   queues.set(provider, run.catch(() => undefined));
@@ -151,11 +158,11 @@ function serialize<T>(provider: string, task: () => Promise<T>): Promise<T> {
 // PUT body: { fields: { [key]: value | null }, updatedAt? }. null clears a stored value (secret or not).
 // `updatedAt` is the one the caller read; a config saved since then is a conflict, so a stale page cannot overwrite it.
 export function updateProviderConfig(auth: AuthContext, provider: string, input: unknown): Promise<ProviderConfigView> {
-  requireWorkspaceAdmin(auth);
+  requireAdmin(auth);
   const decl = declaration(provider);
   const fields = asRecord(asRecord(input).fields);
   if (!input || typeof input !== "object" || !("fields" in input) || Object.keys(fields).length === 0) {
-    throw failure(422, "VALIDATION_ERROR", "Provide fields to change", { fields: "Must be a non-empty object" });
+    throw failure(422, "VALIDATION_ERROR", configProblem("noChanges"), { fields: configProblem("emptyObject") });
   }
   const { updatedAt } = asRecord(input);
   return serialize(provider, () => applyUpdate(auth, provider, decl, fields, updatedAt));
@@ -166,7 +173,7 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   await assertCompany(decl, auth, row);
   const { companyUuid } = auth;
   const savedAt = row?.companyUuid === companyUuid ? row.updatedAt.toISOString() : null;
-  if (readAt !== undefined && readAt !== savedAt) throw new ApiError("CONFLICT", "The configuration changed while saving; reload and retry", 409);
+  if (readAt !== undefined && readAt !== savedAt) throw conflict();
   const known = new Map(decl.fields.map(field => [field.key, field]));
   // A row bound to another workspace is not a starting point for this one.
   const current = storedConfig(provider, row && row.companyUuid !== companyUuid ? null : row);
@@ -175,18 +182,18 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   const sourceOf = new Map(before.map(entry => [entry.field.key, entry.source]));
 
   // Unknown names are not echoed: a token sent as a name would reach the response and the logs.
-  if (Object.keys(patch).some(key => !known.has(key))) throw failure(422, "VALIDATION_ERROR", "Unknown field", { fields: "Unknown field" });
-  const envSet: FieldErrors = {};
+  if (Object.keys(patch).some(key => !known.has(key))) throw failure(422, "VALIDATION_ERROR", configProblem("unknownField"), { fields: configProblem("unknownField") });
+  const envSet: FieldProblems = {};
   for (const key of Object.keys(patch)) {
     const field = known.get(key)!;
-    if (sourceOf.get(key) === "env") envSet[key] = `Set by the ${field.envVar} environment variable; change it in the deployment environment`;
+    if (sourceOf.get(key) === "env") envSet[key] = configProblem("envSet", { name: field.envVar! });
   }
-  if (Object.keys(envSet).length) throw failure(409, "ENV_OVERRIDE", "A field is set by the environment and cannot be changed here", envSet);
+  if (Object.keys(envSet).length) throw failure(409, "ENV_OVERRIDE", configProblem("envOverride"), envSet);
 
   const writesSecret = Object.entries(patch).filter(([key, value]) => known.get(key)!.type === "secret" && value !== null);
   if (writesSecret.length && !getSecretBoxStatus(CHORUS_SECRETS_KEY_ENV).available) {
-    throw failure(409, "SECRETS_UNAVAILABLE", `${CHORUS_SECRETS_KEY_ENV} is not set, so secrets cannot be stored`,
-      Object.fromEntries(writesSecret.map(([key]) => [key, `${CHORUS_SECRETS_KEY_ENV} is not set`])));
+    throw failure(409, "SECRETS_UNAVAILABLE", configProblem("secretsUnavailable"),
+      Object.fromEntries(writesSecret.map(([key]) => [key, configProblem("secretsKeyMissing")])));
   }
 
   const nextValues = { ...current.values };
@@ -203,18 +210,18 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   // Only problems this edit introduces block it; one already present (e.g. an undecryptable token) must not lock other fields.
   const existing = validateResolved(decl, before);
   const errors = Object.fromEntries(Object.entries(validateResolved(decl, after))
-    .filter(([key, message]) => key in patch || existing[key] !== message));
+    .filter(([key, { message }]) => key in patch || existing[key]?.message !== message));
   for (const [key, table] of Object.entries(decl.tables ?? {})) {
     if (key in patch && patch[key] !== null && !errors[key]) {
-      const message = await table.validate?.(companyUuid, patch[key], prisma);
-      if (message) errors[key] = message;
+      const problem = await table.validate?.(companyUuid, patch[key], prisma);
+      if (problem) errors[key] = problem;
     }
   }
   if (!Object.keys(errors).length && decl.checkWrites) {
     const written = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== null));
     Object.assign(errors, await decl.checkWrites(companyUuid, written, prisma));
   }
-  if (Object.keys(errors).length) throw failure(422, "VALIDATION_ERROR", "Invalid configuration", errors);
+  if (Object.keys(errors).length) throw failure(422, "VALIDATION_ERROR", configProblem("invalidConfig"), errors);
 
   const previousEffective = effectiveValues(before);
   const nextEffective = effectiveValues(after);
@@ -223,7 +230,7 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   try {
     prepared = await runtime?.prepare(nextEffective, previousEffective, companyUuid);
   } catch (error) {
-    if (error instanceof ConfigReloadError) throw failure(422, "RELOAD_REJECTED", error.message, error.fieldErrors);
+    if (error instanceof ConfigReloadError) throw failure(422, "RELOAD_REJECTED", error.problem, error.fields);
     throw error;
   }
 
@@ -240,7 +247,7 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
       if (row) {
         // A row from another workspace is replaced on purpose: the deployer rebound the integration, and nothing of the old row is carried over.
         const result = await tx.externalProviderConfig.updateMany({ where: { provider, updatedAt: row.updatedAt }, data });
-        if (result.count !== 1) throw new ApiError("CONFLICT", "The configuration changed while saving; reload and retry", 409);
+        if (result.count !== 1) throw conflict();
       } else {
         await tx.externalProviderConfig.create({ data: { provider, ...data } });
       }
@@ -251,7 +258,7 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   } catch (error) {
     await prepared?.discard();
     if (error instanceof ApiError) throw error;
-    if ((error as { code?: string }).code === "P2002") throw new ApiError("CONFLICT", "The configuration changed while saving; reload and retry", 409);
+    if ((error as { code?: string }).code === "P2002") throw conflict();
     throw error;
   }
   try {

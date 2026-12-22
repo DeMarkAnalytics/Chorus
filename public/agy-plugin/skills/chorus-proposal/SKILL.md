@@ -217,12 +217,32 @@ chorus_design_link({ providerId: "<id>", urlOrId: "<design URL>", proposalUuid: 
 chorus_design_create({ providerId: "<id>", title: "<name>", proposalUuid: "<proposal-uuid>" })   # new file, linked
 chorus_design_list_assets({ linkUuid: "<file-link-uuid>" })   # pass each chosen frame's externalId to chorus_design_link as urlOrId
 chorus_design_open_session({ linkUuid: "<link-uuid>" })   # editorUrl, agentConnection and embedAvailable. Agents never receive a preview URL.
-chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # pinnedSnapshot = the approved snapshot
+chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # check pinnedSnapshot.trigger before building
 ```
 
-- To store **your own** provider token, ask a workspace admin to grant you `design:admin` briefly. Call `PUT /api/design/credentials/[providerId]` with your own Chorus API key, then have the admin remove the temporary grant. Keep `design:write` for normal use. Never send tokens through MCP or chat.
+- Provider credentials are per caller. Use the temporary admin grant described below with `PUT /api/design/credentials/[providerId]`. Never send tokens through MCP or chat.
 - **Chorus only records links and snapshots. Edit the canvas through the design tool's own MCP.** Read `agentConnection` from `chorus_design_list_providers` or `chorus_design_open_session` (`null` means the provider offers none): `serverName`, `transport`, `url` or `command`, `auth`, and `preconditions` (for example "the file must be open in a signed-in editor"). Connect with its `setup` line for your client (for example `claude mcp add --transport http <serverName> <url> ...`), authenticate as `auth` says, then use that server's tools.
-- Submitting and approving the proposal snapshots each linked design, and approval pins it. Build tasks find the approved snapshot as `pinnedSnapshot` in `chorus_design_list_links`. Fetch its `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
+- Submission and approval both pin snapshots. In `chorus_design_list_links`, `pinnedSnapshot` is the latest successful pin. Treat it as an approval capture only when `pinnedSnapshot.trigger === "proposal_approve"`. If the pin is missing or shows `proposal_submit`, check whether approval capture is pending or failed before building. Fetch `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
+
+#### Live editing in OpenPencil Cloud
+
+Use system Chrome and install the optional browser driver and saved-file parser once on the agent's machine.
+
+```sh
+npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.18.0
+```
+
+For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Node MCP client and pass `--ca-file "$CA"` to `start` (Linux needs `certutil` from `libnss3-tools`). Only on an isolated devbox where Chrome cannot create sandbox namespaces, and only for a trusted server, set `CHORUS_DESIGN_TAB_CONTAINER=1` before `start`. This disables Chrome's sandbox. TLS verification stays on.
+
+1. **Store your own token.** A workspace admin briefly grants you `design:admin`. Using your own Chorus API key, send the OpenPencil token and `scope: "write"` to `PUT /api/design/credentials/openpencil`. Have the admin remove the grant immediately. Keep `design:write` for normal use. Keep secrets out of commands, logs and chat.
+2. **Connect your MCP client** to OpenPencil's `/mcp` using the `agentConnection` from `chorus_design_list_providers` and that account's bearer token. Create or link the file in Chorus. Set `URL` to the trusted document `editorUrl` from `chorus_design_open_session`.
+3. **Open the agent's tab** with `chorus design-tab start --url "$URL" --email "$EMAIL" --password-file "$FILE"`. Use the same account and an owner-only password file (mode 0600). Use `--chrome PATH` if Chrome is outside `PATH`. The tab survives the turn. Both `start` and `chorus design-tab status --url "$URL"` renew it for two hours.
+4. **Edit** through OpenPencil MCP. Check every tool result for `isError: true` even on HTTP 200. Agree on frames with the requester.
+5. **Save before submitting.** Run `chorus design-tab save --url "$URL" --expect "$NODE_ID"` (omit `--expect` if no specific layer is required). Wait for verification against the downloaded revision. If it fails, resolve the mismatch and save again before continuing. Autosave can lag by a minute.
+6. **Link the agreed frames.** Call `chorus_design_list_assets` on the file link. Pass each chosen `externalId` as `urlOrId` to `chorus_design_link` with `providerId: "openpencil"` and `proposalUuid`.
+7. **Snapshot each frame** with `chorus_design_snapshot({ linkUuid })` using the frame link UUID. Agents also need `document:write`. Check `sourceSavedAt` against the last edit and inspect the image. A null time means unknown. If stale, save and snapshot again.
+8. **Submit the proposal** through the normal validation and review flow. A `designer_agent` cannot submit. Hand the verified frames and proposal UUID to a person or agent with `proposal:write`. A `pm_agent` can submit but lacks `design:write` by default.
+9. **After submission**, close the agent's tab with `chorus design-tab stop --url "$URL"`.
 
 ### Step 5: Validate and Submit
 
@@ -354,91 +374,6 @@ chorus_pm_assign_task({ taskUuid: "<task-uuid>", agentUuid: "<developer-agent-uu
 
 ---
 
-## Document Writing Guidelines
 
-### PRD Structure
-```markdown
-# PRD: <Feature Name>
-
-## Background
-Why this feature is needed.
-
-## Requirements
-### Functional Requirements
-- FR-1: ...
-
-### Non-Functional Requirements
-- NFR-1: ...
-
-## User Stories
-- As a <role>, I want <action>, so that <benefit>
-
-## Out of Scope
-What is NOT included.
-```
-
-### Tech Design Structure
-```markdown
-# Technical Design: <Feature Name>
-
-## Overview
-High-level approach.
-
-## Architecture
-System design, component interactions.
-
-## Data Model
-Schema changes, new tables.
-
-## API Design
-New/modified endpoints.
-
-## Module Contracts
-Shared conventions across tasks: return value format, error handling pattern, cross-module call points.
-
-## Implementation Plan
-Step-by-step implementation order.
-
-## Risks & Mitigations
-Potential issues and how to address them.
-```
-
-### Task Writing Guidelines
-
-Good tasks are:
-- **Module-scoped** — One cohesive functional module per task, not a single function or file
-- **Testable** — Clear, cohesive acceptance criteria are **required** on every task (at least one non-blank item; max 6; group related checks into one criterion but list key coverage, e.g. "All tests pass: service layer unit tests, API integration tests, edge case handling")
-- **Sized** — 1-8 story points (hours of agent work)
-- **Ordered** — Use `dependsOnDraftUuids` / `dependsOnTaskUuids` to express execution order
-- **Descriptive** — Include enough context for a developer agent to start without questions. For tasks with cross-module dependencies, reference the tech design's Module Contracts in the AC
-- **Integration checkpoints** — For DAGs with 4+ tasks, include at least one integration checkpoint task at a convergence point whose AC requires end-to-end execution of preceding modules together
-- **Hallucination-aware** — When tasks involve external dependencies, note in the task description that developers should verify specifics (API signatures, CLI flags, config keys, model IDs, etc.) against official docs rather than relying on LLM memory
-
-### Task Granularity
-
-Each task should correspond to an **independently runnable and testable functional module** — not a single function, file, or API endpoint. Avoid splitting closely related functionality into separate tasks; the Chorus workflow overhead per task (claim → implement → self-test → submit → verify) adds up quickly.
-
-**Bad → Good examples:**
-- Bad: `Book Search` + `Book CRUD` (2 tasks) → Good: `Book Management` (1 task covering CRUD + Search for the same entity)
-- Bad: `Chart Rendering` + `Statistics Calculation` (2 tasks) → Good: `Data Analytics` (1 task covering stats + visualization as one module)
-
----
-
-## Tips
-
-- Keep PRD focused on *what* and *why*; tech design focused on *how*
-- Break large features into cohesive module-scoped tasks — but avoid over-splitting related functionality into too many tiny tasks
-- Add `storyPoints` to help prioritize and estimate effort
-- Keep acceptance criteria cohesive — group related verifications into one item rather than listing each check separately
-- Always set up task dependency DAG — tasks without dependencies are assumed parallelizable
-- When multiple tasks share data formats or call each other, define contracts in the tech design before writing task AC
-- When combining multiple ideas, explain how they relate in the proposal description
-
----
-
-## Next
-
-- After submission, an Admin will review using `/chorus-review`
-- After approval, Developers claim tasks using `/chorus-develop`
-- For Idea elaboration, see `/chorus-idea`
-- For platform overview, see the `chorus` overview skill (`/chorus`).
+<!-- agy-continued -->
+> **Continued in [CONTINUED.md](CONTINUED.md)** (same directory) — agy loads at most 24,000 bytes of a skill body, so the rest of this skill lives there. Read it with `read_file` before acting on any step not covered above.

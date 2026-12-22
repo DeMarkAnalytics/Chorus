@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
+import { createTranslator } from "next-intl";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decryptSecret, secretAad } from "@/lib/secret-box";
+import en from "../../../../../messages/en.json";
+import ja from "../../../../../messages/ja.json";
+import ko from "../../../../../messages/ko.json";
+import zh from "../../../../../messages/zh.json";
 
 const mocks = vi.hoisted(() => ({
   getAuthContext: vi.fn(),
@@ -65,14 +70,16 @@ vi.mock("@/lib/prisma", () => {
   return { prisma: db };
 });
 
-import { GET, PUT } from "@/app/api/external-comms/config/[provider]/route";
-import { GET as GET_USERS } from "@/app/api/external-comms/config/[provider]/users/route";
+import { GET as GET_CONFIG, PUT as PUT_CONFIG } from "@/app/api/external-comms/config/[provider]/route";
+import { GET as GET_MAPPABLE } from "@/app/api/external-comms/config/[provider]/users/route";
 import { SlackTokenRejected } from "../../slack";
+import { problemTemplates, type ProblemRef } from "../problems";
 import { ConfigReloadError } from "../runtime";
 import { slackCompanyUuid, slackSettings, resetSlackSettings } from "../../slack-settings";
 import { loadSlackSettings } from "../service";
 import { SocketWatchdog } from "../../watchdog";
-import { SLACK_FIELDS } from "../slack-config";
+import { validateField } from "../schema";
+import { SLACK_FIELDS, slackProblem } from "../slack-config";
 
 const KEY = randomBytes(32).toString("base64");
 const company = "11111111-1111-4111-8111-111111111111";
@@ -82,6 +89,22 @@ const params = { params: Promise.resolve({ provider: "slack" }) };
 const url = "http://localhost/api/external-comms/config/slack";
 const BOT = "xoxb-bot-secret-1";
 const APP = "xapp-app-secret-1";
+
+// The English message a client would build from a code and its parameters.
+const english = ({ code, params = {} }: ProblemRef) => problemTemplates.get(code)?.replace(/\{(\w+)\}/g, (_, name) => String(params[name]));
+
+// Every error any test here provokes must carry a declared code that matches its English message, for the request and for each field.
+const checked = (handler: typeof GET_CONFIG): typeof GET_CONFIG => async (request, context) => {
+  const res = await handler(request, context);
+  if (res.status < 400) return res;
+  const { message, details } = (await res.clone().json()).error;
+  expect(english(details.problem)).toBe(message);
+  expect(Object.fromEntries(Object.entries(details.problems ?? {}).map(([key, problem]) => [key, english(problem as ProblemRef)]))).toEqual(details.errors ?? {});
+  return res;
+};
+const GET = checked(GET_CONFIG);
+const PUT = checked(PUT_CONFIG);
+const GET_USERS = checked(GET_MAPPABLE);
 
 const get = () => GET(new NextRequest(url), params);
 const put = (fields: Record<string, unknown>) => PUT(new NextRequest(url, { method: "PUT", body: JSON.stringify({ fields }) }), params);
@@ -469,7 +492,7 @@ describe("edge cases", () => {
     const body = (await res.json()).error;
     expect(body.message).toBe("Could not reach Slack to verify the tokens");
     expect(body.details.errors).toEqual({});
-    expect(new ConfigReloadError("x").fieldErrors).toEqual({});
+    expect(new ConfigReloadError(slackProblem("unreachable")).fields).toEqual({});
   });
 
   it("caps string, secret and map sizes", async () => {
@@ -574,5 +597,109 @@ describe("review follow-ups", () => {
     expect(row.companyUuid).toBe("other");
     expect(row.values).toEqual({ watchdogErrorStorm: 7 });
     expect(row.secrets).toEqual({});
+  });
+});
+
+describe("problem codes", () => {
+  const problems = async (res: Response) => {
+    const { details } = (await res.json()).error;
+    return { problem: details.problem, fields: details.problems };
+  };
+  const other = "33333333-3333-4333-8333-333333333333";
+
+  it.each<[string, Record<string, unknown>, ProblemRef]>([
+    ["enabled", { enabled: "yes" }, { code: "notBoolean" }],
+    ["opsEntity", { opsEntity: 1 }, { code: "notString" }],
+    ["opsEntity", { opsEntity: "x".repeat(513) }, { code: "tooLong", params: { max: 512 } }],
+    ["opsEntity", { opsEntity: "somewhere" }, { code: "slack.entityFormat" }],
+    ["opsEntity", { opsEntity: `task:${other}` }, { code: "slack.entityMissing" }],
+    ["adminUserId", { adminUserId: "bill" }, { code: "slack.memberFormat" }],
+    ["adminUserId", { enabled: true, botToken: BOT, appToken: APP }, { code: "slack.required" }],
+    ["watchdogErrorStorm", { watchdogErrorStorm: "many" }, { code: "notNumber" }],
+    ["watchdogErrorStorm", { watchdogErrorStorm: 1.5 }, { code: "wholeNumber" }],
+    ["watchdogErrorStorm", { watchdogErrorStorm: 0 }, { code: "tooSmall", params: { min: 1 } }],
+    ["watchdogErrorStorm", { watchdogErrorStorm: 1_001 }, { code: "tooLarge", params: { max: 1_000 } }],
+    ["watchdogRetryMax", { watchdogRetryMin: 30_000, watchdogRetryMax: 10_000 }, { code: "slack.retryOrder" }],
+    ["botToken", { botToken: " " }, { code: "empty" }],
+    ["botToken", { botToken: "x" }, { code: "slack.botTokenFormat" }],
+    ["appToken", { appToken: "x" }, { code: "slack.appTokenFormat" }],
+    ["identityMap", { identityMap: [] }, { code: "notObject" }],
+    ["identityMap", { identityMap: { bad: user } }, { code: "slack.memberFormat" }],
+    ["identityMap", { identityMap: { ["U".repeat(513)]: user } }, { code: "keyTooLong" }],
+    ["identityMap", { identityMap: { U0ABC123: 1 } }, { code: "valueNotString", params: { key: "U0ABC123" } }],
+    ["identityMap", { identityMap: { U0ABC123: "bill" } }, { code: "invalidValue", params: { key: "U0ABC123" } }],
+    ["identityMap", { identityMap: { U0ABC123: user, U0ABC124: user } }, { code: "slack.userMappedTwice" }],
+    ["identityMap", { identityMap: { U0ABC123: other } }, { code: "slack.userInactive", params: { user: other } }],
+    ["identityMap", { identityMap: Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`U${i}AAA`, user])) }, { code: "tooManyEntries", params: { max: 500 } }],
+  ])("reports %s problems by code (case %#)", async (key, fields, expected) => {
+    expect(await problems(await put(fields))).toEqual({ problem: { code: "invalidConfig" }, fields: { [key]: expected } });
+  });
+
+  it("reports whole-request problems by code", async () => {
+    const send = (body: string) => PUT(new NextRequest(url, { method: "PUT", body }), params);
+    expect(await problems(await send("{"))).toEqual({ problem: { code: "invalidJson" } });
+    expect(await problems(await put({}))).toEqual({ problem: { code: "noChanges" }, fields: { fields: { code: "emptyObject" } } });
+    expect(await problems(await put({ nope: 1 }))).toEqual({ problem: { code: "unknownField" }, fields: { fields: { code: "unknownField" } } });
+    expect(await problems(await send(JSON.stringify({ fields: { enabled: true }, updatedAt: "old" })))).toEqual({ problem: { code: "conflict" } });
+    expect(await problems(await GET(new NextRequest(url), { params: Promise.resolve({ provider: "nope" }) }))).toEqual({ problem: { code: "unknownProvider" } });
+
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "false");
+    expect(await problems(await put({ enabled: true }))).toEqual({
+      problem: { code: "envOverride" }, fields: { enabled: { code: "envSet", params: { name: "EXTERNAL_COMMS_SLACK_ENABLED" } } },
+    });
+    vi.stubEnv("CHORUS_SECRETS_KEY", undefined);
+    expect(await problems(await put({ botToken: BOT }))).toEqual({ problem: { code: "secretsUnavailable" }, fields: { botToken: { code: "secretsKeyMissing" } } });
+
+    mocks.served = "other";
+    expect(await problems(await get())).toEqual({ problem: { code: "notAvailable" } });
+    mocks.getAuthContext.mockResolvedValue({ ...admin, workspaceAdmin: false });
+    expect(await problems(await get())).toEqual({ problem: { code: "adminRequired" } });
+    mocks.getAuthContext.mockResolvedValue(null);
+    for (const res of [await get(), await put({ enabled: true }), await GET_USERS(new NextRequest(`${url}/users`), params)]) {
+      expect(res.status).toBe(401);
+      expect(await problems(res)).toEqual({ problem: { code: "unauthenticated" } });
+    }
+  });
+
+  it("reports token checks by code", async () => {
+    const enable = () => put({ enabled: true, adminUserId: "UADMIN1", botToken: BOT, appToken: APP });
+    for (const key of ["botToken", "appToken"] as const) {
+      mocks.verify.mockRejectedValueOnce(new SlackTokenRejected(key));
+      const rejected = { code: `slack.${key}Rejected` };
+      expect(await problems(await enable())).toEqual({ problem: rejected, fields: { [key]: rejected } });
+    }
+    mocks.verify.mockRejectedValueOnce(new Error("socket hang up"));
+    expect(await problems(await enable())).toEqual({ problem: { code: "slack.unreachable" }, fields: {} });
+  });
+
+  it("never repeats a token pasted into any field, map key, map value or field name", async () => {
+    // Too long to be accepted by the token fields themselves.
+    const token = `xoxb-${"s3cr3t".repeat(100)}`;
+    const bodies = [{ [token]: 1 }, ...SLACK_FIELDS.flatMap(({ key }) => [{ [key]: token }, { [key]: { [token]: user } }, { [key]: { U0ABC123: token } }, { [key]: [token] }])];
+    for (const short of [token, "xoxb-s3cr3t\n"]) {
+      for (const body of bodies) {
+        const res = await PUT(new NextRequest(url, { method: "PUT", body: JSON.stringify({ fields: body }).replaceAll(token, JSON.stringify(short).slice(1, -1)) }), params);
+        expect(res.status).toBe(422);
+        expect(await res.text()).not.toContain("s3cr3t");
+      }
+    }
+  });
+
+  it("does not name a map key that no pattern has accepted", () => {
+    const map = { key: "map", type: "map", labelKey: "", helpKey: "", valuePattern: /^ok$/ } as const;
+    for (const entry of [1, "bad"]) expect(JSON.stringify(validateField(map, { [BOT]: entry }))).not.toContain(BOT);
+  });
+
+  // Codes can only be made by defineProblems, which records them, so this covers every code the API can return.
+  it.each(Object.entries({ en, zh, ja, ko }))("has a string for every code in %s", (locale, messages) => {
+    expect(problemTemplates.size).toBeGreaterThan(30);
+    const t = createTranslator({ locale, messages, namespace: "integrations", onError: error => { throw error; } }) as unknown as (key: string, values: Record<string, string>) => string;
+    for (const [code, template] of problemTemplates) {
+      const names = [...template.matchAll(/\{(\w+)\}/g)].map(match => match[1]);
+      const text = t(`serverErrors.${code}`, Object.fromEntries(names.map(name => [name, `<${name}>`])));
+      for (const name of names) expect(text, code).toContain(`<${name}>`);
+      // Callers may match the English text, so rewording a template has to be deliberate.
+      if (locale === "en") expect(text, code).toBe(template.replace(/\{(\w+)\}/g, "<$1>"));
+    }
   });
 });

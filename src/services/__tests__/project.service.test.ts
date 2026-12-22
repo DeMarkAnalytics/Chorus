@@ -135,7 +135,7 @@ describe("getProject", () => {
     expect(result!.groupUuid).toBe(groupUuid);
     expect(mockPrisma.project.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        select: expect.objectContaining({ groupUuid: true }),
+        select: expect.objectContaining({ groupUuid: true, doneVisibleDays: true }),
       })
     );
   });
@@ -250,12 +250,17 @@ describe("createProject", () => {
 
 // ===== updateProject =====
 describe("updateProject", () => {
+  it("rejects an out-of-range Done window without writing", async () => {
+    await expect(updateProject(companyUuid, projectUuid, { doneVisibleDays: 366 })).rejects.toThrow(/doneVisibleDays/);
+    expect(mockPrisma.project.update).not.toHaveBeenCalled();
+  });
+
   it("should update project fields", async () => {
     mockPrisma.project.findFirst.mockResolvedValue({ uuid: projectUuid });
     const updated = makeProject({ name: "Updated Name" });
     mockPrisma.project.update.mockResolvedValue(updated);
 
-    const result = await updateProject(companyUuid, projectUuid, { name: "Updated Name" });
+    const result = await updateProject(companyUuid, projectUuid, { name: "Updated Name", doneVisibleDays: 365 });
 
     expect(result!.name).toBe("Updated Name");
     expect(mockPrisma.project.findFirst).toHaveBeenCalledWith({
@@ -265,7 +270,8 @@ describe("updateProject", () => {
     expect(mockPrisma.project.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { uuid: projectUuid },
-        data: { name: "Updated Name" },
+        data: { name: "Updated Name", doneVisibleDays: 365 },
+        select: expect.objectContaining({ doneVisibleDays: true }),
       })
     );
   });

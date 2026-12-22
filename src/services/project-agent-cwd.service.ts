@@ -1,3 +1,4 @@
+import { DONE_VISIBLE_DAYS_ERROR, isDoneVisibleDays } from "@/lib/project-done-window";
 import { prisma } from "@/lib/prisma";
 import { eventBus, controlEventName } from "@/lib/event-bus";
 import { guardProjectCreation, initProjectAccess, logProjectCreated, lockProjectManagement } from "@/services/project.service";
@@ -275,9 +276,13 @@ export async function updateProjectWithAgentCwds(params: {
   projectUuid: string;
   name?: string;
   description?: string | null;
+  doneVisibleDays?: number;
   agentCwds: ProjectAgentCwdMutations;
   auth?: AuthContext;
 }) {
+  if (params.doneVisibleDays !== undefined && !isDoneVisibleDays(params.doneVisibleDays)) {
+    throw new CwdServiceError("VALIDATION_ERROR", DONE_VISIBLE_DAYS_ERROR);
+  }
   await requireProject(params.companyUuid, params.projectUuid);
   const targets = await Promise.all(
     params.agentCwds.upserts.map(async (draft) => {
@@ -303,11 +308,13 @@ export async function updateProjectWithAgentCwds(params: {
       data: {
         ...(params.name !== undefined ? { name: params.name } : {}),
         ...(params.description !== undefined ? { description: params.description } : {}),
+        ...(params.doneVisibleDays !== undefined ? { doneVisibleDays: params.doneVisibleDays } : {}),
       },
       select: {
         uuid: true,
         name: true,
         description: true,
+        doneVisibleDays: true,
         createdAt: true,
         updatedAt: true,
       },

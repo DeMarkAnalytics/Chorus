@@ -27,6 +27,7 @@ const tx = mockTx as unknown as Parameters<typeof releaseAgentAssignments>[3];
 
 const TASK_CLEARED = {
   status: "open",
+  completedAt: null,
   assigneeType: null,
   assigneeUuid: null,
   cwdSource: null,

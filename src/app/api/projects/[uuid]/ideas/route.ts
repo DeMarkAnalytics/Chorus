@@ -71,11 +71,16 @@ export const POST = withErrorHandler<{ uuid: string }>(
       attachments?: unknown;
       parentUuid?: string | null;
       isContainer?: boolean;
+      includesUi?: boolean | null;
     }>(request);
 
     // Validate required fields
     if (!body.title || body.title.trim() === "") {
       return errors.validationError({ title: "Title is required" });
+    }
+
+    if (body.includesUi != null && typeof body.includesUi !== "boolean") {
+      return errors.validationError({ includesUi: "includesUi must be a boolean or null" });
     }
 
     // A hidden private parent must be indistinguishable from a missing one
@@ -99,6 +104,8 @@ export const POST = withErrorHandler<{ uuid: string }>(
         createdByUuid: auth.actorUuid,
         parentUuid: body.parentUuid ?? null,
         isContainer: body.isContainer,
+        includesUi: body.includesUi,
+        createdByType: auth.type,
       });
 
       return success(idea);

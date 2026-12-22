@@ -34,6 +34,7 @@ export interface AgentAssignmentReleaseResult {
 // Same field set releaseTask clears.
 const TASK_RELEASE_DATA = {
   status: "open",
+  completedAt: null,
   assigneeType: null,
   assigneeUuid: null,
   cwdSource: null,
