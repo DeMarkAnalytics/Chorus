@@ -419,6 +419,29 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(await db.comment.count({ where: { companyUuid, targetUuid: other.uuid } })).toBe(0);
   });
 
+  it("routes follow-ups during backoff after a definitive rejection and retries the original thread", async () => {
+    const thread = timestamp();
+    await receive("Riker: question", { ts: thread });
+    const [question] = await comments();
+    const reply = await answer(bob.uuid, question.uuid);
+    const rejected = new Error("missing_scope");
+    provider.isDefinitiveSendRejection = error => error === rejected;
+    send.mockRejectedValueOnce(rejected);
+    await drainAdminRelays(provider, () => true);
+    await receive("Follow-up during backoff", { thread });
+    const followUp = (await comments()).find(row => row.content.includes("> Follow-up during backoff"));
+    expect(followUp?.content).toContain("@[Riker]");
+    expect(marker(followUp!.content).approvalEligible).toBe(false);
+
+    const job = await db.externalAdminRelay.findFirstOrThrow({ where: { commentUuid: reply.uuid } });
+    expect(job).toMatchObject({ channel, thread, attemptedAt: null });
+    expect(job.nextAttemptAt).toBeInstanceOf(Date);
+    await receive("Newer question");
+    await db.externalAdminRelay.update({ where: { uuid: job.uuid }, data: { nextAttemptAt: new Date(0) } });
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel, thread }, { channel, thread }]);
+  });
+
   it("holds only the affected thread until a lost relay receipt restores the answering agent", async () => {
     const thread = timestamp();
     await receive("Riker: question", { ts: thread });
@@ -436,6 +459,17 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     const pending = await comments();
     expect(pending.some(row => row.content.includes("> Separate follow-up"))).toBe(true);
     expect(pending.some(row => row.content.includes("receipt"))).toBe(false);
+
+    // A rejection from the lookup says nothing about the earlier send.
+    const lookupError = new Error("missing_scope");
+    provider.isDefinitiveSendRejection = error => error === lookupError;
+    provider.findRelayedMessage = vi.fn(async () => { throw lookupError; });
+    await db.externalAdminRelay.updateMany({
+      where: { commentUuid: reply.uuid }, data: { nextAttemptAt: new Date(0) },
+    });
+    await drainAdminRelays(provider, () => true);
+    await queue.drain(createInboundRouter(provider, 14 * 86_400_000), [], () => true);
+    expect((await comments()).some(row => row.content.includes("receipt"))).toBe(false);
 
     provider.findRelayedMessage = vi.fn(async () => sent);
     await db.externalAdminRelay.updateMany({

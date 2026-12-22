@@ -153,6 +153,13 @@ async function deliverAdminRelay(
         ...agentIcon(agent.name),
         text,
         metadata: { type: "chorus_post", payload: { agentUuid, entityType, entityUuid, relayUuid: job.uuid } },
+      }).catch(async error => {
+        // Only a rejected send rules out a receipt. A failed lookup must keep
+        // waiting for recovery, and a deleted root uses the separate reset below.
+        if (thread && !(error instanceof ExternalThreadUnavailable) && provider.isDefinitiveSendRejection?.(error)) {
+          await prisma.externalAdminRelay.updateMany({ where: lease, data: { attemptedAt: null } });
+        }
+        throw error;
       });
     }
     if (sent.channel !== channel) throw new Error("Slack returned a receipt for a different DM channel");
