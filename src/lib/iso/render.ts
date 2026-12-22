@@ -185,8 +185,11 @@ interface FrameInput {
   selected: ReadonlySet<string>;
 }
 
-/** Walls, props, agents, name tags, then zone labels above everything. The floor is drawn by the caller. */
-export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected }: FrameInput): void {
+/**
+ * Walls, props, agents, name tags, then zone labels above everything. The floor is drawn by the caller.
+ * Returns each agent's name tag rectangle as drawn, so hit tests target exactly what is on screen.
+ */
+export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected }: FrameInput): Map<string, ScreenRect> {
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
   for (const item of order) {
@@ -201,10 +204,13 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
   const agents = order.filter((item): item is AgentItem => item.kind === "agent");
-  for (const { sprite, rect } of placeNameTags(agents, view, assets.actors, dpr, boxes).values()) {
+  const drawn = new Map<string, ScreenRect>();
+  for (const [id, { sprite, rect }] of placeNameTags(agents, view, assets.actors, dpr, boxes)) {
     ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
+    drawn.set(id, rect);
   }
   drawZoneLabels(ctx, boxes);
+  return drawn;
 }
 
 function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: AgentItem, selected: boolean, actors: AssetProvider, spriteDpr: number, scale: number): void {

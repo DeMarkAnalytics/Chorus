@@ -181,6 +181,17 @@ describe("SceneCanvas clicks", () => {
     expect([...onAgentsSelect.mock.calls[0][0]].sort()).toEqual(["a", "b"]);
   });
 
+  it("hit-tests hovers against the tags last drawn, without re-rendering any tag", () => {
+    // More distinct names than the placeholder's 256-entry tag cache holds: re-placing tags per hover would redraw them all.
+    const roster = Array.from({ length: 300 }, (_, i) => agent(`a${i}`, i));
+    render(<SceneCanvas countText="" labels={labels} agents={roster} onAgentsSelect={vi.fn()} />);
+    tick();
+    const createElement = vi.spyOn(document, "createElement");
+    vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: CSS_WIDTH, height: 500 } as DOMRect);
+    for (let x = 0; x < CSS_WIDTH; x += 90) fireEvent.mouseMove(canvas(), { clientX: x, clientY: 200 });
+    expect(createElement.mock.calls.filter(([tag]) => tag === "canvas")).toHaveLength(0);
+  });
+
   it("hits an agent where it walks to, not where it was", () => {
     const onAgentsSelect = vi.fn();
     const { rerender } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} onAgentsSelect={onAgentsSelect} />);
