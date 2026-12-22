@@ -122,6 +122,35 @@ describe("DesignsPanel", () => {
       expect(screen.queryByRole("img", { name: /Latest snapshot/ })).not.toBeInTheDocument();
     });
 
+    it.each([
+      ["openpencil", "https://pencil.example", "https://pencil.example", true, "allow-scripts allow-same-origin"],
+      ["openpencil", "https://pencil.example", "https://pencil.example", false, "allow-scripts allow-same-origin"],
+      ["openpencil", "https://pencil.example:8640", "https://pencil.example", true, "allow-scripts"],
+      ["openpencil", window.location.origin, window.location.origin, false, "allow-scripts"],
+      ["openpencil", "https://pencil.example", undefined, true, "allow-scripts"],
+      ["fake", "https://pencil.example", "https://pencil.example", true, "allow-scripts"],
+    ] as const)("restricts real iframe origins to configured cross-origin OpenPencil previews %#",
+      async (providerId, origin, embedOrigin, canWrite, sandbox) => {
+        const preview = () => ok({ embedUrl: origin + "/embed/share/example#view", embedOrigin });
+        setup({ links: [link({ providerId })], providers: [provider({ id: providerId })], session: preview, preview });
+        mount({ canWrite });
+        expect(await screen.findByTitle("Live preview of Checkout flow")).toHaveAttribute("sandbox", sandbox);
+      });
+
+    it("retries after the first editor save and refreshes a preview without requesting unsupported snapshots", async () => {
+      const session = vi.fn()
+        .mockImplementationOnce(() => ok({ embedReason: "not_saved", embedUrl: null }))
+        .mockImplementation(() => ok({ embedUrl: "https://pencil.example/embed/share/example#view", embedOrigin: "https://pencil.example" }));
+      const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" }, { snapshot: [] })], session });
+      mount();
+      await screen.findByText(/save once to see a preview/);
+      window.dispatchEvent(new Event("focus"));
+      await screen.findByTitle("Live preview of Checkout flow");
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+      await waitFor(() => expect(session).toHaveBeenCalledTimes(3));
+      expect(writes().every(([, path]) => path.endsWith("/session"))).toBe(true);
+    });
+
     it("keeps the snapshot image and renders no iframe when embedUrl is null", async () => {
       setup({ links: [link()], providers: [provider()] });
       mount();

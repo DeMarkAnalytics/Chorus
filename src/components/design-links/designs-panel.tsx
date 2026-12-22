@@ -99,6 +99,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
                 link={link}
                 providerName={provider?.displayName ?? link.providerId}
                 canWrite={canWrite}
+                canSnapshot={provider?.capabilities.snapshot?.length !== 0}
                 embeddable={link.kind !== "frame" && canEmbed(provider)}
                 onChanged={load}
                 onAddFrames={canList ? () => setFrameFile(link) : undefined}

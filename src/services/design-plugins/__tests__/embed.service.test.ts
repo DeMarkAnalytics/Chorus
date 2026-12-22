@@ -14,6 +14,7 @@ import { listLinks, unlinkDesign } from "../link.service";
 import { LINK_SELECT } from "../link-row";
 import { DesignProviderError } from "../provider";
 import { DESIGN_PROVIDER_TIMEOUT_MS } from "../provider-call";
+import { getDesignProvider } from "../registry";
 import { openSession } from "../session.service";
 import { agent, customProvider, fakeProvider, resetWorld, seedLink, user } from "./design-test-kit";
 import { memoryPrisma } from "./memory-prisma";
@@ -157,6 +158,25 @@ describe("file preview grants", () => {
     const links = await listLinks(user, { proposalUuid: "p1" });
     expect(JSON.stringify([LINK_SELECT, links, session])).not.toContain("embedGrant");
     expect(JSON.stringify([links, session, log.mock.calls, vi.mocked(createActivity).mock.calls])).not.toContain(secret);
+  });
+
+  it("binds the OpenPencil iframe origin to the grant configuration for both user routes", async () => {
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    const origin = "https://pencil.example:8640";
+    const provider = getDesignProvider("openpencil")!;
+    const workspaceId = "8f59cdc2-f077-4dfa-90df-efb686f9164c";
+    await updateProviderConfig(writer, provider.id, { enabled: true, config: { baseUrl: origin + "/cloud", workspaceId } });
+    await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write" });
+    const { uuid } = seedLink({ providerId: provider.id, externalId: "b68eb237-f651-40a7-92e3-4ec3eac8d24d" });
+    vi.spyOn(provider, "openEmbed").mockResolvedValue({ grant: secret, expiresAt: new Date(Date.now() + 15 * 86400000) });
+    const embedUrl = origin + "/cloud/embed/share/test#" + secret;
+    const build = vi.spyOn(provider, "embedUrl").mockResolvedValue(embedUrl);
+    expect(await openSession(user, uuid)).toMatchObject({ embedUrl, embedOrigin: origin });
+    const reader = { ...user, designer: false };
+    expect(await readPreview(reader, uuid)).toMatchObject({ embedUrl, embedOrigin: origin });
+    build.mockResolvedValue("https://other.example/embed#" + secret);
+    expect(await readPreview(reader, uuid)).toEqual({ embedUrl: null, embedReason: "failed" });
+    expect(await openSession(user, uuid)).toMatchObject({ embedUrl: null, embedReason: "failed" });
   });
 
   it("preserves direct session embeds without exposing ungranted URLs on the reader route", async () => {
