@@ -76,6 +76,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const labels = useMemo(
     () => ({
       desks: t("zoneDesks"),
+      waiting: t("zoneWaiting"),
       library: t("zoneLibrary"),
       whiteboards: t("zoneWhiteboards"),
       arcade: t("zoneArcade"),

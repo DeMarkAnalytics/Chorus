@@ -1486,6 +1486,7 @@
   "pixelCanvas": {
     "title": "ワークスペース",
     "zoneDesks": "デスク",
+    "zoneWaiting": "待合室",
     "zoneLibrary": "図書室",
     "zoneWhiteboards": "ホワイトボード",
     "zoneArcade": "ゲームコーナー",

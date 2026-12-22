@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SceneCanvas, slotsInUse } from "@/components/iso/scene-canvas";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
 import { gridToScreen } from "@/lib/iso/projection";
-import { fitScene } from "@/lib/iso/scene";
+import { AGENT_HEIGHT_M, fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
 const layoutSpy = vi.hoisted(() => ({ calls: 0 }));
@@ -13,7 +13,7 @@ vi.mock("@/lib/iso/layout", async (importOriginal) => {
   return { ...actual, buildLayout: (...args: Parameters<typeof actual.buildLayout>) => (layoutSpy.calls++, actual.buildLayout(...args)) };
 });
 
-const labels = { desks: "Desks", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
+const labels = { desks: "Desks", waiting: "Waiting", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
 const CSS_WIDTH = 900;
 
 // Records calls on the one context every canvas shares, so sprite bitmaps and the scene itself are all visible.
@@ -146,6 +146,71 @@ describe("SceneCanvas clicks", () => {
     clickAt(p.sx, p.sy - 15);
     expect(onAgentsSelect).toHaveBeenCalledTimes(1);
     expect([...onAgentsSelect.mock.calls[0][0]].sort()).toEqual(["a", "b"]);
+  });
+
+  // Head point of an agent in its slot: its name tag sits centred just above this.
+  const head = (home: number, count = 2) => {
+    const layout = buildLayout(count);
+    const slot = layout.zones.workstation.slots[home];
+    const c = tileCentre(slot.tx, slot.ty);
+    return gridToScreen(c.gx, c.gy, AGENT_HEIGHT_M, fitScene(layout.bounds, CSS_WIDTH).camera);
+  };
+
+  it("selects an agent from a click on its name tag, beside the sprite", () => {
+    const onAgentsSelect = vi.fn();
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 1)]} onAgentsSelect={onAgentsSelect} />);
+    tick();
+    const h = head(0);
+    // 16 px right of centre is past the 12 px minimum half-width of the sprite target, but inside the tag.
+    clickAt(h.sx + 16, h.sy - 10);
+    expect(onAgentsSelect).toHaveBeenCalledTimes(1);
+    expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+    // Past the end of the tag, nothing.
+    onAgentsSelect.mockClear();
+    clickAt(h.sx + 60, h.sy - 10);
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+  });
+
+  it("steps the tags of two agents on one spot apart, each selecting its own agent once", () => {
+    const onAgentsSelect = vi.fn();
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 0)]} onAgentsSelect={onAgentsSelect} />);
+    tick();
+    const h = head(0);
+    // The nearer tag keeps its place above the head; the other steps up one tag height (15 px) plus a 2 px gap.
+    clickAt(h.sx + 16, h.sy - 10);
+    clickAt(h.sx + 16, h.sy - 10 - 17);
+    expect(onAgentsSelect).toHaveBeenCalledTimes(2);
+    const [lower, upper] = onAgentsSelect.mock.calls.map(([keys]) => keys);
+    expect(lower).toHaveLength(1);
+    expect(upper).toHaveLength(1);
+    expect([...lower, ...upper].sort()).toEqual(["a", "b"]);
+  });
+
+  it("draws a leader line from a tag that stepped aside back to its agent, and none for a tag in place", () => {
+    const { unmount } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} />);
+    tick();
+    expect(calls.filter((c) => c.name === "lineTo")).toHaveLength(0);
+    unmount();
+    calls.length = 0;
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 0)]} />);
+    tick();
+    const h = head(0);
+    const lines = calls.filter((c) => c.name === "lineTo");
+    expect(lines).toHaveLength(1);
+    // Down to the bottom of the tag's spot above the head: 3 px above the head point.
+    expect(lines[0].args[0]).toBeCloseTo(h.sx);
+    expect(lines[0].args[1]).toBeCloseTo(h.sy - 3);
+  });
+
+  it("hit-tests hovers against the tags last drawn, without re-rendering any tag", () => {
+    // More distinct names than the placeholder's 256-entry tag cache holds: re-placing tags per hover would redraw them all.
+    const roster = Array.from({ length: 300 }, (_, i) => agent(`a${i}`, i));
+    render(<SceneCanvas countText="" labels={labels} agents={roster} onAgentsSelect={vi.fn()} />);
+    tick();
+    const createElement = vi.spyOn(document, "createElement");
+    vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: CSS_WIDTH, height: 500 } as DOMRect);
+    for (let x = 0; x < CSS_WIDTH; x += 90) fireEvent.mouseMove(canvas(), { clientX: x, clientY: 200 });
+    expect(createElement.mock.calls.filter(([tag]) => tag === "canvas")).toHaveLength(0);
   });
 
   it("hits an agent where it walks to, not where it was", () => {
