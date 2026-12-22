@@ -8,7 +8,6 @@ import type { DropResult } from "@hello-pangea/dnd";
 const mocks = vi.hoisted(() => ({
   move: vi.fn(),
   fetchBoard: vi.fn(),
-  taskEvent: null as null | ((event: { projectUuid: string; action: string }) => void),
   refetch: null as null | (() => Promise<void>),
   toastError: vi.fn(),
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
@@ -34,7 +33,6 @@ vi.mock("next-intl", () => ({
     key === "tasks.doneHidden" ? `${values?.count} older hidden` : key,
 }));
 vi.mock("@/contexts/realtime-context", () => ({
-  useRealtimeEntityEvent: (_: string, _id: string, callback: typeof mocks.taskEvent) => { mocks.taskEvent = callback; },
   useRealtimeEntityTypeEvent: (_: string, refetch: () => Promise<void>) => { mocks.refetch = refetch; },
 }));
 vi.mock("@/components/ui/presence-indicator", () => ({
@@ -97,10 +95,18 @@ describe("KanbanBoard — refused move", () => {
 
 describe("KanbanBoard — scoped Done window", () => {
   beforeEach(() => vi.resetAllMocks());
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it("uses board data on load and refreshes its cards and hidden count on scope changes and task events", async () => {
     const oldTask = { ...task, uuid: "old", title: "Older finished task", status: "closed" };
+    const lookup = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { ...oldTask, ideaUuid: "idea", project: { uuid: "p" } } }),
+    });
+    vi.stubGlobal("fetch", lookup);
     const visible = { ...task, uuid: "recent", title: "Recently finished task", status: "done" };
     const props = {
       projectUuid: "p",
@@ -137,7 +143,14 @@ describe("KanbanBoard — scoped Done window", () => {
     expect(screen.getByText("status.todo").closest("h3")?.parentElement?.textContent).toBe("status.todo1");
     expect(screen.queryByText(/older hidden/)).toBeNull();
 
-    act(() => { mocks.taskEvent?.({ projectUuid: "p", action: "deleted" }); });
+    // The event causing this read can concern another task if SSE coalesces
+    // a deletion and an update.
+    lookup.mockResolvedValueOnce({ status: 404 });
+    mocks.fetchBoard.mockResolvedValueOnce({
+      success: true, data: { tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 },
+    });
+    await act(async () => { await mocks.refetch?.(); });
+    expect(lookup).toHaveBeenLastCalledWith("/api/tasks/old", expect.any(Object));
     expect(props.onPanelClose).toHaveBeenCalledOnce();
   });
   it("refetches the current scope when a move started under the old scope finishes", async () => {

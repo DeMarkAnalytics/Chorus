@@ -32,9 +32,10 @@ import { moveTaskToColumnAction, forceMoveTaskToColumnAction, fetchBoardTasksAct
 import { clientLogger } from "@/lib/logger-client";
 import { TaskDetailPanel } from "./task-detail-panel";
 import { getBoardWorkerCountsAction } from "./session-actions";
-import { useRealtimeEntityEvent, useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
+import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
-import type { BoardScope, BoardTasks } from "@/services/task.service";
+import type { BoardScope, BoardTasks, TaskResponse } from "@/services/task.service";
+import { taskMatchesScope } from "./task-scope-filter";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 
 interface Task {
@@ -167,9 +168,6 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
   }, [projectUuid, scope, refreshWorkerCounts]);
 
   useRealtimeEntityTypeEvent("task", refetchTasks);
-  useRealtimeEntityEvent("task", selectedTaskUuid ?? "", (event) => {
-    if (event.projectUuid === projectUuid && event.action === "deleted") onPanelClose();
-  });
 
   // Keep SSE data across same-scope navigations. Only refetch for a new scope.
   const currentRefetch = useRef(refetchTasks);
@@ -186,12 +184,36 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
     }
   }, [initialBoard, refreshWorkerCounts]);
 
-  const selectedTask = useMemo(
-    () => selectedTaskUuid
-      ? tasks.find((task) => task.uuid === selectedTaskUuid) ?? selectedListTask ?? null
-      : null,
-    [selectedTaskUuid, selectedListTask, tasks],
+  const boardSelectedTask = useMemo(
+    () => tasks.find((task) => task.uuid === selectedTaskUuid),
+    [selectedTaskUuid, tasks],
   );
+  const selectedTask = boardSelectedTask ?? selectedListTask;
+
+  // A hidden task can still be opened from the list snapshot. Validate that
+  // fallback after a board read, since SSE can coalesce several task events.
+  useEffect(() => {
+    if (!selectedListTask || boardSelectedTask) return;
+    const controller = new AbortController();
+    const listScope = scope && { proposalUuids: new Set(scope.proposalUuids), ideaUuid: scope.ideaUuid };
+
+    async function validateSelection(taskUuid: string) {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(taskUuid)}`, { signal: controller.signal });
+      if (response.status === 404 || response.status === 403) {
+        if (!controller.signal.aborted) onPanelClose();
+      } else if (response.ok) {
+        const { data }: { data: TaskResponse } = await response.json();
+        if (!controller.signal.aborted && (data.project?.uuid !== projectUuid || !taskMatchesScope(data, listScope))) {
+          onPanelClose();
+        }
+      }
+    }
+
+    validateSelection(selectedListTask.uuid).catch((error) => {
+      if (!controller.signal.aborted) clientLogger.error("Failed to validate selected task:", error);
+    });
+    return () => { controller.abort(); };
+  }, [boardSelectedTask, selectedListTask, tasks, projectUuid, scope, onPanelClose]);
 
   const getTasksForColumn = (statuses: string[]) => {
     return tasks.filter((task) => statuses.includes(task.status));
