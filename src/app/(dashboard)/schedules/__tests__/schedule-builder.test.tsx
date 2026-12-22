@@ -307,6 +307,52 @@ function expectFourRowsOfThree(group: HTMLElement) {
   expect(group.children).toHaveLength(12);
 }
 
+describe("Layout", () => {
+  const units = (element: Element, prefix: string) =>
+    Number([...element.classList].find((name) => name.startsWith(prefix))!.slice(prefix.length));
+  /** The builder's direct child of the wrapping row that holds the element. */
+  const item = (element: HTMLElement) => {
+    const found = element.closest<HTMLElement>(".flex-wrap > .space-y-1\\.5")!;
+    expect(found).not.toBeNull();
+    return found;
+  };
+
+  for (const preset of ["day", "week", "month", "year", "custom"] as const) {
+    it(`puts the ${preset} minutes and hours in one wrapping row`, () => {
+      renderBuilder(preset);
+      const [minutes, hours] = [item(grid("minute")), item(grid("hour"))];
+      const row = minutes.parentElement!;
+      expect(row).toHaveClass("flex", "flex-wrap");
+      expect([...row.children].slice(0, 2)).toEqual([minutes, hours]);
+      const needed = units(minutes, "basis-") + units(hours, "basis-") + units(row, "gap-x-");
+      const builder = screen.getByRole("group", { name: b.presetLabel }).parentElement!;
+      expect(needed).toBeLessThanOrEqual(units(builder, "max-w-"));
+    });
+  }
+
+  it.each([
+    ["week", "0 9 * * 1-5", ["dayOfWeek"]],
+    ["month", "0 9 1 * *", ["dayOfMonth"]],
+    ["year", "0 9 1 1 *", ["dayOfMonth", "month"]],
+    ["custom", "0 9 1 1 *", ["dayOfMonth", "month"]],
+    ["custom", "0 9 * * 1-5", ["dayOfWeek"]],
+  ] as const)("stacks the other %s grids of %s below at full width", (preset, cron, fields) => {
+    renderBuilder(preset, cron);
+    let above = item(grid("hour"));
+    for (const field of fields) {
+      const below = item(grid(field));
+      expect(below).toHaveClass("basis-full");
+      expect(above.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      above = below;
+    }
+  });
+
+  it("keeps the hour step next to the minutes", () => {
+    renderBuilder("day", "7 */6 * * *");
+    expect(item(grid("minute")).nextElementSibling).toBe(item(screen.getByLabelText(b.stepLabel.hour)));
+  });
+});
+
 describe("MinuteGrid", () => {
   for (const preset of Object.keys(fieldsByPreset) as Array<keyof typeof fieldsByPreset>) {
     it(`shows only 00, 05 ... 55 in the ${preset} preset`, () => {

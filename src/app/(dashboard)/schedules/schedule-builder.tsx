@@ -9,6 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { PRESET_ORDER, switchPreset, type SchedulePreset } from "@/lib/cron-presets";
 import { Input } from "@/components/ui/input";
 import { isImeComposing } from "@/lib/ime";
+import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -33,12 +34,25 @@ const FIELD_VALUES: Record<CronFieldName, number[]> = {
 const FIELDS: CronFieldName[] = ["minute", "hour", "dayOfMonth", "month", "dayOfWeek"];
 
 const GRID: Record<CronFieldName, string> = {
-  minute: "grid-cols-3",
+  minute: "grid-cols-3 max-w-64",
   hour: "grid-cols-6 max-w-64",
-  dayOfMonth: "grid-cols-7",
+  dayOfMonth: "grid-cols-7 sm:grid-cols-11",
   month: "grid-cols-4 sm:grid-cols-6",
   dayOfWeek: "grid-cols-4 sm:grid-cols-7",
 };
+
+const FIELDS_ROW = "flex flex-wrap items-start gap-x-4 gap-y-3";
+
+/** Minutes and hours share a row until their basis widths no longer fit, then wrap. */
+const FIELD_WIDTH: Record<CronFieldName, string> = {
+  minute: "grow basis-48",
+  hour: "basis-64",
+  dayOfMonth: "basis-full",
+  month: "basis-full",
+  dayOfWeek: "basis-full",
+};
+
+const isTimeField = (name: CronFieldName) => name === "minute" || name === "hour";
 
 /** Builder default for a new schedule: every weekday at 9:00 AM. */
 export const DEFAULT_BUILDER_CRON = "0 9 * * 1-5";
@@ -84,7 +98,7 @@ function StepInput({ id, field, step, min = 1, onCommit }: {
       min={min}
       max={MAX_STEP[field]}
       required
-      className="h-8 w-20"
+      className="h-7 w-16 px-2 text-xs md:text-xs"
       value={draft ?? step}
       onChange={(event) => {
         const text = event.target.value;
@@ -266,17 +280,17 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
   }
 
   return (
-    <div className="space-y-4" role="group" aria-label={t("label")}>
-      {FIELDS.map((name) => {
+    <div className="space-y-3" role="group" aria-label={t("label")}>
+      <div className={FIELDS_ROW}>{FIELDS.map((name) => {
         const field = model[name];
         const modeId = `${idPrefix}-${name}-mode`;
         const stepId = `${idPrefix}-${name}-step`;
         return (
-          <div key={name} className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Label htmlFor={modeId} className="w-32 shrink-0">{t(`fields.${name}`)}</Label>
+          <div key={name} className={`space-y-1.5 ${FIELD_WIDTH[name]}`}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Label htmlFor={modeId} className={cn("shrink-0 text-xs", !isTimeField(name) && "w-24")}>{t(`fields.${name}`)}</Label>
               <Select value={field.kind} onValueChange={(value: FieldKind) => setKind(name, value)}>
-                <SelectTrigger id={modeId} className="w-48" size="sm">
+                <SelectTrigger id={modeId} className="px-2 text-xs data-[size=sm]:h-7" size="sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="z-[120]">
@@ -286,7 +300,7 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
                 </SelectContent>
               </Select>
               {field.kind === "every" && (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <Label htmlFor={stepId} className="sr-only">{t(`stepLabel.${name}`)}</Label>
                   <StepInput
                     id={stepId}
@@ -294,7 +308,7 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
                     step={field.step}
                     onCommit={(step) => onChange(withField(model, name, { kind: "every", step }))}
                   />
-                  <span className="text-sm text-muted-foreground">{t(`stepUnit.${name}`)}</span>
+                  <span className="text-xs text-muted-foreground">{t(`stepUnit.${name}`)}</span>
                 </div>
               )}
             </div>
@@ -309,7 +323,7 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
             ))}
           </div>
         );
-      })}
+      })}</div>
       <p className="text-xs text-muted-foreground">{t("dayHint")}</p>
     </div>
   );
@@ -327,7 +341,7 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
   const stepField = preset === "hour" ? "minute" : "hour";
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-120 space-y-3">
       <ToggleGroup type="single" value={preset} aria-label={t("presetLabel")}
         spacing={0.5} size="sm" className="w-full flex-wrap border bg-background p-0.5"
         onValueChange={(value) => {
@@ -336,21 +350,21 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
           onChange({ preset: to, model: switchPreset(model, to) });
         }}>
         {[...PRESET_ORDER, "custom" as const].map((type) => (
-          <ToggleGroupItem key={type} value={type} className={`flex-1 rounded-sm px-2 ${SELECTED}`}>{t(`presets.${type}`)}</ToggleGroupItem>
+          <ToggleGroupItem key={type} value={type} className={`h-7 flex-1 rounded-sm px-2 text-xs ${SELECTED}`}>{t(`presets.${type}`)}</ToggleGroupItem>
         ))}
       </ToggleGroup>
       {preset === "custom" ? (
         <ScheduleBuilder idPrefix={idPrefix} model={model} onChange={(model) => onChange({ preset, model })} />
-      ) : FIELDS.map((name) => {
+      ) : <div className={FIELDS_ROW}>{FIELDS.map((name) => {
         // switchPreset leaves exactly the hidden fields unrestricted.
         const field = model[name];
         if (field.kind === "any") return null;
         const update = (next: CronField) => onChange({ preset, model: withField(model, name, next) });
         const stepId = `${idPrefix}-${name}-step`;
         return (
-          <div key={name} className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">{t(`fields.${name}`)}</span>
+          <div key={name} className={`space-y-1.5 ${FIELD_WIDTH[name]}`}>
+            <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", isTimeField(name) && "min-h-7")}>
+              <span className="text-xs font-medium">{t(`fields.${name}`)}</span>
               {name === stepField && (
                 <ToggleGroup type="single" value={field.kind} aria-label={t(`every.${name}`)}
                   size="sm" spacing={1} variant="outline"
@@ -358,17 +372,17 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
                     if (kind === "every") update({ kind, step: 2 });
                     if (kind === "values") update({ kind, values: [name === "hour" ? 9 : 0] });
                   }}>
-                  <ToggleGroupItem value="values" className={SELECTED}>{t("chosen")}</ToggleGroupItem>
-                  <ToggleGroupItem value="every" className={SELECTED}>{t("everyN")}</ToggleGroupItem>
+                  <ToggleGroupItem value="values" className={`h-7 px-2 text-xs ${SELECTED}`}>{t("chosen")}</ToggleGroupItem>
+                  <ToggleGroupItem value="every" className={`h-7 px-2 text-xs ${SELECTED}`}>{t("everyN")}</ToggleGroupItem>
                 </ToggleGroup>
               )}
               {field.kind === "every" && (
-                <>
+                <div className="flex items-center gap-1.5">
                   <Label htmlFor={stepId} className="sr-only">{t(`stepLabel.${name}`)}</Label>
                   <StepInput id={stepId} field={name} step={field.step} min={2}
                     onCommit={(step) => update({ kind: "every", step })} />
-                  <span className="text-sm text-muted-foreground">{t(`stepUnit.${name}`)}</span>
-                </>
+                  <span className="text-xs text-muted-foreground">{t(`stepUnit.${name}`)}</span>
+                </div>
               )}
             </div>
             {field.kind === "values" && (name === "minute" ? (
@@ -380,7 +394,7 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
             ))}
           </div>
         );
-      })}
+      })}</div>}
     </div>
   );
 }
