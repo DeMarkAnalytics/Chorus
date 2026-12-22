@@ -9,6 +9,7 @@ import { externalProviders } from "../index";
 import { postExternal } from "../outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type ExternalMessage, type SendRequest } from "../provider";
 import { createInboundRouter } from "../routing";
+import { InboundWorker } from "../worker";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
@@ -284,6 +285,387 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     await restarted.flushFeedback(send, () => true);
     expect(send).toHaveBeenCalledTimes(2);
     expect(await comments()).toHaveLength(1);
+  });
+
+  async function answer(authorUuid = bob.uuid, replyToCommentUuid?: string) {
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    return createComment({
+      companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid,
+      content: "@[Admin](user:" + adminUuid + ") Answer", replyToCommentUuid,
+    });
+  }
+
+  function destinations() {
+    return send.mock.calls.map(([request]) => request.destination);
+  }
+
+  it("answers each new DM under its own root and follows a reply back to an older thread", async () => {
+    const first = timestamp();
+    await receive("First?", { ts: first });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    const second = timestamp();
+    await receive("Second?", { ts: second });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    await receive("More on the first", { thread: first });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([first, second, first].map(thread => ({ channel, thread })));
+    const followUp = (await comments()).find(row => row.content.includes("> More on the first"))!;
+    expect(followUp.content).toContain("@[Bob]");
+    expect(marker(followUp.content).approvalEligible).toBe(true);
+  });
+
+  it("pins explicit and implicit answers at enqueue, including a retry after another DM", async () => {
+    const first = timestamp();
+    const second = timestamp();
+    const third = timestamp();
+    await receive("First?", { ts: first });
+    const [question] = await comments();
+    await receive("Second?", { ts: second });
+    const explicit = await answer(bob.uuid, question.uuid);
+    expect(explicit.replyToCommentUuidUsed).toBe(true);
+    expect(await answer()).not.toHaveProperty("replyToCommentUuidUsed");
+    await receive("Third?", { ts: third });
+    send.mockRejectedValueOnce(new Error("Lost receipt"));
+    await drainAdminRelays(provider, () => true);
+    await db.externalAdminRelay.updateMany({ where: { commentUuid: explicit.uuid }, data: { nextAttemptAt: new Date(0) } });
+    provider.findRelayedMessage = vi.fn(async () => ({ channel, ts: timestamp() }));
+    await drainAdminRelays(provider, () => true);
+    expect(provider.findRelayedMessage).toHaveBeenCalledWith(expect.objectContaining({ channel, thread: first }));
+    await drainAdminRelays(provider, () => true);
+    await answer(bob.uuid, explicit.uuid); // Ordinary comments cannot redirect the relay.
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([first, second, third].map(thread => ({ channel, thread })));
+  });
+
+  it("ignores hints from another item, another sender, or a public channel", async () => {
+    const other = await db.task.create({ data: {
+      companyUuid, projectUuid, title: "Separate item", createdByUuid: bob.uuid,
+      assigneeType: "agent", assigneeUuid: bob.uuid,
+    } });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", "task:" + other.uuid);
+    await receive("Other item?");
+    const differentItem = await db.comment.findFirstOrThrow({ where: { companyUuid, targetUuid: other.uuid } });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", "task:" + taskUuid);
+    const { ts } = await postRoot();
+    await receive("In public", { channel: groupChannel, thread: ts });
+    await receive("Different sender", { user: "UOTHER" });
+    expect(await db.externalAdminThread.count({ where: { companyUuid, entityUuid: taskUuid } })).toBe(0);
+    const invalid = [differentItem, ...await comments()];
+    const current = timestamp();
+    await receive("Here", { ts: current });
+    send.mockClear();
+    for (const hint of invalid) {
+      expect((await answer(bob.uuid, hint.uuid)).replyToCommentUuidUsed).toBe(false);
+      await drainAdminRelays(provider, () => true);
+    }
+    expect(destinations()).toEqual(Array(3).fill({ channel, thread: current }));
+  });
+
+  it.each([-60, 60])("keeps a question arriving during a new send with Slack clock skew of %i seconds", async skew => {
+    await answer();
+    const ts = (Math.floor(Date.now() / 1000) + skew) + ".123457";
+    send.mockImplementationOnce(async () => {
+      await receive("During send", { ts });
+      return { channel, ts: timestamp() };
+    });
+    await drainAdminRelays(provider, () => true);
+    await receive("Older replay", { ts: ts.replace("123457", "123456") }, true);
+    expect(await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } }))
+      .toMatchObject({ thread: ts, questionTs: ts, externalUser: slackUser });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel }, { channel, thread: ts }]);
+  });
+
+  it("preserves a new question while an answer to the previous thread is in flight", async () => {
+    const first = timestamp();
+    const second = timestamp();
+    await receive("First", { ts: first });
+    await answer();
+    send.mockImplementationOnce(async () => {
+      await receive("Second", { ts: second });
+      return { channel, ts: timestamp() };
+    });
+    await drainAdminRelays(provider, () => true);
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel, thread: first }, { channel, thread: second }]);
+  });
+
+  it("routes both named questions before and after answers even when the default item changes", async () => {
+    const roots = [timestamp(), timestamp()];
+    for (const ts of roots) await receive("Riker: check", { ts });
+    const other = await db.task.create({ data: {
+      companyUuid, projectUuid, title: "New default", createdByUuid: bob.uuid,
+      assigneeType: "agent", assigneeUuid: bob.uuid,
+    } });
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", "task:" + other.uuid);
+    for (const thread of roots) {
+      await receive("Before " + thread, { thread });
+      await answer(riker.uuid);
+      await drainAdminRelays(provider, () => true);
+      await receive("After " + thread, { thread });
+    }
+    expect(destinations()).toEqual(roots.map(thread => ({ channel, thread })));
+    const replies = (await comments()).filter(row => row.content.includes("> Before") || row.content.includes("> After"));
+    expect(replies).toHaveLength(4);
+    for (const row of replies) {
+      expect(row.content).toContain("@[Riker]");
+      expect(marker(row.content).approvalEligible).toBe(row.content.includes("> After"));
+    }
+    expect(await db.comment.count({ where: { companyUuid, targetUuid: other.uuid } })).toBe(0);
+  });
+
+  it("routes follow-ups during backoff after a definitive rejection and retries the original thread", async () => {
+    const thread = timestamp();
+    await receive("Riker: question", { ts: thread });
+    const [question] = await comments();
+    const reply = await answer(bob.uuid, question.uuid);
+    const rejected = new Error("missing_scope");
+    provider.isDefinitiveSendRejection = error => error === rejected;
+    send.mockRejectedValueOnce(rejected);
+    await drainAdminRelays(provider, () => true);
+    await receive("Follow-up during backoff", { thread });
+    const followUp = (await comments()).find(row => row.content.includes("> Follow-up during backoff"));
+    expect(followUp?.content).toContain("@[Riker]");
+    expect(marker(followUp!.content).approvalEligible).toBe(false);
+
+    const job = await db.externalAdminRelay.findFirstOrThrow({ where: { commentUuid: reply.uuid } });
+    expect(job).toMatchObject({ channel, thread, attemptedAt: null });
+    expect(job.nextAttemptAt).toBeInstanceOf(Date);
+    await receive("Newer question");
+    await db.externalAdminRelay.update({ where: { uuid: job.uuid }, data: { nextAttemptAt: new Date(0) } });
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel, thread }, { channel, thread }]);
+  });
+
+  it("holds only the affected thread until a lost relay receipt restores the answering agent", async () => {
+    const thread = timestamp();
+    await receive("Riker: question", { ts: thread });
+    const [question] = await comments();
+    const other = timestamp();
+    await receive("Riker: another question", { ts: other });
+    const reply = await answer(bob.uuid, question.uuid);
+    const before = timestamp();
+    const sent = { channel, ts: timestamp() };
+    send.mockRejectedValueOnce(new Error("Lost receipt"));
+    await drainAdminRelays(provider, () => true);
+    await receive("Before receipt", { ts: before, thread });
+    await receive("After receipt", { thread });
+    await receive("Separate follow-up", { thread: other });
+    const pending = await comments();
+    expect(pending.some(row => row.content.includes("> Separate follow-up"))).toBe(true);
+    expect(pending.some(row => row.content.includes("receipt"))).toBe(false);
+
+    // A rejection from the lookup says nothing about the earlier send.
+    const lookupError = new Error("missing_scope");
+    provider.isDefinitiveSendRejection = error => error === lookupError;
+    provider.findRelayedMessage = vi.fn(async () => { throw lookupError; });
+    await db.externalAdminRelay.updateMany({
+      where: { commentUuid: reply.uuid }, data: { nextAttemptAt: new Date(0) },
+    });
+    await drainAdminRelays(provider, () => true);
+    await queue.drain(createInboundRouter(provider, 14 * 86_400_000), [], () => true);
+    expect((await comments()).some(row => row.content.includes("receipt"))).toBe(false);
+
+    provider.findRelayedMessage = vi.fn(async () => sent);
+    await db.externalAdminRelay.updateMany({
+      where: { commentUuid: reply.uuid }, data: { nextAttemptAt: new Date(0) },
+    });
+    await drainAdminRelays(provider, () => true);
+    await queue.drain(createInboundRouter(provider, 14 * 86_400_000), [], () => true);
+    const delivered = (await comments()).filter(row => row.content.includes("receipt"));
+    expect(delivered).toHaveLength(2);
+    for (const row of delivered) {
+      expect(row.content).toContain("@[Riker]");
+      expect(marker(row.content).approvalEligible).toBe(row.content.includes("> After receipt"));
+    }
+    expect(delivered.find(row => row.content.includes("> After receipt"))!.content).toContain("@[Bob]");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a follow-up sent before the first answer informational even when drained later", async () => {
+    const thread = timestamp();
+    await receive("Riker: question", { ts: thread });
+    await queue.persist({ channel, ts: timestamp(), thread, originalAt: new Date(), user: slackUser,
+      text: "Before the answer", raw: {} });
+    await answer(riker.uuid);
+    await drainAdminRelays(provider, () => true);
+    await queue.drain(createInboundRouter(provider, 14 * 86_400_000), [], () => true);
+    const followUp = (await comments()).find(row => row.content.includes("> Before the answer"))!;
+    expect(followUp.content).toContain("@[Riker]");
+    expect(marker(followUp.content).approvalEligible).toBe(false);
+  });
+
+  it("never transfers approval from a deleted subscriber to an unanswered question", async () => {
+    const thread = timestamp();
+    await receive("Riker: question", { ts: thread });
+    const other = await db.task.create({ data: {
+      companyUuid, projectUuid, title: "Deleted subscriber", createdByUuid: bob.uuid,
+    } });
+    const route = { companyUuid, agentUuid: bob.uuid, entityType: "task", entityUuid: other.uuid };
+    await queue.subscribe({ channel, thread, route });
+    await db.externalPost.create({ data: { provider: "slack", channel, thread, ts: timestamp(), ...route } });
+    await db.task.delete({ where: { uuid: other.uuid } });
+    await receive("Follow-up", { thread });
+    const reply = (await comments()).find(row => row.content.includes("> Follow-up"))!;
+    expect(reply.content).toContain("@[Riker]");
+    expect(marker(reply.content).approvalEligible).toBe(false);
+  });
+
+  it("holds a live reply during DM history backoff and until older replies have been replayed", async () => {
+    const thread = timestamp();
+    const offline = timestamp();
+    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    await queue.persist({ ...common, ts: timestamp(), thread, text: "Live" });
+    let failed = false;
+    const worker = new InboundWorker(queue, { user: slackUser, open: async () => ({ channel }) },
+      async request => {
+        if (request.channel !== channel) return { messages: [] };
+        if (!failed) {
+          failed = true;
+          throw new ReplayRateLimited(Date.now() - 1);
+        }
+        return { messages: [request.thread
+          ? { ...common, ts: offline, thread, text: "Offline" }
+          : { ...common, ts: thread, text: "Riker: question" }] };
+      }, 14 * 86_400_000, () => createInboundRouter(provider, 14 * 86_400_000), () => true);
+    worker.setConnected(true);
+    await worker.tick();
+    expect(await comments()).toHaveLength(0);
+    await worker.tick();
+    expect(await comments()).toHaveLength(1);
+    await worker.tick();
+    const rows = await comments();
+    expect(rows).toHaveLength(3);
+    expect(rows.every(row => row.content.includes("@[Riker]"))).toBe(true);
+  });
+
+  it("holds a follow-up while delivery of its named DM root is backing off", async () => {
+    const thread = timestamp();
+    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    await queue.persist({ ...common, ts: thread, text: "Riker: question" });
+    await queue.persist({ ...common, ts: timestamp(), thread, text: "Follow-up" });
+    const handle = createInboundRouter(provider, 14 * 86_400_000);
+    await queue.drain((event, tx) => {
+      if (event.message.ts === thread) throw new Error("Transient root failure");
+      return handle(event, tx);
+    }, [], () => true);
+    expect(await comments()).toHaveLength(0);
+    await db.externalInboundEvent.updateMany({ where: { channel, ts: thread }, data: { retryAt: new Date(0) } });
+    await queue.drain(handle, [], () => true);
+    const rows = await comments();
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.content).toContain("@[Riker]");
+      expect(marker(row.content).approvalEligible).toBe(false);
+    }
+  });
+
+  it("replays both unanswered named threads on reconnect without granting approval", async () => {
+    const roots = [timestamp(), timestamp()];
+    for (const ts of roots) await receive("Riker: question", { ts });
+    const worker = new InboundWorker(queue, { user: slackUser, open: async () => ({ channel }) },
+      async request => {
+        const { thread } = request;
+        if (request.channel !== channel || !thread || !roots.includes(thread)) return { messages: [] };
+        return { messages: [{ channel, ts: timestamp(), thread, originalAt: new Date(),
+          text: "Offline " + thread, user: slackUser, raw: {} }] };
+      }, 14 * 86_400_000, () => createInboundRouter(provider, 14 * 86_400_000), () => true);
+    worker.setConnected(true);
+    await worker.tick();
+    const replies = (await comments()).filter(row => row.content.includes("> Offline"));
+    expect(replies).toHaveLength(2);
+    for (const row of replies) {
+      expect(row.content).toContain("@[Riker]");
+      expect(marker(row.content)).toMatchObject({ late: true, approvalEligible: false });
+    }
+  });
+
+  it("backfills a question and its follow-up from the same outage without a second reconnect", async () => {
+    const thread = timestamp();
+    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    const worker = new InboundWorker(queue, { user: slackUser, open: async () => ({ channel }) },
+      async request => {
+        if (request.channel !== channel) return { messages: [] };
+        return { messages: [request.thread
+          ? { ...common, ts: timestamp(), thread, text: "Offline follow-up" }
+          : { ...common, ts: thread, text: "Riker: question" }] };
+      }, 14 * 86_400_000, () => createInboundRouter(provider, 14 * 86_400_000), () => true);
+    worker.setConnected(true);
+    await worker.tick();
+    await worker.tick();
+    await worker.tick();
+    const rows = await comments();
+    expect(rows).toHaveLength(2);
+    const reply = rows.find(row => row.content.includes("> Offline follow-up"))!;
+    expect(reply.content).toContain("@[Riker]");
+    expect(marker(reply.content)).toMatchObject({ late: true, approvalEligible: false });
+  });
+
+  it("keeps the named recipient when another agent answers the same question", async () => {
+    const thread = timestamp();
+    await receive("Riker: check", { ts: thread });
+    const [question] = await comments();
+    await answer(bob.uuid, question.uuid);
+    await drainAdminRelays(provider, () => true);
+    await receive("Follow-up", { thread });
+    const followUp = (await comments()).find(row => row.content.includes("> Follow-up"))!;
+    expect(followUp.content).toContain("@[Bob]");
+    expect(followUp.content).toContain("@[Riker]");
+    expect(marker(followUp.content).approvalEligible).toBe(true);
+  });
+
+  it("does not revive a named question after the subscription window", async () => {
+    const thread = timestamp();
+    await receive("Riker: old question", { ts: thread, originalAt: new Date(Date.now() - 15 * 86_400_000) }, true);
+    await receive("Expired reply", { thread });
+    await receive("Still expired", { thread });
+    const replies = (await comments()).filter(row => row.content.includes("expired") || row.content.includes("Expired"));
+    expect(replies).toHaveLength(2);
+    for (const row of replies) {
+      expect(row.content).toContain("@[Bob]");
+      expect(marker(row.content).approvalEligible).toBe(false);
+    }
+  });
+
+  it("relays both aliases to the mapped admin without an External comms feedback loop", async () => {
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", slackUser);
+    const thread = timestamp();
+    await receive("Hello", { ts: thread });
+    const [question] = await comments();
+    const actor = question.author.uuid;
+    const legacy = randomUUID();
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_LEGACY_AGENT_UUID", legacy);
+    for (const [name, uuid] of [["External comms", actor], ["Slack", legacy]]) {
+      await createComment({
+        companyUuid, targetType: "task", targetUuid: taskUuid, authorType: "agent", authorUuid: bob.uuid,
+        content: "@[" + name + "](agent:" + uuid + ") Answer",
+      });
+      await drainAdminRelays(provider, () => true);
+    }
+    await answer(actor);
+    expect(await db.externalAdminRelay.count({ where: { companyUuid } })).toBe(2);
+    expect(destinations()).toEqual([{ channel, thread }, { channel, thread }]);
+  });
+
+  it("starts a new thread after 24 hours and still warns about deploy items", async () => {
+    await receive("Question");
+    await db.externalAdminThread.updateMany({ where: { companyUuid }, data: { lastSentAt: new Date(0) } });
+    await db.task.update({ where: { uuid: taskUuid }, data: { isDeploy: true } });
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel }]);
+    expect(send.mock.calls[0][0].text).toMatch(/not a deploy approval/i);
+    const root = await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
+    expect(root.thread).not.toBe(root.questionTs);
+    await answer();
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()[1]).toEqual({ channel, thread: root.thread });
   });
 
   it("routes named admin DMs and preserves information-only messages", async () => {
@@ -588,6 +970,23 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1][0]).toMatchObject({ destination: { channel, thread: receipt.ts } });
     expect(await db.externalPost.count({ where: { companyUuid } })).toBe(2);
+  });
+
+  it("recovers all queued replies when a deleted root has several question timestamps", async () => {
+    const thread = timestamp();
+    await receive("Question", { ts: thread });
+    await answer();
+    const followUp = timestamp();
+    await receive("Follow-up", { thread, ts: followUp });
+    await answer();
+    send.mockRejectedValueOnce(new ExternalThreadUnavailable(channel, thread));
+    await drainAdminRelays(provider, () => true);
+    await drainAdminRelays(provider, () => true);
+    const replacement = await db.externalAdminThread.findFirstOrThrow({ where: { companyUuid } });
+    expect(replacement.questionTs).toBe(followUp);
+    expect(replacement.thread).not.toBe(thread);
+    await drainAdminRelays(provider, () => true);
+    expect(destinations()).toEqual([{ channel, thread }, { channel }, { channel, thread: replacement.thread }]);
   });
 
   it.each(["send", "receipt lookup"])("replaces a deleted admin DM root after a definitive %s error", async failure => {
