@@ -102,6 +102,8 @@ describe("fake design provider", () => {
     expect(await codeOf(fake.resolve(ctx(), "https://fake-design.example/wat/1"))).toBe("not_found");
     expect(await codeOf(fake.resolve(ctx(), "https://fake-design.example/file"))).toBe("not_found");
     expect(await codeOf(fake.resolve(ctx(), "missing-1"))).toBe("not_found");
+    expect(await codeOf(fake.resolve(ctx(), "."))).toBe("not_found");
+    expect(await codeOf(fake.resolve(ctx(), ".."))).toBe("not_found");
     expect(await codeOf(fake.resolve(ctx(), "  "))).toBe("not_found");
   });
 
