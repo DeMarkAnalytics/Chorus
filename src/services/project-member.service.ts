@@ -32,6 +32,7 @@ import {
   type ProjectVisibility,
 } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
+import type { ProjectUpdateParams } from "@/services/project.service";
 import { lockProjectAccess, getProjectVisibilityPreview, assertAccessConfirmation } from "@/services/project-access-preview.service";
 import { implicitGroupAdmin, implicitProjectAdmin } from "@/services/project-group-implicit-admin.service";
 
@@ -358,7 +359,7 @@ export async function removeMember(auth: AuthContext, projectUuid: string, userU
 // public ↔ private. Membership rows are kept on private → public (dormant).
 export async function setVisibility(
   auth: AuthContext, projectUuid: string, visibility: ProjectVisibility, confirmationToken?: string,
-  settings: { name?: string; description?: string | null } = {},
+  settings: ProjectUpdateParams = {},
 ) {
   if (!isProjectVisibility(visibility)) throw badRequest(`Invalid visibility: ${visibility}`);
   const principal = membershipPrincipal(auth);

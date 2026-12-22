@@ -61,7 +61,7 @@ beforeEach(() => {
 });
 
 describe("POST /api/agents", () => {
-  it("accepts a designer without task or design administration grants", async () => {
+  it("accepts a designer with task access but no administration grants", async () => {
     const input = { name: "Designer", roles: ["designer_agent"] };
     mockPrisma.agent.create.mockResolvedValue({
       ...input, uuid: agentUuid, permissions: [], persona: null, systemPrompt: null,
@@ -73,7 +73,7 @@ describe("POST /api/agents", () => {
     const body = await res.json();
     expect(body.data.roles).toEqual(input.roles);
     expect(new Set(body.data.effectivePermissions)).toEqual(new Set([
-      "idea:read", "proposal:read", "document:read", "document:write", "design:read", "design:write",
+      "idea:read", "proposal:read", "document:read", "document:write", "project:read", "task:read", "task:write", "design:read", "design:write",
     ]));
   });
 

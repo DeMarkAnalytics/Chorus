@@ -45,6 +45,7 @@ import * as sessionService from "@/services/session.service";
 import * as checkinService from "@/services/checkin.service";
 import { getProjectAgentTeam } from "@/services/project-agent-team.service";
 import { registerPermissionedTool } from "./register-helpers";
+import { getProjectDesignSettings } from "@/services/design-plugins/project-design.service";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { hasPlanLimitAccess } from "@/lib/agent-dashboard-access";
 import { getAgentPlanLimitsForCaller } from "@/services/plan-limit.service";
@@ -174,8 +175,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       if (!accessProject || level === "none") {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
       }
+      const design = await getProjectDesignSettings(auth.companyUuid, projectUuid);
       return {
-        content: [{ type: "text", text: JSON.stringify({ ...project, visibility: accessProject.visibility, accessLevel: level }, null, 2) }],
+        content: [{ type: "text", text: JSON.stringify({ ...project, visibility: accessProject.visibility, accessLevel: level, ...design }, null, 2) }],
       };
     }
   );
@@ -1370,17 +1372,18 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     "chorus_create_tasks",
     {
       description:
-        "Batch-create tasks in a project — either Quick Task mode (omit proposalUuid) or linked to an approved proposal (pass proposalUuid). Every task must include at least one acceptance criterion, or the whole batch is rejected.",
+        "Batch-create tasks in a project — either Quick Task mode (omit proposalUuid) or linked to a proposal (pass proposalUuid): an approved one, or a draft one for design tasks (`isDesign`). Every task must include at least one acceptance criterion, or the whole batch is rejected.",
       inputSchema: z.object({
         projectUuid: z.string().describe("Project UUID"),
         ideaUuid: z.string().optional().describe("Quick Task mode only: link every task in the batch to this Idea (same project, not a theme). Rejected with proposalUuid."),
-        proposalUuid: z.string().optional().describe("Associated Proposal UUID. Omit for Quick Task mode (bug fixes, small features, post-delivery patches; flow: create → claim → execute → verify → done); pass it to link to an approved proposal in the traditional AI-DLC flow. Intra-batch dependencies use draftUuid + dependsOnDraftUuids; dependencies on existing tasks use dependsOnTaskUuids."),
+        proposalUuid: z.string().optional().describe("Associated Proposal UUID. Omit for Quick Task mode (bug fixes, small features, post-delivery patches; flow: create → claim → execute → verify → done); pass it to link to an approved proposal in the traditional AI-DLC flow, or to a draft proposal for its design tasks. Intra-batch dependencies use draftUuid + dependsOnDraftUuids; dependencies on existing tasks use dependsOnTaskUuids."),
         tasks: zArray(z.object({
           title: z.string().describe("Task title"),
           description: z.string().optional().describe("Task description"),
           priority: z.enum(["low", "medium", "high"]).optional().describe("Priority"),
           storyPoints: z.number().optional().describe("Effort estimate (agent hours)"),
           isDeploy: z.boolean().optional().describe("Mark the task as a deployment"),
+          isDesign: z.boolean().optional().describe("Mark the task as the design work of its proposal, so working on it does not start development of the idea. Requires proposalUuid; cannot be changed later."),
           acceptanceCriteriaItems: zArray(z.object({
             description: z.string().describe("Criterion description"),
             required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
@@ -1400,6 +1403,12 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
       }
 
+      // createTask checks design tasks too; checked up front so a refused batch creates nothing.
+      const hasDesignTask = tasks.some((task) => task.isDesign);
+      if (hasDesignTask && (!proposalUuid || ideaUuid)) {
+        return { content: [{ type: "text", text: taskService.DESIGN_TASK_LINK_MESSAGE }], isError: true };
+      }
+
       // Direct Idea link is Quick Task mode only (proposal tasks reach their Idea
       // via the proposal). Validate once up front so the batch is all-or-nothing.
       if (ideaUuid) {
@@ -1412,8 +1421,11 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
 
       if (proposalUuid) {
         const proposal = await proposalService.getProposalByUuid(auth.companyUuid, proposalUuid);
-        if (!proposal) {
+        if (!proposal || (hasDesignTask && proposal.projectUuid !== projectUuid)) {
           return { content: [{ type: "text", text: "Proposal not found" }], isError: true };
+        }
+        if (hasDesignTask && proposal.status === "closed") {
+          return { content: [{ type: "text", text: taskService.DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE }], isError: true };
         }
       }
 
@@ -1438,6 +1450,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             priority: task.priority,
             storyPoints: task.storyPoints ?? null,
             ...(task.isDeploy !== undefined && { isDeploy: task.isDeploy }),
+            ...(task.isDesign !== undefined && { isDesign: task.isDesign }),
             proposalUuid: proposalUuid || null,
             ideaUuid: ideaUuid || null,
             createdByUuid: auth.actorUuid,

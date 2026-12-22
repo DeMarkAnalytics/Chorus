@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   orchestrators: vi.fn(),
   createBatch: vi.fn(),
   prisma: {
-    task: { findUnique: vi.fn(async () => ({ title: "Build it" })), count: vi.fn() },
+    task: { findUnique: vi.fn(async () => ({ title: "Build it" })), findFirst: vi.fn(), count: vi.fn() },
     proposal: { findUnique: vi.fn(async () => ({ title: "Plan" })), findMany: vi.fn() },
     idea: { findUnique: vi.fn() },
     document: { findUnique: vi.fn(), findMany: vi.fn() },
@@ -31,6 +31,7 @@ describe("Idea Team lifecycle handoff", () => {
     vi.clearAllMocks();
     mocks.orchestrators.mockResolvedValue([{ ideaUuid: "idea", agentUuid: "orchestrator" }]);
     mocks.prisma.task.count.mockResolvedValue(0);
+    mocks.prisma.task.findFirst.mockResolvedValue({ isDesign: false });
     mocks.prisma.proposal.findMany.mockResolvedValue([{ uuid: "proposal" }, { uuid: "other-proposal" }]);
     mocks.prisma.document.findMany.mockResolvedValue([]);
   });
@@ -76,10 +77,19 @@ describe("Idea Team lifecycle handoff", () => {
     });
     expect(mocks.prisma.task.count).toHaveBeenCalledExactlyOnceWith({
       where: {
-        companyUuid: "company", uuid: { not: "task" }, status: { notIn: ["to_verify", "done", "closed"] },
+        companyUuid: "company", uuid: { not: "task" }, isDesign: false, status: { notIn: ["to_verify", "done", "closed"] },
         OR: [{ proposalUuid: { in: ["proposal", "other-proposal"] } }, { ideaUuid: "idea" }],
       },
     });
+  });
+
+  it("sends no whole-Idea instructions when a design task is submitted, even as the last open task", async () => {
+    mocks.prisma.task.findFirst.mockResolvedValue({ isDesign: true });
+    await notifyIdeaTeamHandoff(event());
+    const message = mocks.createBatch.mock.calls[0][0][0].message;
+    expect(message).toContain("Route the task review");
+    expect(message).not.toContain("whole-Idea code review");
+    expect(mocks.prisma.task.count).not.toHaveBeenCalled();
   });
 
   it("does not start whole-Idea review while another source proposal still has work", async () => {
@@ -101,7 +111,7 @@ describe("Idea Team lifecycle handoff", () => {
     });
     expect(mocks.prisma.task.count).toHaveBeenCalledExactlyOnceWith({
       where: {
-        companyUuid: "company", uuid: { not: "task" }, status: { notIn: ["to_verify", "done", "closed"] },
+        companyUuid: "company", uuid: { not: "task" }, isDesign: false, status: { notIn: ["to_verify", "done", "closed"] },
         OR: [{ proposalUuid: { in: ["proposal", "document-proposal"] } }, { ideaUuid: "idea" }],
       },
     });
@@ -127,7 +137,7 @@ describe("Idea Team lifecycle handoff", () => {
       await notifyIdeaTeamHandoff(event());
       expect(mocks.prisma.task.count).toHaveBeenCalledExactlyOnceWith({
         where: {
-          companyUuid: "company", uuid: { not: "task" }, status: { notIn: ["to_verify", "done", "closed"] },
+          companyUuid: "company", uuid: { not: "task" }, isDesign: false, status: { notIn: ["to_verify", "done", "closed"] },
           OR: [{ proposalUuid: { in: [] } }, { ideaUuid: "idea" }],
         },
       });

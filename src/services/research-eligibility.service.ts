@@ -60,7 +60,7 @@ export async function getResearchEligibility(
     orderBy: { createdAt: "desc" },
   });
   const tasks = proposals.length ? await db.task.findMany({
-    where: { companyUuid, proposalUuid: { in: proposals.map((p) => p.uuid) } },
+    where: { companyUuid, isDesign: false, proposalUuid: { in: proposals.map((p) => p.uuid) } },
     select: { uuid: true, status: true, proposalUuid: true },
   }) : [];
   // Shared idea-task loader (same rule as the Tracker): latest approved / pending
@@ -68,12 +68,13 @@ export async function getResearchEligibility(
   // execution evidence just like proposal tasks.
   const taskData = await loadIdeaTaskData(
     db, companyUuid, ideas.filter((i) => related.has(i.uuid)).map((i) => ({ uuid: i.uuid, projectUuid: idea.projectUuid })),
+    { withDesignTasks: false },
   );
   const linkedTasks = taskData.tasks.filter((t) => !!t.ideaUuid && related.has(t.ideaUuid));
   if ([...tasks, ...linkedTasks].some((t) => EXECUTED_TASK_STATUSES.includes(t.status))) {
     return { eligible: false, reason: "development_started" };
   }
-  // Completion is derived, not stored on Idea. Match the Tracker's derived "done"
+  // Completion is derived, not stored on Idea. Match the Tracker's derived "done", without design tasks
   // (computeDerivedStatus over the shared context), and roll up themes through
   // their children. A closed task on its own is not execution; ALL closed tasks
   // may complete an Idea.

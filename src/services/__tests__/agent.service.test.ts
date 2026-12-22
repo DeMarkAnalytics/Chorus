@@ -234,6 +234,7 @@ describe("createAgent", () => {
           ownerUuid,
           persona: undefined,
           systemPrompt: undefined,
+          permissions: ["design:read"],
         },
       })
     );
@@ -634,11 +635,12 @@ describe("getAssignableAgents", () => {
     };
   }
 
-  it("offers designers for design work without allowing task assignment", async () => {
+  it("offers designers for design work and task assignment, but not for proposals", async () => {
     const designer = rawAgent({ roles: ["designer_agent"] });
     mockPrisma.agent.findMany.mockResolvedValue([designer]);
     expect(await getAssignableAgents(companyUuid, "design:write")).toMatchObject([{ uuid: agentUuid }]);
-    expect(await getAssignableAgents(companyUuid, "task:write")).toEqual([]);
+    expect(await getAssignableAgents(companyUuid, "task:write")).toMatchObject([{ uuid: agentUuid }]);
+    expect(await getAssignableAgents(companyUuid, "proposal:write")).toEqual([]);
   });
 
   it("includes agents whose preset implies the requested permission", async () => {

@@ -81,11 +81,13 @@ export function ideaTaskStatuses(ctx: IdeaTaskContext | undefined): string[] {
 /**
  * Load proposals + tasks for the given ideas and return the raw rows plus a
  * per-idea context. Every input idea gets an entry (empty when it has nothing).
+ * Displayed progress counts design tasks; pass `withDesignTasks: false` to ask about the build only.
  */
 export async function loadIdeaTaskData(
   db: IdeaTaskDb,
   companyUuid: string,
   ideas: IdeaTaskContextIdea[],
+  { withDesignTasks = true }: { withDesignTasks?: boolean } = {},
 ): Promise<IdeaTaskData> {
   const contexts = new Map<string, IdeaTaskContext>();
   for (const idea of ideas) contexts.set(idea.uuid, emptyIdeaTaskContext());
@@ -135,6 +137,7 @@ export async function loadIdeaTaskData(
   const tasks = ((await db.task.findMany({
     where: {
       companyUuid,
+      ...(!withDesignTasks && { isDesign: false }),
       OR: [
         ...(approvedUuids.length > 0 ? [{ proposalUuid: { in: approvedUuids } }] : []),
         { ideaUuid: { in: ideaUuids } },

@@ -1143,7 +1143,11 @@
     "E-DEP-SELF": "Task \"{title}\" depends on itself",
     "E-DEP-CYCLE": "Task drafts form a dependency cycle: {cycle}",
     "W-IMPL": "No task is marked as implementation work. Confirm that implementation is covered by an existing task before submitting.",
-    "I-KIND": "No task has a declared kind; implementation coverage cannot be checked. Set each task's kind to implementation, verification, docs, or other."
+    "I-KIND": "No task has a declared kind; implementation coverage cannot be checked. Set each task's kind to implementation, verification, docs, or other.",
+    "E-UI-MARK": "Idea \"{title}\" is not marked as including UI or not",
+    "E-DESIGN-MISSING": "This proposal includes UI but has no linked design frame",
+    "E-DESIGN-CAPTURE": "Design frame \"{title}\" has no captured image",
+    "I-DESIGN-WAIVED": "A person decided that this proposal needs no design"
   },
   "documents": {
     "title": "Documents",
@@ -2295,10 +2299,10 @@
         "admin": "Admin"
       },
       "help": {
-        "designer": "Read ideas and proposals, edit documents and designs.",
+        "designer": "Read ideas, proposals and projects, edit documents and designs, and work on tasks.",
         "admin": "Full access across all resources, including approve / verify / reopen. Recommended for administrative agents.",
         "pm": "Plan and drive work: manage ideas, proposals, documents, tasks, and projects. No approval or verification authority.",
-        "dev": "Execute work: read ideas, proposals, documents, and projects; create and update tasks. Cannot approve or verify.",
+        "dev": "Execute work: read ideas, proposals, documents, projects, and designs; create and update tasks. Cannot approve or verify.",
         "custom": "Pick individual permissions. Admin-column actions (approve / verify / close) are only reachable in Custom mode."
       }
     }

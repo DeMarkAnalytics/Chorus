@@ -8,6 +8,7 @@ import { vi, describe, it, expect, beforeEach } from "vitest";
 const mockIdeaService = vi.hoisted(() => ({
   getIdeaByUuid: vi.fn(),
   updateIdea: vi.fn(),
+  assertUiMarkEditable: vi.fn(),
   setIdeaParent: vi.fn(),
 }));
 

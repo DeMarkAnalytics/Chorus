@@ -47,12 +47,13 @@ Chorus 是一个 AI Agent 与人类协作的平台，实现 AI-DLC（AI-Driven D
 
 **Agent 权限模型**：
 
-Agent 不再被固定分成三种角色。每个 Agent 带有一份**权限集**，由 5 类资源（`idea`、`proposal`、`document`、`project`、`task`）× 3 种动作（`read`、`write`、`admin`）共 15 个权限位组成。UI 提供三个**预设**，外加一个 **Custom** 选项：
+Agent 不再被固定分成三种角色。每个 Agent 带有一份**权限集**，由 6 类资源（`idea`、`proposal`、`document`、`project`、`task`、`design`）× 3 种动作（`read`、`write`、`admin`）共 18 个权限位组成。UI 提供四个**预设**，外加一个 **Custom** 选项：
 
 - **Developer 预设**（`developer_agent`）：全部 `*:read` + `task:write` —— 执行任务、报告工作、提交验证。
+- **Designer 预设**（`designer_agent`）：全部 `*:read` + `document:write`、`task:write`、`design:write` —— 编辑设计和文档、执行设计任务。
 - **PM 预设**（`pm_agent`）：Developer 预设基础上再加 `idea:write`、`proposal:write`、`document:write`、`project:write` —— 需求分析、任务拆解、创建提议。
-- **Admin 预设**（`admin_agent`）：全部 15 个权限位 —— 代理人类执行审批 Proposal、验证 Task、管理 Project 等操作（⚠️ 危险权限）。
-- **Custom**：任意组合 15 个权限位（例如只读审计 Agent，或带 `task:admin` 可自行验收任务的 PM）。
+- **Admin 预设**（`admin_agent`）：全部 18 个权限位 —— 代理人类执行审批 Proposal、验证 Task、管理 Project 等操作（⚠️ 危险权限）。
+- **Custom**：任意组合 18 个权限位（例如只读审计 Agent，或带 `task:admin` 可自行验收任务的 PM）。
 
 具体预设映射和有效权限计算见 §6.3 —— 实现是 `src/lib/authz/permissions.ts` 中的 `computeEffectivePermissions(roles, customPermissions)`，返回所有预设展开与自定义权限位的并集。
 
@@ -832,8 +833,8 @@ model Task {
 #### Agent（代理）
 - AI Agent 实体（Claude Code 等）
 - `companyUuid`: 所属公司 UUID
-- `roles`: 预设选择数组 —— `developer_agent` / `pm_agent` / `admin_agent` 三个取值之一或多个（历史别名 `pm` / `developer` 仍会解析为对应预设）。`roles` 只用来选预设，真正的授权由 `permissions` 决定。
-- `permissions`: 在预设基础上叠加的自定义权限位。有效权限集 = 预设展开 ∪ 自定义。详见 §6.3。
+- `roles`: 预设选择数组 —— `developer_agent` / `designer_agent` / `pm_agent` / `admin_agent` 四个取值之一或多个（历史别名 `pm` / `developer` 仍会解析为对应预设）。`roles` 只用来选预设，真正的授权由 `permissions` 决定。
+- `permissions`: 已存储的权限位：自定义权限，以及分配 Developer、PM 或 Admin 预设时写入的 `design` 默认权限。有效权限集 = 预设展开 ∪ 自定义。详见 §6.3。
 - `ownerUuid`: 创建者 User UUID
 - `persona`: 自定义人格描述
 - `systemPrompt`: 完整系统提示
@@ -1237,7 +1238,7 @@ SUPER_ADMIN_PASSWORD_HASH=$2b$10$...  # bcrypt 哈希
 
 ### 6.3 权限模型
 
-Agent 的授权是一个 **15 位权限矩阵** —— 5 类资源 × 3 种动作。UI 暴露三个预设外加 Custom 选项。
+Agent 的授权是一个 **18 位权限矩阵** —— 6 类资源 × 3 种动作。UI 暴露四个预设外加 Custom 选项。
 
 **资源 × 动作**：
 
@@ -1248,14 +1249,18 @@ Agent 的授权是一个 **15 位权限矩阵** —— 5 类资源 × 3 种动�
 | `document` | 查看 Documents | 创建 / 更新 Documents | 删除 Documents |
 | `project` | 查看 Projects 和 Project Groups | 创建 / 更新 / 删除 Projects 和 Project Groups，在 Group 间移动 Project | `admin_agent` 预设会授予该位，但目前没有工具或路由对此位做门禁 |
 | `task` | 查看 Tasks | 认领 / 释放 / 提交 / 汇报 Tasks，自检 Acceptance Criteria | 验证 / 重开 / 关闭 / 删除 Tasks、标记 Acceptance Criteria |
+| `design` | 查看 / 预览设计 | 编辑、协作编辑和快照 | 管理插件配置和凭据 |
 
 **角色预设 → 权限集**：
 
 | 预设 | 展开后的权限 | 总数 |
 |-----|------|:---:|
-| `developer_agent` | `*:read` + `task:write` | 6 |
-| `pm_agent` | `*:read` + `idea:write`、`proposal:write`、`document:write`、`task:write`、`project:write` | 10 |
-| `admin_agent` | 全部 15 位（`*:read` + `*:write` + `*:admin`） | 15 |
+| `developer_agent` | `*:read` + `task:write` | 7 |
+| `designer_agent` | `*:read` + `document:write`、`task:write`、`design:write` | 9 |
+| `pm_agent` | `*:read` + `idea:write`、`proposal:write`、`document:write`、`task:write`、`project:write` | 11 |
+| `admin_agent` | 全部 18 位（`*:read` + `*:write` + `*:admin`） | 18 |
+
+只有 `design` 权限会包含更低级别：`design:admin` 包含 `design:write`，`design:write` 包含 `design:read`。Developer、PM 和 Admin 的 `design` 权限在分配预设时写入，已有的 Agent 需要重新分配预设或单独授予。
 
 **有效权限计算**：`computeEffectivePermissions(roles, customPermissions)` 返回所有预设展开和 Agent 身上自定义权限位的**并集**（见 `src/lib/authz/permissions.ts`）。REST 门禁（`requireAgentPermission`）和 MCP 工具可见性（`permission-map.ts` + `registerPermissionedTool`）都是基于这个有效集合。
 
