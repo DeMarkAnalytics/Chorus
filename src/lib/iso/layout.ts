@@ -26,11 +26,9 @@ export interface IsoSlot {
   facing: Facing8;
 }
 
-export type DecorKind = "plant" | "rug" | "lamp" | "clock" | "cooler" | "coffee";
-
 export interface IsoProp {
   id: string;
-  kind: "desk" | "chair" | "wait" | "shelf" | "libseat" | "board" | "arcade" | DecorKind;
+  kind: "desk" | "chair" | "wait" | "shelf" | "libseat" | "board" | "arcade" | "plant" | "rug" | "lamp" | "clock" | "cooler" | "coffee";
   zone: ZoneId;
   // Slot index the prop belongs to, or -1 for room decor that does not depend on headcount.
   index: number;
@@ -41,9 +39,12 @@ export interface IsoProp {
   d: number;
   // A blocking prop's tiles are not walkable; seats, rugs and mats sit under an agent.
   blocks: boolean;
-  // Placeholder rotation; omitted means the kind's default.
+  // Placeholder rotation in degrees; omitted means 0.
   facing?: PropFacing;
 }
+
+// Kinds that lie flat on the floor: they never block, and the floor pass draws them, outside the depth sort.
+export const FLAT_KINDS: ReadonlySet<IsoProp["kind"]> = new Set(["rug"]);
 
 export interface IsoZone {
   id: ZoneId;
@@ -68,8 +69,6 @@ export interface IsoLayout {
   bounds: GridBounds;
 }
 
-// Slot cells of a zone, relative to the zone's top-left tile. A slot's cell depends only on its index, so growing a
-// zone only adds cells; `row` and `col` are the slot's row of SLOTS_PER_ROW and its place in that row.
 interface PropSpec {
   kind: IsoProp["kind"];
   dx: number;
@@ -88,94 +87,113 @@ interface Placed {
 interface ZoneSpec {
   floor: IsoZone["floor"];
   width: number;
+  // Slot cells of a zone, relative to the zone's top-left tile below the corridor. A slot's cell depends only on its
+  // index, so growing a zone only adds cells; `row` and `col` are the slot's row of SLOTS_PER_ROW and its place in it.
   place: (row: number, col: number) => Placed;
   // Room decor on the corridor's back row, relative to the zone's left edge: fixed, never moves with headcount.
   decor: PropSpec[];
 }
 
-const seat = (kind: IsoProp["kind"], dx: number, dy: number, facing?: PropFacing): PropSpec => ({ kind, dx, dy, w: 1, d: 1, blocks: false, facing });
-const block = (kind: IsoProp["kind"], dx: number, dy: number, w: number, d: number, facing?: PropFacing): PropSpec => ({ kind, dx, dy, w, d, blocks: true, facing });
+// Seat rotation for the way its occupant faces: a seat at facing 0 faces +gy ("sw"), and each quarter turn swings it
+// a quarter round.
+const SEAT_FACING: Partial<Record<Facing8, PropFacing>> = { sw: 0, nw: 90, ne: 180, se: 270 };
+
+const seat = (kind: IsoProp["kind"], dx: number, dy: number, occupant: Facing8): PropSpec => ({ kind, dx, dy, w: 1, d: 1, blocks: false, facing: SEAT_FACING[occupant] });
+const block = (kind: IsoProp["kind"], dx: number, dy: number, w = 1, d = 1, facing?: PropFacing): PropSpec => ({ kind, dx, dy, w, d, blocks: true, facing });
 const flat = (kind: IsoProp["kind"], dx: number, dy: number, w: number, d: number, facing?: PropFacing): PropSpec => ({ kind, dx, dy, w, d, blocks: false, facing });
 
 // Workstations: pods of two desk rows facing each other across a shared desk line, with an aisle after each pod.
 // Every other pod is shifted one tile so the desk lines do not form one long grid. The free column beside a pod is the
 // only way between its two sides, so the pod's plant stands in the aisle, never in that column.
 const POD_DEPTH = 5;
+const DESK_W = 7;
 // Library and whiteboard rows are three tiles deep.
-const ROW3 = 3;
+const ROW_DEPTH = 3;
+
+// Waiting seats by column, for even and odd rows: loose groups of three, staggered both ways and row to row. They are
+// spread wider than the seats need, so the widest name tags of neighbours can still be placed apart.
+const WAIT_X = [
+  [0, 3, 5],
+  [1, 4, 5],
+] as const;
+
+// Library armchairs around the row's rug: two face each other across it, one faces the books.
+const LIB_W = 7;
+const LIB_SEATS: readonly { dx: number; dy: number; facing: Facing8 }[] = [
+  { dx: 1, dy: 1, facing: "se" },
+  { dx: 5, dy: 1, facing: "nw" },
+  { dx: 4, dy: 2, facing: "ne" },
+];
+
+// Whiteboard groups as laid out with the board on the zone's left edge, each facing the board's middle. Odd rows are
+// mirrored across the zone, which mirrors each heading across gx.
+const BOARD_W = 8;
+const BOARD_GROUP: readonly { dx: number; dy: number; facing: Facing8; mirrored: Facing8 }[] = [
+  { dx: 2, dy: 0, facing: "w", mirrored: "s" },
+  { dx: 2, dy: 1, facing: "nw", mirrored: "se" },
+  { dx: 1, dy: 2, facing: "n", mirrored: "e" },
+];
 
 const SPECS: Record<ZoneId, ZoneSpec> = {
   workstation: {
     floor: "carpet",
-    width: 7,
+    width: DESK_W,
     place: (row, col) => {
       const pod = Math.floor(row / 2);
       const y0 = pod * POD_DEPTH;
       const x = (pod % 2) + col * 2;
-      const props: Placed["props"] = [];
       if (row % 2 === 0) {
         // Back row: sits facing the camera, desk turned towards them.
-        props.push(seat("chair", x, y0, 0), block("desk", x, y0 + 1, 2, 1, 180));
-        if (col === 0) props.push(block("plant", pod % 2 ? 0 : 6, y0 + 4, 1, 1));
+        const props = [seat("chair", x, y0, "sw"), block("desk", x, y0 + 1, 2, 1, 180)];
+        if (col === 0) props.push(block("plant", pod % 2 ? 0 : DESK_W - 1, y0 + 4));
         return { slot: { dx: x, dy: y0, seated: true, facing: "sw" }, props };
       }
-      props.push(block("desk", x, y0 + 2, 2, 1, 0), seat("chair", x, y0 + 3, 180));
-      return { slot: { dx: x, dy: y0 + 3, seated: true, facing: "ne" }, props };
+      return { slot: { dx: x, dy: y0 + 3, seated: true, facing: "ne" }, props: [block("desk", x, y0 + 2, 2, 1, 0), seat("chair", x, y0 + 3, "ne")] };
     },
-    decor: [block("plant", 0, 0, 1, 1), block("lamp", 6, 0, 1, 1)],
+    decor: [block("plant", 0, 0), block("lamp", DESK_W - 1, 0)],
   },
   waiting: {
     floor: "carpet",
     width: 6,
-    // Loose groups of three seats, staggered in both directions and row to row, with a rug every other row.
+    // Mats are the same from every side, so they keep facing 0.
     place: (row, col) => {
-      // Spread wider than the seats need, so the widest name tags of neighbours can still be placed apart.
-      const x = (row % 2 ? [1, 4, 5] : [0, 3, 5])[col];
+      const x = WAIT_X[row % 2][col];
       const y = row * 2 + (col === 1 ? 1 : 0);
-      const props: Placed["props"] = [seat("wait", x, y)];
+      const props = [flat("wait", x, y, 1, 1)];
       if (col === 0 && row % 2 === 0) props.push(flat("rug", 1, row * 2, 2, 2, 90));
       return { slot: { dx: x, dy: y, seated: false, facing: "sw" }, props };
     },
-    decor: [block("cooler", 0, 0, 1, 1), block("coffee", 3, 0, 1, 1), block("plant", 5, 0, 1, 1)],
+    decor: [block("cooler", 0, 0), block("coffee", 3, 0), block("plant", 5, 0)],
   },
   library: {
     floor: "wood",
-    width: 7,
-    // A book wall at the back of each row, and three armchairs around a rug: two face each other, one faces the books.
+    width: LIB_W,
+    // A book wall at the back of each row; the first two seats of a row bring its shelves, rug and lamp.
     place: (row, col) => {
-      const y0 = row * ROW3;
-      const props: Placed["props"] = [];
-      const at = [
-        { dx: 1, dy: y0 + 1, facing: "se" as const, seatFacing: 270 as const },
-        { dx: 5, dy: y0 + 1, facing: "nw" as const, seatFacing: 90 as const },
-        { dx: 4, dy: y0 + 2, facing: "ne" as const, seatFacing: 180 as const },
-      ][col];
-      if (col === 0) props.push(flat("rug", 2, y0 + 1, 3, 1, 90), block("shelf", 1, y0, 1, 1), block("shelf", 2, y0, 1, 1));
-      if (col === 1) props.push(block("shelf", 3, y0, 1, 1), block("shelf", 4, y0, 1, 1), block("lamp", 6, y0 + 1, 1, 1));
-      props.push(seat("libseat", at.dx, at.dy, at.seatFacing));
-      return { slot: { dx: at.dx, dy: at.dy, seated: true, facing: at.facing }, props };
+      const y0 = row * ROW_DEPTH;
+      const at = LIB_SEATS[col];
+      const props: PropSpec[] = [];
+      if (col === 0) props.push(flat("rug", 2, y0 + 1, 3, 1, 90), block("shelf", 1, y0), block("shelf", 2, y0));
+      if (col === 1) props.push(block("shelf", 3, y0), block("shelf", 4, y0), block("lamp", LIB_W - 1, y0 + 1));
+      props.push(seat("libseat", at.dx, y0 + at.dy, at.facing));
+      return { slot: { dx: at.dx, dy: y0 + at.dy, seated: true, facing: at.facing }, props };
     },
-    decor: [block("lamp", 0, 0, 1, 1), block("plant", 6, 0, 1, 1)],
+    decor: [block("lamp", 0, 0), block("plant", LIB_W - 1, 0)],
   },
   whiteboard: {
     floor: "wood",
-    width: 8,
+    width: BOARD_W,
     // A board turned side-on with a small standing group in front of it. Alternate rows turn the board to face the
     // other way from the far side of the zone, so boards and groups are not lined up behind each other.
     place: (row, col) => {
-      const y0 = row * ROW3;
+      const y0 = row * ROW_DEPTH;
       const flip = row % 2 === 1;
-      const x = (dx: number) => (flip ? 7 - dx : dx);
-      const stand = [
-        // Each faces the board's middle; mirroring the row mirrors the heading across gx.
-        { dx: 2, dy: y0, facing: flip ? ("s" as const) : ("w" as const) },
-        { dx: 2, dy: y0 + 1, facing: flip ? ("se" as const) : ("nw" as const) },
-        { dx: 1, dy: y0 + 2, facing: flip ? ("e" as const) : ("n" as const) },
-      ][col];
-      const props: Placed["props"] = col === 0 ? [block("board", x(0), y0, 1, 2, flip ? 90 : 270), flat("rug", flip ? 5 : 1, y0, 2, 2)] : [];
-      return { slot: { dx: x(stand.dx), dy: stand.dy, seated: false, facing: stand.facing }, props };
+      const mx = (dx: number, w = 1) => (flip ? BOARD_W - dx - w : dx);
+      const at = BOARD_GROUP[col];
+      const props = col === 0 ? [block("board", mx(0), y0, 1, 2, flip ? 90 : 270), flat("rug", mx(1, 2), y0, 2, 2)] : [];
+      return { slot: { dx: mx(at.dx), dy: y0 + at.dy, seated: false, facing: flip ? at.mirrored : at.facing }, props };
     },
-    decor: [block("clock", 1, 0, 1, 1)],
+    decor: [block("clock", 1, 0)],
   },
   arcade: {
     floor: "wood",
@@ -183,9 +201,9 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
     // Cabinets with each player standing in front of their own; odd rows are shifted two tiles along.
     place: (row, col) => {
       const x = col * 2 + (row % 2) * 2;
-      return { slot: { dx: x, dy: row * 2 + 1, seated: false, facing: "ne" }, props: [block("arcade", x, row * 2, 1, 1)] };
+      return { slot: { dx: x, dy: row * 2 + 1, seated: false, facing: "ne" }, props: [block("arcade", x, row * 2)] };
     },
-    decor: [block("plant", 6, 0, 1, 1)],
+    decor: [block("plant", 6, 0)],
   },
 };
 
@@ -205,12 +223,15 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
   const props: IsoProp[] = [];
   const blocked = new Set<number>();
   const ids = new Set<string>();
-  const addProp = (zone: ZoneId, index: number, kind: IsoProp["kind"], tx: number, ty: number, w: number, d: number, blocks: boolean, facing?: PropFacing) => {
+  const addProp = (zone: ZoneId, index: number, spec: PropSpec, tx: number, ty: number) => {
+    const { kind, w, d, blocks, facing } = spec;
     // A slot can own two props of one kind (the library's shelves), so later ones get a numbered id.
     let id = `${zone}:${index}:${kind}`;
     for (let n = 2; ids.has(id); n++) id = `${zone}:${index}:${kind}:${n}`;
     ids.add(id);
-    props.push({ id, kind, zone, index, tx, ty, w, d, blocks, ...(facing === undefined ? {} : { facing }) });
+    const prop: IsoProp = { id, kind, zone, index, tx, ty, w, d, blocks };
+    if (facing !== undefined) prop.facing = facing;
+    props.push(prop);
     if (blocks) for (let x = tx; x < tx + w; x++) for (let y = ty; y < ty + d; y++) blocked.add(tileKey(x, y));
   };
 
@@ -219,21 +240,21 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
   for (const id of ZONE_ORDER) {
     const spec = SPECS[id];
     const zone: IsoZone = { id, floor: spec.floor, tx: x0, ty: CORRIDOR_ROWS, w: spec.width, d: 0, slots: [] };
-    for (const dec of spec.decor) addProp(id, -1, dec.kind, x0 + dec.dx, dec.dy, dec.w, dec.d, dec.blocks, dec.facing);
+    for (const dec of spec.decor) addProp(id, -1, dec, x0 + dec.dx, dec.dy);
     for (let index = 0; index < capacity; index++) {
       const placed = spec.place(Math.floor(index / SLOTS_PER_ROW), index % SLOTS_PER_ROW);
       const tx = x0 + placed.slot.dx;
       const ty = CORRIDOR_ROWS + placed.slot.dy;
       zone.slots.push({ key: `${id}:${index}`, zone: id, index, tx, ty, seated: placed.slot.seated, facing: placed.slot.facing });
-      zone.d = Math.max(zone.d, placed.slot.dy + 2);
+      // The zone needs a walkable row behind its deepest slot or prop.
+      depth = Math.max(depth, placed.slot.dy + 2);
       for (const p of placed.props) {
-        addProp(id, index, p.kind, x0 + p.dx, CORRIDOR_ROWS + p.dy, p.w, p.d, p.blocks, p.facing);
-        zone.d = Math.max(zone.d, p.dy + p.d + 1);
+        addProp(id, index, p, x0 + p.dx, CORRIDOR_ROWS + p.dy);
+        depth = Math.max(depth, p.dy + p.d + 1);
       }
     }
     zones[id] = zone;
     x0 += zone.w;
-    depth = Math.max(depth, zone.d);
   }
 
   // Every zone's block spans the full depth, so zone floors tile the whole walkable area.

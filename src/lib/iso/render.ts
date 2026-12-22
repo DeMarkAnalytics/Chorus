@@ -1,8 +1,8 @@
 // Canvas drawing for the iso scene. Everything draws in CSS px; the caller scales the context by the device pixel ratio.
 
 import { drawContactShadow, floorAssetId, propAssetId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
-import type { IsoLayout } from "@/lib/iso/layout";
-import { AGENT_HEIGHT_M, FLAT_KINDS, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
+import { FLAT_KINDS, propDrawable, type IsoLayout } from "@/lib/iso/layout";
+import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { getAgentColor } from "@/lib/agent-color";
@@ -85,10 +85,17 @@ export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view
       drawSprite(ctx, sprite, at.sx, at.sy, scale * FLOOR_OVERLAP);
     }
   }
+  // Flat props (rugs) lie on the tiles, under everything the depth sort draws.
   for (const p of layout.props) {
     if (!FLAT_KINDS.has(p.kind)) continue;
-    const at = gridToScreen(p.tx + p.w / 2, p.ty + p.d / 2, 0, view.camera);
-    drawSprite(ctx, assets.props.get(propAssetId(p.kind, p.index), p.facing ?? 0, spriteDpr), at.sx, at.sy, scale);
+    const id = propAssetId(p.kind, p.index);
+    const facing = p.facing ?? 0;
+    const key = `${id}@${facing}`;
+    let sprite = tiles.get(key);
+    if (!sprite) tiles.set(key, (sprite = assets.props.get(id, facing, spriteDpr)));
+    const { gx, gy } = propDrawable(p);
+    const at = gridToScreen(gx, gy, 0, view.camera);
+    drawSprite(ctx, sprite, at.sx, at.sy, scale);
   }
 }
 

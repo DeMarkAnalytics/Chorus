@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drawVerdict, mergeDrawables, sortDrawables } from "@/lib/iso/depth";
-import { buildLayout, tileCentre } from "@/lib/iso/layout";
+import { FLAT_KINDS, buildLayout, tileCentre } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
 import { gridToScreen } from "@/lib/iso/projection";
 import { agentHitBounds, agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
@@ -22,7 +22,7 @@ describe("buildStatics", () => {
     const layout = buildLayout(20);
     const statics = buildStatics(layout);
     // Rugs lie flat and are drawn with the floor, so they never join the depth sort.
-    const standing = layout.props.filter((p) => p.kind !== "rug");
+    const standing = layout.props.filter((p) => !FLAT_KINDS.has(p.kind));
     expect(standing.length).toBeLessThan(layout.props.length);
     expect(statics).toHaveLength(standing.length + layout.walls.length);
     expect(new Set(statics.map((s) => s.id)).size).toBe(statics.length);
@@ -32,13 +32,13 @@ describe("buildStatics", () => {
     expect([side.facing, side.w, side.d]).toEqual([90, 0.15, 1]);
   });
 
-  it("uses each prop's own facing, else turns seats toward the desk side and leaves other props at facing 0", () => {
+  it("uses each prop's own facing, else facing 0", () => {
     const layout = buildLayout(4);
     const byId = new Map(layout.props.map((p) => [p.id, p]));
     const props = buildStatics(layout).filter((s) => s.kind === "prop");
     for (const s of props) {
       const p = byId.get(s.id)!;
-      expect(s.facing).toBe(p.facing ?? (/chair|libseat/.test(s.assetId) ? 180 : 0));
+      expect(s.facing).toBe(p.facing ?? 0);
     }
     // Both kinds of entry occur: turned props and props left at the default.
     expect(props.some((s) => byId.get(s.id)!.facing !== undefined)).toBe(true);

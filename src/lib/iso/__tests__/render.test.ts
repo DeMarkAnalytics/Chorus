@@ -169,9 +169,11 @@ describe("iso/render floor", () => {
     const rugs = layout.props.filter((p) => p.kind === "rug");
     const tiles = layout.bounds.maxGx * layout.bounds.maxGy;
     expect(drawn).toHaveLength(tiles + rugs.length);
-    // Tile sprites are fetched once per floor kind; the rug fetches follow them, one per rug, in layout order.
+    // Sprites are fetched once per floor kind, then once per distinct rug facing, after the tiles.
     const rugCalls = calls.filter((c) => c.id.startsWith("rug"));
-    expect(rugCalls).toEqual(rugs.map((r) => ({ id: "rug", facing: r.facing ?? 0 })));
+    const facings = [...new Set(rugs.map((r) => r.facing ?? 0))];
+    expect(facings.length).toBeGreaterThan(1);
+    expect(rugCalls).toEqual(facings.map((facing) => ({ id: "rug", facing })));
     expect(calls.findIndex((c) => c.id.startsWith("rug"))).toBeGreaterThan(calls.findLastIndex((c) => c.id.startsWith("floor")));
   });
 });
