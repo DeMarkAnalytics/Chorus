@@ -252,6 +252,17 @@ describe("SceneCanvas layout and repaint", () => {
     expect(drawImages()).toBe(first);
   });
 
+  it("ends the canvas at the floor of an L-shaped room, not at the corner of the box round it", () => {
+    const roster = Array.from({ length: 61 }, (_, i) => agent(`a${i}`, i));
+    render(<SceneCanvas countText="" labels={labels} agents={roster} />);
+    tick();
+    const layout = buildLayout(61);
+    expect(layout.floors).toHaveLength(2);
+    const fitted = fitScene(layout.bounds, CSS_WIDTH, layout.floors);
+    expect(fitted.height).toBeLessThan(fitScene(layout.bounds, CSS_WIDTH).height);
+    expect(screen.getByTestId("pixel-canvas").style.height).toBe(`${fitted.height}px`);
+  });
+
   it("keeps an in-flight walk when a refresh returns the same roster as a new array", () => {
     const { rerender } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} />);
     tick();

@@ -150,6 +150,17 @@ describe("drawItems with character atlases", () => {
   });
 });
 
+describe("drawItems shadows", () => {
+  it("puts a contact shadow under everything standing on the floor and none under what hangs on a wall", async () => {
+    const { assets } = await makeAssets("ok");
+    const { calls, order } = frame(assets, []);
+    const standing = order.filter((o) => o.kind === "prop" && !o.mounted);
+    const hung = order.filter((o) => o.kind === "prop" && o.mounted);
+    expect(hung.length).toBeGreaterThan(1);
+    expect(calls.filter((c) => c.name === "ellipse")).toHaveLength(standing.length);
+  });
+});
+
 describe("drawItems fallback", () => {
   it("draws agents as the 2D sprite, tags at the 2D height, without throwing, after one warning", async () => {
     const { assets, onWarn } = await makeAssets("broken");

@@ -1,9 +1,9 @@
 // Scene model for the iso canvas: the sorted static drawables of a layout, the camera that fits it, and agent drawables.
 
 import { sortDrawables, type Drawable } from "@/lib/iso/depth";
-import { propAssetId, wallAssetId, type PropFacing } from "@/lib/iso/assets";
+import { propArtId, wallAssetId, type PropFacing } from "@/lib/iso/assets";
 import type { HitDrawable, SpriteBounds } from "@/lib/iso/hit";
-import { propDrawable, type IsoLayout, type IsoProp, type WallSegment } from "@/lib/iso/layout";
+import { FLAT_KINDS, propDrawable, type IsoLayout, type TileRect, type WallSegment } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
 import { CHARACTER_HEAD_M } from "@/lib/iso/characters";
 import type { AgentActivity } from "@/lib/agent-activity";
@@ -14,6 +14,8 @@ export interface StaticItem extends Drawable {
   kind: "prop" | "wall";
   assetId: string;
   facing: PropFacing;
+  // A prop hung on a wall: it casts no shadow on the floor.
+  mounted?: true;
 }
 
 export interface AgentItem extends HitDrawable {
@@ -54,19 +56,20 @@ export function agentHitBounds(scale: number, atlas = false): SpriteBounds {
   return { left: -half, right: half, top: -Math.max(spriteTop(atlas), MIN_HIT_HEIGHT_PX / k), bottom: 8 };
 }
 
-// Seats are modelled with their back toward +gy at facing 0; the layout seats agents facing -gy, so turn them half way round.
-const PROP_FACING: Partial<Record<IsoProp["kind"], PropFacing>> = { chair: 180, libseat: 180 };
-
 function wallItem(w: WallSegment, index: number): StaticItem {
   // A "gy" edge lies along gx on the line gy = ty; a "gx" edge lies along gy on the line gx = tx.
   const alongX = w.edge === "gy";
+  // A wall's footprint lies on the far side of its line. Centred on the line it would overlap the tile on the camera's
+  // side, and the depth sort would then draw the wall over what stands or hangs there: a whiteboard or the clock on a
+  // back wall, the cooler beside a divider.
+  const out = WALL_THICKNESS / 2;
   return {
     id: `wall:${w.edge}:${w.tx}:${w.ty}:${index}`,
     kind: "wall",
     assetId: wallAssetId(w.height),
     facing: alongX ? 0 : 90,
-    gx: alongX ? w.tx + 0.5 : w.tx,
-    gy: alongX ? w.ty : w.ty + 0.5,
+    gx: alongX ? w.tx + 0.5 : w.tx - out,
+    gy: alongX ? w.ty - out : w.ty + 0.5,
     w: alongX ? 1 : WALL_THICKNESS,
     d: alongX ? WALL_THICKNESS : 1,
   };
@@ -74,11 +77,13 @@ function wallItem(w: WallSegment, index: number): StaticItem {
 
 /** Props and walls of a layout in back-to-front order. Sorted once per layout; agents are merged in per frame. */
 export function buildStatics(layout: IsoLayout): StaticItem[] {
-  const props: StaticItem[] = layout.props.map((p) => ({
+  // Rugs lie flat under everything, so the floor pass draws them; they never join the depth sort.
+  const props: StaticItem[] = layout.props.filter((p) => !FLAT_KINDS.has(p.kind)).map((p) => ({
     ...propDrawable(p),
     kind: "prop",
-    assetId: propAssetId(p.kind, p.index),
-    facing: PROP_FACING[p.kind] ?? 0,
+    assetId: propArtId(p),
+    facing: p.facing ?? 0,
+    ...(p.mounted ? { mounted: true as const } : {}),
   }));
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
@@ -100,13 +105,17 @@ export interface SceneView {
   height: number;
 }
 
-/** Camera that fits the layout's floor and the walls above it into `width` CSS px, and the height that leaves. */
-export function fitScene(bounds: GridBounds, width: number): SceneView {
+/**
+ * Camera that fits the layout's floor and the walls above it into `width` CSS px, and the height that leaves.
+ * `floors` only shortens the height: an L-shaped room ends above the front corner of its bounds. The camera is the
+ * same with or without it.
+ */
+export function fitScene(bounds: GridBounds, width: number, floors?: readonly TileRect[]): SceneView {
   const at = (gx: number, gy: number, gz = 0) => gridToScreen(gx, gy, gz);
   const left = at(bounds.minGx, bounds.maxGy).sx;
   const right = at(bounds.maxGx, bounds.minGy).sx;
   const top = at(bounds.minGx, bounds.minGy, HEAD_ROOM_M).sy;
-  const bottom = at(bounds.maxGx, bounds.maxGy).sy;
+  const bottom = floors?.length ? Math.max(...floors.map((f) => at(f.tx + f.w, f.ty + f.d).sy)) : at(bounds.maxGx, bounds.maxGy).sy;
   const contentW = right - left;
   const contentH = bottom - top;
   const inner = Math.max(1, width - 2 * MARGIN_PX);

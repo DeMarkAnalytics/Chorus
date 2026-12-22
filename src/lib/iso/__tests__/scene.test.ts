@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drawVerdict, mergeDrawables, sortDrawables } from "@/lib/iso/depth";
-import { buildLayout, tileCentre } from "@/lib/iso/layout";
+import { FLAT_KINDS, buildLayout, tileCentre } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
 import { gridToScreen } from "@/lib/iso/projection";
 import { agentHitBounds, agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
@@ -21,7 +21,10 @@ describe("buildStatics", () => {
   it("lists every prop and wall of the layout once, turning wall edges to lie along their edge", () => {
     const layout = buildLayout(20);
     const statics = buildStatics(layout);
-    expect(statics).toHaveLength(layout.props.length + layout.walls.length);
+    // Rugs lie flat and are drawn with the floor, so they never join the depth sort.
+    const standing = layout.props.filter((p) => !FLAT_KINDS.has(p.kind));
+    expect(standing.length).toBeLessThan(layout.props.length);
+    expect(statics).toHaveLength(standing.length + layout.walls.length);
     expect(new Set(statics.map((s) => s.id)).size).toBe(statics.length);
     const back = statics.find((s) => s.kind === "wall" && s.id.startsWith("wall:gy:0:0"))!;
     expect([back.facing, back.w, back.d]).toEqual([0, 1, 0.15]);
@@ -29,11 +32,70 @@ describe("buildStatics", () => {
     expect([side.facing, side.w, side.d]).toEqual([90, 0.15, 1]);
   });
 
-  it("turns seats toward the desk side and leaves other props at facing 0", () => {
-    const statics = buildStatics(buildLayout(4));
-    for (const s of statics.filter((p) => p.kind === "prop")) {
-      expect(s.facing).toBe(/chair|libseat/.test(s.assetId) ? 180 : 0);
+  it("uses each prop's own facing, else facing 0", () => {
+    const layout = buildLayout(4);
+    const byId = new Map(layout.props.map((p) => [p.id, p]));
+    const props = buildStatics(layout).filter((s) => s.kind === "prop");
+    for (const s of props) {
+      const p = byId.get(s.id)!;
+      expect(s.facing).toBe(p.facing ?? 0);
     }
+    // Both kinds of entry occur: turned props and props left at the default.
+    expect(props.some((s) => byId.get(s.id)!.facing !== undefined)).toBe(true);
+    expect(props.some((s) => byId.get(s.id)!.facing === undefined)).toBe(true);
+  });
+
+  it("draws the art variant a prop names, else the one its slot index picks", () => {
+    const layout = buildLayout(22);
+    const asset = new Map(buildStatics(layout).map((s) => [s.id, s.assetId]));
+    // The book wall names its variants, so the pattern does not depend on the decor index all its tiles share.
+    const wall = layout.props.filter((p) => p.kind === "shelf").slice(0, 4);
+    expect(wall.map((p) => asset.get(p.id))).toEqual(["shelf-a", "shelf-b", "shelf-a", "shelf-c"]);
+    // Every whiteboard is the wall-mounted one, whatever slot it belongs to.
+    const boards = layout.props.filter((p) => p.kind === "board");
+    expect(boards.length).toBeGreaterThan(1);
+    expect(new Set(boards.map((p) => asset.get(p.id)))).toEqual(new Set(["board-b"]));
+    // Cabinets name none and cycle through all three by slot.
+    expect([0, 1, 2, 3].map((i) => asset.get(`arcade:${i}:arcade`))).toEqual(["arcade-a", "arcade-b", "arcade-c", "arcade-a"]);
+  });
+
+  it("sets every wall's footprint on the far side of its line", () => {
+    const layout = buildLayout(4);
+    const statics = buildStatics(layout);
+    const back = statics.find((s) => s.id.startsWith("wall:gy:0:0"))!;
+    const side = statics.find((s) => s.id.startsWith("wall:gx:0:0"))!;
+    // Outside the room, so nothing standing on the first tile overlaps the wall.
+    expect(back.gy + back.d! / 2).toBeLessThanOrEqual(0);
+    expect(side.gx + side.w! / 2).toBeLessThanOrEqual(0);
+    // A divider keeps clear of the tiles on the camera's side of it.
+    const dividers = statics.filter((s) => s.assetId === "wall-half");
+    expect(dividers.length).toBeGreaterThan(0);
+    for (const d of dividers) expect([layout.zones.waiting.tx, layout.zones.arcade.tx]).toContain(d.gx + d.w! / 2);
+  });
+
+  it("draws what stands on the camera's side of a divider over it, and the divider over what stands behind it", () => {
+    for (const n of [12, 22]) {
+      const layout = buildLayout(n);
+      const statics = buildStatics(layout);
+      const rank = new Map(statics.map((s, i) => [s.id, i]));
+      const dividerAt = (tx: number, ty: number) => rank.get(statics.find((s) => s.id.startsWith(`wall:gx:${tx}:${ty}:`))!.id)!;
+      const lines = [layout.zones.waiting.tx, layout.zones.arcade.tx];
+      const blocking = layout.props.filter((p) => p.blocks && p.w === 1 && p.d === 1 && p.ty >= layout.zones.workstation.ty);
+      const inFront = blocking.filter((p) => lines.includes(p.tx));
+      const behind = blocking.filter((p) => lines.includes(p.tx + 1));
+      // The waiting cooler stands right in front of a divider; the desks' lamp and the waiting plant stand right behind one.
+      expect(inFront.map((p) => p.id)).toContain("waiting:-1:cooler");
+      expect(behind.map((p) => p.id)).toEqual(expect.arrayContaining(["workstation:-1:lamp", "waiting:-1:plant"]));
+      for (const p of inFront) expect(rank.get(p.id)!, p.id).toBeGreaterThan(dividerAt(p.tx, p.ty));
+      for (const p of behind) expect(rank.get(p.id)!, p.id).toBeLessThan(dividerAt(p.tx + 1, p.ty));
+    }
+  });
+
+  it("marks what hangs on a wall, and nothing else", () => {
+    const layout = buildLayout(22);
+    const hung = buildStatics(layout).filter((s) => s.mounted);
+    expect(hung.map((s) => s.id).sort()).toEqual(layout.props.filter((p) => p.kind === "board" || p.kind === "clock").map((p) => p.id).sort());
+    expect(hung.length).toBeGreaterThan(1);
   });
 });
 
@@ -42,19 +104,42 @@ describe("agents merged into the statics", () => {
   const statics = buildStatics(layout);
   const index = (order: { id: string }[], id: string) => order.findIndex((o) => o.id === id);
 
-  it("draws an agent in front of its own seat and behind the desk in front of it", () => {
-    const slot = layout.zones.workstation.slots[4];
-    const c = tileCentre(slot.tx, slot.ty);
-    const order = mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy))]);
-    expect(index(order, "a")).toBeGreaterThan(index(order, `workstation:4:chair`));
-    // The next row's desk is nearer the camera and draws over the agent's back.
-    expect(index(order, "a")).toBeLessThan(index(order, `workstation:7:desk`));
+  it("draws an agent in front of its own seat, behind its desk on a bench's back side and in front of it on the front side", () => {
+    const at = (i: number) => {
+      const slot = layout.zones.workstation.slots[i];
+      const c = tileCentre(slot.tx, slot.ty);
+      return mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy))]);
+    };
+    // Slot 0 is on the back side: its desk is nearer the camera and draws over the agent's legs.
+    const back = at(0);
+    expect(index(back, "a")).toBeGreaterThan(index(back, "workstation:0:chair"));
+    expect(index(back, "a")).toBeLessThan(index(back, "workstation:0:desk"));
+    // Slot 4 sits across from it with its back to the camera, so the agent draws over the desk.
+    const front = at(4);
+    expect(index(front, "a")).toBeGreaterThan(index(front, "workstation:4:chair"));
+    expect(index(front, "a")).toBeGreaterThan(index(front, "workstation:4:desk"));
   });
 
-  it("puts an agent standing behind a shelf before it", () => {
-    const shelf = layout.props.find((p) => p.kind === "shelf" && p.index === 4)!;
-    const order = mergeDrawables(statics, [agentItem(pose("a", shelf.tx + 0.5, shelf.ty - 0.6))]);
-    expect(index(order, "a")).toBeLessThan(index(order, shelf.id));
+  it("puts an agent walking behind an arcade cabinet before it, and a reader in front of the book wall after it", () => {
+    const cabinet = layout.props.find((p) => p.id === "arcade:3:arcade")!;
+    const behind = mergeDrawables(statics, [agentItem(pose("a", cabinet.tx + 0.5, cabinet.ty - 0.6))]);
+    expect(index(behind, "a")).toBeLessThan(index(behind, cabinet.id));
+    const shelf = layout.props.find((p) => p.kind === "shelf")!;
+    const reader = mergeDrawables(statics, [agentItem(pose("a", shelf.tx + 0.5, shelf.ty + 1.5))]);
+    expect(index(reader, "a")).toBeGreaterThan(index(reader, shelf.id));
+  });
+
+  it("draws the whiteboards and the clock over the walls they hang on", () => {
+    const mounted = layout.props.filter((p) => p.kind === "board" || p.kind === "clock");
+    expect(new Set(mounted.map((p) => p.kind))).toEqual(new Set(["board", "clock"]));
+    for (const p of mounted) {
+      // Every wall segment the prop lies against: the back-left wall for a board, the back-right one for the clock.
+      const behind = statics.filter((s) => s.kind === "wall" && (p.kind === "board"
+        ? s.id.startsWith("wall:gx:0:") && s.gy > p.ty && s.gy < p.ty + p.d
+        : s.id.startsWith(`wall:gy:${p.tx}:0:`)));
+      expect(behind).toHaveLength(p.kind === "board" ? p.d : 1);
+      for (const wall of behind) expect(index(statics, wall.id), `${wall.id} behind ${p.id}`).toBeLessThan(index(statics, p.id));
+    }
   });
 
   it("honours every order the footprints force, between agents and statics and between agents, at random walkable positions", { timeout: 30_000 }, () => {
@@ -138,6 +223,23 @@ describe("fitScene", () => {
 
   it("never draws larger than the art's native scale", () => {
     expect(fitScene(bounds, 100_000).camera.pxPerM).toBe(180);
+  });
+
+  it("ends an L-shaped room's canvas at its floor, with the same camera as for the box round it", () => {
+    for (const n of [12, 22]) {
+      const layout = buildLayout(n);
+      expect(fitScene(layout.bounds, 900, layout.floors)).toEqual(fitScene(layout.bounds, 900));
+    }
+    const layout = buildLayout(61);
+    const boxed = fitScene(layout.bounds, 900);
+    const fitted = fitScene(layout.bounds, 900, layout.floors);
+    expect(fitted.camera).toEqual(boxed.camera);
+    expect(fitted.height).toBeLessThan(boxed.height);
+    // The lowest floor corner sits one margin above the canvas's bottom edge.
+    const lowest = Math.max(...layout.floors.map((f) => gridToScreen(f.tx + f.w, f.ty + f.d, 0, fitted.camera).sy));
+    expect(fitted.height - lowest).toBeGreaterThan(0);
+    expect(fitted.height - lowest).toBeLessThan(boxed.height - fitted.height);
+    expect(fitScene(layout.bounds, 900, [])).toEqual(boxed);
   });
 
   it("copes with a zero-width container", () => {

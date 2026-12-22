@@ -1,7 +1,7 @@
 // Canvas drawing for the iso scene. Everything draws in CSS px; the caller scales the context by the device pixel ratio.
 
-import { drawContactShadow, floorAssetId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
-import type { IsoLayout } from "@/lib/iso/layout";
+import { drawContactShadow, floorAssetId, propArtId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
+import { FLAT_KINDS, propDrawable, type IsoLayout } from "@/lib/iso/layout";
 import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
@@ -32,9 +32,7 @@ const LABEL_MAX_CHARS = 14;
 const TAG_GAP_PX = 3;
 // Name tags draw at this fraction of their 12 px design size, so a row of agents does not hide behind its own labels.
 const TAG_SCALE = 0.75;
-// Zone labels hang on the back wall, where few seats put a name tag over them; the tags that still would are lifted clear.
-const ZONE_LABEL_GY = 0.1;
-const ZONE_LABEL_HEIGHT_M = 2.2;
+// Zone labels hang where the layout puts them (zone.label); name tags that would cover one are lifted clear.
 const ZONE_LABEL_PX = 11;
 const ZONE_LABEL_PAD_X = 6;
 const ZONE_LABEL_PAD_Y = 3;
@@ -85,18 +83,34 @@ function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, s
 export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view: SceneView, dpr: number, assets: Assets): void {
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
-  const { minGx, minGy, maxGx, maxGy } = layout.bounds;
-  const zoneAt = (tx: number) => Object.values(layout.zones).find((z) => tx >= z.tx && tx < z.tx + z.w);
+  const zones = Object.values(layout.zones);
+  const zoneAt = (tx: number, ty: number) => zones.find((z) => tx >= z.tx && tx < z.tx + z.w && ty >= z.ty && ty < z.ty + z.d);
   const tiles = new Map<string, Sprite>();
-  for (let ty = minGy; ty < maxGy; ty++) {
-    for (let tx = minGx; tx < maxGx; tx++) {
-      const zone = ty >= layout.zones.workstation.ty ? zoneAt(tx) : undefined;
-      const id = floorAssetId(zone?.floor ?? "wood");
-      let sprite = tiles.get(id);
-      if (!sprite) tiles.set(id, (sprite = assets.props.get(id, 0, spriteDpr)));
-      const at = gridToScreen(tx + 0.5, ty + 0.5, 0, view.camera);
-      drawSprite(ctx, sprite, at.sx, at.sy, scale * FLOOR_OVERLAP);
+  // Only the room's own floor: an L-shaped room leaves a corner of its bounds bare.
+  for (const floor of layout.floors) {
+    for (let ty = floor.ty; ty < floor.ty + floor.d; ty++) {
+      for (let tx = floor.tx; tx < floor.tx + floor.w; tx++) {
+        // Corridors are wood.
+        const zone = zoneAt(tx, ty);
+        const id = floorAssetId(zone?.floor ?? "wood");
+        let sprite = tiles.get(id);
+        if (!sprite) tiles.set(id, (sprite = assets.props.get(id, 0, spriteDpr)));
+        const at = gridToScreen(tx + 0.5, ty + 0.5, 0, view.camera);
+        drawSprite(ctx, sprite, at.sx, at.sy, scale * FLOOR_OVERLAP);
+      }
     }
+  }
+  // Flat props (rugs) lie on the tiles, under everything the depth sort draws.
+  for (const p of layout.props) {
+    if (!FLAT_KINDS.has(p.kind)) continue;
+    const id = propArtId(p);
+    const facing = p.facing ?? 0;
+    const key = `${id}@${facing}`;
+    let sprite = tiles.get(key);
+    if (!sprite) tiles.set(key, (sprite = assets.props.get(id, facing, spriteDpr)));
+    const { gx, gy } = propDrawable(p);
+    const at = gridToScreen(gx, gy, 0, view.camera);
+    drawSprite(ctx, sprite, at.sx, at.sy, scale);
   }
 }
 
@@ -111,14 +125,14 @@ export interface ZoneLabelBox {
 
 export const ZONE_LABEL_FONT = `700 ${ZONE_LABEL_PX}px sans-serif`;
 
-/** Where each zone's name sits: centred on the zone along the back wall. `measure` returns the text width in ZONE_LABEL_FONT. */
+/** Where each zone's name sits: at the zone's label anchor. `measure` returns the text width in ZONE_LABEL_FONT. */
 export function zoneLabelBoxes(layout: IsoLayout, view: SceneView, labels: ZoneLabels, measure: (text: string) => number): ZoneLabelBox[] {
   const boxes: ZoneLabelBox[] = [];
   for (const zone of Object.values(layout.zones)) {
     const key = ZONE_LABEL[zone.id];
     if (!key) continue;
     const text = labels[key];
-    const at = gridToScreen(zone.tx + zone.w / 2, ZONE_LABEL_GY, ZONE_LABEL_HEIGHT_M, view.camera);
+    const at = gridToScreen(zone.label.gx, zone.label.gy, zone.label.z, view.camera);
     const w = measure(text) + 2 * ZONE_LABEL_PAD_X;
     const h = ZONE_LABEL_PX + 2 * ZONE_LABEL_PAD_Y;
     boxes.push({ text, sx: at.sx, sy: at.sy, rect: { x: at.sx - w / 2, y: at.sy - h / 2, w, h } });
@@ -291,8 +305,8 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
       continue;
     }
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
-    // Walls and furniture standing on the floor cast a contact shadow; flat rugs and floors do not.
-    if (item.kind === "prop" && item.w && item.d) drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
+    // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
+    if (item.kind === "prop" && !item.mounted && item.w && item.d) drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
     drawSprite(ctx, assets.props.get(item.assetId, item.facing, spriteDpr), at.sx, at.sy, scale);
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
