@@ -324,8 +324,6 @@ describe("Layout", () => {
       const row = minutes.parentElement!;
       expect(row).toHaveClass("flex", "flex-wrap");
       expect([...row.children].slice(0, 2)).toEqual([minutes, hours]);
-      // min-w-0 lets a wrapped grid shrink on narrow dialogs instead of scrolling sideways.
-      for (const field of [minutes, hours]) expect(field).toHaveClass("min-w-0");
       const needed = units(minutes, "basis-") + units(hours, "basis-") + units(row, "gap-x-");
       const builder = screen.getByRole("group", { name: b.presetLabel }).parentElement!;
       expect(needed).toBeLessThanOrEqual(units(builder, "max-w-"));
@@ -334,6 +332,7 @@ describe("Layout", () => {
 
   it.each([
     ["week", "0 9 * * 1-5", ["dayOfWeek"]],
+    ["month", "0 9 1 * *", ["dayOfMonth"]],
     ["year", "0 9 1 1 *", ["dayOfMonth", "month"]],
     ["custom", "0 9 1 1 *", ["dayOfMonth", "month"]],
     ["custom", "0 9 * * 1-5", ["dayOfWeek"]],

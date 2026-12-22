@@ -45,8 +45,8 @@ const FIELDS_ROW = "flex flex-wrap items-start gap-x-4 gap-y-3";
 
 /** Minutes and hours share a row until their basis widths no longer fit, then wrap. */
 const FIELD_WIDTH: Record<CronFieldName, string> = {
-  minute: "min-w-0 grow basis-48",
-  hour: "min-w-0 basis-64",
+  minute: "grow basis-48",
+  hour: "basis-64",
   dayOfMonth: "basis-full",
   month: "basis-full",
   dayOfWeek: "basis-full",

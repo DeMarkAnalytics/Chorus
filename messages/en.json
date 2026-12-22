@@ -169,7 +169,7 @@
         "inputLabel": "Minute (0-59)",
         "invalid": "Enter a whole number from 0 to 59 that is not already chosen."
       },
-      "dayHint": "Pick days of the month or days of the week, not both; one resets the other."
+      "dayHint": "Use month days or weekdays, not both; one resets the other to every day."
     },
     "editor": {
       "editTitle": "Edit schedule",
