@@ -2,6 +2,7 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, requireEntityAccess, resolveEntityProjectUuid } from "@/services/project-access.service";
 import type { AgentAuthContext } from "@/types/auth";
+import { agentIcon } from "./agent-icon";
 import { externalProviders } from "./index";
 import { storeOutboundPost } from "./outbound-receipts";
 import type { ExternalChannelProvider, ReadRequest, SendRequest } from "./provider";
@@ -69,16 +70,6 @@ export async function resolveSlackRecipient(provider: ExternalChannelProvider, a
   return identity.externalUser;
 }
 
-export function agentIconUrl(name: string): string {
-  const origin = process.env.NEXTAUTH_URL;
-  if (!origin || new URL(origin).protocol !== "https:") {
-    throw new Error("Set NEXTAUTH_URL to the public HTTPS Chorus URL so Slack can load agent icons");
-  }
-  const icon = new URL("/api/external-comms/avatar.png", origin);
-  icon.searchParams.set("seed", name);
-  return icon.href;
-}
-
 async function requireRoutingAccess(auth: AgentAuthContext, entity: ExternalEntity) {
   const permission = entity.type === "schedule" ? "project:admin" : `${entity.type}:read` as const;
   if (!auth.permissions.includes(permission)) throw new Error(`Missing permission: ${permission}`);
@@ -103,7 +94,6 @@ export async function postExternal(
 ) {
   const { entity } = audit;
   if (entity) await requireRoutingAccess(auth, entity);
-  const iconUrl = agentIconUrl(auth.agentName);
   const thread = "thread" in destination ? destination.thread : undefined;
   if ("user" in destination) {
     destination = { channel: await provider.openDirectMessage(destination.user, { reportOutboundFailure: true }) };
@@ -123,7 +113,7 @@ export async function postExternal(
     destination,
     text: message,
     displayName: auth.agentName,
-    iconUrl,
+    ...agentIcon(auth.agentName),
     metadata: {
       type: "chorus_post",
       payload: {

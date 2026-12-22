@@ -7,7 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseCronModel, serializeCronModel, type CronFieldName, type CronModel } from "@/lib/cron-model";
-import { switchPreset, type SchedulePreset } from "@/lib/cron-presets";
+import { detectPreset, switchPreset, type SchedulePreset } from "@/lib/cron-presets";
 import en from "../../../../../messages/en.json";
 import { DEFAULT_BUILDER_CRON, PresetScheduleBuilder, withField } from "../schedule-builder";
 
@@ -275,5 +275,203 @@ describe("Custom", () => {
     expect(serializeCronModel(withField(model, "dayOfMonth", { kind: "values", values: [1] }))).toBe("0 9 1 * *");
     expect(serializeCronModel(withField(model, "month", { kind: "values", values: [1] }))).toBe("0 9 * 1 1-5");
     expect(serializeCronModel(withField(model, "dayOfWeek", { kind: "any" }))).toBe("0 9 * * *");
+  });
+});
+
+const GRID_LABELS = Array.from({ length: 12 }, (_, i) => `:${String(i * 5).padStart(2, "0")}`);
+
+function status() {
+  return screen.getByRole("status").textContent;
+}
+
+function openAdd() {
+  fireEvent.click(screen.getByRole("button", { name: b.minutes.add }));
+  return screen.getByRole("spinbutton", { name: b.minutes.inputLabel });
+}
+
+function addMinute(text: string) {
+  const input = screen.queryByRole("spinbutton", { name: b.minutes.inputLabel }) ?? openAdd();
+  enter(input, text);
+  fireEvent.keyDown(input, { key: "Enter" });
+}
+
+function chip(minute: number) {
+  return screen.queryByRole("button", { name: b.minutes.remove.replace("{minute}", `:${String(minute).padStart(2, "0")}`) });
+}
+
+describe("MinuteGrid", () => {
+  for (const preset of Object.keys(fieldsByPreset) as Array<keyof typeof fieldsByPreset>) {
+    it(`shows only 00, 05 ... 55 in the ${preset} preset`, () => {
+      renderBuilder(preset, "0 9 * * 1");
+      const items = within(grid("minute")).getAllByRole(preset === "hour" ? "button" : "radio");
+      expect(items.map(item => item.textContent)).toEqual(GRID_LABELS);
+    });
+  }
+
+  it("shows only the 5-minute grid in Custom", () => {
+    renderBuilder("custom", "0 9 * * 1");
+    expect(within(grid("minute")).getAllByRole("button").map(item => item.textContent)).toEqual(GRID_LABELS);
+  });
+
+  it("adds off-grid minutes as removable chips after the grid and keeps Enter from submitting the form", () => {
+    renderBuilder("hour", "0 * * * *");
+    const input = openAdd();
+    enter(input, "7");
+    expect(fireEvent.keyDown(input, { key: "Enter" })).toBe(false);
+    expect(status()).toBe("0,7 * * * *");
+    expect(chip(7)).toBeVisible();
+    expect(grid("minute").compareDocumentPosition(chip(7)!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(input).toHaveValue(null);
+    enter(input, "22");
+    fireEvent.click(screen.getByRole("button", { name: b.minutes.confirm }));
+    expect(status()).toBe("0,7,22 * * * *");
+    fireEvent.click(chip(7)!);
+    expect(status()).toBe("0,22 * * * *");
+    expect(chip(7)).toBeNull();
+  });
+
+  it.each(["60", "100", "-1", "7.5", "", "abc", "1e1", "+7", "1e999", "007", "99999999999999999999"])("rejects %j without changing the model", (text) => {
+    const { changed } = renderBuilder("hour", "0 * * * *");
+    addMinute(text);
+    expect(changed).not.toHaveBeenCalled();
+    expect(status()).toBe("0 * * * *");
+    expect(screen.getByRole("alert")).toHaveTextContent(b.minutes.invalid);
+    expect(screen.getByRole("spinbutton", { name: b.minutes.inputLabel })).toBeInvalid();
+  });
+
+  it.each(["7", "0"])("rejects the already chosen minute %j", (text) => {
+    const { changed } = renderBuilder("hour", "0,7 * * * *");
+    addMinute(text);
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(b.minutes.invalid);
+  });
+
+  it("clears the rejection once the draft changes", () => {
+    renderBuilder("hour", "0 * * * *");
+    addMinute("60");
+    expect(screen.getByRole("alert")).toBeVisible();
+    enter(screen.getByRole("spinbutton", { name: b.minutes.inputLabel }), "6");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("reads a two-digit leading zero as the same minute", () => {
+    renderBuilder("hour", "0 * * * *");
+    addMinute("07");
+    expect(status()).toBe("0,7 * * * *");
+  });
+
+  it("does not block saving with a rejected draft left in the input", () => {
+    renderBuilder("hour", "0 * * * *");
+    addMinute("75");
+    expect(screen.getByRole("spinbutton", { name: b.minutes.inputLabel }).closest("form")!.checkValidity()).toBe(true);
+  });
+
+  it("ignores Enter while an IME composition is active", () => {
+    renderBuilder("hour", "0 * * * *");
+    const input = openAdd();
+    enter(input, "7");
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(status()).toBe("0 * * * *");
+  });
+
+  it("adds and removes an off-grid minute in Custom", () => {
+    renderBuilder("custom", "0 9 * * 1");
+    addMinute("7");
+    expect(status()).toBe("0,7 9 * * 1");
+    fireEvent.click(chip(7)!);
+    expect(status()).toBe("0 9 * * 1");
+  });
+
+  it("selects the grid button when the typed minute is on the grid", () => {
+    renderBuilder("hour", "0 * * * *");
+    addMinute("15");
+    expect(status()).toBe("0,15 * * * *");
+    expect(within(grid("minute")).getByRole("button", { name: ":15", pressed: true })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
+  });
+
+  it("keeps chips when grid buttons are toggled and falls back to :00 when the last minute is removed", () => {
+    renderBuilder("hour", "0,7 * * * *");
+    fireEvent.click(within(grid("minute")).getByRole("button", { name: ":00" }));
+    expect(status()).toBe("7 * * * *");
+    fireEvent.click(chip(7)!);
+    expect(status()).toBe("0 * * * *");
+  });
+
+  it("replaces the selection with an off-grid minute in single-select presets", () => {
+    renderBuilder("day", "30 9 * * *");
+    addMinute("7");
+    expect(status()).toBe("7 9 * * *");
+    expect(within(grid("minute")).queryByRole("radio", { checked: true })).toBeNull();
+    expect(screen.queryByRole("spinbutton", { name: b.minutes.inputLabel })).toBeNull();
+    addMinute("22");
+    expect(status()).toBe("22 9 * * *");
+    expect(chip(7)).toBeNull();
+    fireEvent.click(within(grid("minute")).getByRole("radio", { name: ":45" }));
+    expect(status()).toBe("45 9 * * *");
+    expect(chip(22)).toBeNull();
+    addMinute("3");
+    fireEvent.click(chip(3)!);
+    expect(status()).toBe("0 9 * * *");
+  });
+
+  it("treats the typed minute as a no-op when it is already the single choice", () => {
+    const { changed } = renderBuilder("day", "30 9 * * *");
+    addMinute("30");
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("spinbutton", { name: b.minutes.inputLabel })).toBeNull();
+  });
+
+  it.each(["60", "7.5", "abc"])("rejects %j in a single-select preset", (text) => {
+    const { changed } = renderBuilder("day", "30 9 * * *");
+    addMinute(text);
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(within(grid("minute")).getByRole("radio", { name: ":30", checked: true })).toBeVisible();
+  });
+
+  it("starts with a closed input when the preset changes", () => {
+    renderBuilder("hour", "0 * * * *");
+    openAdd();
+    fireEvent.click(radio(b.presets.day));
+    expect(screen.queryByRole("spinbutton", { name: b.minutes.inputLabel })).toBeNull();
+  });
+
+  it("keeps the Every N control for */n minute steps", () => {
+    renderBuilder("hour", "*/7 * * * *");
+    expect(screen.getByRole("spinbutton", { name: b.stepLabel.minute })).toHaveValue(7);
+    expect(screen.queryByRole("button", { name: b.minutes.add })).toBeNull();
+  });
+});
+
+describe("cron round trip through the builder", () => {
+  it.each([
+    "7 * * * *",
+    "0,7,22 * * * *",
+    "5,10,15 * * * *",
+    "*/15 * * * *",
+    "*/7 * * * *",
+    "7 9 * * 1",
+    "22 9 * * *",
+    "0 0 1 * *",
+    "13 14 15 6 *",
+    "0,7 9 * * *",
+    "*/7 9 * * 1-5",
+    "7,13 9-17 * * 1-5",
+  ])("opens %j unchanged and re-saves the same string", (cron) => {
+    const parsed = parseCronModel(cron);
+    if (!parsed.ok || !parsed.representable) throw new Error("expected a builder model");
+    const { changed } = renderBuilder(detectPreset(parsed.model), cron);
+    expect(changed).not.toHaveBeenCalled();
+    expect(status()).toBe(cron);
+    for (const minute of parsed.model.minute.kind === "values" ? parsed.model.minute.values : []) {
+      if (minute % 5) expect(chip(minute)).toBeVisible();
+    }
+  });
+
+  it.each(["7 * * * *", "0,7,22 * * * *", "*/15 * * * *", "0,7 9 * * 1"])("keeps %j through Custom", (cron) => {
+    renderBuilder("custom", cron);
+    expect(status()).toBe(cron);
   });
 });

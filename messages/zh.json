@@ -162,6 +162,13 @@
         "month": "个月",
         "dayOfWeek": "个星期几"
       },
+      "minutes": {
+        "add": "添加分钟",
+        "confirm": "添加",
+        "remove": "移除 {minute}",
+        "inputLabel": "分钟 (0-59)",
+        "invalid": "请输入 0 到 59 之间且尚未选择的整数。"
+      },
       "dayHint": "日期和星期只能选其一。选择其中一个会把另一个重置为每天。"
     },
     "editor": {

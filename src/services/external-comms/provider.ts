@@ -40,6 +40,8 @@ export interface SendRequest {
   text: string;
   displayName?: string;
   iconUrl?: string;
+  /** Slack emoji code such as ":owl:", used when there is no image URL. */
+  iconEmoji?: string;
   metadata?: { type: string; payload: Record<string, string> };
 }
 
