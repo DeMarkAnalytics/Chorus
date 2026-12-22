@@ -7,6 +7,12 @@ import { gridToScreen } from "@/lib/iso/projection";
 import { fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
+const layoutSpy = vi.hoisted(() => ({ calls: 0 }));
+vi.mock("@/lib/iso/layout", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/iso/layout")>();
+  return { ...actual, buildLayout: (...args: Parameters<typeof actual.buildLayout>) => (layoutSpy.calls++, actual.buildLayout(...args)) };
+});
+
 const labels = { desks: "Desks", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
 const CSS_WIDTH = 900;
 
@@ -167,7 +173,8 @@ describe("slotsInUse", () => {
 
 describe("SceneCanvas layout and repaint", () => {
   it("seats 20 agents in the 22 slots the widget handed out, not 10% more", () => {
-    const roster = Array.from({ length: 20 }, (_, i) => agent(`a${i}`, i));
+    // The widget's highest home is 21 here; 22 slots cover it, and 10% on top of 22 would not be what it handed out.
+    const roster = Array.from({ length: 20 }, (_, i) => agent(`a${i}`, i === 19 ? 21 : i));
     render(<SceneCanvas countText="" labels={labels} agents={roster} />);
     tick();
     const layout = buildLayout(20);
@@ -183,12 +190,14 @@ describe("SceneCanvas layout and repaint", () => {
   it("keeps an in-flight walk when a refresh returns the same roster as a new array", () => {
     const { rerender } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} />);
     tick();
+    const built = layoutSpy.calls;
     rerender(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0, "arcade")]} />);
     tick(300);
     const before = drawImages();
     rerender(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0, "arcade")]} />);
     tick(16);
     expect(drawImages()).toBeGreaterThan(before);
+    expect(layoutSpy.calls).toBe(built);
     // The walk carried on from where it was: it is still walking a second later.
     tick(1000);
     const walkingDraws = drawImages();
