@@ -1,5 +1,5 @@
 import { readFile, readdir, lstat, realpath } from "node:fs/promises";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { getAgentEnv } from "./agent-cli-config.mjs";
 
@@ -73,9 +73,24 @@ export async function collectCapabilities(init, cwd, env) {
   async function entries(dir) {
     try { return await readdir(dir, { withFileTypes: true }); } catch { return []; }
   }
+  // Claude also loads skills above cwd, through the nearest repository root.
+  // Do not collect settings or workflows from those directories.
+  const skillRoots = [...roots];
+  const ancestors = [];
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (await lstat(join(dir, ".git")).catch(() => null)) {
+      for (const parent of ancestors) {
+        const root = await containedPath(parent, ".claude");
+        if (root) skillRoots.push([root, "project"]);
+      }
+      break;
+    }
+    if (dirname(dir) === dir) break;
+    ancestors.push(dirname(dir));
+  }
   for (const [type, names, dir] of [["skill", init.skills, "skills"], ["subagent", init.agents, "agents"]]) {
     const local = new Map();
-    for (const [root, scope] of roots) {
+    for (const [root, scope] of type === "skill" ? skillRoots : roots) {
       const directory = await containedPath(root, dir);
       if (!directory) continue;
       for (const entry of await entries(directory)) {

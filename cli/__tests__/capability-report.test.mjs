@@ -118,3 +118,22 @@ it("reserves builtin for shipped items even when a provider uses that name", asy
     { type: "tool", name: "Read", source: "builtin" },
   ]));
 });
+
+it("recognizes ancestor project skills only within the nearest repository", async ({ onTestFinished }) => {
+  const root = await mkdtemp(join(tmpdir(), "nested-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const repo = join(root, "repo");
+  const cwd = join(repo, "packages", "app");
+  await mkdir(cwd, { recursive: true });
+  await mkdir(join(repo, ".git"));
+  for (const [base, name] of [[repo, "deploy"], [root, "simplify"]]) {
+    const dir = join(base, ".claude", "skills", name);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "SKILL.md"), "# Skill");
+  }
+  const report = await collectCapabilities({ ...frame, skills: ["deploy", "simplify"] }, cwd, { HOME: cwd });
+  expect(report.items.filter(item => item.type === "skill")).toEqual([
+    { type: "skill", name: "deploy", source: "project.skills" },
+    { type: "skill", name: "simplify", source: "builtin" },
+  ]);
+});
