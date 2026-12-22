@@ -8,7 +8,7 @@ import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
 import { fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 
-const spies = vi.hoisted(() => ({ merges: 0, characterGets: 0 }));
+const spies = vi.hoisted(() => ({ merges: 0, characterGets: 0, failAfter: Infinity }));
 
 vi.mock("@/lib/iso/depth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/iso/depth")>();
@@ -28,8 +28,13 @@ vi.mock("@/lib/iso/assets", async (importOriginal) => {
       return Promise.resolve();
     }
     get(id: string, facing: import("@/lib/iso/assets").Facing, dpr: number, opts?: import("@/lib/iso/assets").AssetOptions) {
-      if (id !== "character") return this.fallback.get(id, facing, dpr, opts);
+      if (id !== "character" || this.status !== "ready") return this.fallback.get(id, facing, dpr, opts);
       spies.characterGets++;
+      // Tinting failing partway through a frame: this and every later request fall back to the 2D sprite.
+      if (spies.characterGets > spies.failAfter) {
+        this.status = "failed";
+        return this.fallback.get(id, facing, dpr, opts);
+      }
       return { image: { atlas: true }, w: 224, h: 354, anchor: { x: 112, y: 310 }, dpr: 1, source: "character", src: { x: 0, y: 0 } };
     }
   }
@@ -64,6 +69,7 @@ beforeEach(() => {
   calls.length = 0;
   spies.merges = 0;
   spies.characterGets = 0;
+  spies.failAfter = Infinity;
   time = 0;
   width = CSS_WIDTH;
   vi.spyOn(performance, "now").mockImplementation(() => time);
@@ -165,5 +171,21 @@ describe("SceneCanvas with character atlases", () => {
     vi.spyOn(screen.getByTestId("pixel-canvas"), "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: CSS_WIDTH, height: view.height } as DOMRect);
     fireEvent.click(screen.getByTestId("pixel-canvas"), { clientX: feet.sx, clientY: feet.sy - above });
     expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+  });
+  it("redraws the whole scene as 2D sprites at once when tinting fails partway through a frame", async () => {
+    // Two agents: the first draws from the atlas, the provider fails on the second.
+    spies.failAfter = 1;
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 1)]} />);
+    await settle();
+    expect(atlasDraws()).toBe(1);
+    // The very next frame repaints without waiting for anything to move: no atlas sprite in it.
+    calls.length = 0;
+    tick(16);
+    expect(calls.filter((c) => c.name === "drawImage").length).toBeGreaterThan(0);
+    expect(atlasDraws()).toBe(0);
+    // And then the scene is still: nothing walks, and clips no longer drive redraws.
+    calls.length = 0;
+    tick(500);
+    expect(calls.filter((c) => c.name === "drawImage").length).toBe(0);
   });
 });

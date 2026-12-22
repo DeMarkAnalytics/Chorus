@@ -199,7 +199,9 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       if (!reuse) cache = { poses: key, statics, roster, labels, width: view.width, dpr, atlas, order, tags };
       frameRef.current = cache;
       tagsRef.current = tags;
-      dirtyRef.current = false;
+      // Tinting can fail partway through a frame: agents drawn before it are atlas characters, the rest 2D sprites.
+      // Redraw at once so the whole scene (and its tags and click bounds) shows the fallback consistently.
+      dirtyRef.current = atlas && getAssets().characters.status !== "ready";
       lastDrawRef.current = now;
     },
     [sceneView, motion],
