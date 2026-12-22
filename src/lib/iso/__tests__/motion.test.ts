@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLayout, navGridFromLayout, tileCentre } from "@/lib/iso/layout";
 import { IsoMotion, STEP_MS, TILES_PER_SECOND, type MotionTarget } from "@/lib/iso/motion";
-import { MOVES } from "@/lib/iso/path";
+import { MOVES, createNavGrid, tileKey } from "@/lib/iso/path";
 
 const layout = buildLayout(20);
 const nav = navGridFromLayout(layout);
@@ -105,6 +105,23 @@ describe("IsoMotion", () => {
     const after = pose(m, 800);
     expect(Math.hypot(after.gx - before.gx, after.gy - before.gy)).toBeLessThan(1e-9);
     expect(pose(m, 120_000)).toMatchObject({ ...at(to), walking: false });
+  });
+
+  it("routes a walk in flight around a tile the new layout blocks", () => {
+    const open = new Set<number>();
+    for (let tx = 0; tx < 10; tx++) for (let ty = 0; ty < 2; ty++) open.add(tileKey(tx, ty));
+    const blockedTile = (tx: number, ty: number) => tileKey(tx, ty);
+    const before = createNavGrid(open, []);
+    const after = createNavGrid(new Set([...open].filter((k) => k !== blockedTile(5, 0))), []);
+    const m = new IsoMotion();
+    m.update([{ key: "a", tx: 0, ty: 0, facing: "se" }], before, 0, false);
+    m.update([{ key: "a", tx: 9, ty: 0, facing: "se" }], before, 0, false);
+    m.update([{ key: "a", tx: 9, ty: 0, facing: "se" }], after, 700, false);
+    for (let t = 700; t < 10_000; t += 16) {
+      const p = pose(m, t);
+      expect(Math.floor(p.gx) === 5 && Math.floor(p.gy) === 0, `in the blocked tile at ${t} ms`).toBe(false);
+    }
+    expect(pose(m, 10_000)).toMatchObject({ gx: 9.5, gy: 0.5, walking: false });
   });
 
   it("drops an agent that is no longer a target", () => {
