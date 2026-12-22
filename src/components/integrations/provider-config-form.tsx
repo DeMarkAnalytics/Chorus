@@ -26,7 +26,7 @@ async function loadUsers(provider: string): Promise<UserOption[]> {
   const response = await authFetch(`/api/external-comms/config/${provider}/users`, { cache: "no-store" });
   const result = await response.json();
   if (!response.ok || !result.success) throw new Error("users");
-  return (result.data as MappableUser[]).map(({ uuid, name, email }) => ({ uuid, label: name && email ? `${name} (${email})` : name ?? email ?? uuid }));
+  return (result.data as MappableUser[]).map(({ uuid, name, email }) => ({ uuid, label: name && email ? `${name} (${email})` : name || email || uuid }));
 }
 
 function sections(fields: FieldView[]): [string, FieldView[]][] {

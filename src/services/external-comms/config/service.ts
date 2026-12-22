@@ -126,7 +126,7 @@ export async function listMappableUsers(auth: AuthContext, provider: string): Pr
   const users = await prisma.user.findMany({
     where: mappableUsers(auth.companyUuid), select: { uuid: true, name: true, username: true, email: true, localEmail: true }, orderBy: [{ name: "asc" }, { uuid: "asc" }],
   });
-  return users.map(user => ({ uuid: user.uuid, name: user.name ?? user.username, email: user.localEmail ?? user.email }));
+  return users.map(user => ({ uuid: user.uuid, name: user.name || user.username, email: user.localEmail || user.email }));
 }
 
 async function userName(companyUuid: string, uuid: string): Promise<string | null> {

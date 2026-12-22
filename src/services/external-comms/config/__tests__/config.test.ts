@@ -32,6 +32,7 @@ vi.mock("../../slack", async importOriginal => ({
   verifySlackTokens: mocks.verify,
 }));
 vi.mock("@/lib/prisma", () => {
+  const person = { companyUuid: "11111111-1111-4111-8111-111111111111", status: "active", deletedAt: null, name: null, username: null, email: null, localEmail: null };
   const db: Record<string, unknown> = {
     externalProviderConfig: {
       findUnique: async ({ where }: { where: { provider: string } }) => mocks.rows.get(where.provider) ?? null,
@@ -55,11 +56,9 @@ vi.mock("@/lib/prisma", () => {
     company: { findMany: async () => mocks.companies },
     externalConnectionLock: { findUnique: async () => mocks.connection },
     user: {
-      findMany: async ({ where }: { where: { companyUuid: string; status?: string; deletedAt?: null; uuid?: { in: string[] } } }) => {
-        if (where.uuid) return where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid, name: null, email: `${uuid}@example.com` }));
-        return mocks.directory.filter(row => row.companyUuid === where.companyUuid && row.status === where.status && row.deletedAt === where.deletedAt
-          && Object.keys(where).every(key => ["companyUuid", "status", "deletedAt"].includes(key)));
-      },
+      findMany: async ({ where: { uuid, ...where } }: { where: Record<string, unknown> & { uuid?: { in: string[] } } }) =>
+        [...[...mocks.users].map(id => ({ ...person, uuid: id, email: `${id}@example.com` })), ...mocks.directory]
+          .filter(row => (!uuid || uuid.in.includes(row.uuid as string)) && Object.entries(where).every(([key, value]) => (row as Record<string, unknown>)[key] === value)),
     },
   };
   db.$transaction = async (fn: (tx: unknown) => unknown) => fn(db);
@@ -99,6 +98,7 @@ beforeEach(() => {
   mocks.rows.clear();
   mocks.identities = [];
   mocks.users = new Set([user]);
+  mocks.directory = [];
   mocks.companies = [{ uuid: company }];
   mocks.served = undefined;
   mocks.targets = new Set();
@@ -146,10 +146,12 @@ describe("view metadata", () => {
   });
 
   it("lists every active user of the workspace for the mapping, however they sign in", async () => {
+    mocks.users.clear();
     const row = { companyUuid: company, status: "active", deletedAt: null, name: null, username: null, email: null, localEmail: null };
     mocks.directory = [
       { ...row, uuid: "local", authType: "local", username: "ann", localEmail: "ann@example.com", passwordHash: "hash" },
       { ...row, uuid: "oidc", authType: "oidc", name: "Olga", email: "olga@example.com" },
+      { ...row, uuid: "unnamed", authType: "oidc", name: "", email: "un@example.com" },
       { ...row, uuid: "off", status: "disabled" }, { ...row, uuid: "gone", deletedAt: new Date() }, { ...row, uuid: "other", companyUuid: "other-company" },
     ];
     const list = () => GET_USERS(new NextRequest(`${url}/users`), params);
@@ -158,6 +160,7 @@ describe("view metadata", () => {
     expect((await res.json()).data).toEqual([
       { uuid: "local", name: "ann", email: "ann@example.com" },
       { uuid: "oidc", name: "Olga", email: "olga@example.com" },
+      { uuid: "unnamed", name: null, email: "un@example.com" },
     ]);
     mocks.getAuthContext.mockResolvedValue({ ...admin, workspaceAdmin: false });
     expect((await list()).status).toBe(403);
@@ -166,6 +169,21 @@ describe("view metadata", () => {
     expect((await list()).status).toBe(403);
     mocks.getAuthContext.mockResolvedValue(null);
     expect((await list()).status).toBe(401);
+  });
+
+  it("saves a mapping only to a user the list offers", async () => {
+    const row = { companyUuid: company, status: "active", deletedAt: null };
+    const [oidc, off, gone, other] = ["a", "b", "c", "d"].map(digit => `${digit.repeat(8)}-1111-4111-8111-111111111111`);
+    mocks.directory = [
+      { ...row, uuid: oidc, authType: "oidc" }, { ...row, uuid: off, status: "disabled" },
+      { ...row, uuid: gone, deletedAt: new Date() }, { ...row, uuid: other, companyUuid: "other-company" },
+    ];
+    for (const uuid of [off, gone, other]) {
+      const res = await put({ identityMap: { U0ABC123: uuid } });
+      expect(res.status).toBe(422);
+      expect((await res.json()).error.details.errors.identityMap).toContain("is not an active user in this workspace");
+    }
+    expect((await put({ identityMap: { U0ABC123: oidc } })).status).toBe(200);
   });
 
   it("does not echo a token pasted into the identity map", async () => {

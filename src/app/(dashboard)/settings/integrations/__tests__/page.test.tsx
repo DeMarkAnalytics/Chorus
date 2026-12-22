@@ -25,7 +25,7 @@ const users = [
   { uuid: OLGA, name: null, email: "olga@example.com" },
 ];
 
-const ok = (data: unknown, meta?: unknown) => new Response(JSON.stringify({ success: true, data, meta }));
+const ok = (data: unknown) => new Response(JSON.stringify({ success: true, data }));
 const fail = (status: number, code: string, message: string, errors?: Record<string, string>) =>
   new Response(JSON.stringify({ success: false, error: { code, message, details: errors && { errors } } }), { status });
 
