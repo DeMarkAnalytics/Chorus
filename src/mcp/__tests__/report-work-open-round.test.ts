@@ -40,6 +40,7 @@ const fakeMcpServer = {
 
 import type { AgentAuthContext } from "@/types/auth";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
+import { ApiError } from "@/lib/api-handler";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
 const COMPANY = "company-1";
@@ -97,6 +98,21 @@ describe("chorus_report_work — status refused by an open question round", () =
     expect(result.isError).toBe(true);
     expect(JSON.parse(result.content[0].text)).toEqual({
       error: { code: "OPEN_QUESTION_ROUND", message: refusal.message, roundUuid: "round-9" },
+      reportSaved: true,
+    });
+  });
+
+  it("saves the report when the task was closed meanwhile", async () => {
+    mockTaskService.updateTask.mockRejectedValue(new ApiError("CONFLICT", "Task changed during update", 409));
+
+    const result = (await toolHandlers["chorus_report_work"]({
+      taskUuid: TASK, report: "all done", status: "to_verify",
+    })) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(mockCommentService.createComment).toHaveBeenCalledWith(expect.objectContaining({ content: "all done" }));
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      error: { code: "CONFLICT", message: "Task changed during update" },
       reportSaved: true,
     });
   });

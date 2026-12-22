@@ -369,6 +369,7 @@ describe("public projects keep today's behaviour", () => {
       "t-pub",
       { status: "done" },
       { actorType: "user", actorUuid: "u-outsider" },
+      "open",
     );
   });
 });

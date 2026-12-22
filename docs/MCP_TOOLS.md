@@ -1543,7 +1543,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | I-DESIGN-WAIVED | info | A person waived the design; replaces E-DESIGN-MISSING and E-DESIGN-CAPTURE. Only a person can waive, with `POST /api/proposals/{uuid}/design-waiver` |
 | I-KIND | info | No task draft declares a kind, so implementation coverage cannot be checked |
 
-**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found.
+**Usage**: Call before `chorus_pm_submit_proposal` to preview issues. Errors will block submission; warnings and info are advisory. `submitProposal` also runs this validation internally and rejects if errors are found. Approval runs only the design checks again (E-UI-MARK, E-DESIGN-MISSING, E-DESIGN-CAPTURE).
 
 ### chorus_pm_submit_proposal
 
@@ -2067,7 +2067,7 @@ Three distinct edit modes can be combined in a single call:
 
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
-**Output**: Confirmation message
+**Output**: Confirmation message. When the status change is refused (an open question round, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round): the report is saved, so do not send it again.
 
 ---
 
@@ -2216,6 +2216,8 @@ The agent's **owner** is recorded as the project creator and becomes its `admin`
 - `taskDrafts` → Automatically creates corresponding Tasks (linked to this Proposal)
 
 Therefore, after approval there is **no need** to manually call `chorus_create_tasks` or `chorus_pm_create_document` to create these resources, as doing so would produce duplicate data. `chorus_create_tasks` and `chorus_pm_create_document` are only for creating resources directly without going through the Proposal flow.
+
+**Design check**: In a project with `requireDesign`, approval is refused with `DESIGN_CHECK_FAILED` (MCP: `{ error: { code, message, issues } }`; REST: 409, with the issues in `details.issues`) while E-UI-MARK, E-DESIGN-MISSING or E-DESIGN-CAPTURE applies (see [chorus_pm_validate_proposal](#chorus_pm_validate_proposal)). The proposal stays pending and nothing is created. A caller who cannot see every input idea does not get E-UI-MARK, which names the idea; when no other issue remains, they get a not-found error.
 
 **Input**:
 | Parameter | Type | Required | Description |

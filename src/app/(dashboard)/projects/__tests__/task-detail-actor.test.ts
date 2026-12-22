@@ -52,7 +52,7 @@ describe("task detail actor propagation", () => {
     expect(await verifyTaskAction("task")).toEqual({ success: true });
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "done" }, {
       actorType: "user", actorUuid: "editor",
-    });
+    }, "to_verify");
   });
 
   it.each(["user", "agent", "super_admin"] as const)("attributes field edits to %s", async (type) => {

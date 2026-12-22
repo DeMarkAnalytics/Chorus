@@ -3,19 +3,31 @@ import type { PrismaClient } from "../../../generated/prisma/client";
 import type { AuthContext } from "@/types/auth";
 
 vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
-const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown, locale: "en" }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next-intl/server", async () => {
+  const { createTranslator } = await import("next-intl");
+  return { getTranslations: async (namespace: string) => createTranslator({
+    locale: state.locale, messages: (await import(`../../../../messages/${state.locale}.json`)).default, namespace,
+  }) };
+});
 vi.mock("@/lib/auth", async (original) => ({ ...await original<typeof import("@/lib/auth")>(), getAuthContext: async () => state.auth }));
 
+import { approveProposalAction } from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
+import { POST as approveRoute } from "@/app/api/proposals/[uuid]/approve/route";
 import { DELETE as unwaive, POST as waive } from "@/app/api/proposals/[uuid]/design-waiver/route";
 import { PATCH as patchIdea } from "@/app/api/ideas/[uuid]/route";
 import { POST as postIdea } from "@/app/api/projects/[uuid]/ideas/route";
 import { GET as getProject, PATCH as patchProject } from "@/app/api/projects/[uuid]/route";
 import { GET as validateRoute } from "@/app/api/projects/[uuid]/proposals/[proposalUuid]/validate/route";
+import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { getProposal, rejectProposal, submitProposal, validateProposal } from "@/services/proposal.service";
-import { linkDesign } from "../link.service";
+import { moveIdea } from "../../idea.service";
+import { linkDesign, unlinkDesign } from "../link.service";
 import { listDesignerCandidates } from "../project-design.service";
 import { refreshLink } from "../snapshot.service";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "./design-database-kit";
@@ -150,6 +162,154 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       expect(viaRest.body.data).toMatchObject({ valid: false });
       expect(viaRest.body.data.issues.map((issue: { id: string }) => issue.id)).toEqual(expect.arrayContaining(["E-UI-MARK", "E-DESIGN-CAPTURE"]));
       for (const spy of [...spies, network]) expect(spy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("approval check", () => {
+    const captured = async (ideas: string[]) => {
+      const proposal = await w.newProposal(ideas);
+      const frame = await link(proposal, FRAME);
+      await refreshLink(w.person, frame);
+      return { proposal, frame };
+    };
+    const created = async (proposalUuid: string) => [
+      await db.document.count({ where: { proposalUuid } }), await db.task.count({ where: { proposalUuid } }),
+      await db.activity.count({ where: { targetUuid: proposalUuid, action: "approved" } }),
+    ];
+    const approveAsPerson = (proposal: string) => { as(w.person); return approveProposalAction(proposal); };
+    const approved = async (proposal: string) => {
+      expect(await approveAsPerson(proposal)).toEqual({ success: true });
+      expect(await status(proposal)).toBe("approved");
+      expect(await created(proposal)).toEqual([1, 1, 1]);
+    };
+
+    /** Every way to approve is refused with the errors the submit check reports, and nothing changes. */
+    const refusedEverywhere = async (proposal: string, ...ids: string[]) => {
+      const issues = (await validateProposal(w.companyUuid, proposal)).issues.filter((issue) => DESIGN_ISSUES.includes(issue.id));
+      expect(issues.map((issue) => issue.id)).toEqual(ids);
+      const message = `Proposal validation failed:\n${issues.map((issue) => `[error] ${issue.message}`).join("\n")}`;
+      const before = await db.proposal.findUniqueOrThrow({ where: { uuid: proposal } });
+      const agent = await adminAgent(w);
+
+      expect(await approveAsPerson(proposal)).toMatchObject({ success: false });
+      for (const auth of [w.person, agent]) {
+        as(auth);
+        expect(await callRoute(approveRoute, { uuid: proposal }, {})).toMatchObject({
+          status: 409, body: { error: { code: "DESIGN_CHECK_FAILED", message, details: { issues } } },
+        });
+      }
+      const viaMcp = mcpTools((server) => registerAdminTools(server, agent)).call("chorus_admin_approve_proposal", { proposalUuid: proposal });
+      const { isError, text } = await viaMcp;
+      expect({ isError, ...JSON.parse(text) }).toEqual({ isError: true, error: { code: "DESIGN_CHECK_FAILED", message, issues } });
+
+      expect(await db.proposal.findUniqueOrThrow({ where: { uuid: proposal } })).toEqual(before);
+      expect(before.status).toBe("pending");
+      expect(await created(proposal)).toEqual([0, 0, 0]);
+    };
+
+    it("refuses after the frames are unlinked, until they are captured again", async () => {
+      const { proposal, frame } = await captured([await w.newIdea({ includesUi: true })]);
+      await accepted(proposal);
+      await unlinkDesign(w.person, frame);
+      await refusedEverywhere(proposal, "E-DESIGN-MISSING");
+      const again = await link(proposal, FRAME);
+      await refusedEverywhere(proposal, "E-DESIGN-CAPTURE");
+      await refreshLink(w.person, again);
+      await approved(proposal);
+    });
+
+    it("refuses an idea submitted from a project without the setting and moved back", async () => {
+      const ideas = [await w.newIdea({ title: "Unmarked" }), await w.newIdea({ includesUi: true })];
+      const proposal = await w.newProposal(ideas);
+      const open = await w.newProject("no design needed");
+      await moveIdea(w.companyUuid, ideas[0], open, w.person.actorUuid);
+      await accepted(proposal);
+      await moveIdea(w.companyUuid, ideas[0], w.projectUuid, w.person.actorUuid);
+      await refusedEverywhere(proposal, "E-UI-MARK", "E-DESIGN-MISSING");
+    });
+
+    it("tells the person why, in all four languages", async () => {
+      const proposal = await w.newProposal([await w.newIdea({ title: "Unmarked" }), await w.newIdea({ includesUi: true })], { status: "pending" });
+      const { title } = await db.designLink.findUniqueOrThrow({ where: { uuid: await link(proposal, FRAME) } });
+      const shown = new Set<string>();
+      for (const locale of ["en", "zh", "ja", "ko"]) {
+        state.locale = locale;
+        const { default: { proposalValidation: text } } = await import(`../../../../messages/${locale}.json`);
+        const expected = `${text["E-UI-MARK"].replace("{title}", "Unmarked")} · ${text["E-DESIGN-CAPTURE"].replace("{title}", title)}`;
+        expect(await approveAsPerson(proposal)).toEqual({ success: false, error: expected, designCheckFailed: true });
+        shown.add(expected);
+      }
+      state.locale = "en";
+      expect(shown.size).toBe(4);
+    });
+
+    it("does not name an input idea that the approver cannot see", async () => {
+      const elsewhere = await w.newProject("elsewhere");
+      const idea = await w.newIdea({ title: "Hidden title" });
+      await db.idea.update({ where: { uuid: idea }, data: { projectUuid: elsewhere } });
+      const proposal = await w.newProposal([idea], { status: "pending" });
+      await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: w.outsider.actorUuid, role: "editor" } });
+      const agent = { ...await adminAgent(w), ownerUuid: w.outsider.actorUuid };
+      await db.agent.update({ where: { uuid: agent.actorUuid }, data: { ownerUuid: w.outsider.actorUuid } });
+
+      as(w.outsider);
+      const page = await approveProposalAction(proposal);
+      expect(page).toEqual({ success: false, error: "Failed to approve proposal" });
+      for (const auth of [w.outsider, agent]) {
+        as(auth);
+        const { status: code, body } = await callRoute(approveRoute, { uuid: proposal }, {});
+        expect(code).toBe(404);
+        expect(JSON.stringify(body)).not.toContain("Hidden title");
+      }
+      const viaMcp = mcpTools((server) => registerAdminTools(server, agent)).call("chorus_admin_approve_proposal", { proposalUuid: proposal });
+      await expect(viaMcp).rejects.toThrow(/not found/i);
+      expect(await status(proposal)).toBe("pending");
+
+      // The other reasons name no idea, so they are still given.
+      await db.proposal.update({ where: { uuid: proposal }, data: { inputUuids: [idea, await w.newIdea({ includesUi: true })] } });
+      const { "E-DESIGN-MISSING": missing } = (await import("../../../../messages/en.json")).default.proposalValidation;
+      as(w.outsider);
+      expect(await approveProposalAction(proposal)).toEqual({ success: false, error: missing, designCheckFailed: true });
+      as(w.outsider);
+      const { body } = await callRoute(approveRoute, { uuid: proposal }, {});
+      expect(body.error.details.issues.map((issue: { id: string }) => issue.id)).toEqual(["E-DESIGN-MISSING"]);
+    });
+
+    it("approves captured frames, a waived design and an idea marked No", async () => {
+      const { proposal } = await captured([await w.newIdea({ includesUi: true })]);
+      await accepted(proposal);
+      await approved(proposal);
+
+      const waived = await w.newProposal([await w.newIdea({ includesUi: true })]);
+      as(w.person);
+      await callRoute(waive, { uuid: waived }, { reason: "Copy change" });
+      await accepted(waived);
+      await approved(waived);
+
+      const noUi = await w.newProposal([await w.newIdea({ includesUi: false })]);
+      await accepted(noUi);
+      await approved(noUi);
+    });
+
+    it("approves a proposal made from a document, and any proposal while the setting is off", async () => {
+      const { uuid: document } = await db.document.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, type: "prd", title: "D", createdByUuid: w.person.actorUuid } });
+      const fromDocument = await w.newProposal([document], { inputType: "document" });
+      await accepted(fromDocument);
+      await approved(fromDocument);
+
+      await db.project.update({ where: { uuid: w.projectUuid }, data: { requireDesign: false } });
+      const off = await w.newProposal([await w.newIdea(), await w.newIdea({ includesUi: true })]);
+      await accepted(off);
+      await approved(off);
+    });
+
+    it("ignores checklist errors that are not about design", async () => {
+      const idea = await w.newIdea({ includesUi: false });
+      const proposal = await w.newProposal([idea]);
+      await accepted(proposal);
+      await db.idea.update({ where: { uuid: idea }, data: { elaborationStatus: "pending_answers" } });
+      expect(await validateProposal(w.companyUuid, proposal)).toMatchObject({ valid: false });
+      await approved(proposal);
     });
   });
 

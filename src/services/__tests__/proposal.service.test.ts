@@ -1387,6 +1387,7 @@ describe("approveProposal", () => {
 
     const updatedRow = dbProposal({ ...proposal, status: "approved" });
     const txMock = {
+      project: mockPrisma.project,
       proposal: { update: vi.fn().mockResolvedValue(updatedRow) },
       document: { createManyAndReturn: vi.fn().mockResolvedValue([{ uuid: "doc-uuid-1", title: docDraft.title }]) },
       task: { createManyAndReturn: vi.fn() },
@@ -1419,6 +1420,7 @@ describe("approveProposal", () => {
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
 
     const txMock = {
+      project: mockPrisma.project,
       proposal: { update: vi.fn().mockResolvedValue(dbProposal({ ...proposal, status: "approved" })) },
       document: { createManyAndReturn: vi.fn().mockResolvedValue([{ uuid: "doc-uuid", title: "Doc" }]) },
       task: { createManyAndReturn: vi.fn().mockResolvedValue([
@@ -1458,6 +1460,7 @@ describe("approveProposal", () => {
     mockPrisma.proposal.findFirst.mockResolvedValue(proposal);
 
     const txMock = {
+      project: mockPrisma.project,
       proposal: { update: vi.fn().mockResolvedValue(dbProposal({ ...proposal, status: "approved" })) },
       document: { createManyAndReturn: vi.fn().mockResolvedValue([{ uuid: "doc-uuid", title: "Doc" }]) },
       task: { createManyAndReturn: vi.fn().mockResolvedValue([{ uuid: "real-task-1", title: "Task 1" }]) },
@@ -1494,6 +1497,7 @@ describe("approveProposal", () => {
 
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
       const tx = {
+        project: mockPrisma.project,
         proposal: { update: vi.fn().mockResolvedValue(dbProposal({ ...proposal, status: "approved" })) },
         document: { createManyAndReturn: vi.fn().mockResolvedValue([{ uuid: "doc-uuid", title: "Doc" }]) },
         task: { createManyAndReturn: vi.fn() },
@@ -1521,6 +1525,7 @@ describe("approveProposal", () => {
     const updatedRow = dbProposal({ ...proposal, status: "approved" });
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
       const tx = {
+        project: mockPrisma.project,
         proposal: { update: vi.fn().mockResolvedValue(updatedRow) },
         document: { createManyAndReturn: vi.fn() },
         task: { createManyAndReturn: vi.fn() },
@@ -2282,6 +2287,7 @@ describe("approveProposal - edge cases", () => {
     mockPrisma.proposal.findFirst.mockResolvedValue(proposalWithDeps);
 
     const txMock = {
+      project: mockPrisma.project,
       proposal: { update: vi.fn().mockResolvedValue({ ...proposalWithDeps, status: "approved", project: { uuid: PROJECT_UUID, name: "Test" } }) },
       document: { createManyAndReturn: vi.fn().mockResolvedValue([{ uuid: "doc-uuid", title: "PRD" }]) },
       task: { createManyAndReturn: vi.fn().mockResolvedValue([
@@ -2312,6 +2318,7 @@ describe("approveProposal - edge cases", () => {
     mockPrisma.proposal.findFirst.mockResolvedValue(proposalWithAC);
 
     const txMock = {
+      project: mockPrisma.project,
       proposal: { update: vi.fn().mockResolvedValue({ ...proposalWithAC, status: "approved", project: { uuid: PROJECT_UUID, name: "Test" } }) },
       document: { createManyAndReturn: vi.fn().mockResolvedValue([{ uuid: "doc-uuid", title: "PRD" }]) },
       task: { createManyAndReturn: vi.fn().mockResolvedValue([{ uuid: "real-task-1", title: "Task 1" }]) },
@@ -2460,6 +2467,7 @@ describe("Idea reuse - approveProposal with completed Idea", () => {
 
     mockPrisma.$transaction.mockImplementation(async (callback) => {
       const txMock = {
+        project: mockPrisma.project,
         proposal: { update: vi.fn().mockResolvedValue({
           ...proposal, status: "approved",
           reviewedByUuid: "reviewer-uuid", reviewNote: "Approved", reviewedAt: now,

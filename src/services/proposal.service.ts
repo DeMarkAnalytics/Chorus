@@ -7,7 +7,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
 import { createActivity } from "./activity.service";
-import { designGateIssues } from "./design-plugins/design-gate.service";
+import { assertDesignGate, designGateIssues, validationFailureMessage } from "./design-plugins/design-gate.service";
 import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
@@ -16,6 +16,8 @@ import { assertNoOpenRound } from "./question-round-gate";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
+import { ApiError } from "@/lib/api-handler";
+import { isPrismaNotFound } from "@/lib/errors";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
 import {
@@ -957,9 +959,9 @@ export async function approveProposal(
 
   // Start transaction
   const { updatedProposal, materializedTasks, materializedDocuments } = await prisma.$transaction(async (tx) => {
-    // 1. Update Proposal status
+    // 1. Update Proposal status. Callers check for pending before this lock, so the row must still be pending.
     const updated = await tx.proposal.update({
-      where: { uuid: proposalUuid },
+      where: { uuid: proposalUuid, status: "pending" },
       data: {
         status: "approved",
         reviewedByUuid,
@@ -969,7 +971,13 @@ export async function approveProposal(
       include: {
         project: { select: { uuid: true, name: true } },
       },
+    }).catch((error: unknown) => {
+      if (!isPrismaNotFound(error)) throw error;
+      throw new ApiError("CONFLICT", "Proposal is no longer pending review. Refresh and try again.", 409);
     });
+
+    // Uses the row just locked, so the proposal stays in the project that is checked until the commit.
+    await assertDesignGate(updated, tx);
 
     const documentDrafts = proposal.documentDrafts as DocumentDraft[] | null;
     const taskDrafts = proposal.taskDrafts as TaskDraft[] | null;
@@ -1230,6 +1238,10 @@ export async function rejectProposal(
 
 // Closes the proposal's unfinished design tasks and returns their uuids. All other tasks are left alone.
 async function closeDesignTasksInTx(tx: ExtendedTransactionClient, companyUuid: string, proposalUuid: string): Promise<string[]> {
+  // Finished tasks too: one that is being reopened right now must be seen with its new status.
+  await tx.$queryRaw`SELECT "uuid" FROM "Task"
+    WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposalUuid} AND "isDesign"
+    ORDER BY "uuid" FOR UPDATE`;
   const closed = await tx.task.updateManyAndReturn({
     where: { companyUuid, proposalUuid, isDesign: true, status: { notIn: FINISHED_TASK_STATUSES } },
     data: { status: "closed", completedAt: new Date() },
@@ -1322,10 +1334,7 @@ export async function submitProposal(
   // Run full validation (includes elaboration gate E5 and all other checks)
   const validation = await validateProposal(companyUuid, proposalUuid);
   if (!validation.valid) {
-    const lines = validation.issues.map(
-      (i) => `[${i.level}] ${i.message}`
-    );
-    throw new Error(`Proposal validation failed:\n${lines.join("\n")}`);
+    throw new Error(validationFailureMessage(validation.issues));
   }
 
   // Re-checked in the same transaction as the status-guarded write, so a round opened during validation still refuses.
