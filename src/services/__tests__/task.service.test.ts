@@ -1866,6 +1866,11 @@ describe("createAcceptanceCriteria", () => {
 // ---------- updateTask (mention processing) ----------
 
 describe("updateTask", () => {
+  it.each(["", "unknown", "constructor", { set: "done" }])("rejects malformed status %j before writing", async (status) => {
+    await expect(updateTask(TASK_UUID, { status: status as string })).rejects.toMatchObject({ status: 400 });
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["to_verify", "done", { completedAt: expect.any(Date) }],
     ["open", "closed", { completedAt: expect.any(Date) }],
@@ -1879,7 +1884,15 @@ describe("updateTask", () => {
 
     await updateTask(TASK_UUID, { status });
 
+    expect(mockPrisma.task.update.mock.calls[0][0].where).toEqual({ uuid: TASK_UUID, status: previous });
     expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ status, ...patch });
+  });
+
+  it("reports a conflict when the status read under the project lock has changed", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: "open" }));
+    mockPrisma.task.update.mockRejectedValueOnce({ code: "P2025" });
+    await expect(updateTask(TASK_UUID, { status: "assigned" })).rejects.toMatchObject({ status: 409 });
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
   });
 
   it("should update task fields", async () => {

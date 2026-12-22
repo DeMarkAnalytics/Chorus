@@ -878,6 +878,10 @@ export async function updateTask(
   data: TaskUpdateParams,
   actorContext?: { actorType: string; actorUuid: string }
 ): Promise<TaskResponse> {
+  if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
+    throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
+  }
+
   // If description is being updated and we have actor context, capture old description for mention diffing
   let oldDescription: string | null = null;
   if (data.description !== undefined && actorContext) {
@@ -948,15 +952,23 @@ export async function updateTask(
       });
     }
 
-    return tx.task.update({
-      where: { uuid },
-      data: previousStatus && data.status
-        ? { ...data, ...completionPatch(previousStatus, data.status) }
-        : data,
-      include: {
-        project: { select: { uuid: true, name: true } },
-      },
-    });
+    // A project move can put concurrent status changes under a different project lock.
+    try {
+      return await tx.task.update({
+        where: { uuid, ...(previousStatus !== undefined ? { status: previousStatus } : {}) },
+        data: previousStatus !== undefined && data.status !== undefined
+          ? { ...data, ...completionPatch(previousStatus, data.status) }
+          : data,
+        include: {
+          project: { select: { uuid: true, name: true } },
+        },
+      });
+    } catch (error) {
+      if (previousStatus !== undefined && isPrismaNotFound(error)) {
+        throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+      }
+      throw error;
+    }
   });
 
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
