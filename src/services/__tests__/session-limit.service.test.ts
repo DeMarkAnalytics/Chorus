@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearAgentLimit, getEffectiveLimit, getEffectiveLimits, setAgentLimit, setCompanyDefault } from "../session-limit.service";
+import { clearAgentLimit, getEffectiveLimit, getEffectiveLimits, listSessionLimitActivity, setAgentLimit, setCompanyDefault } from "../session-limit.service";
 
 const tx = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
   agentSessionLimit: {
     findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(),
   },
-  activity: { createMany: vi.fn() },
+  activity: { createMany: vi.fn(), findMany: vi.fn(), count: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   ...tx, $transaction: (fn: (client: typeof tx) => unknown) => fn(tx),
@@ -133,5 +133,16 @@ describe("session limits", () => {
     expect(table.update).not.toHaveBeenCalled();
     expect(table.create).not.toHaveBeenCalled();
     expect(table.delete).not.toHaveBeenCalled();
+  });
+
+  it("lists the project-less audit entries, all three types or one", async () => {
+    tx.activity.findMany.mockResolvedValue([{ uuid: "e1" }]);
+    tx.activity.count.mockResolvedValue(7);
+    expect(await listSessionLimitActivity("co", { skip: 20, take: 10 })).toEqual({ activities: [{ uuid: "e1" }], total: 7 });
+    expect(tx.activity.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 10,
+      where: { companyUuid: "co", projectUuid: null,
+        action: { in: ["session_limit_set", "session_limit_changed", "session_limit_cleared"] } } }));
+    await listSessionLimitActivity("co", { skip: 0, take: 5, action: "session_limit_cleared" });
+    expect(tx.activity.count).toHaveBeenLastCalledWith({ where: { companyUuid: "co", projectUuid: null, action: "session_limit_cleared" } });
   });
 });

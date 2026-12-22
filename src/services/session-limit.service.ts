@@ -40,6 +40,9 @@ function diffThresholds(scope: string, before: SessionLimit | null, after: Sessi
   });
 }
 
+export const SESSION_LIMIT_ACTIONS = ["session_limit_set", "session_limit_changed", "session_limit_cleared"] as const;
+export type SessionLimitAction = typeof SESSION_LIMIT_ACTIONS[number];
+
 export class SessionLimitError extends Error {
   constructor(public readonly status: 400 | 403 | 404, message: string) {
     super(message);
@@ -126,6 +129,21 @@ async function changeLimit(auth: AuthContext, change: Change) {
       ...entry,
     })) });
   });
+}
+
+/** Company-level read of the audit entries (they carry no project), newest first, optionally one event type. */
+export async function listSessionLimitActivity(
+  companyUuid: string, { skip, take, action }: { skip: number; take: number; action?: SessionLimitAction },
+) {
+  const where = { companyUuid, projectUuid: null, action: action ?? { in: [...SESSION_LIMIT_ACTIONS] } };
+  const [activities, total] = await Promise.all([
+    prisma.activity.findMany({
+      where, skip, take, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { uuid: true, targetType: true, targetUuid: true, actorType: true, actorUuid: true, action: true, value: true, createdAt: true },
+    }),
+    prisma.activity.count({ where }),
+  ]);
+  return { activities, total };
 }
 
 export function setAgentLimit(auth: AuthContext, agentUuid: string, input: unknown) {
