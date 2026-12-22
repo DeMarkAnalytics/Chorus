@@ -145,6 +145,7 @@ describe("refreshLink (manual snapshot)", () => {
     expect(await status(refreshLink(auth(readOnlyAgent), link.uuid))).toBe(403);
     access.hidden.add(PROJECT);
     expect(await status(refreshLink(auth(user), link.uuid))).toBe(404);
+    expect(await status(refreshLink(auth({ ...agent, permissions: ["design:write"] }), link.uuid))).toBe(404);
     expect(memoryPrisma.designSnapshot.all()).toEqual([]);
   });
 });

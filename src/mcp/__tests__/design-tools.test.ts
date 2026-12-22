@@ -114,6 +114,8 @@ describe("credential handling", () => {
     expect(isError).toBe(true);
     expect(body).toMatchObject({ ok: false, code: "auth" });
     expect(body.message).toContain(AUTH_ROUTE);
+    expect(body.message).toContain("design:admin");
+    expect(body.message).toContain("same agent");
     expect(resolve).not.toHaveBeenCalled();
   });
 

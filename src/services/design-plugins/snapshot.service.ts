@@ -166,10 +166,10 @@ export async function refreshLink(auth: AuthContext, linkUuid: string, opts: { r
   requireDesignPermission(auth, "write");
   const actor = credentialActorOf(auth);
   const link = await loadLink(auth.companyUuid, linkUuid);
+  await requireProjectAccess(auth, link.projectUuid, "editor");
   if (link.proposalUuid && auth.type === "agent" && !(auth as AgentAuthContext).permissions.includes("document:write")) {
     throw new ApiError("FORBIDDEN", "Missing permission: document:write", 403);
   }
-  await requireProjectAccess(auth, link.projectUuid, "editor");
   return snapshotLinkRow(link, [actor], actor, "manual", false, opts.requireCredential);
 }
 
