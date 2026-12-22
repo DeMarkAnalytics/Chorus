@@ -21,7 +21,9 @@ const now = Date.parse("2026-12-22T12:00:00Z");
 const cutoff = now - 7 * 86_400_000;
 const oldCompletion = new Date(cutoff - 1);
 
-function task(uuid: string, overrides: Partial<Prisma.TaskCreateManyInput> = {}): Prisma.TaskCreateManyInput {
+type TaskFixture = Omit<Prisma.TaskCreateManyInput, "completedAt"> & { completedAt?: Date | null };
+
+function task(uuid: string, overrides: Partial<TaskFixture> = {}): TaskFixture {
   return { ...project, uuid, title: uuid, createdByUuid: "owner", ...overrides };
 }
 
