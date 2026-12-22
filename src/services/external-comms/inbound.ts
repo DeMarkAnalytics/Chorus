@@ -18,6 +18,7 @@ export interface InboundDelivery {
 
 interface InboundDeliveryResult {
   commentUuids?: string[];
+  replay?: Subscription;
   publish?: () => Promise<void>;
   countAsActivity?: boolean;
   feedback?: { text: string; thread?: string };
@@ -162,7 +163,11 @@ export class InboundQueue {
     handler: InboundHandler,
     blocked: Conversation[],
     current: () => boolean,
-    options: { blockedDmSender?: string; receiptCompanyUuid?: string } = {},
+    options: {
+      blockedDmSender?: string;
+      receiptCompanyUuid?: string;
+      onReplay?: (request: Subscription) => void;
+    } = {},
   ): Promise<void> {
     const excluded = blocked.map(conversationKey);
     for (let count = 0; count < 50 && current(); count++) {
@@ -240,10 +245,11 @@ export class InboundQueue {
             },
           });
           await this.markProcessed(tx, event, delivery?.countAsActivity !== false);
-          return { publish: delivery?.publish, key: { provider, channel, ts } };
+          return { publish: delivery?.publish, replay: delivery?.replay, key: { provider, channel, ts } };
         }, { timeout: 20_000 });
         if (!deliveryResult) return;
-        const { publish, key } = deliveryResult;
+        const { publish, replay, key } = deliveryResult;
+        if (replay && current()) options.onReplay?.(replay);
         if (publish) {
           await publish().catch(() => log.warn(key, "Could not publish external delivery effects"));
         }

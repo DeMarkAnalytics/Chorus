@@ -187,7 +187,7 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
   let answered = false;
   if (question && routes.length) {
     answered = !!await db.externalPost.findFirst({
-      where: { ...where, companyUuid, ts: { lt: message.ts },
+      where: { ...where, companyUuid, ts: { gt: thread, lt: message.ts },
         OR: routes.map(({ agentUuid, entityType, entityUuid }) => ({ agentUuid, entityType, entityUuid })) },
       select: { ts: true },
     });
@@ -321,7 +321,8 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
     const { message } = event;
     const inDm = isDm(message);
     const failure = { thread: message.thread, text: ":x: Couldn't send that to Chorus." };
-    const thread = message.thread ? await threadRoutes(db, event, typeof quietWindow === "function" ? quietWindow() : quietWindow, provider) : null;
+    const windowMs = typeof quietWindow === "function" ? quietWindow() : quietWindow;
+    const thread = message.thread ? await threadRoutes(db, event, windowMs, provider) : null;
     const direct = !thread?.matched && inDm ? await defaultRoute(db, event) : null;
     if (!thread?.groups.length && !direct) {
       return { countAsActivity: false, feedback: thread?.matched || inDm ? failure : undefined };
@@ -353,6 +354,10 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
     return {
       // A fallback DM does not renew expired subscriptions on its old thread.
       countAsActivity: !thread?.expired,
+      // The worker took its reconnect snapshot before recovering this question from DM history.
+      replay: event.late && !message.thread && direct?.identity?.workspaceAdmin && direct.agents.length
+        && +message.originalAt >= +event.receivedAt - windowMs
+        ? { channel: message.channel, thread: message.ts } : undefined,
       commentUuids: deliveries.map(delivery => delivery.uuid),
       publish: async () => { await Promise.all(deliveries.map(delivery => delivery.publish())); },
       feedback: deploy ? { thread: message.thread ?? message.ts, text: DEPLOY_REMINDER } : undefined,

@@ -472,6 +472,27 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     }
   });
 
+  it("backfills a question and its follow-up from the same outage without a second reconnect", async () => {
+    const thread = timestamp();
+    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    const worker = new InboundWorker(queue, { user: slackUser, open: async () => ({ channel }) },
+      async request => {
+        if (request.channel !== channel) return { messages: [] };
+        return { messages: [request.thread
+          ? { ...common, ts: timestamp(), thread, text: "Offline follow-up" }
+          : { ...common, ts: thread, text: "Riker: question" }] };
+      }, 14 * 86_400_000, () => createInboundRouter(provider, 14 * 86_400_000), () => true);
+    worker.setConnected(true);
+    await worker.tick();
+    await worker.tick();
+    await worker.tick();
+    const rows = await comments();
+    expect(rows).toHaveLength(2);
+    const reply = rows.find(row => row.content.includes("> Offline follow-up"))!;
+    expect(reply.content).toContain("@[Riker]");
+    expect(marker(reply.content)).toMatchObject({ late: true, approvalEligible: false });
+  });
+
   it("keeps the named recipient when another agent answers the same question", async () => {
     const thread = timestamp();
     await receive("Riker: check", { ts: thread });

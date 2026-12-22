@@ -108,7 +108,10 @@ export class InboundWorker {
       if (handler) {
         // Until conversations.open identifies the admin DM, don't advance its cursor past replay gaps.
         const blockedDmSender = this.adminDiscovered ? undefined : this.adminConversation.user;
-        await this.queue.drain(handler, unresolved.map(({ request }) => request), current, { blockedDmSender, receiptCompanyUuid });
+        await this.queue.drain(handler, unresolved.map(({ request }) => request), current, {
+          blockedDmSender, receiptCompanyUuid,
+          onReplay: request => { unresolved.push({ request }); },
+        });
       }
       if (this.sendFeedback && current()) await this.queue.flushFeedback(this.sendFeedback, current);
     } catch {
