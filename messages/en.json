@@ -446,6 +446,9 @@
     "yesterday": "Yesterday"
   },
   "agentCapabilities": {
+    "searchDetail": "Search capabilities by name or source",
+    "matchCount": "{matches, number} of {total, number}",
+    "noMatchingCapabilities": "No matching capabilities",
     "unavailable": "Inventory unavailable",
     "title": "Custom capabilities",
     "missing": "Not reported",
@@ -462,6 +465,14 @@
     "hook": "Hooks",
     "setting": "Settings",
     "tool": "Tools"
+  },
+  "agentPage": {
+    "backToAgents": "Back to Agents",
+    "backToSettings": "Back to Settings",
+    "tabsLabel": "Agent page sections",
+    "capabilities": "Capabilities",
+    "limits": "Session limits",
+    "asOf": "As of {time}"
   },
   "agentsDashboard": {
     "title": "Agents",

@@ -1,9 +1,21 @@
 "use client";
 
-import { CapabilityChips, capabilityTypes } from "./capabilities";
+import { CapabilityChips } from "./capabilities";
+import {
+  agentListParams,
+  capabilityTypes,
+  getAgentDetailHref,
+  initialDirection,
+  parseAgentListState,
+  sortColumns,
+  type CapabilityFilter,
+  type Sort,
+  type SortColumn,
+} from "./navigation";
 import { Input } from "@/components/ui/input";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Grid2X2, List } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useRelativeTime } from "@/components/agent-presence/hooks";
@@ -21,8 +33,6 @@ import { AccountsSection, UsageTable } from "./agent-usage";
 import { useAgentDashboard } from "./use-agent-dashboard";
 
 const BUSY_WINDOWS = ["24h", "7d"] as const;
-type SortColumn = "name" | "status" | "heartbeat" | (typeof BUSY_WINDOWS)[number];
-type Sort = { column: SortColumn; direction: "ascending" | "descending" };
 type ViewMode = "list" | "grid";
 type DashboardTab = "presence" | "usage";
 
@@ -81,7 +91,6 @@ const SORT_LABEL_KEYS = {
   "24h": "busy24h",
   "7d": "busy7d",
 } as const satisfies Record<SortColumn, string>;
-const SORT_COLUMNS = Object.keys(SORT_LABEL_KEYS) as SortColumn[];
 const VIEW_MODE_KEY = "chorus_agents_view_mode";
 const TAB_KEY = "chorus_agents_tab";
 
@@ -100,10 +109,6 @@ function writeStored(key: string, value: string) {
   } catch {
     // Storage can be unavailable (private mode, quota); the toggle still works for this visit.
   }
-}
-
-function initialDirection(column: SortColumn): Sort["direction"] {
-  return column === "name" ? "ascending" : "descending";
 }
 
 function compareHeartbeat(a: DashboardAgent, b: DashboardAgent) {
@@ -193,7 +198,7 @@ function SessionList({ sessions, overflow = "wrap" }: { sessions: DashboardSessi
   );
 }
 
-function AgentCard({ agent, generatedAt }: { agent: DashboardAgent; generatedAt: Date }) {
+function AgentCard({ agent, generatedAt, href }: { agent: DashboardAgent; generatedAt: Date; href: string }) {
   const t = useTranslations("agentsDashboard");
   const common = useTranslations("common");
 
@@ -201,7 +206,7 @@ function AgentCard({ agent, generatedAt }: { agent: DashboardAgent; generatedAt:
     <Card className="h-full gap-4 py-4" data-testid="agent-card">
       <CardHeader className="px-4">
         <div className="flex items-start justify-between gap-2">
-          <CardTitle className="min-w-0 break-words"><Link className="hover:underline" href={`/agents/${agent.uuid}`}>{agent.name}</Link></CardTitle>
+          <CardTitle className="min-w-0 break-words"><Link className="hover:underline" href={href} prefetch={false}>{agent.name}</Link></CardTitle>
           <Badge variant={agent.online ? "success" : "secondary"}>{t(agent.online ? "online" : "offline")}</Badge>
         </div>
         <p className="text-sm text-muted-foreground">{agent.owner?.name ?? common("unknown")}</p>
@@ -247,13 +252,15 @@ export function AgentsDashboard({
   const locale = useLocale();
   const format = useFormatter();
   const { dashboard, status } = useAgentDashboard(canViewAgents, refreshSession);
-  const [sort, setSort] = useState<Sort>({ column: "status", direction: "descending" });
+  const searchParams = useSearchParams();
+  const urlSearch = searchParams?.toString() ?? "";
+  const syncedSearch = useRef(urlSearch);
+  const [listState, setListState] = useState(() => parseAgentListState(searchParams));
+  const { query, type, sort } = listState;
   const forbidden = !checkingAccess && (!canViewAgents || status === "forbidden");
   const generatedAt = dashboard && !forbidden ? new Date(dashboard.generatedAt) : null;
   const [tab, setTab] = useState<DashboardTab>("presence");
   const caps = useTranslations("agentCapabilities");
-  const [query, setQuery] = useState("");
-  const [type, setType] = useState("all");
   const needle = query.trim().toLowerCase();
   const allAgents = dashboard?.agents ?? [];
   const agents = allAgents.filter(agent => tab === "usage" || (!needle && type === "all") ||
@@ -268,6 +275,76 @@ export function AgentsDashboard({
     setViewMode(readStored<ViewMode>(VIEW_MODE_KEY, ["list", "grid"], "list"));
     setTab(readStored<DashboardTab>(TAB_KEY, ["presence", "usage"], "presence"));
   }, []);
+
+  useEffect(() => {
+    let canWriteUrl = true;
+
+    function restoreNavigatedFilters(params: URLSearchParams) {
+      const search = params.toString();
+      if (search === syncedSearch.current) return false;
+      syncedSearch.current = search;
+      // A bare sidebar link keeps the current filters. Explicit filters in a
+      // soft navigation take precedence over any pending edits from the old URL.
+      if (!["q", "type", "sort", "dir"].some(key => params.has(key))) return false;
+      canWriteUrl = false;
+      setListState(parseAgentListState(params));
+      return true;
+    }
+
+    const currentUrl = new URL(window.location.href);
+    if (currentUrl.pathname === "/agents" && restoreNavigatedFilters(currentUrl.searchParams)) return;
+
+    function commitListUrl() {
+      if (!canWriteUrl) return;
+      const url = new URL(window.location.href);
+      if (url.pathname !== "/agents" || restoreNavigatedFilters(url.searchParams)) return;
+      const params = agentListParams(listState, url.searchParams).toString();
+      if (params !== url.searchParams.toString()) {
+        url.search = params;
+        syncedSearch.current = params;
+        window.history.replaceState(null, "", url);
+      }
+    }
+
+    // Batch rapid input. A direct link click flushes the history entry before
+    // Next navigates, and a bare /agents sidebar navigation re-runs this effect.
+    const timer = window.setTimeout(commitListUrl, 350);
+    function beforeLinkNavigation(event: MouseEvent) {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!link || event.defaultPrevented || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+        link.hasAttribute("download") || (link.getAttribute("target") ?? "_self") !== "_self") return;
+      window.clearTimeout(timer);
+      commitListUrl();
+    }
+    function readHistoryEntry() {
+      window.clearTimeout(timer);
+      if (window.location.pathname === "/agents") {
+        const params = new URLSearchParams(window.location.search);
+        syncedSearch.current = params.toString();
+        canWriteUrl = false;
+        setListState(parseAgentListState(params));
+      }
+    }
+
+    document.addEventListener("click", beforeLinkNavigation, true);
+    window.addEventListener("pagehide", commitListUrl);
+    window.addEventListener("popstate", readHistoryEntry);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("click", beforeLinkNavigation, true);
+      window.removeEventListener("pagehide", commitListUrl);
+      window.removeEventListener("popstate", readHistoryEntry);
+    };
+  }, [listState, urlSearch]);
+
+  function setSort(update: (current: Sort) => Sort) {
+    setListState((current) => ({ ...current, sort: update(current.sort) }));
+  }
+
+  function detailHref(uuid: string) {
+    return getAgentDetailHref(uuid, { from: "agents", state: listState });
+  }
 
   function chooseTab(value: string) {
     const next: DashboardTab = value === "usage" ? "usage" : "presence";
@@ -359,8 +436,13 @@ export function AgentsDashboard({
               <TabsContent value="presence" className="space-y-4">
               <div className="flex flex-wrap gap-2">
                 <Input type="search" className="max-w-sm" aria-label={caps("search")} placeholder={caps("search")}
-                  value={query} onChange={event => setQuery(event.target.value)} />
-                <Select value={type} onValueChange={setType}>
+                  value={query} onChange={(event) => {
+                    const query = event.target.value;
+                    setListState((current) => ({ ...current, query }));
+                  }} />
+                <Select value={type} onValueChange={(type) => {
+                  setListState((current) => ({ ...current, type: type as CapabilityFilter }));
+                }}>
                   <SelectTrigger aria-label={caps("all")}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">{caps("all")}</SelectItem>
@@ -377,14 +459,14 @@ export function AgentsDashboard({
                       value={sort.column}
                       onValueChange={(value) => {
                         const column = value as SortColumn;
-                        setSort({ column, direction: initialDirection(column) });
+                        setSort(() => ({ column, direction: initialDirection(column) }));
                       }}
                     >
                       <SelectTrigger id="agents-sort" size="sm">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {SORT_COLUMNS.map((column) => <SelectItem key={column} value={column}>{sortLabel(column)}</SelectItem>)}
+                        {sortColumns.map((column) => <SelectItem key={column} value={column}>{sortLabel(column)}</SelectItem>)}
                       </SelectContent>
                     </Select>
                     <Button
@@ -404,7 +486,7 @@ export function AgentsDashboard({
                   <ul aria-labelledby="agents-heading" className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {agents.map((agent) => (
                       <li key={agent.uuid} className="min-w-0">
-                        <AgentCard agent={agent} generatedAt={generatedAt} />
+                        <AgentCard agent={agent} generatedAt={generatedAt} href={detailHref(agent.uuid)} />
                       </li>
                     ))}
                   </ul>
@@ -432,7 +514,7 @@ export function AgentsDashboard({
                     {agents.map((agent) => (
                       <TableRow key={agent.uuid} className="[&>td]:align-top [&>td]:whitespace-normal">
                         <TableCell className="font-medium">
-                          <Link className="hover:underline" href={`/agents/${agent.uuid}`}><CellText text={agent.name} overflow={overflow} /></Link>
+                          <Link className="hover:underline" href={detailHref(agent.uuid)} prefetch={false}><CellText text={agent.name} overflow={overflow} /></Link>
                           <CapabilityChips items={agent.capabilities} />
                         </TableCell>
                         <TableCell>

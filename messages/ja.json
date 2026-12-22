@@ -446,6 +446,9 @@
     "yesterday": "昨日"
   },
   "agentCapabilities": {
+    "searchDetail": "名前または提供元で機能を検索",
+    "matchCount": "{total, number} 件中 {matches, number} 件",
+    "noMatchingCapabilities": "該当する機能はありません",
     "unavailable": "機能一覧を取得できません",
     "title": "カスタム機能",
     "missing": "未報告",
@@ -462,6 +465,14 @@
     "hook": "フック",
     "setting": "設定",
     "tool": "ツール"
+  },
+  "agentPage": {
+    "backToAgents": "エージェント一覧に戻る",
+    "backToSettings": "設定に戻る",
+    "tabsLabel": "エージェントページのセクション",
+    "capabilities": "機能",
+    "limits": "セッション制限",
+    "asOf": "{time} 時点"
   },
   "agentsDashboard": {
     "title": "エージェント",

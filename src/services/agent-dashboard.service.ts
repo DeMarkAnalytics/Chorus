@@ -102,11 +102,12 @@ function laterOf(a: Date | null | undefined, b: Date | null | undefined): Date |
 
 export async function getAgentDashboard(
   auth: AuthContext,
-  now: Date = new Date()
+  now: Date = new Date(),
+  agentUuid?: string,
 ): Promise<AgentDashboard> {
   const { companyUuid } = auth;
   const agents = await prisma.agent.findMany({
-    where: { companyUuid },
+    where: { companyUuid, ...(agentUuid !== undefined && { uuid: agentUuid }) },
     select: { uuid: true, name: true, builtInKind: true, capabilitySnapshot: true, owner: { select: { uuid: true, name: true } } },
     orderBy: { name: "asc" },
   });

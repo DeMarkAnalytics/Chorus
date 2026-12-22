@@ -174,6 +174,21 @@ const noReadingLimits = {
 };
 
 describe("getAgentDashboard", () => {
+  it("scopes the optional agent filter to the caller's company", async () => {
+    seedTwoAgents();
+    mockPrisma.agent.findMany.mockResolvedValueOnce([{ uuid: "agent-a", name: "Alpha", owner: null }]);
+
+    const { agents } = await getAgentDashboard(auth, now, "agent-a");
+
+    expect(agents.map(agent => agent.uuid)).toEqual(["agent-a"]);
+    expect(mockPrisma.agent.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { companyUuid: auth.companyUuid, uuid: "agent-a" },
+    }));
+    expect(mockPrisma.agentSession.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ companyUuid: auth.companyUuid, agentUuid: { in: ["agent-a"] } }),
+    }));
+  });
+
   it("returns only custom names and types and excludes built-in agents' reports", async () => {
     seedTwoAgents();
     const skill = { type: "skill", name: "triage", source: "support" };

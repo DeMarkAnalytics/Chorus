@@ -11,7 +11,7 @@ import { sessionLimits } from "./actions";
 type Snapshot = NonNullable<Awaited<ReturnType<typeof sessionLimits>>>;
 const fields = ["fiveHourSlowPercent", "fiveHourStopPercent", "weeklySlowPercent", "weeklyStopPercent"] as const;
 
-export function SessionLimits({ uuid, initial, children }: { uuid: string; initial: Snapshot; children?: React.ReactNode }) {
+export function SessionLimits({ uuid, initial }: { uuid: string; initial: Snapshot }) {
   const t = useTranslations("sessionLimit");
   const [data, setData] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -62,7 +62,7 @@ export function SessionLimits({ uuid, initial, children }: { uuid: string; initi
                 </div>
               ))}
             </div>
-            {data.editable && <div className="flex gap-2">
+            {data.editable && <div className="flex flex-wrap gap-2">
               <Button disabled={busy} type="submit">{t("save")}</Button>
               {override && <Button disabled={busy} type="button" variant="outline"
                 onClick={() => submit("agent", null)}>{t("clear")}</Button>}
@@ -74,11 +74,11 @@ export function SessionLimits({ uuid, initial, children }: { uuid: string; initi
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 p-6">
-      <h1 className="text-2xl font-semibold">{data.name}</h1>
-      {children}
-      {card("agent", data.effective)}
-      {data.company && card("company", data.company)}
+    <div className="space-y-4">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        {card("agent", data.effective)}
+        {data.company && card("company", data.company)}
+      </div>
       <p role="status" className="text-sm">{message && t(message)}</p>
     </div>
   );
