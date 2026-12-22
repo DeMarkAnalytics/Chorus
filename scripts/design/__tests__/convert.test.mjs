@@ -202,11 +202,12 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
       light.fill = image("https://example.com/remote.png");
       light.children[0].descendants.kitLabel.fill = [image("../outside.png")];
       dark.stroke = image("/absolute.png");
-      dark.children.push({ ...icon, id: "odd", library: "No Such Set" }, { ...icon, id: "bare" });
+      dark.children[0].descendants = { kitIcon: { library: "No Such Set" } };
+      dark.children.push({ ...icon, id: "bare" });
     };
     const error = await convertChanged(change).catch((e) => e.message);
     for (const gap of ["images https://example.com/remote.png", "images ../outside.png", "images /absolute.png"])
       expect(error).toContain(`Screens: ${gap}`);
-    for (const gap of ["icons No Such Set:star", "icons no library:star"]) expect(error).toContain(`Screens: ${gap}`);
+    for (const gap of ['icons from set "No Such Set"', 'icons from set "none"']) expect(error).toContain(`Screens: ${gap}`);
   });
 });

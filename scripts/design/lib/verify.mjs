@@ -62,8 +62,7 @@ export async function verify(job) {
   const references = nodes.flatMap((node) => Object.values(node.boundVariables));
   const dangling = references.filter((id) => !graph.variables.has(id)).length;
   const local = job.kit ? 0 : references.filter((id) => !graph.variables.get(id)?.key).length;
-  const tops = topLevel(graph);
-  const layers = [...tops, ...tops.flatMap((top) => graph.flattenTree(top.id).map(({ node }) => node))];
+  const layers = graph.getPages().flatMap((page) => graph.flattenTree(page.id).map(({ node }) => node));
   const kitInstances = layers.filter((node) => {
     // An instance inside another one came with that component; the design file does not list it.
     if (findInstanceAncestor(graph, node.parentId)) return false;

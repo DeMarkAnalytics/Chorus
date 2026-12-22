@@ -7,7 +7,7 @@ import { populateAllFigPages } from "@open-pencil/core/io/formats/fig";
 import { measureDocumentText, measureTextHeadlessly } from "@open-pencil/core/io/formats/raster";
 import { computeAllLayouts, layoutAuthoredNodes } from "@open-pencil/core/layout";
 import { writeFileAtomic } from "@open-pencil/core/node/fs";
-import { isDataURL, isDocumentAssetPath, penAssets } from "@open-pencil/pen";
+import { isDataURL, penAssets } from "@open-pencil/pen";
 import { hasLayerOverride, recordInstanceOverride } from "@open-pencil/scene-graph/instances";
 
 import { imageUrls, walk } from "./pen.mjs";
@@ -43,36 +43,30 @@ function recordStrokeWidths(graph) {
   }
 }
 
-/** The images and icons the .pen reader leaves out without asking for them. */
-function skippedAssets(doc) {
-  const skipped = (layer) => penAssets({ ...doc, children: [layer] }).icons.length === 0;
-  // An override with only an icon name takes its library from the component.
-  const icons = [...walk(doc.children)].filter((n) => n.icon && (n.type === "icon" || (!n.type && n.library)));
-  return {
-    images: imageUrls(doc.children).filter((url) => !isDocumentAssetPath(url) && !isDataURL(url)),
-    icons: icons
-      .map(({ type, icon, library, weight }) => ({ type, icon, library, weight }))
-      .filter(skipped)
-      .map(({ icon, library }) => `${library ?? "no library"}:${icon}`),
-  };
+/** Icon sets the .pen reader doesn't know. It leaves their icons out without asking for them. */
+function unknownIconSets(doc) {
+  const isKnown = (library) => penAssets({ ...doc, children: [{ type: "icon", icon: "any", library }] }).icons.length > 0;
+  const setOf = (layer) => layer.library ?? (layer.type === "icon" && layer.icon ? "none" : undefined);
+  const sets = new Set([...walk(doc.children)].map(setOf).filter(Boolean));
+  return [...sets].filter((library) => !isKnown(library)).map((library) => `from set "${library}"`);
 }
 
 /** Reads a .pen document. `assetRoot` is the folder its image paths start from. */
 export async function readPen(doc, assetRoot) {
   await measureTextHeadlessly();
-  const skipped = skippedAssets(doc);
-  const missing = { images: new Set(skipped.images), icons: new Set(skipped.icons) };
+  const loadedImages = new Set();
+  const missingIcons = new Set(unknownIconSets(doc));
   const readAsset = async (path) => {
     const file = resolve(assetRoot, path);
     const inside = !relative(assetRoot, file).startsWith("..");
     const bytes = inside ? await readFile(file).catch(() => null) : null;
-    if (!bytes) missing.images.add(path);
+    if (bytes) loadedImages.add(path);
     return bytes && new Uint8Array(bytes);
   };
   const data = new TextEncoder().encode(JSON.stringify(doc));
   const { graph } = await io.readDocument(
     { name: "design.pen", data, readAsset },
-    { icons: recordingIcons(missing.icons) },
+    { icons: recordingIcons(missingIcons) },
   );
   graph.applyDerivedLayoutDuring(() => computeAllLayouts(graph));
   const status = await measureDocumentText(graph);
@@ -81,7 +75,9 @@ export async function readPen(doc, assetRoot) {
   graph.reindexInstances();
   recordStrokeWidths(graph);
   const fonts = new Set(status.faces.filter((face) => face.status !== "available").map((face) => face.family));
-  return { graph, missing: { images: [...missing.images], icons: [...missing.icons], fonts: [...fonts] } };
+  // Compared with the document because the reader never asks for images on the web or outside its folder.
+  const images = new Set(imageUrls(doc.children).filter((url) => !isDataURL(url) && !loadedImages.has(url)));
+  return { graph, missing: { images: [...images], icons: [...missingIcons], fonts: [...fonts] } };
 }
 
 export async function readFig(path) {
