@@ -104,7 +104,7 @@ it.each([true, false])("reports whether the Slack reply hint was used (%s)", asy
   const parsed = toolMetas.chorus_add_comment.inputSchema!.safeParse(input);
   expect(parsed).toMatchObject({ success: true, data: input });
   mockComments.createComment.mockResolvedValue({ uuid: "comment-2", replyToCommentUuidUsed: used });
-  const result = await toolHandlers.chorus_add_comment(input);
+  const result = await toolHandlers.chorus_add_comment(input) as { content: { text: string }[] };
   expect(JSON.parse(result.content[0].text)).toMatchObject({ uuid: "comment-2", replyToCommentUuidUsed: used });
   expect(mockComments.createComment).toHaveBeenCalledWith(expect.objectContaining(input));
 });
