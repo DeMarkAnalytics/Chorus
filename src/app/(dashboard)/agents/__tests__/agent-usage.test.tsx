@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch } from "@/lib/auth-client";
@@ -86,6 +86,7 @@ function usageRow(name: string) {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   vi.restoreAllMocks();
   vi.resetAllMocks();
@@ -372,9 +373,17 @@ describe("session limit markers and state", () => {
   it.each([["agent", "Per-agent"], ["global", "Global"], ["default", "Default"]] as const)("names the %s threshold source in the marker tooltip", (source, text) => {
     renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { source }), win("seven_day")])]} now={NOW} />);
     const slow = within(bars()[0]).getByTestId("limit-marker-slow");
-    expect(slow).toHaveAttribute("title", `Slow at 70% · Source: ${text}`);
     expect(slow).toHaveAccessibleName(`Slow at 70% · Source: ${text}`);
-    expect(within(bars()[0]).getByTestId("limit-marker-stop")).toHaveAttribute("title", `Stop at 90% · Source: ${text}`);
+    expect(within(bars()[0]).getByTestId("limit-marker-stop")).toHaveAccessibleName(`Stop at 90% · Source: ${text}`);
+  });
+
+  it("shows the threshold source in a tooltip when the marker takes keyboard focus", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { source: "agent" }), win("seven_day")])]} now={NOW} />);
+    const slow = within(bars()[0]).getByTestId("limit-marker-slow");
+    expect(slow).toHaveAttribute("tabindex", "0");
+    act(() => slow.focus());
+    expect((await screen.findAllByText("Slow at 70% · Source: Per-agent")).length).toBeGreaterThan(0);
   });
 
   it("renders a missing reading neutral as 'No reading', still showing thresholds, and counts it as ok", () => {

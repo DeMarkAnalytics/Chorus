@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CREDENTIAL_KINDS, PLAN_LIMIT_WINDOWS, type CredentialKind } from "@/lib/plan-limit-constants";
 import type { AgentLimitState, LimitState, WindowLimitState } from "@/lib/plan-limit-state";
@@ -146,17 +147,24 @@ function ThresholdMarker({ kind, percent, source }: { kind: "slow" | "stop"; per
     source: t(`limitSource.${source}`),
   });
   return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      data-testid={`limit-marker-${kind}`}
-      style={{ left: `${Math.min(100, Math.max(0, percent))}%` }}
-      className={cn(
-        "absolute w-0.5 -translate-x-1/2 rounded-full before:absolute before:inset-y-0 before:-inset-x-1.5 before:content-['']",
-        kind === "slow" ? `-top-0.5 -bottom-0.5 ${MARKER_WARN}` : "-top-1 -bottom-1 bg-destructive",
-      )}
-    />
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            role="img"
+            aria-label={label}
+            tabIndex={0}
+            data-testid={`limit-marker-${kind}`}
+            style={{ left: `${Math.min(100, Math.max(0, percent))}%` }}
+            className={cn(
+              "absolute w-0.5 -translate-x-1/2 rounded-full before:absolute before:inset-y-0 before:-inset-x-1.5 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              kind === "slow" ? `-top-0.5 -bottom-0.5 ${MARKER_WARN}` : "-top-1 -bottom-1 bg-destructive",
+            )}
+          />
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
