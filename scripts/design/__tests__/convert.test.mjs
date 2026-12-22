@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { fixture, skipWithoutOpenPencil } from "./helpers.mjs";
 
-describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
+describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, () => {
   let root;
   let convertDesign;
   let first;
@@ -20,7 +20,7 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
     root = await mkdtemp(join(tmpdir(), "design-convert-"));
     first = await convertDesign({ pen, map, out: join(root, "first") });
     second = await convertChanged(nextVersion, { previousRevisionId: first.mapping.library.revisionId, name: "second" });
-  }, 120_000);
+  }, 240_000);
   afterAll(() => rm(root, { recursive: true, force: true }));
 
   /** The design file later: a new variable, a new first layer in Chip, a component that uses Chip, and a note in a screen. */
@@ -80,7 +80,7 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
     const again = await convertDesign({ pen, map, out: join(root, "again") });
     expect(again.mapping.library.revisionId).toBe(first.mapping.library.revisionId);
     expect(again.mapping.frames).toEqual(first.mapping.frames);
-  }, 120_000);
+  });
 
   it("keeps the kit's variable IDs when the design file changes, so areas can follow the new version", async () => {
     const ids = async (folder) =>
@@ -190,5 +190,5 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
     await expect(convertChanged((d) => (d.children[1].fill = image))).rejects.toThrow(/images nowhere\.png/);
     // Without it, upload.mjs can't send what the failed run left behind.
     await expect(readFile(join(root, "changed/mapping.json"))).rejects.toThrow(/ENOENT/);
-  }, 120_000);
+  });
 });

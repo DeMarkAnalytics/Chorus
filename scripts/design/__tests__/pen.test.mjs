@@ -48,14 +48,20 @@ describe("splitByArea", () => {
     expect(() => splitByArea(doc, map(changes))).toThrow(message);
   });
 
-  it("fails when two kit components share a name, because instances are matched to the kit by name", () => {
-    const twice = { children: [...doc.children, { id: "chip2", name: "Chip", type: "frame", reusable: true }] };
-    expect(() => splitByArea(twice, map({ chip2: { area: "ui-kit", action: "move" } }))).toThrow(/more than one component named "Chip"/);
+  it.each(["Chip", "chip!"])("fails when the kit has both Chip and %s, because updates pair components by name", (name) => {
+    const twice = { children: [...doc.children, { id: "chip2", name, type: "frame", reusable: true }] };
+    expect(() => splitByArea(twice, map({ chip2: { area: "ui-kit", action: "move" } }))).toThrow(/chip2 .* and chip \(Chip\) have the same name/);
   });
 
-  it("fails when a component sits inside a screen", () => {
+  it.each(["main", "ui-kit"])("fails when a component sits inside a frame in %s", (area) => {
     const nested = { id: "home", name: "Home", type: "frame", children: [{ id: "card", name: "Card", type: "frame", reusable: true }] };
-    expect(() => splitByArea({ children: [doc.children[0], nested] }, map())).toThrow(/card \(Card\) is a component/);
+    expect(() => splitByArea({ children: [doc.children[0], nested] }, map({ home: { area, action: "move" } }))).toThrow(/card \(Card\) is a component/);
+  });
+
+  it("accepts the variants of a kit component", () => {
+    const set = { id: "set", name: "Set", type: "variants", reusable: true, children: [{ id: "v1", name: "One", type: "frame", reusable: true }] };
+    const home = { id: "home", type: "frame", children: [{ id: "i", type: "ref", ref: "v1" }] };
+    expect(() => splitByArea({ children: [set, home] }, map({ set: { area: "ui-kit", action: "move" } }))).not.toThrow();
   });
 
   it("does not take a frame named like an object property as mapped", () => {
