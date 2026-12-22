@@ -137,6 +137,20 @@ describe("DesignsPanel", () => {
         expect(await screen.findByTitle("Live preview of Checkout flow")).toHaveAttribute("sandbox", sandbox);
       });
 
+    it("only opts in to sharing another writer's file after an explicit click", async () => {
+      const session = vi.fn()
+        .mockImplementationOnce(() => ok({ embedReason: "not_opened", embedUrl: null }))
+        .mockImplementation(() => ok({ embedUrl: "https://pencil.example/embed/share/example#view", embedOrigin: "https://pencil.example" }));
+      const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" }, { snapshot: [] })], session });
+      mount();
+      const share = await screen.findByRole("button", { name: "Share a view-only link for 90 days" });
+      const calls = () => authFetch.mock.calls.filter(([path]) => path.endsWith("/session"));
+      expect(calls()[0][1].headers).toBeUndefined();
+      await user.click(share);
+      await screen.findByTitle("Live preview of Checkout flow");
+      expect(calls()[1][1].headers).toEqual({ "X-Design-Session": "share" });
+    });
+
     it("waits for provider capabilities before offering Refresh", async () => {
       let finish!: (response: Response) => void;
       const pending = new Promise<Response>(resolve => { finish = resolve; });

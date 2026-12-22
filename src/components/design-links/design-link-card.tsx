@@ -124,6 +124,12 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
       throw error;
     }
   });
+  const offerShare = canWrite && link.providerId === "openpencil" && session?.embedReason === "not_opened";
+  const share = () => run("refresh", async () => {
+    const next = await designApi.session(link.uuid, "share");
+    if (next.embedPending) setReload((n) => n + 1);
+    else setSession(next);
+  });
   const refresh = () => run("refresh", async () => {
     if (!canSnapshot) {
       setReload((n) => n + 1);
@@ -191,7 +197,7 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
         <p className="text-xs text-muted-foreground">{t("pinned")} · <SavedTime savedAt={pinned.sourceSavedAt} /></p>
       )}
       {link.kind === "frame" && <p className="text-xs text-muted-foreground">{t("embedReasons.frame")}</p>}
-      {!embedUrl && session?.embedReason && (
+      {!embedUrl && !offerShare && session?.embedReason && (
         <p role="status" className="text-xs text-muted-foreground">{t(`embedReasons.${session.embedReason}`)}</p>
       )}
       {link.latestSnapshot?.error && (
@@ -205,6 +211,11 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
             {busy === "editor" ? <Loader2 className="animate-spin" /> : <ExternalLink />}
             {t("openEditor")}
           </Button>
+          {offerShare && (
+            <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={share}>
+              {t("sharePreview")}
+            </Button>
+          )}
           {(canSnapshot || embeddable) && (
             <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={refresh}>
               {busy === "refresh" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
