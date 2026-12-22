@@ -259,7 +259,9 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
       if (col === 0) props.push(flat("rug", x0, y + 1, 3, 1, 90));
       return { slot: { dx: x0 + col, dy: y + 1, seated: false, facing: "ne" }, props };
     },
-    decor: [block("plant", 0, 0)],
+    // At the far end of the row, clear of the cabinets: one tile further back along a cabinet's diagonal it would be
+    // hidden behind it.
+    decor: [block("plant", 8, 0)],
   },
 };
 

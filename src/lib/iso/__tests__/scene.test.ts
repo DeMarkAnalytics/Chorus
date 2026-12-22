@@ -83,9 +83,9 @@ describe("buildStatics", () => {
       const blocking = layout.props.filter((p) => p.blocks && p.w === 1 && p.d === 1 && p.ty >= layout.zones.workstation.ty);
       const inFront = blocking.filter((p) => lines.includes(p.tx));
       const behind = blocking.filter((p) => lines.includes(p.tx + 1));
-      // The waiting cooler and the arcade plant stand right in front of a divider; the desks' lamp stands right behind one.
-      expect(inFront.map((p) => p.id)).toEqual(expect.arrayContaining(["waiting:-1:cooler", "arcade:-1:plant"]));
-      expect(behind.map((p) => p.id)).toContain("workstation:-1:lamp");
+      // The waiting cooler stands right in front of a divider; the desks' lamp and the waiting plant stand right behind one.
+      expect(inFront.map((p) => p.id)).toContain("waiting:-1:cooler");
+      expect(behind.map((p) => p.id)).toEqual(expect.arrayContaining(["workstation:-1:lamp", "waiting:-1:plant"]));
       for (const p of inFront) expect(rank.get(p.id)!, p.id).toBeGreaterThan(dividerAt(p.tx, p.ty));
       for (const p of behind) expect(rank.get(p.id)!, p.id).toBeLessThan(dividerAt(p.tx + 1, p.ty));
     }

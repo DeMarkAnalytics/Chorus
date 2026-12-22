@@ -421,6 +421,15 @@ describe("iso/layout room", () => {
     }
   });
 
+  it("stands no decor where a blocking prop one tile nearer the camera would hide it", () => {
+    for (const n of [0, 12, 22, 61]) {
+      const layout = buildLayout(n);
+      const tall = new Set(layout.props.filter((p) => p.blocks && p.index >= 0 && p.kind !== "desk").map((p) => tileKey(p.tx, p.ty)));
+      // A tile's screen column is gx - gy, so the tile at (+1, +1) is straight in front of it.
+      for (const p of layout.props.filter((d) => d.index === -1 && d.blocks && d.kind !== "shelf")) expect(tall.has(tileKey(p.tx + 1, p.ty + 1)), p.id).toBe(false);
+    }
+  });
+
   it("hangs the clock on the back wall, where it blocks nothing", () => {
     const layout = buildLayout(0);
     const clock = layout.props.find((p) => p.kind === "clock")!;
