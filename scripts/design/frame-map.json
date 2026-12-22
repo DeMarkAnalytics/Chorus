@@ -1055,6 +1055,26 @@
       "name": "Settings - Pixel View card (Flat 2D toggle) — Dark",
       "area": "pixel-view",
       "action": "move"
+    },
+    "agentPageCapLight": {
+      "name": "Agent detail - Capabilities — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "agentPageSesLight": {
+      "name": "Agent detail - Session limits — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "agentPageCapDark": {
+      "name": "Agent detail - Capabilities — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "agentPageSesDark": {
+      "name": "Agent detail - Session limits — Dark",
+      "area": "agents",
+      "action": "move"
     }
   }
 }

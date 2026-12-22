@@ -222114,6 +222114,4140 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "agentPageCapLight",
+      "name": "Agent detail - Capabilities — Light",
+      "x": 0,
+      "y": 76000,
+      "width": 1168,
+      "height": 860,
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 24,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "agentPageCapLight025",
+          "name": "← Back to Agents",
+          "content": "← Back to Agents",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "normal",
+          "fill": "$chorus-muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageCapLight005",
+          "name": "Agent title",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "text",
+              "id": "agentPageCapLight001",
+              "name": "Mario",
+              "content": "Mario",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapLight004",
+              "name": "Online status",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "agentPageCapLight002",
+                  "name": "Online indicator",
+                  "width": 7,
+                  "height": 7,
+                  "fill": "#15803D"
+                },
+                {
+                  "type": "text",
+                  "id": "agentPageCapLight003",
+                  "name": "Online",
+                  "content": "Online",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$chorus-foreground"
+                }
+              ],
+              "gap": 6,
+              "alignItems": "center",
+              "fill": "#F5F2EC",
+              "padding": [
+                3,
+                8
+              ],
+              "cornerRadius": 999
+            }
+          ],
+          "gap": 10,
+          "alignItems": "center"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageCapLight024",
+          "name": "Agent summary",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageCapLight022",
+              "name": "Summary metrics",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight008",
+                  "name": "Owner",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight006",
+                      "name": "Owner",
+                      "content": "Owner",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight007",
+                      "name": "BillW",
+                      "content": "BillW",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight011",
+                  "name": "Active sessions",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight009",
+                      "name": "Active sessions",
+                      "content": "Active sessions",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight010",
+                      "name": "2",
+                      "content": "2",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight014",
+                  "name": "Last heartbeat",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight012",
+                      "name": "Last heartbeat",
+                      "content": "Last heartbeat",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight013",
+                      "name": "2 minutes ago",
+                      "content": "2 minutes ago",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight017",
+                  "name": "Busy (24h)",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight015",
+                      "name": "Busy (24h)",
+                      "content": "Busy (24h)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight016",
+                      "name": "36%",
+                      "content": "36%",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight021",
+                  "name": "Busy (7d)",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight018",
+                      "name": "Busy (7d)",
+                      "content": "Busy (7d)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight019",
+                      "name": "27%",
+                      "content": "27%",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapLight020",
+                      "name": "Partial history",
+                      "content": "Partial history",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                }
+              ],
+              "width": "fill_container",
+              "gap": 16
+            },
+            {
+              "type": "text",
+              "id": "agentPageCapLight023",
+              "name": "As of Dec 22, 2026, 3:20 PM",
+              "content": "As of Dec 22, 2026, 3:20 PM",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "fill": "$chorus-muted-foreground"
+            }
+          ],
+          "width": "fill_container",
+          "gap": 8
+        },
+        {
+          "type": "frame",
+          "id": "agentPageCapLight030",
+          "name": "Agent page tabs",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageCapLight027",
+              "name": "Capabilities",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageCapLight026",
+                  "name": "Capabilities",
+                  "content": "Capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$chorus-foreground"
+                }
+              ],
+              "fill": "#FAF8F4",
+              "padding": [
+                6,
+                10
+              ],
+              "cornerRadius": 6
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapLight029",
+              "name": "Session limits",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageCapLight028",
+                  "name": "Session limits",
+                  "content": "Session limits",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$chorus-muted-foreground"
+                }
+              ],
+              "fill": "#F5F2EC",
+              "padding": [
+                6,
+                10
+              ],
+              "cornerRadius": 6
+            }
+          ],
+          "cornerRadius": 8,
+          "padding": 3,
+          "fill": "#F5F2EC"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageCapLight093",
+          "name": "Capabilities panel",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageCapLight032",
+              "name": "Search capabilities",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageCapLight031",
+                  "name": "Search capabilities",
+                  "content": "Search capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$chorus-muted-foreground"
+                }
+              ],
+              "width": 340,
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "height": 36,
+              "justifyContent": "center",
+              "fill": "#FFFFFF",
+              "padding": [
+                0,
+                12
+              ]
+            },
+            {
+              "type": "text",
+              "id": "agentPageCapLight043",
+              "name": "As of Dec 22, 2026, 3:14 PM",
+              "content": "As of Dec 22, 2026, 3:14 PM",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "fill": "$chorus-muted-foreground"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapLight050",
+              "name": "Skills",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight049",
+                  "name": "Skills disclosure",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight046",
+                      "name": "Skills label",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight044",
+                          "name": "›",
+                          "content": "›",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight045",
+                          "name": "Skills",
+                          "content": "Skills",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "gap": 10,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight048",
+                      "name": "Skills count",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight047",
+                          "name": "12",
+                          "content": "12",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "fill": "#F5F2EC",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "cornerRadius": 999
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center"
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 10,
+              "padding": [
+                10,
+                14
+              ],
+              "fill": "#FFFFFF"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapLight057",
+              "name": "MCP servers",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight056",
+                  "name": "MCP servers disclosure",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight053",
+                      "name": "MCP servers label",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight051",
+                          "name": "›",
+                          "content": "›",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight052",
+                          "name": "MCP servers",
+                          "content": "MCP servers",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "gap": 10,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight055",
+                      "name": "MCP servers count",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight054",
+                          "name": "4",
+                          "content": "4",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "fill": "#F5F2EC",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "cornerRadius": 999
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center"
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 10,
+              "padding": [
+                10,
+                14
+              ],
+              "fill": "#FFFFFF"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapLight092",
+              "name": "Tools",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight091",
+                  "name": "Tools disclosure",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight088",
+                      "name": "Tools label",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight086",
+                          "name": "⌄",
+                          "content": "⌄",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight087",
+                          "name": "Tools",
+                          "content": "Tools",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "gap": 10,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight090",
+                      "name": "Tools count",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapLight089",
+                          "name": "208",
+                          "content": "208",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "fill": "#F5F2EC",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "cornerRadius": 999
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight064",
+                  "name": "atlassian",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight063",
+                      "name": "atlassian disclosure",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight060",
+                          "name": "atlassian label",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight058",
+                              "name": "›",
+                              "content": "›",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 16,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight059",
+                              "name": "atlassian",
+                              "content": "atlassian",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "gap": 10,
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight062",
+                          "name": "atlassian count",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight061",
+                              "name": "48",
+                              "content": "48",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "fill": "#F5F2EC",
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "cornerRadius": 999
+                        }
+                      ],
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "cornerRadius": 8,
+                  "stroke": {
+                    "fill": "$chorus-border",
+                    "thickness": 1,
+                    "align": "inside"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "fill": "#FFFFFF"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight071",
+                  "name": "chorus",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight070",
+                      "name": "chorus disclosure",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight067",
+                          "name": "chorus label",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight065",
+                              "name": "⌄",
+                              "content": "⌄",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 16,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight066",
+                              "name": "chorus",
+                              "content": "chorus",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "gap": 10,
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight069",
+                          "name": "chorus count",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight068",
+                              "name": "62",
+                              "content": "62",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "fill": "#F5F2EC",
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "cornerRadius": 999
+                        }
+                      ],
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight042",
+                      "name": "MCP tool names",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight035",
+                          "name": "Tool names",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight033",
+                              "name": "get_task",
+                              "content": "get_task",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight034",
+                              "name": "get_idea",
+                              "content": "get_idea",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "gap": 8
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight038",
+                          "name": "Tool names",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight036",
+                              "name": "get_proposal",
+                              "content": "get_proposal",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight037",
+                              "name": "list_tasks",
+                              "content": "list_tasks",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "gap": 8
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight041",
+                          "name": "Tool names",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight039",
+                              "name": "get_comments",
+                              "content": "get_comments",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight040",
+                              "name": "report_work",
+                              "content": "report_work",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "gap": 8
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        0,
+                        26
+                      ]
+                    }
+                  ],
+                  "width": "fill_container",
+                  "cornerRadius": 8,
+                  "stroke": {
+                    "fill": "$chorus-border",
+                    "thickness": 1,
+                    "align": "inside"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "fill": "#FFFFFF"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight078",
+                  "name": "github",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight077",
+                      "name": "github disclosure",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight074",
+                          "name": "github label",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight072",
+                              "name": "›",
+                              "content": "›",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 16,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight073",
+                              "name": "github",
+                              "content": "github",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "gap": 10,
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight076",
+                          "name": "github count",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight075",
+                              "name": "72",
+                              "content": "72",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "fill": "#F5F2EC",
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "cornerRadius": 999
+                        }
+                      ],
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "cornerRadius": 8,
+                  "stroke": {
+                    "fill": "$chorus-border",
+                    "thickness": 1,
+                    "align": "inside"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "fill": "#FFFFFF"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapLight085",
+                  "name": "slack",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapLight084",
+                      "name": "slack disclosure",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight081",
+                          "name": "slack label",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight079",
+                              "name": "›",
+                              "content": "›",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 16,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight080",
+                              "name": "slack",
+                              "content": "slack",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "gap": 10,
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapLight083",
+                          "name": "slack count",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapLight082",
+                              "name": "26",
+                              "content": "26",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "fill": "#F5F2EC",
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "cornerRadius": 999
+                        }
+                      ],
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "cornerRadius": 8,
+                  "stroke": {
+                    "fill": "$chorus-border",
+                    "thickness": 1,
+                    "align": "inside"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "fill": "#FFFFFF"
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 10,
+              "padding": [
+                10,
+                14
+              ],
+              "fill": "#FFFFFF"
+            }
+          ],
+          "width": "fill_container",
+          "gap": 10
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "agentPageSesLight",
+      "name": "Agent detail - Session limits — Light",
+      "x": 0,
+      "y": 77000,
+      "width": 1168,
+      "height": 600,
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 24,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "agentPageSesLight025",
+          "name": "← Back to Settings",
+          "content": "← Back to Settings",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "normal",
+          "fill": "$chorus-muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageSesLight005",
+          "name": "Agent title",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "text",
+              "id": "agentPageSesLight001",
+              "name": "Mario",
+              "content": "Mario",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageSesLight004",
+              "name": "Online status",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "agentPageSesLight002",
+                  "name": "Online indicator",
+                  "width": 7,
+                  "height": 7,
+                  "fill": "#15803D"
+                },
+                {
+                  "type": "text",
+                  "id": "agentPageSesLight003",
+                  "name": "Online",
+                  "content": "Online",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$chorus-foreground"
+                }
+              ],
+              "gap": 6,
+              "alignItems": "center",
+              "fill": "#F5F2EC",
+              "padding": [
+                3,
+                8
+              ],
+              "cornerRadius": 999
+            }
+          ],
+          "gap": 10,
+          "alignItems": "center"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageSesLight024",
+          "name": "Agent summary",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageSesLight022",
+              "name": "Summary metrics",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight008",
+                  "name": "Owner",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight006",
+                      "name": "Owner",
+                      "content": "Owner",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight007",
+                      "name": "BillW",
+                      "content": "BillW",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight011",
+                  "name": "Active sessions",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight009",
+                      "name": "Active sessions",
+                      "content": "Active sessions",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight010",
+                      "name": "2",
+                      "content": "2",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight014",
+                  "name": "Last heartbeat",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight012",
+                      "name": "Last heartbeat",
+                      "content": "Last heartbeat",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight013",
+                      "name": "2 minutes ago",
+                      "content": "2 minutes ago",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight017",
+                  "name": "Busy (24h)",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight015",
+                      "name": "Busy (24h)",
+                      "content": "Busy (24h)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight016",
+                      "name": "36%",
+                      "content": "36%",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight021",
+                  "name": "Busy (7d)",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight018",
+                      "name": "Busy (7d)",
+                      "content": "Busy (7d)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight019",
+                      "name": "27%",
+                      "content": "27%",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight020",
+                      "name": "Partial history",
+                      "content": "Partial history",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                }
+              ],
+              "width": "fill_container",
+              "gap": 16
+            },
+            {
+              "type": "text",
+              "id": "agentPageSesLight023",
+              "name": "As of Dec 22, 2026, 3:20 PM",
+              "content": "As of Dec 22, 2026, 3:20 PM",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "fill": "$chorus-muted-foreground"
+            }
+          ],
+          "width": "fill_container",
+          "gap": 8
+        },
+        {
+          "type": "frame",
+          "id": "agentPageSesLight030",
+          "name": "Agent page tabs",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageSesLight027",
+              "name": "Capabilities",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageSesLight026",
+                  "name": "Capabilities",
+                  "content": "Capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$chorus-muted-foreground"
+                }
+              ],
+              "fill": "#F5F2EC",
+              "padding": [
+                6,
+                10
+              ],
+              "cornerRadius": 6
+            },
+            {
+              "type": "frame",
+              "id": "agentPageSesLight029",
+              "name": "Session limits",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageSesLight028",
+                  "name": "Session limits",
+                  "content": "Session limits",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$chorus-foreground"
+                }
+              ],
+              "fill": "#FAF8F4",
+              "padding": [
+                6,
+                10
+              ],
+              "cornerRadius": 6
+            }
+          ],
+          "cornerRadius": 8,
+          "padding": 3,
+          "fill": "#F5F2EC"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageSesLight082",
+          "name": "Session limits panel",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageSesLight057",
+              "name": "Session limit",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight053",
+                  "name": "Card heading",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight052",
+                      "name": "Session limit",
+                      "content": "Session limit",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight047",
+                      "name": "Using agent override",
+                      "content": "Using agent override",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ],
+                  "gap": 6
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight054",
+                  "name": "5-hour limits",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight034",
+                      "name": "5-hour slow (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight031",
+                          "name": "5-hour slow (%)",
+                          "content": "5-hour slow (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesLight033",
+                          "name": "5-hour slow (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesLight032",
+                              "name": "55",
+                              "content": "55",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#FFFFFF"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight038",
+                      "name": "5-hour stop (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight035",
+                          "name": "5-hour stop (%)",
+                          "content": "5-hour stop (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesLight037",
+                          "name": "5-hour stop (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesLight036",
+                              "name": "80",
+                              "content": "80",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#FFFFFF"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    }
+                  ],
+                  "gap": 16,
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight055",
+                  "name": "Weekly limits",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight042",
+                      "name": "Weekly slow (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight039",
+                          "name": "Weekly slow (%)",
+                          "content": "Weekly slow (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesLight041",
+                          "name": "Weekly slow (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesLight040",
+                              "name": "65",
+                              "content": "65",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#FFFFFF"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight046",
+                      "name": "Weekly stop (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight043",
+                          "name": "Weekly stop (%)",
+                          "content": "Weekly stop (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesLight045",
+                          "name": "Weekly stop (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesLight044",
+                              "name": "85",
+                              "content": "85",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#FFFFFF"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    }
+                  ],
+                  "gap": 16,
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight056",
+                  "name": "Actions",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight049",
+                      "name": "Save",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight048",
+                          "name": "Save",
+                          "content": "Save",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-primary-foreground"
+                        }
+                      ],
+                      "fill": "$chorus-primary",
+                      "padding": [
+                        8,
+                        16
+                      ],
+                      "cornerRadius": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight051",
+                      "name": "Clear",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight050",
+                          "name": "Clear",
+                          "content": "Clear",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "width": 60,
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "fill": "$chorus-border",
+                        "thickness": 1,
+                        "align": "inside"
+                      },
+                      "fill": "#FFFFFF",
+                      "padding": [
+                        8,
+                        16
+                      ]
+                    }
+                  ],
+                  "gap": 8
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 16,
+              "padding": 24,
+              "fill": "#FFFFFF"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageSesLight081",
+              "name": "Company default",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight077",
+                  "name": "Card heading",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesLight076",
+                      "name": "Company default",
+                      "content": "Company default",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "gap": 6
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight078",
+                  "name": "5-hour limits",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight061",
+                      "name": "5-hour slow (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight058",
+                          "name": "5-hour slow (%)",
+                          "content": "5-hour slow (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesLight060",
+                          "name": "5-hour slow (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesLight059",
+                              "name": "60",
+                              "content": "60",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#FFFFFF"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight065",
+                      "name": "5-hour stop (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight062",
+                          "name": "5-hour stop (%)",
+                          "content": "5-hour stop (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesLight064",
+                          "name": "5-hour stop (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesLight063",
+                              "name": "85",
+                              "content": "85",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#FFFFFF"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    }
+                  ],
+                  "gap": 16,
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight079",
+                  "name": "Weekly limits",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight069",
+                      "name": "Weekly slow (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight066",
+                          "name": "Weekly slow (%)",
+                          "content": "Weekly slow (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesLight068",
+                          "name": "Weekly slow (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesLight067",
+                              "name": "70",
+                              "content": "70",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#FFFFFF"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight073",
+                      "name": "Weekly stop (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight070",
+                          "name": "Weekly stop (%)",
+                          "content": "Weekly stop (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesLight072",
+                          "name": "Weekly stop (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesLight071",
+                              "name": "90",
+                              "content": "90",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#FFFFFF"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    }
+                  ],
+                  "gap": 16,
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesLight080",
+                  "name": "Actions",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesLight075",
+                      "name": "Save",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesLight074",
+                          "name": "Save",
+                          "content": "Save",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-primary-foreground"
+                        }
+                      ],
+                      "fill": "$chorus-primary",
+                      "padding": [
+                        8,
+                        16
+                      ],
+                      "cornerRadius": 8
+                    }
+                  ],
+                  "gap": 8
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 16,
+              "padding": 24,
+              "fill": "#FFFFFF"
+            }
+          ],
+          "width": "fill_container",
+          "alignItems": "start",
+          "gap": 16
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "agentPageCapDark",
+      "name": "Agent detail - Capabilities — Dark",
+      "x": 1280,
+      "y": 76000,
+      "width": 1168,
+      "height": 860,
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 24,
+      "fill": "#211E1C",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "agentPageCapDark025",
+          "name": "← Back to Agents",
+          "content": "← Back to Agents",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "normal",
+          "fill": "$chorus-muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageCapDark005",
+          "name": "Agent title",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "text",
+              "id": "agentPageCapDark001",
+              "name": "Mario",
+              "content": "Mario",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapDark004",
+              "name": "Online status",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "agentPageCapDark002",
+                  "name": "Online indicator",
+                  "width": 7,
+                  "height": 7,
+                  "fill": "#4ADE80"
+                },
+                {
+                  "type": "text",
+                  "id": "agentPageCapDark003",
+                  "name": "Online",
+                  "content": "Online",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$chorus-foreground"
+                }
+              ],
+              "gap": 6,
+              "alignItems": "center",
+              "fill": "#312B27",
+              "padding": [
+                3,
+                8
+              ],
+              "cornerRadius": 999
+            }
+          ],
+          "gap": 10,
+          "alignItems": "center"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageCapDark024",
+          "name": "Agent summary",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageCapDark022",
+              "name": "Summary metrics",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark008",
+                  "name": "Owner",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark006",
+                      "name": "Owner",
+                      "content": "Owner",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark007",
+                      "name": "BillW",
+                      "content": "BillW",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark011",
+                  "name": "Active sessions",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark009",
+                      "name": "Active sessions",
+                      "content": "Active sessions",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark010",
+                      "name": "2",
+                      "content": "2",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark014",
+                  "name": "Last heartbeat",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark012",
+                      "name": "Last heartbeat",
+                      "content": "Last heartbeat",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark013",
+                      "name": "2 minutes ago",
+                      "content": "2 minutes ago",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark017",
+                  "name": "Busy (24h)",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark015",
+                      "name": "Busy (24h)",
+                      "content": "Busy (24h)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark016",
+                      "name": "36%",
+                      "content": "36%",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark021",
+                  "name": "Busy (7d)",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark018",
+                      "name": "Busy (7d)",
+                      "content": "Busy (7d)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark019",
+                      "name": "27%",
+                      "content": "27%",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageCapDark020",
+                      "name": "Partial history",
+                      "content": "Partial history",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                }
+              ],
+              "width": "fill_container",
+              "gap": 16
+            },
+            {
+              "type": "text",
+              "id": "agentPageCapDark023",
+              "name": "As of Dec 22, 2026, 3:20 PM",
+              "content": "As of Dec 22, 2026, 3:20 PM",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "fill": "$chorus-muted-foreground"
+            }
+          ],
+          "width": "fill_container",
+          "gap": 8
+        },
+        {
+          "type": "frame",
+          "id": "agentPageCapDark030",
+          "name": "Agent page tabs",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageCapDark027",
+              "name": "Capabilities",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageCapDark026",
+                  "name": "Capabilities",
+                  "content": "Capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$chorus-foreground"
+                }
+              ],
+              "fill": "#211E1C",
+              "padding": [
+                6,
+                10
+              ],
+              "cornerRadius": 6
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapDark029",
+              "name": "Session limits",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageCapDark028",
+                  "name": "Session limits",
+                  "content": "Session limits",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$chorus-muted-foreground"
+                }
+              ],
+              "fill": "#312B27",
+              "padding": [
+                6,
+                10
+              ],
+              "cornerRadius": 6
+            }
+          ],
+          "cornerRadius": 8,
+          "padding": 3,
+          "fill": "#312B27"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageCapDark093",
+          "name": "Capabilities panel",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageCapDark032",
+              "name": "Search capabilities",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageCapDark031",
+                  "name": "Search capabilities",
+                  "content": "Search capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal",
+                  "fill": "$chorus-muted-foreground"
+                }
+              ],
+              "width": 340,
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "height": 36,
+              "justifyContent": "center",
+              "fill": "#29231F",
+              "padding": [
+                0,
+                12
+              ]
+            },
+            {
+              "type": "text",
+              "id": "agentPageCapDark043",
+              "name": "As of Dec 22, 2026, 3:14 PM",
+              "content": "As of Dec 22, 2026, 3:14 PM",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "fill": "$chorus-muted-foreground"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapDark050",
+              "name": "Skills",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark049",
+                  "name": "Skills disclosure",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark046",
+                      "name": "Skills label",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark044",
+                          "name": "›",
+                          "content": "›",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark045",
+                          "name": "Skills",
+                          "content": "Skills",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "gap": 10,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark048",
+                      "name": "Skills count",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark047",
+                          "name": "12",
+                          "content": "12",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "fill": "#312B27",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "cornerRadius": 999
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center"
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 10,
+              "padding": [
+                10,
+                14
+              ],
+              "fill": "#29231F"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapDark057",
+              "name": "MCP servers",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark056",
+                  "name": "MCP servers disclosure",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark053",
+                      "name": "MCP servers label",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark051",
+                          "name": "›",
+                          "content": "›",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark052",
+                          "name": "MCP servers",
+                          "content": "MCP servers",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "gap": 10,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark055",
+                      "name": "MCP servers count",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark054",
+                          "name": "4",
+                          "content": "4",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "fill": "#312B27",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "cornerRadius": 999
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center"
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 10,
+              "padding": [
+                10,
+                14
+              ],
+              "fill": "#29231F"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageCapDark092",
+              "name": "Tools",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark091",
+                  "name": "Tools disclosure",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark088",
+                      "name": "Tools label",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark086",
+                          "name": "⌄",
+                          "content": "⌄",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 16,
+                          "fontWeight": "normal",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark087",
+                          "name": "Tools",
+                          "content": "Tools",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "gap": 10,
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark090",
+                      "name": "Tools count",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageCapDark089",
+                          "name": "208",
+                          "content": "208",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "600",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "fill": "#312B27",
+                      "padding": [
+                        2,
+                        8
+                      ],
+                      "cornerRadius": 999
+                    }
+                  ],
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark064",
+                  "name": "atlassian",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark063",
+                      "name": "atlassian disclosure",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark060",
+                          "name": "atlassian label",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark058",
+                              "name": "›",
+                              "content": "›",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 16,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark059",
+                              "name": "atlassian",
+                              "content": "atlassian",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "gap": 10,
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark062",
+                          "name": "atlassian count",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark061",
+                              "name": "48",
+                              "content": "48",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "fill": "#312B27",
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "cornerRadius": 999
+                        }
+                      ],
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "cornerRadius": 8,
+                  "stroke": {
+                    "fill": "$chorus-border",
+                    "thickness": 1,
+                    "align": "inside"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "fill": "#29231F"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark071",
+                  "name": "chorus",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark070",
+                      "name": "chorus disclosure",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark067",
+                          "name": "chorus label",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark065",
+                              "name": "⌄",
+                              "content": "⌄",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 16,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark066",
+                              "name": "chorus",
+                              "content": "chorus",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "gap": 10,
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark069",
+                          "name": "chorus count",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark068",
+                              "name": "62",
+                              "content": "62",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "fill": "#312B27",
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "cornerRadius": 999
+                        }
+                      ],
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark042",
+                      "name": "MCP tool names",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark035",
+                          "name": "Tool names",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark033",
+                              "name": "get_task",
+                              "content": "get_task",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark034",
+                              "name": "get_idea",
+                              "content": "get_idea",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "gap": 8
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark038",
+                          "name": "Tool names",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark036",
+                              "name": "get_proposal",
+                              "content": "get_proposal",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark037",
+                              "name": "list_tasks",
+                              "content": "list_tasks",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "gap": 8
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark041",
+                          "name": "Tool names",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark039",
+                              "name": "get_comments",
+                              "content": "get_comments",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark040",
+                              "name": "report_work",
+                              "content": "report_work",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 13,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "gap": 8
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 12,
+                      "padding": [
+                        0,
+                        26
+                      ]
+                    }
+                  ],
+                  "width": "fill_container",
+                  "cornerRadius": 8,
+                  "stroke": {
+                    "fill": "$chorus-border",
+                    "thickness": 1,
+                    "align": "inside"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "fill": "#29231F"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark078",
+                  "name": "github",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark077",
+                      "name": "github disclosure",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark074",
+                          "name": "github label",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark072",
+                              "name": "›",
+                              "content": "›",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 16,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark073",
+                              "name": "github",
+                              "content": "github",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "gap": 10,
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark076",
+                          "name": "github count",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark075",
+                              "name": "72",
+                              "content": "72",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "fill": "#312B27",
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "cornerRadius": 999
+                        }
+                      ],
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "cornerRadius": 8,
+                  "stroke": {
+                    "fill": "$chorus-border",
+                    "thickness": 1,
+                    "align": "inside"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "fill": "#29231F"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageCapDark085",
+                  "name": "slack",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageCapDark084",
+                      "name": "slack disclosure",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark081",
+                          "name": "slack label",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark079",
+                              "name": "›",
+                              "content": "›",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 16,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark080",
+                              "name": "slack",
+                              "content": "slack",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "gap": 10,
+                          "alignItems": "center"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageCapDark083",
+                          "name": "slack count",
+                          "layout": "horizontal",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageCapDark082",
+                              "name": "26",
+                              "content": "26",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "600",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "fill": "#312B27",
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "cornerRadius": 999
+                        }
+                      ],
+                      "width": "fill_container",
+                      "justifyContent": "space_between",
+                      "alignItems": "center"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "cornerRadius": 8,
+                  "stroke": {
+                    "fill": "$chorus-border",
+                    "thickness": 1,
+                    "align": "inside"
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12
+                  ],
+                  "fill": "#29231F"
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 10,
+              "padding": [
+                10,
+                14
+              ],
+              "fill": "#29231F"
+            }
+          ],
+          "width": "fill_container",
+          "gap": 10
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "agentPageSesDark",
+      "name": "Agent detail - Session limits — Dark",
+      "x": 1280,
+      "y": 77000,
+      "width": 1168,
+      "height": 600,
+      "layout": "vertical",
+      "gap": 16,
+      "padding": 24,
+      "fill": "#211E1C",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "text",
+          "id": "agentPageSesDark025",
+          "name": "← Back to Settings",
+          "content": "← Back to Settings",
+          "fontFamily": "IBM Plex Sans",
+          "fontSize": 14,
+          "fontWeight": "normal",
+          "fill": "$chorus-muted-foreground"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageSesDark005",
+          "name": "Agent title",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "text",
+              "id": "agentPageSesDark001",
+              "name": "Mario",
+              "content": "Mario",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 24,
+              "fontWeight": "600",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageSesDark004",
+              "name": "Online status",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "ellipse",
+                  "id": "agentPageSesDark002",
+                  "name": "Online indicator",
+                  "width": 7,
+                  "height": 7,
+                  "fill": "#4ADE80"
+                },
+                {
+                  "type": "text",
+                  "id": "agentPageSesDark003",
+                  "name": "Online",
+                  "content": "Online",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "500",
+                  "fill": "$chorus-foreground"
+                }
+              ],
+              "gap": 6,
+              "alignItems": "center",
+              "fill": "#312B27",
+              "padding": [
+                3,
+                8
+              ],
+              "cornerRadius": 999
+            }
+          ],
+          "gap": 10,
+          "alignItems": "center"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageSesDark024",
+          "name": "Agent summary",
+          "layout": "vertical",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageSesDark022",
+              "name": "Summary metrics",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark008",
+                  "name": "Owner",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark006",
+                      "name": "Owner",
+                      "content": "Owner",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark007",
+                      "name": "BillW",
+                      "content": "BillW",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark011",
+                  "name": "Active sessions",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark009",
+                      "name": "Active sessions",
+                      "content": "Active sessions",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark010",
+                      "name": "2",
+                      "content": "2",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark014",
+                  "name": "Last heartbeat",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark012",
+                      "name": "Last heartbeat",
+                      "content": "Last heartbeat",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark013",
+                      "name": "2 minutes ago",
+                      "content": "2 minutes ago",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark017",
+                  "name": "Busy (24h)",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark015",
+                      "name": "Busy (24h)",
+                      "content": "Busy (24h)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark016",
+                      "name": "36%",
+                      "content": "36%",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark021",
+                  "name": "Busy (7d)",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark018",
+                      "name": "Busy (7d)",
+                      "content": "Busy (7d)",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark019",
+                      "name": "27%",
+                      "content": "27%",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 15,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark020",
+                      "name": "Partial history",
+                      "content": "Partial history",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ],
+                  "width": "fill_container",
+                  "gap": 4
+                }
+              ],
+              "width": "fill_container",
+              "gap": 16
+            },
+            {
+              "type": "text",
+              "id": "agentPageSesDark023",
+              "name": "As of Dec 22, 2026, 3:20 PM",
+              "content": "As of Dec 22, 2026, 3:20 PM",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 12,
+              "fontWeight": "normal",
+              "fill": "$chorus-muted-foreground"
+            }
+          ],
+          "width": "fill_container",
+          "gap": 8
+        },
+        {
+          "type": "frame",
+          "id": "agentPageSesDark030",
+          "name": "Agent page tabs",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageSesDark027",
+              "name": "Capabilities",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageSesDark026",
+                  "name": "Capabilities",
+                  "content": "Capabilities",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$chorus-muted-foreground"
+                }
+              ],
+              "fill": "#312B27",
+              "padding": [
+                6,
+                10
+              ],
+              "cornerRadius": 6
+            },
+            {
+              "type": "frame",
+              "id": "agentPageSesDark029",
+              "name": "Session limits",
+              "layout": "horizontal",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "agentPageSesDark028",
+                  "name": "Session limits",
+                  "content": "Session limits",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "fill": "$chorus-foreground"
+                }
+              ],
+              "fill": "#211E1C",
+              "padding": [
+                6,
+                10
+              ],
+              "cornerRadius": 6
+            }
+          ],
+          "cornerRadius": 8,
+          "padding": 3,
+          "fill": "#312B27"
+        },
+        {
+          "type": "frame",
+          "id": "agentPageSesDark082",
+          "name": "Session limits panel",
+          "layout": "horizontal",
+          "children": [
+            {
+              "type": "frame",
+              "id": "agentPageSesDark057",
+              "name": "Session limit",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark053",
+                  "name": "Card heading",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark052",
+                      "name": "Session limit",
+                      "content": "Session limit",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    },
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark047",
+                      "name": "Using agent override",
+                      "content": "Using agent override",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal",
+                      "fill": "$chorus-muted-foreground"
+                    }
+                  ],
+                  "gap": 6
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark054",
+                  "name": "5-hour limits",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark034",
+                      "name": "5-hour slow (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark031",
+                          "name": "5-hour slow (%)",
+                          "content": "5-hour slow (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesDark033",
+                          "name": "5-hour slow (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesDark032",
+                              "name": "55",
+                              "content": "55",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#29231F"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark038",
+                      "name": "5-hour stop (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark035",
+                          "name": "5-hour stop (%)",
+                          "content": "5-hour stop (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesDark037",
+                          "name": "5-hour stop (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesDark036",
+                              "name": "80",
+                              "content": "80",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#29231F"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    }
+                  ],
+                  "gap": 16,
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark055",
+                  "name": "Weekly limits",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark042",
+                      "name": "Weekly slow (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark039",
+                          "name": "Weekly slow (%)",
+                          "content": "Weekly slow (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesDark041",
+                          "name": "Weekly slow (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesDark040",
+                              "name": "65",
+                              "content": "65",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#29231F"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark046",
+                      "name": "Weekly stop (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark043",
+                          "name": "Weekly stop (%)",
+                          "content": "Weekly stop (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesDark045",
+                          "name": "Weekly stop (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesDark044",
+                              "name": "85",
+                              "content": "85",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#29231F"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    }
+                  ],
+                  "gap": 16,
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark056",
+                  "name": "Actions",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark049",
+                      "name": "Save",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark048",
+                          "name": "Save",
+                          "content": "Save",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-primary-foreground"
+                        }
+                      ],
+                      "fill": "$chorus-primary",
+                      "padding": [
+                        8,
+                        16
+                      ],
+                      "cornerRadius": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark051",
+                      "name": "Clear",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark050",
+                          "name": "Clear",
+                          "content": "Clear",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        }
+                      ],
+                      "width": 60,
+                      "cornerRadius": 8,
+                      "stroke": {
+                        "fill": "$chorus-border",
+                        "thickness": 1,
+                        "align": "inside"
+                      },
+                      "fill": "#29231F",
+                      "padding": [
+                        8,
+                        16
+                      ]
+                    }
+                  ],
+                  "gap": 8
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 16,
+              "padding": 24,
+              "fill": "#29231F"
+            },
+            {
+              "type": "frame",
+              "id": "agentPageSesDark081",
+              "name": "Company default",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark077",
+                  "name": "Card heading",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "agentPageSesDark076",
+                      "name": "Company default",
+                      "content": "Company default",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 16,
+                      "fontWeight": "600",
+                      "fill": "$chorus-foreground"
+                    }
+                  ],
+                  "gap": 6
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark078",
+                  "name": "5-hour limits",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark061",
+                      "name": "5-hour slow (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark058",
+                          "name": "5-hour slow (%)",
+                          "content": "5-hour slow (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesDark060",
+                          "name": "5-hour slow (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesDark059",
+                              "name": "60",
+                              "content": "60",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#29231F"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark065",
+                      "name": "5-hour stop (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark062",
+                          "name": "5-hour stop (%)",
+                          "content": "5-hour stop (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesDark064",
+                          "name": "5-hour stop (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesDark063",
+                              "name": "85",
+                              "content": "85",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#29231F"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    }
+                  ],
+                  "gap": 16,
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark079",
+                  "name": "Weekly limits",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark069",
+                      "name": "Weekly slow (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark066",
+                          "name": "Weekly slow (%)",
+                          "content": "Weekly slow (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesDark068",
+                          "name": "Weekly slow (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesDark067",
+                              "name": "70",
+                              "content": "70",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#29231F"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    },
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark073",
+                      "name": "Weekly stop (%)",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark070",
+                          "name": "Weekly stop (%)",
+                          "content": "Weekly stop (%)",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-foreground"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "agentPageSesDark072",
+                          "name": "Weekly stop (%) input",
+                          "layout": "vertical",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "agentPageSesDark071",
+                              "name": "90",
+                              "content": "90",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "normal",
+                              "fill": "$chorus-foreground"
+                            }
+                          ],
+                          "width": "fill_container",
+                          "cornerRadius": 8,
+                          "stroke": {
+                            "fill": "$chorus-border",
+                            "thickness": 1,
+                            "align": "inside"
+                          },
+                          "height": 36,
+                          "justifyContent": "center",
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "fill": "#29231F"
+                        }
+                      ],
+                      "width": "fill_container",
+                      "gap": 8
+                    }
+                  ],
+                  "gap": 16,
+                  "width": "fill_container"
+                },
+                {
+                  "type": "frame",
+                  "id": "agentPageSesDark080",
+                  "name": "Actions",
+                  "layout": "horizontal",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "agentPageSesDark075",
+                      "name": "Save",
+                      "layout": "horizontal",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "agentPageSesDark074",
+                          "name": "Save",
+                          "content": "Save",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "fill": "$chorus-primary-foreground"
+                        }
+                      ],
+                      "fill": "$chorus-primary",
+                      "padding": [
+                        8,
+                        16
+                      ],
+                      "cornerRadius": 8
+                    }
+                  ],
+                  "gap": 8
+                }
+              ],
+              "width": "fill_container",
+              "cornerRadius": 8,
+              "stroke": {
+                "fill": "$chorus-border",
+                "thickness": 1,
+                "align": "inside"
+              },
+              "gap": 16,
+              "padding": 24,
+              "fill": "#29231F"
+            }
+          ],
+          "width": "fill_container",
+          "alignItems": "start",
+          "gap": 16
+        }
+      ]
     }
   ],
   "themes": {
