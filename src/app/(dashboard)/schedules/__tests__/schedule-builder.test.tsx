@@ -2,6 +2,7 @@
 
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +27,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderBuilder(preset: SchedulePreset, cron = DEFAULT_BUILDER_CRON) {
+function renderBuilder(preset: SchedulePreset, cron = DEFAULT_BUILDER_CRON, locale = "en") {
   const parsed = parseCronModel(cron);
   if (!parsed.ok || !parsed.representable) throw new Error("expected a builder model");
   const model = switchPreset(parsed.model, preset);
@@ -44,7 +45,7 @@ function renderBuilder(preset: SchedulePreset, cron = DEFAULT_BUILDER_CRON) {
     );
   }
   render(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+    <NextIntlClientProvider locale={locale} messages={en} timeZone="UTC">
       <ControlledBuilder />
     </NextIntlClientProvider>,
   );
@@ -138,7 +139,7 @@ describe("PresetScheduleBuilder", () => {
       fireEvent.blur(step);
       expect(step).toHaveValue(max);
       fireEvent.click(radio(b.chosen));
-      expect(within(grid(field)).getByRole("button", { name: field === "hour" ? "9 AM" : ":00", pressed: true })).toBeVisible();
+      expect(within(grid(field)).getByRole("button", { name: field === "hour" ? "09" : ":00", pressed: true })).toBeVisible();
       expect(screen.queryByRole("spinbutton")).toBeNull();
     });
   }
@@ -153,6 +154,56 @@ async function choose(field: CronFieldName, kind: "values" | "every" | "any") {
   fireEvent.click(await screen.findByRole("option", { name: b[kind][field] }));
 }
 
+describe("Hour grid", () => {
+  const labels = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
+
+  it.each(["en", "en-GB", "de", "ja"])("labels the buttons 00-23 in the %s locale", (locale) => {
+    renderBuilder("custom", "0 9 * * *", locale);
+    const buttons = within(grid("hour")).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(labels);
+    expect(buttons.map((button) => button.getAttribute("aria-pressed"))).toEqual(
+      labels.map((label) => String(label === "09")),
+    );
+  });
+
+  it("keeps the compact 8 and 12 column layout", () => {
+    renderBuilder("custom");
+    expect(grid("hour")).toHaveClass("grid-cols-8", "sm:grid-cols-12");
+    expect(within(grid("hour")).getByRole("button", { name: "00" })).toHaveClass("h-6");
+  });
+
+  it("toggles with the keyboard", async () => {
+    const user = userEvent.setup();
+    renderBuilder("custom", "0 9 * * *");
+    within(grid("hour")).getByRole("button", { name: "09" }).focus();
+    await user.keyboard("{ArrowRight}{ }");
+    expect(within(grid("hour")).getByRole("button", { name: "10" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("0 9,10 * * *");
+  });
+
+  it.each(["0 9 * * *", "0 0,12 * * 1", "0 9-17 * * 1-5", "30 8-10,14 * * *"])(
+    "round-trips %s through a toggle and back",
+    (cron) => {
+      renderBuilder("custom", cron);
+      expect(screen.getByRole("status")).toHaveTextContent(cron);
+      const hours = within(grid("hour"));
+      const target = hours.getAllByRole("button", { pressed: false })[0];
+      fireEvent.click(target);
+      expect(screen.getByRole("status")).not.toHaveTextContent(cron);
+      fireEvent.click(hours.getByRole("button", { name: target.textContent ?? "" }));
+      expect(screen.getByRole("status")).toHaveTextContent(cron);
+    },
+  );
+
+  it("shows a stored */n hour step unchanged and returns to the chosen grid", async () => {
+    renderBuilder("custom", "0 */6 * * *");
+    expect(screen.getByRole("status")).toHaveTextContent("0 */6 * * *");
+    expect(screen.getByLabelText(b.stepLabel.hour)).toHaveValue(6);
+    await choose("hour", "values");
+    expect(within(grid("hour")).getAllByRole("button", { pressed: true }).map((button) => button.textContent)).toEqual(["00"]);
+  });
+});
+
 describe("Custom", () => {
   it("supports all five grids without allowing empty selections", () => {
     const { changed } = renderBuilder("custom", "0 9 1 1 *");
@@ -160,8 +211,8 @@ describe("Custom", () => {
       fireEvent.click(within(grid(field)).getByRole("button", { pressed: true }));
     }
     expect(changed).not.toHaveBeenCalled();
-    fireEvent.click(within(grid("hour")).getByRole("button", { name: "2 PM" }));
-    fireEvent.click(within(grid("hour")).getByRole("button", { name: "9 AM" }));
+    fireEvent.click(within(grid("hour")).getByRole("button", { name: "14" }));
+    fireEvent.click(within(grid("hour")).getByRole("button", { name: "09" }));
     expect(screen.getByRole("status")).toHaveTextContent("0 14 1 1 *");
   });
 

@@ -143,10 +143,10 @@ describe("ScheduleEditor builder", () => {
     expect(advancedSwitch(dialog)).not.toBeChecked();
     expect(dialog.queryByLabelText(e.cron)).not.toBeInTheDocument();
     expect(within(dialog.getByRole("group", { name: e.when })).getByRole("group", { name: b.presetLabel })).toBeVisible();
-    expect(chip(dialog, "hour", "9 AM")).toHaveAttribute("aria-pressed", "true");
+    expect(chip(dialog, "hour", "09")).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.click(chip(dialog, "hour", "2 PM"));
-    fireEvent.click(chip(dialog, "hour", "9 AM"));
+    fireEvent.click(chip(dialog, "hour", "14"));
+    fireEvent.click(chip(dialog, "hour", "09"));
     fireEvent.click(chip(dialog, "dayOfWeek", "Fri"));
     await fillRequired(dialog);
 
@@ -199,7 +199,7 @@ describe("ScheduleEditor advanced cron", () => {
     fireEvent.change(input, { target: { value: "30 8 * * SAT" } });
     fireEvent.click(advancedSwitch(dialog));
     expect(dialog.getByRole("radio", { name: ":30" })).toBeChecked();
-    expect(chip(dialog, "hour", "8 AM")).toHaveAttribute("aria-pressed", "true");
+    expect(chip(dialog, "hour", "08")).toHaveAttribute("aria-pressed", "true");
     expect(chip(dialog, "dayOfWeek", "Sat")).toHaveAttribute("aria-pressed", "true");
     expect(chip(dialog, "dayOfWeek", "Mon")).toHaveAttribute("aria-pressed", "false");
   }, SLOW_TEST);
@@ -390,7 +390,7 @@ describe("ScheduleEditor round trips", () => {
     fireEvent.click(advancedSwitch(dialog));
     expect(dialog.getByRole("radio", { name: b.presets.week })).toBeChecked();
     fireEvent.click(dialog.getByRole("radio", { name: b.presets.custom }));
-    expect(chip(dialog, "hour", "8 AM")).toHaveAttribute("aria-pressed", "true");
+    expect(chip(dialog, "hour", "08")).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(advancedSwitch(dialog));
     expect(dialog.getByLabelText(e.cron)).toHaveValue(typed);
   });
@@ -398,7 +398,7 @@ describe("ScheduleEditor round trips", () => {
   it("keeps the model and named text through Custom and Advanced", () => {
     const { dialog } = renderEditor(existing);
     fireEvent.click(dialog.getByRole("radio", { name: b.presets.custom }));
-    expect(chip(dialog, "hour", "9 AM")).toHaveAttribute("aria-pressed", "true");
+    expect(chip(dialog, "hour", "09")).toHaveAttribute("aria-pressed", "true");
     expect(chip(dialog, "dayOfWeek", "Fri")).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(advancedSwitch(dialog));
     expect(dialog.getByLabelText(e.cron)).toHaveValue(existing.cron);
@@ -417,7 +417,7 @@ describe("ScheduleEditor round trips", () => {
   it("creates a weekday schedule at 9 AM by default", async () => {
     const { dialog, onSave } = renderEditor();
     expect(dialog.getByRole("radio", { name: b.presets.week })).toBeChecked();
-    expect(chip(dialog, "hour", "9 AM")).toHaveAttribute("aria-pressed", "true");
+    expect(chip(dialog, "hour", "09")).toHaveAttribute("aria-pressed", "true");
     for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri"]) {
       expect(chip(dialog, "dayOfWeek", day)).toHaveAttribute("aria-pressed", "true");
     }
