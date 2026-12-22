@@ -30,10 +30,10 @@
         "sha256": "3ba63af2c1af03da419557794ddf893be8d911724deffeee5ef774243022a894"
       },
       "committed": {
-        "bytes": 147240,
+        "bytes": 147112,
         "tris": 2934,
         "texture": 1024,
-        "sha256": "c182f09c8767f37d82ad7b8cf1337ad0a8999541af5fb4f1afdacbefb097fae0"
+        "sha256": "597a89bd38c0b898ec39716a607de0fb7da7bf21e9d3d5e6e93d6bd3dbb91d99"
       },
       "footprint": {
         "w": 1,
@@ -60,8 +60,8 @@
       },
       "localEdit": {
         "credits": 0,
-        "what": "the near-black screen repainted flat screen teal #22403E; the bright cyan marquee and buttons recoloured to muted teal #3F8F8A; the pale cyan joystick ball and button caps recoloured to cream #EFE6D4; the bright red buttons recoloured to coral #D0705A",
-        "why": "Meshy textured the screen black, the marquee bright cyan, the joystick ball pale cyan and some buttons bright red, all outside the palette",
+        "what": "the near-black screen repainted flat screen teal #22403E; the bright cyan marquee and buttons recoloured to muted teal #3F8F8A; the pale cyan joystick ball and button caps recoloured to cream #EFE6D4; the bright red buttons recoloured to coral #D0705A; the white outlined slot and the small mark above it on the coin door painted over in the door's charcoal",
+        "why": "Meshy textured the screen black, the marquee bright cyan, the joystick ball pale cyan and some buttons bright red, all outside the palette; the outlined slot on the coin door read like a word, and the style rules allow no text",
         "steps": [
           {
             "op": "repaint",
@@ -111,6 +111,23 @@
             "to": "#D0705A",
             "referenceValue": 0.8,
             "maxShade": 1
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 256,
+              "uv": {
+                "min": [
+                  0.7656,
+                  0.6455
+                ],
+                "max": [
+                  0.7871,
+                  0.6592
+                ]
+              }
+            },
+            "to": "#191B1F"
           }
         ]
       },
@@ -151,10 +168,10 @@
         "sha256": "47780d6b939be35aeb5da45481e855954367cc68e8eb53fda644035b00c9fa9f"
       },
       "committed": {
-        "bytes": 156832,
+        "bytes": 156080,
         "tris": 2848,
         "texture": 1024,
-        "sha256": "9f93942c666c57c4d71b053ebdf4fd9baa63571167a4239a57b8cff88fad93b5"
+        "sha256": "7b76e8f34adb3bdf8b6765efd5e37cd9b0fff7014fc8fe286b855c7d345c2324"
       },
       "footprint": {
         "w": 1,
@@ -181,8 +198,8 @@
       },
       "localEdit": {
         "credits": 0,
-        "what": "red panels recoloured to coral #D0705A and the mint screen to screen teal #22403E, keeping their shading; the ledge across the back takes the back panel colour",
-        "why": "Meshy's reds and screen were outside the palette, and the ledge picked up yellow from the button texels beside it in the atlas",
+        "what": "red panels recoloured to coral #D0705A and the mint screen to screen teal #22403E, keeping their shading; the ledge across the back takes the back panel colour; the four neon-yellow buttons recoloured to mustard #D9A441, keeping their shading",
+        "why": "Meshy's reds and screen were outside the palette, and the ledge picked up yellow from the button texels beside it in the atlas; four of the buttons were neon yellow, also outside the palette",
         "steps": [
           {
             "op": "recolour",
@@ -231,6 +248,20 @@
               0.0881
             ],
             "faces": 2
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                30,
+                75
+              ],
+              "minSaturation": 0.4,
+              "minValue": 0.3
+            },
+            "to": "#D9A441",
+            "referenceValue": 0.9922,
+            "maxShade": 1
           }
         ]
       },
@@ -406,10 +437,10 @@
         "sha256": "7c144797d159e5847f09af1ba05a1483b84ac9fc3bd2d492c10637c33ea5dc59"
       },
       "committed": {
-        "bytes": 209100,
-        "tris": 2661,
+        "bytes": 177932,
+        "tris": 2134,
         "texture": 1024,
-        "sha256": "50ee5053c1af279c6192f775c670ade5328f3e8f2146cd84292cb48d81a8f192"
+        "sha256": "7d2bb898913cb8fc1801034b457fe2a47014f34651aadf1a6cff47d0145aa0a7"
       },
       "footprint": {
         "w": 2,
@@ -432,6 +463,67 @@
           1.284,
           1.403,
           0.5
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "the eight thin fins inside the marker tray removed; the tray and its front lip take one charcoal-grey texel of the tray's own colour; the red and grey smear on the writing surface behind the tray painted over in the surface's cream",
+        "why": "Meshy textured the tray's inner edges bright red and filled it with upright fins in noisy red, green and black, outside the cream and charcoal palette; the same red bled onto the board behind it",
+        "steps": [
+          {
+            "op": "dropComponent",
+            "match": {
+              "min": [
+                0.297,
+                0.538,
+                0.053
+              ],
+              "max": [
+                0.461,
+                0.558,
+                0.1225
+              ]
+            },
+            "tris": 527,
+            "components": 8
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 256,
+              "uv": {
+                "min": [
+                  0.8301,
+                  0.5352
+                ],
+                "max": [
+                  0.8574,
+                  0.6406
+                ]
+              }
+            },
+            "to": "#FDF6EB"
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.27,
+                0.525,
+                0.038
+              ],
+              "max": [
+                0.494,
+                0.562,
+                0.135
+              ]
+            },
+            "uv": [
+              0.1936,
+              0.7737
+            ],
+            "faces": 281
+          }
         ]
       },
       "meshyGlbBytes": 1886192,
@@ -1658,10 +1750,10 @@
         "sha256": "0c7ee150be072d52c3e722280a4c0fdde8235952298c3689761ccffbbd42b827"
       },
       "committed": {
-        "bytes": 242192,
+        "bytes": 208656,
         "tris": 2990,
         "texture": 1024,
-        "sha256": "93a4d9a414448789f9aec731da79d6ccc413497693fbef61ce7fa15d54d6ecfc"
+        "sha256": "664b0eb0371469780a5354e7cc82816d58e6755edff0420e13aebd1cc4046cee"
       },
       "footprint": {
         "w": 1,
@@ -1684,6 +1776,513 @@
           0.756,
           1.966,
           0.4
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "each of the 25 books takes one flat colour: a single texel of its own spine colour",
+        "why": "Meshy painted lettering-like marks and bands on the spines and emblems on the covers; the style rules allow no text or logos",
+        "steps": [
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.33,
+                1.545,
+                -0.16
+              ],
+              "max": [
+                -0.2735,
+                1.79,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9241,
+              0.4875
+            ],
+            "faces": 120
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2805,
+                1.545,
+                -0.16
+              ],
+              "max": [
+                -0.2215,
+                1.79,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8899,
+              0.8284
+            ],
+            "faces": 124
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2235,
+                1.545,
+                -0.16
+              ],
+              "max": [
+                -0.1655,
+                1.79,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8069,
+              0.0793
+            ],
+            "faces": 131
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.1725,
+                1.545,
+                -0.16
+              ],
+              "max": [
+                -0.1195,
+                1.79,
+                0.115
+              ]
+            },
+            "uv": [
+              0.177,
+              0.0071
+            ],
+            "faces": 103
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1075,
+                1.176,
+                -0.16
+              ],
+              "max": [
+                0.1525,
+                1.43,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8625,
+              0.3293
+            ],
+            "faces": 84
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1514,
+                1.176,
+                -0.16
+              ],
+              "max": [
+                0.2005,
+                1.43,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8059,
+              0.0793
+            ],
+            "faces": 88
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1999,
+                1.176,
+                -0.16
+              ],
+              "max": [
+                0.2456,
+                1.43,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9905,
+              0.0032
+            ],
+            "faces": 89
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.2415,
+                1.176,
+                -0.16
+              ],
+              "max": [
+                0.298,
+                1.43,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9612,
+              0.4553
+            ],
+            "faces": 90
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.33,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.2655,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9729,
+              0.428
+            ],
+            "faces": 109
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2695,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.2115,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.2561,
+              0.0051
+            ],
+            "faces": 109
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2195,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.1645,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9788,
+              0.3069
+            ],
+            "faces": 92
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.1675,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.1125,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8167,
+              0.3293
+            ],
+            "faces": 92
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.1195,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.0625,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9241,
+              0.4768
+            ],
+            "faces": 112
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.0705,
+                0.888,
+                -0.16
+              ],
+              "max": [
+                -0.0175,
+                1.155,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8059,
+              0.0793
+            ],
+            "faces": 111
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.0825,
+                0.585,
+                -0.16
+              ],
+              "max": [
+                0.1527,
+                0.868,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9241,
+              0.4573
+            ],
+            "faces": 120
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1514,
+                0.585,
+                -0.16
+              ],
+              "max": [
+                0.2245,
+                0.868,
+                0.115
+              ]
+            },
+            "uv": [
+              0.3362,
+              0.1702
+            ],
+            "faces": 120
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.2255,
+                0.585,
+                -0.16
+              ],
+              "max": [
+                0.298,
+                0.868,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8167,
+              0.3303
+            ],
+            "faces": 116
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.341,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                -0.277,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9944,
+              0.0276
+            ],
+            "faces": 103
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2805,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                -0.2145,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.9163,
+              0.4954
+            ],
+            "faces": 126
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.2155,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                -0.1605,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.8167,
+              0.3293
+            ],
+            "faces": 118
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.159,
+                0.162,
+                -0.065
+              ],
+              "max": [
+                -0.057,
+                0.478,
+                0.142
+              ]
+            },
+            "uv": [
+              0.9905,
+              0.0032
+            ],
+            "faces": 118
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.077,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                0.1305,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.4436,
+              0.0491
+            ],
+            "faces": 116
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1295,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                0.1715,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.7834,
+              0.0461
+            ],
+            "faces": 105
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.1685,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                0.2285,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.2102,
+              0.0471
+            ],
+            "faces": 136
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                0.2255,
+                0.162,
+                -0.16
+              ],
+              "max": [
+                0.282,
+                0.478,
+                0.115
+              ]
+            },
+            "uv": [
+              0.801,
+              0.8723
+            ],
+            "faces": 112
+          }
         ]
       },
       "meshyGlbBytes": 2300364,
