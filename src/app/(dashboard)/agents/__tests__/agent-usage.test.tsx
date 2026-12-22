@@ -339,8 +339,8 @@ describe("session limit markers and state", () => {
     renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { slow: pct, stop: pct }), win("seven_day")])]} now={NOW} />);
     const slow = within(bars()[0]).getByTestId("limit-marker-slow");
     expect(slow).toHaveStyle({ left: `${pct}%` });
-    expect(slow).toHaveAccessibleName(`Slow at ${pct}%`);
-    expect(within(bars()[0]).getByRole("img", { name: `Stop at ${pct}%` })).toHaveStyle({ left: `${pct}%` });
+    expect(slow).toHaveAccessibleName(`Slow at ${pct}% · Source: Default`);
+    expect(within(bars()[0]).getByRole("img", { name: `Stop at ${pct}% · Source: Default` })).toHaveStyle({ left: `${pct}%` });
   });
 
   it("keeps both markers when the thresholds sit one point apart", () => {
@@ -371,7 +371,9 @@ describe("session limit markers and state", () => {
 
   it.each([["agent", "Per-agent"], ["global", "Global"], ["default", "Default"]] as const)("names the %s threshold source in the marker tooltip", (source, text) => {
     renderLocalized(<UsageTable agents={[withLimits([win("five_hour", { source }), win("seven_day")])]} now={NOW} />);
-    expect(within(bars()[0]).getByTestId("limit-marker-slow")).toHaveAttribute("title", `Slow at 70% · Source: ${text}`);
+    const slow = within(bars()[0]).getByTestId("limit-marker-slow");
+    expect(slow).toHaveAttribute("title", `Slow at 70% · Source: ${text}`);
+    expect(slow).toHaveAccessibleName(`Slow at 70% · Source: ${text}`);
     expect(within(bars()[0]).getByTestId("limit-marker-stop")).toHaveAttribute("title", `Stop at 90% · Source: ${text}`);
   });
 
@@ -384,6 +386,7 @@ describe("session limit markers and state", () => {
     expect(within(bars()[0]).getByTestId("limit-state")).toHaveTextContent("No reading");
     expect(within(bars()[0]).getByTestId("limit-marker-stop")).toBeInTheDocument();
     expect(within(usageRow("bob")).getAllByTestId("limit-state")[0]).toHaveAttribute("data-state", "neutral");
+    expect(within(bars()[0]).queryByText("Stale")).not.toBeInTheDocument();
   });
 
   it("renders a stale reading above stop neutral rather than as stop", () => {

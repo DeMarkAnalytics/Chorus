@@ -110,6 +110,7 @@ export function ModelBreakdown({ tokens }: { tokens: AgentTokens }) {
 
 const BAR_WARN = "[--progress-indicator:#D4A017] dark:[--progress-indicator:#E0B84A]";
 const BAR_DANGER = "[--progress-indicator:var(--color-destructive)]";
+const MARKER_WARN = "bg-[#D4A017] dark:bg-[#E0B84A]";
 
 function barColor(percent: number, status: string | null): string {
   if (status === "rejected" || percent >= 90) return BAR_DANGER;
@@ -140,17 +141,20 @@ export function LimitStateBadge({ state }: { state: LimitState | "neutral" }) {
 
 function ThresholdMarker({ kind, percent, source }: { kind: "slow" | "stop"; percent: number; source: BarLimit["source"] }) {
   const t = useTranslations("agentsDashboard");
-  const label = t(kind === "slow" ? "markerSlow" : "markerStop", { percent });
+  const label = t("markerTooltip", {
+    label: t(kind === "slow" ? "markerSlow" : "markerStop", { percent }),
+    source: t(`limitSource.${source}`),
+  });
   return (
     <span
       role="img"
       aria-label={label}
-      title={t("markerTooltip", { label, source: t(`limitSource.${source}`) })}
+      title={label}
       data-testid={`limit-marker-${kind}`}
       style={{ left: `${Math.min(100, Math.max(0, percent))}%` }}
       className={cn(
-        "absolute w-0.5 -translate-x-1/2 rounded-full",
-        kind === "slow" ? "-top-0.5 -bottom-0.5 bg-[#D4A017] dark:bg-[#E0B84A]" : "-top-1 -bottom-1 bg-destructive",
+        "absolute w-0.5 -translate-x-1/2 rounded-full before:absolute before:inset-y-0 before:-inset-x-1.5 before:content-['']",
+        kind === "slow" ? `-top-0.5 -bottom-0.5 ${MARKER_WARN}` : "-top-1 -bottom-1 bg-destructive",
       )}
     />
   );
@@ -171,7 +175,7 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
         <span className="text-muted-foreground">{label}</span>
         <span className="flex items-center gap-1 tabular-nums">
-          {value?.stale && <Badge variant="warning" className="px-1 py-0 text-[10px]">{t("staleValue")}</Badge>}
+          {value?.stale && percent !== null && <Badge variant="warning" className="px-1 py-0 text-[10px]">{t("staleValue")}</Badge>}
           {limit && <LimitStateBadge state={barState} />}
           {!neutral && (percent === null ? <NotAvailable /> : format.number(percent / 100, { style: "percent", maximumFractionDigits: 0 }))}
         </span>
