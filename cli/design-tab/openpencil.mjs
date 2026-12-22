@@ -2,7 +2,7 @@ import { constants, openSync, closeSync, fstatSync, readFileSync } from "node:fs
 import { createHash } from "node:crypto";
 import { layers } from "./layers.mjs";
 import { Worker } from "node:worker_threads";
-import { TabError, toolsDir } from "./browser.mjs";
+import { TabError, toolsDir, ownerUid } from "./browser.mjs";
 
 export function documentURL(value) {
   let url;
@@ -16,11 +16,12 @@ export function documentURL(value) {
 }
 
 export function readPassword(file) {
+  const uid = ownerUid();
   let fd;
   try {
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const st = fstatSync(fd);
-    if (!st.isFile() || st.uid !== process.getuid() || st.mode & 0o077 || st.size > 16384) throw Error();
+    if (!st.isFile() || st.uid !== uid || st.mode & 0o077 || st.size > 16384) throw Error();
     const password = readFileSync(fd, "utf8").replace(/\r?\n$/, "");
     if (!password) throw Error();
     return password;
@@ -141,7 +142,14 @@ export async function openPencil(page, { url, email, passwordFile }) {
 // Match both ends by upload ID. A commit observed after the shortcut may
 // belong to an earlier upload that missed the latest edit.
 export function observeUploads(page, api, notify) {
-  const requests = new Set(), uploads = new Set();
+  const requests = new Set(), uploads = new Set(), commits = new Map();
+  // The browser can commit while Playwright is still reading the create
+  // response body. Join the two results in either order, within this save.
+  function match(id) {
+    if (!commits.has(id) || !uploads.delete(id)) return;
+    notify(commits.get(id));
+    commits.delete(id);
+  }
   const create = api + "/uploads";
   const commit = new URL(api).origin + "/api/uploads/";
   function started(req) {
@@ -151,12 +159,16 @@ export function observeUploads(page, api, notify) {
     const url = response.url();
     try {
       if (requests.delete(response.request())) {
-        if (response.ok()) uploads.add((await response.json()).id);
-        else if (response.status() === 409) notify(null);
-      } else if (url.startsWith(commit) && url.endsWith("/commit") &&
-          uploads.delete(url.slice(commit.length, -"/commit".length))) {
-        if (response.status() === 409) notify(null);
-        else if (response.ok()) notify((await response.json()).document.currentRevisionId);
+        if (response.ok()) {
+          const { id } = await response.json();
+          uploads.add(id);
+          match(id);
+        } else if (response.status() === 409) notify(null);
+      } else if (url.startsWith(commit) && url.endsWith("/commit")) {
+        const id = url.slice(commit.length, -"/commit".length);
+        if (response.status() === 409) commits.set(id, null);
+        else if (response.ok()) commits.set(id, (await response.json()).document.currentRevisionId);
+        match(id);
       }
     } catch { /* An incomplete response is never proof. */ }
   }

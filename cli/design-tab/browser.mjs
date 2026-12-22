@@ -10,10 +10,18 @@ export class TabError extends Error {}
 export const toolsDir = join(homedir(), ".chorus", "design-tab");
 export const install = 'npm install --prefix "$HOME/.chorus/design-tab" --save-exact playwright-core@1.66.0 @open-pencil/core@0.18.0';
 
+export function ownerUid() {
+  if (typeof process.getuid !== "function") {
+    throw new TabError("Design tabs require POSIX file ownership and Unix sockets. Use a Linux devbox.");
+  }
+  return process.getuid();
+}
+
 export function privateDir(path) {
+  const uid = ownerUid();
   mkdirSync(path, { recursive: true, mode: 0o700 });
   const info = lstatSync(path);
-  if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077)) {
+  if (!info.isDirectory() || info.uid !== uid || (info.mode & 0o077)) {
     throw new TabError("Design tab directory must be private and owned by this user (0700).");
   }
   return path;

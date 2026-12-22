@@ -8,8 +8,10 @@ export async function layers(source) {
     graph = store.graph;
     for (const page of graph.getPages()) await store.loadPageNodes(page.id);
   }
-  return [...graph.getAllNodes()].filter(n => n.id !== graph.rootId).map(n => {
+  return [...graph.getAllNodes()].map(n => {
     const { id, type, name, parentId, childIds } = n;
+    // The document root is synthetic, but its child order is persisted.
+    if (id === graph.rootId) return { id, childIds };
     // Pages are unbounded. The editor reports 0×0 and .fig supplies 100×100.
     const layer = { id, type, name, parentId, childIds };
     if (type === "CANVAS") return layer;

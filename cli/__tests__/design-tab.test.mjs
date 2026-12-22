@@ -22,6 +22,18 @@ afterEach(() => {
 const url = "https://design.test/documents/80000000-1111-4222-8333-444444444444";
 
 describe("design tab credentials", () => {
+  it("fails clearly before opening files without POSIX ownership support", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(process, "getuid");
+    const path = join(temp(), "absent");
+    try {
+      Object.defineProperty(process, "getuid", { value: undefined, configurable: true });
+      expect(() => privateDir(path)).toThrow(/Linux devbox/);
+      expect(() => readPassword(path)).toThrow(/Linux devbox/);
+    } finally {
+      if (descriptor) Object.defineProperty(process, "getuid", descriptor);
+      else delete process.getuid;
+    }
+  });
   it("reports a missing system browser", () => {
     expect(() => chromePath(join(temp(), "missing"))).toThrow(/Chrome not found/);
   });
@@ -96,6 +108,34 @@ describe("download proof", () => {
     expect(notify.mock.calls).toEqual([[null], ["saved-new"]]);
     stop();
     expect(page.listenerCount("response")).toBe(0);
+  });
+
+  it("pairs a fast commit even when the create response body is delayed", async () => {
+    const page = new EventEmitter(), api = url.replace("/documents", "/api/documents");
+    const notify = vi.fn(), stop = observeUploads(page, api, notify);
+    const create = { method: () => "POST", url: () => api + "/uploads" };
+    const { promise, resolve } = Promise.withResolvers();
+    page.emit("request", create);
+    page.emit("response", { request: () => create, url: create.url, ok: () => true, json: () => promise });
+    page.emit("response", {
+      request: () => ({}), url: () => "https://design.test/api/uploads/fast/commit",
+      status: () => 200, ok: () => true, json: async () => ({ document: { currentRevisionId: "fresh" } }),
+    });
+    await Promise.resolve();
+    expect(notify).not.toHaveBeenCalled();
+    resolve({ id: "fast" });
+    await Promise.resolve();
+    expect(notify.mock.calls).toEqual([["fresh"]]);
+    stop();
+  });
+
+  it("checks page order on the synthetic root without comparing root geometry", async () => {
+    const project = (childIds, width) => layers({
+      rootId: "root", getAllNodes: () => [{ id: "root", childIds, width }],
+    });
+    const saved = await project(["a", "b"], 100);
+    expect(difference(await project(["a", "b"], 0), saved)).toBeNull();
+    expect(difference(await project(["b", "a"], 0), saved)).toMatch(/childIds/);
   });
 
   function fixture() {
