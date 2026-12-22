@@ -14,6 +14,7 @@ pnpm iso:characters                        # assets/characters/render.config.jso
 
 - **Optimize** caps a GLB at 3000 triangles, 1024px textures and < 1,000,000 B, then writes `<id>.glb` and its `manifest.json` entry. `--meta` carries the generation record (prompt, preview/refine task ids and credits, seed, attempts). Run it **before** committing so a raw GLB never enters git history.
 - **Bake** renders 4 facings x DPR 1 and 2 with `camera.mjs` in Playwright's bundled Chromium with SwiftShader forced, lit by `addLights` (warm key + hemisphere fill) with a GTAO pass (`AO` in `camera.mjs`). `CHROME_PATH=<chrome>` is for debugging only: it is recorded as `bake.override` in `sprites.json` and `iso:check` refuses it.
+- An entry's optional `mountHeightM` (from `art-direction.json`, passed in `--meta`) hangs a wall item with its centre that many metres above the anchor; without it the bake stands the model on the floor.
 - **Check** takes `--assets <dir>` and `--sprites <dir>` (defaults above) and `--no-rebake` to skip the browser step. `__fixtures__/` is a complete synthetic tree for trying it: `pnpm iso:check --assets scripts/iso-assets/__fixtures__/assets --sprites scripts/iso-assets/__fixtures__/sprites`.
 - `ISO_BAKE_TESTS=1 pnpm test scripts/iso-assets` also runs the Chromium-backed tests.
 

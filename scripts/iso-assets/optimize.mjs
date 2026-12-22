@@ -50,7 +50,7 @@ export async function optimizeToManifest({ input, id, footprint, metaPath, credi
   if (problems.length) throw new Error(`${id}: ${problems.join('; ')}`);
   const entry = { ...Object.fromEntries(GEN_FIELDS.map((k) => [k, k in meta ? meta[k] : prior[k]])), raw, committed, footprint: fp };
   for (const [k, keys] of Object.entries(TASK_FIELDS)) entry[k] = pick(entry[k], keys);
-  if (meta.frame ?? prior.frame) entry.frame = meta.frame ?? prior.frame;
+  for (const k of ['frame', 'mountHeightM']) if (meta[k] ?? prior[k]) entry[k] = meta[k] ?? prior[k];
   const assets = Object.fromEntries(Object.entries({ ...manifest.assets, [id]: entry }).sort(([a], [b]) => (a < b ? -1 : 1)));
   const recorded = Object.values(assets).reduce((n, e) => n + (e.preview?.credits ?? 0) + (e.refine?.credits ?? 0), 0);
   // Failed attempts cost credits too, so a caller that knows the true total passes it; otherwise spend never drops below what the entries record.

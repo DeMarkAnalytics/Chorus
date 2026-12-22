@@ -470,6 +470,7 @@
         "h": 448,
         "anchorY": 384
       },
+      "mountHeightM": 1.8,
       "sizing": {
         "method": "uniform fit inside [w, h, d]",
         "targetM": [

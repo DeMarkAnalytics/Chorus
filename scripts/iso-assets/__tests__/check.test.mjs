@@ -34,6 +34,14 @@ describe('iso:check on the committed fixture (static checks)', () => {
     expect(r.errors.join('\n')).toMatch(/fixture-orb\.footprint/);
   });
 
+  it('fails a mountHeightM that is not a positive number', async () => {
+    for (const bad of [0, -1, '1.8', null]) {
+      const d = copyFixture();
+      editJson(join(d.assetsDir, 'manifest.json'), (m) => { m.assets['fixture-orb'].mountHeightM = bad; });
+      expect((await run(d)).errors.join('\n'), String(bad)).toMatch(/fixture-orb\.mountHeightM/);
+    }
+  });
+
   it('fails a missing sprite', async () => {
     const d = copyFixture();
     rmSync(sprite(d));

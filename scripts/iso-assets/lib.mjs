@@ -95,6 +95,7 @@ export function validateEntry(id, e) {
     const f = e.frame;
     if (!f || !isPos(f.w) || !isPos(f.h) || f.w > MAX_FRAME || f.h > MAX_FRAME || !isInt(f.anchorY) || f.anchorY >= f.h) bad('frame', `optional; needs integer w, h <= ${MAX_FRAME} and anchorY < h`);
   }
+  if (e.mountHeightM !== undefined && !(isNum(e.mountHeightM) && e.mountHeightM > 0)) bad('mountHeightM', 'optional; must be a number > 0 (metres from the floor to the item centre)');
   return errs;
 }
 

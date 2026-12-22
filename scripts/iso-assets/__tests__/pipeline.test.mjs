@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import { Vector3 } from 'three';
 import { bakeProps } from '../bake.mjs';
-import { makeCamera } from '../camera.mjs';
+import { CAMERA, makeCamera } from '../camera.mjs';
 import { checkProps } from '../check.mjs';
 import { FIXTURE_META, buildFixtureGlb } from '../make-fixture.mjs';
 import { frameOf, glbStats, makeIO, readJson, sha256 } from '../lib.mjs';
@@ -42,6 +42,16 @@ describe('iso:optimize', () => {
     const { entry } = await optimizeToManifest({ input: join(dir, 'raw.glb'), id: 'orb', footprint: '1x1', metaPath: meta, assetsDir });
     expect(Object.keys(entry.preview).sort()).toEqual(['credits', 'model', 'targetPolycount', 'taskId']);
     expect(readJson(join(assetsDir, 'manifest.json')).creditsSpent).toBe(15);
+  }, 60_000);
+
+  it('keeps frame and mountHeightM when an asset is optimized again without --meta', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'iso-opt-'));
+    const input = join(dir, 'raw.glb'), metaPath = join(dir, 'meta.json'), assetsDir = join(dir, 'assets');
+    writeFileSync(input, await buildFixtureGlb({ textureSize: 64, sphereSegments: [8, 4] }));
+    const kept = { frame: { w: 256, h: 448, anchorY: 384 }, mountHeightM: 1.8 };
+    writeFileSync(metaPath, JSON.stringify({ ...FIXTURE_META, ...kept }));
+    await optimizeToManifest({ input, id: 'orb', footprint: '1x1', metaPath, assetsDir });
+    expect((await optimizeToManifest({ input, id: 'orb', assetsDir })).entry).toMatchObject(kept);
   }, 60_000);
 
   it('refuses a new asset without its generation record', async () => {
@@ -108,6 +118,24 @@ describe.runIf(process.env.ISO_BAKE_TESTS === '1')('iso:bake and the re-bake che
     expect(ihdr(join(out, 'fixture-orb/270@2x.png'))).toEqual([512, 512]);
     expect(ihdr(sheetPath)[0]).toBeGreaterThanOrEqual(4 * 256); // four whole DPR-1 frames side by side
     expect(readJson(join(out, 'sprites.json')).props['fixture-orb'].frames['0@2'].anchor).toEqual({ x: 256, y: 380 });
+  }, 120_000);
+
+  it('bakes an item with mountHeightM with its centre that far above the anchor', async () => {
+    const d = copyFixture();
+    const glb = await buildCubeGlb(); // 0.6 m tall, so grounded its centre is at 0.3 m
+    for (const id of ['cube', 'cube-up']) writeFileSync(join(d.assetsDir, `${id}.glb`), glb);
+    editJson(join(d.assetsDir, 'manifest.json'), (m) => {
+      const cube = { ...m.assets['fixture-orb'], frame: { w: 256, h: 448, anchorY: 384 }, committed: { ...m.assets['fixture-orb'].committed, sha256: sha256(glb) } };
+      m.assets = { cube, 'cube-up': { ...cube, mountHeightM: 1.3 } };
+    });
+    const out = join(d.root, 'out');
+    const s = await bakeProps({ assetsDir: d.assetsDir, outDir: out, sheetPath: null });
+    const top = async (id, key) => { const { info } = await sharp(join(out, s.props[id].frames[key].src)).trim({ threshold: 0 }).toBuffer({ resolveWithObject: true }); return -info.trimOffsetTop; };
+    for (const [key, dpr] of [['0@1', 1], ['90@1', 1], ['0@2', 2]]) {
+      const lift = 1.0 * Math.cos((CAMERA.elevationDeg * Math.PI) / 180) * CAMERA.pxPerMetre * dpr;
+      expect(Math.abs((await top('cube', key)) - (await top('cube-up', key)) - lift), key).toBeLessThanOrEqual(1);
+      expect(s.props['cube-up'].frames[key].anchor, key).toEqual(s.props.cube.frames[key].anchor);
+    }
   }, 120_000);
 
   // Faces at facing 0: +z is the left one on screen (lit by the key), +x the right one (key-shadowed, hemisphere only).
