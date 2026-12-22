@@ -38,6 +38,19 @@ describe("iso/hit", () => {
     expect(hitTest(outside.sx, outside.sy, [a])).toEqual([]);
   });
 
+  it("tests a non-square footprint on both axes, at the drawable's height", () => {
+    const a = agent("a", 3, 3, { sprite: undefined, w: 1.0, d: 0.2, gz: 0.5 });
+    const inside = gridToScreen(3.45, 3.05, 0.5);
+    expect(hitTest(inside.sx, inside.sy, [a])).toEqual([a]);
+    const longAxisOut = gridToScreen(3.55, 3, 0.5);
+    expect(hitTest(longAxisOut.sx, longAxisOut.sy, [a])).toEqual([]);
+    const shortAxisOut = gridToScreen(3, 3.15, 0.5);
+    expect(hitTest(shortAxisOut.sx, shortAxisOut.sy, [a])).toEqual([]);
+    // The same grid point on the floor is not under the raised footprint's screen shape.
+    const floor = gridToScreen(3.45, 3.05, 0);
+    expect(hitTest(floor.sx, floor.sy, [a])).toEqual([]);
+  });
+
   it("returns every overlapping agent, topmost (drawn last) first", () => {
     const back = agent("back", 3, 3);
     const mid = agent("mid", 3.3, 3.1);
@@ -62,6 +75,9 @@ describe("iso/hit", () => {
     expect(hitTest(base.sx, base.sy - 40, [a], camera)).toEqual([a]);
     // The sprite halves with the camera scale: 60 px above the feet is outside its 45 px height.
     expect(hitTest(base.sx, base.sy - 60, [a], camera)).toEqual([]);
+    // Its half-width halves too: 15 px right of centre is outside the 10 px bound.
+    expect(hitTest(base.sx + 9, base.sy - 20, [a], camera)).toEqual([a]);
+    expect(hitTest(base.sx + 15, base.sy - 20, [a], camera)).toEqual([]);
   });
 
   it("ignores a drawable with neither sprite nor footprint", () => {

@@ -3,10 +3,13 @@
 
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 import type { GridBounds } from "@/lib/iso/projection";
-import { tileKey, type Facing8, type WallEdge } from "@/lib/iso/path";
+import type { Drawable } from "@/lib/iso/depth";
+import { createNavGrid, tileKey, type Facing8, type NavGrid, type WallEdge } from "@/lib/iso/path";
 
 // Slots per zone = ceil(count * 1.1), never fewer than this, so an empty scene still shows its zones.
 export const MIN_CAPACITY = 4;
+// Counts above this are clamped, so a bad count cannot build an unbounded scene.
+export const MAX_AGENTS = 1000;
 // Slots across one row of a zone; a zone grows by adding rows, away from the corridor.
 export const SLOTS_PER_ROW = 3;
 export const ZONE_ORDER: readonly ZoneId[] = ["workstation", "waiting", "library", "whiteboard", "arcade"];
@@ -18,6 +21,7 @@ export interface IsoSlot {
   tx: number;
   ty: number;
   seated: boolean;
+  // Pose while standing in the slot; it overrides the facing of the last step into it.
   facing: Facing8;
 }
 
@@ -111,7 +115,7 @@ const CORRIDOR_ROWS = 1;
 
 /** Slots per zone for `onlineCount` agents: 10% headroom in integer maths (20 * 1.1 is not exactly 22 in floats). */
 export function layoutCapacity(onlineCount: number): number {
-  const count = Number.isFinite(onlineCount) ? Math.max(0, Math.floor(onlineCount)) : 0;
+  const count = Number.isFinite(onlineCount) ? Math.min(MAX_AGENTS, Math.max(0, Math.floor(onlineCount))) : 0;
   return Math.max(MIN_CAPACITY, Math.ceil((count * 11) / 10));
 }
 
@@ -152,6 +156,8 @@ export function buildLayout(onlineAgentCount: number): IsoLayout {
     depth = Math.max(depth, zone.d);
   }
 
+  // Every zone's block spans the full depth, so zone floors tile the whole walkable area.
+  for (const id of ZONE_ORDER) zones[id].d = depth;
   const width = x0;
   const height = CORRIDOR_ROWS + depth;
   const walkable = new Set<number>();
@@ -170,4 +176,19 @@ export function buildLayout(onlineAgentCount: number): IsoLayout {
   }
 
   return { capacity, zones, props, walkable, walls, bounds: { minGx: 0, minGy: 0, maxGx: width, maxGy: height } };
+}
+
+/** Pathfinding grid for a layout, so callers never touch the tile key encoding. */
+export function navGridFromLayout(layout: IsoLayout): NavGrid {
+  return createNavGrid(layout.walkable, layout.walls);
+}
+
+/** Centre of a tile in grid metres (tile (tx, ty) covers [tx, tx+1) x [ty, ty+1)). */
+export function tileCentre(tx: number, ty: number): { gx: number; gy: number } {
+  return { gx: tx + 0.5, gy: ty + 0.5 };
+}
+
+/** A prop as a depth-sortable drawable: base centre and footprint in grid metres. */
+export function propDrawable(p: IsoProp): Drawable {
+  return { id: p.id, gx: p.tx + p.w / 2, gy: p.ty + p.d / 2, w: p.w, d: p.d };
 }

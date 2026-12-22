@@ -60,6 +60,17 @@ describe("iso/depth", () => {
     expect(ids(sorted)).toEqual(["rug", "shelf"]);
   });
 
+  it("draws an occupant in front of the seat it stands on, whatever the ids", () => {
+    // Same base centre and height; the smaller footprint is the occupant.
+    const chair = { id: "workstation:0:chair", gx: 0.5, gy: 1.5, w: 1, d: 1 };
+    for (const id of ["a-agent", "zz-agent"]) {
+      const agent = { id, gx: 0.5, gy: 1.5, w: 0.6, d: 0.6 };
+      expect(ids(sortDrawables([agent, chair]))).toEqual([chair.id, id]);
+      expect(ids(sortDrawables([chair, agent]))).toEqual([chair.id, id]);
+    }
+    expect(ids(sortDrawables([chair, { id: "point", gx: 0.5, gy: 1.5 }]))).toEqual([chair.id, "point"]);
+  });
+
   it("is independent of input order", () => {
     const list: Drawable[] = [
       { id: "desk", gx: 5, gy: 5, w: 4, d: 1 },

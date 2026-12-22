@@ -20,6 +20,7 @@ interface Box {
   maxY: number;
   z: number;
   depth: number;
+  area: number;
   id: string;
 }
 
@@ -30,7 +31,16 @@ export function halfExtent(d: Drawable): { hw: number; hd: number } {
 
 function toBox(d: Drawable): Box {
   const { hw, hd } = halfExtent(d);
-  return { minX: d.gx - hw, maxX: d.gx + hw, minY: d.gy - hd, maxY: d.gy + hd, z: d.gz ?? 0, depth: d.gx + d.gy, id: d.id };
+  return {
+    minX: d.gx - hw,
+    maxX: d.gx + hw,
+    minY: d.gy - hd,
+    maxY: d.gy + hd,
+    z: d.gz ?? 0,
+    depth: d.gx + d.gy,
+    area: 4 * hw * hd,
+    id: d.id,
+  };
 }
 
 // Fallback order: centre distance, then height, then id.
@@ -47,8 +57,9 @@ function drawOrder(a: Box, b: Box): -1 | 0 | 1 {
     const last = (xAfter && !yBefore) || (yAfter && !xBefore);
     return first === last ? 0 : first ? -1 : 1;
   }
-  // Footprints overlap: the lower one is behind.
-  return a.z === b.z ? 0 : a.z < b.z ? -1 : 1;
+  // Footprints overlap: the lower one is behind; at one height the occupant (smaller footprint) is in front.
+  if (a.z !== b.z) return a.z < b.z ? -1 : 1;
+  return a.area === b.area ? 0 : a.area > b.area ? -1 : 1;
 }
 
 /**

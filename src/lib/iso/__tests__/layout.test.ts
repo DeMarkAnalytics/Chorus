@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity } from "@/lib/iso/layout";
+import { sortDrawables } from "@/lib/iso/depth";
+import { MAX_AGENTS, MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
 import { assignHomeSlots } from "@/lib/pixel-scene-layout";
-import { createNavGrid, findPath, tileKey } from "@/lib/iso/path";
+import { findPath, tileKey } from "@/lib/iso/path";
 
 const keys = (n: number, prefix = "agent") => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 
@@ -23,6 +24,12 @@ describe("iso/layout capacity", () => {
     expect(layoutCapacity(Number.NaN)).toBe(MIN_CAPACITY);
     expect(layoutCapacity(Infinity)).toBe(MIN_CAPACITY);
     expect(layoutCapacity(20.9)).toBe(22);
+  });
+
+  it("clamps a huge count instead of building an unbounded scene", () => {
+    const cap = layoutCapacity(MAX_AGENTS);
+    for (const n of [MAX_AGENTS + 1, 1e9, 1e308]) expect(layoutCapacity(n)).toBe(cap);
+    expect(buildLayout(1e308).capacity).toBe(cap);
   });
 
   it("gives every zone exactly `capacity` numbered slots", () => {
@@ -70,6 +77,26 @@ describe("iso/layout geometry", () => {
     expect(layout.bounds.maxGy).toBe(1 + Math.max(...ZONE_ORDER.map((id) => layout.zones[id].d)));
   });
 
+  it("gives every zone the full depth, so zone floors cover the whole walkable area", () => {
+    for (const n of [0, 21]) {
+      const layout = buildLayout(n);
+      for (const id of ZONE_ORDER) expect(layout.zones[id].ty + layout.zones[id].d).toBe(layout.bounds.maxGy);
+    }
+  });
+
+  it("bridges tiles to grid metres and draws a seated agent over its seat", () => {
+    const layout = buildLayout(0);
+    const slot = layout.zones.workstation.slots[0];
+    const chair = layout.props.find((p) => p.id === "workstation:0:chair")!;
+    expect(propDrawable(chair)).toEqual({ id: chair.id, gx: slot.tx + 0.5, gy: slot.ty + 0.5, w: 1, d: 1 });
+    expect(tileCentre(slot.tx, slot.ty)).toEqual({ gx: slot.tx + 0.5, gy: slot.ty + 0.5 });
+    const desk = propDrawable(layout.props.find((p) => p.id === "workstation:0:desk")!);
+    expect(desk).toMatchObject({ gx: 1, gy: 1.5, w: 2, d: 1 });
+    const agent = { id: "0-agent", ...tileCentre(slot.tx, slot.ty), w: 0.6, d: 0.6 };
+    const order = sortDrawables([agent, propDrawable(chair), desk]).map((d) => d.id);
+    expect(order.indexOf(agent.id)).toBeGreaterThan(order.indexOf(chair.id));
+  });
+
   it("blocks exactly the tiles of blocking props", () => {
     const layout = buildLayout(5);
     for (const p of layout.props) {
@@ -84,7 +111,7 @@ describe("iso/layout geometry", () => {
   it("makes every slot reachable from every zone through the corridor", () => {
     for (const n of [0, 21]) {
       const layout = buildLayout(n);
-      const nav = createNavGrid(layout.walkable, layout.walls);
+      const nav = navGridFromLayout(layout);
       const first = layout.zones.workstation.slots[0];
       const origin = { tx: first.tx, ty: first.ty };
       for (const id of ZONE_ORDER) {
