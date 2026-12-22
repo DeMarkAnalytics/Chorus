@@ -69,8 +69,10 @@ describe("PATCH /api/projects/[uuid]/position", () => {
 
 describe("PATCH /api/projects/[uuid]/group with afterProjectUuid", () => {
   const move = (uuid: string, body: unknown) => patch(regroup as typeof position, "group", uuid, body);
-  it("places the project at that position in the target group", async () => {
-    add("p", "g"); add("a", "t"); add("b", "t");
+  it.each([0, 1])("places the project at that position in the target group, seeded %d ms apart", async (tick) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (const [uuid, groupUuid] of [["p", "g"], ["a", "t"], ["b", "t"]]) { add(uuid, groupUuid); vi.advanceTimersByTime(tick); }
+    vi.useRealTimers();
     expect((await move("p", { groupUuid: "t", afterProjectUuid: "a" })).status).toBe(200);
     expect(fixture.state.project.filter((p) => p.groupUuid === "t").sort((x, y) => x.sortOrder - y.sortOrder).map((p) => p.uuid)).toEqual(["a", "p", "b"]);
   });
