@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -44,6 +46,16 @@ describe("splitByArea", () => {
     ["a used component is archived", { chip: { area: "ui-kit", action: "archive" } }, /component chip, which is not in the kit/],
   ])("fails when %s", (_, changes, message) => {
     expect(() => splitByArea(doc, map(changes))).toThrow(message);
+  });
+
+  it("fails when two kit components share a name, because instances are matched to the kit by name", () => {
+    const twice = { children: [...doc.children, { id: "chip2", name: "Chip", type: "frame", reusable: true }] };
+    expect(() => splitByArea(twice, map({ chip2: { area: "ui-kit", action: "move" } }))).toThrow(/more than one component named "Chip"/);
+  });
+
+  it("fails when a component sits inside a screen", () => {
+    const nested = { id: "home", name: "Home", type: "frame", children: [{ id: "card", name: "Card", type: "frame", reusable: true }] };
+    expect(() => splitByArea({ children: [doc.children[0], nested] }, map())).toThrow(/card \(Card\) is a component/);
   });
 
   it("does not take a frame named like an object property as mapped", () => {
@@ -106,7 +118,24 @@ describe("notes", () => {
     expect(() => assertNotesKept(convertNotes(source).notes, texts)).toThrow(/Note text was lost or changed[\s\S]*n \(Note\)/);
   });
 
+  it("fail the conversion inside an instance, where they would be dropped", () => {
+    const instance = { id: "i", type: "ref", descendants: { slot: { children: [{ id: "n", type: "note", content: "Say this" }] } } };
+    expect(() => convertNotes([instance])).toThrow(/n \(note\) is inside an instance/);
+  });
+
   it("fail the conversion when the text can't be read", () => {
     expect(() => convertNotes([{ id: "n", type: "note", content: { spans: [] } }])).toThrow(/no plain text/);
   });
+});
+
+// npm takes nightlies for the betas' own ranges, and then parts of OpenPencil load twice and share no state.
+it("installs every OpenPencil package once, at the pinned version", () => {
+  const read = (file) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+  const pinned = read("package.json").dependencies["@open-pencil/core"];
+  const installed = Object.entries(read("package-lock.json").packages)
+    .filter(([path]) => /@open-pencil\/[^/]+$/.test(path))
+    .map(([path, { version }]) => [path.split("/").at(-1), version]);
+  expect(installed.length).toBeGreaterThan(3);
+  expect(installed.filter(([, version]) => version !== pinned)).toEqual([]);
+  expect(new Set(installed.map(([name]) => name)).size).toBe(installed.length);
 });

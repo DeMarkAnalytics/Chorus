@@ -30,7 +30,8 @@ async function main() {
   const cloud = await connect(values.server, values["token-file"]);
   const plan = await planUpload(cloud, values.workspace, documents, { replace: values.replace, ...mapping.library });
   const libraryJSON = await readFile(join(values.from, mapping.library.file), "utf8");
-  await uploadAll(cloud, values.server, values.workspace, plan, libraryJSON, async (document, uploaded) => {
+  const uploaded = { ...mapping.uploaded };
+  await uploadAll(cloud, values.server, values.workspace, plan, libraryJSON, uploaded, async (document) => {
     // Written as it goes, so a failed run still says what is already on the server.
     await writeFile(mappingPath, `${JSON.stringify({ ...mapping, uploaded }, null, 2)}\n`);
     console.log(`${document.title}: ${uploaded[document.area].url}`);

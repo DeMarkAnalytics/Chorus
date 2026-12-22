@@ -5,7 +5,8 @@
       "directory": ".",
       "packageName": "@chorus-aidlc/chorus",
       "installCommands": [
-        "pnpm install --frozen-lockfile"
+        "pnpm install --frozen-lockfile",
+        "npm ci --prefix scripts/design --ignore-scripts"
       ],
       "checkCommands": [
         "pnpm exec prisma generate",

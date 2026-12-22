@@ -10,6 +10,7 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
   let root;
   let convertDesign;
   let first;
+  let second;
   const pen = fixture("small.pen");
   const map = fixture("small-map.json");
   const json = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -18,8 +19,21 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
     ({ convertDesign } = await import("../convert.mjs"));
     root = await mkdtemp(join(tmpdir(), "design-convert-"));
     first = await convertDesign({ pen, map, out: join(root, "first") });
+    second = await convertChanged(nextVersion, { previousRevisionId: first.mapping.library.revisionId, name: "second" });
   }, 120_000);
   afterAll(() => rm(root, { recursive: true, force: true }));
+
+  /** The design file later: a new variable, a new first layer in Chip, a component that uses Chip, and a note in a screen. */
+  const nextVersion = (doc, { frames }) => {
+    doc.variables = { added: { type: "number", value: 1 }, ...doc.variables };
+    const [chip, light] = doc.children;
+    chip.children.unshift({ ...chip.children[0], id: "kitPrefix", name: "Prefix", content: "New" });
+    const inner = { type: "ref", id: "cardChip", ref: "kitChip", descendants: { kitLabel: { content: "Inner" } } };
+    doc.children.unshift({ type: "frame", id: "kitCard", name: "Card", reusable: true, width: 100, height: 40, children: [inner] });
+    frames.kitCard = { name: "Card", area: "ui-kit", action: "move" };
+    light.children.push({ type: "ref", id: "card", ref: "kitCard", x: 100, y: 10 });
+    light.children.push({ type: "note", id: "inside", name: "Inside", width: 80, content: "In a screen" });
+  };
 
   it("writes a file per area, the kit and the ID mapping", async () => {
     const mapping = await json(join(root, "first/mapping.json"));
@@ -69,17 +83,76 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
   }, 120_000);
 
   it("keeps the kit's variable IDs when the design file changes, so areas can follow the new version", async () => {
-    const { decodeRevision } = await import("../lib/kit.mjs");
-    const ids = async (folder) => {
-      const { graph } = decodeRevision(await readFile(join(root, folder, "ui-kit.library.json"), "utf8"));
-      return Object.fromEntries([...graph.variables.values()].map((v) => [v.name, v.id]));
+    const ids = async (folder) =>
+      Object.fromEntries([...(await revisionOf(folder)).graph.variables.values()].map((v) => [v.name, v.id]));
+    expect(second.mapping.library.revisionId).not.toBe(first.mapping.library.revisionId);
+    expect(await ids("second")).toMatchObject(await ids("first"));
+  });
+
+  it("keeps an instance's own text on its layer when an area takes a kit version with new layers", async () => {
+    const { readFig } = await import("../lib/openpencil.mjs");
+    const { updateLibraryDefinitions } = await import("@open-pencil/core/library");
+    const graph = await readFig(join(root, "first/screens.fig"));
+    updateLibraryDefinitions(graph, await revisionOf("second"));
+    const chip = graph.getChildren(first.mapping.frames.scrLight.frameId).find((n) => n.type === "INSTANCE");
+    expect(graph.getChildren(chip.id).map((n) => [n.name, n.text])).toEqual([
+      ["Prefix", "New"],
+      ["Label", "One"],
+    ]);
+  });
+
+  it("numbers icon components by name, whatever order the reader made them in", async () => {
+    const { SceneGraph } = await import("@open-pencil/scene-graph");
+    const { stabiliseLayerIds } = await import("../lib/kit.mjs");
+    const idsFrom = (start) => {
+      const graph = new SceneGraph();
+      const icon = graph.createNode("COMPONENT", graph.getPages()[0].id, { name: "lucide/plus/14x14" }, `9:${start}`);
+      graph.createNode("VECTOR", icon.id, { name: "path" }, `9:${start + 1}`);
+      stabiliseLayerIds(graph);
+      return graph.getPages().flatMap((page) => graph.flattenTree(page.id).map(({ node }) => node.id));
     };
-    const changed = await convertChanged((d) => {
-      d.variables = { added: { type: "number", value: 1 }, ...d.variables };
-    });
-    expect(changed.mapping.library.revisionId).not.toBe(first.mapping.library.revisionId);
-    expect(await ids("changed")).toMatchObject(await ids("first"));
-  }, 120_000);
+    expect(idsFrom(1)).toHaveLength(2);
+    expect(idsFrom(1)).toEqual(idsFrom(50));
+  });
+
+  it("keeps what a kit component changes on a component inside it", async () => {
+    const { readFig } = await import("../lib/openpencil.mjs");
+    for (const [file, frame] of [["ui-kit", "kitCard"], ["screens", "scrLight"]]) {
+      const graph = await readFig(join(root, `second/${file}.fig`));
+      const layers = graph.flattenTree(second.mapping.frames[frame].frameId).map(({ node }) => node);
+      expect(layers.filter((n) => n.name === "Label").map((n) => n.text)).toContain("Inner");
+    }
+  });
+
+  it("counts an instance of a component that uses another one once", () => {
+    expect(second.mapping.documents.find((d) => d.area === "screens")).toMatchObject({ kitInstances: 3, notes: 2 });
+  });
+
+  it("writes what each note says, and fails when a written file has lost it", async () => {
+    const { readFig, writeFig } = await import("../lib/openpencil.mjs");
+    const { verify } = await import("../lib/verify.mjs");
+    const doc = await json(pen);
+    const { id, content: text } = doc.children.find((node) => node.type === "note");
+    const output = join(root, "blank.fig");
+    const graph = await readFig(join(root, "first/screens.fig"));
+    const layer = graph.getChildren(first.mapping.frames[id].frameId)[0];
+    expect(layer.text).toBe(text);
+
+    const job = {
+      output,
+      itemIds: ["scrLight", "scrDark", id],
+      notes: [{ id, name: "Why", text }],
+      variables: doc.variables,
+      defaultTheme: { Mode: "Light", Accent: "Clay" },
+      kitComponentNames: ["Chip"],
+      instances: 2,
+    };
+    await writeFig(graph, output);
+    await expect(verify(job)).resolves.toMatchObject({ kitInstances: 2 });
+    graph.updateNode(layer.id, { text: "" });
+    await writeFig(graph, output);
+    await expect(verify(job)).rejects.toThrow(/Note text was lost or changed[\s\S]*note1/);
+  });
 
   it("leaves the design file unchanged", async () => {
     const { createHash } = await import("node:crypto");
@@ -87,14 +160,19 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
     expect(first.mapping.source.sha256).toBe(sha256);
   });
 
-  const convertChanged = async (change) => {
+  const revisionOf = async (folder) => {
+    const { decodeRevision } = await import("../lib/kit.mjs");
+    return decodeRevision(await readFile(join(root, folder, "ui-kit.library.json"), "utf8"));
+  };
+
+  const convertChanged = async (change, { name = "changed", ...options } = {}) => {
     const doc = await json(pen);
     const frames = await json(map);
     change(doc, frames);
-    const at = (name) => join(root, name);
-    await writeFile(at("changed.pen"), JSON.stringify(doc));
-    await writeFile(at("changed.json"), JSON.stringify(frames));
-    return convertDesign({ pen: at("changed.pen"), map: at("changed.json"), out: at("changed") });
+    const at = (extension) => join(root, `${name}${extension}`);
+    await writeFile(at(".pen"), JSON.stringify(doc));
+    await writeFile(at(".json"), JSON.stringify(frames));
+    return convertDesign({ pen: at(".pen"), map: at(".json"), out: at(""), ...options });
   };
 
   it("fails when a frame is missing from the map", async () => {

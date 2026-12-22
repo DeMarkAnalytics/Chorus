@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 import { headlessRenderNodes, fittedLayerRenderer } from "@open-pencil/core/io/formats/raster";
 import * as library from "@open-pencil/core/library";
+import { instanceLayerId, isInstanceLayerId, parseInstanceLayerId } from "@open-pencil/scene-graph/instances";
+import { remapCopiedReferences } from "@open-pencil/scene-graph/transfer";
 import { reconcileVariableBindings } from "@open-pencil/scene-graph/variables";
 
 export const KIT_LIBRARY = { libraryId: "chorus-ui-kit", name: "UI Kit" };
@@ -17,7 +19,9 @@ function remap(graph, { variables, collections, modes }) {
   });
 }
 
-const stableId = (name) => `4242:${createHash("sha1").update(name).digest().readUInt32BE(0) & 0x7fffffff}`;
+/** An ID in OpenPencil's own `session:number` form, which it keeps when it saves. */
+const stableId = (name, session = 4242) =>
+  `${session}:${createHash("sha1").update(name).digest().readUInt32BE(0) & 0x7fffffff}`;
 
 /**
  * Gives the kit's collection, modes and variables IDs made from their names. Library keys come from
@@ -57,6 +61,35 @@ export function stabiliseVariableIds(graph) {
     });
   remap(graph, maps);
   for (const collection of old) graph.removeCollection(collection.id);
+}
+
+/**
+ * Gives the kit's layers IDs made from their Pencil IDs. A library update pairs old and new layers by
+ * ID, and otherwise the numbers shift whenever the design file changes.
+ */
+export function stabiliseLayerIds(graph) {
+  const ids = new Map();
+  const copies = [];
+  // The .pen reader makes icon components itself, numbered in the order it meets them.
+  const generated = (id) => id.includes(":");
+  const visit = (node, key) => {
+    if (isInstanceLayerId(node.id)) copies.push(node.id);
+    else ids.set(node.id, stableId(key, 4243));
+    for (const [index, child] of graph.getChildren(node.id).entries())
+      visit(child, generated(child.id) ? `${key}/${index}` : child.id);
+  };
+  for (const page of graph.getPages())
+    for (const top of graph.getChildren(page.id)) visit(top, generated(top.id) ? top.name : top.id);
+
+  const newId = renamed(ids);
+  const renames = new Map(ids);
+  for (const id of copies) {
+    const { owner, path } = parseInstanceLayerId(id);
+    renames.set(id, instanceLayerId(newId(owner), path.map(newId)));
+  }
+  graph.renameNodes(renames);
+  // Renaming alone leaves instances pointing at the old IDs, and their icons lose their colors.
+  remapCopiedReferences(graph, renames);
 }
 
 export async function createKitRevision(graph, previousRevisionId = null) {

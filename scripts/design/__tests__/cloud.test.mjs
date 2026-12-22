@@ -2,12 +2,14 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { skipWithoutOpenPencil } from "./helpers.mjs";
 
 const kit = { title: "Kit", kit: true };
 const area = { title: "Tasks", kit: false };
+/** What a 0.19.0-beta.2 server answers, without its address. */
+const discovery = {"protocolVersion": "1", "deployment": "self-hosted", "authURL": "http://127.0.0.1:8788/api/auth", "localEditor": true, "authentication": {"emailPassword": {"signIn": true, "signUp": true, "listed": true, "minimumPasswordLength": 8}, "socialProviders": [], "enterpriseSSO": false, "enrollmentMode": "open", "mfa": {"deploymentAdminRequired": false, "totp": true, "passkeys": true, "recoveryCodes": true}}, "capabilities": {"documents": true, "workspaces": true, "collaboration": true, "embedding": false, "apps": false, "agents": false}};
 
 describe.skipIf(skipWithoutOpenPencil)("upload", () => {
   let cloud;
@@ -68,5 +70,24 @@ describe.skipIf(skipWithoutOpenPencil)("upload", () => {
     expect(error.message).not.toContain("s3cret");
     await chmod(path, 0o600);
     await expect(cloud.readToken(path)).resolves.toBe("s3cret");
+    await writeFile(path, "s3cret\nmy token");
+    const twoLines = await cloud.readToken(path).catch((e) => e);
+    expect(twoLines.message).toMatch(/only the token, on one line/);
+    expect(twoLines.message).not.toContain("s3cret");
+  });
+
+  describe("connect", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const connectTo = async (apiURL) => {
+      const path = join(root, "connect-token");
+      await writeFile(path, "s3cret", { mode: 0o600 });
+      vi.stubGlobal("fetch", async () => Response.json({ ...discovery, apiURL }));
+      return cloud.connect("https://design.example", path);
+    };
+
+    it("refuses a server that names another host, which would get the token", async () => {
+      await expect(connectTo("https://other.example/api")).rejects.toThrow(/API is at https:\/\/other\.example/);
+      await expect(connectTo("https://design.example/api")).resolves.toBeDefined();
+    });
   });
 });

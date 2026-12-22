@@ -2,11 +2,12 @@
 
 export const KIT_AREA = "ui-kit";
 
-/** Every layer under `nodes`, depth first, including layers that instance overrides bring in. */
-export function* walk(nodes) {
+/** Every layer under `nodes`, depth first, including by default the layers instance overrides bring in. */
+export function* walk(nodes, { overrides = true } = {}) {
   for (const node of nodes ?? []) {
     yield node;
-    yield* walk(node.children);
+    yield* walk(node.children, { overrides });
+    if (!overrides) continue;
     for (const override of Object.values(node.descendants ?? {})) yield* walk([override]);
   }
 }
@@ -30,14 +31,18 @@ export function splitByArea(doc, map) {
       problems.push(`${label(node)} has unknown area "${entry.area}"`);
     else if (entry.action === "move") areas.get(entry.area).push(node);
   }
+  const kitNames = areas.get(KIT_AREA)?.filter((node) => node.reusable).map((node) => node.name) ?? [];
+  for (const name of new Set(kitNames.filter((name, index) => kitNames.indexOf(name) !== index)))
+    problems.push(`the kit has more than one component named "${name}"`);
   const kitIds = new Set([...walk(areas.get(KIT_AREA))].filter((n) => n.reusable).map((n) => n.id));
   for (const [area, nodes] of areas) {
     for (const node of nodes) {
-      if (area !== KIT_AREA && node.reusable)
-        problems.push(`${label(node)} is a component, so it belongs in "${KIT_AREA}"`);
-      for (const layer of walk([node]))
+      for (const layer of walk([node])) {
+        if (area !== KIT_AREA && layer.reusable)
+          problems.push(`${label(layer)} is a component, so it belongs in "${KIT_AREA}"`);
         if (layer.ref && !kitIds.has(layer.ref))
           problems.push(`${label(layer)} in ${label(node)} uses component ${layer.ref}, which is not in the kit`);
+      }
     }
   }
   if (problems.length > 0) throw new Error(`Frame map does not fit the design file:\n- ${problems.join("\n- ")}`);
@@ -130,7 +135,10 @@ export function convertNotes(nodes) {
     }
     return node.children ? { ...node, children: node.children.map(convert) } : node;
   };
-  return { nodes: nodes.map(convert), notes };
+  const converted = nodes.map(convert);
+  const left = [...walk(converted)].find((node) => node.type === "note");
+  if (left) throw new Error(`Note ${label(left)} is inside an instance, where its text would be lost`);
+  return { nodes: converted, notes };
 }
 
 /** Throws unless every note's text is among `texts` (note ID to text) unchanged. */

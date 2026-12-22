@@ -16,13 +16,16 @@ export async function readToken(path) {
   const { mode } = await stat(path);
   if (mode & 0o077) throw new Error(`${path} can be read by other users; run: chmod 600 ${path}`);
   const token = (await readFile(path, "utf8")).trim();
-  if (!token) throw new Error(`${path} is empty`);
+  // A line break inside would make the HTTP client fail with an error that quotes the token.
+  if (!/^[\x21-\x7e]+$/.test(token)) throw new Error(`${path} must hold only the token, on one line`);
   return token;
 }
 
 export async function connect(server, tokenFile) {
   const accessToken = await readToken(tokenFile);
   const { apiURL } = await discoverCloud(server);
+  if (new URL(apiURL).origin !== new URL(server).origin)
+    throw new Error(`${server} says its API is at ${apiURL}. Pass that address to --server if you trust it with the token`);
   return createCloudAPIClient(apiURL, { accessToken });
 }
 
@@ -92,17 +95,15 @@ async function publishKit(cloud, workspaceId, documentId, json) {
 }
 
 /** Saves every document, the kit first and published, so no area opens before its library exists. */
-export async function uploadAll(cloud, server, workspaceId, { plan, published }, libraryJSON, onSaved) {
-  const uploaded = {};
+export async function uploadAll(cloud, server, workspaceId, { plan, published }, libraryJSON, uploaded, onSaved) {
   for (const document of [...plan].sort((a, b) => Number(b.kit) - Number(a.kit))) {
     const saved = await save(cloud, workspaceId, document);
-    if (document.kit && !published) await publishKit(cloud, workspaceId, saved.id, libraryJSON);
     uploaded[document.area] = {
       documentId: saved.id,
       revisionId: saved.currentRevisionId,
       url: documentURL(server, saved.id),
     };
-    await onSaved(document, uploaded);
+    await onSaved(document);
+    if (document.kit && !published) await publishKit(cloud, workspaceId, saved.id, libraryJSON);
   }
-  return uploaded;
 }

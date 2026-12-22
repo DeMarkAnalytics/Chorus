@@ -89,7 +89,7 @@ export async function convertDesign({ pen, map: mapPath, out, previousRevisionId
       itemIds: source.map((node) => node.id),
       kitRootIds: components.map((node) => node.id),
       kitComponentNames: components.map((node) => node.name),
-      instances: [...walk(source)].filter((layer) => layer.ref).length,
+      instances: [...walk(source, { overrides: false })].filter((layer) => layer.ref).length,
       unnamedIcons: unnamedIcons(source),
     };
   };
@@ -138,12 +138,14 @@ async function main() {
     },
   });
   if (!values.out) throw new Error("Say where to write the files: --out <folder>");
+  const jobs = values.jobs === undefined ? undefined : Number(values.jobs);
+  if (jobs !== undefined && !(Number.isInteger(jobs) && jobs > 0)) throw new Error("--jobs takes a whole number above 0");
   const { mapping, stale, seconds } = await convertDesign({
     pen: values.pen,
     map: values.map,
     out: values.out,
     previousRevisionId: values["previous-revision"] ?? null,
-    jobs: values.jobs ? Number(values.jobs) : undefined,
+    jobs,
   });
   for (const d of mapping.documents)
     console.log(
