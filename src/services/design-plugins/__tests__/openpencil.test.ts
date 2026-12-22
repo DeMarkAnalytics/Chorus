@@ -174,6 +174,17 @@ describe("OpenPencil Cloud 0.18.0", () => {
     expect(JSON.stringify(result)).not.toMatch(/raw-upstream|private-token/);
   });
 
+  it.each([[401, "auth"], [403, "auth"], [404, "not_found"], [400, "upstream"], [500, "upstream"]] as const)(
+    "cancels the unused HTTP %s body without losing the status mapping", async (status, code) => {
+      const cancel = vi.fn().mockRejectedValue(new Error("raw-upstream"));
+      fetchMock.mockResolvedValueOnce(new Response(new ReadableStream({ cancel }), { status }));
+      const result = await toDesignResult(() => provider.resolve(ctx, id));
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(result).toMatchObject({ ok: false, code });
+      expect(JSON.stringify(result)).not.toContain("raw-upstream");
+    },
+  );
+
   it("does not leak network errors or grant data, or send requests without access", async () => {
     fetchMock.mockRejectedValueOnce(new Error("private-token"));
     await expect(provider.resolve(ctx, id)).rejects.toMatchObject({ code: "upstream", message: "OpenPencil could not complete the request" });

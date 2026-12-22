@@ -2,7 +2,8 @@ import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { storeExternalCommentInTx } from "@/services/comment.service";
 import { storeNotificationInTx } from "@/services/notification.service";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
-import type { InboundDelivery, InboundHandler } from "./inbound";
+import { isDm, recordQuestion } from "./admin-thread";
+import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
 import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
 import { slackCompanyUuid, slackSettings } from "./slack-settings";
 
@@ -127,6 +128,24 @@ async function defaultRoute(db: Db, event: InboundDelivery) {
   return { target, agents, text, note, identity };
 }
 
+// A named question can receive replies before any outbound post has subscribed the agent.
+// Recover the original routing from persisted mentions, never from the Slack message text.
+async function questionRoutes(db: Db, companyUuid: string, commentUuids: string[]): Promise<SubscriptionRoute[]> {
+  const [comments, mentions] = await Promise.all([
+    db.comment.findMany({
+      where: { companyUuid, uuid: { in: commentUuids } },
+      select: { uuid: true, targetType: true, targetUuid: true },
+    }),
+    db.mention.findMany({
+      where: { companyUuid, sourceType: "comment", sourceUuid: { in: commentUuids }, mentionedType: "agent" },
+      select: { sourceUuid: true, mentionedUuid: true },
+    }),
+  ]);
+  return comments.flatMap(comment => mentions.filter(mention => mention.sourceUuid === comment.uuid).map(mention => ({
+    companyUuid, agentUuid: mention.mentionedUuid, entityType: comment.targetType, entityUuid: comment.targetUuid,
+  })));
+}
+
 async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: number, adapter: ExternalChannelProvider) {
   const { provider, message } = event;
   const companyUuid = await configuredSlackCompany(db);
@@ -155,8 +174,20 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
   for (const subscription of subscriptions) {
     if (active(subscription.subscribedAt) || active(conversation?.lastActivityAt)) routes.push(subscription);
   }
+  const question = !root && isDm(message) && message.user
+    ? await db.externalInboundEvent.findUnique({
+      where: {
+        provider_channel_ts: { provider, channel, ts: thread }, status: "delivered", thread: "",
+        message: { path: ["user"], equals: message.user },
+      },
+      select: { originalAt: true, commentUuids: true },
+    }) : null;
+  const activeSubscriptions = question ? [...routes] : [];
+  if (question?.commentUuids.length && (active(question.originalAt) || active(conversation?.lastActivityAt))) {
+    routes.push(...await questionRoutes(db, companyUuid, question.commentUuids));
+  }
   let routeLookupFailed = false;
-  if (!root && adapter.ownThreadRoute && +event.receivedAt - Number(thread) * 1_000 <= quietWindowMs) {
+  if (!root && !question && adapter.ownThreadRoute && +event.receivedAt - Number(thread) * 1_000 <= quietWindowMs) {
     const metadata = await adapter.ownThreadRoute({ channel, thread }).catch(error => {
       // Known subscriptions still receive the reply, but uncertain root metadata cannot authorize it.
       if (!routes.length) throw error;
@@ -185,12 +216,32 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
     });
     if (agent && await canReceive(db, group.target, agent.uuid)) group.agents.push(agent);
   }
+  let approvalEntity = rootEntity;
+  if (!rootEntity && !routeLookupFailed && grouped.size === 1) {
+    const [[key, { target }]] = grouped;
+    if (!question) {
+      approvalEntity = key;
+    } else {
+      // A subscription at drain time may postdate this follow-up. Only a prior linked
+      // answer for the surviving item can make the reply eligible for approval.
+      const agentUuids = activeSubscriptions
+        .filter(route => route.entityType === target.type && route.entityUuid === target.uuid)
+        .map(route => route.agentUuid);
+      if (agentUuids.length && await db.externalPost.findFirst({
+        where: {
+          ...where, companyUuid, entityType: target.type, entityUuid: target.uuid,
+          agentUuid: { in: agentUuids }, ts: { gt: thread, lt: message.ts },
+        },
+        select: { ts: true },
+      })) approvalEntity = key;
+    }
+  }
   return {
     matched: routes.length > 0,
-    expired: !routes.length && Boolean((root?.entityType && root.entityUuid) || subscriptions.length),
+    expired: !routes.length && Boolean((root?.entityType && root.entityUuid) || subscriptions.length || question),
     groups: [...grouped.entries()]
       .filter(([, group]) => group.agents.length > 0)
-      .map(([key, group]) => ({ ...group, approvalTarget: rootEntity ? key === rootEntity : !routeLookupFailed && grouped.size === 1 })),
+      .map(([key, group]) => ({ ...group, approvalTarget: key === approvalEntity })),
   };
 }
 
@@ -249,6 +300,17 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
       actorType: "agent", actorUuid: actor.uuid,
     })) });
   }
+  if (info.adminMapped && isDm(event.message) && agents.length) {
+    if (!event.message.thread) {
+      // Replay unanswered threads on reconnect without creating an approval-bearing route.
+      await new InboundQueue(event.provider).subscribe({
+        channel: event.message.channel, thread: event.message.ts,
+      }, db, event.message.originalAt);
+    }
+    for (const agent of agents) {
+      await recordQuestion(db, event, { companyUuid, agentUuid: agent.uuid, entityType: targetType, entityUuid: targetUuid });
+    }
+  }
   const notifications = await Promise.all(agents.map(agent => storeNotificationInTx(db, {
     companyUuid, projectUuid, projectName: project.name,
     entityType: targetType, entityUuid: targetUuid, entityTitle: title,
@@ -256,18 +318,22 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
     actorType: "agent", actorUuid: actor.uuid, actorName,
     action: "mentioned", message: actorName + " mentioned you in an external reply.",
   }, true)));
-  return async () => {
-    comment.publish();
-    await Promise.all(notifications.map(notification => notification?.publish()));
+  return {
+    uuid: comment.uuid,
+    publish: async () => {
+      comment.publish();
+      await Promise.all(notifications.map(notification => notification?.publish()));
+    },
   };
 }
 
 export function createInboundRouter(provider: ExternalChannelProvider, quietWindow: number | (() => number)): InboundHandler {
   return async (event, db) => {
     const { message } = event;
-    const inDm = message.directMessage ?? message.channel.startsWith("D");
+    const inDm = isDm(message);
     const failure = { thread: message.thread, text: ":x: Couldn't send that to Chorus." };
-    const thread = message.thread ? await threadRoutes(db, event, typeof quietWindow === "function" ? quietWindow() : quietWindow, provider) : null;
+    const windowMs = typeof quietWindow === "function" ? quietWindow() : quietWindow;
+    const thread = message.thread ? await threadRoutes(db, event, windowMs, provider) : null;
     const direct = !thread?.matched && inDm ? await defaultRoute(db, event) : null;
     if (!thread?.groups.length && !direct) {
       return { countAsActivity: false, feedback: thread?.matched || inDm ? failure : undefined };
@@ -277,7 +343,7 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
       message.user && provider.userDisplayName?.(message.user).catch(() => undefined),
     ]);
     let deploy = false;
-    const deliveries: Array<() => Promise<void>> = [];
+    const deliveries: Array<{ uuid: string; publish: () => Promise<void> }> = [];
     for (const group of direct ? [direct] : thread?.groups ?? []) {
       const { target, agents } = group;
       const identity = direct ? direct.identity : await resolveIdentity(db, event.provider, target.companyUuid, message.user);
@@ -299,7 +365,12 @@ export function createInboundRouter(provider: ExternalChannelProvider, quietWind
     return {
       // A fallback DM does not renew expired subscriptions on its old thread.
       countAsActivity: !thread?.expired,
-      publish: async () => { await Promise.all(deliveries.map(deliver => deliver())); },
+      // The worker took its reconnect snapshot before recovering this question from DM history.
+      replay: event.late && !message.thread && direct?.identity?.workspaceAdmin && direct.agents.length
+        && +message.originalAt >= +event.receivedAt - windowMs
+        ? { channel: message.channel, thread: message.ts } : undefined,
+      commentUuids: deliveries.map(delivery => delivery.uuid),
+      publish: async () => { await Promise.all(deliveries.map(delivery => delivery.publish())); },
       feedback: deploy ? { thread: message.thread ?? message.ts, text: DEPLOY_REMINDER } : undefined,
     };
   };

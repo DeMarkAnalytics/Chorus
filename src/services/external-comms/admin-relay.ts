@@ -2,6 +2,7 @@ import type { ExternalAdminRelay } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { activeThread } from "./admin-thread";
 import { agentIcon } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
 import { InboundQueue } from "./inbound";
@@ -12,7 +13,6 @@ import { DEPLOY_REMINDER, configuredSlackCompany, findTarget } from "./routing";
 import { slackSettings } from "./slack-settings";
 
 const log = logger.child({ module: "external-admin-relay" });
-const THREAD_WINDOW_MS = 24 * 60 * 60_000;
 const LEASE_MS = 120_000;
 const SEND_BUDGET_MS = 15_000;
 const RETRY_DELAY_MS = 15_000;
@@ -61,14 +61,10 @@ async function threadFor(key: ReturnType<typeof threadKey>) {
   const existing = await prisma.externalAdminThread.findUnique({
     where: { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key },
   });
-  if (!existing) return;
-  const conversation = await prisma.externalConversation.findUnique({
-    where: { provider_channel_thread: { provider: key.provider, channel: key.channel, thread: existing.thread } },
-    select: { lastActivityAt: true },
-  });
-  if (Math.max(+existing.lastSentAt, +(conversation?.lastActivityAt ?? 0)) >= Date.now() - THREAD_WINDOW_MS) {
-    return existing.thread;
-  }
+  return {
+    thread: (await activeThread(prisma, existing))?.thread,
+    questionTs: existing?.questionTs ?? null,
+  };
 }
 
 async function finishRelay(
@@ -76,6 +72,8 @@ async function finishRelay(
   key: ReturnType<typeof threadKey>,
   thread: string | undefined,
   sent: SentMessage,
+  questionTs: string | null,
+  externalUser: string,
 ) {
   await prisma.$transaction(async tx => {
     const completed = await tx.externalAdminRelay.updateMany({ where: lease, data: { nextAttemptAt: null } });
@@ -85,11 +83,20 @@ async function finishRelay(
     const root = thread ?? sent.ts;
     const where = { provider_channel_companyUuid_agentUuid_entityType_entityUuid: key };
     const lastSentAt = new Date(Number(sent.ts) * 1_000);
-    await tx.externalAdminThread.upsert({ where, create: { ...key, thread: root, lastSentAt }, update: {} });
-    // A recovered older send must not replace a newer open thread.
-    await tx.externalAdminThread.updateMany({
-      where: { ...key, lastSentAt: { lt: lastSentAt } }, data: { thread: root, lastSentAt },
-    });
+    if (!thread) {
+      // The question observed before the first send may have changed during send or recovery.
+      await tx.externalAdminThread.upsert({
+        where, create: { ...key, thread: root, lastSentAt, externalUser, questionTs }, update: {},
+      });
+      await tx.externalAdminThread.updateMany({
+        where: { ...key, questionTs, lastSentAt: { lt: lastSentAt } },
+        data: { thread: root, lastSentAt, externalUser },
+      });
+    } else {
+      await tx.externalAdminThread.updateMany({
+        where: { ...key, thread, lastSentAt: { lt: lastSentAt } }, data: { lastSentAt },
+      });
+    }
     const { companyUuid, agentUuid, entityType, entityUuid } = key;
     await new InboundQueue(key.provider).subscribe({
       channel: key.channel, thread: root, route: { companyUuid, agentUuid, entityType, entityUuid },
@@ -117,7 +124,9 @@ async function deliverAdminRelay(
     const channel = job.channel ?? await provider.openDirectMessage(job.externalUser);
     audit.channel = channel;
     const key = threadKey(job, channel, comment);
-    const thread = job.attemptedAt ? job.thread ?? undefined : await threadFor(key);
+    const { thread, questionTs } = job.attemptedAt || job.thread
+      ? { thread: job.thread ?? undefined, questionTs: job.questionTs }
+      : await threadFor(key);
     let sent: SentMessage | undefined;
     if (job.attemptedAt) {
       // A transport failure can follow a successful send. Look up our own receipt before retrying.
@@ -134,7 +143,7 @@ async function deliverAdminRelay(
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       if (!job.attemptedAt) {
         const prepared = await prisma.externalAdminRelay.updateMany({
-          where: lease, data: { channel, thread: thread ?? null, attemptedAt: new Date(Date.now()) },
+          where: lease, data: { channel, thread: thread ?? null, questionTs, attemptedAt: new Date(Date.now()) },
         });
         if (!prepared.count || !current()) return;
       }
@@ -144,11 +153,18 @@ async function deliverAdminRelay(
         ...agentIcon(agent.name),
         text,
         metadata: { type: "chorus_post", payload: { agentUuid, entityType, entityUuid, relayUuid: job.uuid } },
+      }).catch(async error => {
+        // Only a rejected send rules out a receipt. A failed lookup must keep
+        // waiting for recovery, and a deleted root uses the separate reset below.
+        if (thread && !(error instanceof ExternalThreadUnavailable) && provider.isDefinitiveSendRejection?.(error)) {
+          await prisma.externalAdminRelay.updateMany({ where: lease, data: { attemptedAt: null } });
+        }
+        throw error;
       });
     }
     if (sent.channel !== channel) throw new Error("Slack returned a receipt for a different DM channel");
     Object.assign(audit, sent);
-    await finishRelay(lease, key, thread, sent);
+    await finishRelay(lease, key, thread, sent, questionTs, job.externalUser);
     ok = true;
   } finally {
     writeExternalAudit("relay_admin_mention", agentUuid, audit, ok);
@@ -194,8 +210,16 @@ export async function drainAdminRelays(provider: ExternalChannelProvider, curren
             data: { attemptedAt: null, thread: null, nextAttemptAt: new Date() },
           });
           if (pending.count) {
-            await tx.externalAdminThread.deleteMany({
-              where: { provider, companyUuid, channel, agentUuid, entityType, entityUuid, thread },
+            const destination = { provider, companyUuid, channel, agentUuid, entityType, entityUuid, thread };
+            // Slack confirmed the entire root is gone. Keep the latest question timestamp
+            // so a delayed older DM cannot take over while we establish the replacement.
+            await tx.externalAdminThread.updateMany({
+              where: destination, data: { thread: "", lastSentAt: new Date(0) },
+            });
+            // Other answers queued before the definitive error also point at the missing root.
+            await tx.externalAdminRelay.updateMany({
+              where: { ...destination, attemptedAt: null, nextAttemptAt: { not: null } },
+              data: { thread: null, questionTs: null },
             });
           }
           return pending.count > 0;

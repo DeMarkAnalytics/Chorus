@@ -85,6 +85,8 @@ export interface DesignProvider {
   openEmbed?(ctx: ProviderContext, ref: DesignAssetRef): Promise<{ grant: string; expiresAt: Date } | null>;
   renewEmbed?(ctx: ProviderContext, ref: DesignAssetRef, grant: string): Promise<{ expiresAt: Date }>;
   closeEmbed?(ctx: ProviderContext, ref: DesignAssetRef, grant: string): Promise<void>;
+  // Mutable grants must still be safe to disclose before reusing a stored address.
+  canReuseEmbed?(ctx: ProviderContext, ref: DesignAssetRef, grant: string): Promise<boolean>;
   // Construct locally from config and grant, without contacting the provider.
   embedUrl?(ctx: ProviderContext, ref: DesignAssetRef, grant?: string): Promise<string | null>;
   // Pure and secret-free: built from config only.

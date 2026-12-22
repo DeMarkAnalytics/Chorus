@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -170,7 +170,7 @@ describe("DesignsPanel", () => {
       const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" }, { snapshot: [] })], session });
       mount();
       await screen.findByText(/save once to see a preview/);
-      window.dispatchEvent(new Event("focus"));
+      fireEvent.focus(window);
       await screen.findByTitle("Live preview of Checkout flow");
       await user.click(screen.getByRole("button", { name: "Refresh" }));
       await waitFor(() => expect(session).toHaveBeenCalledTimes(3));

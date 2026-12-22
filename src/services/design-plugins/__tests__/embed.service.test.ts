@@ -25,7 +25,7 @@ const nearExpiry = () => new Date(Date.now() + 6 * 86_400_000);
 const secret = "bare-preview-secret";
 
 beforeEach(resetWorld);
-afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("file preview grants", () => {
   it("creates once, reuses, renews within seven days, and closes only after the delete", async () => {
@@ -160,10 +160,58 @@ describe("file preview grants", () => {
     expect(JSON.stringify([links, session, log.mock.calls, vi.mocked(createActivity).mock.calls])).not.toContain(secret);
   });
 
+  it("rechecks the link permission as a guest before giving a cached share to readers or writers", async () => {
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    const provider = getDesignProvider("openpencil")!;
+    const baseUrl = "https://pencil.example/cloud";
+    const workspaceId = "8f59cdc2-f077-4dfa-90df-efb686f9164c";
+    const externalId = "b68eb237-f651-40a7-92e3-4ec3eac8d24d";
+    const shareId = "5753187b-182b-4a0f-a028-06c87ab779cb";
+    const key = "b".repeat(48);
+    await updateProviderConfig(writer, provider.id, { enabled: true, config: { baseUrl, workspaceId } });
+    await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write", expectedBaseUrl: baseUrl });
+    const row = seedLink({ providerId: provider.id, externalId, url: baseUrl + "/documents/" + externalId });
+    const open = vi.spyOn(provider, "openEmbed").mockResolvedValue({
+      grant: shareId + "#" + key, expiresAt: new Date(Date.now() + 15 * 86400000),
+    });
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+    const reader = { ...user, actorUuid: "new-reader", designer: false };
+    const embedUrl = baseUrl + "/embed/share/" + shareId + "#" + key;
+    expect(await openSession(user, row.uuid)).toMatchObject({ embedUrl });
+    const resolve = (linkPermission?: string, documentId = externalId) =>
+      fetchMock.mockResolvedValueOnce(Response.json({ resolution: { documentId, permission: "view", linkPermission } }));
+    resolve("view");
+    expect(await readPreview(reader, row.uuid)).toMatchObject({ embedUrl });
+    // On an edit link Cloud can still limit anonymous guests to view.
+    for (const check of [() => resolve("edit"), () => resolve(), () => resolve("view", workspaceId),
+      () => fetchMock.mockRejectedValueOnce(new Error(key)), () => fetchMock.mockResolvedValueOnce(new Response(key, { status: 404 }))]) {
+      check();
+      expect(await readPreview(reader, row.uuid)).toEqual({ embedUrl: null, embedReason: "failed" });
+    }
+    resolve("edit");
+    expect(await openSession(user, row.uuid)).toMatchObject({ embedUrl: null, embedReason: "failed" });
+    row.embedGrantExpiresAt = nearExpiry();
+    vi.spyOn(provider, "renewEmbed").mockRejectedValue(new Error("offline"));
+    resolve("edit");
+    expect(await openSession(user, row.uuid)).toMatchObject({ embedUrl: null, embedReason: "failed" });
+    resolve("view");
+    expect(await openSession(user, row.uuid)).toMatchObject({ embedUrl });
+    expect(open).toHaveBeenCalledOnce();
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url).toBe(baseUrl + "/api/shares/" + shareId + "/resolve");
+      expect(init).toMatchObject({ method: "POST", redirect: "error", cache: "no-store", body: JSON.stringify({ secret: key }) });
+      expect(new Headers(init?.headers).has("authorization")).toBe(false);
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain(key);
+  });
+
   it("binds the OpenPencil iframe origin to the grant configuration for both user routes", async () => {
     vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
     const origin = "https://pencil.example:8640";
     const provider = getDesignProvider("openpencil")!;
+    vi.spyOn(provider, "canReuseEmbed").mockResolvedValue(true);
     const workspaceId = "8f59cdc2-f077-4dfa-90df-efb686f9164c";
     await updateProviderConfig(writer, provider.id, { enabled: true, config: { baseUrl: origin + "/cloud", workspaceId } });
     await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write", expectedBaseUrl: origin + "/cloud" });
@@ -189,6 +237,7 @@ describe("file preview grants", () => {
     vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
     const provider = getDesignProvider("openpencil")!;
     const baseUrl = "https://pencil.example/cloud";
+    vi.spyOn(provider, "canReuseEmbed").mockResolvedValue(true);
     const config = { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" };
     await updateProviderConfig(writer, provider.id, { enabled: true, config });
     await setOwnCredential(writer, provider.id, { token: "design-token", scope: "write", expectedBaseUrl: baseUrl });
@@ -247,6 +296,38 @@ describe("file preview grants", () => {
     finish();
     await session;
     expect(close).toHaveBeenCalledWith(expect.anything(), expect.anything(), secret);
+  });
+
+  it("does not restart a stalled cached permission check after the writer timeout", async () => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    await openSession(user, row.uuid);
+    const check = vi.fn(() => new Promise<boolean>(() => {}));
+    fake.canReuseEmbed = check;
+    vi.useFakeTimers();
+    const session = openSession(user, row.uuid);
+    await vi.advanceTimersByTimeAsync(DESIGN_PROVIDER_TIMEOUT_MS + 1);
+    expect(check).toHaveBeenCalledOnce();
+    expect(await session).toMatchObject({ embedUrl: null, embedReason: "failed" });
+  });
+
+  it("still checks the cached grant once if a renewal rejects on cancellation", async () => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    await openSession(user, row.uuid);
+    row.embedGrantExpiresAt = nearExpiry();
+    const check = vi.fn().mockResolvedValue(true);
+    fake.canReuseEmbed = check;
+    vi.spyOn(fake, "renewEmbed").mockImplementation(({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }));
+    vi.useFakeTimers();
+    const session = openSession(user, row.uuid);
+    await vi.advanceTimersByTimeAsync(DESIGN_PROVIDER_TIMEOUT_MS + 1);
+    expect(check).toHaveBeenCalledOnce();
+    expect(await session).toMatchObject({ embedAvailable: true });
   });
 
   it.each(["create", "renew"])("recovers only a live grant on %s timeout and cleans up late results", async (operation) => {

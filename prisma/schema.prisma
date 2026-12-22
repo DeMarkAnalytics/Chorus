@@ -1327,6 +1327,7 @@ model ExternalInboundEvent {
 
   retryAt DateTime?
 
+  commentUuids    String[] @default([])
   feedbackText    String?
   feedbackThread  String?
   feedbackRetryAt DateTime?
@@ -1334,6 +1335,7 @@ model ExternalInboundEvent {
   @@id([provider, channel, ts])
   @@index([provider, status, channel, thread, originalAt, ts])
   @@index([provider, feedbackRetryAt])
+  @@index([commentUuids], type: Gin)
 }
 
 model ExternalConversation {
@@ -1397,7 +1399,10 @@ model ExternalAdminThread {
   entityUuid  String
   thread      String
   lastSentAt  DateTime
+  questionTs  String?
+  externalUser String?
 
+  @@index([provider, companyUuid, externalUser, agentUuid, entityType, entityUuid], map: "ExternalAdminThread_recipient_idx")
   @@id([provider, channel, companyUuid, agentUuid, entityType, entityUuid])
 }
 
@@ -1418,6 +1423,7 @@ model ExternalAdminRelay {
   attemptedAt   DateTime?
   channel       String?
   thread        String?
+  questionTs    String?
 
   @@unique([provider, commentUuid, userUuid])
   @@index([provider, nextAttemptAt, position])
