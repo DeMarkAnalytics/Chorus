@@ -14,9 +14,9 @@ export function isWorkspaceAdmin(auth: AuthContext): auth is UserAuthContext & {
   return auth.type === "user" && (auth as UserAuthContext).workspaceAdmin === true;
 }
 
-export function requireWorkspaceAdmin(auth: AuthContext): asserts auth is UserAuthContext & { workspaceAdmin: true } {
+export function requireWorkspaceAdmin(auth: AuthContext, details?: unknown): asserts auth is UserAuthContext & { workspaceAdmin: true } {
   if (!isWorkspaceAdmin(auth)) {
-    throw new ApiError("FORBIDDEN", "Workspace admin access required", 403);
+    throw new ApiError("FORBIDDEN", "Workspace admin access required", 403, details);
   }
 }
 
