@@ -2,7 +2,7 @@
 // which frame shows at a time, and the characters.json contract written by scripts/iso-assets/render-characters.mjs.
 
 import type { AgentActivity } from "@/lib/agent-activity";
-import type { Facing8 } from "@/lib/iso/path";
+import { headingFromGrid, type Facing8 } from "@/lib/iso/path";
 
 export const CHARACTER_VIEWS = ["S", "SE", "E", "NE", "N"] as const;
 export type CharacterView = (typeof CHARACTER_VIEWS)[number];
@@ -61,20 +61,9 @@ export function facingView(facing: Facing8): { view: CharacterView; flip: boolea
   }
 }
 
-// Octants counter-clockwise from +gx (gx grows down-right on screen, gy down-left), matching path.ts MOVES.
-const GRID_OCTANTS: readonly Facing8[] = ["se", "s", "sw", "w", "nw", "n", "ne", "e"];
-
-/**
- * Quantize a walk vector in grid metres into one of 8 facings; null for a zero vector.
- *
- * The atlas views face along the world tile axes (SE and NE are the +gx and -gy directions, which run about 26.6°
- * off horizontal on screen), so the octants are equal 45° sectors in the grid plane, not on screen.
- */
-export function headingFromGrid(dgx: number, dgy: number): Facing8 | null {
-  if (!Number.isFinite(dgx) || !Number.isFinite(dgy) || (dgx === 0 && dgy === 0)) return null;
-  const turns = Math.atan2(dgy, dgx) / (Math.PI / 4);
-  return GRID_OCTANTS[((Math.round(turns) % 8) + 8) % 8];
-}
+// The atlas views face along the world tile axes (SE and NE are the +gx and -gy directions, about 26.6° off horizontal
+// on screen), so headings are quantized in the grid plane (path.ts headingFromGrid), not on screen.
+export { headingFromGrid };
 
 /** Quantize a screen-space walk vector (`atan2(dy, dx)` in CSS px) by unprojecting it onto the floor first. */
 export function headingFromScreen(dx: number, dy: number): Facing8 | null {

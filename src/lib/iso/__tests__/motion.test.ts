@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildLayout, navGridFromLayout, tileCentre } from "@/lib/iso/layout";
 import { IsoMotion, STEP_MS, TILES_PER_SECOND, type MotionTarget } from "@/lib/iso/motion";
-import { MOVES, createNavGrid, tileKey } from "@/lib/iso/path";
-import { headingFromGrid } from "@/lib/iso/characters";
+import { MOVES, createNavGrid, headingFromGrid, tileKey } from "@/lib/iso/path";
 
 const layout = buildLayout(20);
 const nav = navGridFromLayout(layout);

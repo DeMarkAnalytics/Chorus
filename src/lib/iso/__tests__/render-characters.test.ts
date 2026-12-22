@@ -112,6 +112,21 @@ describe("drawItems with character atlases", () => {
     expect(homeBottom("b")).toBeCloseTo(head(agents[1], CLIP_HEAD_M.play) - 3, 3);
   });
 
+  it("reuses a given tag placement instead of placing the tags again", async () => {
+    const { assets } = await makeAssets("ok");
+    const agents = [agentItem(pose("a", 2.5, 5.5), "Ann", 1, "working"), agentItem(pose("b", 3.5, 5.5), "Bo", 1, "idle")];
+    const layout = buildLayout(agents.length);
+    const view = fitScene(layout.bounds, 1200);
+    const order = mergeDrawables(buildStatics(layout), agents);
+    const first = drawItems({ ctx: sceneCtx().ctx, layout, labels, view, dpr: 1, assets, order, selected: new Set(), now: 0 });
+    const get = vi.spyOn(assets.actors, "get");
+    const again = drawItems({ ctx: sceneCtx().ctx, layout, labels, view, dpr: 1, assets, order, selected: new Set(), now: 500, tags: first });
+    expect(again).toBe(first);
+    // Characters are fetched for the new clip frame; name tags are not looked up again.
+    expect(get.mock.calls.filter((c) => c[0] === "nametag")).toHaveLength(0);
+    expect(get.mock.calls.filter((c) => c[0] === "character")).toHaveLength(2);
+  });
+
   it("mirrors SW, W and NW about the anchor and draws the other headings unmirrored", async () => {
     const { assets } = await makeAssets("ok");
     for (const facing of ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const) {

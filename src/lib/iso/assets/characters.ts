@@ -15,6 +15,12 @@ export const TINT_CACHE_BYTES = 96 * 1024 * 1024;
 const DEFAULT_TINT = "#9aa0a6";
 const HEX = /^#[0-9a-f]{6}$/i;
 
+/** Resolve once an image element is decoded; other image sources (bitmaps, canvases) are ready as they are. */
+function decoded(img: CanvasImageSource, timeoutMs: number): Promise<void> {
+  const decode = (img as Partial<HTMLImageElement>).decode;
+  return typeof decode === "function" ? withTimeout(decode.call(img as HTMLImageElement), timeoutMs) : Promise.resolve();
+}
+
 export type CharacterStatus = "idle" | "loading" | "ready" | "failed";
 
 export interface CharacterProviderOptions {
@@ -98,6 +104,8 @@ export class CharacterProvider implements AssetProvider {
       const sheet = parseCharacterSheet(await withTimeout(this.fetchJson(this.url), this.timeoutMs));
       const dir = this.url.slice(0, this.url.lastIndexOf("/") + 1);
       const [base, mask] = await Promise.all([sheet.image, sheet.mask].map((f) => withTimeout(this.loadImage(dir + f), this.timeoutMs)));
+      // Decode both 4032 x 3894 atlases off the frame: otherwise the first strip build decodes them inside a frame.
+      await Promise.all([base, mask].map((img) => decoded(img, this.timeoutMs)));
       this.sheet = sheet;
       this.base = base;
       this.mask = mask;

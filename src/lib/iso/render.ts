@@ -254,6 +254,8 @@ interface FrameInput {
   selected: ReadonlySet<string>;
   // Clock for character clips (ms); a still scene (reduced motion) passes undefined and holds each clip's first frame.
   now?: number;
+  // Name tag placement from an earlier frame with the same agents, poses and labels, to reuse instead of re-placing.
+  tags?: Map<string, PlacedTag>;
 }
 
 // Agents do not animate in lockstep: each clip starts at an offset from the agent's key.
@@ -279,7 +281,7 @@ function drawLeaders(ctx: CanvasRenderingContext2D, tags: Iterable<PlacedTag>): 
  * Walls, props, agents, name tags, then zone labels above everything. The floor is drawn by the caller.
  * Returns each agent's name tag rectangle as drawn, so hit tests target exactly what is on screen.
  */
-export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now }: FrameInput): Map<string, PlacedTag> {
+export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now, tags }: FrameInput): Map<string, PlacedTag> {
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
   const heads = new Map<string, number>();
@@ -294,8 +296,7 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
     drawSprite(ctx, assets.props.get(item.assetId, item.facing, spriteDpr), at.sx, at.sy, scale);
   }
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
-  const agents = order.filter((item): item is AgentItem => item.kind === "agent");
-  const placed = placeNameTags(agents, view, assets.actors, dpr, boxes, heads);
+  const placed = tags ?? placeNameTags(order.filter((item): item is AgentItem => item.kind === "agent"), view, assets.actors, dpr, boxes, heads);
   drawLeaders(ctx, placed.values());
   for (const { sprite, rect } of placed.values()) ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
   drawZoneLabels(ctx, boxes);

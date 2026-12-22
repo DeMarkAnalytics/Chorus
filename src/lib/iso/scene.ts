@@ -32,18 +32,26 @@ export const AGENT_HEIGHT_M = 1.2;
 // Screen px per metre of height at DPR 1 and scene scale 1.
 const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
 // Where the character stands in its sprite frame, relative to the base centre, at DPR 1 and scene scale 1.
-// Sized for the atlas character (the taller of the two), so a click on its head or shoulders lands.
-const SPRITE_HALF_WIDTH = 40;
-const SPRITE_TOP = CHARACTER_HEAD_M * PX_PER_M_HEIGHT + 8;
+// Where the drawn character stands in its frame: the 2D placeholder block, or the taller atlas character once loaded.
+// Click bounds follow what is drawn, so a fallback agent does not take clicks meant for what stands behind it.
+const PLACEHOLDER_HALF_WIDTH = 26;
+const ATLAS_HALF_WIDTH = 40;
+const spriteTop = (atlas: boolean) => (atlas ? CHARACTER_HEAD_M : AGENT_HEIGHT_M) * PX_PER_M_HEIGHT + 8;
 // A click target never shrinks below this many screen px, however far the scene is scaled down.
 const MIN_HIT_HALF_WIDTH_PX = 12;
 const MIN_HIT_HEIGHT_PX = 36;
 
-/** Click bounds of an agent at scene scale `scale`: the sprite's, widened to the minimum target size. */
-export function agentHitBounds(scale: number): SpriteBounds {
+/** Height in CSS px of the atlas character drawn at scene scale `scale`. */
+export const characterHeightPx = (scale: number): number => CHARACTER_HEAD_M * PX_PER_M_HEIGHT * scale;
+
+/**
+ * Click bounds of an agent at scene scale `scale`: the drawn sprite's (`atlas` for the character atlases, else the 2D
+ * placeholder), widened to the minimum target size.
+ */
+export function agentHitBounds(scale: number, atlas = false): SpriteBounds {
   const k = scale > 0 ? scale : 1;
-  const half = Math.max(SPRITE_HALF_WIDTH, MIN_HIT_HALF_WIDTH_PX / k);
-  return { left: -half, right: half, top: -Math.max(SPRITE_TOP, MIN_HIT_HEIGHT_PX / k), bottom: 8 };
+  const half = Math.max(atlas ? ATLAS_HALF_WIDTH : PLACEHOLDER_HALF_WIDTH, MIN_HIT_HALF_WIDTH_PX / k);
+  return { left: -half, right: half, top: -Math.max(spriteTop(atlas), MIN_HIT_HEIGHT_PX / k), bottom: 8 };
 }
 
 // Seats are modelled with their back toward +gy at facing 0; the layout seats agents facing -gy, so turn them half way round.
@@ -75,8 +83,8 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
 
-export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: AgentActivity): AgentItem {
-  return { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale) };
+export function agentItem(pose: AgentPose, name = "", scale = 1, activity?: AgentActivity, atlas = false): AgentItem {
+  return { id: pose.key, kind: "agent", pose, name, activity, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale, atlas) };
 }
 
 // Space the scene needs around the floor diamond: walls and tall props rise above its back edges.

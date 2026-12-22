@@ -1,8 +1,7 @@
 // Walking for the iso scene: an agent whose slot changes follows a tile path to the new slot, then takes the slot's pose.
 
 import { tileCentre } from "@/lib/iso/layout";
-import { findPath, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
-import { headingFromGrid } from "@/lib/iso/characters";
+import { findPath, headingFromGrid, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
 
 export interface MotionTarget {
   key: string;

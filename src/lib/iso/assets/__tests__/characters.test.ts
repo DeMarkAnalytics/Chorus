@@ -105,6 +105,28 @@ describe("CharacterProvider loading", () => {
     expect(onWarn.mock.calls[0][0]).toMatch(/2D sprites/);
   });
 
+  it("decodes both atlases before reporting ready, so the first strip build does not decode inside a frame", async () => {
+    const order: string[] = [];
+    const img = (name: string) => ({ decode: () => (order.push(`decode ${name}`), Promise.resolve()) }) as unknown as CanvasImageSource;
+    const base = img("base");
+    const mask = img("mask");
+    const { provider } = setup({ loadImage: async (u: string) => (u.endsWith("mask.png") ? mask : base) });
+    const loading = provider.load();
+    expect(provider.status).toBe("loading");
+    await loading;
+    expect(order.sort()).toEqual(["decode base", "decode mask"]);
+    expect(provider.status).toBe("ready");
+  });
+
+  it("falls back and warns once when an atlas fails to decode", async () => {
+    const bad = { decode: () => Promise.reject(new Error("EncodingError")) } as unknown as CanvasImageSource;
+    const { provider, onWarn } = setup({ loadImage: async () => bad });
+    await provider.load();
+    expect(provider.status).toBe("failed");
+    expect(provider.get("character", "s", 1, { clip: "walk" })).toBe(FALLBACK_SPRITE);
+    expect(onWarn).toHaveBeenCalledTimes(1);
+  });
+
   it("falls back and warns once when tinting itself fails (no 2D context)", async () => {
     const { provider, onWarn } = setup({ createCanvas: (() => ({ getContext: () => null })) as unknown as CanvasFactory });
     await provider.load();
