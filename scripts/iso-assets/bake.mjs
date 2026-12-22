@@ -79,7 +79,7 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
       try { stats = glbStats(await io.readBinary(new Uint8Array(glb))); } catch (err) { throw new Error(`${id}.glb does not parse (${err.message})`); }
       const over = capProblems({ bytes: glb.length, ...stats });
       if (over.length) throw new Error(`${id}: ${over.join('; ')}`);
-      const frames = new Map((await page.evaluate((job) => window.iso.bakeAsset(job), { id, glbUrl: `/glb/${id}.glb`, frame, facings: FACINGS, dprs: DPRS, keepForSheet: Boolean(sheetPath) })).map((f) => [frameKey(f.deg, f.dpr), f]));
+      const frames = new Map((await page.evaluate((job) => window.iso.bakeAsset(job), { id, glbUrl: `/glb/${id}.glb`, frame, mountHeightM: entry.mountHeightM, facings: FACINGS, dprs: DPRS, keepForSheet: Boolean(sheetPath) })).map((f) => [frameKey(f.deg, f.dpr), f]));
       rmSync(join(outDir, id), { recursive: true, force: true });
       mkdirSync(join(outDir, id), { recursive: true });
       const out = {};
@@ -90,7 +90,7 @@ export async function bakeProps({ assetsDir = DEFAULT_ASSETS_DIR, outDir = DEFAU
         writeFileSync(join(outDir, s.src), png);
         out[s.key] = { src: s.src, w: s.w, h: s.h, anchor: s.anchor, bytes: png.length, sha256: sha256(png) };
       }
-      sprites.props[id] = { footprint: entry.footprint, glb: sha256(glb), frames: out };
+      sprites.props[id] = { footprint: entry.footprint, mountHeightM: entry.mountHeightM, glb: sha256(glb), frames: out };
       log(`${id}: ${Object.keys(out).length} sprites`);
     }
     writeJson(join(outDir, 'sprites.json'), sprites);
