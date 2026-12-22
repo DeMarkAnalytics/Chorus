@@ -1,0 +1,2258 @@
+{
+  "version": 1,
+  "camera": {
+    "elevation": 30,
+    "yaw": 45,
+    "pxPerMetre": 180
+  },
+  "dprs": [
+    1,
+    2
+  ],
+  "facings": [
+    0,
+    90,
+    180,
+    270
+  ],
+  "props": {
+    "arcade-a": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "597a89bd38c0b898ec39716a607de0fb7da7bf21e9d3d5e6e93d6bd3dbb91d99",
+      "frames": {
+        "0@1": {
+          "src": "arcade-a/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 37187,
+          "sha256": "6c0e9d94985286c1a2053429a5e06866facb06c6d1ff1fe3f7de44e3a515a06b"
+        },
+        "90@1": {
+          "src": "arcade-a/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 35423,
+          "sha256": "ede3adc39c47efcbd2f478343783fbe2d594986b276c475174ba63d264296453"
+        },
+        "180@1": {
+          "src": "arcade-a/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 28583,
+          "sha256": "b65fb1e5a8f8b1fec29df62f7be2e869de1f758299ded10a5ce2fbc70f2f31a1"
+        },
+        "270@1": {
+          "src": "arcade-a/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 31293,
+          "sha256": "b63d29e46c0adcc6c63c4b8b2f25cc79c5e78b4f61bbe9a0dbf4a28368c3c165"
+        },
+        "0@2": {
+          "src": "arcade-a/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 107141,
+          "sha256": "d536295f0a90f3e4e1f89ae8175eb2e4773f093e7e89e86c960fbb5b18b5e284"
+        },
+        "90@2": {
+          "src": "arcade-a/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 102984,
+          "sha256": "00bf96871f3b4379c02a5e304cafe9ba75edf918d8372d17afaeb2fd9214393c"
+        },
+        "180@2": {
+          "src": "arcade-a/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 83400,
+          "sha256": "b0c7797b68b742a00e4836fa9edf1e78a70bdfe14b7d2cf784a7d78cd756dd65"
+        },
+        "270@2": {
+          "src": "arcade-a/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 87989,
+          "sha256": "8b0b92a36eefd08ba751c368f49f26602c044b0baf0bcbdc9d5b36a111789b0b"
+        }
+      }
+    },
+    "arcade-b": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "7b76e8f34adb3bdf8b6765efd5e37cd9b0fff7014fc8fe286b855c7d345c2324",
+      "frames": {
+        "0@1": {
+          "src": "arcade-b/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 42206,
+          "sha256": "c861a5c5707a096d9a8d7b867c8c045a117632c77b75c81513d23f26f7c68a4c"
+        },
+        "90@1": {
+          "src": "arcade-b/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 40621,
+          "sha256": "0ad6e251c95f0f293d306b4d13e0a800e9927854272ad215dc4418a7e2d81543"
+        },
+        "180@1": {
+          "src": "arcade-b/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 25965,
+          "sha256": "eed4fb2f22c4d207524a124f1a1643c83a1efe9bf7ba88d0cb8acb7e89ee3b5d"
+        },
+        "270@1": {
+          "src": "arcade-b/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 26453,
+          "sha256": "fc3e6db4f4ef827d1346aefc71284efa42e11355ab1cbbe108d96a58b46e86fa"
+        },
+        "0@2": {
+          "src": "arcade-b/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 124585,
+          "sha256": "9be8f0a7438f24c56d89898bc6bbfb547b21132d79518dc8e12441189432a721"
+        },
+        "90@2": {
+          "src": "arcade-b/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 118168,
+          "sha256": "89d4b9a12d7036b91e1accc39804fe89b139f03cafa7a8ce238a1b0a2995b121"
+        },
+        "180@2": {
+          "src": "arcade-b/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 72029,
+          "sha256": "6354ddc7dbc3c19c2aa1d36dab430182b18f5eea57821d0d6eca9f73142db1aa"
+        },
+        "270@2": {
+          "src": "arcade-b/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 75064,
+          "sha256": "4ecb8a0fa0813fe15ea2dc513e87cb169ebbc27edcd34d57f75ea65906a97da1"
+        }
+      }
+    },
+    "arcade-c": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "35a15cdfda726d4b40495f8e1e0a6a9b1601b176663bf479de48649abc821a2f",
+      "frames": {
+        "0@1": {
+          "src": "arcade-c/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 32037,
+          "sha256": "8bb7b0fa459cea95cf5088e89b7cded2c684c441f89b934b1211cf6f82d28216"
+        },
+        "90@1": {
+          "src": "arcade-c/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 34068,
+          "sha256": "1981c4e86ec510a94db72dce563867839867112246ded521d390e39a414e51e3"
+        },
+        "180@1": {
+          "src": "arcade-c/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 22742,
+          "sha256": "e831ee1e530805813cf3cf3d7e8e2ce63d004a1c66623f40fe8b49acb7d16fe3"
+        },
+        "270@1": {
+          "src": "arcade-c/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 20969,
+          "sha256": "492be2d5537e6bf51ce043d134b3e59512c32d585f40aff6af8f0064f0095ca6"
+        },
+        "0@2": {
+          "src": "arcade-c/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 92872,
+          "sha256": "8485d7e004a9dd0337ca568fa65326b55875c449a7ca7d69ad0e0be7ced65cc2"
+        },
+        "90@2": {
+          "src": "arcade-c/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 95631,
+          "sha256": "e0851b2a177c68f014c2bb4f437b397016e21e7ebc528d34ff9d38115b47f11a"
+        },
+        "180@2": {
+          "src": "arcade-c/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 62467,
+          "sha256": "67780a8fc504a8fe52b34e90200d1d4ee3d9112e82acc572c0e07be78db562c6"
+        },
+        "270@2": {
+          "src": "arcade-c/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 56981,
+          "sha256": "7349bfd593130382a7b5af505c23521c6d88c7e5c94abe5305a2620269411e13"
+        }
+      }
+    },
+    "board-a": {
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "glb": "7d2bb898913cb8fc1801034b457fe2a47014f34651aadf1a6cff47d0145aa0a7",
+      "frames": {
+        "0@1": {
+          "src": "board-a/0@1x.png",
+          "w": 384,
+          "h": 512,
+          "anchor": {
+            "x": 192,
+            "y": 416
+          },
+          "bytes": 33944,
+          "sha256": "070cdbad19243f9e5548bbc278b62e28b56d54a787113cce2e36119c9d84839d"
+        },
+        "90@1": {
+          "src": "board-a/90@1x.png",
+          "w": 384,
+          "h": 512,
+          "anchor": {
+            "x": 192,
+            "y": 416
+          },
+          "bytes": 30437,
+          "sha256": "1d8c98a883a06f688fa1ec08b4adbdffb1eece1866506fa244ac19f1ef9b095c"
+        },
+        "180@1": {
+          "src": "board-a/180@1x.png",
+          "w": 384,
+          "h": 512,
+          "anchor": {
+            "x": 192,
+            "y": 416
+          },
+          "bytes": 35165,
+          "sha256": "604029aa16988517afe4335fd32502cd3444255f459b7d04b50a20735eedd95a"
+        },
+        "270@1": {
+          "src": "board-a/270@1x.png",
+          "w": 384,
+          "h": 512,
+          "anchor": {
+            "x": 192,
+            "y": 416
+          },
+          "bytes": 32358,
+          "sha256": "1e0b19898fb07324005e870f4e43baa489d060814e4de2d0068d269704b9faeb"
+        },
+        "0@2": {
+          "src": "board-a/0@2x.png",
+          "w": 768,
+          "h": 1024,
+          "anchor": {
+            "x": 384,
+            "y": 832
+          },
+          "bytes": 107947,
+          "sha256": "e77fe4a16af54213fa9815e9546a3807021d8fab07fda09b0f9bca69bf877e47"
+        },
+        "90@2": {
+          "src": "board-a/90@2x.png",
+          "w": 768,
+          "h": 1024,
+          "anchor": {
+            "x": 384,
+            "y": 832
+          },
+          "bytes": 97424,
+          "sha256": "46ace7049d3e9cbfba07ea8c84c04bca92c99c46dee9249a980f763767484730"
+        },
+        "180@2": {
+          "src": "board-a/180@2x.png",
+          "w": 768,
+          "h": 1024,
+          "anchor": {
+            "x": 384,
+            "y": 832
+          },
+          "bytes": 114756,
+          "sha256": "89471902a34f77837fac46227c141131e1fa0d7ae3083a704e37df50034bec77"
+        },
+        "270@2": {
+          "src": "board-a/270@2x.png",
+          "w": 768,
+          "h": 1024,
+          "anchor": {
+            "x": 384,
+            "y": 832
+          },
+          "bytes": 104378,
+          "sha256": "91c58f8a40cc6be2daa693b917afbdd01ef663ca29afe81f3127a522567fcf59"
+        }
+      }
+    },
+    "board-b": {
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "glb": "6b711d77c5217421820c9662e72f6b1d3f622e6bab89aacb25f585537c77b602",
+      "frames": {
+        "0@1": {
+          "src": "board-b/0@1x.png",
+          "w": 384,
+          "h": 512,
+          "anchor": {
+            "x": 192,
+            "y": 416
+          },
+          "bytes": 58063,
+          "sha256": "fb11a43fa42b366a6d2d0ccc10f5740b7f68c671eeb02b627ae79d3498f00f1f"
+        },
+        "90@1": {
+          "src": "board-b/90@1x.png",
+          "w": 384,
+          "h": 512,
+          "anchor": {
+            "x": 192,
+            "y": 416
+          },
+          "bytes": 52581,
+          "sha256": "f46fb10b35568a10951573c53ba98692e8046472a9403491200ca25f2ba537ab"
+        },
+        "180@1": {
+          "src": "board-b/180@1x.png",
+          "w": 384,
+          "h": 512,
+          "anchor": {
+            "x": 192,
+            "y": 416
+          },
+          "bytes": 53971,
+          "sha256": "fe148c69bffd08c19e5f9bfcd579ac6803e46807f53d311350482989f01c28c8"
+        },
+        "270@1": {
+          "src": "board-b/270@1x.png",
+          "w": 384,
+          "h": 512,
+          "anchor": {
+            "x": 192,
+            "y": 416
+          },
+          "bytes": 46344,
+          "sha256": "a4c65f8772bdba17fe83c7b9c2d30ab15f530c393a0ae12fe3d153b23f91c76d"
+        },
+        "0@2": {
+          "src": "board-b/0@2x.png",
+          "w": 768,
+          "h": 1024,
+          "anchor": {
+            "x": 384,
+            "y": 832
+          },
+          "bytes": 198362,
+          "sha256": "29a92ad0f2d15bf07218f28e291cf1003bbf00ba8f468e16a108216562fcc205"
+        },
+        "90@2": {
+          "src": "board-b/90@2x.png",
+          "w": 768,
+          "h": 1024,
+          "anchor": {
+            "x": 384,
+            "y": 832
+          },
+          "bytes": 185119,
+          "sha256": "dd5a2c3655bed5c1ad80c48803601c352f7202830e3a707c8d17e45c6a8a33d4"
+        },
+        "180@2": {
+          "src": "board-b/180@2x.png",
+          "w": 768,
+          "h": 1024,
+          "anchor": {
+            "x": 384,
+            "y": 832
+          },
+          "bytes": 183845,
+          "sha256": "debb5c84d992ac78b947a99397d157ea6374e977ccc2050407d2f212f978d488"
+        },
+        "270@2": {
+          "src": "board-b/270@2x.png",
+          "w": 768,
+          "h": 1024,
+          "anchor": {
+            "x": 384,
+            "y": 832
+          },
+          "bytes": 166320,
+          "sha256": "114b8ab7249bd6db992bdce30ea6d6d68687175843176198aa46a0a804a0dd12"
+        }
+      }
+    },
+    "chair-a": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "d823ed1059696f4fd6eb4b964d2851d1a918cd8efca273efbeca0ead8c1d4ce6",
+      "frames": {
+        "0@1": {
+          "src": "chair-a/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 16091,
+          "sha256": "bf8ed33cbf03d1b492252c004ebd1fb8129a3f2489e537368731b9e720e428b9"
+        },
+        "90@1": {
+          "src": "chair-a/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 15878,
+          "sha256": "f3379b39e073561c510ecb2f2db361bd39f67d59cf8c62a3f9ebbcd948826d80"
+        },
+        "180@1": {
+          "src": "chair-a/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 12507,
+          "sha256": "c945b806981b3d0d6709aed70044cf8b335c6de92a60f1164b37c1c56928e212"
+        },
+        "270@1": {
+          "src": "chair-a/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 11745,
+          "sha256": "514aa65e4a66f59996be74f439c6e5ffea3508b88f255e6917c9beb3a87918e4"
+        },
+        "0@2": {
+          "src": "chair-a/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 54264,
+          "sha256": "b7803ef8c8e657a6ba918605daf865a5e8f15cd1504ee08e5dd065f0b00e87fc"
+        },
+        "90@2": {
+          "src": "chair-a/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 53953,
+          "sha256": "ee9b381bfdd47826f89cbb164cb655da17d36a76f497087c094e516f32417e6e"
+        },
+        "180@2": {
+          "src": "chair-a/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 38918,
+          "sha256": "50abd9e693d737586b39a97ffa913011f9749f52bcb5be3022d35aff1fe2807d"
+        },
+        "270@2": {
+          "src": "chair-a/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 37679,
+          "sha256": "908da7b06cfcc89bd7963417e676ebb4ca1b4778c0e7f89ba5768a4cd5adcdf9"
+        }
+      }
+    },
+    "chair-b": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "9e484e48f7d44a69ae640542ace530632eaabb23dccd88faa94db8421231ec38",
+      "frames": {
+        "0@1": {
+          "src": "chair-b/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 18159,
+          "sha256": "e389aa07873dc3e4531f3cd73df47138b2af363f4660be04c232072bdee9bc33"
+        },
+        "90@1": {
+          "src": "chair-b/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 17912,
+          "sha256": "16fad792995431b392503ff8cd916a3c6242cfae7002e97910c8378acfa8eef4"
+        },
+        "180@1": {
+          "src": "chair-b/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 16296,
+          "sha256": "b06a9c5f982af91c57eb5ad49161412f90becddecaa8b2c2bcf84f7c57c0cde4"
+        },
+        "270@1": {
+          "src": "chair-b/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 15623,
+          "sha256": "8fc1f8b54db1da4a5cc188943c5eae41475fa0edc014e2c6678b31840e4786c2"
+        },
+        "0@2": {
+          "src": "chair-b/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 59861,
+          "sha256": "004d0337a215b93a77c71440e8692054c76e461dce06500d2ad5876f64735308"
+        },
+        "90@2": {
+          "src": "chair-b/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 59225,
+          "sha256": "43cae85c3d75a6c72993fd027442c49e1d3c5e77698bfd76b1ca3d85c1d8c7ae"
+        },
+        "180@2": {
+          "src": "chair-b/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 50255,
+          "sha256": "283dae3d9f727bbca00195a6c2d810b9269716247cc28ed3dfa2c70d4fd261c4"
+        },
+        "270@2": {
+          "src": "chair-b/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 47642,
+          "sha256": "fa28ddd8d6e8ba7dd363716306a33617a5f503fae15d7f64e7e8d6c6c8c4933c"
+        }
+      }
+    },
+    "clock": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "mountHeightM": 1.8,
+      "glb": "e9310be80ba2f81b41e94467bc09dfe26f0f76b8a72ee464e5180bb5067dba28",
+      "frames": {
+        "0@1": {
+          "src": "clock/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 6789,
+          "sha256": "1927caa89004e36067049a61fe180b11306e0465798cf84a538df09d160b375b"
+        },
+        "90@1": {
+          "src": "clock/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 6751,
+          "sha256": "5f68943557e8219402a31a23368b4f85455468d57953ac7723f4f047ab0a2237"
+        },
+        "180@1": {
+          "src": "clock/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 3292,
+          "sha256": "5899db7d457e8557e2c67a5b4ce2cbb904dfa5519b514dd6887d937e2a6d92ec"
+        },
+        "270@1": {
+          "src": "clock/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 3548,
+          "sha256": "4ca053afa6e5dde4328fbefba9c7c3d155c6887dd9feb15ab427b3a4a6c7594a"
+        },
+        "0@2": {
+          "src": "clock/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 21606,
+          "sha256": "4e801267edcefe445f778ddf3c63214642e258c7cf05b46abccaf774c44d9c55"
+        },
+        "90@2": {
+          "src": "clock/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 21059,
+          "sha256": "1e6d4a6fc9caaf397e882c4e3aa23e7d936f748d1de79acebbdb2396925b89ee"
+        },
+        "180@2": {
+          "src": "clock/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 12280,
+          "sha256": "6e909734bc8c5c8a62fbdf0aac8cabb3f384201f25927ec281cbd6327aceb5d2"
+        },
+        "270@2": {
+          "src": "clock/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 12162,
+          "sha256": "5919a42ab88d69bddc5fe96633f2286883702095b13c9a10e4ec23887e1b92cf"
+        }
+      }
+    },
+    "coffee": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "905df8a9c8a2c8c344c5ce0a0b5dc9b6257e43950714e9454532ec28b95b8884",
+      "frames": {
+        "0@1": {
+          "src": "coffee/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 33433,
+          "sha256": "21aa7ade902531c188809e99c2bd175df979c4cb462d531ba714801127035e74"
+        },
+        "90@1": {
+          "src": "coffee/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 33215,
+          "sha256": "3df5f1d7e1064fc93f82f88a207bcc74b42d6abe17aec913dc9b4519f0e5cc73"
+        },
+        "180@1": {
+          "src": "coffee/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 20634,
+          "sha256": "78e38f6b6a09c85d2c68daa7275760787d84ad1b71481501818dda0eda977e74"
+        },
+        "270@1": {
+          "src": "coffee/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 23219,
+          "sha256": "958411d418a20708e5e8c886a741ddcd3f9e4dd3918a5f4e46f6cfb970102d2a"
+        },
+        "0@2": {
+          "src": "coffee/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 112024,
+          "sha256": "15279dc58c5fc9fc6868effa954cab5ea379a771dfa0836b52c7e5d90803de70"
+        },
+        "90@2": {
+          "src": "coffee/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 110221,
+          "sha256": "b3bfb4b14db19a325e31021498c4307c7ee1a3caa24f3c59ff79965b87ed3eaa"
+        },
+        "180@2": {
+          "src": "coffee/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 71024,
+          "sha256": "fc53ab09b49442915e501d045194758588d8293d8f719ed08355bcba1b887925"
+        },
+        "270@2": {
+          "src": "coffee/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 79120,
+          "sha256": "7db77d8c9d2f5a3878ac1f52b0b35c37b54679814581e4a73aa6e33e2f266e8d"
+        }
+      }
+    },
+    "cooler": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "74fdf7fa1f8e0553a759c7745b92b20911c2edf8e40a3eaeab8828f2dedb055e",
+      "frames": {
+        "0@1": {
+          "src": "cooler/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 14588,
+          "sha256": "d9277e4672dc08134f597a4fdc5246f27b9c5c5c5a85aae8a17631a6527608d7"
+        },
+        "90@1": {
+          "src": "cooler/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 14140,
+          "sha256": "331c68f3807634174fbe1430e59994ed5a26b41a3fd79d56305d3c017f0550a6"
+        },
+        "180@1": {
+          "src": "cooler/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 11791,
+          "sha256": "7cdf2955487d3cf424dfce9c25b69032c119c46537e15906d1f632408454da0a"
+        },
+        "270@1": {
+          "src": "cooler/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 11845,
+          "sha256": "5447c1257629cd51d1bcd04d37ab3b53cc64897348f139a2593cb368bc4cb8bc"
+        },
+        "0@2": {
+          "src": "cooler/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 41207,
+          "sha256": "7b2cebc524ea32cd31f6200efab261c8b34956c40a959983913155d422510b32"
+        },
+        "90@2": {
+          "src": "cooler/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 40275,
+          "sha256": "1719fa8ff0e5a1b3ee95a081868abeae269486ddadaeadf6d8d09f57c2551f53"
+        },
+        "180@2": {
+          "src": "cooler/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 32998,
+          "sha256": "238a4ea05f6520eb2950931a86d9b143e2b7bd5feff9ac3ff29c7a1e7b6de399"
+        },
+        "270@2": {
+          "src": "cooler/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 32927,
+          "sha256": "3977e8f88390cc6a444207654ff796684bbf4a1715ca223b431abaae7da5e7ca"
+        }
+      }
+    },
+    "desk-a": {
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "glb": "45cd05f177516334b9c8c545e1524c533bd0357ec60f9839a70d69d8e1926af2",
+      "frames": {
+        "0@1": {
+          "src": "desk-a/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 27643,
+          "sha256": "f8ac8bd7350a169962fb45f9b87b0eb07e1efada99d0a170c70d52fb9df24e90"
+        },
+        "90@1": {
+          "src": "desk-a/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 27106,
+          "sha256": "300fee220dbfc61a0180d27ce2c2359d49a25ddd1c8ef228a1fd5579ec07ad6f"
+        },
+        "180@1": {
+          "src": "desk-a/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 26838,
+          "sha256": "a2509cb0122bad6defa2f09e38d28df95d8b4de5823d9a280434e5bf4c242a90"
+        },
+        "270@1": {
+          "src": "desk-a/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 25668,
+          "sha256": "e7e8b3a923d36aba9202b8d68d95903cbda0cfebe09fde1b794e2eecd1bf2d83"
+        },
+        "0@2": {
+          "src": "desk-a/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 90957,
+          "sha256": "b5449e15d06ca3af6a5e08837ab7855bb876b27edf1f42c468b3c1028ae9a53d"
+        },
+        "90@2": {
+          "src": "desk-a/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 90753,
+          "sha256": "29b04e53f4770445a30d33568d8fd95aeaef4c81f40e1a4c03e03693b4e1c085"
+        },
+        "180@2": {
+          "src": "desk-a/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 87744,
+          "sha256": "32a2eedb2c161bf634ded6a3824932252fff25b4a2133a432a9fb7032354e8e3"
+        },
+        "270@2": {
+          "src": "desk-a/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 85377,
+          "sha256": "b2425ac22aec6ebcab57fcefdcf229a4daa710c87a50931d5e763fa35db1f965"
+        }
+      }
+    },
+    "desk-b": {
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "glb": "7ba97d6af100d752848bcfe91cef5413f5ded82b08299c27b13434d80aad7ac1",
+      "frames": {
+        "0@1": {
+          "src": "desk-b/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 25316,
+          "sha256": "6c3f941f3a4c3e8f193c3c2cf051f3d68b180c48d0a4ff86b5e51a5c2c624b9c"
+        },
+        "90@1": {
+          "src": "desk-b/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 24892,
+          "sha256": "85af6fb87fdfe53e23254d17b2fd687b36287c23d8a2fa168671e81b627c3a0e"
+        },
+        "180@1": {
+          "src": "desk-b/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 24748,
+          "sha256": "e1ddaedb8b5d9da63c5a31fd8e63aed9f7ba7a7e0965dbded9d246e1620a5275"
+        },
+        "270@1": {
+          "src": "desk-b/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 24483,
+          "sha256": "3539f72a6db22fe5171bc766d0e93aa0dd64aea949eef9d2d198b087126dbb2d"
+        },
+        "0@2": {
+          "src": "desk-b/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 75742,
+          "sha256": "2b2273c8dce84c6760ef2f99d556aa303d3e242ddaff48bbe88005628ed30928"
+        },
+        "90@2": {
+          "src": "desk-b/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 75208,
+          "sha256": "8ba45c0f6f87491513451b02ce9bdbae1adc2652d24926e21ae2aa596c0bdea5"
+        },
+        "180@2": {
+          "src": "desk-b/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 73478,
+          "sha256": "bb201d38e6e4f5119174ceb7b87d2b847958b8580617559263b23f2653021e54"
+        },
+        "270@2": {
+          "src": "desk-b/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 75814,
+          "sha256": "9fe36cccbbe9559356e44548cbb5dcf1cfbeb9434f666db89df15869516a90bb"
+        }
+      }
+    },
+    "desk-c": {
+      "footprint": {
+        "w": 2,
+        "d": 1
+      },
+      "glb": "b2eee7bd84e7fd72b5b4cd98140d7987ef499555771b1c8af481a120b29b4065",
+      "frames": {
+        "0@1": {
+          "src": "desk-c/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 33645,
+          "sha256": "e5d3ea9c605dc65544299e305c7d87f076ea6abd06067d562aeace2bf394295e"
+        },
+        "90@1": {
+          "src": "desk-c/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 33268,
+          "sha256": "d37f3d6b64b32682bea07c7ca4dbf938deb78c9dec79aa448d79a7867272038b"
+        },
+        "180@1": {
+          "src": "desk-c/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 25936,
+          "sha256": "55709c5cf5058a27c03087f6120996519ab2bab54f04a70d63605bbff3dcca88"
+        },
+        "270@1": {
+          "src": "desk-c/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 27368,
+          "sha256": "5a3e05e52ca2a9fcfae1ab73ba9a8011b696dfa689ee69b90965c270b5bff789"
+        },
+        "0@2": {
+          "src": "desk-c/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 108309,
+          "sha256": "481b8b8553b878f77690fe500e2985ae0bcf0db6f7287d7b51845bb66e8a9d85"
+        },
+        "90@2": {
+          "src": "desk-c/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 106824,
+          "sha256": "40592167e0c4bda5ba892193fca1858cea64e655558f5b7918ffc8c9597798a9"
+        },
+        "180@2": {
+          "src": "desk-c/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 82249,
+          "sha256": "a0f2731079c5d1f8d57b782b854ca194a032aad9df5e0318c60937f81ba0145c"
+        },
+        "270@2": {
+          "src": "desk-c/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 86201,
+          "sha256": "786722d0ee0e664fa1575f5bf54014574f7530eaba1cb2834d9b64b79e47dead"
+        }
+      }
+    },
+    "lamp": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "1743cc398be3e1b1058c069195a6d777dc26e1d595127aaeb9463c7d6ddeef7c",
+      "frames": {
+        "0@1": {
+          "src": "lamp/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 15091,
+          "sha256": "d84ad7198701182ba596aace4ff5c3d3566629fffacd74d736f0faf6e78ccecf"
+        },
+        "90@1": {
+          "src": "lamp/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 15055,
+          "sha256": "c4efd20ed08b13c26013eb601430b45f5562f2b05dfb82be749fcb39c2dd53c1"
+        },
+        "180@1": {
+          "src": "lamp/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 14784,
+          "sha256": "a6c857d32e8ca4d31174fe54ec74a45aa6390c54347e5fd24fb54671363d4eac"
+        },
+        "270@1": {
+          "src": "lamp/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 15234,
+          "sha256": "3ec7a6c16a2f389a404ce56fe232dd584302e5ed70866c23f9929d40c998280f"
+        },
+        "0@2": {
+          "src": "lamp/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 44237,
+          "sha256": "57b40f90859c86b6466e88a720d87f501b676a4a272a5426b33b70b96fed2a36"
+        },
+        "90@2": {
+          "src": "lamp/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 43462,
+          "sha256": "7fb7fcf794ca201e5ae5bd631486e2ff48d68a9a4a19b8e209c63d6ff4b13158"
+        },
+        "180@2": {
+          "src": "lamp/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 43211,
+          "sha256": "52a817270c736c252475d9ada73f09cea36b79c2592d8f8624827567614f7c19"
+        },
+        "270@2": {
+          "src": "lamp/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 42830,
+          "sha256": "31cb971deb5c120511b50c6030ac1ee98618b592615ecefd9e0bbca6edc23295"
+        }
+      }
+    },
+    "libseat-a": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "454782c07e324b48485e82a0cf0929067b60342543b8a4eadf922061625a5421",
+      "frames": {
+        "0@1": {
+          "src": "libseat-a/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 24074,
+          "sha256": "af9b2f5f5cd3716ccdf85846069167b9985481746a4f7b619ce1e9b5cde0e975"
+        },
+        "90@1": {
+          "src": "libseat-a/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 24764,
+          "sha256": "66fa629280ca7169a04bad45c0d910afd09ac9814e0252b565e475fb7293232f"
+        },
+        "180@1": {
+          "src": "libseat-a/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 17062,
+          "sha256": "1c073eb8ae0f6964dcc3d61116918ccc477964e916eeb847253082f5008acafa"
+        },
+        "270@1": {
+          "src": "libseat-a/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 16922,
+          "sha256": "1a36be9a83e8bfa0505d6bebf93f5f938863c9a621502b141dc90bcaaba655f4"
+        },
+        "0@2": {
+          "src": "libseat-a/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 82070,
+          "sha256": "21f969bcd43881514404473ad952d35195fe1a5938b39e6b0093177f84c76768"
+        },
+        "90@2": {
+          "src": "libseat-a/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 84080,
+          "sha256": "58d054af4acfaa68baf55d0aaf502da351161277b448117685713cb1f25193ff"
+        },
+        "180@2": {
+          "src": "libseat-a/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 56809,
+          "sha256": "85b5360566da154ae5695e2823bcb8811af7884e1ecb7f73a2cf9b69ce4557bd"
+        },
+        "270@2": {
+          "src": "libseat-a/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 56510,
+          "sha256": "9376832cdbc5a55792be5fba7ca7f41b0fb20d9a3475712e54fd59b9fdfb990f"
+        }
+      }
+    },
+    "libseat-b": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "65ca0ec55cee2943479ef1a1b4a9c6f973471ae14bbc04f0ac99deef4739f4b5",
+      "frames": {
+        "0@1": {
+          "src": "libseat-b/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 18743,
+          "sha256": "dc7f4ffdbd6b2fae4b1fff9964c53ab0ed6745e9744d74b0f27601e73e82bee5"
+        },
+        "90@1": {
+          "src": "libseat-b/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 19464,
+          "sha256": "7db203f5615dd287f905518718ef8bcb7a89845c35cb9e6e7c286504833020ac"
+        },
+        "180@1": {
+          "src": "libseat-b/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 14308,
+          "sha256": "8afd192d33774f6ba97fa64ff7178734bedec9a5d50f1c20bc342dbceb0b5770"
+        },
+        "270@1": {
+          "src": "libseat-b/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 14106,
+          "sha256": "b488584133863b9b066d113ffba5f444c6732f755bce8a6a94fd24a23ea57ae0"
+        },
+        "0@2": {
+          "src": "libseat-b/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 58023,
+          "sha256": "959d7ab064a2f5f8092acd2e844fa38a30fd9a983ebf2f2604b355006575555b"
+        },
+        "90@2": {
+          "src": "libseat-b/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 59002,
+          "sha256": "da56b5b8af4824383e1f7d7b408b3f9180b923b14a712f8a610296eca1f57153"
+        },
+        "180@2": {
+          "src": "libseat-b/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 42710,
+          "sha256": "e76d6862d36fd76a2c3ea20211a79ee65d28573d0ffbce49c6a97f6915cf4287"
+        },
+        "270@2": {
+          "src": "libseat-b/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 43791,
+          "sha256": "1cbe64c3f95909f7606ea01db87cb00f9137249bcaf72b39fbe8d4f92e62e620"
+        }
+      }
+    },
+    "plant": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "c2a4d369b0d2747e03c6c916b7475b3003dea9865deac0be12da509340f614bc",
+      "frames": {
+        "0@1": {
+          "src": "plant/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 17626,
+          "sha256": "a82d0e48a18b8b3e47d5fc2d96f3a47619e69b57b29999874c2d1ce40e285501"
+        },
+        "90@1": {
+          "src": "plant/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 16034,
+          "sha256": "0be1aee1983e093e028662e08fba42dbcd0b9ab14257c1082c7527190ff97b3c"
+        },
+        "180@1": {
+          "src": "plant/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 13505,
+          "sha256": "bd50e74c69a79fe3fb1733ba866a3a98bb311771f1a5eade081a0dbec0a47786"
+        },
+        "270@1": {
+          "src": "plant/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 12904,
+          "sha256": "e0be3cfa8a695969991da3584074278953cd910c1653adf4ded5ca1a86dc2fc7"
+        },
+        "0@2": {
+          "src": "plant/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 56334,
+          "sha256": "ea4e47b2e5239f6c32030d90b86ca8f323f3c6028d2644f3f3930681c0e9681b"
+        },
+        "90@2": {
+          "src": "plant/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 51367,
+          "sha256": "5b3faf77bf4673171c75e19b34ae07b3c4416606639181a0a096f02519e2efbe"
+        },
+        "180@2": {
+          "src": "plant/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 42026,
+          "sha256": "5ca5775a3652a4f8ab2af6fd084762f0a178ec17506297ea39d6c7d40111bef4"
+        },
+        "270@2": {
+          "src": "plant/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 41103,
+          "sha256": "d3332d868b28c9528ee3b53070d2e3102659822fc4618d55030bdbf79ea99a4f"
+        }
+      }
+    },
+    "rug": {
+      "footprint": {
+        "w": 2,
+        "d": 2
+      },
+      "glb": "cb1d530f3e7b287dcb09ab3ab1ef5292e755c01855f4f448c582993bab367ad9",
+      "frames": {
+        "0@1": {
+          "src": "rug/0@1x.png",
+          "w": 512,
+          "h": 256,
+          "anchor": {
+            "x": 256,
+            "y": 128
+          },
+          "bytes": 41955,
+          "sha256": "dbeabb7325bb0522dac7806ed4f54237825288e294332aade8db7fc36cda0f0a"
+        },
+        "90@1": {
+          "src": "rug/90@1x.png",
+          "w": 512,
+          "h": 256,
+          "anchor": {
+            "x": 256,
+            "y": 128
+          },
+          "bytes": 41412,
+          "sha256": "527b1fff688ef0d11cff8ece93af1f945ca8ebf7dd8fe21a7eff6d5886114760"
+        },
+        "180@1": {
+          "src": "rug/180@1x.png",
+          "w": 512,
+          "h": 256,
+          "anchor": {
+            "x": 256,
+            "y": 128
+          },
+          "bytes": 42455,
+          "sha256": "d9da907a3300ccffa2fd1a9cb7a4b46c4dfc1b0befe767d1b05da57f993409dc"
+        },
+        "270@1": {
+          "src": "rug/270@1x.png",
+          "w": 512,
+          "h": 256,
+          "anchor": {
+            "x": 256,
+            "y": 128
+          },
+          "bytes": 42604,
+          "sha256": "af21522f7745e3dc17be016bbf31053272b7f2e9cfef9bb157e214deab7d3486"
+        },
+        "0@2": {
+          "src": "rug/0@2x.png",
+          "w": 1024,
+          "h": 512,
+          "anchor": {
+            "x": 512,
+            "y": 256
+          },
+          "bytes": 130517,
+          "sha256": "d3411b682685ccd286fcf45b2dd9fc0f1e00546c96d66c6c8731ac2b3fa0db67"
+        },
+        "90@2": {
+          "src": "rug/90@2x.png",
+          "w": 1024,
+          "h": 512,
+          "anchor": {
+            "x": 512,
+            "y": 256
+          },
+          "bytes": 132045,
+          "sha256": "9557e1307c1888f4fa88e5cb0c71194186f267b79289310a32f4fdd76ff623dd"
+        },
+        "180@2": {
+          "src": "rug/180@2x.png",
+          "w": 1024,
+          "h": 512,
+          "anchor": {
+            "x": 512,
+            "y": 256
+          },
+          "bytes": 131953,
+          "sha256": "eec16a0d010285fdcd34d40c31e6bc4b702b4d532befb1af867e7069a81d8a98"
+        },
+        "270@2": {
+          "src": "rug/270@2x.png",
+          "w": 1024,
+          "h": 512,
+          "anchor": {
+            "x": 512,
+            "y": 256
+          },
+          "bytes": 130936,
+          "sha256": "6179cd3531b227b6545159a48f9707dd34671f2200a95e032c2eb1ca59000fa7"
+        }
+      }
+    },
+    "shelf-a": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "664b0eb0371469780a5354e7cc82816d58e6755edff0420e13aebd1cc4046cee",
+      "frames": {
+        "0@1": {
+          "src": "shelf-a/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 61626,
+          "sha256": "be6daa06c4f696ce3e4bdfb82c1191670deafdc12844622fc412a969f65880ab"
+        },
+        "90@1": {
+          "src": "shelf-a/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 60622,
+          "sha256": "2de1e53009bd1f16b7ac7ad02b0a72fc137be9abfcaae6d25946ea2e0a3eaa71"
+        },
+        "180@1": {
+          "src": "shelf-a/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 35862,
+          "sha256": "4e0e2c252a329b0d59021abeab531e582d959e33629178274987b5d257536328"
+        },
+        "270@1": {
+          "src": "shelf-a/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 33908,
+          "sha256": "87dc6dbf95e21f70a1dd30b2045f01afb0ca36abd8a98128c70aee6335288e3f"
+        },
+        "0@2": {
+          "src": "shelf-a/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 198815,
+          "sha256": "9aa9e34838f00230ad1bb64d19cb7660f5495b6e24b2a11285f077142df046d7"
+        },
+        "90@2": {
+          "src": "shelf-a/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 192043,
+          "sha256": "588bd87a11f9fcf40963f87adec59a7c3daf33cc396ad02534e1116114567383"
+        },
+        "180@2": {
+          "src": "shelf-a/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 112903,
+          "sha256": "8bb1b2c96545637585bf6abd5ad86c7e47b1d9efcc3df85eac6879de1d91472d"
+        },
+        "270@2": {
+          "src": "shelf-a/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 107063,
+          "sha256": "aac006e4384d3d8d5045d25e10c84d3a9064d4c25c7d0aa6b801e1ad89ab6714"
+        }
+      }
+    },
+    "shelf-b": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "2530eda1575ca67ffcfb4f3e3dcaf96add0ba4a0e1688c592cd92cc5a50345ee",
+      "frames": {
+        "0@1": {
+          "src": "shelf-b/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 94581,
+          "sha256": "32e28d1565ddb4224269fde4463bfc3947c96eb8eac5fdb68e5c3e73fd374549"
+        },
+        "90@1": {
+          "src": "shelf-b/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 91776,
+          "sha256": "d4fc3f75f9b8f3bdaeab5bbbe65cafb2ad30e71a77b43f0fca676bac19939e76"
+        },
+        "180@1": {
+          "src": "shelf-b/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 95158,
+          "sha256": "1a90366002f357e7c542137bc08d056b616c97487f569b74a777f48c3628a1b1"
+        },
+        "270@1": {
+          "src": "shelf-b/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 90398,
+          "sha256": "0be554c0c296a9f3add524609e12b98d0d1e804a01e9dcaee0abce3db33f4e8d"
+        },
+        "0@2": {
+          "src": "shelf-b/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 326086,
+          "sha256": "1675b0434ce6f080ebc18900c2c33ab5d52f4360048346a4e6c08b0cbdcac258"
+        },
+        "90@2": {
+          "src": "shelf-b/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 318109,
+          "sha256": "388a6c78a10c9791d115d50e41127b303e01e0bd008af5f36eb848fe2fbffe4f"
+        },
+        "180@2": {
+          "src": "shelf-b/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 328819,
+          "sha256": "6b45e3a9f679a0b337a8299100edfc9f08f4612d85f1b874dbfb6c3602d5146a"
+        },
+        "270@2": {
+          "src": "shelf-b/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 314062,
+          "sha256": "2db9b96d3f8943122b62c5bd087a4d67b96b7c9720ba1ca7f080c1469b35264e"
+        }
+      }
+    },
+    "shelf-c": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "1a45d179696565fb42bde159df92aebf7b998ccf2340000480d5436323ae5c42",
+      "frames": {
+        "0@1": {
+          "src": "shelf-c/0@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 81809,
+          "sha256": "f7949eac42f7e892db3d2fca12264f19baa3f8814a59fc3473043d7ede4c4862"
+        },
+        "90@1": {
+          "src": "shelf-c/90@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 78172,
+          "sha256": "8adf77256ee8dfa2d5cea7cf6a5f1b64661184d438947bb3caceecbe0e9278af"
+        },
+        "180@1": {
+          "src": "shelf-c/180@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 48628,
+          "sha256": "8f2a9e04132b860d848e53156d43339e5dea115d51069b11be2c0a032be6d5ca"
+        },
+        "270@1": {
+          "src": "shelf-c/270@1x.png",
+          "w": 256,
+          "h": 448,
+          "anchor": {
+            "x": 128,
+            "y": 384
+          },
+          "bytes": 47851,
+          "sha256": "decb09e1ff6790d70c8ca64c1efda9384437f2453d5664d7d4a006b1dbd7abdf"
+        },
+        "0@2": {
+          "src": "shelf-c/0@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 278715,
+          "sha256": "3e5e70e11be89f67de4c74c7297cb736b2a1e3e464312900bd2e12b4df5e6b03"
+        },
+        "90@2": {
+          "src": "shelf-c/90@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 264029,
+          "sha256": "e29118dc9192b2e2564d635b4da03a18ae3e264c981b64b0d1e27684ac1d3e81"
+        },
+        "180@2": {
+          "src": "shelf-c/180@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 179595,
+          "sha256": "a4e17ed1c92a0c8b10704f118ad4d2f3d4f2f1d9645b9a33d98abfc03e382a74"
+        },
+        "270@2": {
+          "src": "shelf-c/270@2x.png",
+          "w": 512,
+          "h": 896,
+          "anchor": {
+            "x": 256,
+            "y": 768
+          },
+          "bytes": 183822,
+          "sha256": "61b0f37acd104ce90b7bd8c0346e28aa2400c0139df6ead18507767ca32a40f9"
+        }
+      }
+    },
+    "wait-a": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "5026c54eb5f7f8408a40745eeed3a7f71096f690aa3c82c5b4ffe9570fb5fc27",
+      "frames": {
+        "0@1": {
+          "src": "wait-a/0@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 5338,
+          "sha256": "131aa5ce110dd4913951cd5db1293f5bb79dfd41b542ac07f4f62754472c9611"
+        },
+        "90@1": {
+          "src": "wait-a/90@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 5625,
+          "sha256": "947f701774eda6a32783d0f76db6139196ea2f83c9fcade0fff510342d3c281a"
+        },
+        "180@1": {
+          "src": "wait-a/180@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 5593,
+          "sha256": "2393b30be688865d413ed460f9be6e6a97fcff3f725224b83975800ee8089f02"
+        },
+        "270@1": {
+          "src": "wait-a/270@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 5472,
+          "sha256": "9bdb33c73629e5e9ac7d205aad8df659dd24174c9fa17f08a1b2f348a0db48fd"
+        },
+        "0@2": {
+          "src": "wait-a/0@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 17761,
+          "sha256": "3f6e10d27a270d41c66dc65308ef5177a2067e80713898f9aa09a0cdf273c27b"
+        },
+        "90@2": {
+          "src": "wait-a/90@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 18694,
+          "sha256": "fe1bffbb1dca637ebf3e6ba0eac760eac0590b6a2554be207f5e2713cc5ea4cf"
+        },
+        "180@2": {
+          "src": "wait-a/180@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 18641,
+          "sha256": "2a1eb7407b0970831d0327fd25dc278fbe9dda73622112afcb0148d16fba807f"
+        },
+        "270@2": {
+          "src": "wait-a/270@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 18294,
+          "sha256": "880ab0f0477a73f19ede7169ecaf00842d058335e9d45add981e95e8049b19c5"
+        }
+      }
+    },
+    "wait-b": {
+      "footprint": {
+        "w": 1,
+        "d": 1
+      },
+      "glb": "6b2ff3022d81939578641c867f3b066b727e78a4228ce1a71a7cb0d97bf4a24a",
+      "frames": {
+        "0@1": {
+          "src": "wait-b/0@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 6305,
+          "sha256": "adbc4569f3e8a06da770d2aeb6853a34fa377c2464c11ff48d97b6835b2175a7"
+        },
+        "90@1": {
+          "src": "wait-b/90@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 6357,
+          "sha256": "61d72ff574b7194f4ea9781ccccf59c3922c2cd059786b3d63287e5cfcb20e16"
+        },
+        "180@1": {
+          "src": "wait-b/180@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 6274,
+          "sha256": "6b742f7ec3f61487d6a9acce1ac6f21d3edbde2c1c73ef4e6912edac623167b5"
+        },
+        "270@1": {
+          "src": "wait-b/270@1x.png",
+          "w": 256,
+          "h": 256,
+          "anchor": {
+            "x": 128,
+            "y": 190
+          },
+          "bytes": 6302,
+          "sha256": "7620b53243e4e4b959cb0529c35c3bb268e981cb66b13f526ac4dfd15555ea8b"
+        },
+        "0@2": {
+          "src": "wait-b/0@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 20036,
+          "sha256": "4b24b4c738b53daeaf1f8cf15ade3ed1cdc3c2369afb83a7032f0af7f1a34e46"
+        },
+        "90@2": {
+          "src": "wait-b/90@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 20219,
+          "sha256": "cc6c634a4bdc3d254df6cd28b2e90ad9eb8dd733a74955708a2e640f63e60de1"
+        },
+        "180@2": {
+          "src": "wait-b/180@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 19749,
+          "sha256": "5d3b219761f8278decb19f9828b92d2344363381ed024646a7ff324bc7e65a1b"
+        },
+        "270@2": {
+          "src": "wait-b/270@2x.png",
+          "w": 512,
+          "h": 512,
+          "anchor": {
+            "x": 256,
+            "y": 380
+          },
+          "bytes": 19997,
+          "sha256": "ce9a7e1aeedbc4134c764007a3794cc99aa6785f65fda6de5503b0c5fcebc8cc"
+        }
+      }
+    }
+  },
+  "bake": {
+    "playwright": "1.66.0",
+    "chromium": "160.0.8195.19",
+    "gl": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "override": false
+  }
+}

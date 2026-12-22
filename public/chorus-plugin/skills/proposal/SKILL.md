@@ -217,12 +217,12 @@ chorus_design_link({ providerId: "<id>", urlOrId: "<design URL>", proposalUuid: 
 chorus_design_create({ providerId: "<id>", title: "<name>", proposalUuid: "<proposal-uuid>" })   # new file, linked
 chorus_design_list_assets({ linkUuid: "<file-link-uuid>" })   # pass each chosen frame's externalId to chorus_design_link as urlOrId
 chorus_design_open_session({ linkUuid: "<link-uuid>" })   # editorUrl, agentConnection and embedAvailable. Agents never receive a preview URL.
-chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # pinnedSnapshot = the approved snapshot
+chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # check pinnedSnapshot.trigger before building
 ```
 
 - Provider credentials are per caller. Use the temporary admin grant described below with `PUT /api/design/credentials/[providerId]`. Never send tokens through MCP or chat.
 - **Chorus only records links and snapshots. Edit the canvas through the design tool's own MCP.** Read `agentConnection` from `chorus_design_list_providers` or `chorus_design_open_session` (`null` means the provider offers none): `serverName`, `transport`, `url` or `command`, `auth`, and `preconditions` (for example "the file must be open in a signed-in editor"). Connect with its `setup` line for your client (for example `claude mcp add --transport http <serverName> <url> ...`), authenticate as `auth` says, then use that server's tools.
-- Submitting and approving the proposal snapshots each linked design, and approval pins it. Build tasks find the approved snapshot as `pinnedSnapshot` in `chorus_design_list_links`. Fetch its `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
+- Submission and approval both pin snapshots. In `chorus_design_list_links`, `pinnedSnapshot` is the latest successful pin. Treat it as an approval capture only when `pinnedSnapshot.trigger === "proposal_approve"`. If the pin is missing or shows `proposal_submit`, check whether approval capture is pending or failed before building. Fetch `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
 
 #### Live editing in OpenPencil Cloud
 

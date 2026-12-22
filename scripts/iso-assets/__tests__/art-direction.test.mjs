@@ -177,3 +177,17 @@ describe('art-direction.json schema', () => {
     expect(Math.round(tile.maxY - tile.minY)).toBe(style.tile.diamondPx[1]);
   });
 });
+
+describe('manifest.json against the art-direction list', () => {
+  it('carries every Meshy item with the footprint, frame and mount height the list gives it', () => {
+    const { assets: baked } = readJson(join(DEFAULT_ASSETS_DIR, 'manifest.json'));
+    const pick = ({ footprint, frame, mountHeightM }) => ({ footprint, frame, mountHeightM });
+    const listed = assets.filter((a) => a.source === 'meshy').map((a) => [a.id, { footprint: a.footprintTiles, frame: style.frames[a.frame], mountHeightM: a.mountHeightM }]);
+    expect(Object.fromEntries(Object.entries(baked).map(([id, e]) => [id, pick(e)]))).toEqual(Object.fromEntries(listed));
+  });
+
+  it('sizes every Meshy item to the size the list gives it', () => {
+    const { assets: baked } = readJson(join(DEFAULT_ASSETS_DIR, 'manifest.json'));
+    for (const { id, source, footprintM: [w, d, h], boundsHeightM } of assets) if (source === 'meshy') expect(baked[id].sizing?.targetM, id).toEqual([w, boundsHeightM ?? h, d]);
+  });
+});
