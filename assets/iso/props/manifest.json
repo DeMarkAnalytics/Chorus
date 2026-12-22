@@ -1,7 +1,7 @@
 {
   "version": 1,
   "creditCap": 600,
-  "creditsSpent": 525,
+  "creditsSpent": 570,
   "assets": {
     "arcade-a": {
       "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain muted teal side panels #3F8F8A in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, muted teal #3F8F8A, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
@@ -69,34 +69,34 @@
       }
     },
     "arcade-b": {
-      "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain coral side panels #D0705A in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, coral #D0705A, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain coral side panels #D0705A in simple geometric blocks, a plain blank marquee with no lettering, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, coral #D0705A, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
       "negativePrompt": null,
       "preview": {
         "model": "meshy-t2.5",
         "targetPolycount": 3000,
-        "taskId": "01a29bb9-d60c-70ee-a624-e7ff8937a0d8",
+        "taskId": "01a29e77-ab17-76bf-a036-952374297951",
         "credits": 5,
         "topology": "triangle"
       },
       "refine": {
         "model": "meshy-7",
-        "taskId": "01a29bbb-e76c-724f-9962-c37e1562f870",
+        "taskId": "01a29e78-3a3a-70d9-bafd-112b7a5559b4",
         "credits": 10,
         "textureResolution": "2k",
         "enablePbr": false
       },
       "seed": null,
-      "attempts": 1,
+      "attempts": 5,
       "raw": {
-        "bytes": 1300620,
-        "tris": 3056,
+        "bytes": 1466212,
+        "tris": 2848,
         "texture": 2048
       },
       "committed": {
-        "bytes": 159384,
-        "tris": 2940,
+        "bytes": 158432,
+        "tris": 2848,
         "texture": 1024,
-        "sha256": "5540e639e9d053f756621ef8658f5b26015ccedd4e09fb78ea5eb31791b65974"
+        "sha256": "3926cbd274aca0d2ee0798c7c9e63d0962c950d29288f4c839696f63a9d38bd8"
       },
       "footprint": {
         "w": 1,
@@ -114,15 +114,47 @@
           1.8,
           0.8
         ],
-        "scale": 1.7006,
+        "scale": 1.8924,
         "finalM": [
-          0.7,
-          1.615,
-          0.795
+          0.69,
+          1.8,
+          0.781
         ]
       },
-      "meshyGlbBytes": 1319484,
-      "promptSource": "art-direction.json"
+      "meshyGlbBytes": 1483844,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bb9-d60c-70ee-a624-e7ff8937a0d8",
+          "refine": "01a29bbb-e76c-724f-9962-c37e1562f870",
+          "credits": 15,
+          "why": "side panel torn open in the Meshy geometry itself (0 and 270 degrees)"
+        },
+        {
+          "attempt": 2,
+          "preview": "01a29e75-95a6-71d4-bed9-92b8d5f744dd",
+          "credits": 5,
+          "why": "see-through gap between the screen and the control deck; not refined"
+        },
+        {
+          "attempt": 3,
+          "preview": "01a29e76-a0c4-70d5-b27a-082cdd4f3591",
+          "credits": 5,
+          "why": "side panel torn below the marquee; not refined"
+        },
+        {
+          "attempt": 4,
+          "preview": "01a29e76-aec6-7327-8ae4-51c275861576",
+          "credits": 5,
+          "why": "closed, but embossed lettering on the marquee (no text allowed); not refined"
+        }
+      ],
+      "localEdit": {
+        "credits": 0,
+        "what": "red texels recoloured to coral #D0705A before optimize, keeping their shading",
+        "why": "Meshy textured the side panels bright red, outside the palette"
+      }
     },
     "arcade-c": {
       "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain mustard side panels #D9A441 in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, mustard #D9A441, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
@@ -432,34 +464,34 @@
       "promptSource": "art-direction.json"
     },
     "clock": {
-      "prompt": "Stylized low-poly round wall clock, oak wood rim #C99A66 around a plain cream face #EFE6D4 with two charcoal hands #3A3A3C and no numerals. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, cream #EFE6D4, charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.4 x 0.05 x 0.4 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
+      "prompt": "Stylized low-poly round wall clock, oak wood rim #C99A66 around a plain cream face #EFE6D4 with two charcoal hands #3A3A3C and no numerals. The face is one solid closed disc with no holes, on a solid flat back. Simple bevelled shapes, soft matte materials, warm office palette: oak #C99A66, cream #EFE6D4, charcoal #3A3A3C. Single object, centred, upright, real-world size about 0.4 x 0.05 x 0.4 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
       "negativePrompt": null,
       "preview": {
         "model": "meshy-t2.5",
         "targetPolycount": 3000,
-        "taskId": "01a29bba-02b4-7243-834b-0f68c3ab4fd2",
+        "taskId": "01a29e75-9fd3-7262-a5ba-9c0b29844467",
         "credits": 5,
         "topology": "triangle"
       },
       "refine": {
         "model": "meshy-7",
-        "taskId": "01a29bbc-23d0-76d2-bce0-7c59d967a10d",
+        "taskId": "01a29e76-9781-7238-a406-9b2b050b75c3",
         "credits": 10,
         "textureResolution": "2k",
         "enablePbr": false
       },
       "seed": null,
-      "attempts": 1,
+      "attempts": 2,
       "raw": {
-        "bytes": 2511976,
-        "tris": 2800,
+        "bytes": 1810696,
+        "tris": 2738,
         "texture": 2048
       },
       "committed": {
-        "bytes": 288200,
-        "tris": 2800,
+        "bytes": 205796,
+        "tris": 2738,
         "texture": 1024,
-        "sha256": "a06397922442927ab00e3de1ad595cbf2077a0afa9508befd45c9c7d5cfcde93"
+        "sha256": "e9310be80ba2f81b41e94467bc09dfe26f0f76b8a72ee464e5180bb5067dba28"
       },
       "footprint": {
         "w": 1,
@@ -478,15 +510,24 @@
           0.4,
           0.05
         ],
-        "scale": 0.4199,
+        "scale": 0.4192,
         "finalM": [
           0.4,
-          0.4,
-          0.022
+          0.399,
+          0.009
         ]
       },
-      "meshyGlbBytes": 2529288,
-      "promptSource": "art-direction.json"
+      "meshyGlbBytes": 1827660,
+      "promptSource": "art-direction.json plus a variant detail added on a retry",
+      "discarded": [
+        {
+          "attempt": 1,
+          "preview": "01a29bba-02b4-7243-834b-0f68c3ab4fd2",
+          "refine": "01a29bbc-23d0-76d2-bce0-7c59d967a10d",
+          "credits": 15,
+          "why": "see-through holes in the clock face, in the Meshy geometry itself"
+        }
+      ]
     },
     "coffee": {
       "prompt": "Stylized low-poly coffee station: a waist-high oak wood base cabinet #C99A66 with two walnut doors #8A5A3B, wider than it is tall, with a small boxy charcoal espresso machine #3A3A3C and two cream cups #EFE6D4 standing on its top. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, cream #EFE6D4, oak #C99A66, walnut #8A5A3B. Single object, centred, upright, real-world size about 1 x 0.5 x 1.1 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
@@ -807,10 +848,10 @@
         "texture": 2048
       },
       "committed": {
-        "bytes": 171080,
-        "tris": 2975,
+        "bytes": 158656,
+        "tris": 2654,
         "texture": 1024,
-        "sha256": "edb20196d58513b9430e43c63aa4ac34981bb7d945c5e959796f254a59778df2"
+        "sha256": "1743cc398be3e1b1058c069195a6d777dc26e1d595127aaeb9463c7d6ddeef7c"
       },
       "footprint": {
         "w": 1,
@@ -830,11 +871,11 @@
         ],
         "scale": 1.6813,
         "finalM": [
-          0.859,
+          0.502,
           1.6,
           0.508
         ],
-        "why": "a thin floor cable widens the bounds; fit the 1.6 m height, the cable extends the floor footprint"
+        "why": "fit the 1.6 m height; the floor cable that used to widen the bounds is removed (localEdit)"
       },
       "meshyGlbBytes": 1649108,
       "promptSource": "art-direction.json",
@@ -845,7 +886,12 @@
           "credits": 5,
           "why": "floor cable again despite 'no cable'; attempt 1 kept and fitted by height instead"
         }
-      ]
+      ],
+      "localEdit": {
+        "credits": 0,
+        "what": "floor-cable component (321 triangles) removed and the model recentred before optimize",
+        "why": "the cable pulled the anchor off the visible base"
+      }
     },
     "libseat-a": {
       "prompt": "Stylized low-poly reading armchair, chunky upholstered armchair in mustard fabric #D9A441 on short walnut legs #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: mustard #D9A441, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.8 x 0.8 x 0.9 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
@@ -1040,10 +1086,10 @@
         "texture": 2048
       },
       "committed": {
-        "bytes": 153920,
+        "bytes": 152144,
         "tris": 2694,
         "texture": 1024,
-        "sha256": "b5a2de0485b68c9300d2552a4e68b749c97323b77f765dfa186a15a033efa54d"
+        "sha256": "73c45c4967d18c806ce8d5fc0cfee91f4435ba6855dc1bd805a22f832f8e2170"
       },
       "footprint": {
         "w": 2,
@@ -1081,6 +1127,11 @@
         "retextureTaskId": "01a29bc5-165f-76db-980c-1a66228ffbbb",
         "why": "dark blotch in one corner",
         "whyKept": "the re-texture dropped the cream border and washed the teal out; the original matches the spec apart from the corner blotch"
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "dark texels repainted to the field teal before optimize",
+        "why": "dark blotch in one corner"
       }
     },
     "shelf-a": {
@@ -1410,6 +1461,7 @@
   },
   "creditsBreakdown": {
     "styleMock": 50,
-    "pipelineRun": 475
+    "pipelineRun": 475,
+    "defectFixes": 45
   }
 }
