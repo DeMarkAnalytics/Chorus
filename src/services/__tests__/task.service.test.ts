@@ -1884,8 +1884,21 @@ describe("updateTask", () => {
 
     await updateTask(TASK_UUID, { status });
 
-    expect(mockPrisma.task.update.mock.calls[0][0].where).toEqual({ uuid: TASK_UUID, status: previous });
+    expect(mockPrisma.task.update.mock.calls[0][0].where).toEqual({ uuid: TASK_UUID, projectUuid: PROJECT_UUID, status: previous });
     expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ status, ...patch });
+  });
+
+  it("guards the write with the original project even when a move leaves status unchanged", async () => {
+    mockPrisma.task.findUnique
+      .mockResolvedValueOnce(rawTask({ projectUuid: PROJECT_UUID, status: "to_verify" }))
+      .mockResolvedValueOnce(rawTask({ projectUuid: "destination", status: "to_verify", proposalUuid: null }));
+    mockPrisma.task.update.mockRejectedValueOnce({ code: "P2025" });
+
+    await expect(updateTask(TASK_UUID, { status: "done" })).rejects.toMatchObject({ status: 409 });
+    expect(mockPrisma.task.update.mock.calls[0][0].where).toEqual({
+      uuid: TASK_UUID, projectUuid: PROJECT_UUID, status: "to_verify",
+    });
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
   });
 
   it("reports a conflict when the status read under the project lock has changed", async () => {

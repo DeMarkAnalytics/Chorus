@@ -907,13 +907,13 @@ export async function updateTask(
         }, tx);
       }
     }
-    let previousStatus: string | undefined;
+    let previous: { projectUuid: string; status: string } | undefined;
     if (data.status) {
       const anchor = await tx.task.findUnique({ where: { uuid }, select: { companyUuid: true, projectUuid: true } });
       if (anchor) {
         await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
         const current = await tx.task.findUnique({ where: { uuid } });
-        previousStatus = current?.status;
+        if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
         if (data.status === "to_verify" && current && current.status !== "to_verify") {
           await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
         }
@@ -934,7 +934,7 @@ export async function updateTask(
         }
       }
     }
-    if (previousStatus === "to_verify" && data.status !== "done") {
+    if (previous?.status === "to_verify" && data.status !== "done") {
       await tx.acceptanceCriterion.updateMany({
         where: { taskUuid: uuid },
         data: {
@@ -955,16 +955,16 @@ export async function updateTask(
     // A project move can put concurrent status changes under a different project lock.
     try {
       return await tx.task.update({
-        where: { uuid, ...(previousStatus !== undefined ? { status: previousStatus } : {}) },
-        data: previousStatus !== undefined && data.status !== undefined
-          ? { ...data, ...completionPatch(previousStatus, data.status) }
+        where: { uuid, ...previous },
+        data: previous && data.status !== undefined
+          ? { ...data, ...completionPatch(previous.status, data.status) }
           : data,
         include: {
           project: { select: { uuid: true, name: true } },
         },
       });
     } catch (error) {
-      if (previousStatus !== undefined && isPrismaNotFound(error)) {
+      if (previous && isPrismaNotFound(error)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
       throw error;
