@@ -55,6 +55,8 @@ export interface IsoZone {
   w: number;
   d: number;
   slots: IsoSlot[];
+  // Where the zone's name hangs, in grid metres: on the wall the zone backs onto, or over the corridor in front of it.
+  label: { gx: number; gy: number; z: number };
 }
 
 export type WallSegment = WallEdge & { height: "full" | "half" };
@@ -125,14 +127,30 @@ const LIB_SEATS: readonly { dx: number; dy: number; facing: Facing8 }[] = [
   { dx: 4, dy: 2, facing: "ne" },
 ];
 
-// Whiteboard groups as laid out with the board on the zone's left edge, each facing the board's middle. Odd rows are
-// mirrored across the zone, which mirrors each heading across gx.
-const BOARD_W = 8;
-const BOARD_GROUP: readonly { dx: number; dy: number; facing: Facing8; mirrored: Facing8 }[] = [
-  { dx: 2, dy: 0, facing: "w", mirrored: "s" },
-  { dx: 2, dy: 1, facing: "nw", mirrored: "se" },
-  { dx: 1, dy: 2, facing: "n", mirrored: "e" },
+// Whiteboard groups along the left wall: the board stands side-on against the wall, the group faces its middle.
+// Groups are spread and spaced four rows apart, wider than they need, so neighbours' name tags can still be placed apart.
+const BOARD_W = 6;
+const BOARD_ROW = 2;
+const BOARD_GROUP: readonly { dx: number; dy: number; facing: Facing8 }[] = [
+  { dx: 1, dy: 1, facing: "nw" },
+  { dx: 2, dy: 0, facing: "nw" },
+  { dx: 4, dy: 1, facing: "nw" },
 ];
+
+// Library nooks along the back wall fill two bands, back then front, before the next pair starts further along gx.
+const LIB_BANDS = 3;
+
+// The L-shaped plan: whiteboards run down the left wall and the library along the back wall; desks, waiting and the
+// arcade sit side by side in the centre. A two-tile corridor separates the centre from both wall zones. Every zone has a
+// fixed origin, so a slot depends only on (zone, index): the library grows along the back wall, everything else grows
+// away from it.
+const CORRIDOR = 1;
+const CENTRE: readonly ZoneId[] = ["workstation", "waiting", "arcade"];
+const CENTRE_X0 = BOARD_W + CORRIDOR;
+const CENTRE_Y0 = LIB_BANDS * ROW_DEPTH + CORRIDOR;
+// Zone names hang this high: wall labels near the top of the wall, centre labels over the corridor in front.
+const WALL_LABEL_Z = 2.2;
+const CENTRE_LABEL_Z = 1;
 
 const SPECS: Record<ZoneId, ZoneSpec> = {
   workstation: {
@@ -168,47 +186,43 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
   library: {
     floor: "wood",
     width: LIB_W,
-    // A book wall at the back of each row; the first two seats of a row bring its shelves, rug and lamp.
+    // A nook of three armchairs around a rug in front of a book wall; the first two seats bring its shelves, rug and lamp.
     place: (row, col) => {
-      const y0 = row * ROW_DEPTH;
+      const x0 = Math.floor(row / LIB_BANDS) * LIB_W;
+      const y0 = (row % LIB_BANDS) * ROW_DEPTH;
       const at = LIB_SEATS[col];
       const props: PropSpec[] = [];
-      if (col === 0) props.push(flat("rug", 2, y0 + 1, 3, 1, 90), block("shelf", 1, y0), block("shelf", 2, y0));
-      if (col === 1) props.push(block("shelf", 3, y0), block("shelf", 4, y0), block("lamp", LIB_W - 1, y0 + 1));
-      props.push(seat("libseat", at.dx, y0 + at.dy, at.facing));
-      return { slot: { dx: at.dx, dy: y0 + at.dy, seated: true, facing: at.facing }, props };
+      if (col === 0) props.push(flat("rug", x0 + 2, y0 + 1, 3, 1, 90), block("shelf", x0 + 1, y0), block("shelf", x0 + 2, y0));
+      if (col === 1) props.push(block("shelf", x0 + 3, y0), block("shelf", x0 + 4, y0), block("lamp", x0 + LIB_W - 1, y0 + 1));
+      props.push(seat("libseat", x0 + at.dx, y0 + at.dy, at.facing));
+      return { slot: { dx: x0 + at.dx, dy: y0 + at.dy, seated: true, facing: at.facing }, props };
     },
-    decor: [block("lamp", 0, 0), block("plant", LIB_W - 1, 0)],
+    decor: [],
   },
   whiteboard: {
     floor: "wood",
     width: BOARD_W,
-    // A board turned side-on with a small standing group in front of it. Alternate rows turn the board to face the
-    // other way from the far side of the zone, so boards and groups are not lined up behind each other.
     place: (row, col) => {
-      const y0 = row * ROW_DEPTH;
-      const flip = row % 2 === 1;
-      const mx = (dx: number, w = 1) => (flip ? BOARD_W - dx - w : dx);
+      const y0 = row * BOARD_ROW;
       const at = BOARD_GROUP[col];
-      const props = col === 0 ? [block("board", mx(0), y0, 1, 2, flip ? 90 : 270), flat("rug", mx(1, 2), y0, 2, 2)] : [];
-      return { slot: { dx: mx(at.dx), dy: y0 + at.dy, seated: false, facing: flip ? at.mirrored : at.facing }, props };
+      const props = col === 0 ? [block("board", 0, y0, 1, 2, 270), flat("rug", 1, y0, 2, 2)] : [];
+      return { slot: { dx: at.dx + (row % 2), dy: y0 + at.dy, seated: false, facing: at.facing }, props };
     },
-    decor: [block("clock", 1, 0)],
+    // The coffee corner in the back corner, above the first board (decor sits one row above the origin, so dy counts up).
+    decor: [block("coffee", 0, -CENTRE_Y0 + 1), block("cooler", 2, -CENTRE_Y0 + 1), block("plant", 0, -CENTRE_Y0 + 3), block("clock", 1, -CENTRE_Y0 + 1)],
   },
   arcade: {
     floor: "wood",
-    width: 7,
-    // Cabinets with each player standing in front of their own; odd rows are shifted two tiles along.
+    width: 9,
+    // Cabinets with each player standing in front of their own; odd rows are shifted a tile along.
     place: (row, col) => {
-      const x = col * 2 + (row % 2) * 2;
-      return { slot: { dx: x, dy: row * 2 + 1, seated: false, facing: "ne" }, props: [block("arcade", x, row * 2)] };
+      const x = 1 + col * 3 + (row % 2);
+      const y = row * 2 + (col % 2);
+      return { slot: { dx: x, dy: y + 1, seated: false, facing: "ne" }, props: [block("arcade", x, y)] };
     },
-    decor: [block("plant", 6, 0)],
+    decor: [block("plant", 0, 0)],
   },
 };
-
-// Rows 0-1 are the corridor that joins the zones; zone blocks start below it. Decor stands only on row 0.
-const CORRIDOR_ROWS = 2;
 
 /** Slots per zone for `onlineCount` agents: 10% headroom in integer maths (20 * 1.1 is not exactly 22 in floats). */
 export function layoutCapacity(onlineCount: number): number {
@@ -235,32 +249,49 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     if (blocks) for (let x = tx; x < tx + w; x++) for (let y = ty; y < ty + d; y++) blocked.add(tileKey(x, y));
   };
 
-  let x0 = 0;
-  let depth = 0;
+  // Each zone's slot and prop origin; centre zones keep their first row for decor, so their slots start one row lower.
+  const origin = {} as Record<ZoneId, { x: number; y: number }>;
+  // Whiteboards start below the library band, leaving the back corner to the coffee corner.
+  origin.whiteboard = { x: 0, y: CENTRE_Y0 };
+  origin.library = { x: BOARD_W, y: 0 };
+  let cx = CENTRE_X0;
+  for (const id of CENTRE) {
+    origin[id] = { x: cx, y: CENTRE_Y0 + 1 };
+    cx += SPECS[id].width;
+  }
+
+  let width = cx;
+  let height = CENTRE_Y0 + 1;
   for (const id of ZONE_ORDER) {
     const spec = SPECS[id];
-    const zone: IsoZone = { id, floor: spec.floor, tx: x0, ty: CORRIDOR_ROWS, w: spec.width, d: 0, slots: [] };
-    for (const dec of spec.decor) addProp(id, -1, dec, x0 + dec.dx, dec.dy);
+    const o = origin[id];
+    const zone: IsoZone = { id, floor: spec.floor, tx: o.x, ty: o.y, w: spec.width, d: 0, slots: [], label: { gx: 0, gy: 0, z: 0 } };
+    for (const dec of spec.decor) addProp(id, -1, dec, o.x + dec.dx, o.y - 1 + dec.dy);
     for (let index = 0; index < capacity; index++) {
       const placed = spec.place(Math.floor(index / SLOTS_PER_ROW), index % SLOTS_PER_ROW);
-      const tx = x0 + placed.slot.dx;
-      const ty = CORRIDOR_ROWS + placed.slot.dy;
+      const tx = o.x + placed.slot.dx;
+      const ty = o.y + placed.slot.dy;
       zone.slots.push({ key: `${id}:${index}`, zone: id, index, tx, ty, seated: placed.slot.seated, facing: placed.slot.facing });
-      // The zone needs a walkable row behind its deepest slot or prop.
-      depth = Math.max(depth, placed.slot.dy + 2);
+      // Keep a walkable tile beyond the furthest slot or prop on both axes.
+      width = Math.max(width, tx + 2);
+      height = Math.max(height, ty + 2);
       for (const p of placed.props) {
-        addProp(id, index, p, x0 + p.dx, CORRIDOR_ROWS + p.dy);
-        depth = Math.max(depth, p.dy + p.d + 1);
+        addProp(id, index, p, o.x + p.dx, o.y + p.dy);
+        width = Math.max(width, o.x + p.dx + p.w + 1);
+        height = Math.max(height, o.y + p.dy + p.d + 1);
       }
     }
     zones[id] = zone;
-    x0 += zone.w;
   }
 
-  // Every zone's block spans the full depth, so zone floors tile the whole walkable area.
-  for (const id of ZONE_ORDER) zones[id].d = depth;
-  const width = x0;
-  const height = CORRIDOR_ROWS + depth;
+  // Floor blocks: the wall zones run the length of their wall; centre zones fill down to the far edge, decor row included.
+  Object.assign(zones.whiteboard, { tx: 0, ty: 0, w: BOARD_W, d: height, label: { gx: 0.1, gy: CENTRE_Y0 + 9, z: WALL_LABEL_Z } });
+  Object.assign(zones.library, { tx: BOARD_W, ty: 0, w: width - BOARD_W, d: LIB_BANDS * ROW_DEPTH });
+  zones.library.label = { gx: BOARD_W + zones.library.w / 2, gy: 0.1, z: WALL_LABEL_Z };
+  for (const id of CENTRE) {
+    const z = zones[id];
+    Object.assign(z, { ty: CENTRE_Y0, d: height - CENTRE_Y0, label: { gx: z.tx + z.w / 2, gy: CENTRE_Y0 - 0.5, z: CENTRE_LABEL_Z } });
+  }
   const walkable = new Set<number>();
   for (let tx = 0; tx < width; tx++) {
     for (let ty = 0; ty < height; ty++) {
@@ -268,12 +299,12 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     }
   }
 
-  // Outer walls stand at the back corner; half-height dividers separate zones below the open corridor.
+  // Full walls on the two back edges; half-height dividers between the centre zones.
   const walls: WallSegment[] = [];
   for (let tx = 0; tx < width; tx++) walls.push({ tx, ty: 0, edge: "gy", height: "full" });
   for (let ty = 0; ty < height; ty++) walls.push({ tx: 0, ty, edge: "gx", height: "full" });
-  for (const id of ZONE_ORDER.slice(1)) {
-    for (let ty = CORRIDOR_ROWS; ty < height; ty++) walls.push({ tx: zones[id].tx, ty, edge: "gx", height: "half" });
+  for (const id of CENTRE.slice(1)) {
+    for (let ty = CENTRE_Y0; ty < height; ty++) walls.push({ tx: zones[id].tx, ty, edge: "gx", height: "half" });
   }
 
   return { capacity, zones, props, walkable, walls, bounds: { minGx: 0, minGy: 0, maxGx: width, maxGy: height } };

@@ -30,9 +30,7 @@ const LABEL_MAX_CHARS = 14;
 const TAG_GAP_PX = 3;
 // Name tags draw at this fraction of their 12 px design size, so a row of agents does not hide behind its own labels.
 const TAG_SCALE = 0.75;
-// Zone labels hang on the back wall, where few seats put a name tag over them; the tags that still would are lifted clear.
-const ZONE_LABEL_GY = 0.1;
-const ZONE_LABEL_HEIGHT_M = 2.2;
+// Zone labels hang where the layout puts them (zone.label); name tags that would cover one are lifted clear.
 const ZONE_LABEL_PX = 11;
 const ZONE_LABEL_PAD_X = 6;
 const ZONE_LABEL_PAD_Y = 3;
@@ -73,11 +71,13 @@ export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
   const { minGx, minGy, maxGx, maxGy } = layout.bounds;
-  const zoneAt = (tx: number) => Object.values(layout.zones).find((z) => tx >= z.tx && tx < z.tx + z.w);
+  const zones = Object.values(layout.zones);
+  const zoneAt = (tx: number, ty: number) => zones.find((z) => tx >= z.tx && tx < z.tx + z.w && ty >= z.ty && ty < z.ty + z.d);
   const tiles = new Map<string, Sprite>();
   for (let ty = minGy; ty < maxGy; ty++) {
     for (let tx = minGx; tx < maxGx; tx++) {
-      const zone = ty >= layout.zones.workstation.ty ? zoneAt(tx) : undefined;
+      // Corridors are wood.
+      const zone = zoneAt(tx, ty);
       const id = floorAssetId(zone?.floor ?? "wood");
       let sprite = tiles.get(id);
       if (!sprite) tiles.set(id, (sprite = assets.props.get(id, 0, spriteDpr)));
@@ -110,14 +110,14 @@ export interface ZoneLabelBox {
 
 export const ZONE_LABEL_FONT = `700 ${ZONE_LABEL_PX}px sans-serif`;
 
-/** Where each zone's name sits: centred on the zone along the back wall. `measure` returns the text width in ZONE_LABEL_FONT. */
+/** Where each zone's name sits: at the zone's label anchor. `measure` returns the text width in ZONE_LABEL_FONT. */
 export function zoneLabelBoxes(layout: IsoLayout, view: SceneView, labels: ZoneLabels, measure: (text: string) => number): ZoneLabelBox[] {
   const boxes: ZoneLabelBox[] = [];
   for (const zone of Object.values(layout.zones)) {
     const key = ZONE_LABEL[zone.id];
     if (!key) continue;
     const text = labels[key];
-    const at = gridToScreen(zone.tx + zone.w / 2, ZONE_LABEL_GY, ZONE_LABEL_HEIGHT_M, view.camera);
+    const at = gridToScreen(zone.label.gx, zone.label.gy, zone.label.z, view.camera);
     const w = measure(text) + 2 * ZONE_LABEL_PAD_X;
     const h = ZONE_LABEL_PX + 2 * ZONE_LABEL_PAD_Y;
     boxes.push({ text, sx: at.sx, sy: at.sy, rect: { x: at.sx - w / 2, y: at.sy - h / 2, w, h } });
