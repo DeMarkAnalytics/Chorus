@@ -14,8 +14,9 @@ import { resetDesignProvidersForTests } from "../registry";
 import { getConfigForAdmin, updateProviderConfig, isProviderEnabled } from "../config.service";
 import { agentConnectionFor } from "../connection.service";
 import {
-  getCredentialForActor, getOwnCredentialStatus, listProviderCredentials, revokeCredential, setOwnCredential,
+  getCredentialForActor, getOwnCredentialStatus, listOwnCredentialStatuses, listProviderCredentials, revokeCredential, setOwnCredential,
 } from "../credential.service";
+import { callDesignProvider } from "../provider-call";
 import { deleteActorCredentials } from "../credential-cleanup";
 
 const company = "company-1";
@@ -92,6 +93,46 @@ describe("credential.service", () => {
       expect(await getOwnCredentialStatus(auth, "fake")).toMatchObject({ linked: true, scope: "write" });
       expect(await revokeCredential(auth, "fake")).toEqual({ linked: false, scope: null, expiresAt: null, updatedAt: null });
       expect(await getOwnCredentialStatus(auth, "fake")).toMatchObject({ linked: false });
+    }
+  });
+
+  it("never sends a stored token to a different OpenPencil server, even across a concurrent switch", async () => {
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    const providerId = "openpencil";
+    const actor = { actorType: "user" as const, actorUuid: admin.actorUuid };
+    const server = (baseUrl: string) => updateProviderConfig(admin, providerId, {
+      enabled: true, config: { baseUrl, workspaceId: "8f59cdc2-f077-4dfa-90df-efb686f9164c" },
+    });
+    const call = () => callDesignProvider({ companyUuid: company, providerId, actors: [actor] },
+      (provider, ctx) => provider.resolve(ctx, "b68eb237-f651-40a7-92e3-4ec3eac8d24d"));
+    const a = "https://pencil.example/a";
+    const b = "https://pencil.example/b";
+    await server(a + "/");
+    await setOwnCredential(admin, providerId, { token: TOKEN, scope: "write" });
+    await server(a);
+    expect(await getCredentialForActor(company, providerId, actor)).toBe(TOKEN);
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(null, { status: 404 }));
+    try {
+      await server(b);
+      expect(await getOwnCredentialStatus(admin, providerId)).toMatchObject({ linked: false });
+      expect((await listOwnCredentialStatuses(admin)).get(providerId)?.linked).toBe(false);
+      expect(await listProviderCredentials(admin, providerId)).toMatchObject([{ linked: false }]);
+      expect(await call()).toMatchObject({ ok: false, code: "auth" });
+      // The call already read B when another admin switches the configuration back to A.
+      const find = memoryPrisma.designCredential.findUnique;
+      vi.spyOn(memoryPrisma.designCredential, "findUnique").mockImplementationOnce(async args => {
+        await server(a);
+        return find(args);
+      });
+      expect(await call()).toMatchObject({ ok: false, code: "auth" });
+      expect(fetch).not.toHaveBeenCalled();
+      await server(b);
+      await setOwnCredential(admin, providerId, { token: "replacement", scope: "write" });
+      await call();
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining(b + "/api/"), expect.objectContaining({ headers: { Authorization: "Bearer replacement" } }));
+    } finally {
+      fetch.mockRestore();
+      vi.restoreAllMocks();
     }
   });
 
