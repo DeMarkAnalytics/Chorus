@@ -279,7 +279,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
       return { success: false, error: "Task not found" };
     }
 
-    await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid });
+    await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
 
     // Record activity
     await createActivity({
@@ -332,7 +332,7 @@ export async function verifyTaskAction(taskUuid: string) {
     await updateTask(taskUuid, { status: "done" }, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
-    });
+    }, task.status);
 
     revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
     revalidatePath(`/projects/${task.projectUuid}/tasks`);

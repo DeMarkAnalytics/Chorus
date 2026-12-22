@@ -9,6 +9,7 @@ import * as taskService from "@/services/task.service";
 import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
 import * as sessionService from "@/services/session.service";
+import { ApiError } from "@/lib/api-handler";
 import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
@@ -196,7 +197,8 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       const updated = await taskService.updateTask(
         task.uuid,
         { status: "to_verify" },
-        { actorType: auth.type, actorUuid: auth.actorUuid }
+        { actorType: auth.type, actorUuid: auth.actorUuid },
+        task.status
       );
 
       // Log activity
@@ -290,17 +292,18 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         }
       }
 
-      // An open question round refuses the status change, but the report is still recorded.
-      let refused: OpenQuestionRoundError | null = null;
+      // An open question round, or a task that moved meanwhile, refuses the status change, but the report is still recorded.
+      let refused: ApiError | null = null;
       if (status && taskService.isValidTaskStatusTransition(task.status, status)) {
         try {
           await taskService.updateTask(
             task.uuid,
             { status },
-            { actorType: auth.type, actorUuid: auth.actorUuid }
+            { actorType: auth.type, actorUuid: auth.actorUuid },
+            task.status
           );
         } catch (error) {
-          if (!(error instanceof OpenQuestionRoundError)) throw error;
+          if (!(error instanceof ApiError)) throw error;
           refused = error;
         }
       }
@@ -330,7 +333,10 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       });
 
       if (refused) {
-        const error = { code: refused.code, message: refused.message, roundUuid: refused.roundUuid };
+        const error = {
+          code: refused.code, message: refused.message,
+          ...(refused instanceof OpenQuestionRoundError && { roundUuid: refused.roundUuid }),
+        };
         return {
           content: [{ type: "text", text: JSON.stringify({ error, reportSaved: true }) }],
           isError: true,

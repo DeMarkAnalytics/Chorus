@@ -94,6 +94,7 @@ describe("chorus_submit_for_verify — actor attribution", () => {
       TASK,
       { status: "to_verify" },
       { actorType: "agent", actorUuid: AGENT },
+      "in_progress",
     );
   });
 });
@@ -115,6 +116,7 @@ describe("chorus_report_work — actor attribution on a status change", () => {
       TASK,
       { status: "in_progress" },
       { actorType: "agent", actorUuid: AGENT },
+      "in_progress",
     );
   });
 });
@@ -136,6 +138,7 @@ describe("chorus_admin_verify_task — actor attribution", () => {
       TASK,
       { status: "done" },
       { actorType: "agent", actorUuid: AGENT },
+      "to_verify",
     );
   });
 });

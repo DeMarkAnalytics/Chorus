@@ -9,6 +9,7 @@ import { getAuthContext, isUser, isAgent, hasPermission } from "@/lib/auth";
 import { getProposalByUuid, approveProposal } from "@/services/proposal.service";
 import { requireEntityAccess } from "@/services/project-access.service";
 import { createActivity } from "@/services/activity.service";
+import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -52,7 +53,9 @@ export const POST = withErrorHandler<{ uuid: string }>(
       auth.actorUuid,
       body.reviewNote,
       auth.type
-    );
+    ).catch(async (error: unknown) => {
+      throw error instanceof DesignGateError ? await readableRefusal(auth, uuid, error) : error;
+    });
 
     await createActivity({
       companyUuid: auth.companyUuid,

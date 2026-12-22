@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { getServerAuthContext } from "@/lib/auth-server";
 import {
   approveProposal,
@@ -23,6 +24,7 @@ import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProposalInputsAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
 
 export async function approveProposalAction(proposalUuid: string, reviewNote?: string) {
   const auth = await getServerAuthContext();
@@ -61,7 +63,12 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
     revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
 
     return { success: true };
-  } catch (error) {
+  } catch (caught) {
+    const error = caught instanceof DesignGateError ? await readableRefusal(auth, proposalUuid, caught) : caught;
+    if (error instanceof DesignGateError) {
+      const t = await getTranslations("proposalValidation");
+      return { success: false, error: error.issues.map((issue) => t(issue.id, { title: issue.field ?? "", ...issue.params })).join(" · "), designCheckFailed: true };
+    }
     logger.error({ err: error }, "Failed to approve proposal");
     return { success: false, error: "Failed to approve proposal" };
   }

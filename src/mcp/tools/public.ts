@@ -1663,7 +1663,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           const updated = await taskService.updateTask(task.uuid, updateData, {
             actorType: auth.type,
             actorUuid: auth.actorUuid,
-          });
+          }, task.status);
           updatedStatus = updated.status;
         } catch (error) {
           // Idea-link validation (task.service assertValidTaskIdeaLink) → isError.

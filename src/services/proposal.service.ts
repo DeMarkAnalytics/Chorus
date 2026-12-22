@@ -7,7 +7,7 @@ import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
 import { createActivity } from "./activity.service";
-import { designGateIssues } from "./design-plugins/design-gate.service";
+import { assertDesignGate, designGateIssues, validationFailureMessage } from "./design-plugins/design-gate.service";
 import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
@@ -971,6 +971,9 @@ export async function approveProposal(
       },
     });
 
+    // Uses the row just locked, so the proposal stays in the project that is checked until the commit.
+    await assertDesignGate(updated, tx);
+
     const documentDrafts = proposal.documentDrafts as DocumentDraft[] | null;
     const taskDrafts = proposal.taskDrafts as TaskDraft[] | null;
 
@@ -1322,10 +1325,7 @@ export async function submitProposal(
   // Run full validation (includes elaboration gate E5 and all other checks)
   const validation = await validateProposal(companyUuid, proposalUuid);
   if (!validation.valid) {
-    const lines = validation.issues.map(
-      (i) => `[${i.level}] ${i.message}`
-    );
-    throw new Error(`Proposal validation failed:\n${lines.join("\n")}`);
+    throw new Error(validationFailureMessage(validation.issues));
   }
 
   // Re-checked in the same transaction as the status-guarded write, so a round opened during validation still refuses.

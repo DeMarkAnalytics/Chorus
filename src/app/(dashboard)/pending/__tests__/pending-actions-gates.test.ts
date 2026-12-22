@@ -79,7 +79,7 @@ describe("inline verify keeps the AC gate", () => {
     mockGetTask.mockResolvedValue({ uuid: "t1", projectUuid: "pr1", status: "to_verify", updatedAt: new Date(V1) });
     mockGate.mockResolvedValue({ allowed: true });
     expect(await verifyTaskFromPending("t1", V1)).toEqual({ success: true });
-    expect(mockUpdateTask).toHaveBeenCalledWith("t1", { status: "done" }, { actorType: "user", actorUuid: "u1" });
+    expect(mockUpdateTask).toHaveBeenCalledWith("t1", { status: "done" }, { actorType: "user", actorUuid: "u1" }, "to_verify");
   });
 });
 

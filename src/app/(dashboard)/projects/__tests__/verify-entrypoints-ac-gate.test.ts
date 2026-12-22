@@ -47,6 +47,7 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions", ()
 vi.mock("@/app/(dashboard)/projects/comment-actions", () => ({ createCommentAction: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+import { moveTaskToColumnAction } from "../[uuid]/tasks/actions";
 import { verifyTaskAction } from "../[uuid]/tasks/[taskUuid]/actions";
 import { verifyTaskFromPending } from "../../pending/actions";
 
@@ -62,6 +63,7 @@ const row = (uuid: string, required: boolean, status: string) => ({
 const entryPoints = {
   "task detail panel": () => verifyTaskAction(TASK.uuid),
   "Pending inline verify": () => verifyTaskFromPending(TASK.uuid, VERSION),
+  "board drag to Done": () => moveTaskToColumnAction(TASK.uuid, "done", TASK.projectUuid),
 };
 
 beforeEach(() => {
@@ -90,6 +92,6 @@ describe("verify entry points share the AC gate", () => {
   it.each(Object.entries(entryPoints))("%s verifies once every required AC has passed", async (_name, verify) => {
     mocks.criteria.mockResolvedValue([row("a", true, "passed"), row("c", false, "pending")]);
     expect(await verify()).toEqual({ success: true });
-    expect(mocks.updateTask).toHaveBeenCalledWith(TASK.uuid, { status: "done" }, { actorType: "user", actorUuid: "user-1" });
+    expect(mocks.updateTask).toHaveBeenCalledWith(TASK.uuid, { status: "done" }, { actorType: "user", actorUuid: "user-1" }, "to_verify");
   });
 });

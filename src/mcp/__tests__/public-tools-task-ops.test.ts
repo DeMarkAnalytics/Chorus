@@ -231,6 +231,7 @@ describe("chorus_update_task", () => {
       "task-1",
       expect.objectContaining({ title: "New title", priority: "high" }),
       expect.objectContaining({ actorType: "agent" }),
+      "assigned",
     );
 
     expect(mockActivityService.createActivity).toHaveBeenCalledWith(
@@ -251,7 +252,7 @@ describe("chorus_update_task", () => {
     const result = await toolHandlers["chorus_update_task"]({ taskUuid: TASK.uuid, isDeploy });
 
     expect(mockTaskService.updateTask).toHaveBeenCalledWith(
-      TASK.uuid, { isDeploy }, { actorType: "agent", actorUuid: AUTH.actorUuid },
+      TASK.uuid, { isDeploy }, { actorType: "agent", actorUuid: AUTH.actorUuid }, TASK.status,
     );
     const parsed = JSON.parse((result as { content: { text: string }[] }).content[0].text);
     expect(parsed).toMatchObject({ uuid: TASK.uuid, isDeploy });
@@ -568,6 +569,7 @@ describe("chorus_update_task — ideaUuid", () => {
       "task-1",
       { ideaUuid: expected },
       { actorType: "agent", actorUuid: "agent-1" },
+      "assigned",
     );
     expect(mockActivityService.createActivity).toHaveBeenCalledWith(
       expect.objectContaining({ action: "updated", value: { ideaUuid: expected } }),

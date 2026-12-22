@@ -873,10 +873,13 @@ async function preserveIdeaExecution(
 }
 
 // Update Task
+// `readStatus` is the status the caller read before it chose the new one. The caller reads before the lock,
+// so a status change is refused when the task has moved since.
 export async function updateTask(
   uuid: string,
   data: TaskUpdateParams,
-  actorContext?: { actorType: string; actorUuid: string }
+  actorContext?: { actorType: string; actorUuid: string },
+  readStatus?: string
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
@@ -913,8 +916,12 @@ export async function updateTask(
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
         WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
       const current = await tx.task.findUnique({ where: { uuid } });
-      if (current && current.projectUuid !== anchor.projectUuid) {
+      if (current && (current.projectUuid !== anchor.projectUuid || (readStatus && current.status !== readStatus))) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+      }
+      // A page that still shows the task as started must not submit it after its proposal closed.
+      if (current?.isDesign && current.status === "closed" && data.status === "to_verify") {
+        throw new ApiError("INVALID_STATUS_TRANSITION", "A closed design task cannot be submitted for verification", 400);
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
       if (data.status === "to_verify" && current && current.status !== "to_verify") {

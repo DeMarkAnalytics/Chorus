@@ -47,7 +47,7 @@ describe("REST task actor propagation", () => {
     expect((await patch({ status: "in_progress" })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "in_progress" }, {
       actorType: type, actorUuid: "actor",
-    });
+    }, "assigned");
   });
 
   it.each(["user", "agent", "super_admin"])("attributes field-only edits by %s", async (type) => {
@@ -55,7 +55,7 @@ describe("REST task actor propagation", () => {
     expect((await patch({ description: "  New description  " })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { description: "New description" }, {
       actorType: type, actorUuid: "actor",
-    });
+    }, "assigned");
   });
 
   it("preserves authentication and agent permission checks", async () => {
@@ -91,7 +91,7 @@ describe("REST task actor propagation", () => {
     expect((await patch({ status: "in_progress", force: true })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "in_progress" }, {
       actorType: "user", actorUuid: "actor",
-    });
+    }, "assigned");
     expect(mocks.activity).toHaveBeenCalledWith(expect.objectContaining({
       action: "force_status_change", actorType: "user", actorUuid: "actor",
     }));
@@ -106,7 +106,7 @@ describe("REST task PATCH ideaUuid", () => {
     expect((await patch({ ideaUuid: input })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { ideaUuid: expected }, {
       actorType: "user", actorUuid: "actor",
-    });
+    }, "assigned");
   });
 
   it("leaves the link untouched when ideaUuid is omitted", async () => {
@@ -134,7 +134,7 @@ describe("REST task PATCH isDeploy", () => {
     expect((await patch({ isDeploy: false })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { isDeploy: false }, {
       actorType: "user", actorUuid: "actor",
-    });
+    }, "assigned");
   });
 
   it("rejects a non-boolean deploy flag", async () => {

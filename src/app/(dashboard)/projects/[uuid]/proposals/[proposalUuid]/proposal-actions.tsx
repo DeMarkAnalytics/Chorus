@@ -84,6 +84,8 @@ export function ProposalActions({ proposalUuid, projectUuid, status, materialize
         setApproveDialogOpen(false);
         setApproveNote("");
         router.refresh();
+      } else {
+        toast.error("designCheckFailed" in result ? result.error : t("pending.actionFailed"));
       }
     });
   };

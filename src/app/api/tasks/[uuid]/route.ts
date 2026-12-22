@@ -187,7 +187,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     const updated = await updateTask(task.uuid, updateData, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
-    });
+    }, task.status);
     return success(updated);
   }
 );

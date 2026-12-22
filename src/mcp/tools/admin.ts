@@ -14,6 +14,7 @@ import * as documentService from "@/services/document.service";
 import * as activityService from "@/services/activity.service";
 import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
+import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
 import { zArray } from "./schema-utils";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
@@ -65,7 +66,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "proposal:admin",
     "chorus_admin_approve_proposal",
     {
-      description: "Approve a Proposal (Admin exclusive, acts on behalf of humans). On approval, documentDrafts and taskDrafts in the Proposal are automatically materialized into real Document and Task entities -- no need to manually call create_document/create_tasks.",
+      description: "Approve a Proposal (Admin exclusive, acts on behalf of humans). On approval, documentDrafts and taskDrafts in the Proposal are automatically materialized into real Document and Task entities -- no need to manually call create_document/create_tasks. In a project that requires a design, refused with DESIGN_CHECK_FAILED while the design check returns an error.",
       inputSchema: z.object({
         proposalUuid: z.string().describe("Proposal UUID"),
         reviewNote: z.string().optional().describe("Review note"),
@@ -81,13 +82,21 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only approve pending Proposals, current status: ${proposal.status}` }], isError: true };
       }
 
-      const updated = await proposalService.approveProposal(
-        proposalUuid,
-        auth.companyUuid,
-        auth.actorUuid,  // Admin Agent as reviewer
-        reviewNote || null,
-        "agent"
-      );
+      let updated: proposalService.ApprovalResult;
+      try {
+        updated = await proposalService.approveProposal(
+          proposalUuid,
+          auth.companyUuid,
+          auth.actorUuid,  // Admin Agent as reviewer
+          reviewNote || null,
+          "agent"
+        );
+      } catch (caught) {
+        const error = caught instanceof DesignGateError ? await readableRefusal(auth, proposalUuid, caught) : caught;
+        if (!(error instanceof DesignGateError)) throw error;
+        const { code, message, issues } = error;
+        return { content: [{ type: "text", text: JSON.stringify({ error: { code, message, issues } }) }], isError: true };
+      }
 
       await activityService.createActivity({
         companyUuid: auth.companyUuid,
@@ -187,7 +196,8 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
       const updated = await taskService.updateTask(
         task.uuid,
         { status: "done" },
-        { actorType: auth.type, actorUuid: auth.actorUuid }
+        { actorType: auth.type, actorUuid: auth.actorUuid },
+        task.status
       );
 
       await activityService.createActivity({
@@ -250,7 +260,8 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
       const updated = await taskService.updateTask(
         task.uuid,
         { status: "in_progress" },
-        { actorType: auth.type, actorUuid: auth.actorUuid }
+        { actorType: auth.type, actorUuid: auth.actorUuid },
+        task.status
       );
 
       // Log force_status_change activity when force is used

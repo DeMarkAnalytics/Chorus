@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-// A refused submit (e.g. OPEN_QUESTION_ROUND) shows its error and keeps the confirm dialog open.
+// A refused submit or approval shows its error and keeps the confirm dialog open.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-const mocks = vi.hoisted(() => ({ submit: vi.fn(), refresh: vi.fn(), toastError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ submit: vi.fn(), approve: vi.fn(), refresh: vi.fn(), toastError: vi.fn() }));
 
 vi.mock("sonner", () => ({ toast: { error: mocks.toastError, success: vi.fn() } }));
 vi.mock("next-intl", () => ({ useTranslations: () => (k: string) => k }));
@@ -19,7 +19,7 @@ vi.mock("@/components/ui/dropdown-menu", () => {
 });
 vi.mock("../actions", () => ({
   submitProposalAction: mocks.submit,
-  approveProposalAction: vi.fn(), rejectProposalAction: vi.fn(), closeProposalAction: vi.fn(),
+  approveProposalAction: mocks.approve, rejectProposalAction: vi.fn(), closeProposalAction: vi.fn(),
   revokeProposalAction: vi.fn(), deleteProposalAction: vi.fn(),
 }));
 
@@ -51,5 +51,23 @@ describe("ProposalActions — refused submit", () => {
     await confirmSubmit();
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
     expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProposalActions — refused approval", () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it.each([
+    ["the design reason", { error: "Frame missing", designCheckFailed: true }, "Frame missing"],
+    ["a translated text for other errors", { error: "Proposal is not pending review" }, "pending.actionFailed"],
+  ])("toasts %s and keeps the dialog open", async (_name, result, shown) => {
+    mocks.approve.mockResolvedValue({ success: false, ...result });
+    render(<ProposalActions proposalUuid="pr" projectUuid="p" status="pending" />);
+    fireEvent.click(screen.getByText("common.approve"));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByText("common.approve"));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(shown));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(mocks.refresh).not.toHaveBeenCalled();
   });
 });
