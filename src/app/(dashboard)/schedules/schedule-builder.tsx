@@ -99,6 +99,8 @@ function StepInput({ id, field, step, min = 1, onCommit }: {
   );
 }
 
+const ascending = (a: number, b: number) => a - b;
+
 const SELECTED = "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground";
 
 function ValueGrid({ field, values, onChange }: {
@@ -125,7 +127,7 @@ function ValueGrid({ field, values, onChange }: {
 
   function select(value: string | string[]) {
     if (!value.length) return;
-    onChange((value as string[]).map(Number).sort((a, b) => a - b));
+    onChange((value as string[]).map(Number).sort(ascending));
   }
 
   return (
@@ -152,15 +154,15 @@ export function MinuteGrid({ values, mode, onChange }: {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [rejected, setRejected] = useState(false);
-  const extras = values.filter((minute) => minute % 5 !== 0).sort((a, b) => a - b);
-  const sorted = (minutes: number[]) => [...minutes].sort((a, b) => a - b);
+  const onGrid = values.filter((minute) => minute % 5 === 0);
+  const extras = values.filter((minute) => minute % 5 !== 0).sort(ascending);
 
   function selectGrid(value: string | string[]) {
     if (mode === "single") {
       if (value) onChange([Number(value)]);
       return;
     }
-    const next = sorted([...(value as string[]).map(Number), ...extras]);
+    const next = [...(value as string[]).map(Number), ...extras].sort(ascending);
     if (next.length) onChange(next);
   }
 
@@ -176,15 +178,15 @@ export function MinuteGrid({ values, mode, onChange }: {
       setRejected(true);
       return;
     }
-    onChange(mode === "single" ? [minute] : sorted([...values, minute]));
+    onChange(mode === "single" ? [minute] : [...values, minute].sort(ascending));
     setDraft("");
     setRejected(false);
     if (mode === "single") setAdding(false);
   }
 
   const selection = mode === "single"
-    ? { type: "single" as const, value: values.length === 1 && values[0] % 5 === 0 ? String(values[0]) : "" }
-    : { type: "multiple" as const, value: values.filter((minute) => minute % 5 === 0).map(String) };
+    ? { type: "single" as const, value: extras.length ? "" : String(values[0]) }
+    : { type: "multiple" as const, value: onGrid.map(String) };
 
   return (
     <div className="space-y-1.5">
