@@ -260,8 +260,10 @@ export async function verifySave(session, expect, limit = 88000) {
     const [original, target] = await Promise.all([read(signal), session.live()]);
     signal.throwIfAborted();
     const pending = outstanding(original, target);
-    if (initial && !(await session.dirty())) {
-      reason = difference(target, original, expect) || difference(await session.live(), original, expect);
+    const mismatch = difference(target, original, expect);
+    if (mismatch) reason = mismatch;
+    else if (initial && !(await session.dirty())) {
+      reason = difference(await session.live(), original, expect);
       if (!reason && await session.current() === initial) return "Verified saved revision " + initial + ".";
       reason ||= "revision changed during verification";
     }
