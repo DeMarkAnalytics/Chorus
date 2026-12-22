@@ -1,6 +1,6 @@
 // The scripted steps between a raw Meshy GLB and iso:optimize, driven only by an asset's manifest entry (iso:optimize --prepare):
 //   sizing          rotate and scale the model to its art-direction size, standing on y = 0 and centred on x/z
-//   localEdit.steps zero-credit repairs, in order: recolour, repaint, borrowTexel, alignNormals, dropComponent
+//   localEdit.steps zero-credit repairs, in order: recolour, repaint (both optionally bounded by a UV rectangle), borrowTexel, alignNormals, dropComponent
 import { getBounds } from '@gltf-transform/core';
 import { compactPrimitive, prune, transformMesh, unweld } from '@gltf-transform/functions';
 import sharp from 'sharp';
@@ -35,12 +35,15 @@ export function applySizing(doc, sizing) {
 }
 
 // Rewrites every base-colour texel that `edit(data, i)` returns true for; fails when none match, so a stale step cannot pass silently.
-async function editTexels(doc, op, edit) {
+// With match.uv ({ min, max }, 0-1 from the image's top left, as glTF UVs run) only texels whose centre is inside that rectangle are offered.
+async function editTexels(doc, op, { uv }, edit) {
   const textures = new Set(doc.getRoot().listMaterials().map((m) => m.getBaseColorTexture()).filter(Boolean));
   let n = 0;
   for (const t of textures) {
     const { data, info } = await sharp(t.getImage()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    for (let i = 0; i < data.length; i += 3) if (edit(data, i)) n++;
+    const { width: w, height: h } = info;
+    const inside = uv ? (x, y) => (x + 0.5) / w >= uv.min[0] && (x + 0.5) / w <= uv.max[0] && (y + 0.5) / h >= uv.min[1] && (y + 0.5) / h <= uv.max[1] : () => true;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 3) if (inside(x, y) && edit(data, i)) n++;
     t.setImage(new Uint8Array(await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).png().toBuffer())).setMimeType('image/png');
   }
   if (!n) throw new Error(`${op}: no texel matched`);
@@ -88,7 +91,7 @@ const OPS = {
   // scaled by value / referenceValue (at most maxShade) to keep their shading.
   recolour: (doc, { match, to, referenceValue, maxShade }) => {
     const rgb = hexRgb(to), [from, till] = match.hue;
-    return editTexels(doc, 'recolour', (d, i) => {
+    return editTexels(doc, 'recolour', match, (d, i) => {
       const [h, s, v] = hsv(d[i], d[i + 1], d[i + 2]);
       if (v < match.minValue || s < match.minSaturation || !(from <= till ? h >= from && h <= till : h >= from || h <= till)) return false;
       const k = Math.min(v / referenceValue, maxShade);
@@ -96,10 +99,10 @@ const OPS = {
       return true;
     });
   },
-  // Texels darker than maxLuma (0.30 R + 0.59 G + 0.11 B) become `to`.
+  // Texels darker than maxLuma (0.30 R + 0.59 G + 0.11 B) become `to`; maxLuma 256 takes every texel, which only makes sense with match.uv.
   repaint: (doc, { match, to }) => {
     const rgb = hexRgb(to);
-    return editTexels(doc, 'repaint', (d, i) => {
+    return editTexels(doc, 'repaint', match, (d, i) => {
       if (!(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2] < match.maxLuma)) return false;
       rgb.forEach((c, j) => { d[i + j] = c; });
       return true;
@@ -136,7 +139,7 @@ const OPS = {
     });
     if (!n) throw new Error('alignNormals: no normal needed it');
   },
-  // Removes the components that `match` selects, which must be exactly `components` (default 1) with `tris` triangles in total; then recentres.
+  // Removes the components that `match` selects, which must be at least one and exactly `components` (default 1) with `tris` triangles in total; then recentres.
   // match is { belowY, reachesX }: wholly below belowY (m) and reaching past x = reachesX; or { min, max }: wholly inside the box (m, after sizing).
   dropComponent: async (doc, { match, tris, components: count = 1 }) => {
     const [mesh, ...more] = doc.getRoot().listMeshes(), prim = mesh.listPrimitives()[0];
@@ -146,6 +149,7 @@ const OPS = {
       ? (c) => c.min.every((v, a) => v >= match.min[a]) && c.max.every((v, a) => v <= match.max[a])
       : (c) => c.max[1] < match.belowY && c.min[0] < match.reachesX;
     const hits = [...byRoot].filter(([, c]) => selected(c));
+    if (!hits.length) throw new Error('dropComponent: no component matched');
     if (hits.length !== count || hits.reduce((n, [, c]) => n + c.tris, 0) !== tris) throw new Error(`dropComponent: expected ${count} component(s) with ${tris} triangles in total, matched [${hits.map(([, c]) => c.tris)}]`);
     const drop = new Set(hits.map(([root]) => root));
     const keep = [];

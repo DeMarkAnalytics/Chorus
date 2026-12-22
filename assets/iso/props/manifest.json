@@ -30,10 +30,10 @@
         "sha256": "3ba63af2c1af03da419557794ddf893be8d911724deffeee5ef774243022a894"
       },
       "committed": {
-        "bytes": 147800,
+        "bytes": 147536,
         "tris": 2934,
         "texture": 1024,
-        "sha256": "97132240a222f1b057ce0490759c9d1c37dbfdc7c48f09e414eb222c1273dffb"
+        "sha256": "6550e7296227f3dc251a0989e877c31f48e8ae4604a91aa986cccd78700fbb15"
       },
       "footprint": {
         "w": 1,
@@ -60,8 +60,8 @@
       },
       "localEdit": {
         "credits": 0,
-        "what": "the near-black screen repainted flat screen teal #22403E; the bright cyan marquee and buttons recoloured to muted teal #3F8F8A",
-        "why": "Meshy textured the screen black and the marquee bright cyan, both outside the palette",
+        "what": "the near-black screen repainted flat screen teal #22403E; the bright cyan marquee and buttons recoloured to muted teal #3F8F8A; the pale cyan joystick ball and button caps recoloured to cream #EFE6D4",
+        "why": "Meshy textured the screen black, the marquee bright cyan and the joystick ball pale cyan, all outside the palette",
         "steps": [
           {
             "op": "repaint",
@@ -82,6 +82,20 @@
             },
             "to": "#3F8F8A",
             "referenceValue": 0.75,
+            "maxShade": 1
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                150,
+                200
+              ],
+              "minSaturation": 0.08,
+              "minValue": 0.6
+            },
+            "to": "#EFE6D4",
+            "referenceValue": 0.95,
             "maxShade": 1
           }
         ]
@@ -262,10 +276,10 @@
         "sha256": "96a2ff8e6f1023213c0af556cd0cf414f461ac26b6cc59c40a4f3f248c79b5d4"
       },
       "committed": {
-        "bytes": 149828,
+        "bytes": 150356,
         "tris": 2902,
         "texture": 1024,
-        "sha256": "41c2c4eede616b6cc5047120d272723921038585ebb0a5e881c061718896ac5a"
+        "sha256": "840dc3bf643e45616c3c3ee21cb3f52a57dbef90de5f49924a33a3fe3c8f8692"
       },
       "footprint": {
         "w": 1,
@@ -292,9 +306,33 @@
       },
       "localEdit": {
         "credits": 0,
-        "what": "the bright cyan screen and marquee recoloured to screen teal #22403E",
-        "why": "Meshy textured them bright cyan, outside the palette",
+        "what": "the bright cyan marquee recoloured to mustard #D9A441, the variant's accent; the bright cyan screen recoloured to screen teal #22403E",
+        "why": "Meshy textured them bright cyan, outside the palette; a marquee in the screen's colour reads as one block with it",
         "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                155,
+                195
+              ],
+              "minSaturation": 0.5,
+              "minValue": 0.3,
+              "uv": {
+                "min": [
+                  0.229,
+                  0
+                ],
+                "max": [
+                  0.448,
+                  0.066
+                ]
+              }
+            },
+            "to": "#D9A441",
+            "referenceValue": 0.92,
+            "maxShade": 1
+          },
           {
             "op": "recolour",
             "match": {
@@ -784,10 +822,10 @@
         "sha256": "add48d1c836f2136dbdc8e153a08f27ca8d9c1b207ac1eb0908ffa8ee9162d2b"
       },
       "committed": {
-        "bytes": 291644,
-        "tris": 2671,
+        "bytes": 282968,
+        "tris": 2425,
         "texture": 1024,
-        "sha256": "f699ff02ee5d82c9def3c2821542f305df6c660448f25954eeb658d921a42f6f"
+        "sha256": "45cd05f177516334b9c8c545e1524c533bd0357ec60f9839a70d69d8e1926af2"
       },
       "footprint": {
         "w": 2,
@@ -814,8 +852,8 @@
       },
       "localEdit": {
         "credits": 0,
-        "what": "the bright cyan monitor screen recoloured to screen teal #22403E",
-        "why": "Meshy textured the screen bright cyan, outside the palette",
+        "what": "the bright cyan monitor screen recoloured to screen teal #22403E; the small tablet and the thin piece lying beside it removed from the desktop",
+        "why": "Meshy textured the screen bright cyan, outside the palette, and added desktop clutter the style rules exclude",
         "steps": [
           {
             "op": "recolour",
@@ -830,6 +868,23 @@
             "to": "#22403E",
             "referenceValue": 0.9,
             "maxShade": 1
+          },
+          {
+            "op": "dropComponent",
+            "match": {
+              "min": [
+                -0.49,
+                0.535,
+                -0.15
+              ],
+              "max": [
+                -0.29,
+                0.58,
+                0.21
+              ]
+            },
+            "components": 2,
+            "tris": 246
           }
         ]
       },
@@ -862,10 +917,10 @@
         "sha256": "72fbcef2a4000559cea9431f2a8c09db3b8fbe580d7a7462a9ba7c439af81ee8"
       },
       "committed": {
-        "bytes": 207304,
+        "bytes": 206992,
         "tris": 1868,
         "texture": 1024,
-        "sha256": "31e523fb4f1850a7293648a2ec520afb739b323aef675feaab008e3d9aa1967f"
+        "sha256": "7ba97d6af100d752848bcfe91cef5413f5ded82b08299c27b13434d80aad7ac1"
       },
       "footprint": {
         "w": 2,
@@ -892,8 +947,8 @@
       },
       "localEdit": {
         "credits": 0,
-        "what": "the mint monitor screen recoloured to screen teal #22403E; the two pen cups with their pencils and the desktop organiser box removed",
-        "why": "Meshy textured the screen mint green, outside the palette, and added desktop clutter the style rules exclude",
+        "what": "the mint monitor screen recoloured to screen teal #22403E; the two pen cups with their pencils and the desktop organiser box removed; the logo on the monitor chin and the mark the pen cups left on the desktop painted over",
+        "why": "Meshy textured the screen mint green, outside the palette, added desktop clutter and put a logo on the monitor, which the style rules exclude",
         "steps": [
           {
             "op": "recolour",
@@ -942,6 +997,40 @@
             },
             "components": 1,
             "tris": 64
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 190,
+              "uv": {
+                "min": [
+                  0.1211,
+                  0.1587
+                ],
+                "max": [
+                  0.1372,
+                  0.1777
+                ]
+              }
+            },
+            "to": "#C4C5C5"
+          },
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 256,
+              "uv": {
+                "min": [
+                  0.209,
+                  0.4443
+                ],
+                "max": [
+                  0.2432,
+                  0.4775
+                ]
+              }
+            },
+            "to": "#F5DBBC"
           }
         ]
       },

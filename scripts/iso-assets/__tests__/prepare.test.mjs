@@ -104,7 +104,30 @@ describe('prepareDoc local edits', () => {
     expect([min[0], max[0], max[1]].map((v) => +v.toFixed(4))).toEqual([-0.25, 0.25, 1]);
     const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit(step) });
     await expect(run({ ...DROP_BOX, components: 2 })).rejects.toThrow(/expected 2 component\(s\) with 12 triangles in total, matched \[12\]/);
-    await expect(run({ ...DROP_BOX, match: { ...DROP_BOX.match, min: [-0.4, -0.01, -0.02] } })).rejects.toThrow(/matched \[\]/); // the box cuts through the cable
+    await expect(run({ ...DROP_BOX, match: { ...DROP_BOX.match, min: [-0.4, -0.01, -0.02] } })).rejects.toThrow(/no component matched/); // the box cuts through the cable
+  });
+
+  it('refuses a drop that matches no component, even when the step records none', async () => {
+    const empty = { op: 'dropComponent', match: { min: [2, 2, 2], max: [3, 3, 3] }, components: 0, tris: 0 };
+    await expect(prepareDoc(await load(), { sizing: HALF, localEdit: edit(empty) })).rejects.toThrow(/dropComponent: no component matched/);
+  });
+
+  it('keeps a recolour or repaint inside its UV rectangle', async () => {
+    // The red band is the image's top quarter (v 0 to 0.25); the rectangle takes its left half only.
+    const uv = { min: [0, 0], max: [0.5, 0.25] };
+    const at = async (doc, x, y) => { const { data, info } = await sharp(doc.getRoot().listTextures()[0].getImage()).raw().toBuffer({ resolveWithObject: true }); return [...data.subarray((y * info.width + x) * info.channels, (y * info.width + x) * info.channels + 3)]; };
+    const recoloured = await load();
+    await prepareDoc(recoloured, { sizing: HALF, localEdit: edit({ ...RECOLOUR, match: { ...RECOLOUR.match, uv } }) });
+    expect(await at(recoloured, 31, 8)).toEqual([208, 112, 90]);
+    expect(await at(recoloured, 32, 8)).toEqual(RED);
+    expect(await at(recoloured, 8, 24)).toEqual(DARK_RED); // in the hue range, below the rectangle
+    const repainted = await load();
+    await prepareDoc(repainted, { sizing: HALF, localEdit: edit({ op: 'repaint', match: { maxLuma: 256, uv }, to: '#62AE99' }) });
+    expect(await at(repainted, 31, 15)).toEqual(TEAL);
+    expect(await at(repainted, 32, 15)).toEqual(RED);
+    expect(await at(repainted, 31, 16)).toEqual(DARK_RED);
+    const miss = { ...RECOLOUR, match: { ...RECOLOUR.match, uv: { min: [0, 0.5], max: [1, 1] } } }; // only charcoal and teal there
+    await expect(prepareDoc(await load(), { sizing: HALF, localEdit: edit(miss) })).rejects.toThrow(/recolour: no texel matched/);
   });
 
   it('points one box of faces at a single texel', async () => {
