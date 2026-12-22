@@ -169,4 +169,11 @@ export function areaDocument(doc, nodes, kitNodes = []) {
   };
 }
 
+/** The address of every image paint, wherever a layer or an instance override holds it. */
+export function imageUrls(value) {
+  if (value === null || typeof value !== "object") return [];
+  const own = value.type === "image" && typeof value.url === "string" ? [value.url] : [];
+  return [...own, ...Object.values(value).flatMap(imageUrls)];
+}
+
 export const unnamedIcons = (nodes) => [...walk(nodes)].filter((n) => n.type === "icon" && !n.icon).map((n) => n.id);

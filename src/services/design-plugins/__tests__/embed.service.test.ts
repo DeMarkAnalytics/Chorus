@@ -298,6 +298,32 @@ describe("file preview grants", () => {
     expect(close).toHaveBeenCalledWith(expect.anything(), expect.anything(), secret);
   });
 
+  it.each(["claim", "save"])("rechecks a live grant if the renewal %s times out", async (phase) => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    await openSession(user, row.uuid);
+    row.embedGrantExpiresAt = nearExpiry();
+    const check = vi.fn().mockResolvedValue(true);
+    fake.canReuseEmbed = check;
+    const update = memoryPrisma.designLink.updateMany;
+    let finish!: () => void;
+    const delayed = new Promise<void>(resolve => { finish = resolve; });
+    vi.spyOn(memoryPrisma.designLink, "updateMany").mockImplementation(async args => {
+      if (phase === "claim" ? args.data.embedGrantClaimedAt instanceof Date : !!args.data.embedGrant) await delayed;
+      return update(args);
+    });
+    vi.useFakeTimers();
+    const session = openSession(user, row.uuid);
+    await vi.advanceTimersByTimeAsync(DESIGN_PROVIDER_TIMEOUT_MS + 1);
+    const result = await session;
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(row.embedGrantClaimedAt).toBeNull();
+    expect(check).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ embedAvailable: true });
+  });
+
   it("does not restart a stalled cached permission check after the writer timeout", async () => {
     const fake = fakeProvider();
     await token();

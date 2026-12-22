@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AssetProvider, Sprite } from "@/lib/iso/assets";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
-import { liftClearOf, nameTagRect, placeNameTags, zoneLabelBoxes, zoneLabelMeasure } from "@/lib/iso/render";
+import { drawFloor, liftClearOf, nameTagRect, placeNameTags, zoneLabelBoxes, zoneLabelMeasure } from "@/lib/iso/render";
 import { agentItem, fitScene } from "@/lib/iso/scene";
 import { sortDrawables } from "@/lib/iso/depth";
 import type { Facing8 } from "@/lib/iso/path";
@@ -18,17 +18,25 @@ const overlaps = (a: ScreenRect, b: ScreenRect) => a.x < b.x + b.w && b.x < a.x 
 const pose = (key: string, gx: number, gy: number) => ({ key, gx, gy, facing: "s" as Facing8, walking: false, step: 0 as const });
 
 describe("iso/render zone labels", () => {
-  it("labels all five zones, the waiting zone included, centred on each zone along the back wall", () => {
-    const layout = buildLayout(20);
-    const view = fitScene(layout.bounds, 900);
-    const boxes = zoneLabelBoxes(layout, view, labels, measure);
-    expect(boxes.map((b) => b.text)).toEqual(["DESKS", "WAITING", "LIBRARY", "WHITEBOARDS", "ARCADE"]);
-    // Left to right and down the back wall, never on top of one another.
-    for (let i = 1; i < boxes.length; i++) {
-      expect(boxes[i].sx).toBeGreaterThan(boxes[i - 1].sx);
-      expect(overlaps(boxes[i].rect, boxes[i - 1].rect)).toBe(false);
+  it("labels all five zones, the waiting zone included: the wall zones on their walls, the centre zones along their back edge", () => {
+    for (const count of [12, 20, 22]) {
+      const layout = buildLayout(count);
+      const view = fitScene(layout.bounds, 900);
+      const boxes = zoneLabelBoxes(layout, view, labels, measure);
+      expect(boxes.map((b) => b.text)).toEqual(["DESKS", "WAITING", "LIBRARY", "WHITEBOARDS", "ARCADE"]);
+      const [desks, waiting, library, whiteboards, arcade] = boxes;
+      // Never on top of one another.
+      for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(overlaps(a.rect, b.rect), `${a.text} over ${b.text}`).toBe(false);
+      // The centre zones read left to right, as they stand in the room.
+      expect(waiting.sx).toBeGreaterThan(desks.sx);
+      expect(arcade.sx).toBeGreaterThan(waiting.sx);
+      // The whiteboards' label hangs on the left wall and the library's on the right one, each above its neighbours on the floor.
+      expect(whiteboards.sx).toBeLessThan(desks.sx);
+      expect(library.sx).toBeGreaterThan(whiteboards.sx);
+      expect(whiteboards.sy).toBeLessThan(desks.sy);
+      expect(library.sy).toBeLessThan(waiting.sy);
+      expect(waiting.rect.w).toBe(7 * 8 + 12);
     }
-    expect(boxes[1].rect.w).toBe(7 * 8 + 12);
   });
 
   it("measures in the label font and leaves the context font as it was", () => {
@@ -44,9 +52,12 @@ describe("iso/render zone labels", () => {
         const layout = buildLayout(count);
         const view = fitScene(layout.bounds, width);
         const boxes = zoneLabelBoxes(layout, view, labels, measure);
-        // An agent in every slot, and on every corridor tile an agent walks along between zones.
+        // An agent in every slot, and on every tile of the two corridors agents walk along between zones: the row in
+        // front of the library and the column beside the whiteboards.
         const spots = Object.values(layout.zones).flatMap((z) => z.slots.map((s) => tileCentre(s.tx, s.ty)));
-        for (let tx = 0; tx < layout.bounds.maxGx; tx++) spots.push(tileCentre(tx, 0));
+        const { library, whiteboard } = layout.zones;
+        for (let tx = 0; tx < layout.bounds.maxGx; tx++) spots.push(tileCentre(tx, library.d));
+        for (let ty = library.d; ty < layout.bounds.maxGy; ty++) spots.push(tileCentre(whiteboard.w, ty));
         const agents = spots.map(({ gx, gy }, i) => agentItem(pose(`a${i}`, gx, gy), `agent-${i}`));
         const tags = placeNameTags(agents, view, actors, 1, boxes);
         expect(tags.size).toBe(agents.length);
@@ -151,5 +162,40 @@ describe("iso/render name tags", () => {
     const lifted = liftClearOf({ x: 0, y: 100, w: 50, h: 15 }, labelsAbove);
     expect(lifted.y).toBe(80 - 2 - 15);
     for (const l of labelsAbove) expect(overlaps(lifted, l)).toBe(false);
+  });
+});
+
+describe("iso/render floor", () => {
+  it("draws every rug with the floor, after the tiles, at its own facing", () => {
+    const layout = buildLayout(12);
+    const view = fitScene(layout.bounds, 900);
+    const calls: { id: string; facing: unknown }[] = [];
+    const get = (id: string, facing: unknown) => {
+      calls.push({ id, facing });
+      return { ...WIDEST_TAG, source: "placeholder" as const };
+    };
+    const drawn: number[] = [];
+    const ctx = { drawImage: () => drawn.push(drawn.length) } as unknown as CanvasRenderingContext2D;
+    drawFloor(ctx, layout, view, 1, { props: { get } as unknown as AssetProvider, actors });
+    const rugs = layout.props.filter((p) => p.kind === "rug");
+    const tiles = layout.bounds.maxGx * layout.bounds.maxGy;
+    expect(drawn).toHaveLength(tiles + rugs.length);
+    // Sprites are fetched once per floor kind, then once per distinct rug facing, after the tiles.
+    const rugCalls = calls.filter((c) => c.id.startsWith("rug"));
+    const facings = [...new Set(rugs.map((r) => r.facing ?? 0))];
+    expect(facings.length).toBeGreaterThan(1);
+    expect(rugCalls).toEqual(facings.map((facing) => ({ id: "rug", facing })));
+    expect(calls.findIndex((c) => c.id.startsWith("rug"))).toBeGreaterThan(calls.findLastIndex((c) => c.id.startsWith("floor")));
+  });
+
+  it("tiles only an L-shaped room's own floor, not the bare corner of its bounds", () => {
+    const layout = buildLayout(61);
+    const floor = layout.floors.reduce((sum, f) => sum + f.w * f.d, 0);
+    expect(floor).toBeLessThan(layout.bounds.maxGx * layout.bounds.maxGy);
+    let drawn = 0;
+    const ctx = { drawImage: () => drawn++ } as unknown as CanvasRenderingContext2D;
+    const get = () => ({ ...WIDEST_TAG, source: "placeholder" as const });
+    drawFloor(ctx, layout, fitScene(layout.bounds, 900, layout.floors), 1, { props: { get } as unknown as AssetProvider, actors });
+    expect(drawn).toBe(floor + layout.props.filter((p) => p.kind === "rug").length);
   });
 });

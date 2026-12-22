@@ -123,6 +123,21 @@ describe("PlaceholderProvider", () => {
     expect(pts("se")).toBe(pts(0));
   });
 
+  it("turns a prop's front from +gy towards +gx at 90, the way the baked sprites turn", () => {
+    const { provider } = setup();
+    // A chair's only off-centre part is its backrest, behind the seat. Screen x runs with gx - gy, so the backrest is
+    // right of the anchor when the front points along +gy (0) or -gx (270), and left of it for +gx (90) or -gy (180).
+    const lean = (facing: 0 | 90 | 180 | 270) => {
+      const sprite = provider.get("chair-a", facing, 1);
+      const xs = asFake(sprite.image).points.map(([x]) => x);
+      return xs.reduce((sum, x) => sum + x, 0) / xs.length - sprite.anchor.x;
+    };
+    expect(lean(0)).toBeGreaterThan(0.5);
+    expect(lean(270)).toBeGreaterThan(0.5);
+    expect(lean(90)).toBeLessThan(-0.5);
+    expect(lean(180)).toBeLessThan(-0.5);
+  });
+
   it("draws name tags sized to the label, anchored bottom centre, and truncates long labels", () => {
     const { provider } = setup();
     const a = provider.get("nametag", 0, 1, { label: "Homer" });

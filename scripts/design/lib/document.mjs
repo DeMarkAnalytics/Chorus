@@ -14,7 +14,7 @@ import {
   stabiliseVariableIds,
 } from "./kit.mjs";
 import { layOut, readFig, readPen, writeFig } from "./openpencil.mjs";
-import { PENCIL_ID, topLevel, verify } from "./verify.mjs";
+import { assertKitInstances, PENCIL_ID, topLevel, verify } from "./verify.mjs";
 
 /** Moves a note up until it covers no screen: Pencil draws notes with no height of their own. */
 function placeNotes(graph, notes) {
@@ -36,6 +36,7 @@ async function convert(job) {
     ensureLibraryAssetKeys(graph);
   } else {
     linkToKit(graph, decodeRevision(await readFile(job.library, "utf8")), job.kitRootIds);
+    assertKitInstances(graph, job.instanceIds, job.kitComponentNames);
     layOut(graph);
   }
   placeNotes(graph, job.notes);

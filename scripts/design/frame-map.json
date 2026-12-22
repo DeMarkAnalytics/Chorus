@@ -995,6 +995,16 @@
       "area": "pixel-view",
       "action": "move"
     },
+    "ofbL0000": {
+      "name": "Iso office layout option B mock — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "ofbD0000": {
+      "name": "Iso office layout option B mock — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
     "isowsnote01": {
       "name": "NOTE Pixel View shipped iso workspace (task e75617ee)",
       "area": "pixel-view",
