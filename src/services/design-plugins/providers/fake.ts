@@ -96,8 +96,11 @@ export function createFakeProvider(): FakeDesignProvider {
       let kind: DesignAssetKind = "file";
       let id = input;
       if (/\/frame-[12]$/.test(input)) kind = "frame";
-      if (/^https?:\/\//.test(input)) {
-        const path = input.split(/[?#]/, 1)[0];
+      if (/^https?:/i.test(input)) {
+        if (!URL.canParse(input)) throw new DesignProviderError("not_found", "Not a fake design URL");
+        const parsed = new URL(input);
+        if (parsed.username || parsed.password) throw new DesignProviderError("not_found", "Not a fake design URL");
+        const path = parsed.origin + parsed.pathname;
         const [k, ...rest] = path.startsWith(prefix) ? path.slice(prefix.length).split("/") : [];
         // Ids are percent-encoded, so one segment is the id; our own editor/embed URLs add a trailing verb.
         while (rest.length && rest[rest.length - 1] === "") rest.pop();
