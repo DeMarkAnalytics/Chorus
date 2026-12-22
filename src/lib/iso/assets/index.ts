@@ -35,6 +35,9 @@ export function propAssetId(kind: IsoProp["kind"], index: number): string {
   return v[((index % v.length) + v.length) % v.length];
 }
 
+// The art a placed prop draws: the variant it names, else the one its slot index picks.
+export const propArtId = (p: Pick<IsoProp, "kind" | "index" | "variant">) => propAssetId(p.kind, p.variant ?? p.index);
+
 export const floorAssetId = (floor: "carpet" | "wood") => `floor-${floor}` as const;
 export const wallAssetId = (height: "full" | "half") => `wall-${height}` as const;
 

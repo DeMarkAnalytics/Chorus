@@ -34,7 +34,7 @@ export interface IsoProp {
   index: number;
   tx: number;
   ty: number;
-  // Footprint in tiles along gx and gy, after `facing`.
+  // Footprint in tiles along gx and gy, after `facing`. Something mounted on a wall has a thin one, hard against the wall.
   w: number;
   d: number;
   // A blocking prop's tiles are not walkable; seats, rugs and mats sit under an agent.
@@ -142,6 +142,8 @@ const bookWall = (x: number): PropSpec => {
 const BOARD_W = 4;
 const BOARD_PITCH = 4;
 const WALL_BOARD = 1;
+// Footprint depth of something mounted on a wall: thin, so it is drawn against the wall and casts next to no shadow.
+const WALL_MOUNT = 0.2;
 const BOARD_SLOTS: readonly { dx: number; dy: number; facing: Facing8 }[] = [
   { dx: 1, dy: 1, facing: "nw" },
   { dx: 3, dy: 2, facing: "nw" },
@@ -217,11 +219,11 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
       const y0 = 1 + Math.floor(row / 2) * BOARD_PITCH;
       const half = row % 2;
       const at = BOARD_SLOTS[half * SLOTS_PER_ROW + col];
-      const props = half === 0 && col === 0 ? [{ ...block("board", 0, y0 + 1, 1, 2, 270), variant: WALL_BOARD }, flat("rug", 1, y0 + 1, 2, 2)] : [];
+      const props = half === 0 && col === 0 ? [{ ...block("board", 0, y0 + 1, WALL_MOUNT, 2, 270), variant: WALL_BOARD }, flat("rug", 1, y0 + 1, 2, 2)] : [];
       return { slot: { dx: at.dx, dy: y0 + at.dy, seated: false, facing: at.facing }, props };
     },
     // The coffee point in the back corner, on the back-right wall; the clock hangs on the wall and blocks nothing.
-    decor: [block("coffee", 1, -CENTRE_Y0 + 1), block("cooler", 2, -CENTRE_Y0 + 1), block("plant", 0, -CENTRE_Y0 + 2), flat("clock", 3, -CENTRE_Y0 + 1, 1, 1)],
+    decor: [block("coffee", 1, -CENTRE_Y0 + 1), block("cooler", 2, -CENTRE_Y0 + 1), block("plant", 0, -CENTRE_Y0 + 2), flat("clock", 3, -CENTRE_Y0 + 1, 1, WALL_MOUNT)],
   },
   arcade: {
     floor: "wood",

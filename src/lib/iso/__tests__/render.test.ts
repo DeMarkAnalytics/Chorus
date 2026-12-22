@@ -18,17 +18,25 @@ const overlaps = (a: ScreenRect, b: ScreenRect) => a.x < b.x + b.w && b.x < a.x 
 const pose = (key: string, gx: number, gy: number) => ({ key, gx, gy, facing: "s" as Facing8, walking: false, step: 0 as const });
 
 describe("iso/render zone labels", () => {
-  it("labels all five zones, the waiting zone included, centred on each zone along the back wall", () => {
-    const layout = buildLayout(20);
-    const view = fitScene(layout.bounds, 900);
-    const boxes = zoneLabelBoxes(layout, view, labels, measure);
-    expect(boxes.map((b) => b.text)).toEqual(["DESKS", "WAITING", "LIBRARY", "WHITEBOARDS", "ARCADE"]);
-    // Left to right and down the back wall, never on top of one another.
-    for (let i = 1; i < boxes.length; i++) {
-      expect(boxes[i].sx).toBeGreaterThan(boxes[i - 1].sx);
-      expect(overlaps(boxes[i].rect, boxes[i - 1].rect)).toBe(false);
+  it("labels all five zones, the waiting zone included: the wall zones on their walls, the centre zones along their back edge", () => {
+    for (const count of [12, 20, 22]) {
+      const layout = buildLayout(count);
+      const view = fitScene(layout.bounds, 900);
+      const boxes = zoneLabelBoxes(layout, view, labels, measure);
+      expect(boxes.map((b) => b.text)).toEqual(["DESKS", "WAITING", "LIBRARY", "WHITEBOARDS", "ARCADE"]);
+      const [desks, waiting, library, whiteboards, arcade] = boxes;
+      // Never on top of one another.
+      for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) expect(overlaps(a.rect, b.rect), `${a.text} over ${b.text}`).toBe(false);
+      // The centre zones read left to right, as they stand in the room.
+      expect(waiting.sx).toBeGreaterThan(desks.sx);
+      expect(arcade.sx).toBeGreaterThan(waiting.sx);
+      // The whiteboards' label hangs on the left wall and the library's on the right one, each above its neighbours on the floor.
+      expect(whiteboards.sx).toBeLessThan(desks.sx);
+      expect(library.sx).toBeGreaterThan(whiteboards.sx);
+      expect(whiteboards.sy).toBeLessThan(desks.sy);
+      expect(library.sy).toBeLessThan(waiting.sy);
+      expect(waiting.rect.w).toBe(7 * 8 + 12);
     }
-    expect(boxes[1].rect.w).toBe(7 * 8 + 12);
   });
 
   it("measures in the label font and leaves the context font as it was", () => {

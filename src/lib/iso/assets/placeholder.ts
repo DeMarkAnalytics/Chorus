@@ -128,11 +128,11 @@ const SPECS: Record<string, Spec> = {
   },
   board: {
     frame: "X",
-    // Wall-mounted (board-b): walnut back plate, cream surface, oak tray. Offsets put it flat on the wall behind the tile.
+    // Wall-mounted (board-b): walnut back plate, cream surface, oak tray. The layout puts its base against the wall.
     boxes: (r) => [
-      part(r, 0, -0.4, 2, 0.04, 0.72, 1.98, C.walnut),
-      part(r, 0, -0.36, 1.76, 0.04, 0.86, 1.86, C.cream),
-      part(r, 0, -0.3, 1.5, 0.12, 0.74, 0.8, C.oak),
+      part(r, 0, 0, 2, 0.04, 0.72, 1.98, C.walnut),
+      part(r, 0, 0.04, 1.76, 0.04, 0.86, 1.86, C.cream),
+      part(r, 0, 0.1, 1.5, 0.12, 0.74, 0.8, C.oak),
     ],
   },
   arcade: cabinet(C.teal),
@@ -141,8 +141,8 @@ const SPECS: Record<string, Spec> = {
   plant: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.35, 0.35, 0, 0.4, C.coral), part(r, 0, 0, 0.5, 0.5, 0.4, 1.2, C.leaf)] },
   rug: { frame: "R", boxes: (r) => [part(r, 0, 0, 1.5, 2, 0, 0.02, C.cream), part(r, 0, 0, 1.3, 1.8, 0.02, 0.025, C.teal)] },
   lamp: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.1, 0.1, 0, 1.4, C.charcoal), part(r, 0, 0, 0.4, 0.4, 1.4, 1.6, C.mustard)] },
-  // Wall-mounted: an oak rim round a cream face, flat on the wall behind the tile.
-  clock: { frame: "T", boxes: (r) => [part(r, 0, -0.42, 0.5, 0.04, 1.55, 2.05, C.oak), part(r, 0, -0.38, 0.38, 0.04, 1.61, 1.99, C.cream)] },
+  // Wall-mounted: an oak rim round a cream face. The layout puts its base against the wall.
+  clock: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.5, 0.04, 1.55, 2.05, C.oak), part(r, 0, 0.04, 0.38, 0.04, 1.61, 1.99, C.cream)] },
   cooler: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.35, 0.35, 0, 0.9, C.cream), part(r, 0, 0, 0.3, 0.3, 0.9, 1.3, C.paleBlue)] },
   coffee: { frame: "T", boxes: (r) => [part(r, 0, 0, 1, 0.5, 0, 0.85, C.walnut), part(r, -0.2, 0, 0.3, 0.3, 0.85, 1.1, C.charcoal)] },
   "floor-carpet": { frame: "S", boxes: (r) => [part(r, 0, 0, 1, 1, 0, 0.02, C.carpet)] },

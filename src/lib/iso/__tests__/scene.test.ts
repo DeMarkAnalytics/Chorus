@@ -44,6 +44,32 @@ describe("buildStatics", () => {
     expect(props.some((s) => byId.get(s.id)!.facing !== undefined)).toBe(true);
     expect(props.some((s) => byId.get(s.id)!.facing === undefined)).toBe(true);
   });
+
+  it("draws the art variant a prop names, else the one its slot index picks", () => {
+    const layout = buildLayout(22);
+    const asset = new Map(buildStatics(layout).map((s) => [s.id, s.assetId]));
+    // The book wall names its variants, so the pattern does not depend on the decor index all its tiles share.
+    const wall = layout.props.filter((p) => p.kind === "shelf").slice(0, 4);
+    expect(wall.map((p) => asset.get(p.id))).toEqual(["shelf-a", "shelf-b", "shelf-a", "shelf-c"]);
+    // Every whiteboard is the wall-mounted one, whatever slot it belongs to.
+    const boards = layout.props.filter((p) => p.kind === "board");
+    expect(boards.length).toBeGreaterThan(1);
+    expect(new Set(boards.map((p) => asset.get(p.id)))).toEqual(new Set(["board-b"]));
+    // Cabinets name none and cycle through all three by slot.
+    expect([0, 1, 2, 3].map((i) => asset.get(`arcade:${i}:arcade`))).toEqual(["arcade-a", "arcade-b", "arcade-c", "arcade-a"]);
+  });
+
+  it("sets a full wall's footprint just outside its line and centres a half divider on it", () => {
+    const layout = buildLayout(4);
+    const statics = buildStatics(layout);
+    const back = statics.find((s) => s.id.startsWith("wall:gy:0:0"))!;
+    const side = statics.find((s) => s.id.startsWith("wall:gx:0:0"))!;
+    // Outside the room, so nothing standing on the first tile overlaps the wall.
+    expect(back.gy + back.d! / 2).toBeLessThanOrEqual(0);
+    expect(side.gx + side.w! / 2).toBeLessThanOrEqual(0);
+    const divider = statics.find((s) => s.assetId === "wall-half")!;
+    expect(divider.gx).toBe(layout.zones.waiting.tx);
+  });
 });
 
 describe("agents merged into the statics", () => {
@@ -51,19 +77,42 @@ describe("agents merged into the statics", () => {
   const statics = buildStatics(layout);
   const index = (order: { id: string }[], id: string) => order.findIndex((o) => o.id === id);
 
-  it("draws an agent in front of its own seat and behind the desk in front of it", () => {
-    const slot = layout.zones.workstation.slots[4];
-    const c = tileCentre(slot.tx, slot.ty);
-    const order = mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy))]);
-    expect(index(order, "a")).toBeGreaterThan(index(order, `workstation:4:chair`));
-    // The next row's desk is nearer the camera and draws over the agent's back.
-    expect(index(order, "a")).toBeLessThan(index(order, `workstation:7:desk`));
+  it("draws an agent in front of its own seat, behind its desk on a bench's back side and in front of it on the front side", () => {
+    const at = (i: number) => {
+      const slot = layout.zones.workstation.slots[i];
+      const c = tileCentre(slot.tx, slot.ty);
+      return mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy))]);
+    };
+    // Slot 0 is on the back side: its desk is nearer the camera and draws over the agent's legs.
+    const back = at(0);
+    expect(index(back, "a")).toBeGreaterThan(index(back, "workstation:0:chair"));
+    expect(index(back, "a")).toBeLessThan(index(back, "workstation:0:desk"));
+    // Slot 4 sits across from it with its back to the camera, so the agent draws over the desk.
+    const front = at(4);
+    expect(index(front, "a")).toBeGreaterThan(index(front, "workstation:4:chair"));
+    expect(index(front, "a")).toBeGreaterThan(index(front, "workstation:4:desk"));
   });
 
-  it("puts an agent standing behind a shelf before it", () => {
-    const shelf = layout.props.find((p) => p.kind === "shelf" && p.index === 4)!;
-    const order = mergeDrawables(statics, [agentItem(pose("a", shelf.tx + 0.5, shelf.ty - 0.6))]);
-    expect(index(order, "a")).toBeLessThan(index(order, shelf.id));
+  it("puts an agent walking behind an arcade cabinet before it, and a reader in front of the book wall after it", () => {
+    const cabinet = layout.props.find((p) => p.id === "arcade:3:arcade")!;
+    const behind = mergeDrawables(statics, [agentItem(pose("a", cabinet.tx + 0.5, cabinet.ty - 0.6))]);
+    expect(index(behind, "a")).toBeLessThan(index(behind, cabinet.id));
+    const shelf = layout.props.find((p) => p.kind === "shelf")!;
+    const reader = mergeDrawables(statics, [agentItem(pose("a", shelf.tx + 0.5, shelf.ty + 1.5))]);
+    expect(index(reader, "a")).toBeGreaterThan(index(reader, shelf.id));
+  });
+
+  it("draws the whiteboards and the clock over the walls they hang on", () => {
+    const mounted = layout.props.filter((p) => p.kind === "board" || p.kind === "clock");
+    expect(new Set(mounted.map((p) => p.kind))).toEqual(new Set(["board", "clock"]));
+    for (const p of mounted) {
+      // Every wall segment the prop lies against: the back-left wall for a board, the back-right one for the clock.
+      const behind = statics.filter((s) => s.kind === "wall" && (p.kind === "board"
+        ? s.id.startsWith("wall:gx:0:") && s.gy > p.ty && s.gy < p.ty + p.d
+        : s.id.startsWith(`wall:gy:${p.tx}:0:`)));
+      expect(behind).toHaveLength(p.kind === "board" ? p.d : 1);
+      for (const wall of behind) expect(index(statics, wall.id), `${wall.id} behind ${p.id}`).toBeLessThan(index(statics, p.id));
+    }
   });
 
   it("honours every order the footprints force, between agents and statics and between agents, at random walkable positions", { timeout: 30_000 }, () => {

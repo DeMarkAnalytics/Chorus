@@ -1,6 +1,6 @@
 // Canvas drawing for the iso scene. Everything draws in CSS px; the caller scales the context by the device pixel ratio.
 
-import { drawContactShadow, floorAssetId, propAssetId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
+import { drawContactShadow, floorAssetId, propArtId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
 import { FLAT_KINDS, propDrawable, type IsoLayout } from "@/lib/iso/layout";
 import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import type { ScreenRect } from "@/lib/iso/hit";
@@ -101,7 +101,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view
   // Flat props (rugs) lie on the tiles, under everything the depth sort draws.
   for (const p of layout.props) {
     if (!FLAT_KINDS.has(p.kind)) continue;
-    const id = propAssetId(p.kind, p.variant ?? p.index);
+    const id = propArtId(p);
     const facing = p.facing ?? 0;
     const key = `${id}@${facing}`;
     let sprite = tiles.get(key);

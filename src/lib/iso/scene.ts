@@ -1,7 +1,7 @@
 // Scene model for the iso canvas: the sorted static drawables of a layout, the camera that fits it, and agent drawables.
 
 import { sortDrawables, type Drawable } from "@/lib/iso/depth";
-import { propAssetId, wallAssetId, type PropFacing } from "@/lib/iso/assets";
+import { propArtId, wallAssetId, type PropFacing } from "@/lib/iso/assets";
 import type { HitDrawable, SpriteBounds } from "@/lib/iso/hit";
 import { FLAT_KINDS, propDrawable, type IsoLayout, type WallSegment } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
@@ -78,7 +78,7 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   const props: StaticItem[] = layout.props.filter((p) => !FLAT_KINDS.has(p.kind)).map((p) => ({
     ...propDrawable(p),
     kind: "prop",
-    assetId: propAssetId(p.kind, p.variant ?? p.index),
+    assetId: propArtId(p),
     facing: p.facing ?? 0,
   }));
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);

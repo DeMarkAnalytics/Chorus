@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sortDrawables } from "@/lib/iso/depth";
-import { MAX_AGENTS, MIN_CAPACITY, SLOTS_PER_ROW, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
+import { MAX_AGENTS, MIN_CAPACITY, ZONE_ORDER, buildLayout, layoutCapacity, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
 import { assignHomeSlots } from "@/lib/pixel-scene-layout";
 import { findPath, tileKey } from "@/lib/iso/path";
 
@@ -85,17 +85,35 @@ describe("iso/layout geometry", () => {
         expect(s.ty).toBeLessThan(z.ty + z.d);
       }
     }
-    expect(layout.bounds.minGx).toBe(0);
-    expect(layout.bounds.maxGx).toBe(ZONE_ORDER.reduce((w, id) => w + layout.zones[id].w, 0));
-    // Two corridor rows, then the zone blocks.
-    expect(ZONE_ORDER.every((id) => layout.zones[id].ty === 2)).toBe(true);
-    expect(layout.bounds.maxGy).toBe(2 + Math.max(...ZONE_ORDER.map((id) => layout.zones[id].d)));
+    expect([layout.bounds.minGx, layout.bounds.minGy]).toEqual([0, 0]);
   });
 
-  it("gives every zone the full depth, so zone floors cover the whole walkable area", () => {
-    for (const n of [0, 21]) {
-      const layout = buildLayout(n);
-      for (const id of ZONE_ORDER) expect(layout.zones[id].ty + layout.zones[id].d).toBe(layout.bounds.maxGy);
+  it("lays the room out as an L: whiteboards down the back-left wall, the library along the back-right wall, the rest in the centre", () => {
+    for (const n of [0, 21, 61]) {
+      const { zones, bounds } = buildLayout(n);
+      const { whiteboard, library, workstation, waiting, arcade } = zones;
+      // The whiteboards take the whole back-left wall; the library runs from them to the far end of the back-right wall.
+      expect([whiteboard.tx, whiteboard.ty, whiteboard.d]).toEqual([0, 0, bounds.maxGy]);
+      expect([library.tx, library.ty, library.tx + library.w]).toEqual([whiteboard.w, 0, bounds.maxGx]);
+      // The centre zones sit side by side, one corridor tile clear of both wall zones, and reach the front edge.
+      expect(workstation.tx).toBe(whiteboard.w + 1);
+      expect(waiting.tx).toBe(workstation.tx + workstation.w);
+      expect(arcade.tx).toBe(waiting.tx + waiting.w);
+      for (const z of [workstation, waiting, arcade]) {
+        expect(z.ty).toBe(library.d + 1);
+        expect(z.ty + z.d).toBe(bounds.maxGy);
+      }
+      expect(arcade.tx + arcade.w).toBeLessThanOrEqual(bounds.maxGx);
+    }
+  });
+
+  it("never lets two zone floors overlap", () => {
+    const { zones } = buildLayout(21);
+    const rects = ZONE_ORDER.map((id) => zones[id]);
+    for (const [i, a] of rects.entries()) {
+      for (const b of rects.slice(i + 1)) {
+        expect(a.tx < b.tx + b.w && b.tx < a.tx + a.w && a.ty < b.ty + b.d && b.ty < a.ty + a.d, `${a.id} over ${b.id}`).toBe(false);
+      }
     }
   });
 
@@ -105,7 +123,7 @@ describe("iso/layout geometry", () => {
     const chair = layout.props.find((p) => p.id === "workstation:0:chair")!;
     expect(propDrawable(chair)).toEqual({ id: chair.id, gx: slot.tx + 0.5, gy: slot.ty + 0.5, w: 1, d: 1 });
     expect(tileCentre(slot.tx, slot.ty)).toEqual({ gx: slot.tx + 0.5, gy: slot.ty + 0.5 });
-    // The first seat is in a pod's back row, with its desk on the camera side of it.
+    // The first seat is on a bench's back side, with its desk on the camera side of it.
     const desk = propDrawable(layout.props.find((p) => p.id === "workstation:0:desk")!);
     expect(desk).toMatchObject({ gx: slot.tx + 1, gy: slot.ty + 1.5, w: 2, d: 1 });
     const agent = { id: "0-agent", ...tileCentre(slot.tx, slot.ty), w: 0.6, d: 0.6 };
@@ -125,7 +143,7 @@ describe("iso/layout geometry", () => {
   });
 
   it("makes every slot reachable from every zone through the corridor", () => {
-    // 0 and 21 cover both pod parities and mirrored whiteboard rows; 61 (68 slots) adds a partly filled row far back.
+    // 0 and 21 cover both bench shifts; 61 (68 slots) adds a partly filled bench, bay and bank far from the corner.
     for (const n of [0, 21, 61]) {
       const layout = buildLayout(n);
       const nav = navGridFromLayout(layout);
@@ -137,13 +155,14 @@ describe("iso/layout geometry", () => {
     }
   });
 
-  it("walls off the back corner and divides zones below the corridor", () => {
+  it("walls off the back corner and divides the centre zones", () => {
     const layout = buildLayout(0);
-    const width = layout.bounds.maxGx;
-    expect(layout.walls.filter((w) => w.edge === "gy" && w.ty === 0 && w.height === "full")).toHaveLength(width);
+    const { maxGx, maxGy } = layout.bounds;
+    expect(layout.walls.filter((w) => w.edge === "gy" && w.ty === 0 && w.height === "full")).toHaveLength(maxGx);
+    expect(layout.walls.filter((w) => w.edge === "gx" && w.tx === 0 && w.height === "full")).toHaveLength(maxGy);
     const dividers = layout.walls.filter((w) => w.height === "half");
-    expect(dividers.every((w) => w.edge === "gx" && w.ty >= 1)).toBe(true);
-    expect(new Set(dividers.map((w) => w.tx)).size).toBe(ZONE_ORDER.length - 1);
+    expect(dividers.every((w) => w.edge === "gx" && w.ty >= layout.zones.workstation.ty)).toBe(true);
+    expect(new Set(dividers.map((w) => w.tx))).toEqual(new Set([layout.zones.waiting.tx, layout.zones.arcade.tx]));
   });
 });
 
@@ -157,6 +176,22 @@ describe("iso/layout growth", () => {
     }
     const bySlot = new Map(large.props.map((p) => [p.id, p]));
     for (const p of small.props) expect(bySlot.get(p.id)).toEqual(p);
+  });
+
+  it("gives a slot the same tile, pose and seat at any headcount", () => {
+    const whole = buildLayout(MAX_AGENTS);
+    for (const n of [0, 7, 22, 61, 250]) {
+      const layout = buildLayout(n);
+      for (const id of ZONE_ORDER) expect(layout.zones[id].slots).toEqual(whole.zones[id].slots.slice(0, layout.capacity));
+    }
+  });
+
+  it("only adds to the far end of the book wall when the room gets wider", () => {
+    const wall = (n: number) => buildLayout(n).props.filter((p) => p.zone === "library" && p.index === -1);
+    const small = wall(22);
+    const large = wall(61);
+    expect(large.length).toBeGreaterThan(small.length);
+    expect(large.slice(0, small.length)).toEqual(small);
   });
 });
 
@@ -198,36 +233,42 @@ describe("iso/layout slot assignment", () => {
 
 describe("iso/layout slots", () => {
   it("stores slot facings the renderer can use", () => {
-    const layout = buildLayout(0);
-    // A pod's back row faces the camera across the desks; its front row faces away.
+    const layout = buildLayout(8);
+    // A bench's back side faces the camera across the desks; its front side faces away.
     expect(layout.zones.workstation.slots[0]).toMatchObject({ seated: true, facing: "sw" });
-    expect(layout.zones.workstation.slots[3]).toMatchObject({ seated: true, facing: "ne" });
+    expect(layout.zones.workstation.slots[4]).toMatchObject({ seated: true, facing: "ne" });
     expect(layout.zones.waiting.slots[0]).toMatchObject({ seated: false, facing: "sw" });
   });
 
-  it("stands whiteboard agents on the board's front side, clear of any board in front of them", () => {
+  it("seats every reader, because the reading clip is a seated one, and stands everyone at the boards and cabinets", () => {
+    const layout = buildLayout(22);
+    expect(layout.zones.library.slots.every((s) => s.seated)).toBe(true);
+    expect(layout.zones.whiteboard.slots.some((s) => s.seated)).toBe(false);
+    expect(layout.zones.arcade.slots.some((s) => s.seated)).toBe(false);
+  });
+
+  it("mounts one whiteboard on the back-left wall for every six places, the group standing in front of it", () => {
     const layout = buildLayout(22);
     const boards = layout.props.filter((p) => p.kind === "board");
-    for (const slot of layout.zones.whiteboard.slots) {
-      const own = boards.find((b) => b.index === slot.index - (slot.index % SLOTS_PER_ROW))!;
-      // The board is turned side-on (one tile along gx, two along gy) and its front faces the group.
-      expect([own.w, own.d]).toEqual([1, 2]);
-      expect(own.facing === 270 ? slot.tx > own.tx : slot.tx < own.tx).toBe(true);
-      expect(slot).toMatchObject({ seated: false });
-      expect(layout.walkable.has(tileKey(slot.tx, slot.ty))).toBe(true);
-      // No board sits in the slot's screen column (same gx - gy) within two tiles in front of it.
-      for (const b of boards) {
-        for (let x = b.tx; x < b.tx + b.w; x++) {
-          for (let y = b.ty; y < b.ty + b.d; y++) {
-            const ahead = x + y - (slot.tx + slot.ty);
-            if (x - y === slot.tx - slot.ty) expect(ahead <= 0 || ahead > 2, `board ${b.id} hides ${slot.key}`).toBe(true);
-          }
-        }
-      }
+    expect(boards).toHaveLength(Math.ceil(layout.capacity / 6));
+    for (const b of boards) {
+      // Against the wall: a thin footprint at gx 0, two tiles along it, blocking those tiles, always the wall-mounted art.
+      expect([b.tx, b.d, b.facing, b.variant, b.blocks]).toEqual([0, 2, 270, 1, true]);
+      expect(b.w).toBeLessThan(1);
+      for (let y = b.ty; y < b.ty + b.d; y++) expect(layout.walkable.has(tileKey(0, y))).toBe(false);
     }
-    // Alternate rows turn the board the other way from the far side, so boards are not lined up behind each other.
-    expect(boards.slice(0, 2).map((b) => b.facing)).toEqual([270, 90]);
-    expect(boards[0].tx).not.toBe(boards[1].tx);
+    // A board every four tiles leaves two tiles of bare wall between neighbours.
+    expect(boards[1].ty - boards[0].ty).toBe(4);
+    for (const slot of layout.zones.whiteboard.slots) {
+      const own = boards.find((b) => b.index === slot.index - (slot.index % 6))!;
+      // In front of the wall and within a tile of the board's span along it, so nobody stands at a neighbour's board.
+      expect(slot.tx).toBeGreaterThan(0);
+      expect(slot.ty).toBeGreaterThanOrEqual(own.ty - 1);
+      expect(slot.ty).toBeLessThanOrEqual(own.ty + own.d);
+    }
+    // The first board starts clear of the coffee point in the corner.
+    const coffee = layout.props.find((p) => p.kind === "coffee" && p.zone === "whiteboard")!;
+    expect(boards[0].ty - coffee.ty).toBeGreaterThan(layout.zones.library.d);
   });
 
   it("seats every seated agent facing the way its seat faces", () => {
@@ -245,25 +286,83 @@ describe("iso/layout slots", () => {
 });
 
 describe("iso/layout room", () => {
-  it("pairs desk rows into pods facing each other, every other pod shifted a tile", () => {
+  it("seats desks as benches of eight facing each other, every other bench shifted a tile", () => {
     const layout = buildLayout(22);
     const desk = (i: number) => layout.props.find((p) => p.id === `workstation:${i}:desk`)!;
-    // Slots 0 and 3 are the back and front rows of the first pod: their desks touch and face opposite ways.
-    expect(desk(3).ty).toBe(desk(0).ty + 1);
-    expect([desk(0).facing, desk(3).facing]).toEqual([180, 0]);
-    expect(layout.zones.workstation.slots[3].ty - layout.zones.workstation.slots[0].ty).toBe(3);
-    // The second pod (slots 6-11) is one tile along from the first.
-    expect(desk(6).tx).toBe(desk(0).tx + 1);
+    const slots = layout.zones.workstation.slots;
+    // Slots 0-3 are a bench's back side: four desks in one line, two tiles each.
+    expect([0, 1, 2, 3].map((i) => desk(i).ty)).toEqual(Array(4).fill(desk(0).ty));
+    expect([0, 1, 2, 3].map((i) => desk(i).tx - desk(0).tx)).toEqual([0, 2, 4, 6]);
+    // Slots 0 and 4 sit across from each other: their desks touch and face opposite ways.
+    expect(desk(4).ty).toBe(desk(0).ty + 1);
+    expect([desk(0).facing, desk(4).facing]).toEqual([180, 0]);
+    expect([slots[4].tx - slots[0].tx, slots[4].ty - slots[0].ty]).toEqual([0, 3]);
+    // The second bench (slots 8-15) is one tile along from the first, and the third is back in line with it.
+    expect(desk(8).tx).toBe(desk(0).tx + 1);
+    expect(desk(16).tx).toBe(desk(0).tx);
+    expect(desk(8).ty - desk(0).ty).toBe(desk(16).ty - desk(8).ty);
   });
 
-  it("keeps fixed decor on the corridor's back row and leaves its second row open end to end", () => {
+  it("stands arcade cabinets shoulder to shoulder in banks of three, a player in front of each", () => {
+    const layout = buildLayout(22);
+    const cabinet = (i: number) => layout.props.find((p) => p.id === `arcade:${i}:arcade`)!;
+    const slots = layout.zones.arcade.slots;
+    for (let bank = 0; bank < 4; bank++) {
+      const first = cabinet(bank * 3);
+      expect([1, 2].map((i) => [cabinet(bank * 3 + i).tx - first.tx, cabinet(bank * 3 + i).ty - first.ty])).toEqual([[1, 0], [2, 0]]);
+      for (let i = bank * 3; i < bank * 3 + 3; i++) expect([slots[i].tx, slots[i].ty, slots[i].facing]).toEqual([cabinet(i).tx, cabinet(i).ty + 1, "ne"]);
+    }
+    // The second bank stands in front of the first with a walkway between; the third is across a one-tile aisle.
+    expect([cabinet(3).tx - cabinet(0).tx, cabinet(3).ty - cabinet(0).ty]).toEqual([0, 3]);
+    expect([cabinet(6).tx - cabinet(2).tx, cabinet(6).ty - cabinet(0).ty]).toEqual([2, 0]);
+  });
+
+  it("rings each library bay's rug with six seats", () => {
+    const layout = buildLayout(22);
+    const rugs = layout.props.filter((p) => p.kind === "rug" && p.zone === "library");
+    expect(rugs).toHaveLength(Math.ceil(layout.capacity / 6));
+    const slots = layout.zones.library.slots;
+    for (const [bay, rug] of rugs.entries()) {
+      for (const s of slots.slice(bay * 6, bay * 6 + 6)) {
+        // Every seat touches the rug's two tiles, from one side or a corner.
+        expect(s.tx).toBeGreaterThanOrEqual(rug.tx - 1);
+        expect(s.tx).toBeLessThanOrEqual(rug.tx + rug.w);
+        expect(Math.abs(s.ty - rug.ty)).toBeLessThanOrEqual(1);
+      }
+    }
+    // A bay is five tiles of wall, so the next bay's seats start five tiles along.
+    expect(slots[6].tx - slots[0].tx).toBe(5);
+  });
+
+  it("books the whole back-right wall at any headcount, in bays of four shelves and a lamp", () => {
+    for (const n of [0, 21, 61]) {
+      const layout = buildLayout(n);
+      const { library } = layout.zones;
+      const wall = layout.props.filter((p) => p.zone === "library" && p.index === -1);
+      expect(wall.map((p) => [p.tx, p.ty])).toEqual(Array.from({ length: library.w }, (_, i) => [library.tx + i, 0]));
+      expect(wall.slice(0, 10).map((p) => (p.kind === "shelf" ? p.variant : p.kind))).toEqual([0, 1, 0, 2, "lamp", 0, 1, 0, 2, "lamp"]);
+      expect(wall.every((p) => p.blocks)).toBe(true);
+    }
+  });
+
+  it("keeps the room's fixed decor off the corridors, which stay open from end to end", () => {
     for (const n of [0, 21]) {
       const layout = buildLayout(n);
       const decor = layout.props.filter((p) => p.index === -1);
-      expect(new Set(decor.map((p) => p.kind))).toEqual(new Set(["plant", "lamp", "cooler", "coffee", "clock"]));
-      expect(decor.every((p) => p.ty === 0)).toBe(true);
-      for (let tx = 0; tx < layout.bounds.maxGx; tx++) expect(layout.walkable.has(tileKey(tx, 1))).toBe(true);
+      expect(new Set(decor.map((p) => p.kind))).toEqual(new Set(["plant", "lamp", "cooler", "coffee", "clock", "shelf"]));
+      // The corridor in front of the library, and the one between the whiteboards and the centre.
+      const { library, whiteboard } = layout.zones;
+      for (let tx = 0; tx < layout.bounds.maxGx; tx++) expect(layout.walkable.has(tileKey(tx, library.d)), `row tile ${tx}`).toBe(true);
+      for (let ty = library.d; ty < layout.bounds.maxGy; ty++) expect(layout.walkable.has(tileKey(whiteboard.w, ty)), `column tile ${ty}`).toBe(true);
     }
+  });
+
+  it("hangs the clock on the back wall, where it blocks nothing", () => {
+    const layout = buildLayout(0);
+    const clock = layout.props.find((p) => p.kind === "clock")!;
+    expect([clock.ty, clock.blocks]).toEqual([0, false]);
+    expect(clock.d).toBeLessThan(1);
+    expect(layout.walkable.has(tileKey(clock.tx, clock.ty))).toBe(true);
   });
 
   it("lays rugs flat: never blocking, never under a blocking prop", () => {
@@ -276,9 +375,11 @@ describe("iso/layout room", () => {
     }
   });
 
-  it("gives every prop a unique id, numbering a second prop of one kind on one slot", () => {
+  it("gives every prop a unique id, numbering the repeats of one kind of room decor", () => {
     const layout = buildLayout(22);
     expect(new Set(layout.props.map((p) => p.id)).size).toBe(layout.props.length);
-    expect(layout.props.some((p) => p.id === "library:0:shelf:2")).toBe(true);
+    const shelves = layout.props.filter((p) => p.kind === "shelf").map((p) => p.id);
+    expect(shelves.slice(0, 3)).toEqual(["library:-1:shelf", "library:-1:shelf:2", "library:-1:shelf:3"]);
+    expect(layout.props.some((p) => p.id === "workstation:0:desk")).toBe(true);
   });
 });
