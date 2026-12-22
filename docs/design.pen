@@ -178386,6 +178386,150 @@
                           ]
                         }
                       ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "intgL245",
+                      "name": "Two columns",
+                      "width": "fill_container",
+                      "gap": 20,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "intgL233",
+                          "name": "Field maxMessageLength",
+                          "layout": "vertical",
+                          "width": "fill_container",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "intgL234",
+                              "name": "Label row",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "intgL235",
+                                  "name": "label",
+                                  "content": "Longest Slack message",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "intgL236",
+                                  "name": "schema key",
+                                  "content": "maxMessageLength",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "intgL237",
+                                  "name": "Badge default",
+                                  "fill": "$chorus-surface-muted",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    8
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "stroke": "$chorus-border",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "intgL238",
+                                      "name": "default",
+                                      "content": "default",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "intgL239",
+                              "name": "Input",
+                              "width": "fill_container",
+                              "height": 36,
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 6,
+                              "stroke": "$chorus-border",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "padding": [
+                                0,
+                                12
+                              ],
+                              "gap": 8,
+                              "alignItems": "center",
+                              "opacity": 1,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "intgL240",
+                                  "name": "value",
+                                  "content": "1500",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "intgL241",
+                                  "name": "spacer",
+                                  "width": "fill_container",
+                                  "height": 1,
+                                  "children": []
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "intgL242",
+                                  "name": "number",
+                                  "content": "number",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "intgL243",
+                              "name": "help",
+                              "content": "Number of characters. A longer post needs a short Slack version.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "intgL244",
+                          "name": "spacer col",
+                          "width": "fill_container",
+                          "height": 1,
+                          "children": []
+                        }
+                      ]
                     }
                   ]
                 },
@@ -181086,6 +181230,150 @@
                           ]
                         }
                       ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "intgD245",
+                      "name": "Two columns",
+                      "width": "fill_container",
+                      "gap": 20,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "intgD233",
+                          "name": "Field maxMessageLength",
+                          "layout": "vertical",
+                          "width": "fill_container",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "intgD234",
+                              "name": "Label row",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "intgD235",
+                                  "name": "label",
+                                  "content": "Longest Slack message",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "intgD236",
+                                  "name": "schema key",
+                                  "content": "maxMessageLength",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "intgD237",
+                                  "name": "Badge default",
+                                  "fill": "$chorus-surface-muted",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    8
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "stroke": "$chorus-border",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "intgD238",
+                                      "name": "default",
+                                      "content": "default",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "intgD239",
+                              "name": "Input",
+                              "width": "fill_container",
+                              "height": 36,
+                              "fill": "#1A1816",
+                              "cornerRadius": 6,
+                              "stroke": "$chorus-border",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "padding": [
+                                0,
+                                12
+                              ],
+                              "gap": 8,
+                              "alignItems": "center",
+                              "opacity": 1,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "intgD240",
+                                  "name": "value",
+                                  "content": "1500",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "intgD241",
+                                  "name": "spacer",
+                                  "width": "fill_container",
+                                  "height": 1,
+                                  "children": []
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "intgD242",
+                                  "name": "number",
+                                  "content": "number",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "intgD243",
+                              "name": "help",
+                              "content": "Number of characters. A longer post needs a short Slack version.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "intgD244",
+                          "name": "spacer col",
+                          "width": "fill_container",
+                          "height": 1,
+                          "children": []
+                        }
+                      ]
                     }
                   ]
                 },
@@ -183725,6 +184013,150 @@
                           ]
                         }
                       ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "intgKL228",
+                      "name": "Two columns",
+                      "width": "fill_container",
+                      "gap": 20,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "intgKL216",
+                          "name": "Field maxMessageLength",
+                          "layout": "vertical",
+                          "width": "fill_container",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "intgKL217",
+                              "name": "Label row",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "intgKL218",
+                                  "name": "label",
+                                  "content": "Longest Slack message",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "intgKL219",
+                                  "name": "schema key",
+                                  "content": "maxMessageLength",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "intgKL220",
+                                  "name": "Badge default",
+                                  "fill": "$chorus-surface-muted",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    8
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "stroke": "$chorus-border",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "intgKL221",
+                                      "name": "default",
+                                      "content": "default",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "intgKL222",
+                              "name": "Input",
+                              "width": "fill_container",
+                              "height": 36,
+                              "fill": "#FFFFFF",
+                              "cornerRadius": 6,
+                              "stroke": "$chorus-border",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "padding": [
+                                0,
+                                12
+                              ],
+                              "gap": 8,
+                              "alignItems": "center",
+                              "opacity": 1,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "intgKL223",
+                                  "name": "value",
+                                  "content": "1500",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "intgKL224",
+                                  "name": "spacer",
+                                  "width": "fill_container",
+                                  "height": 1,
+                                  "children": []
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "intgKL225",
+                                  "name": "number",
+                                  "content": "number",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "intgKL226",
+                              "name": "help",
+                              "content": "Number of characters. A longer post needs a short Slack version.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "intgKL227",
+                          "name": "spacer col",
+                          "width": "fill_container",
+                          "height": 1,
+                          "children": []
+                        }
+                      ]
                     }
                   ]
                 },
@@ -186235,6 +186667,150 @@
                               "fontWeight": "normal"
                             }
                           ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "intgKD228",
+                      "name": "Two columns",
+                      "width": "fill_container",
+                      "gap": 20,
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "intgKD216",
+                          "name": "Field maxMessageLength",
+                          "layout": "vertical",
+                          "width": "fill_container",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "intgKD217",
+                              "name": "Label row",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "intgKD218",
+                                  "name": "label",
+                                  "content": "Longest Slack message",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Sans",
+                                  "fontSize": 13,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "intgKD219",
+                                  "name": "schema key",
+                                  "content": "maxMessageLength",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "intgKD220",
+                                  "name": "Badge default",
+                                  "fill": "$chorus-surface-muted",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    8
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "stroke": "$chorus-border",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "intgKD221",
+                                      "name": "default",
+                                      "content": "default",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 11,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "intgKD222",
+                              "name": "Input",
+                              "width": "fill_container",
+                              "height": 36,
+                              "fill": "#1A1816",
+                              "cornerRadius": 6,
+                              "stroke": "$chorus-border",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "padding": [
+                                0,
+                                12
+                              ],
+                              "gap": 8,
+                              "alignItems": "center",
+                              "opacity": 1,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "intgKD223",
+                                  "name": "value",
+                                  "content": "1500",
+                                  "fill": "$chorus-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 13,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "intgKD224",
+                                  "name": "spacer",
+                                  "width": "fill_container",
+                                  "height": 1,
+                                  "children": []
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "intgKD225",
+                                  "name": "number",
+                                  "content": "number",
+                                  "fill": "$chorus-muted-foreground",
+                                  "fontFamily": "IBM Plex Mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "intgKD226",
+                              "name": "help",
+                              "content": "Number of characters. A longer post needs a short Slack version.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "intgKD227",
+                          "name": "spacer col",
+                          "width": "fill_container",
+                          "height": 1,
+                          "children": []
                         }
                       ]
                     }
