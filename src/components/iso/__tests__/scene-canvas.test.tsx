@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SceneCanvas, layoutAgentCount } from "@/components/iso/scene-canvas";
+import { buildLayout, tileCentre } from "@/lib/iso/layout";
+import { gridToScreen } from "@/lib/iso/projection";
+import { fitScene } from "@/lib/iso/scene";
+import type { PlacedAgent } from "@/lib/pixel-scene-layout";
+
+const labels = { desks: "Desks", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
+const CSS_WIDTH = 900;
+
+// Records calls on the one context every canvas shares, so sprite bitmaps and the scene itself are all visible.
+const calls: Array<{ name: string; args: unknown[] }> = [];
+const ctx = new Proxy({} as Record<string, unknown>, {
+  get(target, name: string) {
+    if (!(name in target)) {
+      target[name] = (...args: unknown[]) => {
+        calls.push({ name, args });
+        return name === "measureText" ? { width: 40 } : undefined;
+      };
+    }
+    return target[name];
+  },
+  set(target, name: string, value) {
+    target[name] = value;
+    return true;
+  },
+});
+
+let frame: FrameRequestCallback;
+let time: number;
+
+beforeEach(() => {
+  calls.length = 0;
+  time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(CSS_WIDTH);
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => ((frame = cb), 1));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("no manifest in tests")));
+  vi.stubGlobal("devicePixelRatio", 1);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const agent = (key: string, home: number, zone: PlacedAgent["zone"] = "workstation"): PlacedAgent => ({
+  key,
+  name: key,
+  activity: zone === "workstation" ? "working" : "idle",
+  zone,
+  home,
+});
+
+function tick(ms = 16) {
+  time += ms;
+  act(() => frame(time));
+}
+
+const canvas = () => screen.getByTestId("pixel-canvas") as HTMLCanvasElement;
+const drawImages = () => calls.filter((c) => c.name === "drawImage").length;
+
+describe("SceneCanvas drawing", () => {
+  it("paints the floor, props and agents on the first frame, sized to the container, at DPR 1 and DPR 2", () => {
+    for (const dpr of [1, 2]) {
+      calls.length = 0;
+      vi.stubGlobal("devicePixelRatio", dpr);
+      const props = { countText: "2 agents", labels, agents: [agent("a", 0), agent("b", 1, "arcade")] };
+      const { unmount } = render(<SceneCanvas {...props} />);
+      tick();
+      const view = fitScene(buildLayout(2).bounds, CSS_WIDTH);
+      expect([canvas().width, canvas().height]).toEqual([CSS_WIDTH * dpr, Math.round(view.height * dpr)]);
+      expect(canvas().style.height).toBe(`${view.height}px`);
+      // One floor bitmap, every wall and prop, two characters and two name tags.
+      const layout = buildLayout(2);
+      expect(drawImages()).toBeGreaterThanOrEqual(1 + layout.props.length + layout.walls.length + 4);
+      expect(calls.some((c) => c.name === "setTransform" && c.args[0] === dpr)).toBe(true);
+      expect(screen.getByText("2 agents")).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("draws nothing while collapsed, and redraws only when something moves", () => {
+    const props = { countText: "", labels, agents: [agent("a", 0)] };
+    const { rerender } = render(<SceneCanvas {...props} collapsed />);
+    tick();
+    expect(drawImages()).toBe(0);
+    rerender(<SceneCanvas {...props} />);
+    tick();
+    const first = drawImages();
+    expect(first).toBeGreaterThan(0);
+    tick();
+    expect(drawImages()).toBe(first);
+    rerender(<SceneCanvas {...props} agents={[agent("a", 0, "arcade")]} />);
+    tick();
+    expect(drawImages()).toBeGreaterThan(first);
+    const walking = drawImages();
+    tick(500);
+    expect(drawImages()).toBeGreaterThan(walking);
+  });
+});
+
+describe("SceneCanvas clicks", () => {
+  function clickAt(sx: number, sy: number) {
+    const view = fitScene(buildLayout(2).bounds, CSS_WIDTH);
+    vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 30, top: 10, width: CSS_WIDTH, height: view.height } as DOMRect);
+    fireEvent.click(canvas(), { clientX: 30 + sx, clientY: 10 + sy });
+  }
+  const feet = (_key: string, home: number, zone: "workstation" | "arcade" = "workstation") => {
+    const layout = buildLayout(2);
+    const slot = layout.zones[zone].slots[home];
+    const c = tileCentre(slot.tx, slot.ty);
+    return gridToScreen(c.gx, c.gy, 0, fitScene(layout.bounds, CSS_WIDTH).camera);
+  };
+
+  it("selects the agent under the click, and nothing on empty floor", () => {
+    const onAgentsSelect = vi.fn();
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 1)]} onAgentsSelect={onAgentsSelect} />);
+    tick();
+    const a = feet("a", 0);
+    clickAt(a.sx, a.sy - 15);
+    expect(onAgentsSelect).toHaveBeenLastCalledWith(["a"]);
+    onAgentsSelect.mockClear();
+    clickAt(a.sx + 200, a.sy);
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+  });
+
+  it("selects every agent in a stack under one click, topmost first", () => {
+    const onAgentsSelect = vi.fn();
+    // Two agents on one spot: a walker passing through a seat does the same.
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 0)]} onAgentsSelect={onAgentsSelect} />);
+    tick();
+    const p = feet("a", 0);
+    clickAt(p.sx, p.sy - 15);
+    expect(onAgentsSelect).toHaveBeenCalledTimes(1);
+    expect([...onAgentsSelect.mock.calls[0][0]].sort()).toEqual(["a", "b"]);
+  });
+
+  it("hits an agent where it walks to, not where it was", () => {
+    const onAgentsSelect = vi.fn();
+    const { rerender } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} onAgentsSelect={onAgentsSelect} />);
+    tick();
+    const old = feet("a", 0);
+    rerender(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0, "arcade")]} onAgentsSelect={onAgentsSelect} />);
+    tick(60_000);
+    clickAt(old.sx, old.sy - 15);
+    expect(onAgentsSelect).not.toHaveBeenCalled();
+    const there = feet("a", 0, "arcade");
+    clickAt(there.sx, there.sy - 15);
+    expect(onAgentsSelect).toHaveBeenCalledWith(["a"]);
+  });
+});
+
+describe("layoutAgentCount", () => {
+  it("covers the highest home in use even when fewer agents are online", () => {
+    expect(layoutAgentCount([])).toBe(0);
+    expect(layoutAgentCount([agent("a", 0), agent("b", 1)])).toBe(2);
+    expect(layoutAgentCount([agent("a", 40)])).toBe(41);
+  });
+});

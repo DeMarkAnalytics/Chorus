@@ -1,0 +1,181 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, type MouseEvent } from "react";
+import { DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
+import { hitTest } from "@/lib/iso/hit";
+import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
+import { IsoMotion, type MotionTarget } from "@/lib/iso/motion";
+import { agentTint, drawFloor, drawItems, type Assets, type DrawAgent, type ZoneLabels } from "@/lib/iso/render";
+import { agentItem, buildStatics, drawOrder, fitScene } from "@/lib/iso/scene";
+import { hashKey, type PlacedAgent } from "@/lib/pixel-scene-layout";
+
+export interface SceneCanvasProps {
+  agents: PlacedAgent[];
+  // Top-left caption, already translated.
+  countText: string;
+  labels: ZoneLabels;
+  collapsed?: boolean;
+  // Called with every agent under the click, topmost first; never empty.
+  onAgentsSelect?: (keys: string[]) => void;
+  selectedKeys?: readonly string[];
+}
+
+/** Online agents the layout must seat: the count, or one past the highest home index in use. */
+export function layoutAgentCount(agents: readonly PlacedAgent[]): number {
+  return agents.reduce((n, a) => Math.max(n, a.home + 1), agents.length);
+}
+
+// One provider pair for the page: furniture falls back to placeholder art until (and unless) baked sprites load.
+let sharedAssets: { assets: Assets; ready: Promise<void> } | undefined;
+function getAssets() {
+  sharedAssets ??= (() => {
+    // eslint-disable-next-line no-console
+    const props = createAssetProvider({ manifest: { manifestUrl: DEFAULT_MANIFEST_URL, onWarn: (m) => console.debug(m) } });
+    return { assets: { props: props.provider, actors: new PlaceholderProvider() }, ready: props.ready };
+  })();
+  return sharedAssets;
+}
+
+const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+
+export function SceneCanvas({ agents, countText, labels, collapsed = false, onAgentsSelect, selectedKeys }: SceneCanvasProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const motionRef = useRef(new IsoMotion());
+  const widthRef = useRef(0);
+  const dirtyRef = useRef(true);
+  // The floor and zone names, drawn once per layout, size, DPR and set of loaded sprites.
+  const floorRef = useRef<{ key: string; bitmap: HTMLCanvasElement } | null>(null);
+  const spritesVersionRef = useRef(0);
+
+  const layout = useMemo(() => buildLayout(layoutAgentCount(agents)), [agents]);
+  const nav = useMemo(() => navGridFromLayout(layout), [layout]);
+  const statics = useMemo(() => buildStatics(layout), [layout]);
+  const names = useMemo(() => new Map(agents.map((a) => [a.key, a.name])), [agents]);
+
+  const live = useRef({ layout, statics, names, labels, collapsed, selected: new Set(selectedKeys ?? []) });
+  live.current = { layout, statics, names, labels, collapsed, selected: new Set(selectedKeys ?? []) };
+
+  useEffect(() => {
+    const targets: MotionTarget[] = [];
+    for (const agent of agents) {
+      const slot = layout.zones[agent.zone].slots[agent.home];
+      if (slot) targets.push({ key: agent.key, tx: slot.tx, ty: slot.ty, facing: slot.facing });
+    }
+    motionRef.current.update(targets, nav, performance.now(), prefersReducedMotion());
+    dirtyRef.current = true;
+  }, [agents, layout, nav]);
+
+  useEffect(() => {
+    dirtyRef.current = true;
+  }, [selectedKeys, labels]);
+
+  const sceneView = useCallback(() => fitScene(live.current.layout.bounds, widthRef.current), []);
+
+  const draw = useCallback(
+    (now: number) => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx || widthRef.current <= 0) return;
+      const { assets } = getAssets();
+      const { layout, statics, names, labels, selected } = live.current;
+      const view = sceneView();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.round(view.width * dpr);
+      const h = Math.round(view.height * dpr);
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+        canvas.style.height = `${view.height}px`;
+      }
+      const floorKey = [layout.capacity, view.width, view.height, dpr, spritesVersionRef.current].join("|");
+      if (floorRef.current?.key !== floorKey) {
+        const bitmap = document.createElement("canvas");
+        bitmap.width = w;
+        bitmap.height = h;
+        const floorCtx = bitmap.getContext("2d");
+        if (floorCtx) {
+          floorCtx.scale(dpr, dpr);
+          drawFloor(floorCtx, layout, view, dpr, assets);
+        }
+        floorRef.current = { key: floorKey, bitmap };
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(floorRef.current.bitmap, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const poses = motionRef.current.poses(now);
+      const drawn = new Map<string, DrawAgent>();
+      const items = [];
+      for (const pose of poses) {
+        drawn.set(pose.key, { pose, name: names.get(pose.key) ?? "", tint: agentTint(pose.key, hashKey) });
+        items.push(agentItem(pose));
+      }
+      drawItems({ ctx, layout, labels, view, dpr, assets, order: drawOrder(statics, items), agents: drawn, selected });
+      dirtyRef.current = false;
+    },
+    [sceneView],
+  );
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const measure = () => {
+      const width = Math.floor(wrap.clientWidth);
+      if (width !== widthRef.current) {
+        widthRef.current = width;
+        dirtyRef.current = true;
+      }
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(wrap);
+    let frame = 0;
+    const loop = (now: number) => {
+      if (!live.current.collapsed && (dirtyRef.current || motionRef.current.walking)) draw(now);
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    void getAssets().ready.then(() => {
+      spritesVersionRef.current++;
+      dirtyRef.current = true;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [draw]);
+
+  const hits = useCallback(
+    (event: MouseEvent<HTMLCanvasElement>) => {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      const view = sceneView();
+      const sx = ((event.clientX - bounds.left) * view.width) / (bounds.width || view.width);
+      const sy = ((event.clientY - bounds.top) * view.height) / (bounds.height || view.height);
+      const items = motionRef.current.poses(performance.now()).map(agentItem);
+      return hitTest(sx, sy, items, view.camera).map((item) => item.id);
+    },
+    [sceneView],
+  );
+
+  return (
+    <div ref={wrapRef} className="relative w-full">
+      <canvas
+        ref={canvasRef}
+        className="block w-full"
+        aria-hidden="true"
+        data-testid="pixel-canvas"
+        onClick={(event) => {
+          const keys = hits(event);
+          if (keys.length > 0) onAgentsSelect?.(keys);
+        }}
+        onMouseMove={(event) => {
+          event.currentTarget.style.cursor = onAgentsSelect && hits(event).length > 0 ? "pointer" : "";
+        }}
+      />
+      <span className="pointer-events-none absolute left-2 top-2 rounded bg-background/80 px-2 py-0.5 text-xs text-muted-foreground">
+        {countText}
+      </span>
+    </div>
+  );
+}
