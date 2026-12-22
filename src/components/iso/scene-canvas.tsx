@@ -38,12 +38,26 @@ function getAssets() {
   return sharedAssets;
 }
 
-const prefersReducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+const reducedMotionQuery = () => window.matchMedia?.("(prefers-reduced-motion: reduce)") ?? null;
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => reducedMotionQuery()?.matches ?? false);
+  useEffect(() => {
+    const query = reducedMotionQuery();
+    if (!query) return undefined;
+    const onChange = () => setReduced(query.matches);
+    onChange();
+    query.addEventListener?.("change", onChange);
+    return () => query.removeEventListener?.("change", onChange);
+  }, []);
+  return reduced;
+}
 
 export function SceneCanvas({ agents, countText, labels, collapsed = false, onAgentsSelect, selectedKeys }: SceneCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [motion] = useState(() => new IsoMotion());
+  const reducedMotion = useReducedMotion();
   const widthRef = useRef(0);
   const dirtyRef = useRef(true);
   // The floor, drawn once per layout, size, DPR and set of loaded sprites.
@@ -68,9 +82,9 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const slot = layout.zones[agent.zone].slots[agent.home];
       if (slot) targets.push({ key: agent.key, tx: slot.tx, ty: slot.ty, facing: slot.facing });
     }
-    motion.update(targets, nav, performance.now(), prefersReducedMotion());
+    motion.update(targets, nav, performance.now(), reducedMotion);
     dirtyRef.current = true;
-  }, [agents, layout, nav, motion]);
+  }, [agents, layout, nav, motion, reducedMotion]);
 
   useEffect(() => {
     dirtyRef.current = true;

@@ -205,6 +205,31 @@ describe("SceneCanvas layout and repaint", () => {
     expect(drawImages()).toBeGreaterThan(walkingDraws);
   });
 
+  it("snaps a walk in flight when reduced motion is switched on mid-walk", () => {
+    const listeners = new Set<() => void>();
+    const query = {
+      matches: false,
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    };
+    vi.stubGlobal("matchMedia", () => query);
+    const { rerender, unmount } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} />);
+    tick();
+    rerender(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0, "arcade")]} />);
+    tick(300);
+    const before = drawImages();
+    tick(16);
+    expect(drawImages()).toBeGreaterThan(before);
+    query.matches = true;
+    act(() => listeners.forEach((fn) => fn()));
+    tick(16);
+    const snapped = drawImages();
+    tick(16);
+    expect(drawImages()).toBe(snapped);
+    unmount();
+    expect(listeners.size).toBe(0);
+  });
+
   it("repaints the arrival pose when a hit test finished the walk between frames", () => {
     const { rerender } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} onAgentsSelect={vi.fn()} />);
     tick();
