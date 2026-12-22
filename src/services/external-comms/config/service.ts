@@ -13,7 +13,7 @@ import {
 import { SLACK_DECLARATION, slackSettingsFromValues } from "./slack-config";
 import { isSlackConnected } from "../health";
 import { slackBoundCompany, slackCheckWrites } from "./slack-bindings";
-import { slackIdentityTable } from "./slack-identity";
+import { mappableUsers, slackIdentityTable } from "./slack-identity";
 
 const log = logger.child({ module: "external-comms.config" });
 const declarations = new Map<string, ProviderConfigDeclaration>([
@@ -116,6 +116,17 @@ export async function getProviderConfigView(auth: AuthContext, provider: string)
     updatedByName,
     connection,
   };
+}
+
+export interface MappableUser { uuid: string; name: string | null; email: string | null }
+
+export async function listMappableUsers(auth: AuthContext, provider: string): Promise<MappableUser[]> {
+  requireWorkspaceAdmin(auth);
+  await assertCompany(declaration(provider), auth, await readRow(provider));
+  const users = await prisma.user.findMany({
+    where: mappableUsers(auth.companyUuid), select: { uuid: true, name: true, username: true, email: true, localEmail: true }, orderBy: [{ name: "asc" }, { uuid: "asc" }],
+  });
+  return users.map(user => ({ uuid: user.uuid, name: user.name ?? user.username, email: user.localEmail ?? user.email }));
 }
 
 async function userName(companyUuid: string, uuid: string): Promise<string | null> {

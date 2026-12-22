@@ -16,12 +16,13 @@ import IntegrationsSettingsPage from "../page";
 
 const BILL = "22222222-2222-4222-8222-222222222222";
 const ANN = "33333333-3333-4333-8333-333333333333";
+const OLGA = "44444444-4444-4444-8444-444444444444";
 const URL = "/api/external-comms/config/slack";
 const admin = { user: { authType: "local", workspaceAdmin: true }, company: { localAuthEnabled: true } };
 const users = [
-  { uuid: BILL, name: "Bill", username: "bill", email: "bill@example.com", status: "active" },
-  { uuid: ANN, name: null, username: "ann", email: "ann@example.com", status: "active" },
-  { uuid: "44444444-4444-4444-8444-444444444444", name: "Gone", username: "gone", email: "gone@example.com", status: "disabled" },
+  { uuid: BILL, name: "Bill", email: "bill@example.com" },
+  { uuid: ANN, name: "ann", email: "ann@example.com" },
+  { uuid: OLGA, name: null, email: "olga@example.com" },
 ];
 
 const ok = (data: unknown, meta?: unknown) => new Response(JSON.stringify({ success: true, data, meta }));
@@ -43,7 +44,7 @@ function setup(view: unknown = slackView(), over: Record<string, () => Response>
     const path = url.split("?")[0];
     if (over[path]) return over[path]();
     if (path === "/api/auth/me") return ok(admin);
-    if (path === "/api/workspace/users") return ok(users, { total: users.length });
+    if (path === `${URL}/users`) return ok(users);
     return ok(view);
   });
   return userEvent.setup();
@@ -85,7 +86,6 @@ describe("integrations settings page", () => {
     await user.click(screen.getByRole("button", { name: "Add mapping" }));
     await user.type(screen.getByLabelText("Slack user ID, row 1"), "U0ABC123");
     await user.click(await screen.findByRole("combobox", { name: "Chorus user, row 1" }));
-    expect(screen.queryByRole("option", { name: /Gone/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("option", { name: "Bill (bill@example.com)" }));
     await user.click(screen.getByRole("button", { name: "Set Bot token" }));
     await user.type(screen.getByLabelText("Bot token — replacing"), "xoxb-new");
@@ -211,6 +211,7 @@ describe("integrations settings page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(shown);
     // The config changed elsewhere, so the previous one may no longer be running.
     if (code === "CONFLICT" || message.startsWith("This integration")) expect(screen.getByRole("alert")).not.toHaveTextContent("still running");
+    else expect(screen.getByRole("alert")).toHaveTextContent("still running");
   });
 
   it("sends the version returned by the last save", async () => {
@@ -262,20 +263,15 @@ describe("integrations settings page", () => {
     intervals.mockRestore();
   });
 
-  it("names mapped users from every page of the user list and stays unedited", async () => {
-    setup(slackView({ values: { identityMap: { U0ABC123: ANN } } }));
-    const base = authFetch.getMockImplementation()!;
-    authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (!url.startsWith("/api/workspace/users")) return base(url, init);
-      return url.includes("page=1&") ? ok([users[0]], { total: 101 }) : ok([users[1]], { total: 101 });
-    });
+  it("names mapped users and stays unedited", async () => {
+    setup(slackView({ values: { identityMap: { U0ABC123: OLGA } } }));
     mount();
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Chorus user, row 1" })).toHaveTextContent("ann (ann@example.com)"));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Chorus user, row 1" })).toHaveTextContent("olga@example.com"));
     expect(save()).toBeDisabled();
   });
 
   it("takes user UUIDs as text when the user list cannot be loaded", async () => {
-    setup(slackView({ values: { identityMap: { U0ABC123: ANN } } }), { "/api/workspace/users": () => fail(500, "INTERNAL_ERROR", "x") });
+    setup(slackView({ values: { identityMap: { U0ABC123: ANN } } }), { [`${URL}/users`]: () => fail(500, "INTERNAL_ERROR", "x") });
     mount();
     expect(await screen.findByRole("textbox", { name: "Chorus user, row 1" })).toHaveValue(ANN);
   });

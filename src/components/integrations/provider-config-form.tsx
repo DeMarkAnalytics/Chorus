@@ -8,9 +8,8 @@ import { authFetch } from "@/lib/auth-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import type { ProviderConfigView } from "@/services/external-comms/config/service";
+import type { MappableUser, ProviderConfigView } from "@/services/external-comms/config/service";
 import type { FieldView } from "@/services/external-comms/config/schema";
-import type { LocalUserDto } from "@/types/local-user";
 import { ConfigField, type UserOption } from "./config-field";
 import { buildPatch, initialDrafts, type Draft, type Drafts, type LocalError } from "./form-state";
 import { Notice } from "./notice";
@@ -21,20 +20,13 @@ import { translateServerMessage } from "./server-messages";
 interface Failure { message?: string; unconfirmed?: boolean; superseded?: boolean; fields: Record<string, string> }
 type ApiError = { code?: string; message?: string; details?: { errors?: Record<string, string> } };
 
-const USER_PAGE = 100;
 const NOT_BOUND = "This integration is not available to this workspace";
 
-async function loadUsers(): Promise<UserOption[]> {
-  const users: UserOption[] = [];
-  for (let page = 1; ; page += 1) {
-    const response = await authFetch(`/api/workspace/users?page=${page}&pageSize=${USER_PAGE}`, { cache: "no-store" });
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error("users");
-    for (const user of result.data as LocalUserDto[]) {
-      if (user.status === "active") users.push({ uuid: user.uuid, label: `${user.name ?? user.username} (${user.email})` });
-    }
-    if (result.data.length === 0 || page * USER_PAGE >= result.meta.total) return users;
-  }
+async function loadUsers(provider: string): Promise<UserOption[]> {
+  const response = await authFetch(`/api/external-comms/config/${provider}/users`, { cache: "no-store" });
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error("users");
+  return (result.data as MappableUser[]).map(({ uuid, name, email }) => ({ uuid, label: name && email ? `${name} (${email})` : name ?? email ?? uuid }));
 }
 
 function sections(fields: FieldView[]): [string, FieldView[]][] {
@@ -61,9 +53,9 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
   useEffect(() => {
     if (!needsUsers) return;
     let cancelled = false;
-    loadUsers().then(list => { if (!cancelled) setUsers(list); }, () => { if (!cancelled) setUsers(null); });
+    loadUsers(view.provider).then(list => { if (!cancelled) setUsers(list); }, () => { if (!cancelled) setUsers(null); });
     return () => { cancelled = true; };
-  }, [needsUsers]);
+  }, [needsUsers, view.provider]);
 
   const localText = ({ code, ...values }: LocalError) => ti(`localErrors.${code}`, values as Record<string, string>);
 

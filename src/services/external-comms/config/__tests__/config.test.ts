@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   rows: new Map<string, Record<string, unknown>>(),
   identities: [] as { provider: string; companyUuid: string; userUuid: string; externalUser: string }[],
   users: new Set<string>(),
+  directory: [] as Record<string, unknown>[],
   companies: [] as { uuid: string }[],
   served: undefined as string | undefined,
   targets: new Set<string>(),
@@ -54,7 +55,11 @@ vi.mock("@/lib/prisma", () => {
     company: { findMany: async () => mocks.companies },
     externalConnectionLock: { findUnique: async () => mocks.connection },
     user: {
-      findMany: async ({ where }: { where: { uuid: { in: string[] } } }) => where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid, name: null, email: `${uuid}@example.com` })),
+      findMany: async ({ where }: { where: { companyUuid: string; status?: string; deletedAt?: null; uuid?: { in: string[] } } }) => {
+        if (where.uuid) return where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid, name: null, email: `${uuid}@example.com` }));
+        return mocks.directory.filter(row => row.companyUuid === where.companyUuid && row.status === where.status && row.deletedAt === where.deletedAt
+          && Object.keys(where).every(key => ["companyUuid", "status", "deletedAt"].includes(key)));
+      },
     },
   };
   db.$transaction = async (fn: (tx: unknown) => unknown) => fn(db);
@@ -62,6 +67,7 @@ vi.mock("@/lib/prisma", () => {
 });
 
 import { GET, PUT } from "@/app/api/external-comms/config/[provider]/route";
+import { GET as GET_USERS } from "@/app/api/external-comms/config/[provider]/users/route";
 import { SlackTokenRejected } from "../../slack";
 import { ConfigReloadError } from "../runtime";
 import { slackCompanyUuid, slackSettings, resetSlackSettings } from "../../slack-settings";
@@ -137,6 +143,29 @@ describe("view metadata", () => {
     expect((await stale.json()).error.code).toBe("CONFLICT");
     expect((await putAt(null, { watchdogErrorStorm: 9 })).status).toBe(409);
     expect(await field(await get(), "watchdogErrorStorm")).toEqual(expect.objectContaining({ value: 8 }));
+  });
+
+  it("lists every active user of the workspace for the mapping, however they sign in", async () => {
+    const row = { companyUuid: company, status: "active", deletedAt: null, name: null, username: null, email: null, localEmail: null };
+    mocks.directory = [
+      { ...row, uuid: "local", authType: "local", username: "ann", localEmail: "ann@example.com", passwordHash: "hash" },
+      { ...row, uuid: "oidc", authType: "oidc", name: "Olga", email: "olga@example.com" },
+      { ...row, uuid: "off", status: "disabled" }, { ...row, uuid: "gone", deletedAt: new Date() }, { ...row, uuid: "other", companyUuid: "other-company" },
+    ];
+    const list = () => GET_USERS(new NextRequest(`${url}/users`), params);
+    const res = await list();
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect((await res.json()).data).toEqual([
+      { uuid: "local", name: "ann", email: "ann@example.com" },
+      { uuid: "oidc", name: "Olga", email: "olga@example.com" },
+    ]);
+    mocks.getAuthContext.mockResolvedValue({ ...admin, workspaceAdmin: false });
+    expect((await list()).status).toBe(403);
+    mocks.getAuthContext.mockResolvedValue(admin);
+    mocks.served = "other-company";
+    expect((await list()).status).toBe(403);
+    mocks.getAuthContext.mockResolvedValue(null);
+    expect((await list()).status).toBe(401);
   });
 
   it("does not echo a token pasted into the identity map", async () => {

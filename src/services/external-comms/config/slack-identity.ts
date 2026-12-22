@@ -4,6 +4,9 @@ import type { TableField } from "./schema";
 type Db = Pick<typeof prisma, "externalUserIdentity" | "user">;
 const PROVIDER = "slack";
 
+// Shared by the user picker and the check on save, so the picker offers exactly what a save accepts.
+export const mappableUsers = (companyUuid: string) => ({ companyUuid, status: "active", deletedAt: null });
+
 // Slack member ID -> Chorus user UUID, stored in ExternalUserIdentity (the table inbound routing reads).
 export const slackIdentityTable: TableField = {
   async read(companyUuid, db) {
@@ -17,7 +20,7 @@ export const slackIdentityTable: TableField = {
     const users = Object.values(map).map(uuid => uuid.toLowerCase());
     if (new Set(users).size !== users.length) return "Each user can map to only one Slack ID";
     const active = await (db as Db).user.findMany({
-      where: { uuid: { in: users }, companyUuid, status: "active", deletedAt: null }, select: { uuid: true },
+      where: { ...mappableUsers(companyUuid), uuid: { in: users } }, select: { uuid: true },
     });
     const known = new Set(active.map(user => user.uuid));
     const missing = Object.entries(map).find(([, uuid]) => !known.has(uuid.toLowerCase()));
