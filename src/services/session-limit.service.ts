@@ -22,6 +22,9 @@ const builtin: SessionLimit = {
   weeklySlowPercent: 70, weeklyStopPercent: 90,
 };
 
+export const SESSION_LIMIT_ACTIONS = ["session_limit_set", "session_limit_changed", "session_limit_cleared"] as const;
+export type SessionLimitAction = typeof SESSION_LIMIT_ACTIONS[number];
+
 const THRESHOLDS = [
   { field: "fiveHourSlowPercent", window: "5h", kind: "slow" },
   { field: "fiveHourStopPercent", window: "5h", kind: "stop" },
@@ -35,13 +38,10 @@ function diffThresholds(scope: string, before: SessionLimit | null, after: Sessi
     const oldValue = before?.[field] ?? null;
     const newValue = after?.[field] ?? null;
     if (oldValue === newValue) return [];
-    const action = oldValue === null ? "session_limit_set" : newValue === null ? "session_limit_cleared" : "session_limit_changed";
+    const action: SessionLimitAction = oldValue === null ? "session_limit_set" : newValue === null ? "session_limit_cleared" : "session_limit_changed";
     return [{ action, value: { scope, window, kind, unit: "percent", oldValue, newValue } }];
   });
 }
-
-export const SESSION_LIMIT_ACTIONS = ["session_limit_set", "session_limit_changed", "session_limit_cleared"] as const;
-export type SessionLimitAction = typeof SESSION_LIMIT_ACTIONS[number];
 
 export class SessionLimitError extends Error {
   constructor(public readonly status: 400 | 403 | 404, message: string) {
@@ -86,9 +86,14 @@ type Change = { kind: "default"; input: unknown } |
   { kind: "set"; agentUuid: string; input: unknown } |
   { kind: "clear"; agentUuid: string };
 
+/** Who may set the company default and any agent's override, and read the audit entries. */
+export async function isSessionLimitAdmin(auth: AuthContext) {
+  return isUser(auth) && (auth.workspaceAdmin || await canViewAgentDashboard(auth));
+}
+
 async function changeLimit(auth: AuthContext, change: Change) {
   if (!isUser(auth)) throw new SessionLimitError(403, "Human session required");
-  const admin = auth.workspaceAdmin || await canViewAgentDashboard(auth);
+  const admin = await isSessionLimitAdmin(auth);
   const { companyUuid, actorUuid } = auth;
   const agentUuid = change.kind === "default" ? null : change.agentUuid;
   return prisma.$transaction(async tx => {
@@ -119,8 +124,8 @@ async function changeLimit(auth: AuthContext, change: Change) {
       const data = { ...newValue, updatedByUuid: actorUuid };
       if (existing) await tx.agentSessionLimit.update({ where: { uuid: existing.uuid, companyUuid }, data });
       else await tx.agentSessionLimit.create({ data: { ...scope, ...data } });
-    } else {
-      await tx.agentSessionLimit.delete({ where: { uuid: existing!.uuid, companyUuid } });
+    } else if (existing) {
+      await tx.agentSessionLimit.delete({ where: { uuid: existing.uuid, companyUuid } });
     }
     await tx.activity.createMany({ data: entries.map(entry => ({
       companyUuid, actorType: "user", actorUuid,

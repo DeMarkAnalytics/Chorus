@@ -3,24 +3,20 @@
 import { NextRequest } from "next/server";
 import { parsePagination, parseQuery, withErrorHandler } from "@/lib/api-handler";
 import { errors, paginated } from "@/lib/api-response";
-import { canViewAgentDashboard } from "@/lib/agent-dashboard-access";
-import { getAuthContext, isUser } from "@/lib/auth";
-import { listSessionLimitActivity, SESSION_LIMIT_ACTIONS, type SessionLimitAction } from "@/services/session-limit.service";
+import { getAuthContext } from "@/lib/auth";
+import { isSessionLimitAdmin, listSessionLimitActivity, SESSION_LIMIT_ACTIONS } from "@/services/session-limit.service";
 
 export const GET = withErrorHandler(async (request: NextRequest) => {
   const auth = await getAuthContext(request);
   if (!auth) return errors.unauthorized();
-  if (!isUser(auth) || !(auth.workspaceAdmin || await canViewAgentDashboard(auth))) {
-    return errors.forbidden("Admin required");
-  }
-  const { action } = parseQuery(request);
-  if (action && !SESSION_LIMIT_ACTIONS.includes(action as SessionLimitAction)) {
+  if (!(await isSessionLimitAdmin(auth))) return errors.forbidden("Admin required");
+  const requested = parseQuery(request).action;
+  const action = SESSION_LIMIT_ACTIONS.find(a => a === requested);
+  if (requested && !action) {
     return errors.validationError({ action: `Must be one of ${SESSION_LIMIT_ACTIONS.join(", ")}` });
   }
   const { page, pageSize, skip, take } = parsePagination(request);
-  const { activities, total } = await listSessionLimitActivity(auth.companyUuid, {
-    skip, take, action: action as SessionLimitAction | undefined,
-  });
+  const { activities, total } = await listSessionLimitActivity(auth.companyUuid, { skip, take, action });
   return paginated(activities.map(a => ({
     uuid: a.uuid, targetType: a.targetType, targetUuid: a.targetUuid,
     actor: { type: a.actorType, uuid: a.actorUuid },
