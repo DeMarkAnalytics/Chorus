@@ -1,0 +1,1840 @@
+{
+  "source": {
+    "path": "docs/design.pen",
+    "commit": "19fb2953a6c8ca0c57c8f775a4bb3330a78d9748",
+    "blob": "fa51732e2992b00d02ce87ccdb50799b70960990",
+    "sha256": "41af3ad9c32a0adfc4b55f2c24cdad8bf6a6e77ab4d7928bf064aeefde15795b",
+    "topLevelItems": 204
+  },
+  "areas": [
+    "UI Kit",
+    "Projects",
+    "Ideas",
+    "Proposals and Documents",
+    "Tasks",
+    "Agents",
+    "Schedules",
+    "Settings and Admin",
+    "Pixel View",
+    "Notifications and Questions"
+  ],
+  "frames": [
+    {
+      "id": "projectTeamLight",
+      "name": "Personal Project Team — Light",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "projectTeamDark",
+      "name": "Personal Project Team — Dark",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "XlN0Q",
+      "name": "Chorus - Project Proposals",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "archive",
+      "reason": "The Proposals page is now the kanban board in vij2t. This card list is no longer rendered."
+    },
+    {
+      "id": "511Kf",
+      "name": "Chorus - Project Tasks (Kanban)",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "rNq1h",
+      "name": "Chorus - Project Ideas",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "archive",
+      "reason": "The Ideas list page was removed. Ideas are browsed in Overview (the Idea Tracker frames), and /ideas redirects there."
+    },
+    {
+      "id": "1wqLo",
+      "name": "Task Detail Panel",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "q2i2n",
+      "name": "Chorus - Documents List",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "B1x5H",
+      "name": "Chorus - Document Preview",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "VobiB",
+      "name": "Modal - Assign Idea",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "QAR54",
+      "name": "Modal - Claim Task",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "9KawK",
+      "name": "Idea Detail Panel",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "ngF3a",
+      "name": "Idea Detail Panel - Edit Mode",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "vij2t",
+      "name": "Chorus - Proposal Kanban",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "SSZxp",
+      "name": "Task Detail Panel (with Dependencies)",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "3UHVK",
+      "name": "Chorus - Project Tasks (DAG View)",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "wQEqV",
+      "name": "Chorus - Proposal Detail (v2)",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "TeeML",
+      "name": "Chorus - Project Overview",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "QPZoL",
+      "name": "Modal - Project Settings",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "nNgBL",
+      "name": "Notification - Sidebar Bell Placement",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "bH79n",
+      "name": "Notification - Panel Dropdown",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "B1wOt",
+      "name": "Notification - Preferences",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "tOQ05",
+      "name": "Notification - Panel Open (Full Screen)",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "vJtrO",
+      "name": "Idea Detail - Elaboration",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "0tGWE",
+      "name": "Chorus - Projects (Grouped)",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "R5Nfg",
+      "name": "Chorus - Project Group Dashboard",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "X51eI",
+      "name": "Modal - New Project Group",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sQbVK",
+      "name": "Modal - New Project",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "ZVQkc",
+      "name": "Modal - Move Project Confirm",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dDaNm",
+      "name": "Mobile - Login",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "pShOQ",
+      "name": "Mobile - Projects",
+      "type": "frame",
+      "area": "Projects",
+      "action": "archive",
+      "reason": "Unfinished early draft of the mobile Projects screen. 2ROTz is the current one."
+    },
+    {
+      "id": "kZzPd",
+      "name": "Mobile - Project Overview",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "t3m23",
+      "name": "Mobile - Projects",
+      "type": "frame",
+      "area": "Projects",
+      "action": "archive",
+      "reason": "Near-duplicate of pShOQ: unfinished early draft of the mobile Projects screen."
+    },
+    {
+      "id": "5fjyU",
+      "name": "Mobile - Ideas",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "archive",
+      "reason": "Mobile view of the removed Ideas list page."
+    },
+    {
+      "id": "9m2S2",
+      "name": "Mobile - Projects",
+      "type": "frame",
+      "area": "Projects",
+      "action": "archive",
+      "reason": "Older mobile Projects screen with stat tiles the app no longer has. 2ROTz is the current one."
+    },
+    {
+      "id": "9xgE4",
+      "name": "Mobile - Idea Detail",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "kdCz2",
+      "name": "Mobile - Tasks",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "Oc1gJ",
+      "name": "Mobile - Proposals",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "kkcnk",
+      "name": "Mobile - Task Detail",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "KeZHQ",
+      "name": "Mobile - Documents",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "0Ye3y",
+      "name": "Mobile - Document Preview",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "wf0Ha",
+      "name": "Mobile - Settings",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "uwUUU",
+      "name": "Mobile - Agents",
+      "type": "frame",
+      "area": "Agents",
+      "action": "archive",
+      "reason": "Mobile view of the old agent list with role tabs, replaced by the Agents Dashboard."
+    },
+    {
+      "id": "mwViO",
+      "name": "Mobile - Notifications",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "UeGyW",
+      "name": "Mobile - Group Dashboard",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "e0Ddo",
+      "name": "Mobile - Hamburger Drawer",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "OghRP",
+      "name": "Mobile - Tasks DAG",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "6YthZ",
+      "name": "Mobile - Drawer Open",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "y9a0O",
+      "name": "Mobile - Proposal Detail",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "z7zoo",
+      "name": "Mobile - Proposal Task DAG",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "bboBS",
+      "name": "Mobile - Pixel Workspace",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "Mobile view of the old per-project pixel workspace (\"2 workers active\"), which no longer exists. Its image file is missing from the repo."
+    },
+    {
+      "id": "Impnz",
+      "name": "Modal - Move Idea to Project",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "2RDCC",
+      "name": "Mobile - Move Idea",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qfhar",
+      "name": "Desktop - Kanban Blocked Tasks",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "Ex1If",
+      "name": "Desktop - Force Move Modal",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "hAjqM",
+      "name": "Mobile - Tasks Blocked",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "aqOxn",
+      "name": "Mobile - Force Move Modal",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "i1Pnf",
+      "name": "Task Detail Panel — Acceptance Criteria",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "9jqTL",
+      "name": "Mobile - Task Detail (AC)",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "CF7vp",
+      "name": "Dialog — AC Gate Blocked",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "UFoMk",
+      "name": "Chorus - Tasks (Kanban) with Proposal Filter",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "ZzMh5",
+      "name": "Chorus - Tasks (DAG) with Proposal Filter",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "DrPAJ",
+      "name": "Proposal Filter Dropdown (Open State)",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "DIpir",
+      "name": "Chorus - Global Search",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "6TTmg",
+      "name": "Super Admin - New Company",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "3K9jb",
+      "name": "Super Admin - Companies",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "vmMeP",
+      "name": "Login - Email Input",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "hTYLA",
+      "name": "Super Admin - Password Login",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "3xsuC",
+      "name": "Chorus - All Agents",
+      "type": "frame",
+      "area": "Agents",
+      "action": "archive",
+      "reason": "The Agents page is now the Agents Dashboard (agg0137 and the frames after it). This list with role tabs no longer exists."
+    },
+    {
+      "id": "WU9KX",
+      "name": "Chorus - Settings",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "BjBrG",
+      "name": "Modal - Create API Key",
+      "type": "frame",
+      "area": "Agents",
+      "action": "archive",
+      "reason": "Replaced by GzE00. The form now picks a permission preset or matrix, not role checkboxes."
+    },
+    {
+      "id": "ssV33",
+      "name": "Modal - Edit Agent",
+      "type": "frame",
+      "area": "Agents",
+      "action": "archive",
+      "reason": "Replaced by g9xEOQ. The form now picks a permission preset or matrix, not role checkboxes."
+    },
+    {
+      "id": "pmc5L",
+      "name": "Chorus - Projects (List View)",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dtZLz",
+      "name": "Idea Tracker - Main List",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "AdMPm",
+      "name": "Idea Tracker - Elaboration Panel",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qP1Ku",
+      "name": "Idea Tracker - Proposal Panel",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dz0pd",
+      "name": "Idea Tracker - Verify Panel",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "Dl2RB",
+      "name": "Idea Tracker - PRD Expanded",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "jziY2",
+      "name": "Chorus - Projects (Grid View)",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "2ROTz",
+      "name": "Chorus - Projects List (Mobile)",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "rHUWU",
+      "name": "Proposal Detail B — Drawer Closed",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "BX3LB",
+      "name": "Proposal Detail B — Drawer Open",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "l5X47",
+      "name": "Unified Comment Component",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "e8jrXt",
+      "name": "Login - Workspace Picker (2 matches)",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "GzE00",
+      "name": "Modal - Create Agent (v0.7.0 Permissions)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "g9xEOQ",
+      "name": "Modal - Edit Agent (v0.7.0 Permissions)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "SEU2G",
+      "name": "Onboarding - Create Admin Agent (v0.7.0)",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "gKGZ6",
+      "name": "Onboarding - Install Guide (OpenCode tab) (v0.7.0)",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "whWtH",
+      "name": "Idea Tracker - Overview Tab with Reports List",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "rODtO",
+      "name": "Modal - Create API Key (Success + Install Guide)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "rRjfZ",
+      "name": "Login - Role Picker (email collision)",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "u3lvU",
+      "name": "Idea Tracker - Lineage (Tree) View",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "v79rd0",
+      "name": "Idea Detail - Lineage Section",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "A1ry8",
+      "name": "Modal - Set Idea Parent",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "iVp8a",
+      "name": "Chorus - Daemon Conversations (Modal)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "a3aZRC",
+      "name": "Mobile - Daemon Conversations (List)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "OYbTA",
+      "name": "Mobile - Daemon Transcript (Drill-down)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "O1m13A",
+      "name": "Chorus - Agent Presence Popover",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "d5BN6F",
+      "name": "Component - Daemon Connect CTA (Prominent)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "Moiwv",
+      "name": "Idea Tracker - Verify Elaborate (ready)",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "rJSQr",
+      "name": "Path Chip",
+      "type": "frame",
+      "area": "UI Kit",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "Gy5au",
+      "name": "Chorus - Presence Popover (cwd drill-down)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "zMQTC",
+      "name": "Chorus - @mention cwd Picker",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "vdnY0",
+      "name": "Chorus - Assign Task (pin cwd)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "DRY0i",
+      "name": "Chorus - Ad-hoc Send (pick path, live)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "zQ0hK",
+      "name": "NOTE Screen 1 — Presence popover, cwd drill-down (idea A · Q1=a, Q5, Q6)",
+      "type": "note",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "KJWat",
+      "name": "NOTE Screen 2 — @mention secondary cwd picker (idea A · Q3=b, Q4, Q7=c)",
+      "type": "note",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "UXwtz",
+      "name": "NOTE Screen 3 — Assign task, pin a cwd (idea A · Q2=c, Q4 durable, Q7=c)",
+      "type": "note",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "hmFUH",
+      "name": "NOTE Screen 4 — Ad-hoc send, live (idea A · Q4 live gate)",
+      "type": "note",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "U3JQ0L",
+      "name": "NOTE R2 host decision",
+      "type": "note",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "WbKBY",
+      "name": "Chorus - Path & Host Truncation (spec)",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "vD6et",
+      "name": "Chorus - Project Graph View",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "BvDss",
+      "name": "NOTE Graph View — main",
+      "type": "note",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "l2z5H",
+      "name": "Graph Node",
+      "type": "frame",
+      "area": "UI Kit",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "x6xsNh",
+      "name": "Chorus - Project Graph View (Node Selected)",
+      "type": "frame",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "raIag",
+      "name": "NOTE Graph View — node selected",
+      "type": "note",
+      "area": "Projects",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "I2Cn9V",
+      "name": "NOTE Theme (Container Idea) — full chain",
+      "type": "note",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "Tda4j",
+      "name": "Theme — New Idea Dialog (form tab)",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "Vz82G",
+      "name": "Theme — Detail Panel",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "CMb57",
+      "name": "Theme — Tracker Rows",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "FZlHP",
+      "name": "Theme — Describe to Agent (decompose)",
+      "type": "frame",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "Qrxqj",
+      "name": "NOTE Theme — decompose round reuse",
+      "type": "note",
+      "area": "Ideas",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "teamsUi71",
+      "name": "Settings Teams — Light",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "teamsUi142",
+      "name": "Settings Teams — Dark",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch00102",
+      "name": "Chorus - Schedules — Light",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch00272",
+      "name": "Modal - Create Schedule — Light",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch00441",
+      "name": "Modal - Edit Schedule — Light",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch00580",
+      "name": "Drawer - Schedule Run History — Light",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch00591",
+      "name": "Nav - Schedules — Light",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch00693",
+      "name": "Chorus - Schedules — Dark",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch00863",
+      "name": "Modal - Create Schedule — Dark",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch01032",
+      "name": "Modal - Edit Schedule — Dark",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch01171",
+      "name": "Drawer - Schedule Run History — Dark",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sch01182",
+      "name": "Nav - Schedules — Dark",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "pxa301",
+      "name": "Dialog - Pixel Workspace Walking — Dark",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    {
+      "id": "pxi100",
+      "name": "Pixel Workspace Iso Scene — 20 agents, all five states",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the iso scene from before #103; isowsLI00 and isowsDI00 replace it."
+    },
+    {
+      "id": "pxa101",
+      "name": "Dialog - Pixel Workspace Agent Details — Light",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    {
+      "id": "pxa201",
+      "name": "Dialog - Pixel Workspace Agent Details — Dark",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    {
+      "id": "pxz100",
+      "name": "Dialog - Pixel Workspace Zones — Light",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    {
+      "id": "pxz200",
+      "name": "Dialog - Pixel Workspace Zones — Dark",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "Superseded, as the file's own notes isowsnote01 and isowsnote02 say: shows the flat pixel scene from before #96, which no longer exists."
+    },
+    {
+      "id": "sfbal0033",
+      "name": "Schedule form - Advanced cron — Light",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sfbad0033",
+      "name": "Schedule form - Advanced cron — Dark",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "agg0137",
+      "name": "Chorus - Agents Dashboard (List View) — Light",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "agg0290",
+      "name": "Chorus - Agents Dashboard (Grid View) — Light",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "agg0427",
+      "name": "Chorus - Agents Dashboard (List View) — Dark",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "agg0580",
+      "name": "Chorus - Agents Dashboard (Grid View) — Dark",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "alo10194",
+      "name": "Agents Dashboard - List overflow — Light",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "alo20194",
+      "name": "Agents Dashboard - List overflow — Dark",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "aguL0304",
+      "name": "Chorus - Agents Dashboard (Usage) — Light",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "aguD0304",
+      "name": "Chorus - Agents Dashboard (Usage) — Dark",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qpL0031",
+      "name": "Chorus - Questions Task Detail Questions — Light",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qpD0031",
+      "name": "Chorus - Questions Task Detail Questions — Dark",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qcL0018",
+      "name": "Chorus - Questions Task Cards (Questions pending) — Light",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qcD0018",
+      "name": "Chorus - Questions Task Cards (Questions pending) — Dark",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qsL0007",
+      "name": "Chorus - Questions Submit Blocked Tooltip — Light",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qsD0007",
+      "name": "Chorus - Questions Submit Blocked Tooltip — Dark",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qdL0010",
+      "name": "Chorus - Questions Withdraw Confirm Dialog — Light",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qdD0010",
+      "name": "Chorus - Questions Withdraw Confirm Dialog — Dark",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sgdL0001",
+      "name": "Chorus - Schedules Dashboard (Grid View) — Light",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "sgdD0001",
+      "name": "Chorus - Schedules Dashboard (Grid View) — Dark",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qrL0067",
+      "name": "Chorus - Questions Proposal & Document Detail Questions — Light",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qrD0067",
+      "name": "Chorus - Questions Proposal & Document Detail Questions — Dark",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qkL0036",
+      "name": "Chorus - Questions Proposal & Document Cards (Questions pending) — Light",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qkD0036",
+      "name": "Chorus - Questions Proposal & Document Cards (Questions pending) — Dark",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qmL0017",
+      "name": "Chorus - Questions Proposal Submit Blocked Menu — Light",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "qmD0017",
+      "name": "Chorus - Questions Proposal Submit Blocked Menu — Dark",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "A47dCK",
+      "name": "Schedule builder",
+      "type": "variants",
+      "area": "UI Kit",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "lKWiI",
+      "name": "Schedule builder states — Dark",
+      "type": "frame",
+      "area": "Schedules",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "slhl0001",
+      "name": "Notification - Slack Inbound Health",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "slhl0100",
+      "name": "Notification - Slack Inbound Health — Dark",
+      "type": "frame",
+      "area": "Notifications and Questions",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dpf0029",
+      "name": "NOTE Deployment flag (T4 099ff76a)",
+      "type": "note",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dpf0069",
+      "name": "Task Detail Panel — Edit task, Deployment switch — Light",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dpf0121",
+      "name": "Task Detail Panel — Edit task, Deployment switch — Dark",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dpf0147",
+      "name": "Task Detail Panel — header with Deployment badge — Light",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dpf0176",
+      "name": "Task Detail Panel — header with Deployment badge — Dark",
+      "type": "frame",
+      "area": "Tasks",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isoz000",
+      "name": "Iso art direction — sample zone",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "A style mock made for the 2026-12-17 art-direction approval, not a screen. Its own text says it stays preview-only; the shipped scene is isowsLI00 and isowsDI00."
+    },
+    {
+      "id": "intgnote01",
+      "name": "NOTE Settings → Integrations (task 0418d670)",
+      "type": "note",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "intgL232",
+      "name": "Settings - Integrations (env override, write-only token, validation error) — Light",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "intgD232",
+      "name": "Settings - Integrations (env override, write-only token, validation error) — Dark",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "intgKL215",
+      "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Light",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "intgKD215",
+      "name": "Settings - Integrations (missing CHORUS_SECRETS_KEY) — Dark",
+      "type": "frame",
+      "area": "Settings and Admin",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dsgnnote01",
+      "name": "NOTE Designs panel + Link design and Add frames dialogs (tasks a4931029, 1e74c3b1)",
+      "type": "note",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dsgnL000",
+      "name": "Designs panel — proposal & document sidebar states — Light",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dsgnD000",
+      "name": "Designs panel — proposal & document sidebar states — Dark",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dsgdL000",
+      "name": "Link design dialog — Light",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dsgdD000",
+      "name": "Link design dialog — Dark",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dsgfL000",
+      "name": "Add frames dialog — Light",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "dsgfD000",
+      "name": "Add frames dialog — Dark",
+      "type": "frame",
+      "area": "Proposals and Documents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "capInv061",
+      "name": "Agent capability inventory — Light",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "capInv123",
+      "name": "Agent capability inventory — Dark",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "slbL0000",
+      "name": "Agents dashboard session limit bars — Light",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "slbD0000",
+      "name": "Agents dashboard session limit bars — Dark",
+      "type": "frame",
+      "area": "Agents",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "pxi110",
+      "name": "Pixel Workspace Iso Characters — Meshy atlases, per-agent tint, 8 headings, name tags",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsnote01",
+      "name": "NOTE Pixel View shipped iso workspace (task e75617ee)",
+      "type": "note",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsnote02",
+      "name": "NOTE superseded Pixel Workspace frames (see isowsnote01)",
+      "type": "note",
+      "area": "Pixel View",
+      "action": "archive",
+      "reason": "A label for the six superseded Pixel Workspace frames. It stays with them."
+    },
+    {
+      "id": "isowsLI00",
+      "name": "Dialog - Pixel Workspace Iso (shipped) — Light",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsLF00",
+      "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Light",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsLN00",
+      "name": "Dialog - Pixel Workspace automatic fallback notice (canvas) — Light",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsLV00",
+      "name": "Fallback notice — reason variants — Light",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsLS00",
+      "name": "Settings - Pixel View card (Flat 2D toggle) — Light",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsDI00",
+      "name": "Dialog - Pixel Workspace Iso (shipped) — Dark",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsDF00",
+      "name": "Dialog - Pixel Workspace Flat 2D view (setting on) — Dark",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsDN00",
+      "name": "Dialog - Pixel Workspace automatic fallback notice (canvas) — Dark",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsDV00",
+      "name": "Fallback notice — reason variants — Dark",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    },
+    {
+      "id": "isowsDS00",
+      "name": "Settings - Pixel View card (Flat 2D toggle) — Dark",
+      "type": "frame",
+      "area": "Pixel View",
+      "action": "move",
+      "document": null,
+      "frameId": null
+    }
+  ]
+}
