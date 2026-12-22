@@ -163690,9 +163690,9 @@
                             {
                               "type": "frame",
                               "id": "fodum",
-                              "name": "12 AM option",
+                              "name": "00 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163704,21 +163704,21 @@
                                 {
                                   "type": "text",
                                   "id": "j1a4m",
-                                  "name": "12 AM label",
+                                  "name": "00 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "12 AM"
+                                  "content": "00"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "zXa2g",
-                              "name": "1 AM option",
+                              "name": "01 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163730,21 +163730,21 @@
                                 {
                                   "type": "text",
                                   "id": "yAFVk",
-                                  "name": "1 AM label",
+                                  "name": "01 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "1 AM"
+                                  "content": "01"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "ZVpZ1",
-                              "name": "2 AM option",
+                              "name": "02 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163756,21 +163756,21 @@
                                 {
                                   "type": "text",
                                   "id": "mYHtw",
-                                  "name": "2 AM label",
+                                  "name": "02 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "2 AM"
+                                  "content": "02"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "VKBUg",
-                              "name": "3 AM option",
+                              "name": "03 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163782,21 +163782,21 @@
                                 {
                                   "type": "text",
                                   "id": "jFkdL",
-                                  "name": "3 AM label",
+                                  "name": "03 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "3 AM"
+                                  "content": "03"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "YHU90",
-                              "name": "4 AM option",
+                              "name": "04 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163808,21 +163808,21 @@
                                 {
                                   "type": "text",
                                   "id": "swQlz",
-                                  "name": "4 AM label",
+                                  "name": "04 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "4 AM"
+                                  "content": "04"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "KqMfM",
-                              "name": "5 AM option",
+                              "name": "05 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163834,21 +163834,21 @@
                                 {
                                   "type": "text",
                                   "id": "UJwQq",
-                                  "name": "5 AM label",
+                                  "name": "05 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "5 AM"
+                                  "content": "05"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "LwBlJ",
-                              "name": "6 AM (selected) option",
+                              "name": "06 (selected) option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-primary",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163860,21 +163860,21 @@
                                 {
                                   "type": "text",
                                   "id": "yzIiO",
-                                  "name": "6 AM label",
+                                  "name": "06 label",
                                   "fill": "$chorus-primary-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "500",
-                                  "content": "6 AM"
+                                  "content": "06"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "toI14",
-                              "name": "7 AM option",
+                              "name": "07 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163886,21 +163886,21 @@
                                 {
                                   "type": "text",
                                   "id": "rbYWf",
-                                  "name": "7 AM label",
+                                  "name": "07 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "7 AM"
+                                  "content": "07"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "rUHdw",
-                              "name": "8 AM option",
+                              "name": "08 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163912,21 +163912,21 @@
                                 {
                                   "type": "text",
                                   "id": "ovAXD",
-                                  "name": "8 AM label",
+                                  "name": "08 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "8 AM"
+                                  "content": "08"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "Znkkp",
-                              "name": "9 AM option",
+                              "name": "09 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163938,21 +163938,21 @@
                                 {
                                   "type": "text",
                                   "id": "apYdf",
-                                  "name": "9 AM label",
+                                  "name": "09 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "9 AM"
+                                  "content": "09"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "DCpDR",
-                              "name": "10 AM option",
+                              "name": "10 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163964,21 +163964,21 @@
                                 {
                                   "type": "text",
                                   "id": "joR5f",
-                                  "name": "10 AM label",
+                                  "name": "10 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "10 AM"
+                                  "content": "10"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "ORIns",
-                              "name": "11 AM option",
+                              "name": "11 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -163990,12 +163990,12 @@
                                 {
                                   "type": "text",
                                   "id": "VkIsA",
-                                  "name": "11 AM label",
+                                  "name": "11 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "11 AM"
+                                  "content": "11"
                                 }
                               ]
                             }
@@ -164011,9 +164011,9 @@
                             {
                               "type": "frame",
                               "id": "Mxtpq",
-                              "name": "12 PM option",
+                              "name": "12 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164025,21 +164025,21 @@
                                 {
                                   "type": "text",
                                   "id": "hgV5B",
-                                  "name": "12 PM label",
+                                  "name": "12 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "12 PM"
+                                  "content": "12"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "G9fAWq",
-                              "name": "1 PM option",
+                              "name": "13 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164051,21 +164051,21 @@
                                 {
                                   "type": "text",
                                   "id": "sLifS",
-                                  "name": "1 PM label",
+                                  "name": "13 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "1 PM"
+                                  "content": "13"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "aw1Nz",
-                              "name": "2 PM option",
+                              "name": "14 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164077,21 +164077,21 @@
                                 {
                                   "type": "text",
                                   "id": "hohJ3",
-                                  "name": "2 PM label",
+                                  "name": "14 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "2 PM"
+                                  "content": "14"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "x9wUS",
-                              "name": "3 PM (selected) option",
+                              "name": "15 (selected) option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-primary",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164103,21 +164103,21 @@
                                 {
                                   "type": "text",
                                   "id": "X18oRz",
-                                  "name": "3 PM label",
+                                  "name": "15 label",
                                   "fill": "$chorus-primary-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "500",
-                                  "content": "3 PM"
+                                  "content": "15"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "h9rTTx",
-                              "name": "4 PM option",
+                              "name": "16 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164129,21 +164129,21 @@
                                 {
                                   "type": "text",
                                   "id": "c2dEL",
-                                  "name": "4 PM label",
+                                  "name": "16 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "4 PM"
+                                  "content": "16"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "Gszpq",
-                              "name": "5 PM option",
+                              "name": "17 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164155,21 +164155,21 @@
                                 {
                                   "type": "text",
                                   "id": "tQJkD",
-                                  "name": "5 PM label",
+                                  "name": "17 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "5 PM"
+                                  "content": "17"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "kbEmR",
-                              "name": "6 PM option",
+                              "name": "18 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164181,21 +164181,21 @@
                                 {
                                   "type": "text",
                                   "id": "lojB0",
-                                  "name": "6 PM label",
+                                  "name": "18 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "6 PM"
+                                  "content": "18"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "ISdVz",
-                              "name": "7 PM option",
+                              "name": "19 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164207,21 +164207,21 @@
                                 {
                                   "type": "text",
                                   "id": "z2eHw6",
-                                  "name": "7 PM label",
+                                  "name": "19 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "7 PM"
+                                  "content": "19"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "cAkCc",
-                              "name": "8 PM option",
+                              "name": "20 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164233,21 +164233,21 @@
                                 {
                                   "type": "text",
                                   "id": "YnI7X",
-                                  "name": "8 PM label",
+                                  "name": "20 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "8 PM"
+                                  "content": "20"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "K6BqvD",
-                              "name": "9 PM option",
+                              "name": "21 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164259,21 +164259,21 @@
                                 {
                                   "type": "text",
                                   "id": "bpcM5",
-                                  "name": "9 PM label",
+                                  "name": "21 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "9 PM"
+                                  "content": "21"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "zWyUx",
-                              "name": "10 PM option",
+                              "name": "22 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164285,21 +164285,21 @@
                                 {
                                   "type": "text",
                                   "id": "hqYTX",
-                                  "name": "10 PM label",
+                                  "name": "22 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "10 PM"
+                                  "content": "22"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "PbSOd",
-                              "name": "11 PM option",
+                              "name": "23 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -164311,12 +164311,12 @@
                                 {
                                   "type": "text",
                                   "id": "D53L8K",
-                                  "name": "11 PM label",
+                                  "name": "23 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "11 PM"
+                                  "content": "23"
                                 }
                               ]
                             }
@@ -166691,9 +166691,9 @@
                             {
                               "type": "frame",
                               "id": "Afijg",
-                              "name": "12 AM option",
+                              "name": "00 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166705,21 +166705,21 @@
                                 {
                                   "type": "text",
                                   "id": "YS6yp",
-                                  "name": "12 AM label",
+                                  "name": "00 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "12 AM"
+                                  "content": "00"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "Iaq8q",
-                              "name": "1 AM option",
+                              "name": "01 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166731,21 +166731,21 @@
                                 {
                                   "type": "text",
                                   "id": "CVdGk",
-                                  "name": "1 AM label",
+                                  "name": "01 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "1 AM"
+                                  "content": "01"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "V3hiX",
-                              "name": "2 AM option",
+                              "name": "02 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166757,21 +166757,21 @@
                                 {
                                   "type": "text",
                                   "id": "umCOO",
-                                  "name": "2 AM label",
+                                  "name": "02 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "2 AM"
+                                  "content": "02"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "u7h8U",
-                              "name": "3 AM option",
+                              "name": "03 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166783,21 +166783,21 @@
                                 {
                                   "type": "text",
                                   "id": "OaojH",
-                                  "name": "3 AM label",
+                                  "name": "03 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "3 AM"
+                                  "content": "03"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "Ni41j",
-                              "name": "4 AM option",
+                              "name": "04 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166809,21 +166809,21 @@
                                 {
                                   "type": "text",
                                   "id": "AW116",
-                                  "name": "4 AM label",
+                                  "name": "04 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "4 AM"
+                                  "content": "04"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "c2W9qJ",
-                              "name": "5 AM option",
+                              "name": "05 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166835,21 +166835,21 @@
                                 {
                                   "type": "text",
                                   "id": "s0ME6",
-                                  "name": "5 AM label",
+                                  "name": "05 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "5 AM"
+                                  "content": "05"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "ywcyg",
-                              "name": "6 AM option",
+                              "name": "06 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166861,21 +166861,21 @@
                                 {
                                   "type": "text",
                                   "id": "Rvn7Z",
-                                  "name": "6 AM label",
+                                  "name": "06 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "6 AM"
+                                  "content": "06"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "kqCXp",
-                              "name": "7 AM option",
+                              "name": "07 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166887,21 +166887,21 @@
                                 {
                                   "type": "text",
                                   "id": "sZkgk",
-                                  "name": "7 AM label",
+                                  "name": "07 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "7 AM"
+                                  "content": "07"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "PQIAq",
-                              "name": "8 AM option",
+                              "name": "08 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166913,21 +166913,21 @@
                                 {
                                   "type": "text",
                                   "id": "doZsm",
-                                  "name": "8 AM label",
+                                  "name": "08 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "8 AM"
+                                  "content": "08"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "SWH7G",
-                              "name": "9 AM (selected) option",
+                              "name": "09 (selected) option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-primary",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166939,21 +166939,21 @@
                                 {
                                   "type": "text",
                                   "id": "ujru7",
-                                  "name": "9 AM label",
+                                  "name": "09 label",
                                   "fill": "$chorus-primary-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "500",
-                                  "content": "9 AM"
+                                  "content": "09"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "k9N0PV",
-                              "name": "10 AM option",
+                              "name": "10 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166965,21 +166965,21 @@
                                 {
                                   "type": "text",
                                   "id": "HiH0V",
-                                  "name": "10 AM label",
+                                  "name": "10 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "10 AM"
+                                  "content": "10"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "TtV7I",
-                              "name": "11 AM option",
+                              "name": "11 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -166991,12 +166991,12 @@
                                 {
                                   "type": "text",
                                   "id": "Hy3O3",
-                                  "name": "11 AM label",
+                                  "name": "11 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "11 AM"
+                                  "content": "11"
                                 }
                               ]
                             }
@@ -167012,9 +167012,9 @@
                             {
                               "type": "frame",
                               "id": "TknRG",
-                              "name": "12 PM option",
+                              "name": "12 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167026,21 +167026,21 @@
                                 {
                                   "type": "text",
                                   "id": "uio2H",
-                                  "name": "12 PM label",
+                                  "name": "12 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "12 PM"
+                                  "content": "12"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "cvXvo",
-                              "name": "1 PM option",
+                              "name": "13 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167052,21 +167052,21 @@
                                 {
                                   "type": "text",
                                   "id": "bunkn",
-                                  "name": "1 PM label",
+                                  "name": "13 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "1 PM"
+                                  "content": "13"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "VV94J",
-                              "name": "2 PM option",
+                              "name": "14 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167078,21 +167078,21 @@
                                 {
                                   "type": "text",
                                   "id": "VgpBH",
-                                  "name": "2 PM label",
+                                  "name": "14 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "2 PM"
+                                  "content": "14"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "egpfB",
-                              "name": "3 PM option",
+                              "name": "15 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167104,21 +167104,21 @@
                                 {
                                   "type": "text",
                                   "id": "iyJdY",
-                                  "name": "3 PM label",
+                                  "name": "15 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "3 PM"
+                                  "content": "15"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "OLI64",
-                              "name": "4 PM option",
+                              "name": "16 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167130,21 +167130,21 @@
                                 {
                                   "type": "text",
                                   "id": "q8aaP6",
-                                  "name": "4 PM label",
+                                  "name": "16 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "4 PM"
+                                  "content": "16"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "U7s5o",
-                              "name": "5 PM option",
+                              "name": "17 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167156,21 +167156,21 @@
                                 {
                                   "type": "text",
                                   "id": "v7NiBN",
-                                  "name": "5 PM label",
+                                  "name": "17 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "5 PM"
+                                  "content": "17"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "YbO4i",
-                              "name": "6 PM option",
+                              "name": "18 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167182,21 +167182,21 @@
                                 {
                                   "type": "text",
                                   "id": "daWzb",
-                                  "name": "6 PM label",
+                                  "name": "18 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "6 PM"
+                                  "content": "18"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "buddj",
-                              "name": "7 PM option",
+                              "name": "19 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167208,21 +167208,21 @@
                                 {
                                   "type": "text",
                                   "id": "Mq4zP",
-                                  "name": "7 PM label",
+                                  "name": "19 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "7 PM"
+                                  "content": "19"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "AT5BN",
-                              "name": "8 PM option",
+                              "name": "20 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167234,21 +167234,21 @@
                                 {
                                   "type": "text",
                                   "id": "xizIh",
-                                  "name": "8 PM label",
+                                  "name": "20 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "8 PM"
+                                  "content": "20"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "v8LOBI",
-                              "name": "9 PM option",
+                              "name": "21 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167260,21 +167260,21 @@
                                 {
                                   "type": "text",
                                   "id": "H7YMzC",
-                                  "name": "9 PM label",
+                                  "name": "21 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "9 PM"
+                                  "content": "21"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "oIyhP",
-                              "name": "10 PM option",
+                              "name": "22 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167286,21 +167286,21 @@
                                 {
                                   "type": "text",
                                   "id": "QZNNc",
-                                  "name": "10 PM label",
+                                  "name": "22 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "10 PM"
+                                  "content": "22"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "TsWFP",
-                              "name": "11 PM option",
+                              "name": "23 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -167312,12 +167312,12 @@
                                 {
                                   "type": "text",
                                   "id": "srmky",
-                                  "name": "11 PM label",
+                                  "name": "23 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "11 PM"
+                                  "content": "23"
                                 }
                               ]
                             }
@@ -170348,9 +170348,9 @@
                             {
                               "type": "frame",
                               "id": "myTHt",
-                              "name": "12 AM option",
+                              "name": "00 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170362,21 +170362,21 @@
                                 {
                                   "type": "text",
                                   "id": "sn4iP",
-                                  "name": "12 AM label",
+                                  "name": "00 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "12 AM"
+                                  "content": "00"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "wateW",
-                              "name": "1 AM option",
+                              "name": "01 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170388,21 +170388,21 @@
                                 {
                                   "type": "text",
                                   "id": "pLN48",
-                                  "name": "1 AM label",
+                                  "name": "01 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "1 AM"
+                                  "content": "01"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "z25YB",
-                              "name": "2 AM option",
+                              "name": "02 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170414,21 +170414,21 @@
                                 {
                                   "type": "text",
                                   "id": "jirCE",
-                                  "name": "2 AM label",
+                                  "name": "02 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "2 AM"
+                                  "content": "02"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "YYIsz",
-                              "name": "3 AM option",
+                              "name": "03 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170440,21 +170440,21 @@
                                 {
                                   "type": "text",
                                   "id": "L4wD04",
-                                  "name": "3 AM label",
+                                  "name": "03 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "3 AM"
+                                  "content": "03"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "UT10L",
-                              "name": "4 AM option",
+                              "name": "04 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170466,21 +170466,21 @@
                                 {
                                   "type": "text",
                                   "id": "OXaK3",
-                                  "name": "4 AM label",
+                                  "name": "04 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "4 AM"
+                                  "content": "04"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "ON254",
-                              "name": "5 AM option",
+                              "name": "05 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170492,21 +170492,21 @@
                                 {
                                   "type": "text",
                                   "id": "hfYI2",
-                                  "name": "5 AM label",
+                                  "name": "05 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "5 AM"
+                                  "content": "05"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "U2VFKX",
-                              "name": "6 AM option",
+                              "name": "06 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170518,21 +170518,21 @@
                                 {
                                   "type": "text",
                                   "id": "g42me",
-                                  "name": "6 AM label",
+                                  "name": "06 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "6 AM"
+                                  "content": "06"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "mjYDN",
-                              "name": "7 AM option",
+                              "name": "07 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170544,21 +170544,21 @@
                                 {
                                   "type": "text",
                                   "id": "hQ1Sm",
-                                  "name": "7 AM label",
+                                  "name": "07 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "7 AM"
+                                  "content": "07"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "p5sqlS",
-                              "name": "8 AM option",
+                              "name": "08 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170570,21 +170570,21 @@
                                 {
                                   "type": "text",
                                   "id": "tP6Op",
-                                  "name": "8 AM label",
+                                  "name": "08 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "8 AM"
+                                  "content": "08"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "XffWS",
-                              "name": "9 AM (selected) option",
+                              "name": "09 (selected) option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-primary",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170596,21 +170596,21 @@
                                 {
                                   "type": "text",
                                   "id": "rsIIH",
-                                  "name": "9 AM label",
+                                  "name": "09 label",
                                   "fill": "$chorus-primary-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "500",
-                                  "content": "9 AM"
+                                  "content": "09"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "h3GZWQ",
-                              "name": "10 AM option",
+                              "name": "10 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170622,21 +170622,21 @@
                                 {
                                   "type": "text",
                                   "id": "GoGRj",
-                                  "name": "10 AM label",
+                                  "name": "10 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "10 AM"
+                                  "content": "10"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "m8wTks",
-                              "name": "11 AM option",
+                              "name": "11 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170648,12 +170648,12 @@
                                 {
                                   "type": "text",
                                   "id": "BLQZm",
-                                  "name": "11 AM label",
+                                  "name": "11 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "11 AM"
+                                  "content": "11"
                                 }
                               ]
                             }
@@ -170669,9 +170669,9 @@
                             {
                               "type": "frame",
                               "id": "IMirC",
-                              "name": "12 PM option",
+                              "name": "12 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170683,21 +170683,21 @@
                                 {
                                   "type": "text",
                                   "id": "unXTR",
-                                  "name": "12 PM label",
+                                  "name": "12 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "12 PM"
+                                  "content": "12"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "ZTtk0",
-                              "name": "1 PM option",
+                              "name": "13 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170709,21 +170709,21 @@
                                 {
                                   "type": "text",
                                   "id": "ROrOX",
-                                  "name": "1 PM label",
+                                  "name": "13 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "1 PM"
+                                  "content": "13"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "QzyT8",
-                              "name": "2 PM option",
+                              "name": "14 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170735,21 +170735,21 @@
                                 {
                                   "type": "text",
                                   "id": "X3CbY",
-                                  "name": "2 PM label",
+                                  "name": "14 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "2 PM"
+                                  "content": "14"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "iEcL6",
-                              "name": "3 PM option",
+                              "name": "15 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170761,21 +170761,21 @@
                                 {
                                   "type": "text",
                                   "id": "Lu2Dz",
-                                  "name": "3 PM label",
+                                  "name": "15 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "3 PM"
+                                  "content": "15"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "SCU3G",
-                              "name": "4 PM option",
+                              "name": "16 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170787,21 +170787,21 @@
                                 {
                                   "type": "text",
                                   "id": "A7END",
-                                  "name": "4 PM label",
+                                  "name": "16 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "4 PM"
+                                  "content": "16"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "yD4HB",
-                              "name": "5 PM option",
+                              "name": "17 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170813,21 +170813,21 @@
                                 {
                                   "type": "text",
                                   "id": "y1IIBX",
-                                  "name": "5 PM label",
+                                  "name": "17 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "5 PM"
+                                  "content": "17"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "A8ohQ",
-                              "name": "6 PM option",
+                              "name": "18 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170839,21 +170839,21 @@
                                 {
                                   "type": "text",
                                   "id": "dgqQ2",
-                                  "name": "6 PM label",
+                                  "name": "18 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "6 PM"
+                                  "content": "18"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "vaDU5",
-                              "name": "7 PM option",
+                              "name": "19 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170865,21 +170865,21 @@
                                 {
                                   "type": "text",
                                   "id": "DWhnH",
-                                  "name": "7 PM label",
+                                  "name": "19 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "7 PM"
+                                  "content": "19"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "BvgQK",
-                              "name": "8 PM option",
+                              "name": "20 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170891,21 +170891,21 @@
                                 {
                                   "type": "text",
                                   "id": "F09DPW",
-                                  "name": "8 PM label",
+                                  "name": "20 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "8 PM"
+                                  "content": "20"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "GzuT4",
-                              "name": "9 PM option",
+                              "name": "21 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170917,21 +170917,21 @@
                                 {
                                   "type": "text",
                                   "id": "RNsHl",
-                                  "name": "9 PM label",
+                                  "name": "21 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "9 PM"
+                                  "content": "21"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "sttvE",
-                              "name": "10 PM option",
+                              "name": "22 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170943,21 +170943,21 @@
                                 {
                                   "type": "text",
                                   "id": "axZX4",
-                                  "name": "10 PM label",
+                                  "name": "22 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "10 PM"
+                                  "content": "22"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "zehSX",
-                              "name": "11 PM option",
+                              "name": "23 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -170969,12 +170969,12 @@
                                 {
                                   "type": "text",
                                   "id": "l6QxK",
-                                  "name": "11 PM label",
+                                  "name": "23 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "11 PM"
+                                  "content": "23"
                                 }
                               ]
                             }
@@ -174366,9 +174366,9 @@
                             {
                               "type": "frame",
                               "id": "EKDGu",
-                              "name": "12 AM option",
+                              "name": "00 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174380,21 +174380,21 @@
                                 {
                                   "type": "text",
                                   "id": "Btnwo",
-                                  "name": "12 AM label",
+                                  "name": "00 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "12 AM"
+                                  "content": "00"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "uJFP1",
-                              "name": "1 AM option",
+                              "name": "01 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174406,21 +174406,21 @@
                                 {
                                   "type": "text",
                                   "id": "Tk4Yf",
-                                  "name": "1 AM label",
+                                  "name": "01 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "1 AM"
+                                  "content": "01"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "JrYSI",
-                              "name": "2 AM option",
+                              "name": "02 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174432,21 +174432,21 @@
                                 {
                                   "type": "text",
                                   "id": "jnZ8F",
-                                  "name": "2 AM label",
+                                  "name": "02 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "2 AM"
+                                  "content": "02"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "GxKN5",
-                              "name": "3 AM option",
+                              "name": "03 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174458,21 +174458,21 @@
                                 {
                                   "type": "text",
                                   "id": "I6rm8w",
-                                  "name": "3 AM label",
+                                  "name": "03 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "3 AM"
+                                  "content": "03"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "bsCRM",
-                              "name": "4 AM option",
+                              "name": "04 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174484,21 +174484,21 @@
                                 {
                                   "type": "text",
                                   "id": "mjgGy",
-                                  "name": "4 AM label",
+                                  "name": "04 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "4 AM"
+                                  "content": "04"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "etRe5",
-                              "name": "5 AM option",
+                              "name": "05 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174510,21 +174510,21 @@
                                 {
                                   "type": "text",
                                   "id": "bpFwC",
-                                  "name": "5 AM label",
+                                  "name": "05 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "5 AM"
+                                  "content": "05"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "ud157",
-                              "name": "6 AM option",
+                              "name": "06 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174536,21 +174536,21 @@
                                 {
                                   "type": "text",
                                   "id": "j7oUW",
-                                  "name": "6 AM label",
+                                  "name": "06 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "6 AM"
+                                  "content": "06"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "BGmD5",
-                              "name": "7 AM option",
+                              "name": "07 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174562,21 +174562,21 @@
                                 {
                                   "type": "text",
                                   "id": "x48Khc",
-                                  "name": "7 AM label",
+                                  "name": "07 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "7 AM"
+                                  "content": "07"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "BuvyA",
-                              "name": "8 AM option",
+                              "name": "08 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174588,21 +174588,21 @@
                                 {
                                   "type": "text",
                                   "id": "ij4dl",
-                                  "name": "8 AM label",
+                                  "name": "08 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "8 AM"
+                                  "content": "08"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "avAVv",
-                              "name": "9 AM (selected) option",
+                              "name": "09 (selected) option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-primary",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174614,21 +174614,21 @@
                                 {
                                   "type": "text",
                                   "id": "YDtlf",
-                                  "name": "9 AM label",
+                                  "name": "09 label",
                                   "fill": "$chorus-primary-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "500",
-                                  "content": "9 AM"
+                                  "content": "09"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "uBLYL",
-                              "name": "10 AM option",
+                              "name": "10 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174640,21 +174640,21 @@
                                 {
                                   "type": "text",
                                   "id": "aeTTs",
-                                  "name": "10 AM label",
+                                  "name": "10 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "10 AM"
+                                  "content": "10"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "J0oJ9",
-                              "name": "11 AM option",
+                              "name": "11 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174666,12 +174666,12 @@
                                 {
                                   "type": "text",
                                   "id": "JM4wU",
-                                  "name": "11 AM label",
+                                  "name": "11 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "11 AM"
+                                  "content": "11"
                                 }
                               ]
                             }
@@ -174687,9 +174687,9 @@
                             {
                               "type": "frame",
                               "id": "qQYjv",
-                              "name": "12 PM option",
+                              "name": "12 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174701,21 +174701,21 @@
                                 {
                                   "type": "text",
                                   "id": "OQ4Cd",
-                                  "name": "12 PM label",
+                                  "name": "12 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "12 PM"
+                                  "content": "12"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "m0rI0",
-                              "name": "1 PM option",
+                              "name": "13 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174727,21 +174727,21 @@
                                 {
                                   "type": "text",
                                   "id": "hoPzS",
-                                  "name": "1 PM label",
+                                  "name": "13 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "1 PM"
+                                  "content": "13"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "fL5jA",
-                              "name": "2 PM option",
+                              "name": "14 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174753,21 +174753,21 @@
                                 {
                                   "type": "text",
                                   "id": "sqF9Y",
-                                  "name": "2 PM label",
+                                  "name": "14 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "2 PM"
+                                  "content": "14"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "yu1yy",
-                              "name": "3 PM option",
+                              "name": "15 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174779,21 +174779,21 @@
                                 {
                                   "type": "text",
                                   "id": "sMwmh",
-                                  "name": "3 PM label",
+                                  "name": "15 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "3 PM"
+                                  "content": "15"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "AOGoJ",
-                              "name": "4 PM option",
+                              "name": "16 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174805,21 +174805,21 @@
                                 {
                                   "type": "text",
                                   "id": "Vih5n",
-                                  "name": "4 PM label",
+                                  "name": "16 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "4 PM"
+                                  "content": "16"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "UZIqE",
-                              "name": "5 PM option",
+                              "name": "17 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174831,21 +174831,21 @@
                                 {
                                   "type": "text",
                                   "id": "t1Kq59",
-                                  "name": "5 PM label",
+                                  "name": "17 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "5 PM"
+                                  "content": "17"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "CnEkh",
-                              "name": "6 PM option",
+                              "name": "18 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174857,21 +174857,21 @@
                                 {
                                   "type": "text",
                                   "id": "DYXDd",
-                                  "name": "6 PM label",
+                                  "name": "18 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "6 PM"
+                                  "content": "18"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "g8ilFp",
-                              "name": "7 PM option",
+                              "name": "19 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174883,21 +174883,21 @@
                                 {
                                   "type": "text",
                                   "id": "W9UP3",
-                                  "name": "7 PM label",
+                                  "name": "19 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "7 PM"
+                                  "content": "19"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "EwgLE",
-                              "name": "8 PM option",
+                              "name": "20 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174909,21 +174909,21 @@
                                 {
                                   "type": "text",
                                   "id": "RJGzo",
-                                  "name": "8 PM label",
+                                  "name": "20 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "8 PM"
+                                  "content": "20"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "SdmWW",
-                              "name": "9 PM option",
+                              "name": "21 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174935,21 +174935,21 @@
                                 {
                                   "type": "text",
                                   "id": "BtGw6",
-                                  "name": "9 PM label",
+                                  "name": "21 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "9 PM"
+                                  "content": "21"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "pdgb5",
-                              "name": "10 PM option",
+                              "name": "22 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174961,21 +174961,21 @@
                                 {
                                   "type": "text",
                                   "id": "PqE4j",
-                                  "name": "10 PM label",
+                                  "name": "22 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "10 PM"
+                                  "content": "22"
                                 }
                               ]
                             },
                             {
                               "type": "frame",
                               "id": "NPtiR",
-                              "name": "11 PM option",
+                              "name": "23 option",
                               "width": "fill_container",
-                              "height": 28,
+                              "height": 24,
                               "stroke": "$chorus-border",
                               "strokeWidth": 1,
                               "strokeAlignment": "inner",
@@ -174987,12 +174987,12 @@
                                 {
                                   "type": "text",
                                   "id": "kb5zV",
-                                  "name": "11 PM label",
+                                  "name": "23 label",
                                   "fill": "$chorus-foreground",
                                   "fontFamily": "IBM Plex Sans",
                                   "fontSize": 12,
                                   "fontWeight": "400",
-                                  "content": "11 PM"
+                                  "content": "23"
                                 }
                               ]
                             }
