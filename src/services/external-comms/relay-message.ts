@@ -17,7 +17,8 @@ export function slackText(content: string): string {
 
 function entityUrl({ type, uuid, projectUuid }: { type: string; uuid: string; projectUuid: string }): string | undefined {
   const origin = process.env.NEXTAUTH_URL;
-  if (!origin || !URL.canParse(origin)) return;
+  // "localhost:8637" and "mailto:x" also parse, but new URL(path, origin) throws on them.
+  if (!origin || !URL.canParse(origin) || !/^https?:$/.test(new URL(origin).protocol)) return;
   const path = type === "schedule" ? "/schedules" : PATHS[type] && "/projects/" + projectUuid + "/" + PATHS[type] + "/" + uuid;
   return path && new URL(path, origin).href;
 }

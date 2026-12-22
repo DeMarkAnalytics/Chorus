@@ -37,7 +37,9 @@ describe("relayMessage", () => {
     expect(relayMessage("Bob", { ...target, type }, "body")).toContain("<https://chorus.test" + path + "|");
   });
 
-  it.each([undefined, "not a url"])("names the entity without a link when the Chorus URL is %s", origin => {
+  it.each([
+    undefined, "not a url", "localhost:8637", "javascript:alert(1)", "mailto:admin@chorus.test", "ftp://chorus.test",
+  ])("names the entity without a link when the Chorus URL is %s", origin => {
     vi.stubEnv("NEXTAUTH_URL", origin);
     expect(relayMessage("Bob", target, "body")).toMatch(/^\*Bob\* on task Fix &lt;b&gt; &amp; \| c:\n/);
   });
