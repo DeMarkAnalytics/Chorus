@@ -22,6 +22,24 @@ const builtin: SessionLimit = {
   weeklySlowPercent: 70, weeklyStopPercent: 90,
 };
 
+const THRESHOLDS = [
+  { field: "fiveHourSlowPercent", window: "5h", kind: "slow" },
+  { field: "fiveHourStopPercent", window: "5h", kind: "stop" },
+  { field: "weeklySlowPercent", window: "weekly", kind: "slow" },
+  { field: "weeklyStopPercent", window: "weekly", kind: "stop" },
+] as const;
+
+/** One audit entry per threshold whose value differs; "set"/"cleared" when the old/new side is empty. */
+function diffThresholds(scope: string, before: SessionLimit | null, after: SessionLimit | null) {
+  return THRESHOLDS.flatMap(({ field, window, kind }) => {
+    const oldValue = before?.[field] ?? null;
+    const newValue = after?.[field] ?? null;
+    if (oldValue === newValue) return [];
+    const action = oldValue === null ? "session_limit_set" : newValue === null ? "session_limit_cleared" : "session_limit_changed";
+    return [{ action, value: { scope, window, kind, unit: "percent", oldValue, newValue } }];
+  });
+}
+
 export class SessionLimitError extends Error {
   constructor(public readonly status: 400 | 403 | 404, message: string) {
     super(message);
@@ -91,21 +109,22 @@ async function changeLimit(auth: AuthContext, change: Change) {
     const newValue = parsed?.data ?? null;
     const scope = { companyUuid, agentUuid };
     const existing = await tx.agentSessionLimit.findFirst({ where: scope });
+    const before = existing ? thresholds.parse(existing) : null;
+    const entries = diffThresholds(agentUuid ?? "global", before, newValue);
+    if (!entries.length) return;
     if (newValue) {
       const data = { ...newValue, updatedByUuid: actorUuid };
       if (existing) await tx.agentSessionLimit.update({ where: { uuid: existing.uuid, companyUuid }, data });
       else await tx.agentSessionLimit.create({ data: { ...scope, ...data } });
     } else {
-      if (!existing) return;
-      await tx.agentSessionLimit.delete({ where: { uuid: existing.uuid, companyUuid } });
+      await tx.agentSessionLimit.delete({ where: { uuid: existing!.uuid, companyUuid } });
     }
-    await tx.activity.create({ data: {
+    await tx.activity.createMany({ data: entries.map(entry => ({
       companyUuid, actorType: "user", actorUuid,
       targetType: agentUuid === null ? "company" : "agent",
       targetUuid: agentUuid ?? companyUuid,
-      action: newValue ? "session_limit_set" : "session_limit_cleared",
-      value: { oldValue: existing ? thresholds.parse(existing) : null, newValue },
-    } });
+      ...entry,
+    })) });
   });
 }
 

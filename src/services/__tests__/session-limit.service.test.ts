@@ -6,7 +6,7 @@ const tx = vi.hoisted(() => ({
   agentSessionLimit: {
     findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(),
   },
-  activity: { create: vi.fn() },
+  activity: { createMany: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   ...tx, $transaction: (fn: (client: typeof tx) => unknown) => fn(tx),
@@ -21,6 +21,10 @@ const limit = { unit: "percent", fiveHourSlowPercent: 1, fiveHourStopPercent: 10
   weeklySlowPercent: 40, weeklyStopPercent: 60 };
 const row = { ...limit, uuid: "row", agentUuid: "a" };
 const table = tx.agentSessionLimit;
+const THRESHOLD_ROWS = [["5h", "slow", "fiveHourSlowPercent"], ["5h", "stop", "fiveHourStopPercent"],
+  ["weekly", "slow", "weeklySlowPercent"], ["weekly", "stop", "weeklyStopPercent"]] as const;
+const entries = () => tx.activity.createMany.mock.calls.flatMap(([{ data }]) => data as
+  { action: string; targetType: string; targetUuid: string; actorUuid: string; value: Record<string, unknown> }[]);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -65,7 +69,7 @@ describe("session limits", () => {
     { weeklySlowPercent: "10" }])("rejects %j", async patch => {
     await expect(setAgentLimit(owner, "a", { ...limit, ...patch })).rejects.toMatchObject({ status: 400 });
     expect(table.create).not.toHaveBeenCalled();
-    expect(tx.activity.create).not.toHaveBeenCalled();
+    expect(tx.activity.createMany).not.toHaveBeenCalled();
   });
 
   it.each([other, { ...key, roles: [...key.roles] }])("denies $type without write access", async auth => {
@@ -85,27 +89,49 @@ describe("session limits", () => {
     await expect(setCompanyDefault(owner, limit)).rejects.toMatchObject({ status: 403 });
     await setCompanyDefault(admin, limit);
     expect(table.create).toHaveBeenCalledWith({ data: { ...limit, companyUuid: "co", agentUuid: null, updatedByUuid: "admin" } });
-    expect(tx.activity.create).toHaveBeenCalledWith({ data: expect.objectContaining({
-      targetType: "company", targetUuid: "co", actorUuid: "admin", value: { oldValue: null, newValue: limit },
-    }) });
+    expect(entries()).toMatchObject(THRESHOLD_ROWS.map(([window, kind, field]) => ({
+      action: "session_limit_set", targetType: "company", targetUuid: "co", actorUuid: "admin",
+      value: { scope: "global", window, kind, unit: "percent", oldValue: null, newValue: limit[field] },
+    })));
   });
 
-  it.each([admin, owner])("audits each override mutation by $actorUuid", async auth => {
+  it.each([admin, owner])("audits set, change and clear of an override by $actorUuid", async auth => {
     table.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(row).mockResolvedValueOnce(row);
     await setAgentLimit(auth, "a", limit);
-    const next = { ...limit, weeklyStopPercent: 80 };
-    await setAgentLimit(auth, "a", next);
+    expect(entries().map(e => e.action)).toEqual(Array(4).fill("session_limit_set"));
+    tx.activity.createMany.mockClear();
+
+    await setAgentLimit(auth, "a", { ...limit, weeklyStopPercent: 80 });
+    expect(table.update).toHaveBeenCalledWith({ where: { uuid: "row", companyUuid: "co" },
+      data: { ...limit, weeklyStopPercent: 80, updatedByUuid: auth.actorUuid } });
+    expect(entries()).toMatchObject([{
+      action: "session_limit_changed", targetType: "agent", targetUuid: "a", actorUuid: auth.actorUuid,
+      value: { scope: "a", window: "weekly", kind: "stop", unit: "percent", oldValue: 60, newValue: 80 },
+    }]);
+    tx.activity.createMany.mockClear();
+
     await clearAgentLimit(auth, "a");
-    await clearAgentLimit(auth, "a");
-    expect(table.update).toHaveBeenCalledWith({ where: { uuid: "row", companyUuid: "co" }, data: { ...next, updatedByUuid: auth.actorUuid } });
-    expect(table.delete).toHaveBeenCalledTimes(1);
     expect(table.delete).toHaveBeenCalledWith({ where: { uuid: "row", companyUuid: "co" } });
-    expect(tx.activity.create.mock.calls.map(([{ data }]) => data.value)).toEqual([
-      { oldValue: null, newValue: limit }, { oldValue: limit, newValue: next }, { oldValue: limit, newValue: null },
+    expect(entries().map(e => [e.action, e.value.window, e.value.kind, e.value.oldValue, e.value.newValue])).toEqual(
+      THRESHOLD_ROWS.map(([window, kind, field]) => ["session_limit_cleared", window, kind, limit[field], null]));
+  });
+
+  it("writes one entry per changed threshold across both windows, with distinct types", async () => {
+    table.findFirst.mockResolvedValue(row);
+    await setAgentLimit(admin, "a", { ...limit, fiveHourStopPercent: 95, weeklySlowPercent: 30 });
+    expect(entries().map(e => [e.action, e.value.window, e.value.kind])).toEqual([
+      ["session_limit_changed", "5h", "stop"], ["session_limit_changed", "weekly", "slow"],
     ]);
-    expect(tx.activity.create).toHaveBeenLastCalledWith({ data: {
-      actorType: "user", actorUuid: auth.actorUuid, companyUuid: "co", targetType: "agent",
-      targetUuid: "a", action: "session_limit_cleared", value: { oldValue: limit, newValue: null },
-    } });
+    expect(entries().every(e => e.actorUuid === "admin")).toBe(true);
+  });
+
+  it("writes nothing and stores nothing for a save or clear that changes nothing", async () => {
+    table.findFirst.mockResolvedValueOnce(row).mockResolvedValueOnce(null);
+    await setAgentLimit(admin, "a", limit);
+    await clearAgentLimit(admin, "a");
+    expect(tx.activity.createMany).not.toHaveBeenCalled();
+    expect(table.update).not.toHaveBeenCalled();
+    expect(table.create).not.toHaveBeenCalled();
+    expect(table.delete).not.toHaveBeenCalled();
   });
 });
