@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +31,7 @@ const FIELD_VALUES: Record<CronFieldName, number[]> = {
   dayOfWeek: [1, 2, 3, 4, 5, 6, 0],
 };
 
-const STACKED_FIELDS = ["dayOfMonth", "month", "dayOfWeek"] as const;
+const FIELDS: CronFieldName[] = ["minute", "hour", "dayOfMonth", "month", "dayOfWeek"];
 
 const GRID: Record<CronFieldName, string> = {
   minute: "grid-cols-3 max-w-64",
@@ -41,23 +41,18 @@ const GRID: Record<CronFieldName, string> = {
   dayOfWeek: "grid-cols-4 sm:grid-cols-7",
 };
 
+const FIELDS_ROW = "flex flex-wrap items-start gap-x-4 gap-y-3";
+
 /** Minutes and hours share a row until their basis widths no longer fit, then wrap. */
-const TIME_FIELD: Partial<Record<CronFieldName, string>> = {
+const FIELD_WIDTH: Record<CronFieldName, string> = {
   minute: "min-w-0 grow basis-48",
   hour: "min-w-0 basis-64",
+  dayOfMonth: "basis-full",
+  month: "basis-full",
+  dayOfWeek: "basis-full",
 };
 
-function FieldLayout({ children }: { children: (name: CronFieldName) => ReactNode }) {
-  return (
-    <>
-      <div data-slot="schedule-time-fields" className="flex flex-wrap items-start gap-x-4 gap-y-3">
-        {children("minute")}
-        {children("hour")}
-      </div>
-      {STACKED_FIELDS.map((name) => children(name))}
-    </>
-  );
-}
+const isTimeField = (name: CronFieldName) => name === "minute" || name === "hour";
 
 /** Builder default for a new schedule: every weekday at 9:00 AM. */
 export const DEFAULT_BUILDER_CRON = "0 9 * * 1-5";
@@ -286,14 +281,14 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
 
   return (
     <div className="space-y-3" role="group" aria-label={t("label")}>
-      <FieldLayout>{(name) => {
+      <div className={FIELDS_ROW}>{FIELDS.map((name) => {
         const field = model[name];
         const modeId = `${idPrefix}-${name}-mode`;
         const stepId = `${idPrefix}-${name}-step`;
         return (
-          <div key={name} className={cn("space-y-1.5", TIME_FIELD[name])}>
+          <div key={name} className={`space-y-1.5 ${FIELD_WIDTH[name]}`}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Label htmlFor={modeId} className={cn("shrink-0 text-xs", !TIME_FIELD[name] && "w-24")}>{t(`fields.${name}`)}</Label>
+              <Label htmlFor={modeId} className={cn("shrink-0 text-xs", !isTimeField(name) && "w-24")}>{t(`fields.${name}`)}</Label>
               <Select value={field.kind} onValueChange={(value: FieldKind) => setKind(name, value)}>
                 <SelectTrigger id={modeId} className="px-2 text-xs data-[size=sm]:h-7" size="sm">
                   <SelectValue />
@@ -328,7 +323,7 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
             ))}
           </div>
         );
-      }}</FieldLayout>
+      })}</div>
       <p className="text-xs text-muted-foreground">{t("dayHint")}</p>
     </div>
   );
@@ -360,15 +355,15 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
       </ToggleGroup>
       {preset === "custom" ? (
         <ScheduleBuilder idPrefix={idPrefix} model={model} onChange={(model) => onChange({ preset, model })} />
-      ) : <FieldLayout>{(name) => {
+      ) : <div className={FIELDS_ROW}>{FIELDS.map((name) => {
         // switchPreset leaves exactly the hidden fields unrestricted.
         const field = model[name];
         if (field.kind === "any") return null;
         const update = (next: CronField) => onChange({ preset, model: withField(model, name, next) });
         const stepId = `${idPrefix}-${name}-step`;
         return (
-          <div key={name} className={cn("space-y-1.5", TIME_FIELD[name])}>
-            <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", TIME_FIELD[name] && "min-h-7")}>
+          <div key={name} className={`space-y-1.5 ${FIELD_WIDTH[name]}`}>
+            <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", isTimeField(name) && "min-h-7")}>
               <span className="text-xs font-medium">{t(`fields.${name}`)}</span>
               {name === stepField && (
                 <ToggleGroup type="single" value={field.kind} aria-label={t(`every.${name}`)}
@@ -399,7 +394,7 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
             ))}
           </div>
         );
-      }}</FieldLayout>}
+      })}</div>}
     </div>
   );
 }

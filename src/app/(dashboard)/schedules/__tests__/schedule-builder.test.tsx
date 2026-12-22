@@ -308,22 +308,25 @@ function expectFourRowsOfThree(group: HTMLElement) {
 }
 
 describe("Layout", () => {
-  const timeRow = () => document.querySelector<HTMLElement>('[data-slot="schedule-time-fields"]')!;
   const units = (element: Element, prefix: string) =>
     Number([...element.classList].find((name) => name.startsWith(prefix))!.slice(prefix.length));
+  /** The builder's direct child of the wrapping row that holds the element. */
+  const item = (element: HTMLElement) => {
+    const found = element.closest<HTMLElement>(".flex-wrap > .space-y-1\\.5")!;
+    expect(found).not.toBeNull();
+    return found;
+  };
 
   for (const preset of ["day", "week", "month", "year", "custom"] as const) {
     it(`puts the ${preset} minutes and hours in one wrapping row`, () => {
       renderBuilder(preset);
-      const row = timeRow();
+      const [minutes, hours] = [item(grid("minute")), item(grid("hour"))];
+      const row = minutes.parentElement!;
       expect(row).toHaveClass("flex", "flex-wrap");
-      const items = [...row.children];
-      expect(items).toHaveLength(2);
-      expect(items[0]).toContainElement(grid("minute"));
-      expect(items[1]).toContainElement(grid("hour"));
+      expect([...row.children].slice(0, 2)).toEqual([minutes, hours]);
       // min-w-0 lets a wrapped grid shrink on narrow dialogs instead of scrolling sideways.
-      for (const item of items) expect(item).toHaveClass("min-w-0");
-      const needed = units(items[0], "basis-") + units(items[1], "basis-") + units(row, "gap-x-");
+      for (const field of [minutes, hours]) expect(field).toHaveClass("min-w-0");
+      const needed = units(minutes, "basis-") + units(hours, "basis-") + units(row, "gap-x-");
       const builder = screen.getByRole("group", { name: b.presetLabel }).parentElement!;
       expect(needed).toBeLessThanOrEqual(units(builder, "max-w-"));
     });
@@ -334,26 +337,20 @@ describe("Layout", () => {
     ["year", "0 9 1 1 *", ["dayOfMonth", "month"]],
     ["custom", "0 9 1 1 *", ["dayOfMonth", "month"]],
     ["custom", "0 9 * * 1-5", ["dayOfWeek"]],
-  ] as const)("stacks the other %s grids of %s below the row", (preset, cron, fields) => {
+  ] as const)("stacks the other %s grids of %s below at full width", (preset, cron, fields) => {
     renderBuilder(preset, cron);
-    let above: HTMLElement = timeRow();
+    let above = item(grid("hour"));
     for (const field of fields) {
-      expect(timeRow()).not.toContainElement(grid(field));
-      expect(above.compareDocumentPosition(grid(field)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      above = grid(field);
+      const below = item(grid(field));
+      expect(below).toHaveClass("basis-full");
+      expect(above.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      above = below;
     }
-  });
-
-  it("shows minutes alone in the Hour preset", () => {
-    renderBuilder("hour");
-    expect(timeRow().children).toHaveLength(1);
-    expect(timeRow()).toContainElement(grid("minute"));
   });
 
   it("keeps the hour step next to the minutes", () => {
     renderBuilder("day", "7 */6 * * *");
-    expect(timeRow()).toContainElement(grid("minute"));
-    expect(timeRow()).toContainElement(screen.getByLabelText(b.stepLabel.hour));
+    expect(item(grid("minute")).nextElementSibling).toBe(item(screen.getByLabelText(b.stepLabel.hour)));
   });
 });
 
