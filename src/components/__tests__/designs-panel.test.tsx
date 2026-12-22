@@ -27,7 +27,7 @@ const link = (over: Record<string, unknown> = {}) => ({
 });
 const provider = (over: Record<string, unknown> = {}, caps: Record<string, unknown> = {}) => ({
   id: "fake", displayName: "Fake design provider", enabled: true, credential: linked,
-  capabilities: { listAssets: true, embed: true, liveSession: true, create: true, ...caps }, ...over,
+  capabilities: { snapshot: ["image"], listAssets: true, embed: true, liveSession: true, create: true, ...caps }, ...over,
 });
 
 const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ success: true, data }), { status });
@@ -136,6 +136,18 @@ describe("DesignsPanel", () => {
         mount({ canWrite });
         expect(await screen.findByTitle("Live preview of Checkout flow")).toHaveAttribute("sandbox", sandbox);
       });
+
+    it("waits for provider capabilities before offering Refresh", async () => {
+      let finish!: (response: Response) => void;
+      const pending = new Promise<Response>(resolve => { finish = resolve; });
+      authFetch.mockImplementation(async (path: string) => path.endsWith("/providers") ? pending :
+        path.endsWith("/session") ? ok({ embedUrl: null }) : ok({ links: [link()] }));
+      mount();
+      await screen.findByTestId("design-link");
+      expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+      finish(ok({ providers: [provider()] }));
+      expect(await screen.findByRole("button", { name: "Refresh" })).toBeInTheDocument();
+    });
 
     it("retries after the first editor save and refreshes a preview without requesting unsupported snapshots", async () => {
       const session = vi.fn()

@@ -9,6 +9,7 @@ import { credentialActorOf } from "./credential.service";
 import type { CredentialActor } from "./credential-cleanup";
 import { LINK_SELECT, loadLink, refOfLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
+import { getDesignProvider } from "./registry";
 import { callDesignProvider } from "./provider-call";
 import { DesignProviderError, type DesignFailure, type DesignProviderErrorCode, type DesignResult, type SnapshotArtifacts } from "./provider";
 
@@ -242,11 +243,13 @@ export async function pinForProposal(
     select: { uuid: true, companyUuid: true, projectUuid: true, createdByUuid: true, createdByType: true },
   });
   if (!proposal) return { pinned: 0, failed: 0 };
-  const links = await prisma.designLink.findMany({
+  const candidates = await prisma.designLink.findMany({
     where: { companyUuid: proposal.companyUuid, proposalUuid },
     orderBy: { createdAt: "asc" },
     select: LINK_SELECT,
   });
+  // Preview-only providers have nothing to pin. Keep unknown providers visible as failures.
+  const links = candidates.filter(link => getDesignProvider(link.providerId)?.capabilities.snapshot.length !== 0);
   if (!links.length) return { pinned: 0, failed: 0 };
 
   const by: CredentialActor = actor ?? { actorType: proposal.createdByType === "user" ? "user" : "agent", actorUuid: proposal.createdByUuid };
