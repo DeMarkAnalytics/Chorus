@@ -192,6 +192,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   function updateFromBuilder({ preset, model }: { preset: SchedulePreset; model: CronModel }) {
     setView(preset === "custom" ? { mode: "custom", model } : { mode: "preset", preset, model });
     const text = serializeCronModel(model);
+    // Changing views alone must preserve the spelling typed in Advanced.
+    if (view.mode !== "advanced" && text === serializeCronModel(view.model)) return;
     // Picking back the stored schedule keeps its original text, so an unedited cron is never rewritten.
     setCron(text === canonicalCron(initialCron) ? initialCron : text);
   }

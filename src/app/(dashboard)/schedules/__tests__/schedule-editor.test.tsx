@@ -382,6 +382,19 @@ describe("ScheduleEditor round trips", () => {
     expect(onSave.mock.calls[0][0].cron).toBe(existing.cron);
   }, SLOW_TEST);
 
+  it("keeps newly typed named days through Week and Custom", () => {
+    const { dialog } = renderEditor();
+    const typed = "0 8 * * MON-FRI";
+    fireEvent.click(advancedSwitch(dialog));
+    fireEvent.change(dialog.getByLabelText(e.cron), { target: { value: typed } });
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByRole("radio", { name: b.presets.week })).toBeChecked();
+    fireEvent.click(dialog.getByRole("radio", { name: b.presets.custom }));
+    expect(chip(dialog, "hour", "8 AM")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByLabelText(e.cron)).toHaveValue(typed);
+  });
+
   it("keeps the model and named text through Custom and Advanced", () => {
     const { dialog } = renderEditor(existing);
     fireEvent.click(dialog.getByRole("radio", { name: b.presets.custom }));
