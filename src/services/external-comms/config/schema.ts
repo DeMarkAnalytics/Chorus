@@ -76,9 +76,10 @@ export function validateField(field: ConfigField, value: unknown): string | unde
       if (typeof value !== "object" || value === null || Array.isArray(value)) return "Must be an object";
       if (Object.keys(value).length > MAX_MAP_ENTRIES) return `Must have at most ${MAX_MAP_ENTRIES} entries`;
       for (const [key, entry] of Object.entries(value)) {
-        if (typeof entry !== "string") return `Value for ${key} must be a string`;
+        // Never echo a rejected key: a token pasted here by mistake would reach the response and the logs.
         if (key.length > MAX_STRING_LENGTH) return "Key is too long";
-        if (field.keyPattern && !field.keyPattern.test(key)) return `Invalid key: ${key}`;
+        if (field.keyPattern && !field.keyPattern.test(key)) return field.patternHint ?? "Invalid key";
+        if (typeof entry !== "string") return `Value for ${key} must be a string`;
         if (field.valuePattern && !field.valuePattern.test(entry)) return `Invalid value for ${key}`;
       }
       return undefined;
@@ -95,8 +96,8 @@ export interface ProviderConfigDeclaration {
   tables?: Record<string, TableField>;
   // Company the provider is bound to (env or what it already serves); undefined while unbound.
   boundCompany?(): Promise<string | undefined>;
-  // Whether the running provider currently has a live connection.
-  isConnected?(db: unknown): Promise<boolean>;
+  // Whether the running provider has a live connection. Only asked while its `enabled` bool field is true.
+  isConnected?(): Promise<boolean>;
   // Async checks on the fields being written, e.g. that referenced entities belong to the saving company.
   checkWrites?(companyUuid: string, written: Record<string, unknown>, db: unknown): Promise<FieldErrors>;
 }
@@ -149,18 +150,13 @@ export function validateResolved(declaration: ProviderConfigDeclaration, resolve
   return { ...declaration.validate?.(effectiveValues(resolved)), ...errors };
 }
 
-export interface FieldView {
+export interface FieldView extends Pick<ConfigField, "section" | "envVar" | "mapValue" | "min" | "max"> {
   key: string;
   type: FieldType;
   labelKey: string;
   helpKey: string;
   source: FieldSource;
   readOnly: boolean;
-  section?: string;
-  envVar?: string;
-  mapValue?: "user";
-  min?: number;
-  max?: number;
   // Absent for secrets, which only report isSet.
   value?: unknown;
   isSet?: boolean;
@@ -171,10 +167,8 @@ export function toFieldView({ field, value, source, isSet }: ResolvedField): Fie
   const view: FieldView = {
     key: field.key, type: field.type, labelKey: field.labelKey, helpKey: field.helpKey,
     source, readOnly: source === "env",
+    section: field.section, envVar: field.envVar, mapValue: field.mapValue, min: field.min, max: field.max,
   };
-  for (const key of ["section", "envVar", "mapValue", "min", "max"] as const) {
-    if (field[key] !== undefined) Object.assign(view, { [key]: field[key] });
-  }
   if (field.type === "secret") view.isSet = isSet;
   else {
     view.value = value;

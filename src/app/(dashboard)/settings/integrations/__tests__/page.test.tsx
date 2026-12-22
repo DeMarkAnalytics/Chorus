@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -192,7 +192,70 @@ describe("integrations settings page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach Slack to verify the tokens");
     put = () => { throw new Error("offline"); };
     await user.click(save());
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("The settings could not be saved"));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("may or may not have been applied"));
+    expect(screen.getByRole("alert")).not.toHaveTextContent("previous config");
+  });
+
+  it.each([
+    [401, "UNAUTHORIZED", "Authentication required", "Sign in again"],
+    [403, "FORBIDDEN", "Workspace admin access required", "Only workspace admins"],
+    [409, "CONFLICT", "The configuration changed while saving; reload and retry", "reload and retry"],
+  ])("explains a %d on save", async (status, code, message, shown) => {
+    const user = setup();
+    put = () => fail(status, code, message);
+    mount();
+    await user.click(await screen.findByRole("switch", { name: "Enabled" }));
+    await user.click(save());
+    expect(await screen.findByRole("alert")).toHaveTextContent(shown);
+  });
+
+  it("can discard a failure after the edit is undone, and an emptied default", async () => {
+    const user = setup();
+    put = () => fail(422, "VALIDATION_ERROR", "Invalid configuration", { botToken: "Required while Slack is enabled" });
+    mount();
+    const toggle = await screen.findByRole("switch", { name: "Enabled" });
+    await user.click(toggle);
+    await user.click(save());
+    await screen.findByRole("alert");
+    await user.click(toggle);
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const window = screen.getByLabelText("Subscription window");
+    await user.clear(window);
+    expect(save()).toBeDisabled();
+    expect(window).toHaveAttribute("placeholder", "14d");
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(window).toHaveValue("14d");
+  });
+
+  it("sends the version it loaded, and follows the live connection without dropping edits", async () => {
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    let connection = "disconnected";
+    const user = setup(null, { [URL]: () => ok(slackView({ connection })) });
+    mount();
+    await screen.findByText("Not connected");
+    await user.type(screen.getByLabelText("Ops entity"), "task:x");
+    connection = "connected";
+    const refresh = intervals.mock.calls.find(([, delay]) => delay === 10_000)![0] as () => Promise<void>;
+    await act(async () => { await refresh(); });
+    expect(screen.getByText("Connected · Socket Mode")).toBeInTheDocument();
+    expect(screen.getByLabelText("Ops entity")).toHaveValue("task:x");
+    await user.click(save());
+    const [, init] = authFetch.mock.calls.find(([, options]) => options?.method === "PUT")!;
+    expect(JSON.parse(init.body).updatedAt).toBe("2026-12-21T21:10:00.000Z");
+    intervals.mockRestore();
+  });
+
+  it("names mapped users from every page of the user list and stays unedited", async () => {
+    setup(slackView({ values: { identityMap: { U0ABC123: ANN } } }));
+    const base = authFetch.getMockImplementation()!;
+    authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (!url.startsWith("/api/workspace/users")) return base(url, init);
+      return url.includes("page=1&") ? ok([users[0]], { total: 101 }) : ok([users[1]], { total: 101 });
+    });
+    mount();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Chorus user, row 1" })).toHaveTextContent("ann (ann@example.com)"));
+    expect(save()).toBeDisabled();
   });
 
   it("takes user UUIDs as text when the user list cannot be loaded", async () => {

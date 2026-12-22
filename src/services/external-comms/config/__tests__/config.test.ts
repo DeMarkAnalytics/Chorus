@@ -54,9 +54,7 @@ vi.mock("@/lib/prisma", () => {
     company: { findMany: async () => mocks.companies },
     externalConnectionLock: { findUnique: async () => mocks.connection },
     user: {
-      findFirst: async ({ where }: { where: { uuid: string; companyUuid: string } }) =>
-        where.uuid === "admin-1" && where.companyUuid === company ? { name: null, email: "admin@example.com" } : null,
-      findMany: async ({ where }: { where: { uuid: { in: string[] } } }) => where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid })),
+      findMany: async ({ where }: { where: { uuid: { in: string[] } } }) => where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid, name: null, email: `${uuid}@example.com` })),
     },
   };
   db.$transaction = async (fn: (tx: unknown) => unknown) => fn(db);
@@ -123,8 +121,29 @@ describe("view metadata", () => {
   });
 
   it("names who saved last, and nobody before the first save", async () => {
+    mocks.users.add("admin-1");
     expect((await (await get()).json()).data.updatedByName).toBeNull();
-    expect((await (await put({ watchdogErrorStorm: 7 })).json()).data.updatedByName).toBe("admin@example.com");
+    expect((await (await put({ watchdogErrorStorm: 7 })).json()).data.updatedByName).toBe("admin-1@example.com");
+  });
+
+  it("rejects a save based on settings that were changed since they were read", async () => {
+    const putAt = (updatedAt: unknown, fields: Record<string, unknown>) => PUT(new NextRequest(url, { method: "PUT", body: JSON.stringify({ fields, updatedAt }) }), params);
+    const first = await putAt(null, { watchdogErrorStorm: 7 });
+    expect(first.status).toBe(200);
+    const readAt = (await first.json()).data.updatedAt;
+    expect((await putAt(readAt, { watchdogErrorStorm: 8 })).status).toBe(200);
+    const stale = await putAt(readAt, { identityMap: {} });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error.code).toBe("CONFLICT");
+    expect((await putAt(null, { watchdogErrorStorm: 9 })).status).toBe(409);
+    expect(await field(await get(), "watchdogErrorStorm")).toEqual(expect.objectContaining({ value: 8 }));
+  });
+
+  it("does not echo a token pasted into the identity map", async () => {
+    const res = await put({ identityMap: { [BOT]: user } });
+    expect(res.status).toBe(422);
+    expect(await res.text()).not.toContain(BOT);
+    expect(await (await put({ identityMap: { [BOT]: 1 } })).text()).not.toContain(BOT);
   });
 
   it("reports the connection only from a fresh heartbeat of an enabled provider", async () => {

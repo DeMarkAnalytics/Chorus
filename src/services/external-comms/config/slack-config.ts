@@ -61,7 +61,7 @@ export const SLACK_FIELDS: ConfigField[] = [
   // Slack member ID -> Chorus user UUID. Backed by ExternalUserIdentity.
   field("identity", "identityMap", "map", {
     table: true, default: {}, mapValue: "user",
-    keyPattern: /^[UW][A-Z0-9]{2,32}$/, valuePattern: new RegExp(`^${UUID}$`, "i"),
+    keyPattern: /^[UW][A-Z0-9]{2,32}$/, patternHint: "Use a Slack member ID such as U0123ABCD", valuePattern: new RegExp(`^${UUID}$`, "i"),
   }),
   field("tokens", "botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-\S+$/, patternHint: "Bot tokens start with xoxb-" }),
   field("tokens", "appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-\S+$/, patternHint: "App-level tokens start with xapp-" }),

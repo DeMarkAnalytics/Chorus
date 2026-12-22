@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowRight, CircleAlert, KeyRound, Lock, Plus, ShieldCheck, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import type { FieldView } from "@/services/external-comms/config/schema";
-import { newRow, type Draft, type MapRow } from "./form-state";
+import { asText, newRow, type Draft, type MapRow } from "./form-state";
 
 export interface UserOption { uuid: string; label: string }
 
@@ -23,7 +23,7 @@ interface FieldProps {
   // undefined while loading; null when the list could not be loaded, and the map then takes user UUIDs as text.
   users: UserOption[] | null | undefined;
   disabled: boolean;
-  onChange: (draft: Draft | undefined) => void;
+  onChange: (key: string, draft: Draft | undefined) => void;
 }
 
 const INPUT = "bg-card text-[13px] md:text-[13px] dark:bg-background";
@@ -32,11 +32,11 @@ const LOCKED = "border-border bg-secondary text-muted-foreground dark:bg-seconda
 // i18n keys next to the field's own label, e.g. integrations.slack.identityMap.keyLabel.
 const sibling = (field: FieldView, name: string) => field.labelKey.replace(/\.label$/, `.${name}`);
 
-export function EnvBadge({ name }: { name?: string }) {
+function EnvBadge({ name }: { name: string }) {
   const t = useTranslations("integrations");
   return (
     <Badge variant="outline" className="h-auto max-w-full shrink whitespace-normal break-all border-blue-200 bg-blue-50 text-[11px] text-blue-700 dark:border-[#24406E] dark:bg-[#14213A] dark:text-[#8DB4FF]">
-      <Lock aria-hidden="true" />{name ? t("envOverrideNamed", { name }) : t("envOverride")}
+      <Lock aria-hidden="true" />{t("envOverrideNamed", { name })}
     </Badge>
   );
 }
@@ -95,7 +95,7 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
   field: FieldView; id: string; draft: string | undefined; writable: boolean; disabled: boolean; invalid: boolean; describedBy: string; onChange: (draft: string | undefined) => void;
 }) {
   const t = useTranslations();
-  if (draft !== undefined && writable) {
+  if (draft !== undefined) {
     return (
       <div className="flex items-center gap-2">
         <Input id={id} type="password" autoComplete="new-password" spellCheck={false} autoFocus className={cn(INPUT, "flex-1 font-mono")} value={draft} disabled={disabled}
@@ -124,32 +124,35 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
   );
 }
 
-export function ConfigField({ field, draft, error, secretsWritable, users, disabled, onChange }: FieldProps) {
+// Memoized: typing in one field must not re-render the user list of every mapping row.
+export const ConfigField = memo(function ConfigField({ field, draft, error, secretsWritable, users, disabled, onChange }: FieldProps) {
   const t = useTranslations();
+  const setDraft = (next: Draft | undefined) => onChange(field.key, next);
   const id = `integration-${field.key}`;
   const describedBy = error ? `${id}-help ${id}-error` : `${id}-help`;
   const invalid = !!error;
   const wide = field.type === "bool" || field.type === "map" || field.type === "secret";
-  const replacing = field.type === "secret" && draft !== undefined && !field.readOnly && secretsWritable;
+  const replacing = field.type === "secret" && draft !== undefined;
   let help = t(field.helpKey);
   if (field.type === "secret") {
-    if (field.readOnly) help = t("integrations.unsetEnv", { name: field.envVar ?? "" });
+    if (field.readOnly) help = secretsWritable ? t("integrations.unsetEnv", { name: field.envVar! }) : t("integrations.envTokenUnaffected");
+    else if (!secretsWritable) help = t("integrations.tokenDisabled");
     else if (replacing) help = t("integrations.savedEncrypted");
   }
 
   let control: ReactNode;
   if (field.type === "bool") {
-    const on = field.readOnly ? field.value === true : draft === true;
+    const on = draft === true;
     control = (
       <div className="flex items-center gap-2.5">
-        <Switch id={id} checked={on} disabled={disabled || field.readOnly} aria-invalid={invalid} aria-describedby={describedBy} onCheckedChange={onChange} />
+        <Switch id={id} checked={on} disabled={disabled || field.readOnly} aria-invalid={invalid} aria-describedby={describedBy} onCheckedChange={setDraft} />
         <span className="text-xs text-muted-foreground">
           {field.readOnly ? t(on ? "integrations.onByEnv" : "integrations.offByEnv") : t(on ? "integrations.on" : "integrations.off")}
         </span>
       </div>
     );
   } else if (field.type === "map" && !field.readOnly) {
-    control = <MapEditor field={field} rows={draft as MapRow[]} users={users} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={onChange} />;
+    control = <MapEditor field={field} rows={draft as MapRow[]} users={users} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={setDraft} />;
   } else if (field.readOnly) {
     const shown = field.type === "secret" || field.type === "map" ? t("integrations.setByEnv") : String(draft ?? "");
     control = (
@@ -159,14 +162,14 @@ export function ConfigField({ field, draft, error, secretsWritable, users, disab
       </div>
     );
   } else if (field.type === "secret") {
-    control = <SecretEditor field={field} id={id} draft={draft as string | undefined} writable={secretsWritable} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={onChange} />;
+    control = <SecretEditor field={field} id={id} draft={draft as string | undefined} writable={secretsWritable} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={setDraft} />;
   } else {
     const numeric = field.type !== "string";
     const placeholder = sibling(field, "placeholder");
     control = (
       <div className="relative">
         <Input id={id} value={draft as string} disabled={disabled} inputMode={field.type === "number" ? "numeric" : undefined} aria-invalid={invalid} aria-describedby={describedBy}
-          placeholder={t.has(placeholder) ? t(placeholder) : undefined} className={cn(INPUT, numeric && "pr-20 font-mono")} onChange={event => onChange(event.target.value)} />
+          placeholder={t.has(placeholder) ? t(placeholder) : asText(field, field.default)} className={cn(INPUT, numeric && "pr-20 font-mono")} onChange={event => setDraft(event.target.value)} />
         {numeric && <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11px] text-muted-foreground">{t(`integrations.units.${field.type}`)}</span>}
       </div>
     );
@@ -179,7 +182,7 @@ export function ConfigField({ field, draft, error, secretsWritable, users, disab
           {replacing ? t("integrations.replacing", { label: t(field.labelKey) }) : t(field.labelKey)}
         </Label>
         <span aria-hidden="true" className="font-mono text-[11px] text-muted-foreground">{field.key}</span>
-        {field.readOnly ? <EnvBadge name={field.envVar} />
+        {field.readOnly ? <EnvBadge name={field.envVar!} />
           : <Badge variant="outline" className="bg-secondary text-[11px] text-muted-foreground">{t(`integrations.source.${field.source}`)}</Badge>}
       </div>
       {control}
@@ -191,4 +194,4 @@ export function ConfigField({ field, draft, error, secretsWritable, users, disab
       )}
     </div>
   );
-}
+});

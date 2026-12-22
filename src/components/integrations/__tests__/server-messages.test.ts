@@ -14,6 +14,8 @@ describe("translateServerMessage", () => {
       validateField(SLACK_FIELDS.find(field => field.key === "opsEntity")!, "x".repeat(600))!,
       validateField(SLACK_FIELDS.find(field => field.key === "identityMap")!, { bad: "x" })!,
       validateField(SLACK_FIELDS.find(field => field.key === "identityMap")!, { U0ABC123: "x" })!,
+      validateField(SLACK_FIELDS.find(field => field.key === "identityMap")!, { ["U".repeat(600)]: "x" })!,
+      validateField(SLACK_FIELDS.find(field => field.key === "identityMap")!, Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`U0${i}`, "x"])))!,
     ];
     expect(messages.length).toBeGreaterThan(8);
     for (const message of messages) {

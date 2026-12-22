@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Hash } from "lucide-react";
 import { toast } from "sonner";
@@ -10,12 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { ProviderConfigView } from "@/services/external-comms/config/service";
 import type { FieldView } from "@/services/external-comms/config/schema";
+import type { LocalUserDto } from "@/types/local-user";
 import { ConfigField, type UserOption } from "./config-field";
 import { buildPatch, initialDrafts, type Draft, type Drafts, type LocalError } from "./form-state";
 import { Notice } from "./notice";
 import { translateServerMessage } from "./server-messages";
 
-interface Failure { message?: string; fields: Record<string, string> }
+// `unconfirmed`: no usable answer came back, so the save may or may not have been applied.
+interface Failure { message?: string; unconfirmed?: boolean; fields: Record<string, string> }
 type ApiError = { code?: string; message?: string; details?: { errors?: Record<string, string> } };
 
 const USER_PAGE = 100;
@@ -26,7 +28,7 @@ async function loadUsers(): Promise<UserOption[]> {
     const response = await authFetch(`/api/workspace/users?page=${page}&pageSize=${USER_PAGE}`, { cache: "no-store" });
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error("users");
-    for (const user of result.data as { uuid: string; name: string | null; username: string; email: string; status: string }[]) {
+    for (const user of result.data as LocalUserDto[]) {
       if (user.status === "active") users.push({ uuid: user.uuid, label: `${user.name ?? user.username} (${user.email})` });
     }
     if (result.data.length === 0 || page * USER_PAGE >= result.meta.total) return users;
@@ -46,6 +48,8 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
   const [drafts, setDrafts] = useState<Drafts>(() => initialDrafts(view.fields));
   const [failure, setFailure] = useState<Failure | null>(null);
   const [saving, setSaving] = useState(false);
+  // Separate from `dirty`: an emptied default changes nothing on the server but must still be discardable.
+  const [touched, setTouched] = useState(false);
   const [users, setUsers] = useState<UserOption[] | null>();
   const groups = useMemo(() => sections(view.fields), [view.fields]);
   const needsUsers = view.fields.some(field => field.mapValue === "user");
@@ -61,7 +65,8 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
 
   const localText = ({ code, ...values }: LocalError) => ti(`localErrors.${code}`, values as Record<string, string>);
 
-  function change(key: string, draft: Draft | undefined) {
+  const change = useCallback((key: string, draft: Draft | undefined) => {
+    setTouched(true);
     setDrafts(current => {
       const next = { ...current };
       if (draft === undefined) delete next[key];
@@ -74,11 +79,12 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
       delete fields[key];
       return Object.keys(fields).length || current.message ? { ...current, fields } : null;
     });
-  }
+  }, []);
 
   function reset(fields: FieldView[]) {
     setDrafts(initialDrafts(fields));
     setFailure(null);
+    setTouched(false);
   }
 
   async function save(event: FormEvent) {
@@ -92,7 +98,7 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
     setSaving(true);
     try {
       const response = await authFetch(`/api/external-comms/config/${view.provider}`, {
-        method: "PUT", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: patch }),
+        method: "PUT", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fields: patch, updatedAt: view.updatedAt }),
       });
       const result = await response.json();
       if (response.ok && result.success) {
@@ -105,10 +111,13 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
       const known = new Set(view.fields.map(field => field.key));
       const fields = Object.fromEntries(Object.entries(error.details?.errors ?? {})
         .filter(([key]) => known.has(key)).map(([key, message]) => [key, translateServerMessage(message, ti)]));
-      const showMessage = error.message && response.status < 500 && error.code !== "FORBIDDEN";
-      setFailure({ fields, message: Object.keys(fields).length ? undefined : showMessage ? translateServerMessage(error.message!, ti) : ti("saveFailed") });
+      if (Object.keys(fields).length) setFailure({ fields });
+      else if (response.status === 401) setFailure({ fields, message: ti("signInAgain") });
+      else if (response.status === 403) setFailure({ fields, message: ti("denied") });
+      else if (response.status < 500 && error.message) setFailure({ fields, message: translateServerMessage(error.message, ti) });
+      else setFailure({ fields, unconfirmed: true });
     } catch {
-      setFailure({ fields: {}, message: ti("saveFailed") });
+      setFailure({ fields: {}, unconfirmed: true });
     } finally {
       setSaving(false);
     }
@@ -127,7 +136,7 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
           <Badge variant="outline" className="bg-secondary font-mono text-[11px] text-muted-foreground">{`secretsWritable: ${view.secretsWritable}`}</Badge>
         </div>
 
-        {failure && (
+        {failure?.unconfirmed ? <Notice tone="error" title={ti("unconfirmedTitle")}><p>{ti("unconfirmed")}</p></Notice> : failure && (
           <Notice tone="error" title={errorCount ? ti("notSavedFields", { count: errorCount }) : ti("notSaved")}>
             {failure.message ? <p>{failure.message}</p> : null}
             <p>{errorCount ? ti("stillRunningFix", { name, count: errorCount }) : ti("stillRunning", { name })}</p>
@@ -148,7 +157,7 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
             <div className="grid gap-x-5 gap-y-[18px] md:grid-cols-2">
               {fields.map(field => (
                 <ConfigField key={field.key} field={field} draft={drafts[field.key]} error={failure?.fields[field.key]} secretsWritable={view.secretsWritable}
-                  users={users} disabled={saving} onChange={draft => change(field.key, draft)} />
+                  users={users} disabled={saving} onChange={change} />
               ))}
             </div>
           </section>
@@ -160,7 +169,7 @@ export function ProviderConfigForm({ name, view, onSaved }: { name: string; view
               date: new Date(view.updatedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" }), name: view.updatedByName ?? "",
             }) : ti("neverSaved")}
           </p>
-          <Button type="button" variant="ghost" className="text-[13px] text-muted-foreground" disabled={saving || !dirty} onClick={() => reset(view.fields)}>{ti("discard")}</Button>
+          <Button type="button" variant="ghost" className="text-[13px] text-muted-foreground" disabled={saving || !(touched || failure)} onClick={() => reset(view.fields)}>{ti("discard")}</Button>
           <Button type="submit" className="text-[13px]" disabled={saving || !dirty}>{saving ? ti("saving") : ti("saveChanges")}</Button>
         </div>
       </form>

@@ -2,6 +2,7 @@ import { ApiError } from "@/lib/api-handler";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { CHORUS_SECRETS_KEY_ENV, decryptSecret, encryptSecret, getSecretBoxStatus, secretAad } from "@/lib/secret-box";
+import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { requireWorkspaceAdmin } from "@/services/design-plugins/permissions";
 import type { AuthContext } from "@/types/auth";
 import { getConfigRuntime, ConfigReloadError } from "./runtime";
@@ -10,12 +11,13 @@ import {
   type FieldErrors, type FieldView, type ProviderConfigDeclaration, type ResolvedField, type StoredConfig,
 } from "./schema";
 import { SLACK_DECLARATION, slackSettingsFromValues } from "./slack-config";
-import { slackBoundCompany, slackCheckWrites, slackIsConnected } from "./slack-bindings";
+import { isSlackConnected } from "../health";
+import { slackBoundCompany, slackCheckWrites } from "./slack-bindings";
 import { slackIdentityTable } from "./slack-identity";
 
 const log = logger.child({ module: "external-comms.config" });
 const declarations = new Map<string, ProviderConfigDeclaration>([
-  ["slack", { ...SLACK_DECLARATION, tables: { identityMap: slackIdentityTable }, boundCompany: slackBoundCompany, checkWrites: slackCheckWrites, isConnected: slackIsConnected }],
+  ["slack", { ...SLACK_DECLARATION, tables: { identityMap: slackIdentityTable }, boundCompany: slackBoundCompany, checkWrites: slackCheckWrites, isConnected: isSlackConnected }],
 ]);
 const queues = new Map<string, Promise<unknown>>();
 
@@ -102,24 +104,27 @@ export async function getProviderConfigView(auth: AuthContext, provider: string)
   // The view only reports isSet, so stored secrets need no decrypting (and stay "set" even when the key is unavailable).
   const secrets = Object.fromEntries(Object.keys(asRecord(own?.secrets)).map(key => [key, ""]));
   const resolved = resolveWithTables(decl, { values: asRecord(own?.values), secrets }, await tableValues(decl, auth.companyUuid, prisma));
+  const [updatedByName, connection] = await Promise.all([
+    own ? userName(auth.companyUuid, own.updatedByUuid) : null,
+    connectionState(decl, resolved),
+  ]);
   return {
     provider,
     secretsWritable: getSecretBoxStatus(CHORUS_SECRETS_KEY_ENV).available,
     fields: resolved.map(toFieldView),
     updatedAt: own?.updatedAt.toISOString() ?? null,
-    updatedByName: own ? await userName(auth.companyUuid, own.updatedByUuid) : null,
-    connection: await connectionState(decl, resolved),
+    updatedByName,
+    connection,
   };
 }
 
 async function userName(companyUuid: string, uuid: string): Promise<string | null> {
-  const user = await prisma.user.findFirst({ where: { uuid, companyUuid }, select: { name: true, email: true } });
-  return user?.name ?? user?.email ?? null;
+  return (await batchResolveActorIdentities(companyUuid, [{ type: "user", uuid }])).get(`user:${uuid}`)?.name ?? null;
 }
 
 async function connectionState(decl: ProviderConfigDeclaration, resolved: ResolvedField[]): Promise<ProviderConfigView["connection"]> {
   if (effectiveValues(resolved).enabled !== true) return "disabled";
-  return await decl.isConnected?.(prisma) ? "connected" : "disconnected";
+  return await decl.isConnected?.() ? "connected" : "disconnected";
 }
 
 function failure(status: number, code: string, message: string, errors: FieldErrors): ApiError {
@@ -132,7 +137,8 @@ function serialize<T>(provider: string, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-// PUT body: { fields: { [key]: value | null } }. null clears a stored value (secret or not).
+// PUT body: { fields: { [key]: value | null }, updatedAt? }. null clears a stored value (secret or not).
+// `updatedAt` is the one the caller read; a config saved since then is a conflict, so a stale page cannot overwrite it.
 export function updateProviderConfig(auth: AuthContext, provider: string, input: unknown): Promise<ProviderConfigView> {
   requireWorkspaceAdmin(auth);
   const decl = declaration(provider);
@@ -140,13 +146,16 @@ export function updateProviderConfig(auth: AuthContext, provider: string, input:
   if (!input || typeof input !== "object" || !("fields" in input) || Object.keys(fields).length === 0) {
     throw failure(422, "VALIDATION_ERROR", "Provide fields to change", { fields: "Must be a non-empty object" });
   }
-  return serialize(provider, () => applyUpdate(auth, provider, decl, fields));
+  const { updatedAt } = asRecord(input);
+  return serialize(provider, () => applyUpdate(auth, provider, decl, fields, updatedAt));
 }
 
-async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderConfigDeclaration, patch: Record<string, unknown>) {
+async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderConfigDeclaration, patch: Record<string, unknown>, readAt?: unknown) {
   const row = await readRow(provider);
   await assertCompany(decl, auth, row);
   const { companyUuid } = auth;
+  const savedAt = row?.companyUuid === companyUuid ? row.updatedAt.toISOString() : null;
+  if (readAt !== undefined && readAt !== savedAt) throw new ApiError("CONFLICT", "The configuration changed while saving; reload and retry", 409);
   const known = new Map(decl.fields.map(field => [field.key, field]));
   // A row bound to another workspace is not a starting point for this one.
   const current = storedConfig(provider, row && row.companyUuid !== companyUuid ? null : row);

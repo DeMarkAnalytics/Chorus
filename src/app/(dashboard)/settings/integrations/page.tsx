@@ -20,6 +20,7 @@ const PROVIDERS: { id: string; icon: LucideIcon; configurable: boolean }[] = [
   { id: "email", icon: Mail, configurable: false },
 ];
 const SELECTED = "slack";
+const CONNECTION_REFRESH_MS = 10_000;
 
 type Load = { state: "loading" | "failed" | "unavailable" | "denied" } | { state: "ready"; view: ProviderConfigView };
 
@@ -83,6 +84,21 @@ export default function IntegrationsSettingsPage() {
     }
   }, []);
   useEffect(() => { if (access === "allowed") void fetchView(); }, [access, fetchView]);
+
+  // The provider connects after a save returns, so the badge follows the live state. Only `connection` is replaced: edits stay.
+  const ready = load.state === "ready";
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const result = await (await authFetch(`/api/external-comms/config/${SELECTED}`, { cache: "no-store" })).json();
+        if (!result.success) return;
+        setLoad(current => current.state === "ready" ? { state: "ready", view: { ...current.view, connection: result.data.connection } } : current);
+      } catch { /* keep the last known state */ }
+    }, CONNECTION_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [ready]);
 
   if (access === "denied" || load.state === "denied") return (
     <div className="space-y-4 p-4 md:p-8">

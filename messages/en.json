@@ -3186,10 +3186,8 @@
     },
     "formLabel": "{name} settings",
     "hotReload": "Changes apply on save without a restart (hot reload).",
-    "envOverride": "env override",
     "envOverrideNamed": "env override · {name}",
     "source": {
-      "env": "env",
       "stored": "stored",
       "default": "default"
     },
@@ -3230,7 +3228,11 @@
     "notSavedFields": "Not saved — {count, plural, one {# field is invalid} other {# fields are invalid}}",
     "stillRunning": "{name} is still running with its previous config.",
     "stillRunningFix": "{name} is still running with its previous config. Fix the highlighted {count, plural, one {field} other {fields}} and save again.",
-    "saveFailed": "The settings could not be saved. Try again.",
+    "signInAgain": "Your session has expired. Sign in again to save.",
+    "unconfirmedTitle": "Save not confirmed",
+    "unconfirmed": "The server did not confirm the save, so it may or may not have been applied. Reload the page to see the current settings.",
+    "tokenDisabled": "Disabled until CHORUS_SECRETS_KEY is configured.",
+    "envTokenUnaffected": "Env-supplied tokens are unaffected by the missing key.",
     "localErrors": {
       "duration": "Enter a duration such as 30s, 10m, 12h or 14d.",
       "number": "Enter a number.",
@@ -3252,7 +3254,8 @@
       "slackUnreachable": "Could not reach Slack to verify the tokens",
       "userMappedTwice": "Each user can map to only one Slack ID",
       "userInactive": "User {value} is not an active user in this workspace",
-      "invalidKey": "Invalid key: {value}",
+      "keyTooLong": "Key is too long",
+      "tooManyEntries": "Must have at most {value} entries",
       "invalidValue": "Invalid value for {value}",
       "tooLong": "Must be at most {value} characters",
       "wholeNumber": "Must be a whole number",

@@ -3186,10 +3186,8 @@
     },
     "formLabel": "{name} の設定",
     "hotReload": "変更は保存時に反映され、再起動は不要です（ホットリロード）。",
-    "envOverride": "環境変数で上書き",
     "envOverrideNamed": "環境変数で上書き · {name}",
     "source": {
-      "env": "環境変数",
       "stored": "保存済み",
       "default": "デフォルト"
     },
@@ -3230,7 +3228,11 @@
     "notSavedFields": "保存されませんでした — {count} 件の項目が無効です",
     "stillRunning": "{name} は以前の設定のまま動作しています。",
     "stillRunningFix": "{name} は以前の設定のまま動作しています。強調表示された {count} 件の項目を修正して、もう一度保存してください。",
-    "saveFailed": "設定を保存できませんでした。もう一度お試しください。",
+    "signInAgain": "セッションの有効期限が切れました。保存するには再度サインインしてください。",
+    "unconfirmedTitle": "保存を確認できませんでした",
+    "unconfirmed": "サーバーから保存の確認が得られませんでした。反映されていない可能性があります。ページを再読み込みして現在の設定を確認してください。",
+    "tokenDisabled": "CHORUS_SECRETS_KEY が設定されるまで無効です。",
+    "envTokenUnaffected": "環境変数で指定したトークンは、キーがなくても影響を受けません。",
     "localErrors": {
       "duration": "30s、10m、12h、14d のように期間を入力してください。",
       "number": "数値を入力してください。",
@@ -3252,7 +3254,8 @@
       "slackUnreachable": "トークンを確認するために Slack に接続できませんでした",
       "userMappedTwice": "各ユーザーに対応付けられる Slack ID は 1 つだけです",
       "userInactive": "ユーザー {value} はこのワークスペースの有効なユーザーではありません",
-      "invalidKey": "無効なキー: {value}",
+      "keyTooLong": "キーが長すぎます",
+      "tooManyEntries": "{value} 件以内にしてください",
       "invalidValue": "{value} の値が無効です",
       "tooLong": "{value} 文字以内にしてください",
       "wholeNumber": "整数を指定してください",

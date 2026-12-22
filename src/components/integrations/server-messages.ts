@@ -1,6 +1,6 @@
 // The config API reports problems in English. These map its messages to i18n keys under `integrations.serverErrors`;
 // a message with no entry is shown as the API sent it.
-const MESSAGES: [RegExp, string, string?][] = [
+const MESSAGES: [RegExp, string][] = [
   [/^Required while Slack is enabled$/, "required"],
   [/^Must be at least the minimum retry delay$/, "retryOrder"],
   [/^Use a Slack member ID such as U0123ABCD$/, "slackMember"],
@@ -12,20 +12,21 @@ const MESSAGES: [RegExp, string, string?][] = [
   [/^Slack rejected the bot token$/, "botTokenRejected"],
   [/^Could not reach Slack to verify the tokens$/, "slackUnreachable"],
   [/^Each user can map to only one Slack ID$/, "userMappedTwice"],
-  [/^User (\S+) is not an active user in this workspace$/, "userInactive", "value"],
-  [/^Invalid key: (.+)$/, "invalidKey", "value"],
-  [/^Invalid value for (.+)$/, "invalidValue", "value"],
-  [/^Must be at most (\d+) characters$/, "tooLong", "value"],
+  [/^User (\S+) is not an active user in this workspace$/, "userInactive"],
+  [/^Key is too long$/, "keyTooLong"],
+  [/^Must have at most (\d+) entries$/, "tooManyEntries"],
+  [/^Invalid value for (.+)$/, "invalidValue"],
+  [/^Must be at most (\d+) characters$/, "tooLong"],
   [/^Must be a whole number$/, "wholeNumber"],
   [/^CHORUS_SECRETS_KEY is not set$/, "secretsKey"],
-  [/^Set by the (\S+) environment variable; change it in the deployment environment$/, "envSet", "value"],
+  [/^Set by the (\S+) environment variable; change it in the deployment environment$/, "envSet"],
   [/^The configuration changed while saving; reload and retry$/, "conflict"],
 ];
 
 export function translateServerMessage(message: string, t: (key: string, values?: Record<string, string>) => string): string {
-  for (const [pattern, key, argument] of MESSAGES) {
+  for (const [pattern, key] of MESSAGES) {
     const match = pattern.exec(message);
-    if (match) return t(`serverErrors.${key}`, argument ? { [argument]: match[1] } : undefined);
+    if (match) return t(`serverErrors.${key}`, match[1] ? { value: match[1] } : undefined);
   }
   return message;
 }

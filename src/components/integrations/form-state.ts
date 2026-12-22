@@ -13,7 +13,7 @@ export type LocalError =
 let nextRowId = 0;
 export const newRow = (key = "", value = ""): MapRow => ({ id: ++nextRowId, key, value });
 
-const asText = (field: FieldView, value: unknown) =>
+export const asText = (field: FieldView, value: unknown) =>
   field.type === "duration" && typeof value === "number" && Number.isFinite(value) ? formatDuration(value) : value == null ? "" : String(value);
 
 export function initialDrafts(fields: FieldView[]): Drafts {
@@ -27,14 +27,12 @@ export function initialDrafts(fields: FieldView[]): Drafts {
   return drafts;
 }
 
-const formatBound = (field: FieldView, value: number) => field.type === "duration" ? formatDuration(value) : String(value);
-
 function readNumber(field: FieldView, text: string): { value: number } | { error: LocalError } {
   const value = field.type === "duration" ? parseDuration(text) : Number(text);
   if (value === undefined || !Number.isFinite(value)) return { error: { code: field.type === "duration" ? "duration" : "number" } };
   const { min, max } = field;
   if (min !== undefined && max !== undefined && (value < min || value > max)) {
-    return { error: { code: "between", min: formatBound(field, min), max: formatBound(field, max) } };
+    return { error: { code: "between", min: asText(field, min), max: asText(field, max) } };
   }
   return { value };
 }

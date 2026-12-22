@@ -3186,10 +3186,8 @@
     },
     "formLabel": "{name} 设置",
     "hotReload": "保存后立即生效，无需重启（热重载）。",
-    "envOverride": "环境变量覆盖",
     "envOverrideNamed": "环境变量覆盖 · {name}",
     "source": {
-      "env": "环境变量",
       "stored": "已保存",
       "default": "默认"
     },
@@ -3230,7 +3228,11 @@
     "notSavedFields": "未保存 — {count} 个字段无效",
     "stillRunning": "{name} 仍在使用之前的配置运行。",
     "stillRunningFix": "{name} 仍在使用之前的配置运行。请修正标出的 {count} 个字段后重新保存。",
-    "saveFailed": "无法保存设置，请重试。",
+    "signInAgain": "会话已过期，请重新登录后保存。",
+    "unconfirmedTitle": "保存结果未确认",
+    "unconfirmed": "服务器未确认保存，更改可能已生效，也可能未生效。请刷新页面查看当前设置。",
+    "tokenDisabled": "在配置 CHORUS_SECRETS_KEY 之前不可用。",
+    "envTokenUnaffected": "由环境变量提供的令牌不受缺少密钥的影响。",
     "localErrors": {
       "duration": "请输入时长，例如 30s、10m、12h 或 14d。",
       "number": "请输入数字。",
@@ -3252,7 +3254,8 @@
       "slackUnreachable": "无法连接 Slack 以验证令牌",
       "userMappedTwice": "每个用户只能映射到一个 Slack ID",
       "userInactive": "用户 {value} 不是此工作区的活跃用户",
-      "invalidKey": "无效的键：{value}",
+      "keyTooLong": "键过长",
+      "tooManyEntries": "最多 {value} 个条目",
       "invalidValue": "{value} 的值无效",
       "tooLong": "最多 {value} 个字符",
       "wholeNumber": "必须为整数",
