@@ -2066,7 +2066,7 @@ Three distinct edit modes can be combined in a single call:
 
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
-**Output**: Confirmation message. When the status change is refused (an open question round, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }`: the report is saved, so do not send it again.
+**Output**: Confirmation message. When the status change is refused (an open question round, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round): the report is saved, so do not send it again.
 
 ---
 

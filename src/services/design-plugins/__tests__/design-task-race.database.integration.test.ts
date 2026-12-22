@@ -65,8 +65,8 @@ describe.skipIf(!url)("a design task while its proposal closes", () => {
     state.auth = { ...w.person };
     return {
       w, uuid,
-      panel: () => updateTaskStatusAction(uuid, "to_verify"),
-      board: () => moveTaskToColumnAction(uuid, "to_verify", w.projectUuid),
+      panel: (to = "to_verify") => updateTaskStatusAction(uuid, to),
+      board: (to = "to_verify") => moveTaskToColumnAction(uuid, to, w.projectUuid),
       submit: () => mcpTools((server) => registerDeveloperTools(server, designer)).call("chorus_submit_for_verify", { taskUuid: uuid }),
       end: () => endProposal(action, w, proposalUuid),
       stored: () => db.task.findUniqueOrThrow({ where: { uuid }, select: { status: true, proposalUuid: true, completedAt: true } }),
@@ -114,17 +114,23 @@ describe.skipIf(!url)("a design task while its proposal closes", () => {
     expect(await db.activity.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
   });
 
-  it.each([["panel", "close"], ["panel", "delete"], ["board", "close"], ["board", "delete"]] as const)("refuses a %s call from a page that missed the %s", async (from, action) => {
+  it.each([
+    ["panel", "close", "to_verify"], ["panel", "delete", "to_verify"], ["board", "close", "to_verify"], ["board", "delete", "to_verify"],
+    ["panel", "close", "in_progress"], ["board", "delete", "in_progress"], ["board", "close", "todo"],
+  ] as const)("refuses a %s call from a page that missed the %s (to %s)", async (from, action, to) => {
     const { end, stored, closed, ...callers } = await startedDesignTask(action);
     await end();
-    expect(await callers[from]()).toMatchObject({ success: false });
+    expect(await callers[from](to)).toMatchObject({ success: false });
     expect(await stored()).toEqual(closed);
   });
 
-  it("still lets a person move an ordinary closed task to To Verify", async () => {
+  it.each([["ordinary", { isDesign: false }], ["design", { status: "pending" }]])("still lets a person reopen a closed %s task", async (kind, change) => {
     const { uuid, end, board, stored } = await startedDesignTask("close");
     await end();
-    await db.task.update({ where: { uuid }, data: { isDesign: false } });
+    const { proposalUuid } = await stored();
+    // A design task that was closed on its own keeps an open proposal.
+    if (kind === "design") await db.proposal.update({ where: { uuid: proposalUuid! }, data: change });
+    else await db.task.update({ where: { uuid }, data: change });
     expect(await board()).toEqual({ success: true });
     expect((await stored()).status).toBe("to_verify");
   });

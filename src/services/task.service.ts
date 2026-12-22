@@ -919,9 +919,15 @@ export async function updateTask(
       if (current && (current.projectUuid !== anchor.projectUuid || (readStatus && current.status !== readStatus))) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
-      // A page that still shows the task as started must not submit it after its proposal closed.
-      if (current?.isDesign && current.status === "closed" && data.status === "to_verify") {
-        throw new ApiError("INVALID_STATUS_TRANSITION", "A closed design task cannot be submitted for verification", 400);
+      // Like creating one. This also stops a page that has not shown the close yet.
+      if (current?.isDesign && current.status === "closed" && data.status !== "closed") {
+        const proposal = current.proposalUuid && await tx.proposal.findFirst({
+          where: { uuid: current.proposalUuid, companyUuid: anchor.companyUuid },
+          select: { status: true },
+        });
+        if (!proposal || proposal.status === "closed") {
+          throw new ApiError("INVALID_STATUS_TRANSITION", "This design task stays closed because its proposal is closed or deleted", 400);
+        }
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
       if (data.status === "to_verify" && current && current.status !== "to_verify") {

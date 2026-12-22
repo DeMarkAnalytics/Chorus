@@ -133,6 +133,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     // Status update
+    let forcedPast: unknown[] | undefined;
     if (body.status !== undefined) {
       // Check if state transition is valid
       if (!isValidTaskStatusTransition(task.status, body.status)) {
@@ -152,21 +153,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         if (!depResult.resolved) {
           // force is only accepted from user or super_admin
           if (body.force && (auth.type === "user" || auth.type === "super_admin")) {
-            // Log force status change activity
-            await createActivity({
-              companyUuid: auth.companyUuid,
-              projectUuid: task.projectUuid,
-              targetType: "task",
-              targetUuid: task.uuid,
-              actorType: auth.type,
-              actorUuid: auth.actorUuid,
-              action: "force_status_change",
-              value: JSON.stringify({
-                from: task.status,
-                to: body.status,
-                blockers: depResult.blockers,
-              }),
-            });
+            forcedPast = depResult.blockers;
           } else {
             return NextResponse.json(
               {
@@ -188,6 +175,19 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       actorType: auth.type,
       actorUuid: auth.actorUuid,
     }, task.status);
+    // Logged only once the change is made: the entry counts as proof that work started.
+    if (forcedPast) {
+      await createActivity({
+        companyUuid: auth.companyUuid,
+        projectUuid: task.projectUuid,
+        targetType: "task",
+        targetUuid: task.uuid,
+        actorType: auth.type,
+        actorUuid: auth.actorUuid,
+        action: "force_status_change",
+        value: JSON.stringify({ from: task.status, to: body.status, blockers: forcedPast }),
+      });
+    }
     return success(updated);
   }
 );

@@ -96,6 +96,13 @@ describe("REST task actor propagation", () => {
       action: "force_status_change", actorType: "user", actorUuid: "actor",
     }));
   });
+
+  it("records no forced change when the update is refused", async () => {
+    mocks.dependencies.mockResolvedValue({ resolved: false, blockers: ["upstream"] });
+    mocks.updateTask.mockRejectedValue(new ApiError("CONFLICT", "Task changed during update", 409));
+    expect((await patch({ status: "in_progress", force: true })).status).toBe(409);
+    expect(mocks.activity).not.toHaveBeenCalled();
+  });
 });
 
 describe("REST task PATCH ideaUuid", () => {

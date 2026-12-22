@@ -86,8 +86,10 @@ describe("design tasks and role presets", () => {
       expect(expected.research).toMatchObject({ eligible: true });
       expect(await ideaState(idea)).toEqual(expected);
 
+      // The service keeps the task closed here, but older rows can have any status.
+      const ended = ["closed", "deleted"].includes(proposalState);
       for (const status of STATUSES) {
-        await setStatus(design, status);
+        await (ended ? db.task.update({ where: { uuid: design }, data: { status } }) : setStatus(design, status));
         expect((await task(design)).status).toBe(status);
         expect(await ideaState(idea)).toEqual(expected);
         if (status === "to_verify") expect(await handoff(idea, design)).not.toContain("whole-Idea code review");
