@@ -235,6 +235,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     observer?.observe(wrap);
     const shared = getAssets();
     // All or flat: one prop frame that fails, at the first scale or a later one, hands the view to the parent.
+    // The failures are the shared provider's, read when a new scale settles for this scene: a frame lost from a
+    // higher scale that only another scene draws at is not reported here until this scene changes scale too.
     // The baked scale this scene last saw settle (null before the first): a request the held scale already covers
     // changes no sprite, so it redraws nothing.
     let propsScale: number | null | undefined = null;

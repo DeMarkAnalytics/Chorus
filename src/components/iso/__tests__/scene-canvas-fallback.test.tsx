@@ -198,7 +198,7 @@ describe("SceneCanvas automatic fallback triggers", () => {
     expect(assetState.loads[1]).toBeGreaterThan(1);
   });
 
-  it("redraws nothing when a new request is covered by the scale already held", async () => {
+  it("reports no failure when a new request is covered by the scale already held", async () => {
     vi.stubGlobal("devicePixelRatio", 2);
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(WIDE);
     const onFallback = vi.fn();

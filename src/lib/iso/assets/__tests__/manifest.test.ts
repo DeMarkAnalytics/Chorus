@@ -105,8 +105,9 @@ describe("ManifestProvider", () => {
   });
 
   it.each([
-    // A crowded scene on a DPR 2 screen: scene scale 0.108 x 2, snapped.
+    // The dialog's scenes on a DPR 2 screen: scene scale 0.08 to 0.164, x 2, snapped up.
     [0.25, ONE_X],
+    [0.5, ONE_X],
     [0.8, ONE_X],
     [1, ONE_X],
     [1.25, TWO_X],
