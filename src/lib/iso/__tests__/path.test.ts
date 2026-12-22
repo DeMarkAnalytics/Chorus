@@ -9,6 +9,10 @@ function room(w: number, h: number, blocked: [number, number][] = [], walls: Wal
   return createNavGrid(walkable, walls);
 }
 
+const nonNull = <T,>(v: T | null): T => {
+  expect(v).not.toBeNull();
+  return v!;
+};
 const tiles = (path: { tx: number; ty: number }[] | null) => path?.map((s) => [s.tx, s.ty]);
 
 describe("iso/path", () => {
@@ -73,6 +77,14 @@ describe("iso/path", () => {
     expect(tiles(findPath(walled, { tx: 0, ty: 0 }, { tx: 1, ty: 1 }))).toEqual([[0, 1], [1, 1]]);
     const walledY = room(3, 3, [], [{ tx: 0, ty: 1, edge: "gy" }]);
     expect(tiles(findPath(walledY, { tx: 0, ty: 0 }, { tx: 1, ty: 1 }))).toEqual([[1, 0], [1, 1]]);
+  });
+
+  it("keeps the two edge kinds of one tile apart", () => {
+    // A wall on a tile's gy edge must not stop sideways moves across its gx edge, and the reverse.
+    const northOnly = room(4, 4, [], [{ tx: 2, ty: 2, edge: "gy" }]);
+    expect(nonNull(findPath(northOnly, { tx: 1, ty: 2 }, { tx: 2, ty: 2 }))).toHaveLength(1);
+    const westOnly = room(4, 4, [], [{ tx: 2, ty: 2, edge: "gx" }]);
+    expect(nonNull(findPath(westOnly, { tx: 2, ty: 1 }, { tx: 2, ty: 2 }))).toHaveLength(1);
   });
 
   it("returns null when the target is sealed off", () => {

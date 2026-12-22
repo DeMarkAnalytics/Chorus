@@ -51,6 +51,15 @@ describe("iso/depth", () => {
     expect(ids(sorted)).toEqual(["desk", "lamp"]);
   });
 
+  it("lets height decide overlapping footprints even when the centre distance disagrees", () => {
+    // The shelf's centre (distance 8) is nearer the back than the big rug's (10), but it rests on the rug.
+    const sorted = sortDrawables([
+      { id: "shelf", gx: 4, gy: 4, gz: 1, w: 0.5, d: 0.5 },
+      { id: "rug", gx: 5, gy: 5, w: 4, d: 4 },
+    ]);
+    expect(ids(sorted)).toEqual(["rug", "shelf"]);
+  });
+
   it("is independent of input order", () => {
     const list: Drawable[] = [
       { id: "desk", gx: 5, gy: 5, w: 4, d: 1 },
@@ -81,6 +90,8 @@ describe("iso/depth", () => {
     expect(loop).toEqual(copy);
     expect(ids(sortDrawables([...loop].reverse()))).toEqual(expected);
     expect(ids(sortDrawables([loop[2], loop[0], loop[3], loop[1]]))).toEqual(expected);
+    // The loop is broken at the lowest key (b, distance 3.5), then the rest follow their constraints.
+    expect(expected).toEqual(["b", "c", "a", "d"]);
     expect(sortDrawables([])).toEqual([]);
   });
 });
