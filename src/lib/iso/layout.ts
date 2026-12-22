@@ -73,7 +73,8 @@ interface ZoneSpec {
   cellW: number;
   cellD: number;
   furniture?: Furniture;
-  // Furniture sits at the cell origin; the slot is `dy` rows in front of it.
+  // Furniture sits `furnitureDx` columns into the cell (default 0); the slot is at the cell origin, `dy` rows down.
+  furnitureDx?: number;
   slot: { dy: number; seated: boolean; facing: Facing8; seat?: IsoProp["kind"] };
 }
 
@@ -99,7 +100,11 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
     cellW: 3,
     cellD: 2,
     furniture: { kind: "board", w: 2, d: 1 },
-    slot: { dy: 1, seated: false, facing: "ne" },
+    // The agent stands beside the board like a presenter, not in front of it: there the next row's wide panel stood one
+    // metre ahead in the same screen column and hid all but the name tag. The board takes the cell's right-hand
+    // columns, so the half-height zone divider beside a presenter is behind them, not in front.
+    furnitureDx: 1,
+    slot: { dy: 0, seated: false, facing: "sw" },
   },
   arcade: {
     floor: "wood",
@@ -149,7 +154,7 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
       const cy = CORRIDOR_ROWS + Math.floor(index / SLOTS_PER_ROW) * spec.cellD;
       const slot = { tx: cx, ty: cy + spec.slot.dy };
       zone.slots.push({ key: `${id}:${index}`, zone: id, index, ...slot, seated: spec.slot.seated, facing: spec.slot.facing });
-      if (spec.furniture) addProp(id, index, spec.furniture.kind, cx, cy, spec.furniture.w, spec.furniture.d, true);
+      if (spec.furniture) addProp(id, index, spec.furniture.kind, cx + (spec.furnitureDx ?? 0), cy, spec.furniture.w, spec.furniture.d, true);
       if (spec.slot.seat) addProp(id, index, spec.slot.seat, slot.tx, slot.ty, 1, 1, false);
     }
     zones[id] = zone;

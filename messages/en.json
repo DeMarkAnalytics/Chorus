@@ -512,6 +512,13 @@
     "asOf": "As of {time}",
     "noLimitData": "Not reported",
     "staleValue": "Stale",
+    "effectiveState": "State (worst window)",
+    "worstCredential": "Bars show the worst fresh credential",
+    "markerSlow": "Slow at {percent}%",
+    "markerStop": "Stop at {percent}%",
+    "markerTooltip": "{label} · Source: {source}",
+    "limitState": { "ok": "OK", "slow": "Slow", "stop": "Stop", "neutral": "No reading" },
+    "limitSource": { "agent": "Per-agent", "global": "Global", "default": "Default" },
     "notAvailable": "n/a",
     "credential": {
       "daemon": "Daemon token",
@@ -1487,7 +1494,6 @@
     "checkins": "{count} task(s)"
   },
   "pixelCanvas": {
-    "zoneWaiting": "WAITING",
     "zoneEmpty": "No agents",
     "fallback": {
       "canvas": "Showing the flat view: this browser cannot draw the isometric scene.",
@@ -1498,6 +1504,7 @@
     },
     "title": "Workspace",
     "zoneDesks": "DESKS",
+    "zoneWaiting": "WAITING",
     "zoneLibrary": "LIBRARY",
     "zoneWhiteboards": "WHITEBOARDS",
     "zoneArcade": "ARCADE",

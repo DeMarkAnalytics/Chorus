@@ -82,6 +82,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const labels = useMemo(
     () => ({
       desks: t("zoneDesks"),
+      waiting: t("zoneWaiting"),
       library: t("zoneLibrary"),
       whiteboards: t("zoneWhiteboards"),
       arcade: t("zoneArcade"),
@@ -91,12 +92,12 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const flatLabels = useMemo<FlatZoneLabels>(
     () => ({
       workstation: labels.desks,
-      waiting: t("zoneWaiting"),
+      waiting: labels.waiting,
       library: labels.library,
       whiteboard: labels.whiteboards,
       arcade: labels.arcade,
     }),
-    [labels, t],
+    [labels],
   );
   const { flat2d } = usePixelViewPreference();
   // The first reason the iso scene could not run here. Lasts for the page session and never touches the setting.

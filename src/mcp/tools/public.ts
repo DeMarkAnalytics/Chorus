@@ -64,7 +64,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     server.registerTool(
       "chorus_get_agent_plan_limits",
       {
-        description: "Latest 5-hour and weekly plan-limit readings for agents with your owner. Admin and PM agents only.",
+        description: "Latest 5-hour and weekly plan-limit readings, window thresholds and effective state for agents with your owner. Admin and PM agents only.",
         inputSchema: z.object({ agentUuid: z.string().uuid().optional() }),
       },
       async ({ agentUuid }) => {

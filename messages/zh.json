@@ -512,6 +512,13 @@
     "asOf": "截至 {time}",
     "noLimitData": "未上报",
     "staleValue": "已过时",
+    "effectiveState": "状态（最差窗口）",
+    "worstCredential": "进度条显示最差的最新凭据",
+    "markerSlow": "{percent}% 时减速",
+    "markerStop": "{percent}% 时停止",
+    "markerTooltip": "{label} · 来源：{source}",
+    "limitState": { "ok": "正常", "slow": "减速", "stop": "停止", "neutral": "无读数" },
+    "limitSource": { "agent": "按代理", "global": "全局", "default": "默认" },
     "notAvailable": "不可用",
     "credential": {
       "daemon": "守护进程令牌",
@@ -1487,7 +1494,6 @@
     "checkins": "{count} 个任务"
   },
   "pixelCanvas": {
-    "zoneWaiting": "等待区",
     "zoneEmpty": "暂无 Agent",
     "fallback": {
       "canvas": "已切换为平面视图：此浏览器无法绘制等距场景。",
@@ -1498,6 +1504,7 @@
     },
     "title": "工作区",
     "zoneDesks": "工位",
+    "zoneWaiting": "等候区",
     "zoneLibrary": "图书馆",
     "zoneWhiteboards": "白板",
     "zoneArcade": "游戏厅",

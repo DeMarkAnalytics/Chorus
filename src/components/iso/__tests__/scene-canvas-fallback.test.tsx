@@ -18,7 +18,7 @@ vi.mock("@/lib/iso/assets", async (importOriginal) => {
 
 import { SceneCanvas, resetSceneAssetsForTests } from "@/components/iso/scene-canvas";
 
-const labels = { desks: "Desks", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
+const labels = { desks: "Desks", waiting: "Waiting", library: "Library", whiteboards: "Whiteboards", arcade: "Arcade" };
 const agents: PlacedAgent[] = [{ key: "a", name: "a", activity: "working", zone: "workstation", home: 0 }];
 
 // A context whose every call is a no-op, or throws once `throwing` is set.

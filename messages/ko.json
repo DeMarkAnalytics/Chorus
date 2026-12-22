@@ -512,6 +512,13 @@
     "asOf": "{time} 기준",
     "noLimitData": "보고되지 않음",
     "staleValue": "오래됨",
+    "effectiveState": "상태(가장 높은 기간)",
+    "worstCredential": "막대는 가장 높은 최신 자격 증명을 표시",
+    "markerSlow": "{percent}%에서 느림",
+    "markerStop": "{percent}%에서 중지",
+    "markerTooltip": "{label} · 출처: {source}",
+    "limitState": { "ok": "정상", "slow": "느림", "stop": "중지", "neutral": "측정값 없음" },
+    "limitSource": { "agent": "에이전트별", "global": "전역", "default": "기본값" },
     "notAvailable": "해당 없음",
     "credential": {
       "daemon": "데몬 토큰",
@@ -1487,7 +1494,6 @@
     "checkins": "작업 {count}개"
   },
   "pixelCanvas": {
-    "zoneWaiting": "대기",
     "zoneEmpty": "에이전트 없음",
     "fallback": {
       "canvas": "평면 보기로 전환했습니다: 이 브라우저에서는 아이소메트릭 장면을 그릴 수 없습니다.",
@@ -1498,6 +1504,7 @@
     },
     "title": "워크스페이스",
     "zoneDesks": "책상",
+    "zoneWaiting": "대기실",
     "zoneLibrary": "도서관",
     "zoneWhiteboards": "화이트보드",
     "zoneArcade": "오락실",

@@ -6,7 +6,7 @@ import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
 import { IsoMotion, type MotionTarget } from "@/lib/iso/motion";
-import { drawFloor, drawItems, type Assets, type ZoneLabels } from "@/lib/iso/render";
+import { drawFloor, drawItems, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -75,6 +75,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   const dprRef = useRef(1);
   const onFallbackRef = useRef(onFallback);
   onFallbackRef.current = onFallback;
+  // Name tag rectangles from the last frame drawn: clicks and hovers reuse them instead of re-placing every tag.
+  const tagsRef = useRef<ReadonlyMap<string, PlacedTag>>(new Map());
 
   // The layout depends only on these two numbers, so a roster refresh that changes neither keeps it (and any walks).
   const count = agents.length;
@@ -137,7 +139,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const poses = motion.poses(now);
       const agents = poses.map((pose) => agentItem(pose, names.get(pose.key)));
-      drawItems({ ctx, layout, labels, view, dpr, assets, order: mergeDrawables(statics, agents), selected });
+      tagsRef.current = drawItems({ ctx, layout, labels, view, dpr, assets, order: mergeDrawables(statics, agents), selected });
       dirtyRef.current = false;
     },
     [sceneView, motion],
@@ -200,7 +202,12 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const sy = ((event.clientY - bounds.top) * view.height) / (bounds.height || view.height);
       const wasWalking = motion.walking;
       const scale = view.camera.pxPerM / PX_PER_M;
-      const items = motion.poses(performance.now()).map((pose) => agentItem(pose, "", scale));
+      const items = motion.poses(performance.now()).map((pose) => {
+        const item = agentItem(pose, "", scale);
+        // The name tag as last drawn, so a click on a name selects its agent, as in the flat scene.
+        item.tag = tagsRef.current.get(pose.key)?.rect;
+        return item;
+      });
       // Reading poses can finish a walk the loop has not drawn yet; repaint so the arrival pose shows.
       if (wasWalking && !motion.walking) dirtyRef.current = true;
       return hitTest(sx, sy, items, view.camera).map((item) => item.id);
