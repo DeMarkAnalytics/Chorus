@@ -143,7 +143,7 @@ export async function listSessionLimitActivity(
   const where = { companyUuid, projectUuid: null, action: action ?? { in: [...SESSION_LIMIT_ACTIONS] } };
   const [activities, total] = await Promise.all([
     prisma.activity.findMany({
-      where, skip, take, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      where, skip, take, orderBy: { id: "desc" },
       select: { uuid: true, targetType: true, targetUuid: true, actorType: true, actorUuid: true, action: true, value: true, createdAt: true },
     }),
     prisma.activity.count({ where }),

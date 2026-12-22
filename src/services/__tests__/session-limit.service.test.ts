@@ -139,7 +139,7 @@ describe("session limits", () => {
     tx.activity.findMany.mockResolvedValue([{ uuid: "e1" }]);
     tx.activity.count.mockResolvedValue(7);
     expect(await listSessionLimitActivity("co", { skip: 20, take: 10 })).toEqual({ activities: [{ uuid: "e1" }], total: 7 });
-    expect(tx.activity.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 10,
+    expect(tx.activity.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 10, orderBy: { id: "desc" },
       where: { companyUuid: "co", projectUuid: null,
         action: { in: ["session_limit_set", "session_limit_changed", "session_limit_cleared"] } } }));
     await listSessionLimitActivity("co", { skip: 0, take: 5, action: "session_limit_cleared" });
