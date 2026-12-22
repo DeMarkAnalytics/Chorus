@@ -5,6 +5,7 @@ vi.mock("@/services/project-access.service", async () => (await import("./design
 vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () => ({})) }));
 
 import { ApiError } from "@/lib/api-handler";
+import { setOwnCredential } from "../credential.service";
 import { openSession } from "../session.service";
 import { memoryPrisma } from "./memory-prisma";
 import { access, agent, customProvider, fakeProvider, PROJECT, readOnlyAgent, resetWorld, seedLink, user } from "./design-test-kit";
@@ -19,11 +20,13 @@ describe("openSession", () => {
   it("returns the editor URL, the embed URL and the agent connection hint", async () => {
     fakeProvider();
     const link = seedLink();
+    const admin = { ...user, workspaceAdmin: true };
+    await setOwnCredential(admin, "fake", { token: "test", scope: "write" });
     const result = await openSession(auth(user), link.uuid);
     expect(result).toMatchObject({
       ok: true,
       editorUrl: "https://fake-design.example/file/abc/edit",
-      embedUrl: "https://fake-design.example/file/abc/embed",
+      embedUrl: expect.stringMatching(/^https:\/\/fake-design\.example\/file\/abc\/embed#.+$/),
       agentConnection: { serverName: "fake-design", transport: "http", url: "https://fake-design.example/mcp", auth: "bearer", credential: "design-credential" },
     });
   });
@@ -55,14 +58,14 @@ describe("openSession", () => {
   it("refuses an editor URL that is not http(s), and drops an embed URL that is not", async () => {
     customProvider({ editorUrl: async () => "javascript:alert(1)" });
     expect(await openSession(auth(user), seedLink().uuid)).toMatchObject({ ok: false, code: "upstream" });
-    customProvider({ editorUrl: async () => "https://ed.example/x", embedUrl: async () => "data:text/html,x" });
+    customProvider({ openEmbed: undefined, editorUrl: async () => "https://ed.example/x", embedUrl: async () => "data:text/html,x" });
     expect(await openSession(auth(user), seedLink({ externalId: "b" }).uuid)).toMatchObject({ ok: true, embedUrl: null });
   });
 
   it("drops editor and embed URLs that carry credentials", async () => {
     customProvider({ editorUrl: async () => "https://user:pw@ed.example/x" });
     expect(await openSession(auth(user), seedLink().uuid)).toMatchObject({ ok: false, code: "upstream" });
-    customProvider({ editorUrl: async () => "https://ed.example/x", embedUrl: async () => "https://u:p@em.example/x" });
+    customProvider({ openEmbed: undefined, editorUrl: async () => "https://ed.example/x", embedUrl: async () => "https://u:p@em.example/x" });
     expect(await openSession(auth(user), seedLink({ externalId: "b" }).uuid)).toMatchObject({ ok: true, embedUrl: null });
   });
 

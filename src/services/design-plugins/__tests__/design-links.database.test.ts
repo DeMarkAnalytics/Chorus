@@ -95,20 +95,27 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     expect(linked).toMatchObject({ ok: true, link: { externalId: "f1", kind: "frame" } });
     if (!linked.ok) throw new Error("unreachable");
 
-    expect(await refreshLink(w.actor, linked.link.uuid)).toMatchObject({ ok: true });
+    const version = { sourceRevision: "fake-v1", sourceSavedAt: "2026-01-01T00:00:00.000Z" };
+    expect(await refreshLink(w.actor, linked.link.uuid)).toMatchObject({ ok: true, snapshot: version });
     expect(await pinForProposal(w.proposalUuid, "proposal_submit", { actorType: "user", actorUuid: w.actor.actorUuid })).toEqual({ pinned: 1, failed: 0 });
     expect(await pinForProposal(w.proposalUuid, "proposal_approve")).toEqual({ pinned: 1, failed: 0 });
 
     const [dto] = await listLinks(w.actor, { proposalUuid: w.proposalUuid });
-    expect(dto.latestSnapshot).toMatchObject({ trigger: "proposal_approve", pinned: true });
-    expect(dto.pinnedSnapshot).toMatchObject({ trigger: "proposal_approve", pinned: true, imageMime: "image/png" });
-    expect(Object.keys(dto.pinnedSnapshot!).sort()).toEqual(["createdAt", "createdByUuid", "error", "imageMime", "imageUrl", "linkUuid", "pinned", "trigger", "uuid"]);
-    expect(await db.designSnapshot.count({ where: { linkUuid: linked.link.uuid } })).toBe(3);
+    expect(dto.latestSnapshot).toMatchObject({ trigger: "proposal_approve", pinned: true, ...version });
+    expect(dto.pinnedSnapshot).toMatchObject({ trigger: "proposal_approve", pinned: true, imageMime: "image/png", ...version });
+    expect(Object.keys(dto.pinnedSnapshot!).sort()).toEqual(["createdAt", "createdByUuid", "error", "imageMime", "imageUrl", "linkUuid", "pinned", "sourceRevision", "sourceSavedAt", "trigger", "uuid"]);
+    const captured = await db.designSnapshot.findMany({
+      where: { linkUuid: linked.link.uuid },
+      select: { trigger: true, sourceRevision: true, sourceSavedAt: true },
+    });
+    expect(captured.map((row) => row.trigger).sort()).toEqual(["manual", "proposal_approve", "proposal_submit"]);
+    for (const row of captured) expect(row).toMatchObject({ sourceRevision: version.sourceRevision, sourceSavedAt: new Date(version.sourceSavedAt) });
 
     const image = await getSnapshotImage(w.actor, dto.pinnedSnapshot!.uuid);
     expect(image.mime).toBe("image/png");
     expect(image.bytes.subarray(1, 4).toString()).toBe("PNG");
     const detail = await getSnapshot(w.actor, dto.pinnedSnapshot!.uuid);
+    expect(detail).toMatchObject(version);
     expect(detail.tokens).toMatchObject({ source: "f1" });
     expect(detail.code).toContain("data-design");
   });
@@ -122,7 +129,7 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
     fakeProvider().setFailureMode("auth");
     expect(await refreshLink(w.actor, linked.link.uuid)).toMatchObject({ ok: false, code: "auth" });
     const [dto] = await listLinks(w.actor, { proposalUuid: w.proposalUuid });
-    expect(dto.latestSnapshot).toMatchObject({ error: expect.stringMatching(/^auth: /), imageUrl: null });
+    expect(dto.latestSnapshot).toMatchObject({ error: expect.stringMatching(/^auth: /), imageUrl: null, sourceRevision: null, sourceSavedAt: null });
     expect(dto.pinnedSnapshot).toBeNull();
   });
 
@@ -197,5 +204,38 @@ describe("design links and snapshots against isolated in-memory PostgreSQL", () 
       const failed = await db.activity.findMany({ where: { targetUuid: w.proposalUuid, action: "design_snapshot_failed" }, select: { value: true } });
       expect(failed.map((row) => (row.value as { trigger?: string }).trigger).sort()).toEqual(["proposal_approve", "proposal_submit"]);
     }, { timeout: 10_000 });
+  }, 30_000);
+
+  it("persists a single encrypted preview under racing opens and removes it on unlink", async () => {
+    const w = await world("grant-race");
+    const { setOwnCredential } = await import("../credential.service");
+    const { openSession } = await import("../session.service");
+    const { readPreview } = await import("../embed.service");
+    const { linkDesign, listLinks, unlinkDesign } = await import("../link.service");
+    const writer = { ...w.actor, workspaceAdmin: true };
+    await setOwnCredential(writer, "fake", { token: "fixture", scope: "write" });
+    const linked = await linkDesign(writer, { proposalUuid: w.proposalUuid, providerId: "fake", urlOrId: "file" });
+    if (!linked.ok) throw new Error("link failed");
+    const { uuid } = linked.link;
+    const open = vi.spyOn(fakeProvider(), "openEmbed");
+    const close = vi.spyOn(fakeProvider(), "closeEmbed");
+    const sessions = await Promise.all([openSession(writer, uuid), openSession(writer, uuid)]);
+    expect(open).toHaveBeenCalledOnce();
+    expect(sessions.some((session) => session.ok && session.embedAvailable)).toBe(true);
+    const reader = { ...w.actor, actorUuid: "reader", designer: false };
+    const { embedUrl } = await readPreview(reader, uuid);
+    const grant = new URL(embedUrl!).hash.slice(1);
+    expect(grant).toBeTruthy();
+    const row = await db.designLink.findUniqueOrThrow({ where: { uuid } });
+    expect(row.embedGrant).toMatch(/^v1:/);
+    expect(row.embedGrant).not.toContain(grant);
+    expect(row.embedGrantClaimedAt).toBeNull();
+    expect(row.embedGrantExpiresAt!.getTime()).toBeGreaterThan(Date.now());
+    const links = await listLinks(reader, { proposalUuid: w.proposalUuid });
+    expect(JSON.stringify(links)).not.toContain(grant);
+    expect(JSON.stringify(links)).not.toContain("embedGrant");
+    await unlinkDesign(writer, uuid);
+    expect(close).toHaveBeenCalledOnce();
+    expect(await db.designLink.count({ where: { uuid } })).toBe(0);
   }, 30_000);
 });

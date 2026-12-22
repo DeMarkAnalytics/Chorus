@@ -122,6 +122,7 @@ export const TOOL_PERMISSIONS = {
   // ===== design.ts =====
   chorus_design_list_providers: "design:read",
   chorus_design_list_links: "design:read",
+  chorus_design_list_assets: "design:read",
   chorus_design_link: "design:write",
   chorus_design_create: "design:write",
   chorus_design_unlink: "design:write",
@@ -216,8 +217,9 @@ export const TOOL_PROJECT_ACCESS_OVERRIDES = {
   chorus_get_schedule: { scope: "resource", required: "viewer" },
   chorus_list_schedules: { scope: "filtered" },
   chorus_get_at_job: { scope: "resource", required: "viewer" },
-  // Providers touch no project; link-UUID tools resolve the link's project and check editor access in the service.
+  // Providers touch no project; link-UUID tools resolve the link's project and check access in the service.
   chorus_design_list_providers: { scope: "company" },
+  chorus_design_list_assets: { scope: "filtered" },
   chorus_design_unlink: { scope: "filtered" },
   chorus_design_snapshot: { scope: "filtered" },
   chorus_design_open_session: { scope: "filtered" },

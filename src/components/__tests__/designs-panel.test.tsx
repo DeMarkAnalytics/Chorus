@@ -27,7 +27,7 @@ const link = (over: Record<string, unknown> = {}) => ({
 });
 const provider = (over: Record<string, unknown> = {}, caps: Record<string, unknown> = {}) => ({
   id: "fake", displayName: "Fake design provider", enabled: true, credential: linked,
-  capabilities: { embed: true, liveSession: true, create: true, ...caps }, ...over,
+  capabilities: { listAssets: true, embed: true, liveSession: true, create: true, ...caps }, ...over,
 });
 
 const ok = (data: unknown, status = 200) => new Response(JSON.stringify({ success: true, data }), { status });
@@ -37,6 +37,8 @@ interface World {
   links: unknown[];
   providers: unknown[];
   session?: () => Response;
+  preview?: () => Response;
+  assets?: () => Response;
   onWrite?: (url: string, init: RequestInit) => Response | undefined;
 }
 function setup(world: World) {
@@ -48,6 +50,8 @@ function setup(world: World) {
       if (path.endsWith("/session")) return world.session?.() ?? ok({ editorUrl: "https://fake-design.example/file/fake-file-1/edit", embedUrl: null });
       return ok({});
     }
+    if (path.endsWith("/assets")) return world.assets?.() ?? ok({ assets: [] });
+    if (path.endsWith("/preview")) return world.preview?.() ?? ok({ embedUrl: null });
     if (path.startsWith("/api/design/providers")) return ok({ canConfigure: false, credentialStorage: true, providers: world.providers });
     if (path.startsWith("/api/design/links")) return ok({ links: world.links });
     throw new Error(`unexpected request ${path}`);
@@ -226,6 +230,130 @@ describe("DesignsPanel", () => {
     });
   });
 
+  describe("frame picker", () => {
+    const assets = ["Cart", "Checkout", "Confirmation"].map((title, i) => ({
+      providerId: "fake", kind: "frame", title, externalId: `fake-file-1/frame-${i}`,
+    }));
+
+    it("lists frames on demand and links each selection to the current target", async () => {
+      const user = setup({ links: [link()], providers: [provider()], assets: () => ok({ assets }) });
+      mount();
+      const button = await screen.findByRole("button", { name: "Add frames" });
+      expect(authFetch.mock.calls.some(([url]) => url.endsWith("/assets"))).toBe(false);
+      await user.click(button);
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(authFetch).toHaveBeenCalledWith("/api/design/links/l1/assets", { cache: "no-store" });
+      const submit = dialog.getByRole("button", { name: "Link selected" });
+      expect(submit).toBeDisabled();
+      await user.click(await dialog.findByRole("checkbox", { name: "Cart" }));
+      await user.click(dialog.getByRole("checkbox", { name: "Confirmation" }));
+      await user.click(submit);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(writes().filter(([, url]) => url === "/api/design/links")).toEqual(
+        [assets[0], assets[2]].map(({ externalId }) => ["POST", "/api/design/links", { proposalUuid: PROPOSAL, providerId: "fake", url: externalId }]),
+      );
+      expect(authFetch.mock.calls.filter(([url]) => url.startsWith("/api/design/links?"))).toHaveLength(2);
+    });
+
+    it("skips linked frames and retries only unfinished links after a partial failure", async () => {
+      const existing = link({ uuid: "l2", ...assets[0] });
+      let failOnce = true;
+      const user = setup({
+        links: [link(), existing], providers: [provider()], assets: () => ok({ assets }),
+        onWrite: (url, init) => {
+          if (url === "/api/design/links" && JSON.parse(String(init.body)).url === assets[2].externalId && failOnce) {
+            failOnce = false;
+            return fail("DESIGN_TIMEOUT");
+          }
+        },
+      });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Add frames" }));
+      const dialog = within(await screen.findByRole("dialog"));
+      expect(await dialog.findByRole("checkbox", { name: "Cart" })).toBeDisabled();
+      await user.click(dialog.getByRole("checkbox", { name: "Checkout" }));
+      await user.click(dialog.getByRole("checkbox", { name: "Confirmation" }));
+      const submit = dialog.getByRole("button", { name: "Link selected" });
+      await user.click(submit);
+      expect(await dialog.findByRole("alert")).toHaveTextContent("The design tool took too long to respond.");
+      await user.click(submit);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(writes().filter(([, url]) => url === "/api/design/links").map(([, , data]) => data.url))
+        .toEqual([assets[1].externalId, assets[2].externalId, assets[2].externalId]);
+    });
+
+    it("does not offer the picker on frame links or for providers without listing", async () => {
+      setup({ links: [link({ kind: "frame" }), link({ uuid: "l2", providerId: "legacy" })], providers: [provider(), provider({ id: "legacy" }, { listAssets: false })] });
+      mount();
+      await screen.findAllByTestId("design-link");
+      expect(screen.queryByRole("button", { name: "Add frames" })).not.toBeInTheDocument();
+      expect(screen.getByText("Frame links show snapshots only.")).toBeInTheDocument();
+      expect(writes().some(([, url]) => url === "/api/design/links/l1/session")).toBe(false);
+    });
+
+    it("shows an empty state when there are no frames", async () => {
+      const user = setup({ links: [link()], providers: [provider()] });
+      mount();
+      await user.click(await screen.findByRole("button", { name: "Add frames" }));
+      expect(await screen.findByText("This file has no frames.")).toBeInTheDocument();
+    });
+  });
+
+  describe("preview grants", () => {
+    it("loads an existing preview for a reader without posting to the session route", async () => {
+      const embedUrl = "https://fake-design.example/embed#view";
+      setup({ links: [link()], providers: [provider({ credential: unlinked })], preview: () => ok({ embedUrl }) });
+      mount({ canWrite: false });
+      expect(await screen.findByTitle("Live preview of Checkout flow")).toHaveAttribute("src", embedUrl);
+      expect(authFetch).toHaveBeenCalledWith("/api/design/links/l1/preview", { cache: "no-store" });
+      expect(writes()).toEqual([]);
+    });
+
+    it("explains an unopened preview and keeps the snapshot for readers", async () => {
+      setup({ links: [link()], providers: [provider()], preview: () => ok({ embedUrl: null, embedReason: "not_opened" }) });
+      mount({ canWrite: false });
+      expect(await screen.findByText("A designer needs to open this file before a live preview is available.")).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: /Latest snapshot/ })).toBeInTheDocument();
+      expect(writes()).toEqual([]);
+    });
+
+    it("retries a pending session until the live preview is ready", async () => {
+      let attempts = 0;
+      setup({ links: [link()], providers: [provider()], session: () => ++attempts === 1
+        ? ok({ embedPending: true, embedReason: "pending", embedUrl: null })
+        : ok({ embedUrl: "https://fake-design.example/embed" }) });
+      mount();
+      expect(await screen.findByText("Preparing live preview…")).toBeInTheDocument();
+      await screen.findByTitle("Live preview of Checkout flow", {}, { timeout: 2500 });
+      expect(attempts).toBe(2);
+      expect(screen.queryByText("Preparing live preview…")).not.toBeInTheDocument();
+    });
+
+    it("explains how to preview an unsaved file while keeping the snapshot fallback", async () => {
+      setup({ links: [link()], providers: [provider()], session: () => ok({ embedUrl: null, embedReason: "not_saved" }) });
+      mount();
+      expect(await screen.findByText("Open it in the editor and save once to see a preview.")).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: /Latest snapshot/ })).toBeInTheDocument();
+    });
+  });
+
+  it("shows the saved version time separately for the latest snapshot and its pin", async () => {
+    const sourceSavedAt = "2026-12-18T13:12:00.000Z";
+    const pinned = snap({ uuid: "s2", pinned: true, trigger: "proposal_submit", sourceSavedAt });
+    setup({ links: [link({ pinnedSnapshot: pinned, latestSnapshot: snap({ sourceSavedAt: null }) })], providers: [provider()] });
+    mount();
+    expect(await screen.findByText("Save time unknown")).toBeInTheDocument();
+    expect(screen.getByText(/Design saved/).closest("time")).toHaveAttribute("datetime", sourceSavedAt);
+    expect(document.querySelectorAll("time")).toHaveLength(1);
+  });
+
+  it("shows a snapshot that is also the current pin only once", async () => {
+    const snapshot = snap({ pinned: true, trigger: "proposal_approve", sourceSavedAt: "2026-12-10T13:12:00Z" });
+    setup({ links: [link({ pinnedSnapshot: snapshot, latestSnapshot: snapshot })], providers: [provider()] });
+    mount();
+    expect(await screen.findAllByText(/Design saved/)).toHaveLength(1);
+  });
+
   describe("pinned state", () => {
     it("shows the pin badge with its trigger", async () => {
       const pinned = snap({ uuid: "s2", pinned: true, trigger: "proposal_approve" });
@@ -302,7 +430,7 @@ describe("DesignsPanel", () => {
       const card = within(await screen.findByTestId("design-link"));
       expect(card.getByRole("img", { name: /Latest snapshot/ })).toBeInTheDocument();
       expect(card.getByTestId("pin-badge")).toBeInTheDocument();
-      for (const name of ["Open in editor", "Refresh", "Unlink"]) expect(card.queryByRole("button", { name })).not.toBeInTheDocument();
+      for (const name of ["Open in editor", "Refresh", "Unlink", "Add frames"]) expect(card.queryByRole("button", { name })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Link design" })).not.toBeInTheDocument();
       expect(screen.queryByRole("note")).not.toBeInTheDocument();
       expect(writes()).toEqual([]);

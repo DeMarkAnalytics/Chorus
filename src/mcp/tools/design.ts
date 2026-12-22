@@ -1,15 +1,16 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
+import { listAssets } from "@/services/design-plugins/assets.service";
 import { listProviderConfigs } from "@/services/design-plugins/config.service";
 import { connectionHintFor } from "@/services/design-plugins/connection.service";
 import { UNLINKED, listOwnCredentialStatuses } from "@/services/design-plugins/credential.service";
-import { createAndLink, linkDesign, listLinks, unlinkDesign } from "@/services/design-plugins/link.service";
+import { createAndLink, linkDesign, listLinks, unlinkDesign, type DesignLinkDto } from "@/services/design-plugins/link.service";
 import { DESIGN_PERMISSIONS, requireDesignPermission } from "@/services/design-plugins/permissions";
 import type { DesignFailure, DesignResult } from "@/services/design-plugins/provider";
 import { listDesignProviders } from "@/services/design-plugins/registry";
 import { openSession } from "@/services/design-plugins/session.service";
-import { refreshLink } from "@/services/design-plugins/snapshot.service";
+import { refreshLink, type DesignSnapshotDto } from "@/services/design-plugins/snapshot.service";
 import { collectionPageSchema, collectionToolConfig, enforceToolClassification, serializeBoundedCollection } from "./collection-contract";
 import { registerPermissionedTool } from "./register-helpers";
 
@@ -52,16 +53,30 @@ function scrubUrl<T extends string | null | undefined>(value: T): T {
   }
 }
 
-const scrubLink = <L extends { url: string | null }>(link: L): L => ({ ...link, url: scrubUrl(link.url) });
+function withSaveTime(snapshot: DesignSnapshotDto | null) {
+  if (!snapshot) return null;
+  return { ...snapshot, saveTimeLabel: snapshot.sourceSavedAt ? `Design saved ${snapshot.sourceSavedAt}` : "Save time unknown" };
+}
+
+function scrubLink(link: DesignLinkDto) {
+  return {
+    ...link, url: scrubUrl(link.url),
+    latestSnapshot: withSaveTime(link.latestSnapshot),
+    pinnedSnapshot: withSaveTime(link.pinnedSnapshot),
+  };
+}
 
 function scrubOutput(result: Record<string, unknown>) {
   const out = { ...result };
-  if (out.link) out.link = scrubLink(out.link as { url: string | null });
-  for (const key of ["editorUrl", "embedUrl"]) if (typeof out[key] === "string") out[key] = scrubUrl(out[key] as string);
+  if (out.link) out.link = scrubLink(out.link as DesignLinkDto);
+  if (out.snapshot) out.snapshot = withSaveTime(out.snapshot as DesignSnapshotDto);
+  if (typeof out.editorUrl === "string") out.editorUrl = scrubUrl(out.editorUrl);
+  // A preview can carry its secret in an unnamed fragment, outside scrubUrl's parameter rules.
+  if ("embedUrl" in out) out.embedUrl = null;
   return out;
 }
 
-// Provider failures come back as results; `auth` also names where a human stores the agent's token.
+// Provider failures come back as results; `auth` also explains how the agent can store its own token.
 function present<T extends object>(result: DesignResult<T>) {
   if (result.ok) return jsonResult(scrubOutput(result));
   const failure: DesignFailure = result.code === "auth"
@@ -88,7 +103,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
       return {
         id: provider.id,
         displayName: provider.displayName,
-        capabilities: provider.capabilities,
+        capabilities: { ...provider.capabilities, listAssets: !!provider.listAssets },
         enabled,
         credential: credentials.get(provider.id) ?? UNLINKED,
         agentConnection: enabled ? connectionHintFor(provider, companyUuid, stored?.config ?? {}) : null,
@@ -113,6 +128,20 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
     const links = await listLinks(auth, scope);
     const rows = links.slice((page - 1) * pageSize, page * pageSize).map(scrubLink);
     return { content: [{ type: "text" as const, text: serializeBoundedCollection({ collectionKey: "links", rows, total: links.length, page, pageSize }) }] };
+  });
+
+  registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.read, "chorus_design_list_assets", collectionToolConfig({
+    description: "List frames in a linked design file. Pass a frame's externalId to chorus_design_link to link it separately.",
+    inputSchema: z.object({
+      linkUuid: linkUuidSchema,
+      page: collectionPageSchema,
+      pageSize: z.number().int().positive().max(LINK_PAGE_SIZE).default(LINK_PAGE_SIZE),
+    }),
+  }), async ({ linkUuid, page, pageSize }) => {
+    const result = await listAssets(auth, linkUuid);
+    if (!result.ok) return present(result);
+    const rows = result.assets.slice((page - 1) * pageSize, page * pageSize);
+    return { content: [{ type: "text" as const, text: serializeBoundedCollection({ collectionKey: "assets", rows, total: result.assets.length, page, pageSize }) }] };
   });
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_link", {
@@ -144,14 +173,14 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_snapshot", {
     description:
-      "Take a new unpinned snapshot of a linked design with this agent's own credential. Returns metadata and an imageUrl REST path, never bytes.",
+      "Take a new unpinned snapshot of a linked design with this agent's own credential. Returns the source revision, save time when known, and an imageUrl REST path, never bytes.",
     inputSchema: z.object({ linkUuid: linkUuidSchema }),
   }, async ({ linkUuid }) => present(await refreshLink(auth, linkUuid, REQUIRE_CREDENTIAL)));
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_open_session", {
     description:
-      "Open a linked design for live editing: returns editorUrl, embedUrl (null when the provider cannot embed) and the provider's " +
-      "agentConnection hint (null when none). " + CANVAS_NOTE,
+      "Open a linked design for live editing. Returns editorUrl, embedAvailable, and the provider's " +
+      "agentConnection hint (null when none). Agents never receive a preview URL. " + CANVAS_NOTE,
     inputSchema: z.object({ linkUuid: linkUuidSchema }),
   }, async ({ linkUuid }) => present(await openSession(auth, linkUuid, REQUIRE_CREDENTIAL)));
 }
