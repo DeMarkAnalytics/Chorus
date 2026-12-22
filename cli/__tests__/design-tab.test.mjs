@@ -103,9 +103,10 @@ describe("download proof", () => {
     const session = {
       live: async () => [frame], current: async () => revision, dirty: async () => false,
       press: vi.fn(), download: vi.fn(async id => id === "good" ? [frame] : [stale]),
-      async snapshot(signal, expected) {
+      async snapshot(expected) {
         if (expected && expected !== revision) return null;
-        return { revision, nodes: await this.download(revision, signal) };
+        const pinned = revision;
+        return { revision: pinned, read: signal => this.download(pinned, signal) };
       },
       observe(fn) { notify = fn; return () => {}; },
     };
@@ -183,6 +184,26 @@ describe("download proof", () => {
     const other = { ...frame, id: "4:1" }, renamed = { ...other, name: "Peer" };
     session.live = vi.fn().mockResolvedValueOnce([frame, other]).mockResolvedValue([frame, renamed]);
     session.download.mockResolvedValueOnce([stale, other]).mockResolvedValue([frame, renamed]);
+    session.press.mockImplementation(() => upload("good"));
+    const saving = verifySave(session);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(saving).resolves.toContain("good");
+  });
+
+  it("pins the baseline before capturing the tab, even if a peer commits during capture", async () => {
+    vi.useFakeTimers();
+    const { session, upload } = fixture();
+    const other = { ...frame, id: "4:1" }, renamed = { ...other, name: "Peer" };
+    const snapshot = session.snapshot.bind(session);
+    session.snapshot = async expected => {
+      await Promise.resolve();
+      return snapshot(expected);
+    };
+    session.live = vi.fn().mockImplementationOnce(async () => {
+      upload("peer", false);
+      return [frame, other];
+    }).mockResolvedValue([frame, renamed]);
+    session.download.mockImplementation(async id => id === "before" ? [stale, other] : [frame, renamed]);
     session.press.mockImplementation(() => upload("good"));
     const saving = verifySave(session);
     await vi.advanceTimersByTimeAsync(1000);

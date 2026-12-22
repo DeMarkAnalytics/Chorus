@@ -102,11 +102,15 @@ export async function openPencil(page, { url, email, passwordFile }) {
     return (await json(api + "/summary")).document.currentRevisionId;
   }
 
-  async function snapshot(signal, expectedRevision) {
+  async function snapshot(expectedRevision) {
     // A brand new document has no download until its first commit.
-    if (!expectedRevision && !(await current())) return { revision: null, nodes: [] };
+    if (!expectedRevision && !(await current())) return { revision: null, read: async () => [] };
     const { document } = await json(api);
     if (expectedRevision && document.revisionId !== expectedRevision) return null;
+    return { revision: document.revisionId, read: signal => download(document, signal) };
+  }
+
+  async function download(document, signal) {
     const { url, headers } = document.download;
     if (origin.startsWith("https:") && new URL(url).protocol !== "https:") {
       throw new TabError("Refusing insecure storage URL.");
@@ -119,7 +123,7 @@ export async function openPencil(page, { url, email, passwordFile }) {
     if (bytes.length !== document.byteSize || createHash("sha256").update(bytes).digest("base64") !== document.checksum) {
       throw new TabError("Saved file failed its integrity check.");
     }
-    return { revision: document.revisionId, nodes: await parseFile(bytes, signal) };
+    return parseFile(bytes, signal);
   }
 
   return {
@@ -238,8 +242,10 @@ export async function verifySave(session, expect, limit = 88000) {
   async function run() {
     // Read the revision and signed URL together so a racing peer commit
     // cannot invalidate a separate summary lookup while we fetch the file.
-    const [baseline, target] = await Promise.all([session.snapshot(signal), session.live()]);
-    const { revision: initial, nodes: original } = baseline;
+    // Pin it before reading the tab. A later peer rename must not become
+    // part of the baseline against which we infer our own pending edits.
+    const { revision: initial, read } = await session.snapshot();
+    const [original, target] = await Promise.all([read(signal), session.live()]);
     signal.throwIfAborted();
     const pending = outstanding(original, target);
     if (initial && !(await session.dirty())) {
@@ -258,10 +264,11 @@ export async function verifySave(session, expect, limit = 88000) {
       if (revision && revision !== initial) firstChange ??= revision;
       const fresh = committed.has(revision) || (firstChange && revision !== firstChange && revision !== initial);
       if (revision && revision !== checked && fresh) {
-        const snapshot = await session.snapshot(signal, revision);
+        const snapshot = await session.snapshot(revision);
         signal.throwIfAborted();
         if (!snapshot) continue;
-        const saved = snapshot.nodes;
+        const saved = await snapshot.read(signal);
+        signal.throwIfAborted();
         checked = revision;
         reason = pending(saved) || difference(await session.live(), saved, expect);
         if (!reason && await session.current() === revision) return "Verified saved revision " + revision + ".";
