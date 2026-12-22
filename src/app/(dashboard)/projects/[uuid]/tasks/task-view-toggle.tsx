@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePanelUrl } from "@/hooks/use-panel-url";
 import { ProposalFilter } from "@/components/proposal-filter";
+import type { BoardTasks } from "@/services/task.service";
 import { KanbanBoard } from "./kanban-board";
 import { DagView } from "./dag-view";
 import { TaskDetailPanel } from "./task-detail-panel";
@@ -17,7 +18,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { isAgentAssignee } from "@/lib/assignee-identity";
 import { motion } from "framer-motion";
-import { parseTaskScopeFilter, taskMatchesScope, IDEA_UUID_PARAM } from "./task-scope-filter";
+import { buildTaskScopeQuery, parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
@@ -47,6 +48,8 @@ interface Task {
 interface TaskViewToggleProps {
   projectUuid: string;
   initialTasks: Task[];
+  initialBoard: BoardTasks;
+  initialScopeKey?: string;
   currentUserUuid: string;
   initialSelectedTaskUuid?: string | null;
 }
@@ -87,12 +90,17 @@ const priorityColors: Record<string, string> = {
   low: "bg-blue-100 text-blue-700",
 };
 
-export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
+export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
   const t = useTranslations();
   const canEdit = useCanEditProject();
   const isMobile = useIsMobile();
   const searchParams = useSearchParams();
   const [view, setView] = useState<"kanban" | "dag" | "list">("kanban");
+  const [refreshBoardOnMount, setRefreshBoardOnMount] = useState(false);
+  const [lastBoard, setLastBoard] = useState<{ projectUuid: string; scopeKey: string; data: BoardTasks }>();
+  const rememberBoard = useCallback((data: BoardTasks, scopeKey: string) => {
+    setLastBoard({ projectUuid, scopeKey, data });
+  }, [projectUuid]);
   const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
 
   const basePath = `/projects/${projectUuid}/tasks`;
@@ -103,7 +111,15 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
 
   // Parse the task scope (proposalUuids and/or the idea's linked Quick Tasks)
   // from the URL for filtering
-  const scopeFilter = useMemo(() => parseTaskScopeFilter(searchParams), [searchParams]);
+  const proposalParam = searchParams.get(PROPOSAL_UUIDS_PARAM);
+  const ideaParam = searchParams.get(IDEA_UUID_PARAM);
+  const scopeFilter = useMemo(() => parseTaskScopeFilter({
+    get: (name) => name === PROPOSAL_UUIDS_PARAM ? proposalParam : ideaParam,
+  }), [proposalParam, ideaParam]);
+  const boardScope = useMemo(() => toBoardScope(scopeFilter), [scopeFilter]);
+  const scopeKey = buildTaskScopeQuery(boardScope?.proposalUuids ?? [], boardScope?.ideaUuid);
+  const currentBoard = lastBoard?.projectUuid === projectUuid && lastBoard.scopeKey === scopeKey
+    ? lastBoard : null;
   const scopeIdeaUuid = scopeFilter?.ideaUuid ?? null;
 
   // Title of the idea the scope is limited to, for the removable filter chip.
@@ -124,8 +140,13 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
     const params = new URLSearchParams(searchParams.toString());
     params.delete(IDEA_UUID_PARAM);
     const query = params.toString();
-    router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
-  }, [router, pathname, searchParams]);
+    const href = `${pathname}${query ? `?${query}` : ""}`;
+    if (view === "kanban") {
+      window.history.replaceState(null, "", href);
+    } else {
+      router.replace(href, { scroll: false });
+    }
+  }, [router, pathname, searchParams, view]);
 
   // Switch to list view on mobile after hydration
   useEffect(() => {
@@ -162,7 +183,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
     <>
       {/* Proposal Filter */}
       <div className="mb-4 flex flex-wrap items-center gap-2 overflow-x-auto">
-        <ProposalFilter projectUuid={projectUuid} />
+        <ProposalFilter projectUuid={projectUuid} clientSide={view === "kanban"} />
         {scopeIdeaUuid && (
           <Badge
             variant="secondary"
@@ -215,7 +236,10 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
                   ? "bg-card text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               }`}
-              onClick={() => setView("kanban")}
+              onClick={() => {
+                if (view !== "kanban") setRefreshBoardOnMount(true);
+                setView("kanban");
+              }}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
               {t("tasks.kanbanView")}
@@ -354,7 +378,11 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
       ) : view === "kanban" ? (
         <KanbanBoard
           projectUuid={projectUuid}
-          initialTasks={proposalFilteredTasks}
+          initialBoard={currentBoard?.data ?? initialBoard}
+          initialScopeKey={currentBoard?.scopeKey ?? initialScopeKey}
+          onBoardLoaded={rememberBoard}
+          refreshOnMount={refreshBoardOnMount}
+          selectedListTask={selectedTask && taskMatchesScope(selectedTask, scopeFilter) ? selectedTask : null}
           currentUserUuid={currentUserUuid}
           selectedTaskUuid={selectedTaskUuid}
           openQuestionTasks={openQuestionTasks}
@@ -362,7 +390,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, currentUserUuid, ini
           onPanelClose={closePanel}
           selectedTab={selectedTab}
           onTabChange={switchTab}
-          scopeFilter={scopeFilter}
+          scope={boardScope}
         />
       ) : (
         <div className="flex flex-1 flex-col">

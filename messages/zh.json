@@ -928,6 +928,7 @@
     }
   },
   "tasks": {
+    "doneHidden": "已隐藏 {count, number} 个较早完成的任务",
     "title": "任务",
     "subtitle": "任务管理看板",
     "newTask": "新任务",

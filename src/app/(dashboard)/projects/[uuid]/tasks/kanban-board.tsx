@@ -28,13 +28,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { moveTaskToColumnAction, forceMoveTaskToColumnAction, fetchTasksAction } from "./actions";
+import { moveTaskToColumnAction, forceMoveTaskToColumnAction, fetchBoardTasksAction } from "./actions";
 import { clientLogger } from "@/lib/logger-client";
 import { TaskDetailPanel } from "./task-detail-panel";
-import { getBatchWorkerCountsAction } from "./session-actions";
+import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
-import { taskMatchesScope, type TaskScopeFilter } from "./task-scope-filter";
+import type { BoardScope, BoardTasks, TaskResponse } from "@/services/task.service";
+import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 
 interface Task {
@@ -58,6 +59,7 @@ interface Task {
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
   dependsOn?: { uuid: string; title: string; status: string }[];
+  acceptanceCriteriaItems?: TaskResponse["acceptanceCriteriaItems"];
   acceptanceStatus?: string;
   acceptanceSummary?: { total: number; required: number; passed: number; failed: number; pending: number; requiredPassed: number; requiredFailed: number; requiredPending: number };
 }
@@ -72,14 +74,18 @@ interface BlockerInfo {
 
 interface KanbanBoardProps {
   projectUuid: string;
-  initialTasks: Task[];
+  initialBoard: Omit<BoardTasks, "tasks"> & { tasks: Task[] };
+  initialScopeKey?: string;
+  refreshOnMount?: boolean;
+  onBoardLoaded?: (data: BoardTasks, scopeKey: string) => void;
+  selectedListTask?: Task | null;
   currentUserUuid: string;
   selectedTaskUuid?: string | null;
   onTaskSelect: (taskUuid: string) => void;
   onPanelClose: () => void;
   selectedTab?: string | null;
   onTabChange?: (tab: string) => void;
-  scopeFilter?: TaskScopeFilter | null;
+  scope?: BoardScope;
   openQuestionTasks: Set<string>;
 }
 
@@ -133,11 +139,17 @@ function getUnresolvedDeps(task: Task): { uuid: string; title: string; status: s
   );
 }
 
-export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scopeFilter, openQuestionTasks }: KanbanBoardProps) {
+export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
   const t = useTranslations();
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const scopeKey = buildTaskScopeQuery(scope?.proposalUuids ?? [], scope?.ideaUuid);
+  const initialScopeMatches = initialScopeKey === scopeKey;
+  const [{ tasks, hiddenDoneCount, loadedScopeKey }, setBoard] = useState({
+    ...initialBoard,
+    loadedScopeKey: initialScopeKey,
+  });
+  const [failedScopeKey, setFailedScopeKey] = useState<string | null>(null);
   const [workerCounts, setWorkerCounts] = useState<Record<string, number>>({});
   const [forceDialogOpen, setForceDialogOpen] = useState(false);
   const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
@@ -147,53 +159,117 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
   const [forceMoving, setForceMoving] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Refetch tasks locally — no router.refresh() needed
-  const refetchTasks = useCallback(async () => {
-    const result = await fetchTasksAction(projectUuid);
-    if (result.success) {
-      const filtered = scopeFilter
-        ? result.data.filter(task => taskMatchesScope(task, scopeFilter))
-        : result.data;
-      setTasks(filtered);
-      // Also refresh worker counts with the new task list
-      const wcResult = await getBatchWorkerCountsAction(filtered.map((t) => t.uuid));
-      if (wcResult.success && wcResult.data) {
-        setWorkerCounts(wcResult.data);
-      }
+  // Discard superseded responses when a task event or scope change starts a newer read.
+  const boardRequest = useRef(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const refreshWorkerCounts = useCallback(async (boardTasks: Task[], request: number) => {
+    const result = await getBoardWorkerCountsAction(projectUuid, boardTasks.map((task) => task.uuid));
+    if (request === boardRequest.current && result.success && result.data) {
+      setWorkerCounts(result.data);
     }
-  }, [projectUuid, scopeFilter]);
+  }, [projectUuid]);
 
-  // SSE: only refetch when task entities change
+  const refetchTasks = useCallback(async () => {
+    const request = ++boardRequest.current;
+    setFailedScopeKey(null);
+    const result = await fetchBoardTasksAction(projectUuid, scope).catch((error) => {
+      clientLogger.error("Failed to refresh board tasks:", error);
+      return null;
+    });
+    if (!mounted.current || request !== boardRequest.current) return;
+    if (!result?.success) {
+      setFailedScopeKey(scopeKey);
+      return;
+    }
+    setBoard({ ...result.data, loadedScopeKey: scopeKey });
+    onBoardLoaded?.(result.data, scopeKey);
+    await refreshWorkerCounts(result.data.tasks, request);
+  }, [projectUuid, scope, scopeKey, onBoardLoaded, refreshWorkerCounts]);
+
   useRealtimeEntityTypeEvent("task", refetchTasks);
 
-  // Refetch when proposal filter changes (immediate response, no SSE needed)
-  // NOTE: We intentionally do NOT sync from initialTasks prop because pushState
-  // sidebar navigation triggers Next.js soft re-render, producing a stale
-  // initialTasks snapshot that overwrites fresher SSE-fetched data.
-  const filterRef = useRef(scopeFilter);
+  // Returning from another view needs a fresh board, since both the scope
+  // and the tasks may have changed since the initial server snapshot.
+  const currentRefetch = useRef(!refreshOnMount && initialScopeMatches ? refetchTasks : null);
   useEffect(() => {
-    if (filterRef.current !== scopeFilter) {
-      filterRef.current = scopeFilter;
+    if (currentRefetch.current !== refetchTasks) {
+      currentRefetch.current = refetchTasks;
       refetchTasks();
     }
-  }, [scopeFilter, refetchTasks]);
+  }, [refetchTasks]);
 
-  // Fetch active worker counts in a single batch query instead of N individual calls
   useEffect(() => {
-    if (initialTasks.length === 0) return;
+    if (initialBoard.tasks.length && boardRequest.current === 0) {
+      refreshWorkerCounts(initialBoard.tasks, 0);
+    }
+  }, [initialBoard, refreshWorkerCounts]);
 
-    getBatchWorkerCountsAction(initialTasks.map((t) => t.uuid)).then((result) => {
-      if (result.success && result.data) {
-        setWorkerCounts(result.data);
-      }
-    });
-  }, [initialTasks]);
-
-  // Derive selectedTask from current tasks — always in sync
-  const selectedTask = useMemo(
-    () => (selectedTaskUuid ? tasks.find((t) => t.uuid === selectedTaskUuid) ?? null : null),
-    [selectedTaskUuid, tasks]
+  const taskScope = useMemo(
+    () => scope && { proposalUuids: new Set(scope.proposalUuids), ideaUuid: scope.ideaUuid },
+    [scope],
   );
+  const boardSelectedTask = useMemo(
+    () => loadedScopeKey === scopeKey
+      ? tasks.find((task) => task.uuid === selectedTaskUuid && taskMatchesScope(task, taskScope))
+      : undefined,
+    [loadedScopeKey, scopeKey, selectedTaskUuid, tasks, taskScope],
+  );
+  const [taskDetail, setTaskDetail] = useState<{ projectUuid: string; scopeKey: string; task: Task } | null>(null);
+  const lastSelectedTask = taskDetail?.projectUuid === projectUuid
+    && taskDetail.scopeKey === scopeKey
+    && taskDetail.task.uuid === selectedTaskUuid
+    ? taskDetail.task : null;
+  const selectedTask = boardSelectedTask ?? lastSelectedTask ?? selectedListTask;
+  const selectedFallbackUuid = (lastSelectedTask ?? selectedListTask)?.uuid;
+
+  // The list can seed a deep link, while a previously visible card can
+  // disappear from the board on an SSE refresh. Check the current task before
+  // keeping the detail open, since a task may also have been moved or deleted.
+  useEffect(() => {
+    if (boardSelectedTask) {
+      setTaskDetail({ projectUuid, scopeKey, task: boardSelectedTask });
+      return;
+    }
+    if (!selectedFallbackUuid) return;
+    const controller = new AbortController();
+
+    function closeSelection() {
+      setTaskDetail(null);
+      onPanelClose();
+    }
+
+    async function validateSelection(taskUuid: string) {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(taskUuid)}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (response.status === 401 || response.status === 403 || response.status === 404) {
+        closeSelection();
+      } else if (response.ok) {
+        const { data }: { data: TaskResponse } = await response.json();
+        if (controller.signal.aborted) return;
+        if (data.uuid !== taskUuid || data.project?.uuid !== projectUuid || !taskMatchesScope(data, taskScope)) {
+          closeSelection();
+        } else {
+          // Revalidating an identical set of criteria should not reset edits.
+          setTaskDetail((previous) => {
+            const oldTask = previous?.task.uuid === data.uuid ? previous.task : selectedListTask;
+            const acceptanceCriteriaItems = oldTask
+              && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
+              ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
+            return { projectUuid, scopeKey, task: { ...data, acceptanceCriteriaItems } };
+          });
+        }
+      }
+    }
+
+    validateSelection(selectedFallbackUuid).catch((error) => {
+      if (!controller.signal.aborted) clientLogger.error("Failed to validate selected task:", error);
+    });
+    return () => { controller.abort(); };
+  }, [boardSelectedTask, selectedFallbackUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onPanelClose]);
 
   const getTasksForColumn = (statuses: string[]) => {
     return tasks.filter((task) => statuses.includes(task.status));
@@ -227,7 +303,6 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
 
     const taskUuid = draggableId;
     const newColumnId = destination.droppableId;
-    const sourceColumnId = source.droppableId;
 
     // Find the task
     const task = tasks.find((t) => t.uuid === taskUuid);
@@ -235,7 +310,6 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
 
     // Determine the new status based on destination column
     let newStatus: string;
-    const column = columnConfigs.find((c) => c.id === newColumnId);
     if (newColumnId === "todo") {
       // Keep the original status if moving within todo, or set to open
       newStatus = task.status === "assigned" ? "assigned" : "open";
@@ -251,35 +325,30 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
     }
 
     // Optimistically update the UI
-    setTasks((prev) =>
-      prev.map((t) => (t.uuid === taskUuid ? { ...t, status: newStatus } : t))
-    );
+    const optimisticTask = { ...task, status: newStatus };
+    setBoard((previous) => ({
+      ...previous,
+      tasks: previous.tasks.map((row) => row === task ? optimisticTask : row),
+    }));
 
     // Call the server action
     const result2 = await moveTaskToColumnAction(taskUuid, newColumnId, projectUuid);
 
     if (!result2.success) {
+      // Only revert the optimistic row if a board refetch hasn't replaced it.
+      setBoard((previous) => ({
+        ...previous,
+        tasks: previous.tasks.map((row) => row === optimisticTask ? task : row),
+      }));
+
       // Check if blocked by dependencies
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
-        // Revert optimistic update
-        setTasks((prev) =>
-          prev.map((t) =>
-            t.uuid === taskUuid ? { ...t, status: task.status } : t
-          )
-        );
         // Show force move dialog
         setForceDialogTask(task);
         setForceDialogBlockers(result2.blockers as BlockerInfo[]);
         setForceDialogOpen(true);
         return;
       }
-
-      // Revert on other errors
-      setTasks((prev) =>
-        prev.map((t) =>
-          t.uuid === taskUuid ? { ...t, status: task.status } : t
-        )
-      );
 
       // Show gate blocked dialog with criteria details
       if ("gateBlocked" in result2 && result2.gateBlocked) {
@@ -291,7 +360,7 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
       }
     } else {
       // Refetch tasks to get the latest data (local update, no full-page refresh)
-      refetchTasks();
+      currentRefetch.current?.();
     }
   };
 
@@ -307,7 +376,7 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
         setForceDialogOpen(false);
         setForceDialogTask(null);
         setForceDialogBlockers([]);
-        refetchTasks();
+        currentRefetch.current?.();
       } else {
         clientLogger.error("Failed to force move task:", result.error);
       }
@@ -321,6 +390,15 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
     setForceDialogTask(null);
     setForceDialogBlockers([]);
   };
+
+  if (loadedScopeKey !== scopeKey) {
+    const failed = failedScopeKey === scopeKey;
+    return (
+      <p role={failed ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">
+        {t(failed ? "common.genericError" : "tasks.loadingTasks")}
+      </p>
+    );
+  }
 
   return (
     <>
@@ -336,11 +414,16 @@ export function KanbanBoard({ projectUuid, initialTasks, currentUserUuid, select
             >
               {/* Column Header */}
               <div className="mb-4 flex items-center justify-between">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-medium text-foreground">{t(`status.${column.labelKey}`)}</h3>
                   <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground">
                     {columnTasks.length}
                   </span>
+                  {column.id === "done" && hiddenDoneCount > 0 && (
+                    <span className="text-xs text-muted-foreground">
+                      {t("tasks.doneHidden", { count: hiddenDoneCount })}
+                    </span>
+                  )}
                 </div>
                 {getColumnHours(column.statuses) > 0 && (
                   <span className="flex items-center gap-1 text-xs text-[#9A9A9A]">

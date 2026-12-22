@@ -550,6 +550,17 @@ describe("batchGetWorkerCountsForTasks", () => {
     expect(result[taskUuid]).toBe(2);
     expect(result[task2]).toBe(1);
   });
+  it("can limit the aggregate to tasks still in the authorized company and project", async () => {
+    mockPrisma.sessionTaskCheckin.groupBy.mockResolvedValue([]);
+    await batchGetWorkerCountsForTasks(companyUuid, [taskUuid], "project");
+    expect(mockPrisma.sessionTaskCheckin.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        taskUuid: { in: [taskUuid] },
+        task: { companyUuid, projectUuid: "project" },
+      }),
+    }));
+  });
+
 });
 
 // ===== getSessionName =====

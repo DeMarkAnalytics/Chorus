@@ -551,7 +551,8 @@ export async function reopenSession(
 // instead of N individual queries).
 export async function batchGetWorkerCountsForTasks(
   companyUuid: string,
-  taskUuids: string[]
+  taskUuids: string[],
+  projectUuid?: string,
 ): Promise<Record<string, number>> {
   if (taskUuids.length === 0) return {};
 
@@ -559,6 +560,7 @@ export async function batchGetWorkerCountsForTasks(
     by: ["taskUuid"],
     where: {
       taskUuid: { in: taskUuids },
+      ...(projectUuid && { task: { companyUuid, projectUuid } }),
       checkoutAt: null,
       session: { companyUuid, ...freshSessionWhereClause() },
     },

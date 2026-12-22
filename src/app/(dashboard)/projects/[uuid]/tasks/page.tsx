@@ -5,11 +5,12 @@
 import { TasksPageContent } from "./tasks-page-content";
 
 interface PageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
   params: Promise<{ uuid: string }>;
 }
 
-export default async function TasksPage({ params }: PageProps) {
+export default async function TasksPage({ params, searchParams }: PageProps) {
   const { uuid: projectUuid } = await params;
 
-  return <TasksPageContent projectUuid={projectUuid} />;
+  return <TasksPageContent projectUuid={projectUuid} searchParams={await searchParams} />;
 }

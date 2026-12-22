@@ -1,3 +1,5 @@
+import type { BoardScope } from "@/services/task.service";
+
 // URL-driven task scope filter shared by the tasks page views (list / kanban /
 // DAG) and the idea panel's "view all" link.
 //
@@ -46,4 +48,8 @@ export function buildTaskScopeQuery(
   if (ideaUuid) params.set(IDEA_UUID_PARAM, ideaUuid);
   // Keep commas readable in the proposal list (matches the legacy link format).
   return params.toString().replace(/%2C/g, ",");
+}
+
+export function toBoardScope(scope: TaskScopeFilter | null): BoardScope {
+  return scope && { proposalUuids: [...scope.proposalUuids], ideaUuid: scope.ideaUuid };
 }

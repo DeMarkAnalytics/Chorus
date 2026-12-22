@@ -3,17 +3,20 @@
 
 import { getTranslations } from "next-intl/server";
 import { Clock } from "lucide-react";
-import { listTasks } from "@/services/task.service";
+import { listBoardTasks, listTasks } from "@/services/task.service";
 import { requireProjectPageAccess, requireEntityInProject } from "../access-guard";
 import { TaskViewToggle } from "./task-view-toggle";
+import { buildTaskScopeQuery, parseTaskScopeFilter, toBoardScope } from "./task-scope-filter";
 
 interface TasksPageContentProps {
   projectUuid: string;
+  searchParams: Record<string, string | string[] | undefined>;
   initialSelectedTaskUuid?: string;
 }
 
 export async function TasksPageContent({
   projectUuid,
+  searchParams,
   initialSelectedTaskUuid,
 }: TasksPageContentProps) {
   const t = await getTranslations();
@@ -25,13 +28,17 @@ export async function TasksPageContent({
     await requireEntityInProject(auth, "task", initialSelectedTaskUuid, projectUuid);
   }
 
-  // Get all Tasks
-  const { tasks } = await listTasks({
-    companyUuid: auth.companyUuid,
-    projectUuid,
-    skip: 0,
-    take: 1000,
-  });
+  const scope = toBoardScope(parseTaskScopeFilter({
+    get(name) {
+      const value = searchParams[name];
+      return (Array.isArray(value) ? value[0] : value) ?? null;
+    },
+  }));
+  const project = { companyUuid: auth.companyUuid, projectUuid };
+  const [{ tasks }, initialBoard] = await Promise.all([
+    listTasks({ ...project, skip: 0, take: 1000 }),
+    listBoardTasks({ ...project, scope }),
+  ]);
 
   const totalHours = tasks.reduce((sum, task) => sum + (task.storyPoints || 0), 0);
 
@@ -58,7 +65,14 @@ export async function TasksPageContent({
       </div>
 
       {/* Task Views: Kanban / DAG */}
-      <TaskViewToggle projectUuid={projectUuid} initialTasks={tasks} currentUserUuid={auth.actorUuid} initialSelectedTaskUuid={initialSelectedTaskUuid} />
+      <TaskViewToggle
+        projectUuid={projectUuid}
+        initialTasks={tasks}
+        initialBoard={initialBoard}
+        initialScopeKey={buildTaskScopeQuery(scope?.proposalUuids ?? [], scope?.ideaUuid)}
+        currentUserUuid={auth.actorUuid}
+        initialSelectedTaskUuid={initialSelectedTaskUuid}
+      />
     </div>
   );
 }

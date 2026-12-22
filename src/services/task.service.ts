@@ -3,7 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, TransactionClient } from "@/lib/prisma";
-import { completionPatch } from "./task-completion";
+import { completionPatch, FINISHED_TASK_STATUSES } from "./task-completion";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
@@ -614,6 +614,30 @@ const dependencyInclude = {
   },
 } as const;
 
+const taskListSelect = {
+  uuid: true,
+  title: true,
+  description: true,
+  status: true,
+  priority: true,
+  storyPoints: true,
+  isDeploy: true,
+  isDesign: true,
+  acceptanceCriteria: true,
+  companyUuid: true,
+  assigneeType: true,
+  assigneeUuid: true,
+  assignedAt: true,
+  assignedByType: true,
+  assignedByUuid: true,
+  proposalUuid: true,
+  ideaUuid: true,
+  createdByUuid: true,
+  createdAt: true,
+  updatedAt: true,
+  ...dependencyInclude,
+} as const;
+
 // ===== Service Methods =====
 
 // List tasks query
@@ -642,29 +666,7 @@ export async function listTasks({
       skip,
       take,
       orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
-      select: {
-        uuid: true,
-        title: true,
-        description: true,
-        status: true,
-        priority: true,
-        storyPoints: true,
-        isDeploy: true,
-        isDesign: true,
-        acceptanceCriteria: true,
-        companyUuid: true,
-        assigneeType: true,
-        assigneeUuid: true,
-        assignedAt: true,
-        assignedByType: true,
-        assignedByUuid: true,
-        proposalUuid: true,
-        ideaUuid: true,
-        createdByUuid: true,
-        createdAt: true,
-        updatedAt: true,
-        ...dependencyInclude,
-      },
+      select: taskListSelect,
     }),
     prisma.task.count({ where }),
   ]);
@@ -679,6 +681,75 @@ export async function listTasks({
   // Batch format: 2 queries total instead of N * (3-4)
   const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);
   return { tasks, total };
+}
+
+export type BoardScope = { proposalUuids: string[]; ideaUuid: string | null } | null;
+
+export interface BoardTasks {
+  tasks: TaskResponse[];
+  hiddenDoneCount: number;
+  doneVisibleDays: number;
+}
+
+export async function listBoardTasks({
+  companyUuid,
+  projectUuid,
+  scope,
+}: {
+  companyUuid: string;
+  projectUuid: string;
+  scope: BoardScope;
+}): Promise<BoardTasks> {
+  const projectWhere = { companyUuid, projectUuid };
+  const where = scope ? {
+    ...projectWhere,
+    OR: [
+      ...(scope.proposalUuids.length ? [{ proposalUuid: { in: scope.proposalUuids } }] : []),
+      ...(scope.ideaUuid ? [{ ideaUuid: scope.ideaUuid }] : []),
+    ],
+  } : projectWhere;
+
+  // The active rows, visible finished rows, and count must see the same status
+  // snapshot when a task is completed or reopened during this read.
+  const { rawTasks, hiddenDoneCount, doneVisibleDays } = await prisma.$transaction(async (tx) => {
+    const project = await tx.project.findFirst({
+      where: { uuid: projectUuid, companyUuid },
+      select: { doneVisibleDays: true },
+    });
+    if (!project) throw new ApiError("NOT_FOUND", "Project not found", 404);
+
+    const { doneVisibleDays } = project;
+    if (scope && !scope.proposalUuids.length && !scope.ideaUuid) {
+      return { rawTasks: [], hiddenDoneCount: 0, doneVisibleDays };
+    }
+    const cutoff = doneVisibleDays === 0
+      ? null
+      : new Date(Date.now() - doneVisibleDays * 86_400_000);
+    const finishedWhere = {
+      ...where,
+      status: { in: FINISHED_TASK_STATUSES },
+    };
+    const [active, finished, hiddenDoneCount] = await Promise.all([
+      tx.task.findMany({
+        where: { ...where, status: { in: ["open", "assigned", "in_progress", "to_verify"] } },
+        orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
+        select: taskListSelect,
+      }),
+      tx.task.findMany({
+        where: cutoff ? {
+          AND: [finishedWhere, { OR: [{ completedAt: { gte: cutoff } }, { completedAt: null }] }],
+        } : finishedWhere,
+        orderBy: [{ completedAt: { sort: "desc", nulls: "last" } }, { uuid: "asc" }],
+        select: taskListSelect,
+      }),
+      cutoff ? tx.task.count({ where: { ...finishedWhere, completedAt: { lt: cutoff } } }) : 0,
+    ]);
+    return { rawTasks: [...active, ...finished], hiddenDoneCount, doneVisibleDays };
+  }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 15_000 });
+
+  const commentCounts = await batchCommentCounts(companyUuid, "task", rawTasks.map((task) => task.uuid));
+  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);
+  return { tasks, hiddenDoneCount, doneVisibleDays };
 }
 
 // Get Task details

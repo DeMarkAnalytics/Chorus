@@ -29,7 +29,7 @@ const task = (uuid: string, title: string) => ({
 
 describe("TaskViewToggle list view", () => {
   it("badges only the tasks with an open question round", () => {
-    render(<TaskViewToggle projectUuid="p" initialTasks={[task("t1", "Asked"), task("t2", "Quiet")] as never} currentUserUuid="u" />);
+    render(<TaskViewToggle initialBoard={{ tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 }} projectUuid="p" initialTasks={[task("t1", "Asked"), task("t2", "Quiet")] as never} currentUserUuid="u" />);
     const card = (title: string) => screen.getByText(title).closest("[data-slot=card]") as HTMLElement;
     expect(within(card("Asked")).queryByTestId("questions-pending-badge")).toBeTruthy();
     expect(within(card("Quiet")).queryByTestId("questions-pending-badge")).toBeNull();
