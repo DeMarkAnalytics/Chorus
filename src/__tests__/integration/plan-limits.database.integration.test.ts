@@ -127,4 +127,78 @@ describe.skipIf(!url)("agent dashboard v2 against a real database", () => {
 
     expect(result.accounts.map((a) => a.account)).toEqual(["homer:daemon", "mario:codex"]);
   });
+
+  it("hides readings older than 24 hours from the dashboard and the MCP tool but keeps them stored", async () => {
+    const ownerUuid = randomUUID();
+    const [idle, seatGone, seatPartial] = [randomUUID(), randomUUID(), randomUUID()];
+    const edge = at(24 * H);
+    const expired = at(24 * H + 1);
+    const seed = async (uuid: string, name: string, readings: Array<["daemon" | "seat", string, number, Date]>) => {
+      await prisma.agent.create({ data: { uuid, companyUuid, ownerUuid, name } });
+      // Connected more than 24 hours ago but within 14 days: the login is still expected.
+      await prisma.daemonConnection.create({ data: { companyUuid, agentUuid: uuid, clientType: "claude_code", lastSeenAt: at(13 * 24 * H) } });
+      await prisma.agentPlanLimitSample.createMany({
+        data: readings.map(([credentialKind, window, usedPercent, observedAt]) => ({
+          companyUuid, agentUuid: uuid, credentialKey: `${name}:${credentialKind}`, credentialKind, source: "claude_code",
+          window, usedPercent, observedAt,
+        })),
+      });
+    };
+    await seed(idle, "idle", [["daemon", "five_hour", 91, expired], ["daemon", "seven_day", 92, expired]]);
+    await seed(seatGone, "seat-gone", [
+      ["daemon", "five_hour", 11, at(H)], ["daemon", "seven_day", 12, at(H)],
+      ["seat", "five_hour", 93, expired], ["seat", "seven_day", 94, expired],
+    ]);
+    await seed(seatPartial, "seat-partial", [["seat", "five_hour", 95, expired], ["seat", "seven_day", 41, edge]]);
+    const agentUuids: string[] = [idle, seatGone, seatPartial];
+
+    const result = await dashboard.getAgentDashboard(auth, now);
+    const rows = (uuid: string) =>
+      result.agents.find((a) => a.uuid === uuid)!.planLimits.map((p) => [p.credentialKey, p.window, p.usedPercent, p.status]);
+    expect(rows(idle)).toEqual([
+      ["idle:daemon", "five_hour", null, "no_data"],
+      ["idle:daemon", "seven_day", null, "no_data"],
+    ]);
+    expect(rows(seatGone)).toEqual([
+      ["seat-gone:daemon", "five_hour", 11, null],
+      ["seat-gone:daemon", "seven_day", 12, null],
+    ]);
+    expect(rows(seatPartial)).toEqual([
+      ["seat-partial:daemon", "five_hour", null, "no_data"],
+      ["seat-partial:daemon", "seven_day", null, "no_data"],
+      ["seat-partial:seat", "five_hour", null, "no_data"],
+      ["seat-partial:seat", "seven_day", 41, null],
+    ]);
+
+    const noReading = { usedPercent: null, state: "ok", observedAt: null, stale: true, staleReason: "no_reading" };
+    const atEdge = { usedPercent: 41, state: "ok", observedAt: edge.toISOString(), stale: true, staleReason: "older_than_6h" };
+    const limits = (uuid: string) => result.agents.find((a) => a.uuid === uuid)!.limits;
+    expect(limits(idle)).toMatchObject({ effectiveState: "ok", windows: [noReading, noReading] });
+    expect(limits(seatPartial)).toMatchObject({ effectiveState: "ok", windows: [noReading, atEdge] });
+
+    const accounts = result.accounts.filter((a) => a.agents.some((g) => agentUuids.includes(g.uuid)));
+    expect(accounts.map((a) => [a.account, a.windows.map((w) => w.usedPercent)])).toEqual([
+      ["idle:daemon", [null, null]],
+      ["seat-gone:daemon", [11, 12]],
+      ["seat-partial:daemon", [null, null]],
+      ["seat-partial:seat", [null, 41]],
+    ]);
+
+    const mcp = await planLimits.getAgentPlanLimitsForCaller({ companyUuid, ownerUuid, now });
+    if ("notFound" in mcp) throw new Error("agents not found");
+    expect(mcp.agents.map((a) => [a.name, a.readings.map((r) => [r.credentialKind, r.window, r.usedPercent])])).toEqual([
+      ["idle", []],
+      ["seat-gone", [["daemon", "five_hour", 11], ["daemon", "seven_day", 12]]],
+      ["seat-partial", [["seat", "seven_day", 41]]],
+    ]);
+    expect(mcp.agents[0]).toMatchObject({ effectiveState: "ok", windows: [noReading, noReading] });
+    expect(mcp.agents[2]).toMatchObject({ effectiveState: "ok", windows: [noReading, atEdge] });
+
+    // The next report's cleanup still uses 14 days, so expired rows stay stored.
+    await planLimits.recordPlanLimitSnapshots({
+      companyUuid, agentUuid: idle, now,
+      snapshots: [{ credentialKind: "codex", source: "codex", observedAt: at(H).toISOString(), windows: [{ window: "seven_day", usedPercent: 1 }] }],
+    });
+    expect(await prisma.agentPlanLimitSample.count({ where: { companyUuid, observedAt: expired } })).toBe(5);
+  });
 });

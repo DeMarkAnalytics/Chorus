@@ -99,7 +99,7 @@ Only agents with the admin or PM preset can call `chorus_get_agent_plan_limits({
 
 The result contains `generatedAt` and `agents`. Each agent has `uuid`, `name` and `readings` (empty when unavailable). Each reading includes `account`, `aliased`, `credentialKind`, `source`, `window` (five_hour or seven_day), `usedPercent`, `status`, `resetsAt`, `observedAt`, `stale` and `staleReason`. Account labels use configured aliases or opaque company-specific hashes that can change on agent rename. Raw keys, token counts and costs are excluded.
 
-Treat stale or missing readings as unknown capacity. A reading older than six hours has reason `older_than_6h`, even if its reset has passed. Otherwise a reset at or before generation gives `reset_since_reading`. Fresh readings have `stale: false` and a null reason.
+Treat stale or missing readings as unknown capacity. Readings expire after 24 hours: they are left out of `readings`, and a window with only expired readings has null usage and reason `no_reading`. A reading older than six hours has reason `older_than_6h`, even if its reset has passed. Otherwise a reset at or before generation gives `reset_since_reading`. Fresh readings have `stale: false` and a null reason.
 
 #### Personal Project Teams
 
