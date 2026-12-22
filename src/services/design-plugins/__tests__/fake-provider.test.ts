@@ -82,6 +82,8 @@ describe("fake design provider", () => {
     const a = await fake.resolve(ctx(), "abc");
     expect(await fake.resolve(ctx(), await fake.editorUrl(ctx(), a))).toEqual(a);
     expect(await fake.resolve(ctx(), (await fake.embedUrl!(ctx(), a))!)).toEqual(a);
+    const granted = await fake.embedUrl!(ctx(), a, "private-grant");
+    expect(await fake.resolve(ctx(), granted!)).toEqual(a);
     expect(await fake.resolve(ctx(), "https://fake-design.example/file/abc/")).toEqual(a);
     expect(await fake.resolve(ctx(), "https://fake-design.example/file/abc/edit/")).toEqual(a);
     const slashed = await fake.resolve(ctx(), "https://fake-design.example/frame/f%2F1/edit");

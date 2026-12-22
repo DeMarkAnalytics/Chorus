@@ -115,7 +115,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.read, "chorus_design_list_links", collectionToolConfig({
     description:
       "List design links on a proposal, a document or a whole project (give exactly one). Each link carries snapshot metadata " +
-      "(latestSnapshot, and pinnedSnapshot = the approved snapshot build tasks should follow) with imageUrl as a REST path to fetch " +
+      "(latestSnapshot and pinnedSnapshot). Both submission and approval pin snapshots. Check pinnedSnapshot.trigger === 'proposal_approve' before using the latest successful pin as approved. Use the imageUrl REST path to fetch " +
       "the image; bytes are never inline.",
     inputSchema: z.object({
       proposalUuid: z.string().uuid().optional().describe("Proposal UUID"),
