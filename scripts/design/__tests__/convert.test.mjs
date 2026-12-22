@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -107,6 +107,10 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", () => {
 
   it("fails when an image can't be read and isn't a known gap", async () => {
     const image = { type: "image", url: "nowhere.png", mode: "fill" };
+    await mkdir(join(root, "changed"), { recursive: true });
+    await writeFile(join(root, "changed/mapping.json"), "{}");
     await expect(convertChanged((d) => (d.children[1].fill = image))).rejects.toThrow(/images nowhere\.png/);
+    // Without it, upload.mjs can't send what the failed run left behind.
+    await expect(readFile(join(root, "changed/mapping.json"))).rejects.toThrow(/ENOENT/);
   }, 120_000);
 });

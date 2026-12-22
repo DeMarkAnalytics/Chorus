@@ -2,7 +2,7 @@
 // Converts docs/design.pen into one OpenPencil .fig per area plus the UI Kit. See README.md.
 import { fork } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,6 +63,9 @@ export async function convertDesign({ pen, map: mapPath, out, previousRevisionId
   const { areas, stale } = splitByArea(doc, map);
   assertOnlyModeThemes([...areas.values()].flat());
   await mkdir(out, { recursive: true });
+  // Written last. upload.mjs needs it, so files from a run that failed can't be uploaded.
+  const mappingPath = join(out, "mapping.json");
+  await rm(mappingPath, { force: true });
 
   const kitNodes = areas.get(KIT_AREA) ?? [];
   const components = kitNodes.filter((node) => node.reusable);
@@ -120,7 +123,7 @@ export async function convertDesign({ pen, map: mapPath, out, previousRevisionId
       ),
     ),
   };
-  await writeFile(join(out, "mapping.json"), `${JSON.stringify(mapping, null, 2)}\n`);
+  await writeFile(mappingPath, `${JSON.stringify(mapping, null, 2)}\n`);
   return { mapping, stale, seconds: (Date.now() - started) / 1000 };
 }
 

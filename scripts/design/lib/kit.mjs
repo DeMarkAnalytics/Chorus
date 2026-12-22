@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 
 import { headlessRenderNodes, fittedLayerRenderer } from "@open-pencil/core/io/formats/raster";
 import * as library from "@open-pencil/core/library";
-import { hasLayerOverride, recordInstanceOverride } from "@open-pencil/scene-graph/instances";
 import { reconcileVariableBindings } from "@open-pencil/scene-graph/variables";
 
 export const KIT_LIBRARY = { libraryId: "chorus-ui-kit", name: "UI Kit" };
@@ -81,51 +80,32 @@ export const encodeRevision = (revision) => JSON.stringify(library.encodeStoredL
 export const decodeRevision = (json) =>
   library.deserializeLibraryRevision(library.decodeStoredLibraryValue(JSON.parse(json)));
 
-/**
- * The .pen reader keeps an instance's own stroke width only on the paint. Unrecorded, the next sync
- * with the component resets it.
- */
-export function recordStrokeWidths(graph) {
-  for (const node of graph.nodes.values()) {
-    const weight = node.strokes[0]?.weight;
-    if (weight === undefined) continue;
-    if (node.strokeWeight !== weight) graph.updateNode(node.id, { strokeWeight: weight });
-    if (hasLayerOverride(graph, node, "strokes")) recordInstanceOverride(graph, node.id, ["strokeWeight"]);
-  }
-}
-
 const variantsOf = (graph, root) =>
   root.type === "COMPONENT_SET" ? graph.getChildren(root.id).filter((n) => n.type === "COMPONENT") : [root];
 
 const variantKey = (component) => JSON.stringify(Object.entries(component.componentPropertyValues).sort());
 
 /** Moves every instance of the local component `root` to the kit's component of the same name. */
-function useKitComponent(graph, revision, root) {
+function swapToKit(graph, revision, root) {
   const locals = variantsOf(graph, root).map((c) => ({ component: c, instances: graph.getInstances(c.id) }));
-  if (locals.every(({ instances }) => instances.length === 0)) return 0;
+  if (locals.every(({ instances }) => instances.length === 0)) return;
   const asset = revision.manifest.assets.find((a) => a.type === root.type && a.name === root.name);
   if (!asset) throw new Error(`The kit has no component named ${root.name}`);
   const { componentId, componentSetId } = library.materializeLibraryAsset(graph, revision, asset.key);
   const targets = variantsOf(graph, graph.getNode(componentSetId ?? componentId));
-  let swapped = 0;
   for (const { component, instances } of locals) {
     const target = targets.length === 1 ? targets[0] : targets.find((t) => variantKey(t) === variantKey(component));
     if (!target) throw new Error(`The kit's ${root.name} has no variant ${component.name}`);
-    for (const instance of instances) {
-      graph.swapInstanceComponent(instance.id, target.id, { keepName: true });
-      swapped += 1;
-    }
+    for (const instance of instances) graph.swapInstanceComponent(instance.id, target.id, { keepName: true });
   }
-  return swapped;
 }
 
 /** Points the area's instances and variable references at the kit, then removes the local copies. */
 export function linkToKit(graph, revision, kitRootIds) {
-  recordStrokeWidths(graph);
   const localCollections = [...graph.variableCollections.values()];
   const localVariables = [...graph.variables.values()];
   const roots = kitRootIds.map((id) => graph.getNode(id)).filter(Boolean);
-  const instances = roots.reduce((total, root) => total + useKitComponent(graph, revision, root), 0);
+  for (const root of roots) swapToKit(graph, revision, root);
 
   const kitVariables = new Map([...revision.graph.variables.values()].map((v) => [v.name, v.id]));
   const wanted = localVariables.map((variable) => {
@@ -156,5 +136,4 @@ export function linkToKit(graph, revision, kitRootIds) {
   reconcileVariableBindings(graph);
   // Importing variables alone does not subscribe the document, and it would never be offered an update.
   library.bindLibraryRevision(graph, revision);
-  return { instances };
 }

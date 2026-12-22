@@ -48,10 +48,8 @@ function assertColors(graph, original, theme) {
   const wrong = [];
   for (const name of Object.keys(original)) {
     for (const mode of collections[0].modes) {
-      let variable = variables.get(name);
-      while (variable?.valuesByMode[mode.modeId]?.aliasId)
-        variable = graph.variables.get(variable.valuesByMode[mode.modeId].aliasId);
-      const actual = variable?.valuesByMode[mode.modeId];
+      const variable = variables.get(name);
+      const actual = variable && graph.resolveVariable(variable.id, mode.modeId);
       const expected = original[name].type === "color" ? parseColor(raw(name, mode.name)) : raw(name, mode.name);
       const same =
         typeof expected === "object"
@@ -63,12 +61,12 @@ function assertColors(graph, original, theme) {
   if (wrong.length > 0) throw new Error(`Variables changed value: ${wrong.join(", ")}`);
 }
 
-const usesKit = (graph, node) => {
+/** The component an instance shows, or the set that component is a variant of. */
+function componentOf(graph, node) {
   const component = node.type === "INSTANCE" ? graph.getNode(node.componentId) : undefined;
   const parent = component && graph.getNode(component.parentId);
-  const source = parent?.type === "COMPONENT_SET" ? parent.librarySource : component?.librarySource;
-  return source?.identity.libraryId === KIT_LIBRARY.libraryId;
-};
+  return parent?.type === "COMPONENT_SET" ? parent : component;
+}
 
 /** Reads the written file back and checks it against what went in. */
 async function verify(job) {
@@ -92,22 +90,20 @@ async function verify(job) {
   const references = nodes.flatMap((node) => Object.values(node.boundVariables));
   const dangling = references.filter((id) => !graph.variables.has(id)).length;
   const local = job.kit ? 0 : references.filter((id) => !graph.variables.get(id)?.key).length;
-  const kitInstances = topLevel(graph)
-    .flatMap((top) => graph.flattenTree(top.id))
-    .filter(({ node }) => usesKit(graph, node) && job.kitComponentNames.includes(kitName(graph, node))).length;
+  const tops = topLevel(graph);
+  const descendants = tops.flatMap((top) => graph.flattenTree(top.id));
+  const kitInstances = descendants.filter(({ node }) => {
+    const component = componentOf(graph, node);
+    const fromKit = component?.librarySource?.identity.libraryId === KIT_LIBRARY.libraryId;
+    return fromKit && job.kitComponentNames.includes(component.name);
+  }).length;
   if (dangling + local > 0) throw new Error(`${dangling} variable references are broken and ${local} are local copies`);
   if (!job.kit && kitInstances !== job.instances)
     throw new Error(`${kitInstances} of ${job.instances} component instances use the kit`);
   if (!job.kit && !graph.enabledLibraries.get(KIT_LIBRARY.libraryId)?.enabled)
     throw new Error("The document does not use the kit, so it would never be offered an update");
-  const layers = topLevel(graph).reduce((total, top) => total + 1 + graph.flattenTree(top.id).length, 0);
+  const layers = tops.length + descendants.length;
   return { frames, layers, variables: graph.variables.size, variableReferences: references.length, kitInstances };
-}
-
-function kitName(graph, instance) {
-  const component = graph.getNode(instance.componentId);
-  const parent = graph.getNode(component.parentId);
-  return parent?.type === "COMPONENT_SET" ? parent.name : component.name;
 }
 
 async function convert(job) {
