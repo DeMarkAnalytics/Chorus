@@ -9,6 +9,7 @@ import { externalProviders } from "../index";
 import { postExternal } from "../outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type ExternalMessage, type SendRequest } from "../provider";
 import { createInboundRouter } from "../routing";
+import { InboundWorker } from "../worker";
 
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
@@ -415,6 +416,73 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
       expect(marker(row.content).approvalEligible).toBe(row.content.includes("> After"));
     }
     expect(await db.comment.count({ where: { companyUuid, targetUuid: other.uuid } })).toBe(0);
+  });
+
+  it("keeps a follow-up sent before the first answer informational even when drained later", async () => {
+    const thread = timestamp();
+    await receive("Riker: question", { ts: thread });
+    await queue.persist({ channel, ts: timestamp(), thread, originalAt: new Date(), user: slackUser,
+      text: "Before the answer", raw: {} });
+    await answer(riker.uuid);
+    await drainAdminRelays(provider, () => true);
+    await queue.drain(createInboundRouter(provider, 14 * 86_400_000), [], () => true);
+    const followUp = (await comments()).find(row => row.content.includes("> Before the answer"))!;
+    expect(followUp.content).toContain("@[Riker]");
+    expect(marker(followUp.content).approvalEligible).toBe(false);
+  });
+
+  it("holds a follow-up while delivery of its named DM root is backing off", async () => {
+    const thread = timestamp();
+    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    await queue.persist({ ...common, ts: thread, text: "Riker: question" });
+    await queue.persist({ ...common, ts: timestamp(), thread, text: "Follow-up" });
+    const handle = createInboundRouter(provider, 14 * 86_400_000);
+    await queue.drain((event, tx) => {
+      if (event.message.ts === thread) throw new Error("Transient root failure");
+      return handle(event, tx);
+    }, [], () => true);
+    expect(await comments()).toHaveLength(0);
+    await db.externalInboundEvent.updateMany({ where: { channel, ts: thread }, data: { retryAt: new Date(0) } });
+    await queue.drain(handle, [], () => true);
+    const rows = await comments();
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.content).toContain("@[Riker]");
+      expect(marker(row.content).approvalEligible).toBe(false);
+    }
+  });
+
+  it("replays both unanswered named threads on reconnect without granting approval", async () => {
+    const roots = [timestamp(), timestamp()];
+    for (const ts of roots) await receive("Riker: question", { ts });
+    const worker = new InboundWorker(queue, { user: slackUser, open: async () => ({ channel }) },
+      async request => {
+        const { thread } = request;
+        if (request.channel !== channel || !thread || !roots.includes(thread)) return { messages: [] };
+        return { messages: [{ channel, ts: timestamp(), thread, originalAt: new Date(),
+          text: "Offline " + thread, user: slackUser, raw: {} }] };
+      }, 14 * 86_400_000, () => createInboundRouter(provider, 14 * 86_400_000), () => true);
+    worker.setConnected(true);
+    await worker.tick();
+    const replies = (await comments()).filter(row => row.content.includes("> Offline"));
+    expect(replies).toHaveLength(2);
+    for (const row of replies) {
+      expect(row.content).toContain("@[Riker]");
+      expect(marker(row.content)).toMatchObject({ late: true, approvalEligible: false });
+    }
+  });
+
+  it("keeps the named recipient when another agent answers the same question", async () => {
+    const thread = timestamp();
+    await receive("Riker: check", { ts: thread });
+    const [question] = await comments();
+    await answer(bob.uuid, question.uuid);
+    await drainAdminRelays(provider, () => true);
+    await receive("Follow-up", { thread });
+    const followUp = (await comments()).find(row => row.content.includes("> Follow-up"))!;
+    expect(followUp.content).toContain("@[Bob]");
+    expect(followUp.content).toContain("@[Riker]");
+    expect(marker(followUp.content).approvalEligible).toBe(true);
   });
 
   it("does not revive a named question after the subscription window", async () => {

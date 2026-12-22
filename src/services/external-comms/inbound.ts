@@ -53,10 +53,9 @@ export class InboundQueue {
     });
   }
 
-  async subscribe(conversation: Subscription, transaction?: ExtendedTransactionClient): Promise<void> {
+  async subscribe(conversation: Subscription, transaction?: ExtendedTransactionClient, subscribedAt = new Date()): Promise<void> {
     const { route } = conversation;
     const key = { provider: this.provider, channel: conversation.channel, thread: conversation.thread };
-    const subscribedAt = new Date();
     const persist = async (tx: ExtendedTransactionClient) => {
       await tx.externalConversation.upsert({
         where: { provider_channel_thread: key },
@@ -197,6 +196,16 @@ export class InboundQueue {
                 SELECT 1
                 FROM jsonb_to_recordset(${JSON.stringify(excluded)}::jsonb) AS blocked(channel text, thread text)
                 WHERE blocked.channel = candidate."channel" AND blocked.thread = candidate."thread"
+              )
+              -- A top-level DM is queued under the empty thread. Its replies must also
+              -- wait for the root's routing transaction, including during retry backoff.
+              AND NOT EXISTS (
+                SELECT 1 FROM "ExternalInboundEvent" AS parent
+                WHERE candidate."thread" <> ''
+                  AND (candidate."message"->>'directMessage' = 'true' OR candidate."channel" LIKE 'D%')
+                  AND parent."provider" = candidate."provider" AND parent."channel" = candidate."channel"
+                  AND parent."ts" = candidate."thread" AND parent."thread" = ''
+                  AND parent."status" IN ('pending', 'failed')
               )
               AND NOT EXISTS (
                 SELECT 1 FROM "ExternalInboundEvent" AS earlier

@@ -3,7 +3,7 @@ import { storeExternalCommentInTx } from "@/services/comment.service";
 import { storeNotificationInTx } from "@/services/notification.service";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { isDm, recordQuestion } from "./admin-thread";
-import type { InboundDelivery, InboundHandler } from "./inbound";
+import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
 import type { ExternalChannelProvider, SubscriptionRoute } from "./provider";
 import { slackCompanyUuid, slackSettings } from "./slack-settings";
 
@@ -174,7 +174,7 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
   for (const subscription of subscriptions) {
     if (active(subscription.subscribedAt) || active(conversation?.lastActivityAt)) routes.push(subscription);
   }
-  const question = !root && !routes.length && isDm(message) && message.user
+  const question = !root && isDm(message) && message.user
     ? await db.externalInboundEvent.findUnique({
       where: {
         provider_channel_ts: { provider, channel, ts: thread }, status: "delivered", thread: "",
@@ -182,6 +182,16 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
       },
       select: { originalAt: true, commentUuids: true },
     }) : null;
+  // A queued or replayed follow-up can predate the subscription we see at drain time.
+  // Only a linked answer already present in Slack when admin wrote can confer approval.
+  let answered = false;
+  if (question && routes.length) {
+    answered = !!await db.externalPost.findFirst({
+      where: { ...where, companyUuid, ts: { lt: message.ts },
+        OR: routes.map(({ agentUuid, entityType, entityUuid }) => ({ agentUuid, entityType, entityUuid })) },
+      select: { ts: true },
+    });
+  }
   if (question?.commentUuids.length && (active(question.originalAt) || active(conversation?.lastActivityAt))) {
     routes.push(...await questionRoutes(db, companyUuid, question.commentUuids));
   }
@@ -220,7 +230,7 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
     expired: !routes.length && Boolean((root?.entityType && root.entityUuid) || subscriptions.length || question),
     groups: [...grouped.entries()]
       .filter(([, group]) => group.agents.length > 0)
-      .map(([key, group]) => ({ ...group, approvalTarget: rootEntity ? key === rootEntity : !question && !routeLookupFailed && grouped.size === 1 })),
+      .map(([key, group]) => ({ ...group, approvalTarget: rootEntity ? key === rootEntity : (!question || answered) && !routeLookupFailed && grouped.size === 1 })),
   };
 }
 
@@ -279,7 +289,13 @@ async function storeDelivery(db: Db, event: InboundDelivery, target: Target, age
       actorType: "agent", actorUuid: actor.uuid,
     })) });
   }
-  if (info.adminMapped) {
+  if (info.adminMapped && isDm(event.message) && agents.length) {
+    if (!event.message.thread) {
+      // Replay unanswered threads on reconnect without creating an approval-bearing route.
+      await new InboundQueue(event.provider).subscribe({
+        channel: event.message.channel, thread: event.message.ts,
+      }, db, event.message.originalAt);
+    }
     for (const agent of agents) {
       await recordQuestion(db, event, { companyUuid, agentUuid: agent.uuid, entityType: targetType, entityUuid: targetUuid });
     }

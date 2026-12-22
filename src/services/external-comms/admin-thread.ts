@@ -15,7 +15,7 @@ export async function recordQuestion(db: ExtendedTransactionClient, event: Inbou
   const { provider, message, receivedAt } = event;
   const { channel, thread, ts, user } = message;
   const { companyUuid, agentUuid, entityType, entityUuid } = route;
-  if (!user || !isDm(message)) return;
+  if (!user) return;
   await db.$executeRaw`
     INSERT INTO "ExternalAdminThread"
       ("provider", "channel", "companyUuid", "agentUuid", "entityType", "entityUuid", "thread", "questionTs", "externalUser", "lastSentAt")
