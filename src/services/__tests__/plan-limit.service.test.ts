@@ -208,6 +208,7 @@ describe("latestPlanLimitSamples / recentClientTypes", () => {
     expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
     const [strings, ...values] = mockPrisma.$queryRaw.mock.calls[0];
     expect(strings.join("?")).toContain('DISTINCT ON ("agentUuid", "credentialKey", "window")');
+    expect(strings.join("?")).toContain('"observedAt" >= ?');
     expect(values).toEqual([companyUuid, ["a", "b"], at(24 * H)]);
   });
 
