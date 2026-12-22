@@ -3,7 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, TransactionClient } from "@/lib/prisma";
-import { completionPatch } from "./task-completion";
+import { completionPatch, FINISHED_TASK_STATUSES } from "./task-completion";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
@@ -920,13 +920,13 @@ export async function updateTask(
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
       // Like creating one. This also stops a page that has not shown the close yet.
-      if (current?.isDesign && current.status === "closed" && data.status !== "closed") {
+      if (current?.isDesign && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(data.status)) {
         const proposal = current.proposalUuid && await tx.proposal.findFirst({
           where: { uuid: current.proposalUuid, companyUuid: anchor.companyUuid },
           select: { status: true },
         });
         if (!proposal || proposal.status === "closed") {
-          throw new ApiError("INVALID_STATUS_TRANSITION", "This design task stays closed because its proposal is closed or deleted", 400);
+          throw new ApiError("INVALID_STATUS_TRANSITION", "This design task stays finished because its proposal is closed or deleted", 400);
         }
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };

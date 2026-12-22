@@ -16,6 +16,8 @@ import { assertNoOpenRound } from "./question-round-gate";
 import { accessibleProjectUuids } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
+import { ApiError } from "@/lib/api-handler";
+import { isPrismaNotFound } from "@/lib/errors";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
 import {
@@ -957,9 +959,9 @@ export async function approveProposal(
 
   // Start transaction
   const { updatedProposal, materializedTasks, materializedDocuments } = await prisma.$transaction(async (tx) => {
-    // 1. Update Proposal status
+    // 1. Update Proposal status. Callers check for pending before this lock, so the row must still be pending.
     const updated = await tx.proposal.update({
-      where: { uuid: proposalUuid },
+      where: { uuid: proposalUuid, status: "pending" },
       data: {
         status: "approved",
         reviewedByUuid,
@@ -969,6 +971,9 @@ export async function approveProposal(
       include: {
         project: { select: { uuid: true, name: true } },
       },
+    }).catch((error: unknown) => {
+      if (!isPrismaNotFound(error)) throw error;
+      throw new ApiError("CONFLICT", "Proposal is no longer pending review. Refresh and try again.", 409);
     });
 
     // Uses the row just locked, so the proposal stays in the project that is checked until the commit.

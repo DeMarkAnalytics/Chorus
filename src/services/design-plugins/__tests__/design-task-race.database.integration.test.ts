@@ -12,7 +12,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 import { updateTaskStatusAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
-import { closeProposal, deleteProposal, revokeProposal } from "@/services/proposal.service";
+import { approveProposal, closeProposal, deleteProposal, revokeProposal } from "@/services/proposal.service";
 import { createTaskInTx } from "@/services/task.service";
 import { createWorld, mcpTools, type World } from "./design-database-kit";
 
@@ -127,6 +127,29 @@ describe.skipIf(!url)("a design task while its proposal closes", () => {
     await end();
     expect(await callers[from](to)).toMatchObject({ success: false });
     expect(await stored()).toEqual(closed);
+  });
+
+  it.each(["close", "delete"])("keeps a done design task done after the %s", async (action) => {
+    const { uuid, end, board, stored } = await startedDesignTask(action);
+    await db.task.update({ where: { uuid }, data: { status: "done", completedAt: new Date() } });
+    await end();
+    for (const column of ["todo", "in_progress", "to_verify"]) expect(await board(column)).toMatchObject({ success: false });
+    expect((await stored()).status).toBe("done");
+  });
+
+  it("refuses an approval that waited for the close", async () => {
+    const w = await createWorld(db);
+    companies.push(w.companyUuid);
+    const proposalUuid = await w.newProposal([], { status: "pending" });
+    let approving: Promise<unknown> | undefined;
+    await db.$transaction(async (tx) => {
+      await tx.proposal.update({ where: { uuid: proposalUuid }, data: { status: "closed" } });
+      approving = approveProposal(proposalUuid, w.companyUuid, w.person.actorUuid).catch((error: unknown) => error);
+      await vi.waitFor(async () => expect(await waitingOnLock()).toBe(1), { timeout: 2_000 });
+    }, { timeout: 15_000 });
+    expect(await approving).toMatchObject({ code: "CONFLICT", status: 409 });
+    expect((await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } })).status).toBe("closed");
+    expect(await db.task.count({ where: { proposalUuid } })).toBe(0);
   });
 
   it.each([["ordinary", { isDesign: false }], ["design", { status: "pending" }]])("still lets a person reopen a closed %s task", async (kind, change) => {
