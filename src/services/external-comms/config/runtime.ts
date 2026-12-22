@@ -1,4 +1,4 @@
-import type { FieldErrors } from "./schema";
+import type { FieldProblems, Problem } from "./problems";
 
 // A prepared change: nothing is swapped until commit(); discard() abandons it.
 export interface PreparedReload {
@@ -12,8 +12,8 @@ export interface ProviderConfigRuntime {
 }
 
 export class ConfigReloadError extends Error {
-  constructor(message: string, readonly fieldErrors: FieldErrors = {}) {
-    super(message);
+  constructor(readonly problem: Problem, readonly fields: FieldProblems = {}) {
+    super(problem.message);
     this.name = "ConfigReloadError";
   }
 }

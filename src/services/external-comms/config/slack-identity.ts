@@ -1,5 +1,6 @@
 import type { prisma } from "@/lib/prisma";
 import type { TableField } from "./schema";
+import { slackProblem } from "./slack-config";
 
 type Db = Pick<typeof prisma, "externalUserIdentity" | "user">;
 const PROVIDER = "slack";
@@ -18,13 +19,13 @@ export const slackIdentityTable: TableField = {
   async validate(companyUuid, value, db) {
     const map = value as Record<string, string>;
     const users = Object.values(map).map(uuid => uuid.toLowerCase());
-    if (new Set(users).size !== users.length) return "Each user can map to only one Slack ID";
+    if (new Set(users).size !== users.length) return slackProblem("userMappedTwice");
     const active = await (db as Db).user.findMany({
       where: { ...mappableUsers(companyUuid), uuid: { in: users } }, select: { uuid: true },
     });
     const known = new Set(active.map(user => user.uuid));
     const missing = Object.entries(map).find(([, uuid]) => !known.has(uuid.toLowerCase()));
-    return missing ? `User ${missing[1]} is not an active user in this workspace` : undefined;
+    return missing ? slackProblem("userInactive", { user: missing[1] }) : undefined;
   },
   async write(companyUuid, value, db) {
     const wanted = Object.entries(value as Record<string, string>).map(([externalUser, userUuid]) => ({ externalUser, userUuid: userUuid.toLowerCase() }));

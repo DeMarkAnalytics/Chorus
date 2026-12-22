@@ -1,3 +1,5 @@
+import { configProblem, type FieldProblems, type Problem } from "./problems";
+
 // Provider-declared settings: a provider exports a field list and the config API, validation and UI all derive from it.
 export type FieldType = "bool" | "string" | "number" | "duration" | "map" | "secret";
 
@@ -20,7 +22,8 @@ export interface ConfigField {
   max?: number;
   integer?: boolean;
   pattern?: RegExp;
-  patternHint?: string;
+  // Reported when `pattern` or `keyPattern` does not match.
+  patternProblem?: Problem;
   keyPattern?: RegExp;
   valuePattern?: RegExp;
   // The value lives in a provider-owned table (see `ProviderConfigDeclaration.tables`), not the config row.
@@ -33,7 +36,6 @@ export const MAX_STRING_LENGTH = 512;
 export const MAX_MAP_ENTRIES = 500;
 
 export type FieldSource = "env" | "stored" | "default";
-export type FieldErrors = Record<string, string>;
 
 function isMissingEnv(raw: string | undefined): raw is undefined | "" {
   return raw === undefined || raw.trim() === "";
@@ -53,34 +55,34 @@ export function envOverride(field: ConfigField, env: NodeJS.ProcessEnv = process
   return field.envVar && !isMissingEnv(raw) ? { value: envValue(field, raw) } : undefined;
 }
 
-// Returns an error message, or undefined when `value` is acceptable for `field`.
-export function validateField(field: ConfigField, value: unknown): string | undefined {
+// Returns the problem, or undefined when `value` is acceptable for `field`.
+export function validateField(field: ConfigField, value: unknown): Problem | undefined {
   switch (field.type) {
     case "bool":
-      return typeof value === "boolean" ? undefined : "Must be true or false";
+      return typeof value === "boolean" ? undefined : configProblem("notBoolean");
     case "string":
     case "secret":
-      if (typeof value !== "string") return "Must be a string";
-      if (value.length > (field.maxLength ?? MAX_STRING_LENGTH)) return `Must be at most ${field.maxLength ?? MAX_STRING_LENGTH} characters`;
-      if (field.type === "secret" && value.trim() === "") return "Must not be empty";
-      return field.pattern && value !== "" && !field.pattern.test(value) ? field.patternHint ?? "Invalid format" : undefined;
+      if (typeof value !== "string") return configProblem("notString");
+      if (value.length > (field.maxLength ?? MAX_STRING_LENGTH)) return configProblem("tooLong", { max: field.maxLength ?? MAX_STRING_LENGTH });
+      if (field.type === "secret" && value.trim() === "") return configProblem("empty");
+      return field.pattern && value !== "" && !field.pattern.test(value) ? field.patternProblem ?? configProblem("invalidFormat") : undefined;
     case "number":
     case "duration": {
-      if (typeof value !== "number" || !Number.isFinite(value)) return "Must be a number";
-      if ((field.integer || field.type === "duration") && !Number.isInteger(value)) return "Must be a whole number";
-      if (field.min !== undefined && value < field.min) return `Must be at least ${field.min}`;
-      if (field.max !== undefined && value > field.max) return `Must be at most ${field.max}`;
+      if (typeof value !== "number" || !Number.isFinite(value)) return configProblem("notNumber");
+      if ((field.integer || field.type === "duration") && !Number.isInteger(value)) return configProblem("wholeNumber");
+      if (field.min !== undefined && value < field.min) return configProblem("tooSmall", { min: field.min });
+      if (field.max !== undefined && value > field.max) return configProblem("tooLarge", { max: field.max });
       return undefined;
     }
     case "map": {
-      if (typeof value !== "object" || value === null || Array.isArray(value)) return "Must be an object";
-      if (Object.keys(value).length > MAX_MAP_ENTRIES) return `Must have at most ${MAX_MAP_ENTRIES} entries`;
+      if (typeof value !== "object" || value === null || Array.isArray(value)) return configProblem("notObject");
+      if (Object.keys(value).length > MAX_MAP_ENTRIES) return configProblem("tooManyEntries", { max: MAX_MAP_ENTRIES });
       for (const [key, entry] of Object.entries(value)) {
         // Never echo a rejected key: a token pasted here by mistake would reach the response and the logs.
-        if (key.length > MAX_STRING_LENGTH) return "Key is too long";
-        if (field.keyPattern && !field.keyPattern.test(key)) return field.patternHint ?? "Invalid key";
-        if (typeof entry !== "string") return `Value for ${key} must be a string`;
-        if (field.valuePattern && !field.valuePattern.test(entry)) return `Invalid value for ${key}`;
+        if (key.length > MAX_STRING_LENGTH) return configProblem("keyTooLong");
+        if (field.keyPattern && !field.keyPattern.test(key)) return field.patternProblem ?? configProblem("invalidKey");
+        if (typeof entry !== "string") return configProblem("valueNotString", { key });
+        if (field.valuePattern && !field.valuePattern.test(entry)) return configProblem("invalidValue", { key });
       }
       return undefined;
     }
@@ -91,7 +93,7 @@ export interface ProviderConfigDeclaration {
   id: string;
   fields: ConfigField[];
   // Cross-field checks on the effective config (env + stored + defaults).
-  validate?(values: Record<string, unknown>): FieldErrors;
+  validate?(values: Record<string, unknown>): FieldProblems;
   // Read/write hooks for `table` fields, so existing rows stay the single source of truth.
   tables?: Record<string, TableField>;
   // Company the provider is bound to (env or what it already serves); undefined while unbound.
@@ -99,14 +101,14 @@ export interface ProviderConfigDeclaration {
   // Whether the running provider has a live connection. Only asked while its `enabled` bool field is true.
   isConnected?(): Promise<boolean>;
   // Async checks on the fields being written, e.g. that referenced entities belong to the saving company.
-  checkWrites?(companyUuid: string, written: Record<string, unknown>, db: unknown): Promise<FieldErrors>;
+  checkWrites?(companyUuid: string, written: Record<string, unknown>, db: unknown): Promise<FieldProblems>;
 }
 
 export interface TableField {
   read(companyUuid: string, db: unknown): Promise<unknown>;
   write(companyUuid: string, value: unknown, db: unknown): Promise<void>;
   // Async checks that need the database (e.g. that mapped users exist).
-  validate?(companyUuid: string, value: unknown, db: unknown): Promise<string | undefined>;
+  validate?(companyUuid: string, value: unknown, db: unknown): Promise<Problem | undefined>;
 }
 
 export interface StoredConfig {
@@ -138,16 +140,16 @@ export function effectiveValues(resolved: ResolvedField[]): Record<string, unkno
   return Object.fromEntries(resolved.map(({ field, value }) => [field.key, value]));
 }
 
-// Per-field errors for the whole effective config. Unset optional fields pass; the declaration's cross-field check decides what is required.
-export function validateResolved(declaration: ProviderConfigDeclaration, resolved: ResolvedField[]): FieldErrors {
-  const errors: FieldErrors = {};
+// Per-field problems for the whole effective config. Unset optional fields pass; the declaration's cross-field check decides what is required.
+export function validateResolved(declaration: ProviderConfigDeclaration, resolved: ResolvedField[]): FieldProblems {
+  const problems: FieldProblems = {};
   for (const { field, value, isSet } of resolved) {
     if (!isSet || value === UNREADABLE) continue;
-    const message = validateField(field, value);
-    if (message) errors[field.key] = message;
+    const problem = validateField(field, value);
+    if (problem) problems[field.key] = problem;
   }
-  // Cross-field checks always run, so a per-field error cannot hide them; a field's own error wins.
-  return { ...declaration.validate?.(effectiveValues(resolved)), ...errors };
+  // Cross-field checks always run, so a per-field problem cannot hide them; a field's own problem wins.
+  return { ...declaration.validate?.(effectiveValues(resolved)), ...problems };
 }
 
 export interface FieldView extends Pick<ConfigField, "section" | "envVar" | "mapValue" | "min" | "max"> {
