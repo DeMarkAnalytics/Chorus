@@ -15,8 +15,9 @@ export function* walk(nodes, { overrides = true } = {}) {
 const label = (node) => `${node.id} (${node.name ?? node.type})`;
 
 /** A component's name as OpenPencil makes a library key of it. Updates pair components by that key. */
-const assetKey = (name) =>
-  name.trim().toLowerCase().replace(/[^a-z0-9._:/-]+/g, "-").replace(/^[^a-z0-9]+|-+$/g, "");
+const assetKey = ({ name, type }) =>
+  (name ?? type).trim().toLowerCase().replace(/[^a-z0-9._:/-]+/g, "-").replace(/^[^a-z0-9]+|-+$/g, "").slice(0, 240) ||
+  "component";
 
 /** Splits the top-level items by area. Throws unless the map places every one of them. */
 export function splitByArea(doc, map) {
@@ -38,11 +39,13 @@ export function splitByArea(doc, map) {
   const kit = (areas.get(KIT_AREA) ?? []).filter((node) => node.reusable);
   const keys = new Map();
   for (const node of kit) {
-    const same = keys.get(assetKey(node.name));
+    const key = assetKey(node);
+    const same = keys.get(key);
     if (same) problems.push(`${label(node)} and ${label(same)} have the same name to a library, which ignores case and punctuation`);
-    else keys.set(assetKey(node.name), node);
+    else keys.set(key, node);
   }
-  const components = new Set(kit.flatMap((node) => (node.type === "variants" ? [node, ...node.children] : [node])));
+  const variantsOf = (node) => (node.type === "variants" ? (node.children ?? []).filter((child) => child.reusable) : []);
+  const components = new Set(kit.flatMap((node) => [node, ...variantsOf(node)]));
   const kitIds = new Set([...components].map((node) => node.id));
   for (const nodes of areas.values()) {
     for (const node of nodes) {

@@ -53,15 +53,35 @@ describe("splitByArea", () => {
     expect(() => splitByArea(twice, map({ chip2: { area: "ui-kit", action: "move" } }))).toThrow(/chip2 .* and chip \(Chip\) have the same name/);
   });
 
-  it.each(["main", "ui-kit"])("fails when a component sits inside a frame in %s", (area) => {
-    const nested = { id: "home", name: "Home", type: "frame", children: [{ id: "card", name: "Card", type: "frame", reusable: true }] };
+  it("treats names without Latin letters as the same, and falls back to the layer type", () => {
+    const named = (id, name) => ({ id, type: "frame", reusable: true, ...(name && { name }) });
+    const inKit = { area: "ui-kit", action: "move" };
+    const split = (...nodes) => () => splitByArea({ children: nodes }, map({ a: inKit, b: inKit }));
+    expect(split(named("a", "按钮"), named("b", "Component"))).toThrow(/same name/);
+    expect(split(named("a"), named("b", "Frame"))).toThrow(/same name/);
+    expect(split(named("a"), named("b", "Chip"))).not.toThrow();
+  });
+
+  const card = { id: "card", name: "Card", type: "frame", reusable: true };
+  it.each([
+    ["a screen", "main", { type: "frame", children: [card] }],
+    ["a plain kit frame", "ui-kit", { type: "frame", children: [card] }],
+    ["another component", "ui-kit", { type: "frame", reusable: true, children: [card] }],
+    ["a variant", "ui-kit", { type: "variants", reusable: true, children: [{ id: "v", type: "frame", reusable: true, children: [card] }] }],
+  ])("fails when a component sits inside %s", (_, area, node) => {
+    const nested = { id: "home", name: "Home", ...node };
     expect(() => splitByArea({ children: [doc.children[0], nested] }, map({ home: { area, action: "move" } }))).toThrow(/card \(Card\) is a component/);
   });
 
-  it("accepts the variants of a kit component", () => {
-    const set = { id: "set", name: "Set", type: "variants", reusable: true, children: [{ id: "v1", name: "One", type: "frame", reusable: true }] };
+  it("accepts a use of a variant only while that variant is a component", () => {
     const home = { id: "home", type: "frame", children: [{ id: "i", type: "ref", ref: "v1" }] };
-    expect(() => splitByArea({ children: [set, home] }, map({ set: { area: "ui-kit", action: "move" } }))).not.toThrow();
+    const split = (children) => () => {
+      const set = { id: "set", name: "Set", type: "variants", reusable: true, children };
+      return splitByArea({ children: [set, home] }, map({ set: { area: "ui-kit", action: "move" } }));
+    };
+    expect(split([{ id: "v1", name: "One", type: "frame", reusable: true }])).not.toThrow();
+    expect(split([{ id: "v1", name: "One", type: "frame" }])).toThrow(/uses component v1, which is not in the kit/);
+    expect(split(undefined)).toThrow(/uses component v1/);
   });
 
   it("does not take a frame named like an object property as mapped", () => {
