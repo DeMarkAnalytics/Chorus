@@ -1,6 +1,6 @@
 // Canvas drawing for the iso scene. Everything draws in CSS px; the caller scales the context by the device pixel ratio.
 
-import { drawContactShadow, floorAssetId, footprintRadii, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
+import { drawContactShadow, floorAssetId, footprintRadii, clipGraphemes, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
 import type { IsoLayout } from "@/lib/iso/layout";
 import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
@@ -35,7 +35,10 @@ export interface Assets {
   actors: AssetProvider;
 }
 
-const tagText = (name: string): string => (name.length > LABEL_MAX_CHARS ? `${name.slice(0, LABEL_MAX_CHARS - 1)}…` : name);
+const tagText = (name: string): string => {
+  const clipped = clipGraphemes(name, LABEL_MAX_CHARS);
+  return clipped === name ? name : `${clipGraphemes(name, LABEL_MAX_CHARS - 1)}…`;
+};
 
 /** Scene scale: CSS px per art px at DPR 1. */
 const sceneScale = (view: SceneView): number => view.camera.pxPerM / PX_PER_M;

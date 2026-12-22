@@ -5,6 +5,7 @@ import { DEFAULT_CAMERA, PX_PER_M, type Camera } from "@/lib/iso/projection";
 import { CHARCOAL, parseHex, shade, type Rgb } from "@/lib/iso/assets/color";
 import { drawPrism, type Prism } from "@/lib/iso/assets/draw";
 import { Lru } from "@/lib/iso/assets/lru";
+import { clipGraphemes } from "@/lib/iso/assets/text";
 import { MOVES, type Facing8 } from "@/lib/iso/path";
 import type { AssetOptions, AssetProvider, CanvasFactory, Facing, Sprite } from "@/lib/iso/assets/types";
 
@@ -168,7 +169,7 @@ export class PlaceholderProvider implements AssetProvider {
   get(id: string, facing: Facing, dpr: number, opts: AssetOptions = {}): Sprite {
     const d = snapDpr(dpr);
     const kind = baseAssetId(id);
-    if (kind === "nametag") return this.tag((opts.label ?? "").slice(0, MAX_LABEL), d);
+    if (kind === "nametag") return this.tag(clipGraphemes(opts.label ?? "", MAX_LABEL), d);
     if (kind === "character") {
       const tint = parseHex(opts.tint, DEFAULT_TINT);
       // A prop facing on a character draws as "s" (toward the camera).

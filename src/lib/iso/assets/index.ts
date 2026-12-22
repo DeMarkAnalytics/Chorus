@@ -50,3 +50,4 @@ export function createAssetProvider(options: CreateAssetProviderOptions = {}): I
   const provider = new ManifestProvider({ manifestUrl: DEFAULT_MANIFEST_URL, ...m, fallback: placeholder });
   return { provider, ready: provider.load() };
 }
+export { clipGraphemes } from "@/lib/iso/assets/text";
