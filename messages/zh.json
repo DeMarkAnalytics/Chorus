@@ -3267,7 +3267,7 @@
       "noChanges": "请提供要更改的字段",
       "conflict": "保存时配置已被更改；请刷新后重试",
       "envOverride": "有字段由环境变量设置，无法在此更改",
-      "secretsUnavailable": "CHORUS_SECRETS_KEY 未设置，因此无法保存密钥",
+      "secretsUnavailable": "CHORUS_SECRETS_KEY 未设置，因此无法保存机密信息",
       "invalidConfig": "配置无效",
       "unknownField": "未知字段",
       "notBoolean": "必须为 true 或 false",
@@ -3287,7 +3287,7 @@
       "valueNotString": "{key} 的值必须为字符串",
       "invalidValue": "{key} 的值无效",
       "envSet": "由环境变量 {name} 设置；请在部署环境中更改",
-      "secretsKey": "CHORUS_SECRETS_KEY 未设置",
+      "secretsKeyMissing": "CHORUS_SECRETS_KEY 未设置",
       "slack": {
         "required": "启用 Slack 时必填",
         "retryOrder": "不得小于最小重试延迟",

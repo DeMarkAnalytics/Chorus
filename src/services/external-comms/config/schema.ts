@@ -78,11 +78,11 @@ export function validateField(field: ConfigField, value: unknown): Problem | und
       if (typeof value !== "object" || value === null || Array.isArray(value)) return configProblem("notObject");
       if (Object.keys(value).length > MAX_MAP_ENTRIES) return configProblem("tooManyEntries", { max: MAX_MAP_ENTRIES });
       for (const [key, entry] of Object.entries(value)) {
-        // Never echo a rejected key: a token pasted here by mistake would reach the response and the logs.
+        // Never echo a rejected or unchecked key: a token pasted here by mistake would reach the response and the logs.
         if (key.length > MAX_STRING_LENGTH) return configProblem("keyTooLong");
         if (field.keyPattern && !field.keyPattern.test(key)) return field.patternProblem ?? configProblem("invalidKey");
-        if (typeof entry !== "string") return configProblem("valueNotString", { key });
-        if (field.valuePattern && !field.valuePattern.test(entry)) return configProblem("invalidValue", { key });
+        if (typeof entry !== "string") return field.keyPattern ? configProblem("valueNotString", { key }) : configProblem("notString");
+        if (field.valuePattern && !field.valuePattern.test(entry)) return field.keyPattern ? configProblem("invalidValue", { key }) : configProblem("invalidFormat");
       }
       return undefined;
     }

@@ -61,7 +61,7 @@ export const configProblem = defineProblems("", {
   valueNotString: "Value for {key} must be a string",
   invalidValue: "Invalid value for {key}",
   envSet: "Set by the {name} environment variable; change it in the deployment environment",
-  secretsKey: "CHORUS_SECRETS_KEY is not set",
+  secretsKeyMissing: "CHORUS_SECRETS_KEY is not set",
 });
 
 const ref = ({ code, params }: Problem): ProblemRef => ({ code, ...(params && { params }) });

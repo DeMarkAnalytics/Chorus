@@ -1232,11 +1232,11 @@ must be a task or idea in the saving workspace.
 - **Errors**: `error.code` and the English `error.message` are unchanged. Every error the config endpoints raise also has
   `error.details.problem`, `{"code", "params"?}`. Errors about fields have `error.details.errors` (field key to English message)
   and `error.details.problems` (the same keys to `{"code", "params"?}`). Match on codes, not on messages, and show the message for a code you
-  do not know. Unexpected server errors (500) have only `error.code`. No code or parameter contains a rejected key or token.
+  do not know. Codes and parameter names are stable. Unexpected server errors (500) have no `error.details`. No code or parameter contains a rejected key or token.
   - Whole request: `unauthenticated`, `adminRequired`, `notAvailable` (not bound to this workspace), `unknownProvider`, `invalidJson`, `noChanges`,
     `conflict`, `envOverride`, `secretsUnavailable`, `invalidConfig`, `unknownField`, and the Slack token codes below.
   - Fields: `notBoolean`, `notString`, `notNumber`, `notObject`, `emptyObject`, `empty`, `invalidFormat`, `invalidKey`, `wholeNumber`, `keyTooLong`,
-    `unknownField`, `secretsKey`, `tooLong` (`max`), `tooSmall` (`min`), `tooLarge` (`max`), `tooManyEntries` (`max`), `valueNotString` (`key`),
+    `unknownField`, `secretsKeyMissing`, `tooLong` (`max`), `tooSmall` (`min`), `tooLarge` (`max`), `tooManyEntries` (`max`), `valueNotString` (`key`),
     `invalidValue` (`key`), `envSet` (`name`, the env var). Duration bounds are in milliseconds.
   - Slack: `slack.required`, `slack.retryOrder`, `slack.memberFormat`, `slack.entityFormat`, `slack.entityMissing`, `slack.botTokenFormat`,
     `slack.appTokenFormat`, `slack.botTokenRejected`, `slack.appTokenRejected`, `slack.unreachable`, `slack.userMappedTwice`, `slack.userInactive` (`user`).

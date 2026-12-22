@@ -78,6 +78,7 @@ import { ConfigReloadError } from "../runtime";
 import { slackCompanyUuid, slackSettings, resetSlackSettings } from "../../slack-settings";
 import { loadSlackSettings } from "../service";
 import { SocketWatchdog } from "../../watchdog";
+import { validateField } from "../schema";
 import { SLACK_FIELDS, slackProblem } from "../slack-config";
 
 const KEY = randomBytes(32).toString("base64");
@@ -647,7 +648,7 @@ describe("problem codes", () => {
       problem: { code: "envOverride" }, fields: { enabled: { code: "envSet", params: { name: "EXTERNAL_COMMS_SLACK_ENABLED" } } },
     });
     vi.stubEnv("CHORUS_SECRETS_KEY", undefined);
-    expect(await problems(await put({ botToken: BOT }))).toEqual({ problem: { code: "secretsUnavailable" }, fields: { botToken: { code: "secretsKey" } } });
+    expect(await problems(await put({ botToken: BOT }))).toEqual({ problem: { code: "secretsUnavailable" }, fields: { botToken: { code: "secretsKeyMissing" } } });
 
     mocks.served = "other";
     expect(await problems(await get())).toEqual({ problem: { code: "notAvailable" } });
@@ -684,6 +685,11 @@ describe("problem codes", () => {
     }
   });
 
+  it("does not name a map key that no pattern has accepted", () => {
+    const map = { key: "map", type: "map", labelKey: "", helpKey: "", valuePattern: /^ok$/ } as const;
+    for (const entry of [1, "bad"]) expect(JSON.stringify(validateField(map, { [BOT]: entry }))).not.toContain(BOT);
+  });
+
   // Codes can only be made by defineProblems, which records them, so this covers every code the API can return.
   it.each(Object.entries({ en, zh, ja, ko }))("has a string for every code in %s", (locale, messages) => {
     expect(problemTemplates.size).toBeGreaterThan(30);
@@ -692,6 +698,8 @@ describe("problem codes", () => {
       const names = [...template.matchAll(/\{(\w+)\}/g)].map(match => match[1]);
       const text = t(`serverErrors.${code}`, Object.fromEntries(names.map(name => [name, `<${name}>`])));
       for (const name of names) expect(text, code).toContain(`<${name}>`);
+      // Callers may match the English text, so rewording a template has to be deliberate.
+      if (locale === "en") expect(text, code).toBe(template.replace(/\{(\w+)\}/g, "<$1>"));
     }
   });
 });

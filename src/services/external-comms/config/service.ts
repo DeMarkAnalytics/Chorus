@@ -3,7 +3,7 @@ import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { CHORUS_SECRETS_KEY_ENV, decryptSecret, encryptSecret, getSecretBoxStatus, secretAad } from "@/lib/secret-box";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
-import { isWorkspaceAdmin } from "@/services/design-plugins/permissions";
+import { requireWorkspaceAdmin } from "@/services/design-plugins/permissions";
 import type { AuthContext } from "@/types/auth";
 import { configProblem, problemDetails, type FieldProblems, type Problem } from "./problems";
 import { getConfigRuntime, ConfigReloadError } from "./runtime";
@@ -49,7 +49,7 @@ function failure(status: number, code: string, problem: Problem, fields?: FieldP
 const conflict = () => failure(409, "CONFLICT", configProblem("conflict"));
 
 function requireAdmin(auth: AuthContext): void {
-  if (!isWorkspaceAdmin(auth)) throw failure(403, "FORBIDDEN", configProblem("adminRequired"));
+  requireWorkspaceAdmin(auth, problemDetails(configProblem("adminRequired")));
 }
 
 function declaration(provider: string): ProviderConfigDeclaration {
@@ -193,7 +193,7 @@ async function applyUpdate(auth: AuthContext, provider: string, decl: ProviderCo
   const writesSecret = Object.entries(patch).filter(([key, value]) => known.get(key)!.type === "secret" && value !== null);
   if (writesSecret.length && !getSecretBoxStatus(CHORUS_SECRETS_KEY_ENV).available) {
     throw failure(409, "SECRETS_UNAVAILABLE", configProblem("secretsUnavailable"),
-      Object.fromEntries(writesSecret.map(([key]) => [key, configProblem("secretsKey")])));
+      Object.fromEntries(writesSecret.map(([key]) => [key, configProblem("secretsKeyMissing")])));
   }
 
   const nextValues = { ...current.values };
