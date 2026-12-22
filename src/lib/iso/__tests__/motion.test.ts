@@ -54,6 +54,15 @@ describe("IsoMotion", () => {
     expect(m.walking).toBe(false);
   });
 
+  it("holds the start of a walk when the frame clock reads a little before the walk began", () => {
+    const m = new IsoMotion();
+    const from = slot("workstation", 4);
+    m.update([from], nav, 0, false);
+    m.update([slot("arcade", 4)], nav, 100, false);
+    const early = pose(m, 90);
+    expect(early).toMatchObject({ ...at(from), walking: true });
+  });
+
   it("alternates the step on the step interval", () => {
     const m = new IsoMotion();
     m.update([slot("workstation", 4)], nav, 0, false);

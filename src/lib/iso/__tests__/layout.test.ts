@@ -6,6 +6,20 @@ import { findPath, tileKey } from "@/lib/iso/path";
 
 const keys = (n: number, prefix = "agent") => Array.from({ length: n }, (_, i) => `${prefix}-${i}`);
 
+describe("iso/layout minCapacity", () => {
+  it("never seats fewer slots than a caller already handed out, and never moves a slot", () => {
+    const small = buildLayout(5);
+    const held = buildLayout(5, 40);
+    expect(small.capacity).toBe(6);
+    expect(held.capacity).toBe(40);
+    for (const id of ZONE_ORDER) {
+      small.zones[id].slots.forEach((s, i) => expect([held.zones[id].slots[i].tx, held.zones[id].slots[i].ty]).toEqual([s.tx, s.ty]));
+    }
+    expect(buildLayout(30, 5).capacity).toBe(layoutCapacity(30));
+    expect(buildLayout(5, 1e9).capacity).toBe(layoutCapacity(MAX_AGENTS));
+  });
+});
+
 describe("iso/layout capacity", () => {
   it("is ceil(count * 1.1) with a minimum, at 0, 1, 20 and 21 agents", () => {
     for (const [count, capacity] of [[0, MIN_CAPACITY], [1, MIN_CAPACITY], [20, 22], [21, 24]]) {

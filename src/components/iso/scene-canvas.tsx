@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
 import { hitTest } from "@/lib/iso/hit";
+import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
 import { IsoMotion, type MotionTarget } from "@/lib/iso/motion";
 import { drawFloor, drawItems, type Assets, type ZoneLabels } from "@/lib/iso/render";
@@ -21,9 +22,9 @@ export interface SceneCanvasProps {
   selectedKeys?: readonly string[];
 }
 
-/** Online agents the layout must seat: the count, or one past the highest home index in use. */
-export function layoutAgentCount(agents: readonly PlacedAgent[]): number {
-  return agents.reduce((n, a) => Math.max(n, a.home + 1), agents.length);
+/** One past the highest home index in use: the layout must have at least this many slots. */
+export function slotsInUse(agents: readonly PlacedAgent[]): number {
+  return agents.reduce((n, a) => Math.max(n, a.home + 1), 0);
 }
 
 // One provider pair for the page: furniture falls back to placeholder art until (and unless) baked sprites load.
@@ -48,8 +49,12 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   // The floor, drawn once per layout, size, DPR and set of loaded sprites.
   const floorRef = useRef<{ key: string; bitmap: HTMLCanvasElement } | null>(null);
   const spritesVersionRef = useRef(0);
+  const dprRef = useRef(1);
 
-  const layout = useMemo(() => buildLayout(layoutAgentCount(agents)), [agents]);
+  // The layout depends only on these two numbers, so a roster refresh that changes neither keeps it (and any walks).
+  const count = agents.length;
+  const inUse = slotsInUse(agents);
+  const layout = useMemo(() => buildLayout(count, inUse), [count, inUse]);
   const nav = useMemo(() => navGridFromLayout(layout), [layout]);
   const statics = useMemo(() => buildStatics(layout), [layout]);
   const names = useMemo(() => new Map(agents.map((a) => [a.key, a.name])), [agents]);
@@ -82,6 +87,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const { layout, statics, names, labels, selected } = live.current;
       const view = sceneView();
       const dpr = window.devicePixelRatio || 1;
+      dprRef.current = dpr;
       const w = Math.round(view.width * dpr);
       const h = Math.round(view.height * dpr);
       if (canvas.width !== w || canvas.height !== h) {
@@ -127,6 +133,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     observer?.observe(wrap);
     let frame = 0;
     const loop = (now: number) => {
+      // A window dragged to another monitor changes the DPR without a resize.
+      if ((window.devicePixelRatio || 1) !== dprRef.current) dirtyRef.current = true;
       if (!live.current.collapsed && (dirtyRef.current || motion.walking)) draw(now);
       frame = requestAnimationFrame(loop);
     };
@@ -147,7 +155,11 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const view = sceneView();
       const sx = ((event.clientX - bounds.left) * view.width) / (bounds.width || view.width);
       const sy = ((event.clientY - bounds.top) * view.height) / (bounds.height || view.height);
-      const items = motion.poses(performance.now()).map((pose) => agentItem(pose));
+      const wasWalking = motion.walking;
+      const scale = view.camera.pxPerM / PX_PER_M;
+      const items = motion.poses(performance.now()).map((pose) => agentItem(pose, "", scale));
+      // Reading poses can finish a walk the loop has not drawn yet; repaint so the arrival pose shows.
+      if (wasWalking && !motion.walking) dirtyRef.current = true;
       return hitTest(sx, sy, items, view.camera).map((item) => item.id);
     },
     [sceneView, motion],

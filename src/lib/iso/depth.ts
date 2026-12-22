@@ -115,6 +115,9 @@ export function sortDrawables<T extends Drawable>(drawables: readonly T[]): T[] 
   return sorted;
 }
 
+// The sorted statics of a scene are one array for the life of a layout, so their boxes are built once.
+const boxCache = new WeakMap<readonly Drawable[], Box[]>();
+
 /**
  * Merge `movers` into `ordered` (already a valid back-to-front order, from `sortDrawables`) without re-sorting it.
  * A mover goes after every item that must be drawn before it and before every item that must be drawn after it;
@@ -122,7 +125,8 @@ export function sortDrawables<T extends Drawable>(drawables: readonly T[]): T[] 
  */
 export function mergeDrawables<S extends Drawable, M extends Drawable>(ordered: readonly S[], movers: readonly M[]): (S | M)[] {
   if (movers.length === 0) return [...ordered];
-  const boxes = ordered.map(toBox);
+  let boxes = boxCache.get(ordered);
+  if (!boxes) boxCache.set(ordered, (boxes = ordered.map(toBox)));
   const slots: M[][] = Array.from({ length: ordered.length + 1 }, () => []);
   for (const mover of sortDrawables(movers)) {
     const box = toBox(mover);

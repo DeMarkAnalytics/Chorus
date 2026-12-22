@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SceneCanvas, layoutAgentCount } from "@/components/iso/scene-canvas";
+import { SceneCanvas, slotsInUse } from "@/components/iso/scene-canvas";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
 import { gridToScreen } from "@/lib/iso/projection";
 import { fitScene } from "@/lib/iso/scene";
@@ -157,10 +157,64 @@ describe("SceneCanvas clicks", () => {
   });
 });
 
-describe("layoutAgentCount", () => {
-  it("covers the highest home in use even when fewer agents are online", () => {
-    expect(layoutAgentCount([])).toBe(0);
-    expect(layoutAgentCount([agent("a", 0), agent("b", 1)])).toBe(2);
-    expect(layoutAgentCount([agent("a", 40)])).toBe(41);
+describe("slotsInUse", () => {
+  it("is one past the highest home, even when fewer agents are online", () => {
+    expect(slotsInUse([])).toBe(0);
+    expect(slotsInUse([agent("a", 0), agent("b", 1)])).toBe(2);
+    expect(slotsInUse([agent("a", 40)])).toBe(41);
+  });
+});
+
+describe("SceneCanvas layout and repaint", () => {
+  it("seats 20 agents in the 22 slots the widget handed out, not 10% more", () => {
+    const roster = Array.from({ length: 20 }, (_, i) => agent(`a${i}`, i));
+    render(<SceneCanvas countText="" labels={labels} agents={roster} />);
+    tick();
+    const layout = buildLayout(20);
+    expect(layout.capacity).toBe(22);
+    // Every floor tile and the floor bitmap, every wall and prop of a 22-slot layout, and a character and tag for each agent.
+    const floorTiles = layout.bounds.maxGx * layout.bounds.maxGy;
+    expect(drawImages()).toBe(floorTiles + 1 + layout.props.length + layout.walls.length + 40);
+    const first = drawImages();
+    tick();
+    expect(drawImages()).toBe(first);
+  });
+
+  it("keeps an in-flight walk when a refresh returns the same roster as a new array", () => {
+    const { rerender } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} />);
+    tick();
+    rerender(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0, "arcade")]} />);
+    tick(300);
+    const before = drawImages();
+    rerender(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0, "arcade")]} />);
+    tick(16);
+    expect(drawImages()).toBeGreaterThan(before);
+    // The walk carried on from where it was: it is still walking a second later.
+    tick(1000);
+    const walkingDraws = drawImages();
+    tick(16);
+    expect(drawImages()).toBeGreaterThan(walkingDraws);
+  });
+
+  it("repaints the arrival pose when a hit test finished the walk between frames", () => {
+    const { rerender } = render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} onAgentsSelect={vi.fn()} />);
+    tick();
+    rerender(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0, "arcade")]} onAgentsSelect={vi.fn()} />);
+    tick(100);
+    time += 60_000;
+    vi.spyOn(canvas(), "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: CSS_WIDTH, height: 500 } as DOMRect);
+    fireEvent.mouseMove(canvas(), { clientX: 1, clientY: 1 });
+    const before = drawImages();
+    tick(16);
+    expect(drawImages()).toBeGreaterThan(before);
+  });
+
+  it("repaints at the new pixel ratio when only the DPR changes", () => {
+    render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0)]} />);
+    tick();
+    expect(canvas().width).toBe(CSS_WIDTH);
+    vi.stubGlobal("devicePixelRatio", 2);
+    tick();
+    expect(canvas().width).toBe(CSS_WIDTH * 2);
   });
 });

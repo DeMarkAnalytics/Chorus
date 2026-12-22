@@ -24,10 +24,21 @@ const WALL_THICKNESS = 0.15;
 // Agent footprint in metres: smaller than any seat or mat under it, so the occupant draws in front.
 const AGENT_FOOTPRINT = 0.4;
 export const AGENT_HEIGHT_M = 1.2;
-// Where the character stands in its sprite frame at DPR 1 and scene scale 1, relative to the base centre.
 // Screen px per metre of height at DPR 1 and scene scale 1.
 const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
-const AGENT_SPRITE: SpriteBounds = { left: -26, right: 26, top: -(AGENT_HEIGHT_M * PX_PER_M_HEIGHT + 8), bottom: 8 };
+// Where the character stands in its sprite frame, relative to the base centre, at DPR 1 and scene scale 1.
+const SPRITE_HALF_WIDTH = 26;
+const SPRITE_TOP = AGENT_HEIGHT_M * PX_PER_M_HEIGHT + 8;
+// A click target never shrinks below this many screen px, however far the scene is scaled down.
+const MIN_HIT_HALF_WIDTH_PX = 12;
+const MIN_HIT_HEIGHT_PX = 36;
+
+/** Click bounds of an agent at scene scale `scale`: the sprite's, widened to the minimum target size. */
+export function agentHitBounds(scale: number): SpriteBounds {
+  const k = scale > 0 ? scale : 1;
+  const half = Math.max(SPRITE_HALF_WIDTH, MIN_HIT_HALF_WIDTH_PX / k);
+  return { left: -half, right: half, top: -Math.max(SPRITE_TOP, MIN_HIT_HEIGHT_PX / k), bottom: 8 };
+}
 
 // Seats are modelled with their back toward +gy at facing 0; the layout seats agents facing -gy, so turn them half way round.
 const PROP_FACING: Partial<Record<IsoProp["kind"], PropFacing>> = { chair: 180, libseat: 180 };
@@ -58,8 +69,8 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
 
-export function agentItem(pose: AgentPose, name = ""): AgentItem {
-  return { id: pose.key, kind: "agent", pose, name, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: AGENT_SPRITE };
+export function agentItem(pose: AgentPose, name = "", scale = 1): AgentItem {
+  return { id: pose.key, kind: "agent", pose, name, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: agentHitBounds(scale) };
 }
 
 // Space the scene needs around the floor diamond: walls and tall props rise above its back edges.

@@ -94,7 +94,7 @@ export class IsoMotion {
     for (const state of this.states.values()) {
       const walk = state.walk;
       if (walk) {
-        const distance = ((now - walk.start) * TILES_PER_SECOND) / 1000;
+        const distance = (Math.max(0, now - walk.start) * TILES_PER_SECOND) / 1000;
         if (distance >= walk.along[walk.along.length - 1]) {
           this.snap(state);
         } else {

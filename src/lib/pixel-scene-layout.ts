@@ -2,6 +2,7 @@
 // stable per-agent home indices. Slot geometry lives in lib/iso/layout.
 
 import type { AgentActivity } from "@/lib/agent-activity";
+import { layoutCapacity } from "@/lib/iso/layout";
 
 export type ZoneId = "workstation" | "waiting" | "library" | "whiteboard" | "arcade";
 
@@ -32,7 +33,7 @@ export function hashKey(key: string): number {
 export function assignHomeSlots(
   agentKeys: readonly string[],
   previous: ReadonlyMap<string, number> = new Map(),
-  capacity: number,
+  capacity: number = layoutCapacity(new Set(agentKeys).size),
 ): Map<string, number> {
   const online = [...new Set(agentKeys)];
   const homes = new Map<string, number>();

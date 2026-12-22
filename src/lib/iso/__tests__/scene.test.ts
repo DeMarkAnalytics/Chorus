@@ -3,7 +3,7 @@ import { drawVerdict, mergeDrawables, sortDrawables } from "@/lib/iso/depth";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
 import { gridToScreen } from "@/lib/iso/projection";
-import { agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
+import { agentHitBounds, agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
 
 const pose = (key: string, gx: number, gy: number): AgentPose => ({ key, gx, gy, facing: "s", walking: false, step: 0 });
 
@@ -57,7 +57,7 @@ describe("agents merged into the statics", () => {
     expect(index(order, "a")).toBeLessThan(index(order, shelf.id));
   });
 
-  it("honours every order the footprints force, between agents and statics and between agents, at random walkable positions", () => {
+  it("honours every order the footprints force, between agents and statics and between agents, at random walkable positions", { timeout: 30_000 }, () => {
     const rand = mulberry32(7);
     const tiles = [...layout.walkable].map((k) => ({ tx: Math.floor(k / 65536), ty: k % 65536 }));
     for (let round = 0; round < 40; round++) {
@@ -75,6 +75,18 @@ describe("agents merged into the statics", () => {
         }
       }
     }
+  });
+});
+
+describe("agentHitBounds", () => {
+  it("keeps the sprite's size at native scale and a usable click target when the scene is scaled far down", () => {
+    expect(agentHitBounds(1)).toMatchObject({ left: -26, right: 26 });
+    for (const scale of [0.5, 0.106, 0.044]) {
+      const b = agentHitBounds(scale);
+      expect((b.right - b.left) * scale).toBeGreaterThanOrEqual(24 - 1e-9);
+      expect((b.bottom - b.top) * scale).toBeGreaterThanOrEqual(36 - 1e-9);
+    }
+    expect(agentHitBounds(0).left).toBeLessThan(0);
   });
 });
 

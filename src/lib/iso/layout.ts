@@ -119,8 +119,9 @@ export function layoutCapacity(onlineCount: number): number {
   return Math.max(MIN_CAPACITY, Math.ceil((count * 11) / 10));
 }
 
-export function buildLayout(onlineAgentCount: number): IsoLayout {
-  const capacity = layoutCapacity(onlineAgentCount);
+/** `minCapacity` keeps slots a caller has already handed out; it never shrinks the layout below that many (clamped like the count). */
+export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayout {
+  const capacity = Math.max(layoutCapacity(onlineAgentCount), Math.min(minCapacity, layoutCapacity(MAX_AGENTS)));
   const rows = Math.ceil(capacity / SLOTS_PER_ROW);
   const zones = {} as Record<ZoneId, IsoZone>;
   const props: IsoProp[] = [];
