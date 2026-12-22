@@ -49,6 +49,7 @@ interface TaskViewToggleProps {
   projectUuid: string;
   initialTasks: Task[];
   initialBoard: BoardTasks;
+  initialScopeKey?: string;
   currentUserUuid: string;
   initialSelectedTaskUuid?: string | null;
 }
@@ -89,7 +90,7 @@ const priorityColors: Record<string, string> = {
   low: "bg-blue-100 text-blue-700",
 };
 
-export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
+export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
   const t = useTranslations();
   const canEdit = useCanEditProject();
   const isMobile = useIsMobile();
@@ -131,8 +132,13 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, curren
     const params = new URLSearchParams(searchParams.toString());
     params.delete(IDEA_UUID_PARAM);
     const query = params.toString();
-    router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
-  }, [router, pathname, searchParams]);
+    const href = `${pathname}${query ? `?${query}` : ""}`;
+    if (view === "kanban") {
+      window.history.replaceState(null, "", href);
+    } else {
+      router.replace(href, { scroll: false });
+    }
+  }, [router, pathname, searchParams, view]);
 
   // Switch to list view on mobile after hydration
   useEffect(() => {
@@ -169,7 +175,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, curren
     <>
       {/* Proposal Filter */}
       <div className="mb-4 flex flex-wrap items-center gap-2 overflow-x-auto">
-        <ProposalFilter projectUuid={projectUuid} />
+        <ProposalFilter projectUuid={projectUuid} clientSide={view === "kanban"} />
         {scopeIdeaUuid && (
           <Badge
             variant="secondary"
@@ -362,6 +368,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, curren
         <KanbanBoard
           projectUuid={projectUuid}
           initialBoard={initialBoard}
+          initialScopeKey={initialScopeKey}
           selectedListTask={selectedTask && taskMatchesScope(selectedTask, scopeFilter) ? selectedTask : null}
           currentUserUuid={currentUserUuid}
           selectedTaskUuid={selectedTaskUuid}

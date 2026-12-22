@@ -35,7 +35,7 @@ import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks, TaskResponse } from "@/services/task.service";
-import { taskMatchesScope } from "./task-scope-filter";
+import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 
 interface Task {
@@ -74,6 +74,7 @@ interface BlockerInfo {
 interface KanbanBoardProps {
   projectUuid: string;
   initialBoard: Omit<BoardTasks, "tasks"> & { tasks: Task[] };
+  initialScopeKey?: string;
   selectedListTask?: Task | null;
   currentUserUuid: string;
   selectedTaskUuid?: string | null;
@@ -135,11 +136,14 @@ function getUnresolvedDeps(task: Task): { uuid: string; title: string; status: s
   );
 }
 
-export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
+export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
   const t = useTranslations();
   // Viewers can browse the board but not drag tasks between columns.
   const canEdit = useCanEditProject();
-  const [{ tasks, hiddenDoneCount }, setBoard] = useState(initialBoard);
+  const scopeKey = buildTaskScopeQuery(scope?.proposalUuids ?? [], scope?.ideaUuid);
+  const [{ tasks, hiddenDoneCount }, setBoard] = useState(() => initialScopeKey === scopeKey
+    ? initialBoard
+    : { ...initialBoard, tasks: [], hiddenDoneCount: 0 });
   const [workerCounts, setWorkerCounts] = useState<Record<string, number>>({});
   const [forceDialogOpen, setForceDialogOpen] = useState(false);
   const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
@@ -169,8 +173,9 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
 
   useRealtimeEntityTypeEvent("task", refetchTasks);
 
-  // Keep SSE data across same-scope navigations. Only refetch for a new scope.
-  const currentRefetch = useRef(refetchTasks);
+  // The URL can change while another view is mounted. When returning to the
+  // board, reuse its server snapshot only if that snapshot matches the URL.
+  const currentRefetch = useRef(initialScopeKey === scopeKey ? refetchTasks : null);
   useEffect(() => {
     if (currentRefetch.current !== refetchTasks) {
       currentRefetch.current = refetchTasks;
@@ -304,7 +309,7 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
       }
     } else {
       // Refetch tasks to get the latest data (local update, no full-page refresh)
-      currentRefetch.current();
+      currentRefetch.current?.();
     }
   };
 
@@ -320,7 +325,7 @@ export function KanbanBoard({ projectUuid, initialBoard, selectedListTask, curre
         setForceDialogOpen(false);
         setForceDialogTask(null);
         setForceDialogBlockers([]);
-        currentRefetch.current();
+        currentRefetch.current?.();
       } else {
         clientLogger.error("Failed to force move task:", result.error);
       }

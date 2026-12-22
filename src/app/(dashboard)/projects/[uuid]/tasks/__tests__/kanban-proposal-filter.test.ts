@@ -75,7 +75,7 @@ describe("Kanban view - ProposalFilter integration", () => {
     expect(proposalFilterIdx).toBeLessThan(toolbarIdx);
   });
 
-  it("KanbanBoard receives proposalFilteredTasks instead of initialTasks", async () => {
+  it("KanbanBoard receives its scoped board snapshot and action scope", async () => {
     const fs = await import("fs");
     const path = await import("path");
     const filePath = path.resolve(
@@ -85,8 +85,8 @@ describe("Kanban view - ProposalFilter integration", () => {
     );
     const content = fs.readFileSync(filePath, "utf-8");
 
-    // KanbanBoard should receive proposalFilteredTasks
-    expect(content).toContain("initialTasks={proposalFilteredTasks}");
+    expect(content).toContain("initialBoard={initialBoard}");
+    expect(content).toContain("scope={boardScope}");
   });
 });
 

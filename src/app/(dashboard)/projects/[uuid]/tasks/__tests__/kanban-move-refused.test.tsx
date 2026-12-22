@@ -167,7 +167,7 @@ describe("KanbanBoard — scoped Done window", () => {
     let finishMove!: (result: { success: boolean }) => void;
     mocks.move.mockReturnValue(new Promise((resolve) => { finishMove = resolve; }));
     mocks.fetchBoard.mockResolvedValue({ success: true, data: { ...props.initialBoard, tasks: [] } });
-    const { rerender } = render(<KanbanBoard {...props} scope={oldScope} />);
+    const { rerender } = render(<KanbanBoard {...props} scope={oldScope} initialScopeKey="proposalUuids=old" />);
 
     let moveCompletion: Promise<void> | undefined;
     act(() => {
@@ -177,12 +177,31 @@ describe("KanbanBoard — scoped Done window", () => {
         destination: { droppableId: "to_verify", index: 0 },
       } as DropResult);
     });
-    await act(async () => { rerender(<KanbanBoard {...props} scope={newScope} />); });
+    await act(async () => { rerender(<KanbanBoard {...props} scope={newScope} initialScopeKey="proposalUuids=old" />); });
     await act(async () => {
       finishMove({ success: true });
       await moveCompletion;
     });
     expect(mocks.fetchBoard.mock.calls).toEqual([["p", newScope], ["p", newScope]]);
+  });
+
+  it("reads the current scope on remount when the initial board belongs to another scope", async () => {
+    const props = {
+      projectUuid: "p",
+      initialBoard: { tasks: [task], hiddenDoneCount: 7, doneVisibleDays: 7 },
+      currentUserUuid: "u",
+      openQuestionTasks: new Set<string>(),
+      onTaskSelect: vi.fn(),
+      onPanelClose: vi.fn(),
+    };
+    const scope = { proposalUuids: ["new"], ideaUuid: null };
+    mocks.fetchBoard.mockResolvedValue({
+      success: true, data: { tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 },
+    });
+    await act(async () => { render(<KanbanBoard {...props} scope={scope} initialScopeKey="proposalUuids=old" />); });
+    expect(mocks.fetchBoard).toHaveBeenCalledOnce();
+    expect(mocks.fetchBoard).toHaveBeenCalledWith("p", scope);
+    expect(screen.queryByText("7 older hidden")).toBeNull();
   });
 
 });

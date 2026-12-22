@@ -6,7 +6,7 @@ import { Clock } from "lucide-react";
 import { listBoardTasks, listTasks } from "@/services/task.service";
 import { requireProjectPageAccess, requireEntityInProject } from "../access-guard";
 import { TaskViewToggle } from "./task-view-toggle";
-import { parseTaskScopeFilter, toBoardScope } from "./task-scope-filter";
+import { buildTaskScopeQuery, parseTaskScopeFilter, toBoardScope } from "./task-scope-filter";
 
 interface TasksPageContentProps {
   projectUuid: string;
@@ -69,6 +69,7 @@ export async function TasksPageContent({
         projectUuid={projectUuid}
         initialTasks={tasks}
         initialBoard={initialBoard}
+        initialScopeKey={buildTaskScopeQuery(scope?.proposalUuids ?? [], scope?.ideaUuid)}
         currentUserUuid={auth.actorUuid}
         initialSelectedTaskUuid={initialSelectedTaskUuid}
       />

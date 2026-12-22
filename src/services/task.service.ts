@@ -745,7 +745,7 @@ export async function listBoardTasks({
       cutoff ? tx.task.count({ where: { ...finishedWhere, completedAt: { lt: cutoff } } }) : 0,
     ]);
     return { rawTasks: [...active, ...finished], hiddenDoneCount, doneVisibleDays };
-  }, { isolationLevel: "RepeatableRead" });
+  }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 15_000 });
 
   const commentCounts = await batchCommentCounts(companyUuid, "task", rawTasks.map((task) => task.uuid));
   const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);

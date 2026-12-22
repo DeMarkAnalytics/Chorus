@@ -104,7 +104,7 @@ describe("TaskViewToggle - ProposalFilter integration", () => {
     );
 
     // Verify usage in JSX - rendered before the toolbar (shared across all views)
-    expect(content).toContain("<ProposalFilter projectUuid={projectUuid} />");
+    expect(content).toContain('<ProposalFilter projectUuid={projectUuid} clientSide={view === "kanban"} />');
 
     // Verify it's placed before the toolbar, not inside a specific view
     const proposalFilterComment = content.indexOf("{/* Proposal Filter */}");

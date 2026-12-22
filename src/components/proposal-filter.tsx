@@ -31,9 +31,10 @@ interface ProposalSummary {
 
 interface ProposalFilterProps {
   projectUuid: string;
+  clientSide?: boolean;
 }
 
-export function ProposalFilter({ projectUuid }: ProposalFilterProps) {
+export function ProposalFilter({ projectUuid, clientSide = false }: ProposalFilterProps) {
   const t = useTranslations("tasks");
   const router = useRouter();
   const pathname = usePathname();
@@ -85,27 +86,28 @@ export function ProposalFilter({ projectUuid }: ProposalFilterProps) {
         params.delete("proposalUuids");
       }
       const query = params.toString();
-      router.replace(`${pathname}${query ? `?${query}` : ""}`, {
-        scroll: false,
-      });
+      const href = `${pathname}${query ? `?${query}` : ""}`;
+      if (clientSide) {
+        window.history.replaceState(null, "", href);
+      } else {
+        router.replace(href, { scroll: false });
+      }
     },
-    [router, pathname, searchParams]
+    [clientSide, router, pathname, searchParams]
   );
 
   const toggleProposal = useCallback(
     (uuid: string) => {
-      setSelectedUuids((prev) => {
-        const next = new Set(prev);
-        if (next.has(uuid)) {
-          next.delete(uuid);
-        } else {
-          next.add(uuid);
-        }
-        updateUrl(next);
-        return next;
-      });
+      const next = new Set(selectedUuids);
+      if (next.has(uuid)) {
+        next.delete(uuid);
+      } else {
+        next.add(uuid);
+      }
+      setSelectedUuids(next);
+      updateUrl(next);
     },
-    [updateUrl]
+    [selectedUuids, updateUrl]
   );
 
   const clearAll = useCallback(() => {
