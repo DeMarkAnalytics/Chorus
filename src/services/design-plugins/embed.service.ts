@@ -55,6 +55,7 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   const live = row.embedGrant && expiry > Date.now() ? readGrant(row.embedGrant, binding) : null;
   const canWrite = write && !!ctx.credential && ctx.credentialScope === "write";
   if (live && (!canWrite || !provider.renewEmbed || expiry > Date.now() + RENEW_WITHIN)) return urlFor(live);
+  if (!canWrite && row.embedGrant && expiry > Date.now()) return unavailable("failed");
   if (!canWrite) return unavailable(write ? "no_credential" : "not_opened");
 
   // Compare the observed grant as well as the lease. Another session may have already
