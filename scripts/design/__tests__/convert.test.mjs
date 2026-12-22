@@ -237,8 +237,10 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
       await writeFile(join(outside, "secret.png"), png);
       await symlink(join(outside, "secret.png"), join(root, "link.png"));
       const loaded = ["my%20images/a.png", "my images/a.png", `data:image/png;base64,${png.toString("base64")}`];
-      const lost = ["https://example.com/a.png", "/a.png", "../a.png", "nowhere.png", "link.png"];
-      const corrupt = ["%%%", "%%"].map((end) => `data:image/png;base64,${"A".repeat(200)}${end}`);
+      const lost = ["https://example.com/a.png", "/a.png", "../a.png", "nowhere.png", "link.png", "text.png"];
+      await writeFile(join(root, "text.png"), "Not an image");
+      // The second one is valid base64, but not a picture.
+      const corrupt = ["%%%", "AAAA"].map((end) => `data:image/png;base64,${"A".repeat(200)}${end}`);
       const frame = (url, i) => ({ type: "frame", id: `f${i}`, width: 9, height: 9, fill: { type: "image", url, mode: "fill" } });
       const { images } = await missingIn([...loaded, ...lost, ...corrupt].map(frame));
       await rm(outside, { recursive: true });

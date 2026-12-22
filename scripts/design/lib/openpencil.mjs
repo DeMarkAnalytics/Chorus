@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 
+import { getCanvasKit } from "@open-pencil/core/canvaskit";
 import { BUILTIN_IO_FORMATS, IORegistry } from "@open-pencil/core/io";
 import { populateAllFigPages } from "@open-pencil/core/io/formats/fig";
 import { measureDocumentText, measureTextHeadlessly } from "@open-pencil/core/io/formats/raster";
@@ -35,13 +36,21 @@ function recordStrokeWidths(graph) {
 const imageLabel = (url) =>
   isDataURL(url) ? `${url.slice(0, 40)}… (${createHash("sha256").update(url).digest("hex").slice(0, 12)})` : url;
 
-const canDecode = (dataUrl) => fetch(dataUrl).then(() => true, () => false);
+/** Whether OpenPencil can draw these bytes. Its reader takes any bytes, and its painter skips what it can't decode. */
+async function isImage(bytes) {
+  const image = (await getCanvasKit()).MakeImageFromEncoded(bytes);
+  image?.delete();
+  return Boolean(image);
+}
+
+const isDataImage = (url) =>
+  fetch(url).then(async (response) => isImage(new Uint8Array(await response.arrayBuffer()))).catch(() => false);
 
 /** Images the .pen reader drops without asking for them: outside the document's folder, on the web, or corrupt. */
 async function droppedImages(doc) {
   const dropped = [];
   for (const url of new Set(imageUrls(doc.children)))
-    if (isDataURL(url) ? !(await canDecode(url)) : !isDocumentAssetPath(url)) dropped.push(imageLabel(url));
+    if (isDataURL(url) ? !(await isDataImage(url)) : !isDocumentAssetPath(url)) dropped.push(imageLabel(url));
   return dropped;
 }
 
@@ -72,7 +81,7 @@ export async function readPen(doc, assetRoot) {
     const asked = resolve(root, path);
     const file = isInside(root, asked) ? await realpath(asked).catch(() => null) : null;
     const bytes = file && isInside(root, file) ? await readFile(file).catch(() => null) : null;
-    if (!bytes) images.add(path);
+    if (!bytes || !(await isImage(bytes))) images.add(path);
     return bytes && new Uint8Array(bytes);
   };
   const data = new TextEncoder().encode(JSON.stringify(doc));
