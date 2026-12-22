@@ -108,6 +108,17 @@
       }
     },
     "builder": {
+      "presetLabel": "Schedule type",
+      "presets": {
+        "hour": "Hour",
+        "day": "Day",
+        "week": "Week",
+        "month": "Month",
+        "year": "Year",
+        "custom": "Custom"
+      },
+      "chosen": "Chosen",
+      "everyN": "Every N",
       "label": "Schedule builder",
       "fields": {
         "minute": "Minute",

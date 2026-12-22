@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   AcceptanceCriteriaEditor,
   type AcceptanceCriteriaItemDraft,
@@ -27,9 +27,11 @@ import { hasNonEmptyAcceptanceCriteria } from "@/lib/acceptance-criteria";
 import { isValidCron, isValidTimezone, MAX_CRON_LENGTH } from "@/lib/cron";
 import { cronError, parseCronModel, serializeCronModel, type CronModel } from "@/lib/cron-model";
 import type { CreateScheduleInput, ScheduleTemplate } from "@/services/schedule.service";
+import { detectPreset, type SchedulePreset } from "@/lib/cron-presets";
 import { cronSummary } from "./cron-summary";
-import { DEFAULT_BUILDER_CRON, ScheduleBuilder } from "./schedule-builder";
-import { ScheduleCalendar } from "./schedule-calendar";
+import { DEFAULT_BUILDER_CRON, PresetScheduleBuilder } from "./schedule-builder";
+import { SchedulePreview } from "./schedule-preview";
+import { useSchedulePreview } from "./use-schedule-preview";
 import type { ResolvedAtTime } from "@/lib/at-time";
 import type { CreateAtJobInput } from "@/services/at-job.service";
 import type { AtJobDto, ScheduleDto, ScheduleProject } from "./schedule-types";
@@ -56,6 +58,15 @@ function builderModel(cron: string): CronModel | null {
   return parsed.ok && parsed.representable ? parsed.model : null;
 }
 
+export function initialBuilderView(cron: string) {
+  const model = builderModel(cron);
+  if (!model) return { mode: "advanced" } as const;
+  const preset = detectPreset(model);
+  return preset === "custom"
+    ? { mode: "custom", model } as const
+    : { mode: "preset", preset, model } as const;
+}
+
 /** Canonical builder text for a cron, or null when the builder cannot show it. */
 function canonicalCron(cron: string): string | null {
   const model = builderModel(cron);
@@ -74,19 +85,18 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   const t = useTranslations("schedules.editor");
   const tCommon = useTranslations("common");
   const tPriority = useTranslations("priority");
-  const format = useFormatter();
   const locale = useLocale();
   const formId = useId();
   const editableProjects = projects.filter((project) => project.canEdit);
   const [projectUuid, setProjectUuid] = useState(schedule?.projectUuid ?? "");
   const [assigneeUuid, setAssigneeUuid] = useState(schedule?.assigneeUuid ?? "");
   const [name, setName] = useState(schedule?.name ?? "");
-  const initialCron = recurring?.cron ?? DEFAULT_BUILDER_CRON;
+  const storedCron = recurring?.cron;
+  const initialCron = storedCron ?? DEFAULT_BUILDER_CRON;
   const [cron, setCron] = useState(initialCron);
-  // Builder picks the cron text cannot round-trip (step 1, never-run dates) live in their own state.
-  const [builderState, setBuilderState] = useState(() => builderModel(initialCron));
-  // Builder first; a stored cron the pickers cannot show opens as cron text.
-  const [advanced, setAdvanced] = useState(builderState === null);
+  // Keep picks that cannot round-trip through text (step 1 or a date that never runs).
+  const [view, setView] = useState(() => initialBuilderView(initialCron));
+  const advanced = view.mode === "advanced";
   const [timezone, setTimezone] = useState(schedule?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
   const [isDeploy, setIsDeploy] = useState(recurring?.isDeploy ?? false);
@@ -103,7 +113,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<{ cause: unknown } | null>(null);
   const [assigneeResult, setAssigneeResult] = useState<RequestResult<Assignee[]> | null>(null);
-  const [previewResult, setPreviewResult] = useState<RequestResult<string[] | AtPreview> | null>(null);
+  const [previewResult, setPreviewResult] = useState<RequestResult<AtPreview> | null>(null);
   const previewCron = cron.trim();
   const previewTimezone = timezone.trim();
   const { model, cronIssue } = useMemo(() => ({
@@ -118,19 +128,18 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     [previewCron, cronIssue, locale, t],
   );
   const timeText = when.trim();
-  const previewKey = JSON.stringify(oneTime
-    ? { [/^\d{4}-\d{2}-\d{2}[T ]/.test(timeText) ? "local" : "when"]: timeText, timezone: previewTimezone }
-    : { cron: previewCron, timezone: previewTimezone });
+  const cronPreview = useSchedulePreview(previewCron, previewTimezone, !oneTime && cadenceValid);
+  const previewKey = JSON.stringify(
+    { [/^\d{4}-\d{2}-\d{2}[T ]/.test(timeText) ? "local" : "when"]: timeText, timezone: previewTimezone }
+  );
   const valid = oneTime ? Boolean(timeText && previewTimezone && timezoneValid) : cadenceValid;
   // Returning to the same relative phrase must wait for a fresh server resolution.
   if (oneTime && previewResult && previewResult.key !== previewKey) setPreviewResult(null);
   const preview = previewResult?.key === previewKey ? previewResult : null;
-  const previewRejected = Boolean(preview && "error" in preview &&
-    preview.error instanceof ScheduleRequestError && preview.error.reason);
   const options = assigneeResult?.key === projectUuid ? assigneeResult : null;
   const assignees = options && "data" in options ? options.data : [];
   const eligibleAssignee = assignees.some((agent) => agent.uuid === assigneeUuid);
-  const resolved = preview && "data" in preview && !Array.isArray(preview.data) ? preview.data : null;
+  const resolved = preview && "data" in preview ? preview.data : null;
   const [expired, setExpired] = useState<AtPreview | null>(null);
   useEffect(() => {
     if (!resolved) return;
@@ -139,7 +148,9 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     const timer = window.setTimeout(() => setExpired(resolved), Math.max(0, remaining));
     return () => window.clearTimeout(timer);
   }, [resolved]);
-  const canSave = (!oneTime || (resolved && expired !== resolved)) && !saving && projectUuid && eligibleAssignee && name.trim() && valid && title.trim() && hasNonEmptyAcceptanceCriteria(criteria) && preview && "data" in preview;
+  const previewReady = oneTime ? resolved && expired !== resolved : cronPreview.status === "ready";
+  const canSave = previewReady && !saving && projectUuid && eligibleAssignee && name.trim() &&
+    valid && title.trim() && hasNonEmptyAcceptanceCriteria(criteria);
 
   useEffect(() => {
     if (!projectUuid) return;
@@ -158,14 +169,14 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   }, [projectUuid]);
 
   useEffect(() => {
-    if (!valid) return;
+    if (!oneTime || !valid) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => {
-      void scheduleRequest<string[] | AtPreview>("/preview", {
+      void scheduleRequest<AtPreview>("/preview", {
         method: "POST",
         body: previewKey,
         signal: controller.signal,
-      }, oneTime ? "at-jobs" : "schedules").then((data) => {
+      }, "at-jobs").then((data) => {
         if (!controller.signal.aborted) setPreviewResult({ key: previewKey, data });
       }).catch((error: unknown) => {
         if (!controller.signal.aborted) {
@@ -179,11 +190,13 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     };
   }, [valid, oneTime, previewKey]);
 
-  function updateFromBuilder(next: CronModel) {
-    setBuilderState(next);
-    const text = serializeCronModel(next);
+  function updateFromBuilder({ preset, model }: { preset: SchedulePreset; model: CronModel }) {
+    setView(preset === "custom" ? { mode: "custom", model } : { mode: "preset", preset, model });
+    const text = serializeCronModel(model);
+    // Changing views alone must preserve the spelling typed in Advanced.
+    if (view.mode !== "advanced" && text === serializeCronModel(view.model)) return;
     // Picking back the stored schedule keeps its original text, so an unedited cron is never rewritten.
-    setCron(text === canonicalCron(initialCron) ? initialCron : text);
+    setCron(storedCron !== undefined && text === canonicalCron(storedCron) ? storedCron : text);
   }
 
   function errorMessage(error: unknown, fallback: "saveError" | "previewError") {
@@ -225,7 +238,10 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
         // Freeze the preview so a relative phrase cannot drift while the template is edited.
         await atJob.save({ ...input, local: resolved.instant });
       } else {
-        await onSave({ ...input, cron: previewCron, isDeploy });
+        // Advanced edits can return to the stored model using a different spelling; a new schedule has none.
+        const unchanged = storedCron !== undefined &&
+          (cron === storedCron || (model && serializeCronModel(model) === canonicalCron(storedCron)));
+        await onSave({ ...input, cron: unchanged ? storedCron : previewCron, isDeploy });
       }
       onOpenChange(false);
     } catch (error) {
@@ -346,8 +362,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
                   disabled={advanced && !model}
                   aria-describedby={advanced && !model ? `${formId}-advanced-hint` : undefined}
                   onCheckedChange={(checked) => {
-                    if (!checked && model) setBuilderState(model);
-                    setAdvanced(checked);
+                    setView(checked ? { mode: "advanced" } : initialBuilderView(previewCron));
                   }}
                 />
                 <Label htmlFor={`${formId}-advanced`}>{t("advanced")}</Label>
@@ -372,8 +387,13 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
                   </p>
                 )}
               </div>
-            ) : builderState && (
-              <ScheduleBuilder idPrefix={`${formId}-builder`} model={builderState} onChange={updateFromBuilder} />
+            ) : (
+              <PresetScheduleBuilder
+                idPrefix={`${formId}-builder`}
+                preset={view.mode === "custom" ? "custom" : view.preset}
+                model={view.model}
+                onChange={updateFromBuilder}
+              />
             )}
             {cronIssue !== null && (
               <p id={`${formId}-cron-error`} role="alert" className="text-sm text-destructive">
@@ -399,8 +419,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
               </p>
             )}
           </div>
-          <div className="space-y-1.5 rounded-md border bg-muted/40 p-3" aria-live="polite" aria-atomic="true">
-            {oneTime ? <>
+          {oneTime ? (
+            <div className="space-y-1.5 rounded-md border bg-muted/40 p-3" aria-live="polite" aria-atomic="true">
               <p className="text-sm font-medium">{at("resolved")}</p>
               {valid && !preview && <p>{t("previewLoading")}</p>}
               {valid && preview && "error" in preview && (
@@ -411,43 +431,16 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
                 {resolved.adjustment !== "none" && <p>{at(resolved.adjustment)}</p>}
                 {expired === resolved && <p role="alert" className="text-destructive">{at("past")}</p>}
               </>}
-            </> : <>
-            {summary && (
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium">{summary}</p>
-                <p className="text-xs text-muted-foreground"><code>{previewCron}</code> · {previewTimezone}</p>
-              </div>
-            )}
-            <p id={`${formId}-next-runs`} className="text-sm font-medium">{t("nextRuns")}</p>
-            {!cadenceValid && <p className="text-sm text-muted-foreground">{t("previewPrompt")}</p>}
-            {cadenceValid && !preview && (
-              <p className="text-sm text-muted-foreground">{t("previewLoading")}</p>
-            )}
-            {cadenceValid && preview && "error" in preview && (
-              <p className="text-sm text-destructive">
-                {errorMessage(preview.error, "previewError")}
-              </p>
-            )}
-            {cadenceValid && preview && "data" in preview && Array.isArray(preview.data) && (
-              <ol aria-labelledby={`${formId}-next-runs`} className="space-y-1 text-sm tabular-nums text-muted-foreground">
-                {preview.data.map((run) => (
-                  <li key={run}>
-                    <time dateTime={run}>
-                      {format.dateTime(new Date(run), {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: previewTimezone,
-                      })}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            )}
-            </>}
-          </div>
-          {/* Stays mounted while the preview reloads or fails transiently, so the paged month survives edits. */}
-          {!oneTime && !previewRejected && (
-            <ScheduleCalendar cron={cronIssue === null ? previewCron : ""} timezone={previewTimezone} />
+            </div>
+          ) : (
+            <SchedulePreview
+              idPrefix={`${formId}-preview`}
+              cron={cronIssue === null ? previewCron : ""}
+              timezone={previewTimezone}
+              summary={summary}
+              preview={cronPreview}
+              errorMessage={(error) => errorMessage(error, "previewError")}
+            />
           )}
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <div className="flex items-center gap-2">
