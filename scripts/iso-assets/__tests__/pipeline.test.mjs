@@ -130,6 +130,7 @@ describe.runIf(process.env.ISO_BAKE_TESTS === '1')('iso:bake and the re-bake che
     });
     const out = join(d.root, 'out');
     const s = await bakeProps({ assetsDir: d.assetsDir, outDir: out, sheetPath: null });
+    expect(s.props['cube-up'].mountHeightM).toBe(1.3);
     const top = async (id, key) => { const { info } = await sharp(join(out, s.props[id].frames[key].src)).trim({ threshold: 0 }).toBuffer({ resolveWithObject: true }); return -info.trimOffsetTop; };
     for (const [key, dpr] of [['0@1', 1], ['90@1', 1], ['0@2', 2]]) {
       const lift = 1.0 * Math.cos((CAMERA.elevationDeg * Math.PI) / 180) * CAMERA.pxPerMetre * dpr;

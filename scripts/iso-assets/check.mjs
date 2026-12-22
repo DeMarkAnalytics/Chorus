@@ -17,6 +17,7 @@ export async function checkProps({ assetsDir = DEFAULT_ASSETS_DIR, spritesDir = 
   if (!existsSync(manifestPath)) return { ok: false, errors: [`${manifestPath}: missing`], notes, totals: null };
   const manifest = readJson(manifestPath);
   errors.push(...validateManifest(manifest));
+  if (!manifest || typeof manifest !== 'object') return { ok: false, errors, notes, totals: null };
   const entries = Object.entries(manifest.assets ?? {}).filter(([id, e]) => ID_RE.test(id) && e && typeof e === 'object'); // bad ids and non-object entries are already reported and must never reach a path or a property read
   const io = await makeIO();
   const totals = { glbBytes: 0, spriteBytes: 0, assets: entries.length };

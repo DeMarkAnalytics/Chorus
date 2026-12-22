@@ -158,6 +158,12 @@ describe('iso:check, more faults', () => {
     expect(r.errors.join('\n')).toMatch(/fixture-orb: not an object/);
   });
 
+  it('reports a manifest that is not an object instead of throwing', async () => {
+    const d = copyFixture();
+    writeFileSync(join(d.assetsDir, 'manifest.json'), 'null');
+    expect(await run(d)).toMatchObject({ ok: false, errors: ['manifest: not an object'] });
+  });
+
   it('fails a recorded byte count that does not match the PNG', async () => {
     const d = copyFixture();
     editJson(join(d.spritesDir, 'sprites.json'), (s) => { s.props['fixture-orb'].frames['0@1'].bytes += 1; });

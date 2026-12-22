@@ -288,6 +288,27 @@ describe('iso:optimize --prepare', () => {
       expect((await optimize(two, { creditsSpent: 20 })).raw.sha256).toBe(sha256(readFileSync(input)));
     });
 
+    it('refuses a new task with the old raw GLB', async () => {
+      await expect(optimize({ refine: task('two'), meshyGlbBytes: null }, { creditsSpent: 20 })).rejects.toThrow(/still the old task's raw GLB/);
+    });
+
+    it('lists every field of the old model that a new task must give or clear', async () => {
+      const edits = { localEdit: edit(RECOLOUR), retexture: { credits: 0 }, variantChange: 'v', promptSource: 'p' };
+      const turned = { method: HALF.method, targetM: HALF.targetM, rotateYDeg: 90 };
+      await optimize({ refine: task('one'), ...edits, sizing: turned });
+      const io = await makeIO(), doc = await load();
+      doc.getRoot().listMaterials()[0].setRoughnessFactor(0.5);
+      writeFileSync(input, await io.writeBinary(doc));
+      const { prompt, attempts, ...bare } = FIXTURE_META;
+      const run = (meta) => { const metaPath = join(dir, 'meta.json'); writeJson(metaPath, { ...bare, ...meta }); return optimizeToManifest({ input, id: 'lamp', metaPath, prepare: true, creditsSpent: 20, assetsDir: dir }); };
+      await expect(run({ refine: task('two') })).rejects.toThrow(/must also give localEdit, retexture, meshyGlbBytes, variantChange \(/);
+      const next = { preview: { ...FIXTURE_META.preview, taskId: 'new' }, refine: task('two') };
+      await expect(run(next)).rejects.toThrow(/must also give localEdit, retexture, meshyGlbBytes, variantChange, prompt, promptSource, attempts, sizing \(/);
+      const { entry } = await run({ ...next, prompt, attempts, promptSource: null, localEdit: null, retexture: null, meshyGlbBytes: null, variantChange: null, sizing: { method: HALF.method, targetM: HALF.targetM } });
+      for (const k of [...Object.keys(edits), 'meshyGlbBytes']) expect(entry).not.toHaveProperty(k);
+      expect(entry.sizing).toEqual(HALF);
+    });
+
     it('measures a new task\'s model again instead of holding it to the old scale', async () => {
       const io = await makeIO(), doc = await load();
       const P = doc.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('POSITION');
