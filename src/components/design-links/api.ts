@@ -1,5 +1,7 @@
 import { authFetch } from "@/lib/auth-client";
 import type { CredentialStatus } from "@/services/design-plugins/credential.service";
+import type { DesignAssetRef } from "@/services/design-plugins/provider";
+import type { DesignSession } from "@/services/design-plugins/session.service";
 import type { DesignLinkDto } from "@/services/design-plugins/link.service";
 import type { DesignSnapshotDto } from "@/services/design-plugins/snapshot.service";
 
@@ -10,12 +12,12 @@ export interface DesignTargetRef { proposalUuid?: string; documentUuid?: string 
 export interface ProviderView {
   id: string;
   displayName: string;
-  capabilities: { embed: boolean; liveSession: boolean; create: boolean };
+  capabilities: { embed: boolean; liveSession: boolean; create: boolean; listAssets: boolean };
   enabled: boolean;
   credential: CredentialStatus;
 }
 
-export interface DesignSessionData { editorUrl: string; embedUrl: string | null }
+export type DesignPreviewData = Pick<DesignSession, "embedUrl"> & Partial<Pick<DesignSession, "editorUrl" | "embedPending" | "embedReason">>;
 
 export interface DesignApiError { code?: string; message?: string }
 
@@ -46,5 +48,7 @@ export const designApi = {
   create: (target: DesignTargetRef, providerId: string, title: string) => designRequest<{ link: DesignLinkDto }>("/api/design/links/create", post({ ...target, providerId, title })),
   unlink: (linkUuid: string) => designRequest<{ uuid: string }>(`/api/design/links/${linkUuid}`, { method: "DELETE" }),
   refresh: (linkUuid: string) => designRequest<{ snapshot: DesignSnapshotDto }>(`/api/design/links/${linkUuid}/snapshot`, { method: "POST" }),
-  session: (linkUuid: string) => designRequest<DesignSessionData>(`/api/design/links/${linkUuid}/session`, { method: "POST" }),
+  listAssets: (linkUuid: string) => designRequest<{ assets: DesignAssetRef[] }>(`/api/design/links/${linkUuid}/assets`).then((d) => d.assets),
+  preview: (linkUuid: string) => designRequest<Pick<DesignSession, "embedUrl" | "embedReason">>(`/api/design/links/${linkUuid}/preview`),
+  session: (linkUuid: string) => designRequest<DesignSession>(`/api/design/links/${linkUuid}/session`, { method: "POST" }),
 };
