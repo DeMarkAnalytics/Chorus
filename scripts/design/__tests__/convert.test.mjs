@@ -186,11 +186,16 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
     await expect(convertChanged((d) => (d.children[1].theme.Accent = "Blue"))).rejects.toThrow(/scrLight .*Accent: Blue/);
   });
 
-  it("fails when an image can't be read and isn't a known gap", async () => {
+  it("fails when an image or icon can't be loaded and isn't a known gap", async () => {
     const image = { type: "image", url: "nowhere.png", mode: "fill" };
     await mkdir(join(root, "changed"), { recursive: true });
     await writeFile(join(root, "changed/mapping.json"), "{}");
-    await expect(convertChanged((d) => (d.children[1].fill = image))).rejects.toThrow(/images nowhere\.png/);
+    const icon = { type: "icon", id: "noSet", width: 16, height: 16, icon: "star", fill: "#000000" };
+    const change = (doc) => {
+      doc.children[1].fill = image;
+      doc.children[1].children.push(icon);
+    };
+    await expect(convertChanged(change)).rejects.toThrow(/images nowhere\.png[\s\S]*icons no set:star/);
     // Without it, upload.mjs can't send what the failed run left behind.
     await expect(readFile(join(root, "changed/mapping.json"))).rejects.toThrow(/ENOENT/);
   });
@@ -232,18 +237,20 @@ describe.skipIf(skipWithoutOpenPencil)("convertDesign", { timeout: 120_000 }, ()
       await writeFile(join(outside, "secret.png"), png);
       await symlink(join(outside, "secret.png"), join(root, "link.png"));
       const loaded = ["my%20images/a.png", "my images/a.png", `data:image/png;base64,${png.toString("base64")}`];
-      const lost = ["https://example.com/a.png", "/a.png", "../a.png", "data:image/png;base64,%%%", "nowhere.png", "link.png"];
+      const lost = ["https://example.com/a.png", "/a.png", "../a.png", "nowhere.png", "link.png"];
+      const corrupt = ["%%%", "%%"].map((end) => `data:image/png;base64,${"A".repeat(200)}${end}`);
       const frame = (url, i) => ({ type: "frame", id: `f${i}`, width: 9, height: 9, fill: { type: "image", url, mode: "fill" } });
-      const { images } = await missingIn([...loaded, ...lost].map(frame));
+      const { images } = await missingIn([...loaded, ...lost, ...corrupt].map(frame));
       await rm(outside, { recursive: true });
-      expect(images.sort()).toEqual(lost.sort());
+      expect(images.filter((image) => !image.startsWith("data:")).sort()).toEqual(lost.sort());
+      expect(images.filter((image) => /^data:image\/png;base64,A+… \(\w{12}\)$/.test(image))).toHaveLength(2);
     });
 
     it("reports named icons that came out empty, and only those", async () => {
       const icon = (id, rest) => ({ type: "icon", id, width: 16, height: 16, fill: "#000000", ...rest });
       const use = (id, kitIcon) => ({ type: "ref", id, ref: "kit", descendants: { kitIcon } });
       const { icons } = await missingIn([
-        { type: "frame", id: "kit", reusable: true, width: 20, height: 20, children: [icon("kitIcon", { library: "lucide", icon: "star" })] },
+        { type: "frame", id: "kit", name: "Icons", reusable: true, width: 20, height: 20, children: [icon("kitIcon", { library: "lucide", icon: "star" })] },
         use("fine", { icon: "house" }),
         use("setOnly", { library: "phosphor" }),
         icon("drawn", { library: "lucide", icon: "star" }),
