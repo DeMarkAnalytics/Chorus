@@ -512,6 +512,13 @@
     "asOf": "{time} 時点",
     "noLimitData": "未報告",
     "staleValue": "古いデータ",
+    "effectiveState": "状態（最悪のウィンドウ）",
+    "worstCredential": "バーは最悪の最新認証情報を表示",
+    "markerSlow": "{percent}% で低速",
+    "markerStop": "{percent}% で停止",
+    "markerTooltip": "{label} · 設定元: {source}",
+    "limitState": { "ok": "正常", "slow": "低速", "stop": "停止", "neutral": "読み取りなし" },
+    "limitSource": { "agent": "エージェント別", "global": "グローバル", "default": "既定" },
     "notAvailable": "該当なし",
     "credential": {
       "daemon": "デーモントークン",
