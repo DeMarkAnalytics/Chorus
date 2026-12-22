@@ -3161,5 +3161,199 @@
       "timeout": "デザインツールの応答がタイムアウトしました。",
       "upstream": "デザインツールがエラーを返しました。後でもう一度お試しください。"
     }
+  },
+  "integrations": {
+    "title": "連携",
+    "navLabel": "連携",
+    "subtitle": "外部コミュニケーションのプロバイダーを設定します。環境変数で設定された項目はここでは読み取り専用です。",
+    "manage": "連携を管理",
+    "manageDesc": "Chorus を Slack に接続します。ワークスペース管理者にのみ表示されます。",
+    "breadcrumbSettings": "Chorus / 設定",
+    "backToSettings": "設定に戻る",
+    "denied": "連携を表示・変更できるのはワークスペース管理者のみです。必要な場合はワークスペース管理者にお問い合わせください。",
+    "loading": "連携を読み込み中…",
+    "loadFailed": "連携の設定を読み込めませんでした。もう一度お試しください。",
+    "retry": "再試行",
+    "configure": "設定 →",
+    "noSchema": "設定スキーマはまだありません",
+    "notAvailable": "利用不可",
+    "notInstalled": "未インストール",
+    "connection": {
+      "connected": "接続済み · Socket Mode",
+      "connectedEnv": "接続済み · 環境変数のトークン",
+      "disconnected": "未接続",
+      "disabled": "無効"
+    },
+    "formLabel": "{name} の設定",
+    "hotReload": "変更は保存時に反映され、再起動は不要です（ホットリロード）。",
+    "envOverrideNamed": "環境変数で上書き · {name}",
+    "source": {
+      "stored": "保存済み",
+      "default": "デフォルト"
+    },
+    "units": {
+      "duration": "期間",
+      "number": "数値"
+    },
+    "on": "オン",
+    "off": "オフ",
+    "onByEnv": "オン — 環境変数で設定されています。変更するには環境変数を編集してください",
+    "offByEnv": "オフ — 環境変数で設定されています。変更するには環境変数を編集してください",
+    "setByEnv": "環境変数で設定",
+    "unsetEnv": "ここでは読み取り専用です。Chorus で管理するには {name} の設定を解除してください。",
+    "tokenSet": "トークンは設定済み — 表示されません",
+    "tokenNotSet": "未設定",
+    "storedEncrypted": "保存済み · 暗号化",
+    "replace": "置き換え",
+    "setToken": "トークンを設定",
+    "replaceNamed": "{label}を置き換え",
+    "setNamed": "{label}を設定",
+    "replacing": "{label} — 置き換え中",
+    "savedEncrypted": "CHORUS_SECRETS_KEY で暗号化して保存されます（AES-256-GCM）。",
+    "secretsDisabledTitle": "トークン項目は無効です",
+    "secretsDisabled": "CHORUS_SECRETS_KEY が未設定か有効なキーではないため、Chorus はトークンを暗号化できず、平文では保存しません。サーバーで CHORUS_SECRETS_KEY を設定して再起動してください。環境変数で指定したトークンは引き続き機能します。",
+    "rowLabel": "{label}、{row} 行目",
+    "removeRow": "マッピング {row} を削除",
+    "addMapping": "マッピングを追加",
+    "selectUser": "ユーザーを選択…",
+    "loadingUsers": "ユーザーを読み込み中…",
+    "lastSaved": "最終保存: {date}",
+    "lastSavedBy": "最終保存: {date}（{name}）",
+    "neverSaved": "まだ保存されていません",
+    "discard": "破棄",
+    "saveChanges": "変更を保存",
+    "saving": "保存中…",
+    "saved": "設定を保存しました",
+    "notSaved": "保存されませんでした",
+    "notSavedFields": "保存されませんでした — {count} 件の項目が無効です",
+    "stillRunning": "{name} は以前の設定のまま動作しています。",
+    "stillRunningFix": "{name} は以前の設定のまま動作しています。強調表示された {count} 件の項目を修正して、もう一度保存してください。",
+    "signInAgain": "セッションの有効期限が切れました。保存するには再度サインインしてください。",
+    "unconfirmedTitle": "保存を確認できませんでした",
+    "unconfirmed": "サーバーから保存の確認が得られませんでした。反映されていない可能性があります。ページを再読み込みして現在の設定を確認してください。",
+    "tokenDisabled": "CHORUS_SECRETS_KEY が設定されるまで無効です。",
+    "envTokenUnaffected": "環境変数で指定したトークンは、キーがなくても影響を受けません。",
+    "localErrors": {
+      "duration": "30s、10m、12h、14d のように期間を入力してください。",
+      "number": "数値を入力してください。",
+      "between": "{min} から {max} の範囲で指定してください。",
+      "mapIncomplete": "各行の両方の列を入力するか、行を削除してください。",
+      "mapDuplicate": "{key} が重複しています。",
+      "secretEmpty": "トークンを貼り付けるか、キャンセルして現在のものを維持してください。"
+    },
+    "serverErrors": {
+      "required": "Slack が有効な場合は必須です",
+      "retryOrder": "最小再試行間隔以上にしてください",
+      "slackMember": "U0123ABCD のような Slack メンバー ID を使用してください",
+      "entityFormat": "task:'<uuid>' または idea:'<uuid>' を使用してください",
+      "entityMissing": "このワークスペースに該当するタスクまたはアイデアがありません",
+      "appTokenFormat": "アプリレベルトークンは xapp- で始まります",
+      "botTokenFormat": "ボットトークンは xoxb- で始まります",
+      "appTokenRejected": "Slack がアプリトークンを拒否しました",
+      "botTokenRejected": "Slack がボットトークンを拒否しました",
+      "slackUnreachable": "トークンを確認するために Slack に接続できませんでした",
+      "userMappedTwice": "各ユーザーに対応付けられる Slack ID は 1 つだけです",
+      "userInactive": "ユーザー {value} はこのワークスペースの有効なユーザーではありません",
+      "keyTooLong": "キーが長すぎます",
+      "tooManyEntries": "{value} 件以内にしてください",
+      "invalidValue": "{value} の値が無効です",
+      "tooLong": "{value} 文字以内にしてください",
+      "wholeNumber": "整数を指定してください",
+      "secretsKey": "CHORUS_SECRETS_KEY が設定されていません",
+      "envSet": "環境変数 {value} で設定されています。デプロイ環境で変更してください",
+      "conflict": "保存中に設定が変更されました。再読み込みしてやり直してください"
+    },
+    "teams": {
+      "name": "Microsoft Teams"
+    },
+    "email": {
+      "name": "メール (SMTP)"
+    },
+    "slack": {
+      "name": "Slack",
+      "description": "DM、運用アラート、スレッド購読",
+      "unavailable": "Slack はこのワークスペースでは利用できません。このサーバーに複数のワークスペースがある場合、運用者が EXTERNAL_COMMS_SLACK_COMPANY_UUID に Slack を所有するワークスペースの UUID を設定し、再起動する必要があります。",
+      "sections": {
+        "general": {
+          "help": "Slack のメッセージとアラートの送り先",
+          "title": "一般"
+        },
+        "watchdog": {
+          "help": "期間には s、m、h、d を使用できます",
+          "title": "購読とウォッチドッグ"
+        },
+        "identity": {
+          "help": "Slack ユーザー ID → Chorus ユーザー",
+          "title": "ID マッピング"
+        },
+        "tokens": {
+          "help": "シークレット項目: 書き込み専用、保存時に暗号化",
+          "title": "トークン"
+        }
+      },
+      "enabled": {
+        "label": "有効",
+        "help": "Slack プロバイダーのオンとオフを切り替えます。"
+      },
+      "adminUserId": {
+        "label": "管理者の Slack ユーザー",
+        "help": "Chorus が DM を中継する管理者の Slack メンバー ID。Slack が有効な場合は必須です。",
+        "placeholder": "U0123ABCD"
+      },
+      "defaultDmEntity": {
+        "label": "デフォルトの DM 先",
+        "help": "宛先のない DM を受け取るタスクまたはアイデア。",
+        "placeholder": "task:'<uuid>'"
+      },
+      "opsEntity": {
+        "label": "運用の通知先",
+        "help": "稼働状況とウォッチドッグのアラートを受け取るタスクまたはアイデア。未設定の場合は DM 先を使用します。",
+        "placeholder": "idea:'<uuid>'"
+      },
+      "subscriptionWindow": {
+        "label": "購読期間",
+        "help": "この期間動きがないスレッドは購読解除されます。"
+      },
+      "watchdogErrorWindow": {
+        "label": "エラー集計期間",
+        "help": "この期間内のソケットエラーを数えます。"
+      },
+      "watchdogErrorStorm": {
+        "label": "再構築までのエラー数",
+        "help": "期間内のエラーがこの数に達すると接続を再構築します。"
+      },
+      "watchdogShortSession": {
+        "label": "短いセッション",
+        "help": "これより早く終了した接続は短いセッションとみなします。"
+      },
+      "watchdogShortSessionLimit": {
+        "label": "再構築までの短いセッション数",
+        "help": "短いセッションがこの回数続くと接続を再構築します。"
+      },
+      "watchdogRetryMin": {
+        "label": "最小再試行間隔",
+        "help": "最初の再接続までの待ち時間。"
+      },
+      "watchdogRetryMax": {
+        "label": "最大再試行間隔",
+        "help": "再接続の試行間隔の上限。"
+      },
+      "identityMap": {
+        "label": "ユーザーの対応付け",
+        "help": "対応付けた Slack ユーザーのメッセージは Chorus ユーザーのものとして扱われます。",
+        "keyLabel": "Slack ユーザー ID",
+        "valueLabel": "Chorus ユーザー"
+      },
+      "botToken": {
+        "label": "ボットトークン",
+        "help": "書き込み専用。新しいトークンを貼り付けると置き換わります。保存された値は返されません。",
+        "placeholder": "xoxb-…  新しいトークンを貼り付け"
+      },
+      "appToken": {
+        "label": "アプリレベルトークン",
+        "help": "書き込み専用。新しいトークンを貼り付けると置き換わります。保存された値は返されません。",
+        "placeholder": "xapp-…  新しいトークンを貼り付け"
+      }
+    }
   }
 }
