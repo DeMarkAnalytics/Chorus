@@ -123,8 +123,8 @@ describe("DesignsPanel", () => {
     });
 
     it.each([
-      ["openpencil", "https://pencil.example", "https://pencil.example", true, "allow-scripts allow-same-origin"],
-      ["openpencil", "https://pencil.example", "https://pencil.example", false, "allow-scripts allow-same-origin"],
+      ["openpencil", "https://pencil.example", "https://pencil.example", true, "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"],
+      ["openpencil", "https://pencil.example", "https://pencil.example", false, "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"],
       ["openpencil", "https://pencil.example:8640", "https://pencil.example", true, "allow-scripts"],
       ["openpencil", window.location.origin, window.location.origin, false, "allow-scripts"],
       ["openpencil", "https://pencil.example", undefined, true, "allow-scripts"],
