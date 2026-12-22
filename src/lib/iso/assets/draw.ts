@@ -1,6 +1,6 @@
 // Prism drawing for placeholder art: shaded boxes in grid metres, projected with the scene camera.
 
-import { gridToScreen, type Camera } from "@/lib/iso/projection";
+import { DEFAULT_CAMERA, gridToScreen, type Camera } from "@/lib/iso/projection";
 import { CHARCOAL, shade, type Rgb } from "@/lib/iso/assets/color";
 
 // Face shading from the art direction (drawnFaceShading): top 1, left (+gy side) 0.88, right (+gx side) 0.72.
@@ -63,17 +63,22 @@ export function drawPrism(ctx: CanvasRenderingContext2D, p: Prism, camera: Camer
   poly(all.map((f) => pt(f.a.gx, f.a.gy, p.z1)), shade(p.colour, TOP));
 }
 
+/** Screen half-width and half-height of a w x d floor footprint. These are offsets, so the camera's origin does not enter them. */
+export function footprintRadii(w: number, d: number, camera: Camera): { rx: number; ry: number } {
+  const k = camera.pxPerM / DEFAULT_CAMERA.pxPerM;
+  const a = gridToScreen(w / 2, d / 2);
+  const b = gridToScreen(w / 2, -d / 2);
+  return { rx: Math.max(Math.abs(a.sx), Math.abs(b.sx)) * k, ry: Math.max(Math.abs(a.sy), Math.abs(b.sy)) * k };
+}
+
 /** Soft ellipse on the floor under a footprint (the art direction draws contact shadows in the renderer). */
 export function drawContactShadow(ctx: CanvasRenderingContext2D, w: number, d: number, camera: Camera, ox: number, oy: number): void {
-  // Radii are offsets, so the camera's origin must not enter them.
-  const scaled = { ...camera, originX: 0, originY: 0 };
-  const a = gridToScreen(w / 2, d / 2, 0, scaled);
-  const b = gridToScreen(w / 2, -d / 2, 0, scaled);
+  const { rx, ry } = footprintRadii(w, d, camera);
   ctx.save();
   ctx.globalAlpha = 0.3;
   ctx.fillStyle = shade(CHARCOAL, 1);
   ctx.beginPath();
-  ctx.ellipse(ox, oy, 0.8 * Math.max(Math.abs(a.sx), Math.abs(b.sx)), 0.8 * Math.max(Math.abs(a.sy), Math.abs(b.sy)), 0, 0, Math.PI * 2);
+  ctx.ellipse(ox, oy, 0.8 * rx, 0.8 * ry, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }

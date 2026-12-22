@@ -1,6 +1,6 @@
 // Scene model for the iso canvas: the sorted static drawables of a layout, the camera that fits it, and agent drawables.
 
-import { mergeDrawables, sortDrawables, type Drawable } from "@/lib/iso/depth";
+import { sortDrawables, type Drawable } from "@/lib/iso/depth";
 import { propAssetId, wallAssetId, type PropFacing } from "@/lib/iso/assets";
 import type { HitDrawable, SpriteBounds } from "@/lib/iso/hit";
 import { propDrawable, type IsoLayout, type IsoProp, type WallSegment } from "@/lib/iso/layout";
@@ -17,15 +17,17 @@ export interface StaticItem extends Drawable {
 export interface AgentItem extends HitDrawable {
   kind: "agent";
   pose: AgentPose;
+  name: string;
 }
 
-export const WALL_THICKNESS = 0.15;
-export const WALL_HEIGHT_M = 2.4;
+const WALL_THICKNESS = 0.15;
 // Agent footprint in metres: smaller than any seat or mat under it, so the occupant draws in front.
-export const AGENT_FOOTPRINT = 0.4;
+const AGENT_FOOTPRINT = 0.4;
 export const AGENT_HEIGHT_M = 1.2;
 // Where the character stands in its sprite frame at DPR 1 and scene scale 1, relative to the base centre.
-export const AGENT_SPRITE: SpriteBounds = { left: -26, right: 26, top: -(AGENT_HEIGHT_M * 156 + 8), bottom: 8 };
+// Screen px per metre of height at DPR 1 and scene scale 1.
+const PX_PER_M_HEIGHT = -gridToScreen(0, 0, 1).sy;
+const AGENT_SPRITE: SpriteBounds = { left: -26, right: 26, top: -(AGENT_HEIGHT_M * PX_PER_M_HEIGHT + 8), bottom: 8 };
 
 // Seats are modelled with their back toward +gy at facing 0; the layout seats agents facing -gy, so turn them half way round.
 const PROP_FACING: Partial<Record<IsoProp["kind"], PropFacing>> = { chair: 180, libseat: 180 };
@@ -56,13 +58,8 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);
 }
 
-export function agentItem(pose: AgentPose): AgentItem {
-  return { id: pose.key, kind: "agent", pose, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: AGENT_SPRITE };
-}
-
-/** Everything but the floor, back to front. */
-export function drawOrder(statics: readonly StaticItem[], agents: readonly AgentItem[]): (StaticItem | AgentItem)[] {
-  return mergeDrawables(statics, agents);
+export function agentItem(pose: AgentPose, name = ""): AgentItem {
+  return { id: pose.key, kind: "agent", pose, name, gx: pose.gx, gy: pose.gy, w: AGENT_FOOTPRINT, d: AGENT_FOOTPRINT, sprite: AGENT_SPRITE };
 }
 
 // Space the scene needs around the floor diamond: walls and tall props rise above its back edges.

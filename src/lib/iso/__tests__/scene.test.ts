@@ -3,7 +3,7 @@ import { drawVerdict, mergeDrawables, sortDrawables } from "@/lib/iso/depth";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
 import type { AgentPose } from "@/lib/iso/motion";
 import { gridToScreen } from "@/lib/iso/projection";
-import { agentItem, buildStatics, drawOrder, fitScene } from "@/lib/iso/scene";
+import { agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
 
 const pose = (key: string, gx: number, gy: number): AgentPose => ({ key, gx, gy, facing: "s", walking: false, step: 0 });
 
@@ -37,7 +37,7 @@ describe("buildStatics", () => {
   });
 });
 
-describe("drawOrder", () => {
+describe("agents merged into the statics", () => {
   const layout = buildLayout(20);
   const statics = buildStatics(layout);
   const index = (order: { id: string }[], id: string) => order.findIndex((o) => o.id === id);
@@ -45,7 +45,7 @@ describe("drawOrder", () => {
   it("draws an agent in front of its own seat and behind the desk in front of it", () => {
     const slot = layout.zones.workstation.slots[4];
     const c = tileCentre(slot.tx, slot.ty);
-    const order = drawOrder(statics, [agentItem(pose("a", c.gx, c.gy))]);
+    const order = mergeDrawables(statics, [agentItem(pose("a", c.gx, c.gy))]);
     expect(index(order, "a")).toBeGreaterThan(index(order, `workstation:4:chair`));
     // The next row's desk is nearer the camera and draws over the agent's back.
     expect(index(order, "a")).toBeLessThan(index(order, `workstation:7:desk`));
@@ -53,7 +53,7 @@ describe("drawOrder", () => {
 
   it("puts an agent standing behind a shelf before it", () => {
     const shelf = layout.props.find((p) => p.kind === "shelf" && p.index === 4)!;
-    const order = drawOrder(statics, [agentItem(pose("a", shelf.tx + 0.5, shelf.ty - 0.6))]);
+    const order = mergeDrawables(statics, [agentItem(pose("a", shelf.tx + 0.5, shelf.ty - 0.6))]);
     expect(index(order, "a")).toBeLessThan(index(order, shelf.id));
   });
 
@@ -65,7 +65,7 @@ describe("drawOrder", () => {
         const t = tiles[Math.floor(rand() * tiles.length)];
         return agentItem(pose(`agent-${round}-${i}`, t.tx + 0.5, t.ty + 0.5));
       });
-      const merged = drawOrder(statics, agents);
+      const merged = mergeDrawables(statics, agents);
       expect(merged).toHaveLength(statics.length + agents.length);
       const rank = new Map(merged.map((d, i) => [d.id, i]));
       for (const a of agents) {

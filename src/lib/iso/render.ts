@@ -1,10 +1,10 @@
 // Canvas drawing for the iso scene. Everything draws in CSS px; the caller scales the context by the device pixel ratio.
 
-import { drawContactShadow, floorAssetId, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
+import { drawContactShadow, floorAssetId, footprintRadii, snapDpr, spriteDrawRect, type AssetProvider, type Sprite } from "@/lib/iso/assets";
 import type { IsoLayout } from "@/lib/iso/layout";
-import type { AgentPose } from "@/lib/iso/motion";
 import { AGENT_HEIGHT_M, type AgentItem, type SceneView, type StaticItem } from "@/lib/iso/scene";
 import { PX_PER_M, gridToScreen } from "@/lib/iso/projection";
+import { getAgentColor } from "@/lib/agent-color";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
 
 export interface ZoneLabels {
@@ -27,13 +27,6 @@ const LABEL_MAX_CHARS = 14;
 const TAG_GAP_PX = 3;
 // Name tags draw at this fraction of their 12 px design size, so a row of agents does not hide behind its own labels.
 const TAG_SCALE = 0.75;
-const PALETTE = ["#3f8f8a", "#d0705a", "#d9a441", "#5f9a5a", "#6f7fc9", "#b46fc0", "#c9778f", "#4e9bc2"];
-
-export interface DrawAgent {
-  pose: AgentPose;
-  name: string;
-  tint: string;
-}
 
 export interface Assets {
   // Furniture, floor and walls: placeholder art, with baked sprites over it once loaded.
@@ -42,14 +35,10 @@ export interface Assets {
   actors: AssetProvider;
 }
 
-export function agentTint(key: string, hash: (key: string) => number): string {
-  return PALETTE[hash(key) % PALETTE.length];
-}
-
-export const tagText = (name: string): string => (name.length > LABEL_MAX_CHARS ? `${name.slice(0, LABEL_MAX_CHARS - 1)}…` : name);
+const tagText = (name: string): string => (name.length > LABEL_MAX_CHARS ? `${name.slice(0, LABEL_MAX_CHARS - 1)}…` : name);
 
 /** Scene scale: CSS px per art px at DPR 1. */
-export const sceneScale = (view: SceneView): number => view.camera.pxPerM / PX_PER_M;
+const sceneScale = (view: SceneView): number => view.camera.pxPerM / PX_PER_M;
 
 function drawSprite(ctx: CanvasRenderingContext2D, sprite: Sprite, sx: number, sy: number, scale: number): void {
   const r = spriteDrawRect(sprite, sx, sy, scale);
@@ -95,7 +84,7 @@ function drawZoneLabels(ctx: CanvasRenderingContext2D, layout: IsoLayout, view: 
   ctx.restore();
 }
 
-export interface FrameInput {
+interface FrameInput {
   ctx: CanvasRenderingContext2D;
   layout: IsoLayout;
   labels: ZoneLabels;
@@ -104,18 +93,16 @@ export interface FrameInput {
   assets: Assets;
   // Walls, props and agents in back-to-front order.
   order: readonly (StaticItem | AgentItem)[];
-  agents: ReadonlyMap<string, DrawAgent>;
   selected: ReadonlySet<string>;
 }
 
 /** Walls, props, agents, then name tags above everything. The floor is drawn by the caller. */
-export function drawItems({ ctx, layout, labels, view, dpr, assets, order, agents, selected }: FrameInput): void {
+export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selected }: FrameInput): void {
   const scale = sceneScale(view);
   const spriteDpr = snapDpr(scale * dpr);
   for (const item of order) {
     if (item.kind === "agent") {
-      const agent = agents.get(item.id);
-      if (agent) drawAgent(ctx, view, agent, selected.has(item.id), assets.actors, spriteDpr, scale);
+      drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale);
       continue;
     }
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
@@ -126,15 +113,14 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, agent
   drawZoneLabels(ctx, layout, view, labels);
   const tagDpr = snapDpr(dpr * TAG_SCALE);
   for (const item of order) {
-    const agent = item.kind === "agent" ? agents.get(item.id) : undefined;
-    if (!agent) continue;
-    const head = gridToScreen(agent.pose.gx, agent.pose.gy, AGENT_HEIGHT_M, view.camera);
-    const tag = assets.actors.get("nametag", 0, tagDpr, { label: tagText(agent.name) });
+    if (item.kind !== "agent") continue;
+    const head = gridToScreen(item.pose.gx, item.pose.gy, AGENT_HEIGHT_M, view.camera);
+    const tag = assets.actors.get("nametag", 0, tagDpr, { label: tagText(item.name) });
     drawSprite(ctx, tag, head.sx, head.sy - TAG_GAP_PX, TAG_SCALE);
   }
 }
 
-function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: DrawAgent, selected: boolean, actors: AssetProvider, spriteDpr: number, scale: number): void {
+function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: AgentItem, selected: boolean, actors: AssetProvider, spriteDpr: number, scale: number): void {
   const { pose } = agent;
   const bob = pose.walking && pose.step === 1 ? 0.04 : 0;
   const foot = gridToScreen(pose.gx, pose.gy, 0, view.camera);
@@ -144,12 +130,11 @@ function drawAgent(ctx: CanvasRenderingContext2D, view: SceneView, agent: DrawAg
     ctx.strokeStyle = "#ffd54a";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    const half = gridToScreen(0.5, 0, 0, view.camera);
-    const origin = gridToScreen(0, 0, 0, view.camera);
-    ctx.ellipse(foot.sx, foot.sy, Math.abs(half.sx - origin.sx), Math.abs(half.sy - origin.sy), 0, 0, Math.PI * 2);
+    const { rx, ry } = footprintRadii(0.5, 0.5, view.camera);
+    ctx.ellipse(foot.sx, foot.sy, rx, ry, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
   const at = gridToScreen(pose.gx, pose.gy, bob, view.camera);
-  drawSprite(ctx, actors.get("character", pose.facing, spriteDpr, { tint: agent.tint }), at.sx, at.sy, scale);
+  drawSprite(ctx, actors.get("character", pose.facing, spriteDpr, { tint: getAgentColor(agent.name) }), at.sx, at.sy, scale);
 }

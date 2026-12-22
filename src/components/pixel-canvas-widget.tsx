@@ -10,7 +10,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { SceneCanvas } from "@/components/iso/scene-canvas";
-import { MAX_AGENTS, layoutCapacity } from "@/lib/iso/layout";
+import { layoutCapacity } from "@/lib/iso/layout";
 import {
   assignHomeSlots,
   placeAgents,
@@ -112,7 +112,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     const keys = agents.map((a) => a.key);
     // A shrinking roster keeps every remaining agent's slot: capacity never drops below the highest one in use.
     const inUse = keys.reduce((n, key) => Math.max(n, (homesRef.current.get(key) ?? -1) + 1), 0);
-    const homes = assignHomeSlots(keys, homesRef.current, Math.max(layoutCapacity(Math.min(MAX_AGENTS, new Set(keys).size)), inUse));
+    const homes = assignHomeSlots(keys, homesRef.current, Math.max(layoutCapacity(new Set(keys).size), inUse));
     homesRef.current = homes;
     setPlaced(placeAgents(agents, homes));
     setSelectedKeys((prev) => prev.filter((key) => homes.has(key)));
