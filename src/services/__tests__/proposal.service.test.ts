@@ -37,9 +37,11 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockRes
       createMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    project: { findFirst: vi.fn(async (): Promise<unknown> => ({ requireDesign: false })) },
     task: {
       findMany: vi.fn(),
       updateMany: vi.fn(),
+      updateManyAndReturn: vi.fn(async (): Promise<unknown[]> => []),
       groupBy: vi.fn(),
     },
     document: {
@@ -1572,6 +1574,10 @@ describe("rejectProposal", () => {
 // ====================================================================
 
 describe("closeProposal", () => {
+  beforeEach(() => {
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
+  });
+
   it("should transition proposal to closed status", async () => {
     const updated = dbProposal({
       status: "closed",
@@ -1580,6 +1586,7 @@ describe("closeProposal", () => {
       reviewedAt: new Date(),
     });
     mockPrisma.proposal.update.mockResolvedValue(updated);
+    mockPrisma.task.updateManyAndReturn.mockResolvedValueOnce([{ uuid: "design-task" }]);
 
     const result = await closeProposal("proposal-uuid", "admin-uuid", "No longer needed");
 
@@ -1595,6 +1602,13 @@ describe("closeProposal", () => {
     expect(result.status).toBe("closed");
     expect(mockEventBus.emitChange).toHaveBeenCalledWith(
       expect.objectContaining({ entityType: "proposal", action: "updated" })
+    );
+    expect(mockPrisma.task.updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
+      where: { companyUuid: COMPANY_UUID, proposalUuid: "proposal-uuid", isDesign: true, status: { notIn: ["done", "closed"] } },
+      data: { status: "closed" },
+    }));
+    expect(mockEventBus.emitChange).toHaveBeenCalledWith(
+      expect.objectContaining({ entityType: "task", entityUuid: "design-task", action: "updated" })
     );
   });
 });

@@ -86,14 +86,14 @@ The legacy `hasRole(auth, "pm")` helper still exists for back-compat, but new co
 
 | Preset | Expanded Permissions | Representative Tools |
 |---|---|---|
-| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write` (6 effective) | Execute tasks and report work |
-| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` (includes `design:read`) (6 effective) | Edit designs and documents without task or proposal write access |
+| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write`, `design:read` (7 effective) | Execute tasks, report work and read designs |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `project:read`, `task:read`, `task:write`, `design:write` (includes `design:read`) (9 effective) | Edit designs and documents and work on design tasks, without proposal write access |
 | `pm_agent` | All six reads plus `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` (11 effective) | Draft proposals, assign work and preview designs |
 | `admin_agent` | All 18 permissions | Approve proposals, verify tasks and administer designs |
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Existing Developer, PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for Developer and PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
 Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 

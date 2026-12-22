@@ -48,7 +48,7 @@ describe("Research eligibility", () => {
     db.task.findMany.mockResolvedValue([{ uuid: "old-task", status }, { uuid: "new-task", status: "open" }]);
     expect(await getResearchEligibility("company", "idea")).toEqual({ eligible: false, reason: "development_started" });
     expect(db.task.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {
-      companyUuid: "company", proposalUuid: { in: ["old", "new"] },
+      companyUuid: "company", isDesign: false, proposalUuid: { in: ["old", "new"] },
     } }));
   });
   it.each([

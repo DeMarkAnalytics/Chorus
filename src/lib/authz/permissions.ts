@@ -14,7 +14,7 @@ export function isValidPermission(value: string): value is Permission {
   return PERMISSION_SET.has(value);
 }
 
-// PM and admin predate design. Persist their design defaults only when a
+// Developer, PM and admin predate design. Persist their design defaults only when a
 // role is assigned, so resolving an existing key never opts its agent in.
 export function assignedPermissions(
   roles: readonly string[],
@@ -23,7 +23,7 @@ export function assignedPermissions(
   const grants = new Set(custom);
   for (const role of roles) {
     if (role === "admin" || role === "admin_agent") grants.add("design:admin");
-    if (role === "pm" || role === "pm_agent") grants.add("design:read");
+    if (["pm", "pm_agent", "developer", "developer_agent"].includes(role)) grants.add("design:read");
   }
   return [...grants];
 }

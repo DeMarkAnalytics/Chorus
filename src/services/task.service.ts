@@ -42,6 +42,7 @@ export interface TaskCreateParams {
   priority?: string;
   storyPoints?: number | null;
   isDeploy?: boolean;
+  isDesign?: boolean;  // Design task of a proposal; cannot change after creation
   acceptanceCriteria?: string | null;  // acceptance criteria
   proposalUuid?: string | null;
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks only; see assertValidTaskIdeaLink)
@@ -123,6 +124,7 @@ export interface TaskResponse {
   priority: string;
   storyPoints: number | null;
   isDeploy: boolean;
+  isDesign: boolean;
   acceptanceCriteria: string | null;  // acceptance criteria (Markdown, legacy)
   acceptanceCriteriaItems: AcceptanceCriterionResponse[];
   acceptanceStatus: string;  // not_started | in_progress | passed | failed
@@ -388,6 +390,7 @@ async function formatTaskResponse(
     priority: string;
     storyPoints: number | null;
     isDeploy: boolean;
+    isDesign: boolean;
     acceptanceCriteria: string | null;
     assigneeType: string | null;
     assigneeUuid: string | null;
@@ -443,6 +446,7 @@ async function formatTaskResponse(
     priority: task.priority,
     storyPoints: task.storyPoints,
     isDeploy: task.isDeploy,
+    isDesign: task.isDesign,
     acceptanceCriteria: task.acceptanceCriteria,
     acceptanceCriteriaItems: criteriaItems,
     acceptanceStatus,
@@ -470,6 +474,7 @@ type RawTaskForBatch = {
   priority: string;
   storyPoints: number | null;
   isDeploy: boolean;
+  isDesign: boolean;
   acceptanceCriteria: string | null;
   assigneeType: string | null;
   assigneeUuid: string | null;
@@ -571,6 +576,7 @@ async function formatTaskResponsesBatch(
       priority: task.priority,
       storyPoints: task.storyPoints,
       isDeploy: task.isDeploy,
+      isDesign: task.isDesign,
       acceptanceCriteria: task.acceptanceCriteria,
       acceptanceCriteriaItems: criteriaItems,
       acceptanceStatus,
@@ -643,6 +649,7 @@ export async function listTasks({
         priority: true,
         storyPoints: true,
         isDeploy: true,
+        isDesign: true,
         acceptanceCriteria: true,
         companyUuid: true,
         assigneeType: true,
@@ -707,6 +714,15 @@ export async function getTaskByUuid(companyUuid: string, uuid: string) {
 export const TASK_IDEA_LINK_PROPOSAL_CONFLICT_MESSAGE = "A task linked to a proposal cannot also link to an idea directly";
 export const TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE = "Idea must be in the same project as the task";
 export const TASK_IDEA_LINK_CONTAINER_MESSAGE = "Theme ideas cannot have tasks; link a child idea";
+export const DESIGN_TASK_LINK_MESSAGE = "A design task belongs to a proposal (proposalUuid) and cannot link to an idea directly";
+export const DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE = "This proposal is closed, so it cannot get a new design task";
+
+/** A design task needs a proposal and never takes a direct Idea link, which would count it as progress on the Idea. */
+export function assertValidDesignTaskLink(link: { isDesign?: boolean; proposalUuid?: string | null; ideaUuid?: string | null }): void {
+  if (link.isDesign && (!link.proposalUuid || link.ideaUuid)) {
+    throw new ApiError("BAD_REQUEST", DESIGN_TASK_LINK_MESSAGE, 400);
+  }
+}
 
 /**
  * Validate a Task → Idea direct link (link-quick-task-to-idea D2). The single
@@ -741,7 +757,14 @@ export async function assertValidTaskIdeaLink(
 }
 
 // Call publish after the enclosing transaction commits.
-export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea">, params: TaskCreateParams) {
+export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "$queryRaw">, params: TaskCreateParams) {
+  assertValidDesignTaskLink(params);
+  if (params.isDesign) {
+    // Locked so a concurrent close or delete either closes this task or is seen here.
+    const [proposal] = await db.$queryRaw<{ status: string }[]>`SELECT "status" FROM "Proposal" WHERE "uuid" = ${params.proposalUuid} AND "companyUuid" = ${params.companyUuid} AND "projectUuid" = ${params.projectUuid} FOR UPDATE`;
+    if (!proposal) throw new ApiError("NOT_FOUND", "Proposal not found", 404);
+    if (proposal.status === "closed") throw new ApiError("BAD_REQUEST", DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE, 400);
+  }
   await assertValidTaskIdeaLink(params.companyUuid, {
     projectUuid: params.projectUuid,
     proposalUuid: params.proposalUuid,
@@ -757,6 +780,7 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea">, p
       priority: params.priority || "medium",
       storyPoints: params.storyPoints,
       ...(params.isDeploy !== undefined && { isDeploy: params.isDeploy }),
+      ...(params.isDesign !== undefined && { isDesign: params.isDesign }),
       acceptanceCriteria: params.acceptanceCriteria,
       proposalUuid: params.proposalUuid,
       ideaUuid: params.ideaUuid ?? null,
@@ -770,6 +794,7 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea">, p
       priority: true,
       storyPoints: true,
       isDeploy: true,
+      isDesign: true,
       acceptanceCriteria: true,
       companyUuid: true,
       assigneeType: true,
@@ -797,7 +822,9 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea">, p
 }
 
 export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
-  const { task, publish } = await createTaskInTx(prisma, params);
+  const { task, publish } = params.isDesign
+    ? await prisma.$transaction((tx) => createTaskInTx(tx, params))
+    : await createTaskInTx(prisma, params);
   publish();
   return formatTaskResponse(task);
 }
@@ -807,12 +834,14 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
  * Call only inside the execution/deletion transaction, holding the project lock.
  * Resolve every valid input Idea (proposal tasks) or the directly linked Idea
  * (Quick Tasks with `ideaUuid`); eligibility already rolls these facts up subtrees.
+ * Design tasks are planning work, so they never count as execution of the Idea.
  */
 async function preserveIdeaExecution(
   tx: ResearchDb,
-  task: { uuid: string; companyUuid: string; projectUuid: string; proposalUuid: string | null; ideaUuid?: string | null },
+  task: { uuid: string; companyUuid: string; projectUuid: string; proposalUuid: string | null; ideaUuid?: string | null; isDesign: boolean },
   actorContext?: { actorType: string; actorUuid: string },
 ) {
+  if (task.isDesign) return;
   let candidateUuids: string[] = [];
   if (task.proposalUuid) {
     const proposal = await tx.proposal.findFirst({
@@ -862,9 +891,10 @@ export async function updateTask(
     if (data.ideaUuid !== undefined) {
       const linkAnchor = await tx.task.findUnique({
         where: { uuid },
-        select: { companyUuid: true, projectUuid: true, proposalUuid: true },
+        select: { companyUuid: true, projectUuid: true, proposalUuid: true, isDesign: true },
       });
       if (linkAnchor) {
+        if (linkAnchor.isDesign && data.ideaUuid) throw new ApiError("BAD_REQUEST", DESIGN_TASK_LINK_MESSAGE, 400);
         await assertValidTaskIdeaLink(linkAnchor.companyUuid, {
           projectUuid: linkAnchor.projectUuid,
           proposalUuid: linkAnchor.proposalUuid,
@@ -1133,6 +1163,7 @@ export async function createTasksFromProposal(
         priority: true,
         storyPoints: true,
         isDeploy: true,
+        isDesign: true,
         acceptanceCriteria: true,
         companyUuid: true,
         assigneeType: true,
@@ -1674,6 +1705,7 @@ export async function getUnblockedTasks({
         priority: true,
         storyPoints: true,
         isDeploy: true,
+        isDesign: true,
         acceptanceCriteria: true,
         companyUuid: true,
         assigneeType: true,

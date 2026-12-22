@@ -64,7 +64,8 @@ export async function updateProject(
   const denied = await denyUnlessProjectOperation(auth, uuid, "manage_project");
   if (denied) return denied;
 
-  const project = await projectService.updateProject(auth.companyUuid, uuid, data);
+  // Picked explicitly: the client can send any field, and the design settings have their own checks.
+  const project = await projectService.updateProject(auth.companyUuid, uuid, { name: data.name, description: data.description });
   if (!project) {
     return { success: false, error: "Project not found" };
   }

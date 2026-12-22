@@ -58,6 +58,8 @@ export interface IdeaCreateParams {
   // Container idea flag (default false). A container may elaborate + derive
   // children but MUST NOT create a proposal. Orthogonal to parentUuid.
   isContainer?: boolean;
+  includesUi?: boolean | null;
+  createdByType?: string; // "user" | "agent"; recorded as who set includesUi
 }
 
 // Lightweight lineage references emitted on single-idea reads.
@@ -140,6 +142,9 @@ export interface IdeaResponse {
   // may elaborate, but MUST NOT create a proposal. Orthogonal to lineage. Always
   // present on read payloads so clients can render container affordances.
   isContainer: boolean;
+  // Whether the idea includes UI work; null = not set. An agent cannot change a person's choice.
+  includesUi: boolean | null;
+  includesUiSetByType: string | null;
   // Lineage (single-parent forest, weak read-only relation). parentUuid is the
   // stored edge; parent/children/descendantUuids are emitted by getIdea only.
   parentUuid?: string | null;
@@ -299,6 +304,8 @@ async function formatIdeaResponse(
     assignedByType: string | null;
     assignedByUuid: string | null;
     isContainer: boolean;
+    includesUi: boolean | null;
+    includesUiSetByType: string | null;
     createdByUuid: string;
     createdAt: Date;
     updatedAt: Date;
@@ -326,6 +333,8 @@ async function formatIdeaResponse(
     attachments: idea.attachments,
     status: normalizeIdeaStatus(idea.status),
     isContainer: idea.isContainer,
+    includesUi: idea.includesUi,
+    includesUiSetByType: idea.includesUiSetByType,
     assignee,
     ...(idea.project && { project: idea.project }),
     ...(idea.elaborationStatus != null && { elaborationStatus: idea.elaborationStatus }),
@@ -396,6 +405,8 @@ export async function listIdeas({
         assignedByUuid: true,
         parentUuid: true,
         isContainer: true,
+        includesUi: true,
+        includesUiSetByType: true,
         createdByUuid: true,
         createdAt: true,
         updatedAt: true,
@@ -606,6 +617,25 @@ export async function getIdeaByUuid(companyUuid: string, uuid: string) {
   });
 }
 
+// Anything that is not a person is recorded as an agent, so it can never lock the mark. Clearing it unlocks it.
+function uiMarkData(includesUi: boolean | null, actorType: string | undefined) {
+  return { includesUi, includesUiSetByType: includesUi === null ? null : actorType === "user" ? "user" : "agent" };
+}
+
+const uiMarkLocked = () => new ApiError(
+  "CONFLICT", "A person set whether this idea includes UI. Ask a person to change it", 409,
+);
+
+/** Throws 409 when an agent would change a UI mark that a person set. */
+export function assertUiMarkEditable(
+  idea: { includesUi: boolean | null; includesUiSetByType: string | null },
+  includesUi: boolean | null | undefined,
+  actorType: string | undefined,
+): void {
+  if (includesUi === undefined || actorType === "user") return;
+  if (idea.includesUiSetByType === "user" && idea.includesUi !== includesUi) throw uiMarkLocked();
+}
+
 // Create Idea
 export async function createIdea(params: IdeaCreateParams): Promise<IdeaResponse> {
   // Validate optional lineage parent: must exist, same company, same project.
@@ -633,6 +663,7 @@ export async function createIdea(params: IdeaCreateParams): Promise<IdeaResponse
       createdByUuid: params.createdByUuid,
       parentUuid: params.parentUuid ?? undefined,
       isContainer: params.isContainer ?? undefined,
+      ...(params.includesUi != null && uiMarkData(params.includesUi, params.createdByType)),
     },
     select: {
       uuid: true,
@@ -650,6 +681,8 @@ export async function createIdea(params: IdeaCreateParams): Promise<IdeaResponse
       assignedByUuid: true,
       parentUuid: true,
       isContainer: true,
+      includesUi: true,
+      includesUiSetByType: true,
       createdByUuid: true,
       createdAt: true,
       updatedAt: true,
@@ -667,7 +700,7 @@ export async function createIdea(params: IdeaCreateParams): Promise<IdeaResponse
 export async function updateIdea(
   uuid: string,
   companyUuid: string,
-  data: { title?: string; content?: string | null; status?: string; isContainer?: boolean },
+  { includesUi, ...data }: { title?: string; content?: string | null; status?: string; isContainer?: boolean; includesUi?: boolean | null },
   actorContext?: { actorType: string; actorUuid: string }
 ): Promise<IdeaResponse> {
   // If content is being updated and we have actor context, capture old content for mention diffing
@@ -677,12 +710,31 @@ export async function updateIdea(
     oldContent = existing?.content ?? null;
   }
 
+  const mark = includesUi === undefined ? null
+    : await prisma.idea.findFirst({ where: { uuid, companyUuid }, select: { includesUi: true, includesUiSetByType: true } });
+  if (mark) assertUiMarkEditable(mark, includesUi, actorContext?.actorType);
+  const markChanged = mark !== null && mark.includesUi !== includesUi;
+
   const idea = await prisma.idea.update({
-    where: { uuid },
-    data,
+    where: {
+      uuid,
+      // Re-checked in the write: a person may have set the mark since the read above.
+      ...(markChanged && actorContext?.actorType !== "user" && {
+        OR: [{ includesUiSetByType: null }, { includesUiSetByType: { not: "user" } }],
+      }),
+    },
+    data: {
+      ...data,
+      // A person confirming an agent's mark takes it over; an agent repeating a person's mark does not.
+      ...(includesUi !== undefined && (markChanged || actorContext?.actorType === "user")
+        && uiMarkData(includesUi, actorContext?.actorType)),
+    },
     include: {
       project: { select: { uuid: true, name: true } },
     },
+  }).catch((error: unknown) => {
+    if (markChanged && isPrismaNotFound(error)) throw uiMarkLocked();
+    throw error;
   });
 
   eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });

@@ -1143,7 +1143,11 @@
     "E-DEP-SELF": "任务「{title}」依赖自身",
     "E-DEP-CYCLE": "任务草稿存在循环依赖：{cycle}",
     "W-IMPL": "没有任务标记为实现工作。提交前请确认已有任务涵盖实现工作。",
-    "I-KIND": "尚无任务声明 kind，无法检查实现工作的覆盖情况。请将每个任务的 kind 设为 implementation、verification、docs 或 other。"
+    "I-KIND": "尚无任务声明 kind，无法检查实现工作的覆盖情况。请将每个任务的 kind 设为 implementation、verification、docs 或 other。",
+    "E-UI-MARK": "想法“{title}”尚未标记是否包含 UI",
+    "E-DESIGN-MISSING": "此提案包含 UI，但没有关联的设计画框",
+    "E-DESIGN-CAPTURE": "设计画框“{title}”没有已捕获的图片",
+    "I-DESIGN-WAIVED": "已有人确认此提案不需要设计"
   },
   "documents": {
     "title": "文档",
@@ -2295,10 +2299,10 @@
         "admin": "管理"
       },
       "help": {
-        "designer": "阅读想法和提案，编辑文档和设计。",
+        "designer": "阅读想法、提案和项目，编辑文档和设计，并执行任务。",
         "admin": "对所有资源拥有完整权限，包含审批 / 验收 / 重开。推荐用于管理员 Agent。",
         "pm": "推进工作：管理想法、提案、文档、任务、项目。没有审批或验收权限。",
-        "dev": "执行工作：可读取想法、提案、文档与项目；可创建与更新任务。无审批或验收权限。",
+        "dev": "执行工作：可读取想法、提案、文档、项目与设计；可创建与更新任务。无审批或验收权限。",
         "custom": "自由勾选权限位。只有在自定义模式下，才能开启「管理」列的审批 / 验收 / 关闭动作。"
       }
     }

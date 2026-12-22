@@ -15,6 +15,10 @@ describe.each(Object.entries({ en, zh, ko, ja }))("%s proposal validation messag
       { id: "E-DEP-CYCLE", values: { cycle: "Parser -> Tests -> Parser" } },
       { id: "W-IMPL", values: {} },
       { id: "I-KIND", values: {} },
+      { id: "E-UI-MARK", values: { title: "Export button" } },
+      { id: "E-DESIGN-MISSING", values: {} },
+      { id: "E-DESIGN-CAPTURE", values: { title: "Checkout frame" } },
+      { id: "I-DESIGN-WAIVED", values: {} },
     ] as const;
     for (const issue of issues) {
       const text = t(issue.id, issue.values);

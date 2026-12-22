@@ -8,12 +8,16 @@ export const ROLE_PRESETS = {
     "project:read",
     "task:read",
     "task:write",
+    "design:read",
   ],
   designer_agent: [
     "idea:read",
     "proposal:read",
     "document:read",
     "document:write",
+    "project:read",
+    "task:read",
+    "task:write",
     "design:write",
   ],
   pm_agent: [

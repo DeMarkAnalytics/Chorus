@@ -126,6 +126,9 @@ export async function logProjectCreated(
 export interface ProjectUpdateParams {
   name?: string;
   description?: string | null;
+  // From resolveProjectDesignUpdate, which checks the caller and the values.
+  requireDesign?: boolean;
+  designerAgentUuid?: string | null;
 }
 
 // List projects query

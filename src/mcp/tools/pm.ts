@@ -1380,10 +1380,11 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         content: z.string().optional().describe("Idea detailed description"),
         parentUuid: z.string().optional().describe("Same-project parent Idea to derive from (single-parent lineage)"),
         isContainer: z.boolean().optional().describe("Mark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Defaults to false."),
+        includesUi: z.boolean().optional().describe("Whether the idea adds or changes UI. Omit when it is not clear yet; projects that require a design need it before a proposal is submitted."),
         references: zArray(referenceInlineItemSchema).optional().describe("Optional reference artifacts to attach to the new idea (fail-soft per item)"),
       }),
     },
-    async ({ projectUuid, title, content, parentUuid, isContainer, references }) => {
+    async ({ projectUuid, title, content, parentUuid, isContainer, includesUi, references }) => {
       const exists = await projectExists(auth.companyUuid, projectUuid);
       if (!exists) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
@@ -1398,6 +1399,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           createdByUuid: auth.actorUuid,
           parentUuid: parentUuid ?? null,
           isContainer,
+          includesUi,
+          createdByType: "agent",
         });
 
         // Inline references (Thread C): materialize AFTER the idea row exists so
@@ -1444,19 +1447,20 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
     "idea:write",
     "chorus_edit_idea",
     {
-      description: "Edit an existing Idea's title, description (content), lineage parent (`parentUuid`), and/or theme flag (`isContainer`). Provide at least one field. Does not change status.",
+      description: "Edit an existing Idea's title, description (content), lineage parent (`parentUuid`), theme flag (`isContainer`), and/or UI mark (`includesUi`). Provide at least one field. Does not change status.",
       inputSchema: z.object({
         ideaUuid: z.string().describe("Idea UUID to edit"),
         title: z.string().optional().describe("New title (omit to leave unchanged)"),
         content: z.string().optional().describe("New description (omit to leave unchanged)"),
         parentUuid: z.string().nullable().optional().describe("Same-project parent Idea to reparent under; null detaches to top-level; omit to leave unchanged"),
         isContainer: z.boolean().optional().describe("Mark/unmark as a theme (groups derived children; may elaborate but MUST NOT create a proposal). Freely reversible; omit to leave unchanged."),
+        includesUi: z.boolean().nullable().optional().describe("Whether the idea adds or changes UI; null clears it; omit to leave unchanged. Refused when a person set a different value: ask a person to change it."),
       }),
     },
-    async ({ ideaUuid, title, content, parentUuid, isContainer }) => {
-      if (title === undefined && content === undefined && parentUuid === undefined && isContainer === undefined) {
+    async ({ ideaUuid, title, content, parentUuid, isContainer, includesUi }) => {
+      if (title === undefined && content === undefined && parentUuid === undefined && isContainer === undefined && includesUi === undefined) {
         return {
-          content: [{ type: "text", text: "Provide at least one of title, content, parentUuid, or isContainer to edit." }],
+          content: [{ type: "text", text: "Provide at least one of title, content, parentUuid, isContainer, or includesUi to edit." }],
           isError: true,
         };
       }
@@ -1467,6 +1471,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Idea not found" }], isError: true };
       }
       try {
+        // Refuse before the reparent below, so a locked mark leaves the idea unchanged.
+        ideaService.assertUiMarkEditable(existing, includesUi, "agent");
         // Lineage parent change goes through setIdeaParent so the cycle +
         // same-project guards apply (a bare update would let a cyclic edge in).
         // Only invoked when parentUuid is explicitly present (null = detach).
@@ -1479,7 +1485,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         // Title/content/container edit (title/content changes record the
         // "edited" activity). Skipped when only the parent changed.
         let title_ = existing.title;
-        if (title !== undefined || content !== undefined || isContainer !== undefined) {
+        if (title !== undefined || content !== undefined || isContainer !== undefined || includesUi !== undefined) {
           const updated = await ideaService.updateIdea(
             ideaUuid,
             auth.companyUuid,
@@ -1487,6 +1493,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
               ...(title !== undefined ? { title } : {}),
               ...(content !== undefined ? { content: content || null } : {}),
               ...(isContainer !== undefined ? { isContainer } : {}),
+              ...(includesUi !== undefined ? { includesUi } : {}),
             },
             { actorType: "agent", actorUuid: auth.actorUuid },
           );

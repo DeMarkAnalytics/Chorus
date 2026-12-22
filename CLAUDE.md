@@ -95,7 +95,7 @@ Business logic lives in `src/services/*.service.ts`. API routes and MCP tools bo
 
 Every request resolves to an `AuthContext` with `type` ("user" | "agent" | "super_admin"), `companyUuid`, and `actorUuid`. The `getAuthContext(request)` function in `src/lib/auth.ts` checks: Bearer token (API Key or OIDC) → Session cookie (user_session / admin_session) → OIDC cookie (oidc_access_token).
 
-Agent auth carries `permissions: Permission[]` — the flat effective set derived from a role preset (`developer_agent` / `pm_agent` / `admin_agent`) plus any custom permissions. Each permission is a `{resource}:{action}` bit across 5 resources (idea, proposal, document, project, task) × 3 actions (read, write, admin) = 15 possible bits. Tool visibility and REST gating are driven by this permission set, not by the legacy `roles[]` field (which is still present but serves only as a preset selector). See `src/lib/authz/` for types, presets, and `hasPermission` / `requireAgentPermission`.
+Agent auth carries `permissions: Permission[]` — the flat effective set derived from a role preset (`developer_agent` / `designer_agent` / `pm_agent` / `admin_agent`) plus any custom permissions. Each permission is a `{resource}:{action}` bit across 6 resources (idea, proposal, document, project, task, design) × 3 actions (read, write, admin) = 18 possible bits. Tool visibility and REST gating are driven by this permission set, not by the legacy `roles[]` field (which is still present but serves only as a preset selector). See `src/lib/authz/` for types, presets, and `hasPermission` / `requireAgentPermission`.
 
 ### Polymorphic Assignment
 
