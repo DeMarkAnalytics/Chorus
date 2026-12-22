@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { relayMessage, slackText } from "../relay-message";
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("slackText", () => {
+  it.each([
+    ["mentions", "@[Admin](user:u1) and @[Bob](agent:a1?cwd=%2Fw&host=h) hi", "@Admin and @Bob hi"],
+    ["bold", "**Two decisions:** keep **a**, drop **b c**", "*Two decisions:* keep *a*, drop *b c*"],
+    ["headings", "## Fix **this** now\ntext\n# Top", "*Fix this now*\ntext\n*Top*"],
+    ["a heading with code", "## Fix `a**b**` now", "*Fix* `a**b**` now"],
+    ["links", "see [PR #1](https://github.test/a?b=1&c=2)", "see <https://github.test/a?b=1&amp;c=2|PR #1>"],
+    ["links that are not HTTP", "[x](javascript:alert)", "[x](javascript:alert)"],
+    ["Slack control characters", "a < b & <!channel>", "a &lt; b &amp; &lt;!channel&gt;"],
+    ["code", "`**x**`\n```\n# no\n[a](https://b.test)\n```", "`**x**`\n```\n# no\n[a](https://b.test)\n```"],
+    ["issue numbers and lists", "#12 is open\n- 2 ** 3 ** 4", "#12 is open\n- 2 ** 3 ** 4"],
+  ])("converts %s", (_case, input, expected) => {
+    expect(slackText(input)).toBe(expected);
+  });
+});
+
+describe("relayMessage", () => {
+  const target = { type: "task", uuid: "t1", projectUuid: "p1", title: "Fix <b> & |\n c" };
+
+  it("names the entity and links it on an HTTP Chorus URL", () => {
+    vi.stubEnv("NEXTAUTH_URL", "http://chorus.test:8637");
+    expect(relayMessage("Bob", target, "body")).toBe(
+      "*Bob* on task <http://chorus.test:8637/projects/p1/tasks/t1|Fix &lt;b&gt; &amp; | c>:\n\nbody\n\n_Reply in this thread to answer Bob._",
+    );
+  });
+
+  it.each([
+    ["idea", "/projects/p1/dashboard/t1"], ["proposal", "/projects/p1/proposals/t1"],
+    ["document", "/projects/p1/documents/t1"], ["schedule", "/schedules"],
+  ])("links a %s", (type, path) => {
+    vi.stubEnv("NEXTAUTH_URL", "https://chorus.test");
+    expect(relayMessage("Bob", { ...target, type }, "body")).toContain("<https://chorus.test" + path + "|");
+  });
+
+  it.each([
+    undefined, "not a url", "localhost:8637", "javascript:alert(1)", "mailto:admin@chorus.test", "ftp://chorus.test",
+  ])("names the entity without a link when the Chorus URL is %s", origin => {
+    vi.stubEnv("NEXTAUTH_URL", origin);
+    expect(relayMessage("Bob", target, "body")).toMatch(/^\*Bob\* on task Fix &lt;b&gt; &amp; \| c:\n/);
+  });
+});
