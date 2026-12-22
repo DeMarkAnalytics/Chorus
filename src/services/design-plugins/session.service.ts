@@ -11,6 +11,7 @@ import { DesignProviderError, type AgentConnectionHint, type DesignResult } from
 export interface DesignSession {
   editorUrl: string;
   embedAvailable: boolean;
+  embedOrigin?: string;
   embedReason: EmbedReason | null;
   embedPending: boolean;
   // Only people receive the URL, which may carry a bare share secret.
@@ -20,7 +21,7 @@ export interface DesignSession {
 }
 
 // "Open in editor": the editor URL, an optional read-only embed URL and the agent connection hint.
-export async function openSession(auth: AuthContext, linkUuid: string, opts: { requireCredential?: boolean } = {}): Promise<DesignResult<DesignSession>> {
+export async function openSession(auth: AuthContext, linkUuid: string, opts: { requireCredential?: boolean; automatic?: boolean } = {}): Promise<DesignResult<DesignSession>> {
   requireDesignPermission(auth, "write");
   const actor = credentialActorOf(auth);
   const link = await loadLink(auth.companyUuid, linkUuid);
@@ -34,10 +35,13 @@ export async function openSession(auth: AuthContext, linkUuid: string, opts: { r
     return { editorUrl };
   });
   if (!opened.ok) return opened;
-  const { embedUrl, embedReason } = await previewForLink(link, auth);
+  // Opening a panel must not use a visitor's Cloud privileges to publish another person's file.
+  const reuseOnly = opts.automatic && link.providerId === "openpencil" && link.createdByUuid !== auth.actorUuid;
+  const { embedUrl, embedReason, embedOrigin } = await previewForLink(link, reuseOnly ? undefined : auth);
   return {
     ...opened,
     embedUrl: auth.type === "user" ? embedUrl : null,
+    ...(auth.type === "user" && embedOrigin && { embedOrigin }),
     embedAvailable: !!embedUrl,
     embedReason,
     embedPending: embedReason === "pending",

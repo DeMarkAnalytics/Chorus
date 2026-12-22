@@ -13,6 +13,7 @@ interface DesignLinkCardProps {
   link: DesignLinkDto;
   providerName: string;
   canWrite: boolean;
+  canSnapshot: boolean;
   // The provider can embed and open live sessions: only then is a session fetched on load.
   embeddable: boolean;
   // Reloads the link list; called after a refresh (a failed one adds an error snapshot) and after an unlink.
@@ -22,8 +23,14 @@ interface DesignLinkCardProps {
 
 const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal_submit: "triggerSubmit", proposal_approve: "triggerApprove" };
 
-// Read-only embed: scripts may run, but without allow-same-origin the frame gets an opaque origin and cannot reach Chorus.
-const EMBED_SANDBOX = "allow-scripts";
+// OpenPencil needs storage and WebSockets. Keep an opaque origin everywhere else.
+function embedSandbox(providerId: string, url: string, configuredOrigin?: string) {
+  if (providerId === "openpencil" && configuredOrigin && configuredOrigin !== window.location.origin &&
+      URL.canParse(url) && new URL(url).origin === configuredOrigin) {
+    return "allow-scripts allow-same-origin";
+  }
+  return "allow-scripts";
+}
 
 function SavedTime({ savedAt }: { savedAt: string | null }) {
   const t = useTranslations("designLinks");
@@ -33,10 +40,11 @@ function SavedTime({ savedAt }: { savedAt: string | null }) {
   return <time dateTime={savedAt}>{t("designSaved", { time })}</time>;
 }
 
-export function DesignLinkCard({ link, providerName, canWrite, embeddable, onChanged, onAddFrames }: DesignLinkCardProps) {
+export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embeddable, onChanged, onAddFrames }: DesignLinkCardProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
   const [session, setSession] = useState<DesignPreviewData | null>(null);
+  const [reload, setReload] = useState(0);
   const [sessionError, setSessionError] = useState("");
   const [busy, setBusy] = useState<"refresh" | "unlink" | "editor" | null>(null);
   const [confirmUnlink, setConfirmUnlink] = useState(false);
@@ -75,7 +83,15 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
       cancelled = true;
       clearTimeout(retry);
     };
-  }, [link.uuid, latestSnapshotUuid, canWrite, embeddable, errorText]);
+  }, [link.uuid, latestSnapshotUuid, canWrite, embeddable, errorText, reload]);
+
+  // A document created here gets its first saved revision in a separate editor tab.
+  useEffect(() => {
+    if (session?.embedReason !== "not_saved") return;
+    const retry = () => setReload((n) => n + 1);
+    window.addEventListener("focus", retry);
+    return () => window.removeEventListener("focus", retry);
+  }, [session?.embedReason]);
 
   async function run(kind: "refresh" | "unlink" | "editor", action: () => Promise<unknown>) {
     setBusy(kind);
@@ -108,7 +124,17 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
       throw error;
     }
   });
+  const offerShare = canWrite && link.providerId === "openpencil" && session?.embedReason === "not_opened";
+  const share = () => run("refresh", async () => {
+    const next = await designApi.session(link.uuid, "share");
+    if (next.embedPending) setReload((n) => n + 1);
+    else setSession(next);
+  });
   const refresh = () => run("refresh", async () => {
+    if (!canSnapshot) {
+      setReload((n) => n + 1);
+      return;
+    }
     try {
       await designApi.refresh(link.uuid);
       toast.success(t("refreshed"));
@@ -148,7 +174,7 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
           <iframe
             src={embedUrl}
             title={t("embedTitle", { title })}
-            sandbox={EMBED_SANDBOX}
+            sandbox={embedSandbox(link.providerId, embedUrl, session?.embedOrigin)}
             referrerPolicy="no-referrer"
             loading="lazy"
             className="h-full w-full border-0"
@@ -171,7 +197,7 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
         <p className="text-xs text-muted-foreground">{t("pinned")} · <SavedTime savedAt={pinned.sourceSavedAt} /></p>
       )}
       {link.kind === "frame" && <p className="text-xs text-muted-foreground">{t("embedReasons.frame")}</p>}
-      {!embedUrl && session?.embedReason && (
+      {!embedUrl && !offerShare && session?.embedReason && (
         <p role="status" className="text-xs text-muted-foreground">{t(`embedReasons.${session.embedReason}`)}</p>
       )}
       {link.latestSnapshot?.error && (
@@ -185,10 +211,17 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
             {busy === "editor" ? <Loader2 className="animate-spin" /> : <ExternalLink />}
             {t("openEditor")}
           </Button>
-          <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={refresh}>
-            {busy === "refresh" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-            {t("refresh")}
-          </Button>
+          {offerShare && (
+            <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={share}>
+              {t("sharePreview")}
+            </Button>
+          )}
+          {(canSnapshot || embeddable) && (
+            <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={refresh}>
+              {busy === "refresh" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+              {t("refresh")}
+            </Button>
+          )}
           {onAddFrames && (
             <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={onAddFrames}>
               <Frame />

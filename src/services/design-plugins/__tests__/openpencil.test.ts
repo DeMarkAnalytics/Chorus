@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createOpenPencilProvider } from "../providers/openpencil";
+import { type ProviderContext, toDesignResult } from "../provider";
+import { getDesignProvider, resetDesignProvidersForTests } from "../registry";
+// Cloud v0.18.0 responses from a disposable server. Both copies of the secret are synthetic.
+import records from "./openpencil-0.18.0.json";
+
+const provider = createOpenPencilProvider();
+const baseUrl = "https://pencil.example:8640/cloud";
+const { id, workspaceId, name } = records.saved.body.document;
+const config = { baseUrl, workspaceId };
+const editor = baseUrl + "/documents/" + id;
+const ctx: ProviderContext = {
+  config, companyUuid: "company", signal: new AbortController().signal, credential: "private-token", credentialScope: "write",
+};
+const file = { providerId: "openpencil", kind: "file", externalId: id } as const;
+const frame = { ...file, kind: "frame", externalId: id + "/12:3" } as const;
+const fetchMock = vi.fn<typeof fetch>();
+function answer({ status, body }: { status: number; body: unknown }) {
+  fetchMock.mockResolvedValueOnce(Response.json(body, { status }));
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  resetDesignProvidersForTests();
+});
+
+describe("OpenPencil Cloud 0.18.0", () => {
+  it("registers only on opt-in and advertises no snapshots or frame listing", () => {
+    resetDesignProvidersForTests();
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", undefined);
+    expect(getDesignProvider("openpencil")).toBeUndefined();
+    resetDesignProvidersForTests();
+    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    expect(getDesignProvider("openpencil")).toMatchObject({ displayName: "OpenPencil", capabilities: { snapshot: [], create: true, liveSession: true, embed: true } });
+    expect(provider.listAssets).toBeUndefined();
+  });
+
+  it.each([null, [], {}, { workspaceId }, { baseUrl }, { ...config, workspaceId: "bad" },
+    { ...config, token: ctx.credential }, { ...config, mcpUrl: "file:///tmp/file" },
+    ...["https://user@a.test", "https://a.test?query", "https://a.test/#secret", "javascript:alert(1)", "https://a.test；"].map(baseUrl => ({ baseUrl, workspaceId })),
+  ])("rejects malformed or unsafe settings %#", (input) => {
+    const result = provider.validateConfig(input);
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).not.toContain(ctx.credential);
+  });
+
+  it("normalizes origins and provides a secret-free connection with an optional override", () => {
+    expect(provider.validateConfig({ ...config, baseUrl: baseUrl + "/" })).toEqual({ ok: true, config });
+    const hint = provider.agentConnection!(ctx);
+    expect(hint).toMatchObject({ serverName: "openpencil", auth: "bearer", url: baseUrl + "/mcp", transport: "http" });
+    expect(hint?.preconditions?.[0]).toContain("chorus design-tab start");
+    expect(JSON.stringify(hint)).not.toContain(ctx.credential);
+    const mcpUrl = "https://mcp.example/pencil";
+    expect(provider.agentConnection!({ ...ctx, config: { ...config, mcpUrl } })?.url).toBe(mcpUrl);
+    expect(provider.agentConnection!({ ...ctx, config: {} })).toBeNull();
+  });
+
+  it.each([id, editor, id + "#node=12:3", editor + "#node=12:3", frame.externalId])("resolves %s from the configured server", async input => {
+    answer(records.saved);
+    const ref = await provider.resolve(ctx, input);
+    expect(ref).toMatchObject(input.endsWith("12:3") ? frame : file);
+    expect(await provider.editorUrl(ctx, ref)).toBe(editor);
+    expect(fetchMock).toHaveBeenCalledWith(baseUrl + "/api/documents/" + id + "/summary", expect.objectContaining({
+      headers: { Authorization: "Bearer " + ctx.credential }, signal: ctx.signal, redirect: "error", cache: "no-store",
+    }));
+  });
+
+  it.each([editor.replace("pencil.", "other."), editor.replace("8640", "8641"), editor.replace("/cloud", ""),
+    editor.replace("//", "//someone@"), editor + "/../" + id, editor + "/%2e%2e/" + id, editor + "?x", editor + "#node=", id + "#node=../x", "bad", "https://%"])(
+    "rejects invalid input or foreign addresses before sending a credential %#", async input => {
+      await expect(provider.resolve(ctx, input)).rejects.toMatchObject({ code: "not_found" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+  it("creates in the selected workspace and links an unsaved file without creating a share", async () => {
+    answer(records.create);
+    const created = await provider.createFile!(ctx, name);
+    expect(created).toMatchObject({ kind: "file", externalId: id, title: name, url: editor });
+    expect(fetchMock).toHaveBeenCalledWith(baseUrl + "/api/workspaces/" + workspaceId + "/documents",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ name }) }));
+    answer(records.unsaved);
+    expect(await provider.resolve(ctx, editor)).toEqual(created);
+    answer(records.unsaved);
+    expect(await provider.openEmbed!(ctx, created)).toBeNull();
+    answer(records.unsaved);
+    await expect(provider.resolve(ctx, id + "#node=12:3")).rejects.toMatchObject({ code: "not_found", message: "This document has no saved version yet" });
+    expect(fetchMock.mock.calls.slice(1).map(([, init]) => init?.method)).toEqual(["GET", "GET", "GET"]);
+  });
+
+  it("creates a view-only share, renews the same grant and expires it without revoking", async () => {
+    const days90 = 90 * 86400000;
+    const path = baseUrl + "/api/documents/" + id + "/shares";
+    const { share, secret } = records.share.body;
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse(share.expiresAt) - days90);
+    answer(records.saved);
+    answer(records.share);
+    const opened = await provider.openEmbed!(ctx, file);
+    expect(opened?.expiresAt.getTime()).toBe(Date.now() + days90);
+    const grant = opened!.grant;
+    expect(await provider.embedUrl!(ctx, file, grant)).toBe(baseUrl + "/embed/share/" + share.id + "#" + secret);
+    expect(await provider.embedUrl!(ctx, file)).toBeNull();
+    expect(await provider.embedUrl!(ctx, frame, grant)).toBeNull();
+    expect(await provider.openEmbed!(ctx, frame)).toBeNull();
+    vi.setSystemTime(Date.parse(records.renew.body.share.expiresAt) - days90);
+    answer(records.renew);
+    expect((await provider.renewEmbed!(ctx, file, grant)).expiresAt.getTime()).toBe(Date.now() + days90);
+    vi.setSystemTime(Date.parse(records.close.body.share.expiresAt));
+    answer(records.close);
+    await provider.closeEmbed!(ctx, file, grant);
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method, init?.body && JSON.parse(String(init.body))])).toEqual([
+      [baseUrl + "/api/documents/" + id + "/summary", "GET", undefined],
+      [path, "POST", { permission: "view", expiresAt: share.expiresAt }],
+      [path + "/" + share.id, "PATCH", { expiresAt: records.renew.body.share.expiresAt }],
+      [path + "/" + share.id, "PATCH", { expiresAt: records.close.body.share.expiresAt }],
+    ]);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+  });
+
+  it.each([
+    [records.unauthorized, "auth"], [records.forbidden, "auth"], [records.missing, "not_found"],
+    [records.badRequest, "upstream"], [records.conflict, "upstream"],
+    // The specified legacy 409 mapping is defensive. 0.18.0 tool calls return a 200 failure outcome.
+    [{ status: 409, body: { error: { code: "editor_not_open" } } }, "editor_not_open"],
+    [{ status: 500, body: {} }, "upstream"], [{ status: 200, body: {} }, "upstream"],
+  ] as const)("maps response %# without reflecting upstream content", async (record, code) => {
+    answer({ ...record, body: { ...record.body, message: "raw-upstream " + ctx.credential } });
+    const result = await toDesignResult(() => provider.resolve(ctx, id));
+    expect(result).toMatchObject({ ok: false, code });
+    expect(JSON.stringify(result)).not.toMatch(/raw-upstream|private-token/);
+  });
+
+  it("does not leak network errors or grant data, or send requests without access", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("private-token"));
+    await expect(provider.resolve(ctx, id)).rejects.toMatchObject({ code: "upstream", message: "OpenPencil could not complete the request" });
+    await expect(provider.resolve({ ...ctx, credential: undefined }, id)).rejects.toMatchObject({ code: "auth" });
+    await expect(provider.createFile!({ ...ctx, credentialScope: "read" }, name)).rejects.toMatchObject({ code: "auth" });
+    await expect(provider.closeEmbed!(ctx, file, "../bad#secret")).rejects.toMatchObject({ code: "not_found" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

@@ -3139,6 +3139,7 @@
       "frame": "画框链接仅显示快照。"
     },
     "openEditor": "在编辑器中打开",
+    "sharePreview": "分享有效期为 90 天的只读链接",
     "refresh": "刷新",
     "unlink": "取消关联",
     "confirmUnlink": "确认取消关联",
