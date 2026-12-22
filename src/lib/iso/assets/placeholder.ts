@@ -60,6 +60,39 @@ export function snapDpr(dpr: number): number {
 
 const GENERIC = "generic";
 
+// Bookshelf: a frame with eight stacks of block books on its open front, two per shelf from the floor up (null leaves a gap).
+const SHELF_STACKS = [
+  [0.12, 0.5],
+  [0.12, 0.44],
+  [0.62, 0.94],
+  [0.62, 1],
+  [1.12, 1.5],
+  [1.12, 1.44],
+  [1.6, 1.9],
+  [1.6, 1.86],
+] as const;
+const shelf = (frame: Rgb, books: readonly (Rgb | null)[]): Spec => ({
+  frame: "T",
+  boxes: (r) => [
+    part(r, 0, 0, 1, 0.4, 0, 2, frame),
+    ...books.flatMap((colour, i) => (colour ? [part(r, i % 2 ? 0.22 : -0.22, 0.19, 0.4, 0.04, SHELF_STACKS[i][0], SHELF_STACKS[i][1], colour)] : [])),
+  ],
+});
+
+// Arcade cabinet: a charcoal body with the variant's accent on the side panel, the control deck and the marquee strip.
+const cabinet = (accent: Rgb): Spec => ({
+  frame: "T",
+  boxes: (r) => [
+    part(r, 0, 0, 0.7, 0.8, 0, 1.2, C.charcoal),
+    part(r, 0.36, 0, 0.03, 0.8, 0, 1.2, accent),
+    part(r, 0, 0.05, 0.7, 0.5, 1.2, 1.8, C.charcoal),
+    part(r, 0.36, 0.05, 0.03, 0.5, 1.2, 1.8, accent),
+    part(r, 0, 0.46, 0.7, 0.14, 0.9, 1, accent),
+    part(r, 0, 0.31, 0.56, 0.03, 1.26, 1.6, C.screen),
+    part(r, 0, 0.31, 0.7, 0.03, 1.64, 1.8, accent),
+  ],
+});
+
 const SPECS: Record<string, Spec> = {
   [GENERIC]: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.6, 0.6, 0, 0.8, C.carpet)] },
   desk: {
@@ -80,39 +113,36 @@ const SPECS: Record<string, Spec> = {
     ],
   },
   wait: { frame: "S", boxes: (r) => [part(r, 0, 0, 0.5, 0.5, 0, 0.45, C.coral)] },
-  shelf: {
-    frame: "T",
-    boxes: (r) => [
-      part(r, 0, 0, 1, 0.4, 0, 2, C.walnut),
-      part(r, 0, 0.02, 0.9, 0.36, 0.5, 0.56, C.oak),
-      part(r, 0, 0.02, 0.9, 0.36, 1, 1.06, C.oak),
-      part(r, 0, 0.02, 0.9, 0.36, 1.5, 1.56, C.oak),
-    ],
-  },
+  shelf: shelf(C.walnut, [C.teal, C.mustard, C.coral, C.teal, C.mustard, C.coral, C.teal, C.cream]),
+  // Half-filled: the right-hand stacks are missing.
+  "shelf-b": shelf(C.walnut, [C.teal, null, C.mustard, C.teal, C.teal, null, C.mustard, null]),
+  "shelf-c": shelf(C.oak, [C.coral, C.mustard, C.mustard, C.coral, C.coral, C.mustard, C.mustard, C.coral]),
   libseat: {
     frame: "T",
     boxes: (r) => [part(r, 0, 0, 0.8, 0.8, 0, 0.45, C.mustard), part(r, 0, -0.34, 0.8, 0.12, 0.45, 0.9, C.mustard)],
   },
+  // Beanbag: low, with a soft hump for a back.
+  "libseat-b": {
+    frame: "T",
+    boxes: (r) => [part(r, 0, 0, 0.8, 0.8, 0, 0.35, C.teal), part(r, 0, -0.22, 0.7, 0.36, 0.35, 0.6, C.teal)],
+  },
   board: {
     frame: "X",
+    // Wall-mounted (board-b): walnut back plate, cream surface, oak tray. Offsets put it flat on the wall behind the tile.
     boxes: (r) => [
-      part(r, -0.9, 0, 0.08, 0.4, 0, 1.2, C.charcoal),
-      part(r, 0.9, 0, 0.08, 0.4, 0, 1.2, C.charcoal),
-      part(r, 0, 0, 1.9, 0.06, 0.8, 1.9, C.cream),
+      part(r, 0, -0.4, 2, 0.04, 0.72, 1.98, C.walnut),
+      part(r, 0, -0.36, 1.76, 0.04, 0.86, 1.86, C.cream),
+      part(r, 0, -0.3, 1.5, 0.12, 0.74, 0.8, C.oak),
     ],
   },
-  arcade: {
-    frame: "T",
-    boxes: (r) => [
-      part(r, 0, 0, 0.7, 0.8, 0, 1.2, C.charcoal),
-      part(r, 0, 0.05, 0.7, 0.5, 1.2, 1.8, C.charcoal),
-      part(r, 0, 0.3, 0.5, 0.05, 1.3, 1.65, C.screen),
-    ],
-  },
+  arcade: cabinet(C.teal),
+  "arcade-b": cabinet(C.coral),
+  "arcade-c": cabinet(C.mustard),
   plant: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.35, 0.35, 0, 0.4, C.coral), part(r, 0, 0, 0.5, 0.5, 0.4, 1.2, C.leaf)] },
-  rug: { frame: "R", boxes: (r) => [part(r, 0, 0, 1.5, 2, 0, 0.02, C.teal)] },
+  rug: { frame: "R", boxes: (r) => [part(r, 0, 0, 1.5, 2, 0, 0.02, C.cream), part(r, 0, 0, 1.3, 1.8, 0.02, 0.025, C.teal)] },
   lamp: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.1, 0.1, 0, 1.4, C.charcoal), part(r, 0, 0, 0.4, 0.4, 1.4, 1.6, C.mustard)] },
-  clock: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.4, 0.05, 1.6, 2, C.cream)] },
+  // Wall-mounted: an oak rim round a cream face, flat on the wall behind the tile.
+  clock: { frame: "T", boxes: (r) => [part(r, 0, -0.42, 0.5, 0.04, 1.55, 2.05, C.oak), part(r, 0, -0.38, 0.38, 0.04, 1.61, 1.99, C.cream)] },
   cooler: { frame: "T", boxes: (r) => [part(r, 0, 0, 0.35, 0.35, 0, 0.9, C.cream), part(r, 0, 0, 0.3, 0.3, 0.9, 1.3, C.paleBlue)] },
   coffee: { frame: "T", boxes: (r) => [part(r, 0, 0, 1, 0.5, 0, 0.85, C.walnut), part(r, -0.2, 0, 0.3, 0.3, 0.85, 1.1, C.charcoal)] },
   "floor-carpet": { frame: "S", boxes: (r) => [part(r, 0, 0, 1, 1, 0, 0.02, C.carpet)] },

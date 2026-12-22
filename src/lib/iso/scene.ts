@@ -57,13 +57,16 @@ export function agentHitBounds(scale: number, atlas = false): SpriteBounds {
 function wallItem(w: WallSegment, index: number): StaticItem {
   // A "gy" edge lies along gx on the line gy = ty; a "gx" edge lies along gy on the line gx = tx.
   const alongX = w.edge === "gy";
+  // A full wall's footprint lies just outside its line. Centred on the line it would overlap the tile inside it, and the
+  // depth sort would then draw the wall over anything mounted on it (a whiteboard, the clock).
+  const out = w.height === "full" ? WALL_THICKNESS / 2 : 0;
   return {
     id: `wall:${w.edge}:${w.tx}:${w.ty}:${index}`,
     kind: "wall",
     assetId: wallAssetId(w.height),
     facing: alongX ? 0 : 90,
-    gx: alongX ? w.tx + 0.5 : w.tx,
-    gy: alongX ? w.ty : w.ty + 0.5,
+    gx: alongX ? w.tx + 0.5 : w.tx - out,
+    gy: alongX ? w.ty - out : w.ty + 0.5,
     w: alongX ? 1 : WALL_THICKNESS,
     d: alongX ? WALL_THICKNESS : 1,
   };
@@ -75,7 +78,7 @@ export function buildStatics(layout: IsoLayout): StaticItem[] {
   const props: StaticItem[] = layout.props.filter((p) => !FLAT_KINDS.has(p.kind)).map((p) => ({
     ...propDrawable(p),
     kind: "prop",
-    assetId: propAssetId(p.kind, p.index),
+    assetId: propAssetId(p.kind, p.variant ?? p.index),
     facing: p.facing ?? 0,
   }));
   return sortDrawables([...props, ...layout.walls.map(wallItem)]);

@@ -101,7 +101,7 @@ export function drawFloor(ctx: CanvasRenderingContext2D, layout: IsoLayout, view
   // Flat props (rugs) lie on the tiles, under everything the depth sort draws.
   for (const p of layout.props) {
     if (!FLAT_KINDS.has(p.kind)) continue;
-    const id = propAssetId(p.kind, p.index);
+    const id = propAssetId(p.kind, p.variant ?? p.index);
     const facing = p.facing ?? 0;
     const key = `${id}@${facing}`;
     let sprite = tiles.get(key);
