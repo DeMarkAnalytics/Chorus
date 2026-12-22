@@ -1605,7 +1605,7 @@ describe("closeProposal", () => {
     );
     expect(mockPrisma.task.updateManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({
       where: { companyUuid: COMPANY_UUID, proposalUuid: "proposal-uuid", isDesign: true, status: { notIn: ["done", "closed"] } },
-      data: { status: "closed" },
+      data: { status: "closed", completedAt: expect.any(Date) },
     }));
     expect(mockEventBus.emitChange).toHaveBeenCalledWith(
       expect.objectContaining({ entityType: "task", entityUuid: "design-task", action: "updated" })

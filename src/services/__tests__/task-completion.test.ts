@@ -42,6 +42,8 @@ describe("completionPatch", () => {
       "agent-assignment-release.service.ts releaseAgentAssignments updateMany", // active only
       "idea.service.ts deleteIdea updateMany", // unlink
       "idea.service.ts moveIdea updateMany", // project only
+      "proposal.service.ts closeDesignTasksInTx updateManyAndReturn", // stamp
+      "proposal.service.ts deleteProposal updateMany", // unlink
       "proposal.service.ts revokeProposal updateMany", // preserve
       "proposal.service.ts revokeProposal updateMany", // stamp
       "task.service.ts claimTaskInTx update",

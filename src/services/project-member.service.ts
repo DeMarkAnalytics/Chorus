@@ -32,7 +32,6 @@ import {
   type ProjectOperation,
   type ProjectVisibility,
 } from "@/services/project-access.service";
-import type { ProjectUpdateParams } from "@/services/project.service";
 import type { AuthContext } from "@/types/auth";
 import type { ProjectUpdateParams } from "@/services/project.service";
 import { lockProjectAccess, getProjectVisibilityPreview, assertAccessConfirmation } from "@/services/project-access-preview.service";

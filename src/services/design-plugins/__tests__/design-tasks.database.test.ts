@@ -317,8 +317,23 @@ describe("design gate migration", () => {
     const row = async (table: string) => (await database.query(`SELECT * FROM "${table}"`)).rows[0] as Record<string, unknown>;
     const before: Record<string, Record<string, unknown>> = {};
     for (const table of Object.keys(added)) before[table] = await row(table);
-    for (const { sql } of migrations.slice(at)) await database.exec(sql);
+    await database.exec(migrations[at].sql);
     for (const [table, columns] of Object.entries(added)) expect(await row(table)).toEqual({ ...before[table], ...columns });
+
+    // Verify the following completion migration separately from the design gate.
+    await database.exec(`
+      INSERT INTO "Task" ("uuid", "companyUuid", "projectUuid", "title", "createdByUuid", "updatedAt", "status", "isDesign")
+      VALUES ('d', 'c', 'p', 'Done', 'u', ${now}, 'done', true), ('x', 'c', 'p', 'Closed', 'u', ${now}, 'closed', false);
+    `);
+    const completion = migrations.findIndex(({ name }) => name.endsWith("_task_completed_at_done_window"));
+    expect(completion).toBeGreaterThan(at);
+    for (const { sql } of migrations.slice(at + 1, completion + 1)) await database.exec(sql);
+    expect(await row("Project")).toEqual({ ...before.Project, ...added.Project, doneVisibleDays: 7 });
+    expect((await database.query(`SELECT "uuid", "isDesign", "completedAt" FROM "Task" ORDER BY "uuid"`)).rows).toEqual([
+      { uuid: "d", isDesign: true, completedAt: before.Task.updatedAt },
+      { uuid: "t", isDesign: false, completedAt: null },
+      { uuid: "x", isDesign: false, completedAt: before.Task.updatedAt },
+    ]);
     await database.close();
   }, 60_000);
 });

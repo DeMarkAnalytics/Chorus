@@ -9,7 +9,6 @@ import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission, checkAgentPermission } from "@/lib/auth";
 import {
-  type ProjectUpdateParams,
   getProject,
   updateProject,
   deleteProject,
