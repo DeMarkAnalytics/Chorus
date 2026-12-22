@@ -103,6 +103,10 @@ describe("download proof", () => {
     const session = {
       live: async () => [frame], current: async () => revision, dirty: async () => false,
       press: vi.fn(), download: vi.fn(async id => id === "good" ? [frame] : [stale]),
+      async snapshot(signal, expected) {
+        if (expected && expected !== revision) return null;
+        return { revision, nodes: await this.download(revision, signal) };
+      },
       observe(fn) { notify = fn; return () => {}; },
     };
     return { session, upload(id, observed = true) { revision = id; if (observed) notify(id); } };
@@ -142,6 +146,26 @@ describe("download proof", () => {
     expect(difference(red, blue, frame.id)).toMatch(/fills/);
   });
 
+  it("tolerates the float32 origin of a rotated rectangle, but rejects a move", () => {
+    const rect = { ...frame, rotation: 30, x: 1, y: 3, width: 50, height: 50 };
+    expect(difference([rect], [{ ...rect, x: 1.000000063573637 }])).toBeNull();
+    expect(difference([rect], [{ ...rect, x: 1.001 }])).toMatch(/x of layer/);
+  });
+
+  it.each([true, false])("preserves sibling order across peer insertions (reverted=%s)", async reverted => {
+    vi.useFakeTimers();
+    const { session, upload } = fixture();
+    const parent = (...childIds) => [{ ...frame, childIds }];
+    const saved = reverted ? parent("a", "c", "b") : parent("b", "c", "a");
+    session.live = vi.fn().mockResolvedValueOnce(parent("b", "a")).mockResolvedValue(saved);
+    session.download.mockResolvedValueOnce(parent("a", "b")).mockResolvedValue(saved);
+    session.press.mockImplementation(() => upload("fresh"));
+    const saving = verifySave(session, frame.id, 1200);
+    const check = reverted ? expect(saving).rejects.toThrow(/child order/) : expect(saving).resolves.toContain("fresh");
+    await vi.advanceTimersByTimeAsync(1500);
+    await check;
+  });
+
   it("rejects a deleted layer reappearing in both the tab and a newer file", async () => {
     vi.useFakeTimers();
     const { session, upload } = fixture();
@@ -160,6 +184,17 @@ describe("download proof", () => {
     session.live = vi.fn().mockResolvedValueOnce([frame, other]).mockResolvedValue([frame, renamed]);
     session.download.mockResolvedValueOnce([stale, other]).mockResolvedValue([frame, renamed]);
     session.press.mockImplementation(() => upload("good"));
+    const saving = verifySave(session);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(saving).resolves.toContain("good");
+  });
+
+  it("requires the first commit for a document with no downloadable revision", async () => {
+    vi.useFakeTimers();
+    const { session, upload } = fixture();
+    upload(null, false);
+    session.download.mockResolvedValueOnce([]).mockResolvedValue([frame]);
+    session.press.mockImplementationOnce(() => upload("good"));
     const saving = verifySave(session);
     await vi.advanceTimersByTimeAsync(1000);
     await expect(saving).resolves.toContain("good");

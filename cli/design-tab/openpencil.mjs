@@ -102,9 +102,11 @@ export async function openPencil(page, { url, email, passwordFile }) {
     return (await json(api + "/summary")).document.currentRevisionId;
   }
 
-  async function download(revision, signal) {
+  async function snapshot(signal, expectedRevision) {
+    // A brand new document has no download until its first commit.
+    if (!expectedRevision && !(await current())) return { revision: null, nodes: [] };
     const { document } = await json(api);
-    if (document.revisionId !== revision) return null;
+    if (expectedRevision && document.revisionId !== expectedRevision) return null;
     const { url, headers } = document.download;
     if (origin.startsWith("https:") && new URL(url).protocol !== "https:") {
       throw new TabError("Refusing insecure storage URL.");
@@ -117,14 +119,14 @@ export async function openPencil(page, { url, email, passwordFile }) {
     if (bytes.length !== document.byteSize || createHash("sha256").update(bytes).digest("base64") !== document.checksum) {
       throw new TabError("Saved file failed its integrity check.");
     }
-    return parseFile(bytes, signal);
+    return { revision: document.revisionId, nodes: await parseFile(bytes, signal) };
   }
 
   return {
     ready,
     expired: async () => !(await json(origin + "/api/auth/get-session"))?.user,
     save: expect => verifySave({
-      current, download, live: () => page.evaluate(layers, id),
+      current, snapshot, live: () => page.evaluate(layers, id),
       dirty: () => page.evaluate(() => window.openPencil.getStore().hasUnsavedChanges()),
       press: () => page.keyboard.press("Control+s"),
       observe: notify => observeUploads(page, api, notify),
@@ -167,6 +169,13 @@ function same(a, b) {
   return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => same(a[k], b[k]));
 }
 
+// Rotation is encoded as a float32 transform around the layer center.
+// Reconstructing its origin can move it by a fraction of a pixel.
+function matches(a, b, key) {
+  if (["x", "y", "rotation"].includes(key) && Math.abs(a?.[key] - b?.[key]) < 0.0001) return true;
+  return same(a?.[key], b?.[key]);
+}
+
 export function difference(live, saved, expect) {
   const byId = new Map(saved.map(node => [node.id, node]));
   if (expect && (!byId.has(expect) || !live.some(node => node.id === expect))) return "expected layer " + expect;
@@ -174,7 +183,7 @@ export function difference(live, saved, expect) {
     const found = byId.get(layer.id);
     if (!found) return "missing layer " + layer.id;
     for (const key of Object.keys(layer)) {
-      if (!same(layer[key], found[key])) return key + " of layer " + layer.id;
+      if (!matches(layer, found, key)) return key + " of layer " + layer.id;
     }
     byId.delete(layer.id);
   }
@@ -189,17 +198,26 @@ function outstanding(initial, target) {
   for (const layer of target) {
     const old = before.get(layer.id);
     before.delete(layer.id);
-    const fields = Object.keys(layer).filter(key => key !== "childIds" && !same(old?.[key], layer[key]));
-    if (fields.length) edits.push({ layer, fields });
+    const fields = Object.keys(layer).filter(key => key !== "childIds" && !matches(old, layer, key));
+    // Check relative order without freezing the list against peer insertions.
+    const order = !same(old?.childIds, layer.childIds) && layer.childIds?.length > 1
+      ? new Set(layer.childIds) : null;
+    if (fields.length || order) edits.push({ layer, fields, order });
   }
   return saved => {
     const now = new Map(saved.map(n => [n.id, n]));
     for (const id of before.keys()) if (now.has(id)) return "deleted layer " + id;
-    for (const { layer, fields } of edits) {
+    for (const { layer, fields, order } of edits) {
       const found = now.get(layer.id);
       if (!found) return "missing layer " + layer.id;
+      if (order) {
+        const children = new Set(found.childIds);
+        if (!same(layer.childIds.filter(id => children.has(id)), found.childIds.filter(id => order.has(id)))) {
+          return "child order of layer " + layer.id;
+        }
+      }
       for (const key of fields) {
-        if (!same(layer[key], found[key])) return key + " of layer " + layer.id;
+        if (!matches(layer, found, key)) return key + " of layer " + layer.id;
       }
     }
     return null;
@@ -218,13 +236,13 @@ export async function verifySave(session, expect, limit = 88000) {
   });
 
   async function run() {
-    const [initial, target] = await Promise.all([session.current(), session.live()]);
-    const original = initial ? await session.download(initial, signal) : [];
+    // Read the revision and signed URL together so a racing peer commit
+    // cannot invalidate a separate summary lookup while we fetch the file.
+    const [baseline, target] = await Promise.all([session.snapshot(signal), session.live()]);
+    const { revision: initial, nodes: original } = baseline;
     signal.throwIfAborted();
-    // A change while fetching the baseline leaves no safe way to distinguish
-    // peer changes from pending edits. Preserve the full starting graph.
-    const pending = original ? outstanding(original, target) : saved => difference(target, saved, expect);
-    if (initial && original && !(await session.dirty())) {
+    const pending = outstanding(original, target);
+    if (initial && !(await session.dirty())) {
       reason = difference(target, original, expect) || difference(await session.live(), original, expect);
       if (!reason && await session.current() === initial) return "Verified saved revision " + initial + ".";
       reason ||= "revision changed during verification";
@@ -240,9 +258,10 @@ export async function verifySave(session, expect, limit = 88000) {
       if (revision && revision !== initial) firstChange ??= revision;
       const fresh = committed.has(revision) || (firstChange && revision !== firstChange && revision !== initial);
       if (revision && revision !== checked && fresh) {
-        const saved = await session.download(revision, signal);
+        const snapshot = await session.snapshot(signal, revision);
         signal.throwIfAborted();
-        if (!saved) continue;
+        if (!snapshot) continue;
+        const saved = snapshot.nodes;
         checked = revision;
         reason = pending(saved) || difference(await session.live(), saved, expect);
         if (!reason && await session.current() === revision) return "Verified saved revision " + revision + ".";
