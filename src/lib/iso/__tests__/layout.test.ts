@@ -125,8 +125,8 @@ describe("iso/layout geometry", () => {
   });
 
   it("makes every slot reachable from every zone through the corridor", () => {
-    // 0 and 21 cover both pod parities and mirrored whiteboard rows; 60 adds partly filled rows further back.
-    for (const n of [0, 21, 60]) {
+    // 0 and 21 cover both pod parities and mirrored whiteboard rows; 61 (68 slots) adds a partly filled row far back.
+    for (const n of [0, 21, 61]) {
       const layout = buildLayout(n);
       const nav = navGridFromLayout(layout);
       const first = layout.zones.workstation.slots[0];
