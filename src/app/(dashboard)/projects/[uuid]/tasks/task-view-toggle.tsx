@@ -96,6 +96,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const isMobile = useIsMobile();
   const searchParams = useSearchParams();
   const [view, setView] = useState<"kanban" | "dag" | "list">("kanban");
+  const [refreshBoardOnMount, setRefreshBoardOnMount] = useState(false);
   const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
 
   const basePath = `/projects/${projectUuid}/tasks`;
@@ -228,7 +229,10 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
                   ? "bg-card text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               }`}
-              onClick={() => setView("kanban")}
+              onClick={() => {
+                if (view !== "kanban") setRefreshBoardOnMount(true);
+                setView("kanban");
+              }}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
               {t("tasks.kanbanView")}
@@ -369,6 +373,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
           projectUuid={projectUuid}
           initialBoard={initialBoard}
           initialScopeKey={initialScopeKey}
+          refreshOnMount={refreshBoardOnMount}
           selectedListTask={selectedTask && taskMatchesScope(selectedTask, scopeFilter) ? selectedTask : null}
           currentUserUuid={currentUserUuid}
           selectedTaskUuid={selectedTaskUuid}

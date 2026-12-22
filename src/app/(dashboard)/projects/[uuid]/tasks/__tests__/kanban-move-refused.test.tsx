@@ -185,7 +185,10 @@ describe("KanbanBoard — scoped Done window", () => {
     expect(mocks.fetchBoard.mock.calls).toEqual([["p", newScope], ["p", newScope]]);
   });
 
-  it("reads the current scope on remount when the initial board belongs to another scope", async () => {
+  it.each([
+    { initialScopeKey: "proposalUuids=old", refreshOnMount: false },
+    { initialScopeKey: "proposalUuids=new", refreshOnMount: true },
+  ])("refreshes on mount with %o when the snapshot may be stale", async (snapshotProps) => {
     const props = {
       projectUuid: "p",
       initialBoard: { tasks: [task], hiddenDoneCount: 7, doneVisibleDays: 7 },
@@ -198,7 +201,7 @@ describe("KanbanBoard — scoped Done window", () => {
     mocks.fetchBoard.mockResolvedValue({
       success: true, data: { tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 },
     });
-    await act(async () => { render(<KanbanBoard {...props} scope={scope} initialScopeKey="proposalUuids=old" />); });
+    await act(async () => { render(<KanbanBoard {...props} scope={scope} {...snapshotProps} />); });
     expect(mocks.fetchBoard).toHaveBeenCalledOnce();
     expect(mocks.fetchBoard).toHaveBeenCalledWith("p", scope);
     expect(screen.queryByText("7 older hidden")).toBeNull();
