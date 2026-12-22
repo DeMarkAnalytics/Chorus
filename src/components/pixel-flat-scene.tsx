@@ -1,6 +1,7 @@
 "use client";
 
 import type { PlacedAgent, ZoneId } from "@/lib/pixel-scene-layout";
+import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -50,11 +51,15 @@ export function PixelFlatScene({ agents, countText, labels, emptyText, onAgentsS
                     size="sm"
                     variant={selected.has(agent.key) ? "default" : "outline"}
                     aria-pressed={selected.has(agent.key)}
-                    className={cn("h-7 max-w-full truncate px-2 text-xs")}
+                    className={cn("h-7 max-w-full gap-1.5 px-1.5 text-xs")}
                     title={agent.name}
                     onClick={() => onAgentsSelect?.([agent.key])}
                   >
-                    {agent.name}
+                    {/* The button text already names the agent, so the avatar stays out of the accessible name. */}
+                    <span aria-hidden="true" className="contents">
+                      <AgentAvatar name={agent.name} size={18} animate={false} />
+                    </span>
+                    <span className="truncate">{agent.name}</span>
                   </Button>
                 ))}
               </CardContent>
