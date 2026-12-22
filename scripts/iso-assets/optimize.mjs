@@ -7,16 +7,20 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { dedup, prune, simplify, textureCompress, weld } from '@gltf-transform/functions';
 import { CAPS, DEFAULT_ASSETS_DIR, ID_RE, capProblems, glbStats, makeIO, parseArgs, readJson, sha256, validateManifest, writeJson } from './lib.mjs';
+import { prepareDoc } from './prepare.mjs';
 
 const GEN_FIELDS = ['prompt', 'negativePrompt', 'preview', 'refine', 'seed', 'attempts'];
 // Only these Meshy task fields are copied from --meta, so a raw task response cannot smuggle signed URLs into git.
-const TASK_FIELDS = { preview: ['model', 'targetPolycount', 'taskId', 'credits'], refine: ['model', 'taskId', 'credits'] };
+const TASK_FIELDS = { preview: ['model', 'targetPolycount', 'taskId', 'credits', 'topology'], refine: ['model', 'taskId', 'credits', 'textureResolution', 'enablePbr', 'texturePrompt'] };
+// Optional record fields: --meta may set them, and a re-run without them keeps what the entry already has.
+const KEEP_FIELDS = ['frame', 'mountHeightM', 'sizing', 'localEdit', 'meshyGlbBytes', 'promptSource', 'retexture', 'discarded', 'variantChange'];
 const pick = (o, keys) => (o && typeof o === 'object' ? Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]])) : o);
 
-async function optimizeGlb(rawBuf) {
+async function optimizeGlb(rawBuf, prepare) {
   const io = await makeIO();
   const doc = await io.readBinary(new Uint8Array(rawBuf));
-  const raw = { bytes: rawBuf.length, ...glbStats(doc) };
+  const raw = { bytes: rawBuf.length, ...glbStats(doc), ...(prepare ? { sha256: sha256(rawBuf) } : {}) };
+  if (prepare) await prepareDoc(doc, prepare);
   await MeshoptSimplifier.ready;
   await doc.transform(weld());
   for (const error of [0.01, 0.05, 0.2, 0.5]) {
@@ -37,7 +41,7 @@ async function optimizeGlb(rawBuf) {
   return { glb: out, raw, committed, problems: capProblems(committed) };
 }
 
-export async function optimizeToManifest({ input, id, footprint, metaPath, creditsSpent, assetsDir = DEFAULT_ASSETS_DIR }) {
+export async function optimizeToManifest({ input, id, footprint, metaPath, creditsSpent, prepare = false, assetsDir = DEFAULT_ASSETS_DIR }) {
   if (!ID_RE.test(id ?? '')) throw new Error(`--id must match ${ID_RE}`);
   if (footprint !== undefined && !/^[1-9]\d*x[1-9]\d*$/.test(footprint)) throw new Error('--footprint must look like 2x1 (tiles, width x depth)');
   const manifestPath = join(assetsDir, 'manifest.json');
@@ -46,11 +50,14 @@ export async function optimizeToManifest({ input, id, footprint, metaPath, credi
   const meta = metaPath ? readJson(metaPath) : {};
   const fp = footprint ? (([w, d]) => ({ w, d }))(footprint.split('x').map(Number)) : prior.footprint;
   if (!fp) throw new Error('--footprint WxD (tiles) is required for a new asset');
-  const { glb, raw, committed, problems } = await optimizeGlb(readFileSync(input));
+  const kept = Object.fromEntries(KEEP_FIELDS.map((k) => [k, meta[k] ?? prior[k]]).filter(([, v]) => v !== undefined));
+  // Without --prepare the GLB would lose edits that the manifest goes on claiming.
+  if (kept.localEdit && !prepare) throw new Error(`${id} has a localEdit in its record: pass the raw Meshy GLB with --prepare to apply it`);
+  const { glb, raw, committed, problems } = await optimizeGlb(readFileSync(input), prepare && kept);
   if (problems.length) throw new Error(`${id}: ${problems.join('; ')}`);
   const entry = { ...Object.fromEntries(GEN_FIELDS.map((k) => [k, k in meta ? meta[k] : prior[k]])), raw, committed, footprint: fp };
   for (const [k, keys] of Object.entries(TASK_FIELDS)) entry[k] = pick(entry[k], keys);
-  for (const k of ['frame', 'mountHeightM']) if (meta[k] ?? prior[k]) entry[k] = meta[k] ?? prior[k];
+  Object.assign(entry, kept);
   const assets = Object.fromEntries(Object.entries({ ...manifest.assets, [id]: entry }).sort(([a], [b]) => (a < b ? -1 : 1)));
   const recorded = Object.values(assets).reduce((n, e) => n + (e.preview?.credits ?? 0) + (e.refine?.credits ?? 0), 0);
   // Failed attempts cost credits too, so a caller that knows the true total passes it; otherwise spend never drops below what the entries record.
@@ -65,9 +72,9 @@ export async function optimizeToManifest({ input, id, footprint, metaPath, credi
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const a = parseArgs(process.argv.slice(2));
-    if (!a.in || !a.id) throw new Error('usage: iso:optimize --in <raw.glb> --id <id> [--footprint WxD] [--meta <generation.json>] [--credits-spent <total>] [--assets <dir>]');
-    const { entry } = await optimizeToManifest({ input: resolve(a.in), id: a.id, footprint: a.footprint, metaPath: a.meta && resolve(a.meta), creditsSpent: a['credits-spent'] === undefined ? undefined : Number(a['credits-spent']), assetsDir: a.assets ? resolve(a.assets) : DEFAULT_ASSETS_DIR });
+    const a = parseArgs(process.argv.slice(2), ['prepare']);
+    if (!a.in || !a.id) throw new Error('usage: iso:optimize --in <raw.glb> --id <id> [--footprint WxD] [--meta <generation.json>] [--credits-spent <total>] [--prepare] [--assets <dir>]');
+    const { entry } = await optimizeToManifest({ input: resolve(a.in), id: a.id, footprint: a.footprint, metaPath: a.meta && resolve(a.meta), creditsSpent: a['credits-spent'] === undefined ? undefined : Number(a['credits-spent']), prepare: a.prepare, assetsDir: a.assets ? resolve(a.assets) : DEFAULT_ASSETS_DIR });
     console.log(`${a.id}: ${entry.raw.bytes} B / ${entry.raw.tris} tris / ${entry.raw.texture}px -> ${entry.committed.bytes} B / ${entry.committed.tris} tris / ${entry.committed.texture}px`);
   } catch (err) {
     console.error(`iso:optimize failed: ${err.message}`);

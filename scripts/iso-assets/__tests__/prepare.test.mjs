@@ -1,0 +1,159 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Document, getBounds } from '@gltf-transform/core';
+import sharp from 'sharp';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { glbStats, makeIO, readJson, sha256, validateEntry, writeJson } from '../lib.mjs';
+import { FIXTURE_META, box } from '../make-fixture.mjs';
+import { optimizeToManifest } from '../optimize.mjs';
+import { prepareDoc } from '../prepare.mjs';
+
+const RED = [248, 40, 45], DARK_RED = [124, 20, 22], CHARCOAL = [58, 50, 48], TEAL = [98, 174, 153];
+
+// A 1 x 2 x 1 m tower with a thin 12-triangle "cable" lying on the floor out to x = -1.5, textured in four colour bands.
+async function rawGlb() {
+  const doc = new Document(), buf = doc.createBuffer();
+  const px = Buffer.alloc(64 * 64 * 3);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) px.set([RED, DARK_RED, CHARCOAL, TEAL][y >> 4], (y * 64 + x) * 3);
+  const png = await sharp(px, { raw: { width: 64, height: 64, channels: 3 } }).png().toBuffer();
+  const tower = box(1, 2, 1, 1), cable = box(0.9, 0.02, 0.02, 0.01);
+  for (let i = 0; i < cable.pos.length; i += 3) cable.pos[i] -= 1.05;
+  const n = tower.pos.length / 3;
+  const acc = (type, arr) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buf);
+  const prim = doc.createPrimitive()
+    .setAttribute('POSITION', acc('VEC3', new Float32Array([...tower.pos, ...cable.pos])))
+    .setAttribute('NORMAL', acc('VEC3', new Float32Array([...tower.nor, ...cable.nor])))
+    .setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array([...tower.uv, ...cable.uv])))
+    .setIndices(acc('SCALAR', new Uint32Array([...tower.idx, ...cable.idx.map((i) => i + n)])))
+    .setMaterial(doc.createMaterial('m').setBaseColorTexture(doc.createTexture('t').setImage(new Uint8Array(png)).setMimeType('image/png')));
+  doc.createScene().addChild(doc.createNode().setMesh(doc.createMesh().addPrimitive(prim)));
+  return Buffer.from(await (await makeIO()).writeBinary(doc));
+}
+const load = async () => (await makeIO()).readBinary(new Uint8Array(await rawGlb()));
+const size = (doc) => { const { min, max } = getBounds(doc.getRoot().listScenes()[0]); return { min, max, whd: max.map((v, i) => v - min[i]) }; };
+const texel = async (doc, band) => {
+  const { data, info } = await sharp(doc.getRoot().listTextures()[0].getImage()).raw().toBuffer({ resolveWithObject: true });
+  const i = (band * 16 + 8) * info.width * info.channels;
+  return [...data.subarray(i, i + 3)];
+};
+
+// Raw bounds are 2 x 2 x 1 m (x from -1.5 to 0.5).
+const HALF = { method: 'fit height', targetM: [1, 1, 1], scale: 0.5, finalM: [1, 1, 0.5] };
+const DROP = { op: 'dropComponent', match: { belowY: 0.05, reachesX: -0.4 }, tris: 12 };
+const RECOLOUR = { op: 'recolour', match: { hue: [327, 33], minSaturation: 0.44, minValue: 0.31 }, to: '#D0705A', referenceValue: 248 / 255, maxShade: 1.15 };
+const edit = (...steps) => ({ credits: 0, what: 'w', why: 'y', steps });
+
+describe('prepareDoc sizing', () => {
+  it('scales to the recorded size, on the floor and centred', async () => {
+    const doc = await load();
+    await prepareDoc(doc, { sizing: HALF });
+    const { min, max, whd } = size(doc);
+    expect(whd.map((v) => +v.toFixed(4))).toEqual([1, 1, 0.5]);
+    expect(min[1]).toBeCloseTo(0);
+    expect(min[0] + max[0]).toBeCloseTo(0);
+  });
+
+  it('lays a flat item down and sets its thickness separately', async () => {
+    const doc = await load();
+    await prepareDoc(doc, { sizing: { method: 'uniform fit inside [w, h, d]; height set to spec', targetM: [2, 0.02, 2], rotateXDeg: -90, scale: 1, finalM: [2, 0.02, 2] } });
+    expect(size(doc).whd.map((v) => +v.toFixed(4))).toEqual([2, 0.02, 2]);
+  });
+
+  it('refuses a GLB that is not the recorded one, an unknown method and a missing record', async () => {
+    await expect(prepareDoc(await load(), { sizing: { ...HALF, scale: 0.7 } })).rejects.toThrow(/recorded raw GLB/);
+    await expect(prepareDoc(await load(), { sizing: { ...HALF, finalM: [1, 1, 0.9] } })).rejects.toThrow(/prepared size/);
+    await expect(prepareDoc(await load(), { sizing: { ...HALF, method: 'by eye' } })).rejects.toThrow(/unknown sizing.method/);
+    await expect(prepareDoc(await load(), {})).rejects.toThrow(/no "sizing"/);
+  });
+});
+
+describe('prepareDoc local edits', () => {
+  it('recolours matching texels, keeps their shading and leaves the rest', async () => {
+    const doc = await load();
+    await prepareDoc(doc, { sizing: HALF, localEdit: edit(RECOLOUR) });
+    expect(await texel(doc, 0)).toEqual([208, 112, 90]);
+    expect(await texel(doc, 1)).toEqual([104, 56, 45]);
+    expect(await texel(doc, 2)).toEqual(CHARCOAL);
+    expect(await texel(doc, 3)).toEqual(TEAL);
+  });
+
+  it('repaints dark texels flat', async () => {
+    const doc = await load();
+    await prepareDoc(doc, { sizing: HALF, localEdit: edit({ op: 'repaint', match: { maxLuma: 60 }, to: '#62AE99' }) });
+    expect(await texel(doc, 2)).toEqual(TEAL);
+    expect(await texel(doc, 0)).toEqual(RED);
+  });
+
+  it('drops the matched component and recentres on what is left', async () => {
+    const doc = await load();
+    expect(glbStats(doc).tris).toBe(24);
+    await prepareDoc(doc, { sizing: { ...HALF, finalM: [0.5, 1, 0.5] }, localEdit: edit(DROP) });
+    expect(glbStats(doc).tris).toBe(12);
+    const { min, max } = size(doc);
+    expect([min[0], max[0]].map((v) => +v.toFixed(4))).toEqual([-0.25, 0.25]);
+  });
+
+  it('points one box of faces at a single texel', async () => {
+    const doc = await load();
+    const step = { op: 'borrowTexel', match: { min: [-1, -0.01, -1], max: [1, 0.02, 1] }, uv: [0.25, 0.75] };
+    await prepareDoc(doc, { sizing: HALF, localEdit: edit({ ...step, faces: 14 }) }); // the cable plus the tower's bottom
+    const prim = doc.getRoot().listMeshes()[0].listPrimitives()[0], uv = prim.getAttribute('TEXCOORD_0'), P = prim.getAttribute('POSITION');
+    for (let i = 0; i < uv.getCount(); i += 3) {
+      const inBox = [0, 1, 2].every((k) => P.getElement(i + k, [])[1] < 0.02);
+      if (inBox) for (const k of [0, 1, 2]) expect(uv.getElement(i + k, [])).toEqual([0.25, 0.75]);
+    }
+    await expect(prepareDoc(await load(), { sizing: HALF, localEdit: edit({ ...step, faces: 3 }) })).rejects.toThrow(/expected 3 faces in the box, matched 14/);
+  });
+
+  it('realigns inverted and zero normals and leaves good ones', async () => {
+    const doc = await load();
+    const normal = () => doc.getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('NORMAL');
+    normal().setElement(0, [-1, 0, 0]).setElement(1, [0, 0, 0]);
+    const tilted = [0.8, 0.6, 0];
+    normal().setElement(2, tilted);
+    await prepareDoc(doc, { sizing: HALF, localEdit: edit({ op: 'alignNormals' }) });
+    const seen = Array.from({ length: 6 }, (_, i) => normal().getElement(i, []).map((v) => +v.toFixed(3)));
+    expect(seen).toContainEqual(tilted);
+    expect(seen.filter((n) => n.join() !== tilted.join())).toEqual(Array(4).fill([1, 0, 0]));
+    await expect(prepareDoc(await load(), { sizing: HALF, localEdit: edit({ op: 'alignNormals' }) })).rejects.toThrow(/no normal needed/);
+  });
+
+  it('fails when a step matches nothing or the wrong thing', async () => {
+    const run = async (step) => prepareDoc(await load(), { sizing: HALF, localEdit: edit(step) });
+    await expect(run({ ...RECOLOUR, match: { ...RECOLOUR.match, hue: [200, 220] } })).rejects.toThrow(/no texel matched/);
+    await expect(run({ ...DROP, tris: 11 })).rejects.toThrow(/expected one 11-triangle component/);
+    await expect(run({ op: 'constructor' })).rejects.toThrow(/unknown localEdit op/);
+  });
+});
+
+describe('iso:optimize --prepare', () => {
+  let dir, input;
+  beforeEach(async () => { dir = mkdtempSync(join(tmpdir(), 'iso-prepare-')); input = join(dir, 'raw.glb'); writeFileSync(input, await rawGlb()); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('repeats the edits from the manifest alone, byte for byte, and keeps the whole record', async () => {
+    const metaPath = join(dir, 'meta.json');
+    const extra = { sizing: { ...HALF, finalM: [0.5, 1, 0.5] }, localEdit: edit(DROP, RECOLOUR), promptSource: 'p', discarded: [{ attempt: 1, credits: 5, why: 'torn' }] };
+    writeJson(metaPath, { ...FIXTURE_META, preview: { ...FIXTURE_META.preview, topology: 'triangle' }, ...extra });
+    const first = await optimizeToManifest({ input, id: 'lamp', footprint: '1x1', metaPath, prepare: true, assetsDir: dir });
+    expect(first.entry.raw).toMatchObject({ tris: 24, sha256: sha256(readFileSync(input)) });
+    expect(first.entry.committed.tris).toBe(12);
+    const glb = readFileSync(join(dir, 'lamp.glb'));
+
+    await optimizeToManifest({ input, id: 'lamp', prepare: true, assetsDir: dir });
+    expect(readFileSync(join(dir, 'lamp.glb')).equals(glb)).toBe(true);
+    const again = readJson(join(dir, 'manifest.json')).assets.lamp;
+    expect(again).toEqual(JSON.parse(JSON.stringify(first.entry)));
+    expect(again).toMatchObject({ ...extra, preview: { topology: 'triangle' } });
+
+    await expect(optimizeToManifest({ input, id: 'lamp', assetsDir: dir })).rejects.toThrow(/--prepare/);
+  });
+
+  it('rejects a localEdit that only describes the edit in words', () => {
+    const bad = (localEdit) => validateEntry('x', { ...FIXTURE_META, localEdit }).filter((e) => e.startsWith('x.localEdit'));
+    expect(bad({ credits: 0, what: 'w', why: 'y' })).toHaveLength(1);
+    expect(bad(edit())).toHaveLength(1);
+    expect(bad(edit(DROP))).toEqual([]);
+  });
+});

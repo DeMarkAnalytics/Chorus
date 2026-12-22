@@ -96,6 +96,10 @@ export function validateEntry(id, e) {
     if (!f || !isPos(f.w) || !isPos(f.h) || f.w > MAX_FRAME || f.h > MAX_FRAME || !isInt(f.anchorY) || f.anchorY >= f.h) bad('frame', `optional; needs integer w, h <= ${MAX_FRAME} and anchorY < h`);
   }
   if (e.mountHeightM !== undefined && !(isNum(e.mountHeightM) && e.mountHeightM > 0)) bad('mountHeightM', 'optional; must be a number > 0 (metres from the floor to the item centre)');
+  if (e.localEdit !== undefined) {
+    const { what, why, steps } = e.localEdit ?? {};
+    if (!isStr(what) || !isStr(why) || !Array.isArray(steps) || !steps.length || !steps.every((s) => isStr(s?.op))) bad('localEdit', 'optional; needs what, why and at least one step with an op, so --prepare can repeat it');
+  }
   return errs;
 }
 

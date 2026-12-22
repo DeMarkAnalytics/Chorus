@@ -1,0 +1,168 @@
+// The scripted steps between a raw Meshy GLB and iso:optimize, driven only by an asset's manifest entry (iso:optimize --prepare):
+//   sizing          rotate and scale the model to its art-direction size, standing on y = 0 and centred on x/z
+//   localEdit.steps zero-credit repairs, in order: recolour, repaint, borrowTexel, alignNormals, dropComponent
+import { getBounds } from '@gltf-transform/core';
+import { compactPrimitive, prune, transformMesh, unweld } from '@gltf-transform/functions';
+import sharp from 'sharp';
+
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const round3 = (v) => +v.toFixed(3);
+const sizeOf = (doc) => { const b = getBounds(doc.getRoot().listScenes()[0]); return [0, 1, 2].map((i) => b.max[i] - b.min[i]); };
+
+function rotation(axis, deg) {
+  const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return axis === 'x' ? [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1] : [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
+}
+
+const FITS = {
+  'uniform fit inside [w, h, d]': (r) => [Math.min(...r), Math.min(...r)],
+  'fit height': ([, y]) => [y, y],
+  'uniform fit inside [w, h, d]; height set to spec': ([x, y, z]) => [Math.min(x, z), y], // flat items take the spec thickness
+};
+
+export function applySizing(doc, sizing) {
+  const fit = FITS[sizing.method];
+  if (!fit) throw new Error(`unknown sizing.method "${sizing.method}"`);
+  const meshNodes = doc.getRoot().listNodes().filter((n) => n.getMesh());
+  for (const n of meshNodes) if (n.getTranslation().some(Boolean) || n.getRotation()[3] !== 1 || n.getScale().some((v) => v !== 1)) throw new Error('a mesh node has its own transform; not handled');
+  const apply = (m) => meshNodes.forEach((n) => transformMesh(n.getMesh(), m));
+  if (sizing.rotateXDeg) apply(rotation('x', sizing.rotateXDeg));
+  if (sizing.rotateYDeg) apply(rotation('y', sizing.rotateYDeg));
+  const { min, max } = getBounds(doc.getRoot().listScenes()[0]);
+  const [s, sy] = fit([0, 1, 2].map((i) => sizing.targetM[i] / (max[i] - min[i])));
+  apply([s, 0, 0, 0, 0, sy, 0, 0, 0, 0, s, 0, (-(max[0] + min[0]) / 2) * s, -min[1] * sy, (-(max[2] + min[2]) / 2) * s, 1]);
+  return s;
+}
+
+// Rewrites every base-colour texel that `edit(data, i)` returns true for; fails when none match, so a stale step cannot pass silently.
+async function editTexels(doc, op, edit) {
+  const textures = new Set(doc.getRoot().listMaterials().map((m) => m.getBaseColorTexture()).filter(Boolean));
+  let n = 0;
+  for (const t of textures) {
+    const { data, info } = await sharp(t.getImage()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 3) if (edit(data, i)) n++;
+    t.setImage(new Uint8Array(await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).png().toBuffer())).setMimeType('image/png');
+  }
+  if (!n) throw new Error(`${op}: no texel matched`);
+}
+
+function hsv(r, g, b) {
+  const v = Math.max(r, g, b), c = v - Math.min(r, g, b);
+  const h = !c ? 0 : v === r ? ((g - b) / c + 6) % 6 : v === g ? (b - r) / c + 2 : (r - g) / c + 4;
+  return [h * 60, v ? c / v : 0, v / 255];
+}
+
+// Calls fn(primitive, [vertex x 3]) for each triangle of an unwelded document.
+function eachFace(doc, fn) {
+  for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+    const n = prim.getAttribute('POSITION').getCount();
+    for (let i = 0; i < n; i += 3) fn(prim, [i, i + 1, i + 2]);
+  }
+}
+
+// Connected components of a primitive, joined by position because Meshy splits vertices at UV seams.
+function components(prim) {
+  const P = prim.getAttribute('POSITION'), I = prim.getIndices(), ids = new Map(), id = [], p = [];
+  for (let i = 0; i < P.getCount(); i++) {
+    const k = P.getElement(i, p).map((v) => v.toFixed(5)).join();
+    if (!ids.has(k)) ids.set(k, ids.size);
+    id.push(ids.get(k));
+  }
+  const parent = [...ids.values()];
+  const find = (x) => { while (parent[x] !== x) x = parent[x] = parent[parent[x]]; return x; };
+  const idx = [...I.getArray()];
+  for (let t = 0; t < idx.length; t += 3) { parent[find(id[idx[t]])] = find(id[idx[t + 1]]); parent[find(id[idx[t + 1]])] = find(id[idx[t + 2]]); }
+  const out = new Map();
+  for (let t = 0; t < idx.length; t += 3) {
+    const root = find(id[idx[t]]);
+    if (!out.has(root)) out.set(root, { tris: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] });
+    const c = out.get(root);
+    c.tris++;
+    for (const v of idx.slice(t, t + 3)) P.getElement(v, p).forEach((x, a) => { c.min[a] = Math.min(c.min[a], x); c.max[a] = Math.max(c.max[a], x); });
+  }
+  return { idx, rootOf: (v) => find(id[v]), byRoot: out };
+}
+
+const OPS = {
+  // Texels in the hue range (degrees; from > to wraps through 0) with at least minSaturation and minValue (HSV, 0-1) become `to`,
+  // scaled by value / referenceValue (at most maxShade) to keep their shading.
+  recolour: (doc, { match, to, referenceValue, maxShade }) => {
+    const rgb = hexRgb(to), [from, till] = match.hue;
+    return editTexels(doc, 'recolour', (d, i) => {
+      const [h, s, v] = hsv(d[i], d[i + 1], d[i + 2]);
+      if (v < match.minValue || s < match.minSaturation || !(from <= till ? h >= from && h <= till : h >= from || h <= till)) return false;
+      const k = Math.min(v / referenceValue, maxShade);
+      rgb.forEach((c, j) => { d[i + j] = Math.min(255, Math.round(c * k)); });
+      return true;
+    });
+  },
+  // Texels darker than maxLuma (0.30 R + 0.59 G + 0.11 B) become `to`.
+  repaint: (doc, { match, to }) => {
+    const rgb = hexRgb(to);
+    return editTexels(doc, 'repaint', (d, i) => {
+      if (!(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2] < match.maxLuma)) return false;
+      rgb.forEach((c, j) => { d[i + j] = c; });
+      return true;
+    });
+  },
+  // Every face wholly inside the box (m, after sizing) takes its colour from the single texel at `uv`; exactly `faces` faces must match.
+  borrowTexel: async (doc, { match, uv, faces }) => {
+    await doc.transform(unweld());
+    let n = 0;
+    eachFace(doc, (prim, v) => {
+      const P = prim.getAttribute('POSITION');
+      if (!v.every((i) => P.getElement(i, []).every((x, a) => x >= match.min[a] && x <= match.max[a]))) return;
+      v.forEach((i) => prim.getAttribute('TEXCOORD_0').setElement(i, uv));
+      n++;
+    });
+    if (n !== faces) throw new Error(`borrowTexel: expected ${faces} faces in the box, matched ${n}`);
+  },
+  // Vertex normals that are unusable or point away from their own face shade it black; they take the face normal instead.
+  alignNormals: async (doc) => {
+    await doc.transform(unweld());
+    let n = 0;
+    eachFace(doc, (prim, v) => {
+      const N = prim.getAttribute('NORMAL'), [a, b, c] = v.map((i) => prim.getAttribute('POSITION').getElement(i, []));
+      const e = b.map((x, k) => x - a[k]), f = c.map((x, k) => x - a[k]);
+      const cross = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], len = Math.hypot(...cross);
+      if (!len) return;
+      const face = cross.map((x) => x / len);
+      for (const i of v) {
+        const q = N.getElement(i, []);
+        if (Math.hypot(...q) > 0.5 && q.reduce((t, x, k) => t + x * face[k], 0) > 0) continue;
+        N.setElement(i, face);
+        n++;
+      }
+    });
+    if (!n) throw new Error('alignNormals: no normal needed it');
+  },
+  // Removes the one component lying wholly below belowY (m) and reaching past x = reachesX, which must have exactly `tris` triangles; then recentres.
+  dropComponent: async (doc, { match, tris }) => {
+    const [mesh, ...more] = doc.getRoot().listMeshes(), prim = mesh.listPrimitives()[0];
+    if (more.length || mesh.listPrimitives().length !== 1) throw new Error('dropComponent: needs a single mesh with one primitive');
+    const { idx, rootOf, byRoot } = components(prim);
+    const hits = [...byRoot].filter(([, c]) => c.max[1] < match.belowY && c.min[0] < match.reachesX);
+    if (hits.length !== 1 || hits[0][1].tris !== tris) throw new Error(`dropComponent: expected one ${tris}-triangle component, matched [${hits.map(([, c]) => c.tris)}]`);
+    const keep = [];
+    for (let t = 0; t < idx.length; t += 3) if (rootOf(idx[t]) !== hits[0][0]) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    const indices = prim.getIndices();
+    indices.setArray(new (indices.getArray().constructor)(keep));
+    compactPrimitive(prim);
+    const { min, max } = getBounds(doc.getRoot().listScenes()[0]);
+    transformMesh(mesh, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -(min[0] + max[0]) / 2, -min[1], -(min[2] + max[2]) / 2, 1]);
+    await doc.transform(prune());
+  },
+};
+
+// Applies the entry's recorded sizing and local edits to a raw Meshy document, and checks the result is the recorded size.
+export async function prepareDoc(doc, { sizing, localEdit }) {
+  if (!sizing) throw new Error('the manifest entry has no "sizing" to apply');
+  const scale = applySizing(doc, sizing);
+  if (Math.abs(scale - sizing.scale) > 1e-4) throw new Error(`sizing.scale: this GLB needs ${scale.toFixed(4)}, the manifest records ${sizing.scale}; is it the recorded raw GLB?`);
+  for (const step of localEdit?.steps ?? []) {
+    if (!Object.hasOwn(OPS, step.op)) throw new Error(`unknown localEdit op "${step.op}"`);
+    await OPS[step.op](doc, step);
+  }
+  const got = sizeOf(doc).map(round3);
+  if (got.some((v, i) => Math.abs(v - sizing.finalM[i]) > 0.0011)) throw new Error(`prepared size ${got} m, the manifest records ${sizing.finalM}`);
+}

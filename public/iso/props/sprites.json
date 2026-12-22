@@ -118,7 +118,7 @@
         "w": 1,
         "d": 1
       },
-      "glb": "3926cbd274aca0d2ee0798c7c9e63d0962c950d29288f4c839696f63a9d38bd8",
+      "glb": "9f93942c666c57c4d71b053ebdf4fd9baa63571167a4239a57b8cff88fad93b5",
       "frames": {
         "0@1": {
           "src": "arcade-b/0@1x.png",
@@ -128,8 +128,8 @@
             "x": 128,
             "y": 384
           },
-          "bytes": 44524,
-          "sha256": "9c89763c6ef72fa4e4eda72e87a16115051aa7ba005dbd75cd4eb2a0e15aaa05"
+          "bytes": 42340,
+          "sha256": "4cd02eecd728934abae4941f869a50901d01ae7a24d0f6d04021095b725e4a3c"
         },
         "90@1": {
           "src": "arcade-b/90@1x.png",
@@ -139,8 +139,8 @@
             "x": 128,
             "y": 384
           },
-          "bytes": 41757,
-          "sha256": "026b33ec5af1b6c757551d70aca677efc7fe2ab0a8d7e1de14fb5e6cd18d6004"
+          "bytes": 40760,
+          "sha256": "83e24bb345e7a63b56be55f74bd2d07f43c0759b0c606655da33be13198b0fe1"
         },
         "180@1": {
           "src": "arcade-b/180@1x.png",
@@ -150,8 +150,8 @@
             "x": 128,
             "y": 384
           },
-          "bytes": 25779,
-          "sha256": "c37aa08f6d41f1eb3ed1f662f6e8c0eb42f8e7dee3b877ed7db896b3eed725c6"
+          "bytes": 25970,
+          "sha256": "371cfd2c0caa539983abf178efbe5353356a45ad8f02d979ffb5d8dcc7ef25a9"
         },
         "270@1": {
           "src": "arcade-b/270@1x.png",
@@ -161,8 +161,8 @@
             "x": 128,
             "y": 384
           },
-          "bytes": 27723,
-          "sha256": "8e035986f5400ba908133de8ff855352858b858cac99d9505c9c2f374ba592f7"
+          "bytes": 26469,
+          "sha256": "4482c00fa4a1d3a83068184471314210da7b052e43be1690ce73314bd5653dee"
         },
         "0@2": {
           "src": "arcade-b/0@2x.png",
@@ -172,8 +172,8 @@
             "x": 256,
             "y": 768
           },
-          "bytes": 133351,
-          "sha256": "30cf163183f88dd9b2b45848fd43e43b6ee0d8526624d633e47a1d72f7a3e732"
+          "bytes": 125052,
+          "sha256": "4bd013aa8e28a011540c4e9f0b1df8daa3762386776d1eaea1653a799be92841"
         },
         "90@2": {
           "src": "arcade-b/90@2x.png",
@@ -183,8 +183,8 @@
             "x": 256,
             "y": 768
           },
-          "bytes": 122247,
-          "sha256": "d019841e3412f1d7963e92ffc6c5eb9688ae4cfff1e93b78286486af80fb95ba"
+          "bytes": 118654,
+          "sha256": "2024fec256650cbb3bfe491a463baf0675550ca3446846d15caa25572f293af0"
         },
         "180@2": {
           "src": "arcade-b/180@2x.png",
@@ -194,8 +194,8 @@
             "x": 256,
             "y": 768
           },
-          "bytes": 71913,
-          "sha256": "63ff557a777d62b78bf5483c4f2c058b96d0d3affb84250b5bb22146ad613b73"
+          "bytes": 72065,
+          "sha256": "6ecde6bb0e9affc500b02bee26643116a39a35072c301cc7f0b61a0df9d3b010"
         },
         "270@2": {
           "src": "arcade-b/270@2x.png",
@@ -205,8 +205,8 @@
             "x": 256,
             "y": 768
           },
-          "bytes": 79545,
-          "sha256": "8c342cd7d62df1cc88725a655916a6e932e1555400710df277c6915988e0a5be"
+          "bytes": 75160,
+          "sha256": "06e5efe08bc82bc451d27a344059d5be6eb4cc8700f670fafec1eca92c6d7af2"
         }
       }
     },
@@ -1670,7 +1670,7 @@
         "w": 2,
         "d": 2
       },
-      "glb": "73c45c4967d18c806ce8d5fc0cfee91f4435ba6855dc1bd805a22f832f8e2170",
+      "glb": "cb1d530f3e7b287dcb09ab3ab1ef5292e755c01855f4f448c582993bab367ad9",
       "frames": {
         "0@1": {
           "src": "rug/0@1x.png",
@@ -1680,8 +1680,8 @@
             "x": 256,
             "y": 128
           },
-          "bytes": 42843,
-          "sha256": "e5270e8833e3026ea2ea04d82fc8bc191c6247ebfdbe386baab476d9119410cb"
+          "bytes": 41955,
+          "sha256": "dbeabb7325bb0522dac7806ed4f54237825288e294332aade8db7fc36cda0f0a"
         },
         "90@1": {
           "src": "rug/90@1x.png",
@@ -1691,8 +1691,8 @@
             "x": 256,
             "y": 128
           },
-          "bytes": 42113,
-          "sha256": "d2fad323b11dc53a93bd9551d3ae941ff96fd532b193e60c4e9608c06e4c71d4"
+          "bytes": 41412,
+          "sha256": "527b1fff688ef0d11cff8ece93af1f945ca8ebf7dd8fe21a7eff6d5886114760"
         },
         "180@1": {
           "src": "rug/180@1x.png",
@@ -1702,8 +1702,8 @@
             "x": 256,
             "y": 128
           },
-          "bytes": 43246,
-          "sha256": "b3117f0e971cdcfc6a04260f8fb2e93482e84b18574ca5500a68943f069b773f"
+          "bytes": 42455,
+          "sha256": "d9da907a3300ccffa2fd1a9cb7a4b46c4dfc1b0befe767d1b05da57f993409dc"
         },
         "270@1": {
           "src": "rug/270@1x.png",
@@ -1713,8 +1713,8 @@
             "x": 256,
             "y": 128
           },
-          "bytes": 43547,
-          "sha256": "3b0e8ba560b26f52c399abfc4aa8e08bfd9f21f0af16a99903cac291996e838b"
+          "bytes": 42604,
+          "sha256": "af21522f7745e3dc17be016bbf31053272b7f2e9cfef9bb157e214deab7d3486"
         },
         "0@2": {
           "src": "rug/0@2x.png",
@@ -1724,8 +1724,8 @@
             "x": 512,
             "y": 256
           },
-          "bytes": 132653,
-          "sha256": "1c007a5f4c67e14d45e2d863da399298024eee8dd199af81d110ea4f6f73369e"
+          "bytes": 130517,
+          "sha256": "d3411b682685ccd286fcf45b2dd9fc0f1e00546c96d66c6c8731ac2b3fa0db67"
         },
         "90@2": {
           "src": "rug/90@2x.png",
@@ -1735,8 +1735,8 @@
             "x": 512,
             "y": 256
           },
-          "bytes": 134714,
-          "sha256": "7dc2729a4f99f89f734cbaae6c0bf143480547896fb52e187380bfae27d1eeb4"
+          "bytes": 132045,
+          "sha256": "9557e1307c1888f4fa88e5cb0c71194186f267b79289310a32f4fdd76ff623dd"
         },
         "180@2": {
           "src": "rug/180@2x.png",
@@ -1746,8 +1746,8 @@
             "x": 512,
             "y": 256
           },
-          "bytes": 134079,
-          "sha256": "ddc3119f49b4e6192a5615a25e41ae66c30b9884a2cfc5c36cba15e892d4699f"
+          "bytes": 131953,
+          "sha256": "eec16a0d010285fdcd34d40c31e6bc4b702b4d532befb1af867e7069a81d8a98"
         },
         "270@2": {
           "src": "rug/270@2x.png",
@@ -1757,8 +1757,8 @@
             "x": 512,
             "y": 256
           },
-          "bytes": 133606,
-          "sha256": "b106f3cc23d38e4569b0adafe489a4303afa66796889d93a6e6edcea8fc6c17a"
+          "bytes": 130936,
+          "sha256": "6179cd3531b227b6545159a48f9707dd34671f2200a95e032c2eb1ca59000fa7"
         }
       }
     },

@@ -88,15 +88,16 @@
       "seed": null,
       "attempts": 5,
       "raw": {
-        "bytes": 1466212,
+        "bytes": 1483844,
         "tris": 2848,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "47780d6b939be35aeb5da45481e855954367cc68e8eb53fda644035b00c9fa9f"
       },
       "committed": {
-        "bytes": 158432,
+        "bytes": 156832,
         "tris": 2848,
         "texture": 1024,
-        "sha256": "3926cbd274aca0d2ee0798c7c9e63d0962c950d29288f4c839696f63a9d38bd8"
+        "sha256": "9f93942c666c57c4d71b053ebdf4fd9baa63571167a4239a57b8cff88fad93b5"
       },
       "footprint": {
         "w": 1,
@@ -119,6 +120,61 @@
           0.69,
           1.8,
           0.781
+        ]
+      },
+      "localEdit": {
+        "credits": 0,
+        "what": "red panels recoloured to coral #D0705A and the mint screen to screen teal #22403E, keeping their shading; the ledge across the back takes the back panel colour",
+        "why": "Meshy's reds and screen were outside the palette, and the ledge picked up yellow from the button texels beside it in the atlas",
+        "steps": [
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                327,
+                33
+              ],
+              "minSaturation": 0.4445,
+              "minValue": 0.3157
+            },
+            "to": "#D0705A",
+            "referenceValue": 0.9725,
+            "maxShade": 1.15
+          },
+          {
+            "op": "recolour",
+            "match": {
+              "hue": [
+                155,
+                185
+              ],
+              "minSaturation": 0.5,
+              "minValue": 0.15
+            },
+            "to": "#22403E",
+            "referenceValue": 1,
+            "maxShade": 1
+          },
+          {
+            "op": "borrowTexel",
+            "match": {
+              "min": [
+                -0.3,
+                0.76,
+                -0.38
+              ],
+              "max": [
+                0.3,
+                0.79,
+                -0.35
+              ]
+            },
+            "uv": [
+              0.2932,
+              0.0881
+            ],
+            "faces": 2
+          }
         ]
       },
       "meshyGlbBytes": 1483844,
@@ -149,12 +205,7 @@
           "credits": 5,
           "why": "closed, but embossed lettering on the marquee (no text allowed); not refined"
         }
-      ],
-      "localEdit": {
-        "credits": 0,
-        "what": "red texels recoloured to coral #D0705A before optimize, keeping their shading",
-        "why": "Meshy textured the side panels bright red, outside the palette"
-      }
+      ]
     },
     "arcade-c": {
       "prompt": "Stylized low-poly upright arcade cabinet, charcoal cabinet body #3A3A3C with plain mustard side panels #D9A441 in simple geometric blocks, a flat screen-teal screen #22403E and a small joystick and buttons. Simple bevelled shapes, soft matte materials, warm office palette: charcoal #3A3A3C, mustard #D9A441, screen teal #22403E. Single object, centred, upright, real-world size about 0.7 x 0.8 x 1.8 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
@@ -483,9 +534,10 @@
       "seed": null,
       "attempts": 2,
       "raw": {
-        "bytes": 1810696,
+        "bytes": 1827660,
         "tris": 2738,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "64e3640d90a09ebf226753891608e578cb7cb3ac20f6177ba6e383fa3869415e"
       },
       "committed": {
         "bytes": 205796,
@@ -843,9 +895,10 @@
       "seed": null,
       "attempts": 2,
       "raw": {
-        "bytes": 1630716,
+        "bytes": 1649108,
         "tris": 2975,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "7b01b23c1b4eceb6c674b00cf88b9187ffc963dd62ced3d4de183cf95eba111c"
       },
       "committed": {
         "bytes": 158656,
@@ -877,6 +930,21 @@
         ],
         "why": "fit the 1.6 m height; the floor cable that used to widen the bounds is removed (localEdit)"
       },
+      "localEdit": {
+        "credits": 0,
+        "what": "floor-cable component (321 triangles) removed and the model recentred before optimize",
+        "why": "the cable pulled the anchor off the visible base",
+        "steps": [
+          {
+            "op": "dropComponent",
+            "match": {
+              "belowY": 0.05,
+              "reachesX": -0.4
+            },
+            "tris": 321
+          }
+        ]
+      },
       "meshyGlbBytes": 1649108,
       "promptSource": "art-direction.json",
       "discarded": [
@@ -886,12 +954,7 @@
           "credits": 5,
           "why": "floor cable again despite 'no cable'; attempt 1 kept and fitted by height instead"
         }
-      ],
-      "localEdit": {
-        "credits": 0,
-        "what": "floor-cable component (321 triangles) removed and the model recentred before optimize",
-        "why": "the cable pulled the anchor off the visible base"
-      }
+      ]
     },
     "libseat-a": {
       "prompt": "Stylized low-poly reading armchair, chunky upholstered armchair in mustard fabric #D9A441 on short walnut legs #8A5A3B. Simple bevelled shapes, soft matte materials, warm office palette: mustard #D9A441, walnut #8A5A3B. Single object, centred, upright, real-world size about 0.8 x 0.8 x 0.9 m. No text, no logos, no clutter, no baked shadows, no floor or background.",
@@ -1081,15 +1144,16 @@
       "seed": null,
       "attempts": 1,
       "raw": {
-        "bytes": 1113900,
+        "bytes": 1130592,
         "tris": 2694,
-        "texture": 2048
+        "texture": 2048,
+        "sha256": "5fa73182e9807f0f435336cfc0a02ad297b7a9864b4cef6a4bb00852e812effe"
       },
       "committed": {
-        "bytes": 152144,
+        "bytes": 172080,
         "tris": 2694,
         "texture": 1024,
-        "sha256": "73c45c4967d18c806ce8d5fc0cfee91f4435ba6855dc1bd805a22f832f8e2170"
+        "sha256": "cb1d530f3e7b287dcb09ab3ab1ef5292e755c01855f4f448c582993bab367ad9"
       },
       "footprint": {
         "w": 2,
@@ -1117,6 +1181,23 @@
         "rotateYDeg": 90,
         "why": "Meshy output stands upright; lay it flat and put the long side along the 2 m depth; flat item, so its height is set to the 0.02 m spec (Y only)"
       },
+      "localEdit": {
+        "credits": 0,
+        "what": "dark texels repainted to the field teal; normals that opposed their face realigned",
+        "why": "dark blotch in one corner, and dark specks where inverted normals shaded slivers black",
+        "steps": [
+          {
+            "op": "repaint",
+            "match": {
+              "maxLuma": 140
+            },
+            "to": "#62AE99"
+          },
+          {
+            "op": "alignNormals"
+          }
+        ]
+      },
       "meshyGlbBytes": 1130592,
       "promptSource": "art-direction.json",
       "retexture": {
@@ -1127,11 +1208,6 @@
         "retextureTaskId": "01a29bc5-165f-76db-980c-1a66228ffbbb",
         "why": "dark blotch in one corner",
         "whyKept": "the re-texture dropped the cream border and washed the teal out; the original matches the spec apart from the corner blotch"
-      },
-      "localEdit": {
-        "credits": 0,
-        "what": "dark texels repainted to the field teal before optimize",
-        "why": "dark blotch in one corner"
       }
     },
     "shelf-a": {
