@@ -50,6 +50,7 @@ file skills/chorus-openspec-aware/CONTINUED.md
 file skills/chorus-openspec-aware/SKILL.md
 file skills/chorus-orchestrate/CONTINUED.md
 file skills/chorus-orchestrate/SKILL.md
+file skills/chorus-proposal/CONTINUED.md
 file skills/chorus-proposal/SKILL.md
 file skills/chorus-quick-dev/SKILL.md
 file skills/chorus-research/SKILL.md

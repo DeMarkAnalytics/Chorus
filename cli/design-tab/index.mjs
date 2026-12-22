@@ -93,7 +93,7 @@ function launch(options) {
 
 export async function runDesignTab(args) {
   if (args.includes("--help") || args.includes("-h")) {
-    console.log(usage);
+    process.stdout.write(usage);
     return 0;
   }
   try {
@@ -102,11 +102,12 @@ export async function runDesignTab(args) {
     if (options.action === "start" && (!reply || reply.expired)) reply = await launch(options);
     if (!reply) reply = { ok: options.action === "stop", message: "Design tab closed." };
     if (!reply.ok) throw new TabError(reply.message);
-    console.log(reply.message);
+    process.stdout.write(reply.message + "\n");
     return 0;
   } catch (error) {
     // Never expose raw network, browser, argument, or filesystem diagnostics.
-    console.error(error instanceof TabError ? error.message : "Cannot reach design tab. Check the URL, CA and account.");
+    const message = error instanceof TabError ? error.message : "Cannot reach design tab. Check the URL, CA and account.";
+    process.stderr.write(message + "\n");
     return 1;
   }
 }
