@@ -96,6 +96,8 @@ function StepInput({ id, field, step, min = 1, onCommit }: {
   );
 }
 
+const pad2 = (value: number) => String(value).padStart(2, "0");
+
 const SELECTED = "data-[state=on]:bg-primary data-[state=on]:text-primary-foreground";
 
 function ValueGrid({ field, values, single = false, onChange }: {
@@ -110,9 +112,9 @@ function ValueGrid({ field, values, single = false, onChange }: {
   function valueLabel(name: CronFieldName, value: number): string {
     switch (name) {
       case "minute":
-        return `:${String(value).padStart(2, "0")}`;
+        return `:${pad2(value)}`;
       case "hour":
-        return String(value).padStart(2, "0");
+        return pad2(value);
       case "dayOfMonth":
         return String(value);
       case "month":
