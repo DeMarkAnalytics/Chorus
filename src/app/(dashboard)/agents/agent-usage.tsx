@@ -108,22 +108,23 @@ export function ModelBreakdown({ tokens }: { tokens: AgentTokens }) {
   );
 }
 
+const BAR_WARN = "[--progress-indicator:#D4A017] dark:[--progress-indicator:#E0B84A]";
+const BAR_DANGER = "[--progress-indicator:var(--color-destructive)]";
+
 function barColor(percent: number, status: string | null): string {
-  if (status === "rejected" || percent >= 90) return "[--progress-indicator:var(--color-destructive)]";
-  if (percent >= 75) return "[--progress-indicator:#D4A017] dark:[--progress-indicator:#E0B84A]";
+  if (status === "rejected" || percent >= 90) return BAR_DANGER;
+  if (percent >= 75) return BAR_WARN;
   return "";
 }
 
 const STATE_BAR: Record<LimitState | "neutral", string> = {
   ok: "",
-  slow: "[--progress-indicator:#D4A017] dark:[--progress-indicator:#E0B84A]",
-  stop: "[--progress-indicator:var(--color-destructive)]",
+  slow: BAR_WARN,
+  stop: BAR_DANGER,
   neutral: "[--progress-indicator:var(--color-muted-foreground)] opacity-50",
 };
 const STATE_BADGE = { ok: "success", slow: "warning", stop: "destructive", neutral: "secondary" } as const;
 const STATE_ICON = { ok: Check, slow: AlertTriangle, stop: OctagonX, neutral: Minus } as const;
-
-export const clampPercent = (n: number) => Math.min(100, Math.max(0, n));
 
 /** State as text and icon, never colour alone. */
 export function LimitStateBadge({ state }: { state: LimitState | "neutral" }) {
@@ -146,7 +147,7 @@ function ThresholdMarker({ kind, percent, source }: { kind: "slow" | "stop"; per
       aria-label={label}
       title={t("markerTooltip", { label, source: t(`limitSource.${source}`) })}
       data-testid={`limit-marker-${kind}`}
-      style={{ left: `${clampPercent(percent)}%` }}
+      style={{ left: `${Math.min(100, Math.max(0, percent))}%` }}
       className={cn(
         "absolute w-0.5 -translate-x-1/2 rounded-full",
         kind === "slow" ? "-top-0.5 -bottom-0.5 bg-[#D4A017] dark:bg-[#E0B84A]" : "-top-1 -bottom-1 bg-destructive",
@@ -164,23 +165,23 @@ export function LimitBar({ label, value, now, limit }: { label: string; value: L
   const asOf = value?.observedAt
     ? t("asOf", { time: format.dateTime(new Date(value.observedAt), { dateStyle: "medium", timeStyle: "short" }) })
     : t("noLimitData");
-  const shown = neutral ? null : percent;
+  const barState: LimitState | "neutral" = neutral ? "neutral" : (limit?.state ?? "ok");
   return (
     <div className="min-w-0 space-y-0.5" title={asOf} data-testid="limit-bar">
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
         <span className="text-muted-foreground">{label}</span>
         <span className="flex items-center gap-1 tabular-nums">
           {value?.stale && <Badge variant="warning" className="px-1 py-0 text-[10px]">{t("staleValue")}</Badge>}
-          {limit && <LimitStateBadge state={neutral ? "neutral" : limit.state} />}
+          {limit && <LimitStateBadge state={barState} />}
           {!neutral && (percent === null ? <NotAvailable /> : format.number(percent / 100, { style: "percent", maximumFractionDigits: 0 }))}
         </span>
       </div>
       {limit ? (
         <div className="relative">
           <Progress
-            value={shown ?? 0}
+            value={neutral ? 0 : percent ?? 0}
             aria-label={label}
-            className={STATE_BAR[neutral ? "neutral" : limit.state]}
+            className={STATE_BAR[barState]}
           />
           <ThresholdMarker kind="slow" percent={limit.slow} source={limit.source} />
           <ThresholdMarker kind="stop" percent={limit.stop} source={limit.source} />
@@ -220,7 +221,7 @@ export function AgentLimits({ limits, now }: { limits: AgentLimitState | undefin
           <LimitBar
             key={w.window}
             label={windowLabel(t, w.window)}
-            value={{ usedPercent: w.usedPercent, observedAt: w.observedAt, stale: w.stale }}
+            value={w}
             now={now}
             limit={w}
           />
