@@ -65,8 +65,12 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   const expiry = row.embedGrantExpiresAt?.getTime() ?? 0;
   const binding = aad(link, ctx);
   const live = row.embedGrant && expiry > Date.now() ? readGrant(row.embedGrant, binding) : null;
+  const reuse = async (grant: string) => {
+    if (provider.canReuseEmbed && !await provider.canReuseEmbed(ctx, ref, grant)) return unavailable("failed");
+    return urlFor(grant);
+  };
   const canWrite = write && !!ctx.credential && ctx.credentialScope === "write";
-  if (live && (!canWrite || !provider.renewEmbed || expiry > Date.now() + RENEW_WITHIN)) return urlFor(live);
+  if (live && (!canWrite || !provider.renewEmbed || expiry > Date.now() + RENEW_WITHIN)) return reuse(live);
   if (!canWrite && row.embedGrant && expiry > Date.now()) return unavailable("failed");
   // An automatic retry from a different writer can observe the claim without
   // obtaining permission to make a second share on that writer's behalf.
@@ -98,7 +102,7 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
         next = { grant: live, expiresAt };
       } catch (error) {
         if (!isDesignProviderError(error) || error.code !== "not_found") {
-          return expiry > Date.now() ? urlFor(live) : unavailable("failed");
+          return expiry > Date.now() ? reuse(live) : unavailable("failed");
         }
         clear = true;
       }
