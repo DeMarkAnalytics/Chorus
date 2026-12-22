@@ -44,6 +44,17 @@ function componentOf(graph, node) {
   return parent?.type === "COMPONENT_SET" ? parent : component;
 }
 
+const usesKit = (graph, node, names) => {
+  const component = componentOf(graph, node);
+  return component?.librarySource?.identity.libraryId === KIT_LIBRARY.libraryId && names.includes(component.name);
+};
+
+/** Throws unless each of these layers is an instance of a kit component. A total alone can hide a swap. */
+export function assertKitInstances(graph, ids, names) {
+  const loose = ids.filter((id) => !graph.getNode(id) || !usesKit(graph, graph.getNode(id), names));
+  if (loose.length > 0) throw new Error(`These are no longer instances of a kit component: ${loose.join(", ")}`);
+}
+
 /** Reads the written file back and checks it against what went in. */
 export async function verify(job) {
   const graph = await readFig(job.output);
@@ -62,20 +73,16 @@ export async function verify(job) {
   const references = nodes.flatMap((node) => Object.values(node.boundVariables));
   const dangling = references.filter((id) => !graph.variables.has(id)).length;
   const local = job.kit ? 0 : references.filter((id) => !graph.variables.get(id)?.key).length;
-  const tops = topLevel(graph);
-  const descendants = tops.flatMap((top) => graph.flattenTree(top.id));
-  const kitInstances = descendants.filter(({ node }) => {
+  const layers = graph.getPages().flatMap((page) => graph.flattenTree(page.id).map(({ node }) => node));
+  const kitInstances = layers.filter((node) => {
     // An instance inside another one came with that component; the design file does not list it.
     if (findInstanceAncestor(graph, node.parentId)) return false;
-    const component = componentOf(graph, node);
-    const fromKit = component?.librarySource?.identity.libraryId === KIT_LIBRARY.libraryId;
-    return fromKit && job.kitComponentNames.includes(component.name);
+    return usesKit(graph, node, job.kitComponentNames);
   }).length;
   if (dangling + local > 0) throw new Error(`${dangling} variable references are broken and ${local} are local copies`);
-  if (!job.kit && kitInstances !== job.instances)
-    throw new Error(`${kitInstances} of ${job.instances} component instances use the kit`);
+  if (!job.kit && kitInstances !== job.instanceIds.length)
+    throw new Error(`${kitInstances} of ${job.instanceIds.length} component instances use the kit`);
   if (!job.kit && !graph.enabledLibraries.get(KIT_LIBRARY.libraryId)?.enabled)
     throw new Error("The document does not use the kit, so it would never be offered an update");
-  const layers = tops.length + descendants.length;
-  return { frames, layers, variables: graph.variables.size, variableReferences: references.length, kitInstances };
+  return { frames, layers: layers.length, variables: graph.variables.size, variableReferences: references.length, kitInstances };
 }
