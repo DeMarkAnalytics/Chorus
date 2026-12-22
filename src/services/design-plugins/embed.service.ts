@@ -6,7 +6,7 @@ import type { AuthContext } from "@/types/auth";
 import { credentialActorOf } from "./credential.service";
 import { loadLink, refOfLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
-import { callDesignProvider, httpUrlOrNull } from "./provider-call";
+import { callDesignProvider, httpUrlOrNull, withProviderTimeout } from "./provider-call";
 import { isDesignProviderError, type DesignProvider, type ProviderContext } from "./provider";
 
 const RENEW_WITHIN = 7 * 86_400_000;
@@ -59,8 +59,8 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   const owner = { ...where, embedGrantClaimedAt: claim };
   let clear = false;
   let stored = false;
+  let next: { grant: string; expiresAt: Date } | null = null;
   try {
-    let next;
     if (live && provider.renewEmbed) {
       try {
         const { expiresAt } = await provider.renewEmbed(ctx, ref, live);
@@ -72,8 +72,10 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
         clear = true;
       }
     }
-    ctx.signal.throwIfAborted();
-    next ??= await provider.openEmbed(ctx, ref);
+    if (!next) {
+      ctx.signal.throwIfAborted();
+      next = await provider.openEmbed(ctx, ref);
+    }
     ctx.signal.throwIfAborted();
     if (!next) {
       clear = true;
@@ -88,6 +90,11 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
     return stored ? urlFor(next.grant) : unavailable("pending");
   } finally {
     if (!stored) {
+      // Unlink can commit during a provider call. Close a discarded creation, or
+      // a late renewal only if the link vanished. A competing owner may still use it.
+      if (next?.grant && (next.grant !== live || !(await prisma.designLink.count({ where })))) {
+        await closeGrant(provider, ctx, link, next.grant);
+      }
       await prisma.designLink.updateMany({
         where: owner,
         data: { embedGrantClaimedAt: null, ...(clear ? { embedGrant: null, embedGrantExpiresAt: null } : {}) },
@@ -109,7 +116,10 @@ export async function previewForLink(link: LinkRow, writer?: AuthContext): Promi
   });
   if (result.ok) return { embedUrl: result.embedUrl, embedReason: result.embedReason };
   // A provider that ignores cancellation during renewal may still have a live grant.
-  if (writer && result.code === "timeout") return previewForLink(link);
+  if (writer && result.code === "timeout") {
+    const fallback = await previewForLink(link);
+    if (fallback.embedUrl) return fallback;
+  }
   return unavailable("failed");
 }
 
@@ -121,17 +131,23 @@ export async function readPreview(auth: AuthContext, linkUuid: string) {
   return previewForLink(link);
 }
 
+async function closeGrant(provider: DesignProvider, ctx: ProviderContext, link: LinkRow, grant: string) {
+  if (!provider.closeEmbed) return;
+  try {
+    // A provider can finish creating a grant after the original signal was aborted.
+    await withProviderTimeout((signal) => provider.closeEmbed!({ ...ctx, signal }, refOfLink(link), grant));
+  } catch {
+    // Never log upstream errors containing a share address. The grant will expire.
+  }
+}
+
 export async function endPreview(auth: AuthContext, link: LinkRow, ciphertext: string) {
   try {
     const grant = decryptSecret(ciphertext, aad(link));
     await callDesignProvider({
       companyUuid: link.companyUuid, providerId: link.providerId, actors: [credentialActorOf(auth)],
     }, async (provider, ctx) => {
-      try {
-        await provider.closeEmbed?.(ctx, refOfLink(link), grant);
-      } catch {
-        // Never log upstream errors containing a share address.
-      }
+      await closeGrant(provider, ctx, link, grant);
       return {};
     });
   } catch {

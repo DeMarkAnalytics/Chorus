@@ -36,8 +36,13 @@ export async function callDesignProvider<T extends object>(
     return { ok: false, code: "auth", message: `No usable credential is stored for the ${scope.providerId} design provider` };
   }
 
+  return toDesignResult(() => withProviderTimeout((signal) => run(provider, {
+    companyUuid: scope.companyUuid, config, credential: credential?.token, credentialScope: credential?.scope, signal,
+  })));
+}
+
+export async function withProviderTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
-  const ctx: ProviderContext = { companyUuid: scope.companyUuid, config, credential: credential?.token, credentialScope: credential?.scope, signal: controller.signal };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -46,7 +51,7 @@ export async function callDesignProvider<T extends object>(
     }, DESIGN_PROVIDER_TIMEOUT_MS);
   });
   try {
-    return await toDesignResult(() => Promise.race([run(provider, ctx), timeout]));
+    return await Promise.race([run(controller.signal), timeout]);
   } finally {
     clearTimeout(timer);
   }

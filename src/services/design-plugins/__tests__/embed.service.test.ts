@@ -11,6 +11,7 @@ import { setOwnCredential } from "../credential.service";
 import { listLinks, unlinkDesign } from "../link.service";
 import { LINK_SELECT } from "../link-row";
 import { DesignProviderError } from "../provider";
+import { DESIGN_PROVIDER_TIMEOUT_MS } from "../provider-call";
 import { openSession } from "../session.service";
 import { agent, customProvider, fakeProvider, resetWorld, seedLink, user } from "./design-test-kit";
 import { memoryPrisma } from "./memory-prisma";
@@ -21,7 +22,7 @@ const nearExpiry = () => new Date(Date.now() + 6 * 86_400_000);
 const secret = "bare-preview-secret";
 
 beforeEach(resetWorld);
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe("file preview grants", () => {
   it("creates once, reuses, renews within seven days, and closes only after the delete", async () => {
@@ -134,5 +135,65 @@ describe("file preview grants", () => {
   it("preserves direct embeds for a provider without grant methods", async () => {
     customProvider({ openEmbed: undefined, renewEmbed: undefined, closeEmbed: undefined, listAssets: undefined });
     expect(await openSession(user, seedLink().uuid)).toMatchObject({ ok: true, embedUrl: "https://fake-design.example/file/abc/embed" });
+  });
+
+  it.each(["create", "renew"])("closes a late %s after unlink commits", async (operation) => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    const close = vi.spyOn(fake, "closeEmbed");
+    let finish!: () => void;
+    const delayed = new Promise<void>((resolve) => { finish = resolve; });
+    const start = vi.fn(async () => {
+      await delayed;
+      return { grant: secret, expiresAt: nearExpiry() };
+    });
+    if (operation === "renew") {
+      vi.spyOn(fake, "openEmbed").mockResolvedValueOnce({ grant: secret, expiresAt: nearExpiry() });
+      await openSession(user, row.uuid);
+      vi.spyOn(fake, "renewEmbed").mockImplementation(start);
+    } else {
+      vi.spyOn(fake, "openEmbed").mockImplementation(start);
+    }
+    const session = openSession(user, row.uuid);
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce());
+    await unlinkDesign(user, row.uuid);
+    close.mockClear();
+    finish();
+    await session;
+    expect(close).toHaveBeenCalledWith(expect.anything(), expect.anything(), secret);
+  });
+
+  it.each(["create", "renew"])("recovers only a live grant on %s timeout and cleans up late results", async (operation) => {
+    const fake = fakeProvider();
+    await token();
+    const row = seedLink();
+    const close = vi.spyOn(fake, "closeEmbed");
+    if (operation === "renew") {
+      await openSession(user, row.uuid);
+      row.embedGrantExpiresAt = nearExpiry();
+    }
+    let finish!: () => void;
+    const delayed = new Promise<void>((resolve) => { finish = resolve; });
+    const slow = async () => {
+      await delayed;
+      return { grant: secret, expiresAt: nearExpiry() };
+    };
+    if (operation === "renew") vi.spyOn(fake, "renewEmbed").mockImplementation(slow);
+    else vi.spyOn(fake, "openEmbed").mockImplementation(slow);
+    vi.useFakeTimers();
+    const session = openSession(user, row.uuid);
+    await vi.advanceTimersByTimeAsync(DESIGN_PROVIDER_TIMEOUT_MS + 1);
+    const result = await session;
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(row.embedGrantClaimedAt).toBeNull();
+    if (operation === "create") {
+      expect(result).toMatchObject({ embedUrl: null, embedReason: "failed" });
+      expect(close).toHaveBeenCalledWith(expect.objectContaining({ signal: expect.objectContaining({ aborted: false }) }), expect.anything(), secret);
+    } else {
+      expect(result).toMatchObject({ embedAvailable: true, embedReason: null });
+      expect(close).not.toHaveBeenCalled();
+    }
   });
 });
