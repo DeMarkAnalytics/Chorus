@@ -119,6 +119,7 @@ async function selectOption(combobox: HTMLElement, option: string) {
 
 /** New schedules open in the builder; switch to typed cron. */
 function switchToCron(form: ReturnType<typeof within>) {
+  expect(form.getByRole("radio", { name: en.schedules.builder.presets.week })).toBeChecked();
   fireEvent.click(form.getByRole("switch", { name: en.schedules.editor.advanced }));
 }
 
@@ -310,6 +311,21 @@ describe("Schedules dashboard", () => {
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
     expect(await form.findByText(en.schedules.editor.previewError)).toBeVisible();
     expect(form.getByRole("region", { name: en.schedules.calendar.label })).toBeVisible();
+  });
+
+  it("closes an unedited Day schedule without patching its cron", async () => {
+    const request = mockSchedules();
+    renderLocalized();
+    const actions = await screen.findByRole("button", { name: en.schedules.rowActions.replace("{name}", report.name) });
+    fireEvent.keyDown(actions, { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: en.schedules.edit }));
+    const dialog = await screen.findByRole("dialog", { name: en.schedules.editor.editTitle });
+    expect(within(dialog).getByRole("radio", { name: en.schedules.builder.presets.day })).toBeChecked();
+    const save = within(dialog).getByRole("button", { name: en.common.save });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(request).not.toHaveBeenCalledWith("/api/schedules/daily-report", expect.objectContaining({ method: "PATCH" }));
   });
 
   it("sends only changed fields so a rename cannot overwrite a concurrent pause", async () => {

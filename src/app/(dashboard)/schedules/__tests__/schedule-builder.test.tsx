@@ -124,6 +124,7 @@ describe("PresetScheduleBuilder", () => {
       const max = field === "minute" ? 60 : 24;
       fireEvent.click(radio(b.everyN));
       const step = screen.getByRole("spinbutton", { name: b.stepLabel[field] });
+      expect(screen.getByRole("group", { name: b.every[field] })).toBeVisible();
       expect(step).toHaveAttribute("min", "2");
       expect(step).toHaveAttribute("max", String(max));
       enter(step, "5");
@@ -137,7 +138,7 @@ describe("PresetScheduleBuilder", () => {
       fireEvent.blur(step);
       expect(step).toHaveValue(max);
       fireEvent.click(radio(b.chosen));
-      expect(grid(field)).toBeVisible();
+      expect(within(grid(field)).getByRole("button", { name: field === "hour" ? "9 AM" : ":00", pressed: true })).toBeVisible();
       expect(screen.queryByRole("spinbutton")).toBeNull();
     });
   }

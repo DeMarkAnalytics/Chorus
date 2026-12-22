@@ -7,12 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch } from "@/lib/auth-client";
 import { nextRuns } from "@/lib/cron";
 import { describeCron } from "@/lib/cron-describe";
-import { parseCronModel, serializeCronModel } from "@/lib/cron-model";
+import { serializeCronModel } from "@/lib/cron-model";
 import type { CreateScheduleInput } from "@/services/schedule.service";
 import en from "../../../../../messages/en.json";
 import zh from "../../../../../messages/zh.json";
-import { withField } from "../schedule-builder";
-import { ScheduleEditor } from "../schedule-editor";
+import { initialBuilderView, ScheduleEditor } from "../schedule-editor";
 import type { ScheduleDto } from "../schedule-types";
 
 vi.mock("@/lib/auth-client", () => ({
@@ -92,7 +91,7 @@ function builder(dialog: Scope) {
 }
 
 function chip(dialog: Scope, field: keyof typeof b.fields, name: string) {
-  return within(builder(dialog).getByRole("group", { name: b.fields[field] })).getByRole("button", { name });
+  return within(dialog.getByRole("group", { name: b.fields[field] })).getByRole("button", { name });
 }
 
 function advancedSwitch(dialog: Scope) {
@@ -143,7 +142,7 @@ describe("ScheduleEditor builder", () => {
     const { dialog, onSave } = renderEditor();
     expect(advancedSwitch(dialog)).not.toBeChecked();
     expect(dialog.queryByLabelText(e.cron)).not.toBeInTheDocument();
-    expect(within(dialog.getByRole("group", { name: e.when })).getByRole("group", { name: b.label })).toBeVisible();
+    expect(within(dialog.getByRole("group", { name: e.when })).getByRole("group", { name: b.presetLabel })).toBeVisible();
     expect(chip(dialog, "hour", "9 AM")).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(chip(dialog, "hour", "2 PM"));
@@ -169,61 +168,9 @@ describe("ScheduleEditor builder", () => {
     expect(onSave.mock.calls[0][0]).toMatchObject({ cron: expected, isDeploy: true });
   }, SLOW_TEST);
 
-  it("covers steps, months and days of the month, and keeps the day fields exclusive", async () => {
-    const { dialog } = renderEditor();
-    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
-    fireEvent.change(builder(dialog).getByLabelText(b.stepLabel.minute), { target: { value: "15" } });
-    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.hour }), b.any.hour);
-    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.month }), b.values.month);
-    fireEvent.click(chip(dialog, "month", "Jun"));
-    // Restricting the day of month resets the weekday picker to "any".
-    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.dayOfMonth }), b.values.dayOfMonth);
-    expect(builder(dialog).getByRole("combobox", { name: b.fields.dayOfWeek })).toHaveTextContent(b.any.dayOfWeek);
-
-    fireEvent.click(advancedSwitch(dialog));
-    expect(dialog.getByLabelText(e.cron)).toHaveValue("*/15 * 1 1,6 *");
-  }, SLOW_TEST);
-
-  it("keeps the step input in 'every' mode while it is typed one key at a time", async () => {
-    const { dialog } = renderEditor();
-    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
-    const step = builder(dialog).getByLabelText(b.stepLabel.minute);
-    fireEvent.change(step, { target: { value: "" } });
-    // A cleared field stays empty, so the next key is not appended to a forced "1".
-    expect(step).toHaveValue(null);
-    for (const value of ["1", "15"]) fireEvent.change(step, { target: { value } });
-    expect(builder(dialog).getByRole("combobox", { name: b.fields.minute })).toHaveTextContent(b.every.minute);
-    fireEvent.click(advancedSwitch(dialog));
-    expect(dialog.getByLabelText(e.cron)).toHaveValue("*/15 9 * * 1-5");
-  }, SLOW_TEST);
-
-  it.each([["115"], ["0"], [""]])("does not submit while the step input shows %j", async (typed) => {
-    const { dialog, onSave } = renderEditor();
-    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
-    await fillRequired(dialog);
-    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
-    const step = builder(dialog).getByLabelText(b.stepLabel.minute);
-    for (const value of ["1", "11", typed]) fireEvent.change(step, { target: { value } });
-    expect(dialog.getByText("*/11 9 * * 1-5")).toBeVisible();
-    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
-    // Enter submits without a blur; the browser's constraint validation is what blocks it.
-    (step.closest("form") as HTMLFormElement).requestSubmit();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(onSave).not.toHaveBeenCalled();
-  }, SLOW_TEST);
-
-  it("clamps an out-of-range step only when the step input loses focus", async () => {
-    const { dialog } = renderEditor();
-    await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.minute }), b.every.minute);
-    const step = builder(dialog).getByLabelText(b.stepLabel.minute);
-    fireEvent.change(step, { target: { value: "115" } });
-    expect(step).toHaveValue(115);
-    fireEvent.blur(step);
-    expect(step).toHaveValue(60);
-  }, SLOW_TEST);
-
   it("keeps the pickers and shows an inline error when the builder picks a date that never occurs", async () => {
     const { dialog } = renderEditor();
+    fireEvent.click(dialog.getByRole("radio", { name: b.presets.custom }));
     await selectOption(builder(dialog).getByRole("combobox", { name: b.fields.dayOfMonth }), b.values.dayOfMonth);
     fireEvent.click(chip(dialog, "dayOfMonth", "30"));
     fireEvent.click(chip(dialog, "dayOfMonth", "1"));
@@ -240,15 +187,6 @@ describe("ScheduleEditor builder", () => {
     expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
     await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
   }, SLOW_TEST);
-
-  it("withField resets the other day field only when both would be restricted", () => {
-    const parsed = parseCronModel("0 9 * * 1-5");
-    if (!parsed.ok || !parsed.representable) throw new Error("expected a builder model");
-    const { model } = parsed;
-    expect(serializeCronModel(withField(model, "dayOfMonth", { kind: "values", values: [1] }))).toBe("0 9 1 * *");
-    expect(serializeCronModel(withField(model, "month", { kind: "values", values: [1] }))).toBe("0 9 * 1 1-5");
-    expect(serializeCronModel(withField(model, "dayOfWeek", { kind: "any" }))).toBe("0 9 * * *");
-  });
 });
 
 describe("ScheduleEditor advanced cron", () => {
@@ -260,7 +198,7 @@ describe("ScheduleEditor advanced cron", () => {
 
     fireEvent.change(input, { target: { value: "30 8 * * SAT" } });
     fireEvent.click(advancedSwitch(dialog));
-    expect(chip(dialog, "minute", ":30")).toHaveAttribute("aria-pressed", "true");
+    expect(dialog.getByRole("radio", { name: ":30" })).toBeChecked();
     expect(chip(dialog, "hour", "8 AM")).toHaveAttribute("aria-pressed", "true");
     expect(chip(dialog, "dayOfWeek", "Sat")).toHaveAttribute("aria-pressed", "true");
     expect(chip(dialog, "dayOfWeek", "Mon")).toHaveAttribute("aria-pressed", "false");
@@ -275,7 +213,7 @@ describe("ScheduleEditor advanced cron", () => {
     expect(advancedSwitch(dialog)).toBeDisabled();
     expect(dialog.getByText(e.notRepresentable)).toBeVisible();
     expect(dialog.getByText(describeCron("0 9 1 * 1")!)).toBeVisible();
-    expect(dialog.queryByRole("group", { name: b.label })).not.toBeInTheDocument();
+    expect(dialog.queryByRole("group", { name: b.presetLabel })).not.toBeInTheDocument();
     expect(await previewTimes(dialog)).toHaveLength(5);
   }, SLOW_TEST);
 
@@ -283,7 +221,7 @@ describe("ScheduleEditor advanced cron", () => {
     const { dialog } = renderEditor({ ...existing, cron: "0 9 1 * 1" });
     expect(advancedSwitch(dialog)).toBeChecked();
     expect(dialog.getByLabelText(e.cron)).toHaveValue("0 9 1 * 1");
-    expect(dialog.queryByRole("group", { name: b.label })).not.toBeInTheDocument();
+    expect(dialog.queryByRole("group", { name: b.presetLabel })).not.toBeInTheDocument();
   });
 });
 
@@ -380,6 +318,104 @@ describe("ScheduleEditor validation", () => {
   });
 });
 
+const roundTrips = [
+  ["15 * * * *", "hour"],
+  ["0 9 * * *", "day"],
+  ["0 9 * * 1-5", "week"],
+  ["30 8 * * 1,3,5", "week"],
+  ["0 9 1,15 * *", "month"],
+  ["0 9 1 1 *", "year"],
+  ["0 9 * * 0-6", "week"],
+  ["*/15 * * * *", "hour"],
+  ["0 */2 * * *", "day"],
+  ["0 9 */2 * *", "custom"],
+  ["0 9 * * MON-FRI", "week"],
+  ["0 9 1 JAN *", "year"],
+  ["0 9 L * *", "advanced"],
+  ["0 9 * * 5#2", "advanced"],
+  ["0 9 15W * *", "advanced"],
+  ["0 9 1 * 1", "advanced"],
+] as const;
+
+describe("initialBuilderView", () => {
+  it.each(roundTrips)("routes %s to %s", (cron, expected) => {
+    const view = initialBuilderView(cron);
+    expect(view.mode === "preset" ? view.preset : view.mode).toBe(expected);
+  });
+});
+
+describe("ScheduleEditor round trips", () => {
+  it.each(roundTrips)("saves %s unchanged from %s", async (cron, expected) => {
+    const { dialog, onSave } = renderEditor({ ...existing, cron });
+    if (expected === "advanced") {
+      expect(advancedSwitch(dialog)).toBeChecked();
+      expect(dialog.getByLabelText(e.cron)).toHaveValue(cron);
+    } else {
+      expect(dialog.getByRole("radio", { name: b.presets[expected] })).toBeChecked();
+    }
+    await waitFor(() => expect(save(dialog, en.common.save)).toBeEnabled(), SETTLE);
+    fireEvent.click(save(dialog, en.common.save));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
+    expect(onSave.mock.calls[0][0].cron).toBe(cron);
+  }, SLOW_TEST);
+
+  it.each([
+    ["0 9 * * MON-FRI", "0 9 * * MON-FRI"],
+    ["30 8 * * 1,3,5", "30 8 * * 1-5"],
+  ])("saves Week → Day → Week from %s as %s", async (cron, expected) => {
+    const { dialog, onSave } = renderEditor({ ...existing, cron });
+    fireEvent.click(dialog.getByRole("radio", { name: b.presets.day }));
+    fireEvent.click(dialog.getByRole("radio", { name: b.presets.week }));
+    await waitFor(() => expect(save(dialog, en.common.save)).toBeEnabled(), SETTLE);
+    fireEvent.click(save(dialog, en.common.save));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
+    expect(onSave.mock.calls[0][0].cron).toBe(expected);
+  }, SLOW_TEST);
+
+  it("restores the named spelling after an equivalent Advanced edit", async () => {
+    const { dialog, onSave } = renderEditor(existing);
+    fireEvent.click(advancedSwitch(dialog));
+    fireEvent.change(dialog.getByLabelText(e.cron), { target: { value: "0 9 * * 1-5" } });
+    await waitFor(() => expect(save(dialog, en.common.save)).toBeEnabled(), SETTLE);
+    fireEvent.click(save(dialog, en.common.save));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
+    expect(onSave.mock.calls[0][0].cron).toBe(existing.cron);
+  }, SLOW_TEST);
+
+  it("keeps the model and named text through Custom and Advanced", () => {
+    const { dialog } = renderEditor(existing);
+    fireEvent.click(dialog.getByRole("radio", { name: b.presets.custom }));
+    expect(chip(dialog, "hour", "9 AM")).toHaveAttribute("aria-pressed", "true");
+    expect(chip(dialog, "dayOfWeek", "Fri")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByLabelText(e.cron)).toHaveValue(existing.cron);
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByRole("radio", { name: b.presets.week })).toBeChecked();
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByLabelText(e.cron)).toHaveValue(existing.cron);
+    fireEvent.change(dialog.getByLabelText(e.cron), { target: { value: "0 9 */2 * *" } });
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByRole("radio", { name: b.presets.custom })).toBeChecked();
+    expect(builder(dialog).getByLabelText(b.stepLabel.dayOfMonth)).toHaveValue(2);
+    fireEvent.click(advancedSwitch(dialog));
+    expect(dialog.getByLabelText(e.cron)).toHaveValue("0 9 */2 * *");
+  }, SLOW_TEST);
+
+  it("creates a weekday schedule at 9 AM by default", async () => {
+    const { dialog, onSave } = renderEditor();
+    expect(dialog.getByRole("radio", { name: b.presets.week })).toBeChecked();
+    expect(chip(dialog, "hour", "9 AM")).toHaveAttribute("aria-pressed", "true");
+    for (const day of ["Mon", "Tue", "Wed", "Thu", "Fri"]) {
+      expect(chip(dialog, "dayOfWeek", day)).toHaveAttribute("aria-pressed", "true");
+    }
+    await fillRequired(dialog);
+    await waitFor(() => expect(save(dialog)).toBeEnabled(), SETTLE);
+    fireEvent.click(save(dialog));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
+    expect(onSave.mock.calls[0][0].cron).toBe("0 9 * * 1-5");
+  }, SLOW_TEST);
+});
+
 describe("ScheduleEditor existing schedules", () => {
   it("opens a parseable cron in the builder with its summary and leaves it unchanged unless edited", async () => {
     const { dialog, onSave } = renderEditor(existing);
@@ -397,18 +433,6 @@ describe("ScheduleEditor existing schedules", () => {
     fireEvent.click(save(dialog, en.common.save));
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
     expect(onSave.mock.calls[0][0].cron).toBe("0 9 * * MON-FRI");
-  }, SLOW_TEST);
-
-  it("shows and re-enters steps up to croner's field bounds", () => {
-    const { dialog } = renderEditor({ ...existing, cron: "0 0 */31 */12 *" });
-    expect(advancedSwitch(dialog)).not.toBeChecked();
-    const dayStep = builder(dialog).getByLabelText(b.stepLabel.dayOfMonth);
-    expect(dayStep).toHaveValue(31);
-    expect(dayStep).toHaveAttribute("max", "31");
-    fireEvent.change(dayStep, { target: { value: "31" } });
-    fireEvent.change(builder(dialog).getByLabelText(b.stepLabel.month), { target: { value: "12" } });
-    fireEvent.click(advancedSwitch(dialog));
-    expect(dialog.getByLabelText(e.cron)).toHaveValue("0 0 */31 */12 *");
   }, SLOW_TEST);
 
   it("saves the canonical builder text once the schedule is edited", async () => {

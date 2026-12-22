@@ -243,11 +243,11 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium">{t(`fields.${name}`)}</span>
               {name === stepField && (
-                <ToggleGroup type="single" value={field.kind} aria-label={t(`stepLabel.${name}`)}
+                <ToggleGroup type="single" value={field.kind} aria-label={t(`every.${name}`)}
                   size="sm" spacing={1} variant="outline"
                   onValueChange={(kind) => {
                     if (kind === "every") update({ kind, step: 2 });
-                    if (kind === "values") update({ kind, values: [0] });
+                    if (kind === "values") update({ kind, values: [name === "hour" ? 9 : 0] });
                   }}>
                   <ToggleGroupItem value="values" className={SELECTED}>{t("chosen")}</ToggleGroupItem>
                   <ToggleGroupItem value="every" className={SELECTED}>{t("everyN")}</ToggleGroupItem>

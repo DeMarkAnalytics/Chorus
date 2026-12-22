@@ -27,8 +27,9 @@ import { hasNonEmptyAcceptanceCriteria } from "@/lib/acceptance-criteria";
 import { isValidCron, isValidTimezone, MAX_CRON_LENGTH } from "@/lib/cron";
 import { cronError, parseCronModel, serializeCronModel, type CronModel } from "@/lib/cron-model";
 import type { CreateScheduleInput, ScheduleTemplate } from "@/services/schedule.service";
+import { detectPreset, type SchedulePreset } from "@/lib/cron-presets";
 import { cronSummary } from "./cron-summary";
-import { DEFAULT_BUILDER_CRON, ScheduleBuilder } from "./schedule-builder";
+import { DEFAULT_BUILDER_CRON, PresetScheduleBuilder } from "./schedule-builder";
 import { SchedulePreview } from "./schedule-preview";
 import { useSchedulePreview } from "./use-schedule-preview";
 import type { ResolvedAtTime } from "@/lib/at-time";
@@ -57,6 +58,15 @@ function builderModel(cron: string): CronModel | null {
   return parsed.ok && parsed.representable ? parsed.model : null;
 }
 
+export function initialBuilderView(cron: string) {
+  const model = builderModel(cron);
+  if (!model) return { mode: "advanced" } as const;
+  const preset = detectPreset(model);
+  return preset === "custom"
+    ? { mode: "custom", model } as const
+    : { mode: "preset", preset, model } as const;
+}
+
 /** Canonical builder text for a cron, or null when the builder cannot show it. */
 function canonicalCron(cron: string): string | null {
   const model = builderModel(cron);
@@ -83,10 +93,9 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   const [name, setName] = useState(schedule?.name ?? "");
   const initialCron = recurring?.cron ?? DEFAULT_BUILDER_CRON;
   const [cron, setCron] = useState(initialCron);
-  // Builder picks the cron text cannot round-trip (step 1, never-run dates) live in their own state.
-  const [builderState, setBuilderState] = useState(() => builderModel(initialCron));
-  // Builder first; a stored cron the pickers cannot show opens as cron text.
-  const [advanced, setAdvanced] = useState(builderState === null);
+  // Keep picks that cannot round-trip through text (step 1 or a date that never runs).
+  const [view, setView] = useState(() => initialBuilderView(initialCron));
+  const advanced = view.mode === "advanced";
   const [timezone, setTimezone] = useState(schedule?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC");
   const [enabled, setEnabled] = useState(schedule?.enabled ?? true);
   const [isDeploy, setIsDeploy] = useState(recurring?.isDeploy ?? false);
@@ -180,9 +189,9 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     };
   }, [valid, oneTime, previewKey]);
 
-  function updateFromBuilder(next: CronModel) {
-    setBuilderState(next);
-    const text = serializeCronModel(next);
+  function updateFromBuilder({ preset, model }: { preset: SchedulePreset; model: CronModel }) {
+    setView(preset === "custom" ? { mode: "custom", model } : { mode: "preset", preset, model });
+    const text = serializeCronModel(model);
     // Picking back the stored schedule keeps its original text, so an unedited cron is never rewritten.
     setCron(text === canonicalCron(initialCron) ? initialCron : text);
   }
@@ -226,7 +235,10 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
         // Freeze the preview so a relative phrase cannot drift while the template is edited.
         await atJob.save({ ...input, local: resolved.instant });
       } else {
-        await onSave({ ...input, cron: previewCron, isDeploy });
+        // Advanced edits can return to the stored model using a different spelling.
+        const unchanged = cron === initialCron ||
+          (model && serializeCronModel(model) === canonicalCron(initialCron));
+        await onSave({ ...input, cron: unchanged ? initialCron : previewCron, isDeploy });
       }
       onOpenChange(false);
     } catch (error) {
@@ -347,8 +359,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
                   disabled={advanced && !model}
                   aria-describedby={advanced && !model ? `${formId}-advanced-hint` : undefined}
                   onCheckedChange={(checked) => {
-                    if (!checked && model) setBuilderState(model);
-                    setAdvanced(checked);
+                    setView(checked ? { mode: "advanced" } : initialBuilderView(previewCron));
                   }}
                 />
                 <Label htmlFor={`${formId}-advanced`}>{t("advanced")}</Label>
@@ -373,8 +384,13 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
                   </p>
                 )}
               </div>
-            ) : builderState && (
-              <ScheduleBuilder idPrefix={`${formId}-builder`} model={builderState} onChange={updateFromBuilder} />
+            ) : (
+              <PresetScheduleBuilder
+                idPrefix={`${formId}-builder`}
+                preset={view.mode === "custom" ? "custom" : view.preset}
+                model={view.model}
+                onChange={updateFromBuilder}
+              />
             )}
             {cronIssue !== null && (
               <p id={`${formId}-cron-error`} role="alert" className="text-sm text-destructive">
