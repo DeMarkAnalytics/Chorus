@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api-handler";
 import { prisma } from "@/lib/prisma";
 import type { AuthContext } from "@/types/auth";
-import { requireWorkspaceAdmin } from "./permissions";
+import { requireDesignPermission } from "./permissions";
 import { getDesignProvider } from "./registry";
 
 export interface DesignPluginConfigDto {
@@ -47,7 +47,7 @@ export async function isProviderEnabled(companyUuid: string, providerId: string)
 }
 
 export async function getConfigForAdmin(auth: AuthContext, providerId: string): Promise<DesignPluginConfigDto> {
-  requireWorkspaceAdmin(auth);
+  requireDesignPermission(auth, "admin");
   requireProvider(providerId);
   return getProviderConfig(auth.companyUuid, providerId);
 }
@@ -58,7 +58,7 @@ export async function updateProviderConfig(
   providerId: string,
   input: { enabled?: unknown; config?: unknown },
 ): Promise<DesignPluginConfigDto> {
-  requireWorkspaceAdmin(auth);
+  requireDesignPermission(auth, "admin");
   const provider = requireProvider(providerId);
   if (input.enabled !== undefined && typeof input.enabled !== "boolean") {
     throw new ApiError("VALIDATION_ERROR", "enabled must be a boolean", 422);

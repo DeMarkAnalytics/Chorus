@@ -74,7 +74,13 @@ it.skipIf(!connectionString)("saves defaults and owner overrides through the pag
     await openPage();
     expect(screen.queryByRole("button")).toBeNull();
     expect(await sessionLimits(uuid, { kind: "clear" })).toBeNull();
-    expect(await db.activity.count({ where: { companyUuid } })).toBe(3);
+    // One entry per threshold: default set (4), override set (4), override cleared (4).
+    const entries = await db.activity.findMany({ where: { companyUuid }, orderBy: { id: "asc" } });
+    expect(entries.map(e => [e.targetType, e.action])).toEqual([
+      ...Array(4).fill(["company", "session_limit_set"]),
+      ...Array(4).fill(["agent", "session_limit_set"]),
+      ...Array(4).fill(["agent", "session_limit_cleared"]),
+    ]);
   } finally {
     await db.activity.deleteMany({ where: { companyUuid } });
     await db.agent.deleteMany({ where: { companyUuid } });

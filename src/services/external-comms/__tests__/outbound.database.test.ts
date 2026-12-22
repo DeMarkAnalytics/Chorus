@@ -260,6 +260,14 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     }
   });
 
+  it("posts with an emoji icon when Chorus has no HTTPS URL", async () => {
+    vi.stubEnv("NEXTAUTH_URL", "http://localhost:8637");
+    expect(await call(client, "post", { channel, text: "status" })).toMatchObject({ data: { channel, ts: sentTs } });
+    const sent = calls.find(({ method }) => method === "chat.postMessage")!.args;
+    expect(sent.get("icon_emoji")).toMatch(/^:[a-z_]+:$/);
+    expect(sent.has("icon_url")).toBe(false);
+  });
+
   it("customizes the Slack post, saves its entity and enables replay and routing on the root", async () => {
     const audit = captureAudit();
     try {

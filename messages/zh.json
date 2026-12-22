@@ -162,6 +162,13 @@
         "month": "个月",
         "dayOfWeek": "个星期几"
       },
+      "minutes": {
+        "add": "添加分钟",
+        "confirm": "添加",
+        "remove": "移除 {minute}",
+        "inputLabel": "分钟 (0-59)",
+        "invalid": "请输入 0 到 59 之间且尚未选择的整数。"
+      },
       "dayHint": "日期和星期只能选其一。选择其中一个会把另一个重置为每天。"
     },
     "editor": {
@@ -512,6 +519,13 @@
     "asOf": "截至 {time}",
     "noLimitData": "未上报",
     "staleValue": "已过时",
+    "effectiveState": "状态（最差窗口）",
+    "worstCredential": "进度条显示最差的最新凭据",
+    "markerSlow": "{percent}% 时减速",
+    "markerStop": "{percent}% 时停止",
+    "markerTooltip": "{label} · 来源：{source}",
+    "limitState": { "ok": "正常", "slow": "减速", "stop": "停止", "neutral": "无读数" },
+    "limitSource": { "agent": "按代理", "global": "全局", "default": "默认" },
     "notAvailable": "不可用",
     "credential": {
       "daemon": "守护进程令牌",
@@ -1218,6 +1232,16 @@
     "fetchingContent": "加载文档中..."
   },
   "settings": {
+    "pixelView": {
+      "title": "像素视图",
+      "description": "选择工作区活动视图如何展示你的 Agent。",
+      "label": "平面 2D 视图",
+      "hint": "关闭时显示等距场景；开启时以平面分区列表显示，更轻量，且不依赖 Canvas。",
+      "loading": "加载中…",
+      "loadFailed": "无法加载此设置，请刷新后重试。",
+      "saved": "已保存。",
+      "failed": "保存失败，请重试。"
+    },
     "teams": {
       "title": "Agent 团队",
       "subtitle": "将你自己的 Agent 组织为可复用的职责模板。",
@@ -1477,8 +1501,17 @@
     "checkins": "{count} 个任务"
   },
   "pixelCanvas": {
+    "zoneEmpty": "暂无 Agent",
+    "fallback": {
+      "canvas": "已切换为平面视图：此浏览器无法绘制等距场景。",
+      "sprites": "已切换为平面视图：部分工作区图像加载失败。",
+      "render": "已切换为平面视图：等距场景出错。",
+      "settingKept": "你的像素视图设置未被更改。",
+      "dismiss": "关闭提示"
+    },
     "title": "工作区",
     "zoneDesks": "工位",
+    "zoneWaiting": "等候区",
     "zoneLibrary": "图书馆",
     "zoneWhiteboards": "白板",
     "zoneArcade": "游戏厅",

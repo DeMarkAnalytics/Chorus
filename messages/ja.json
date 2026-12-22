@@ -162,6 +162,13 @@
         "month": "か月",
         "dayOfWeek": "曜日"
       },
+      "minutes": {
+        "add": "分を追加",
+        "confirm": "追加",
+        "remove": "{minute} を削除",
+        "inputLabel": "分 (0-59)",
+        "invalid": "0〜59 の整数で、まだ選ばれていない値を入力してください。"
+      },
       "dayHint": "日付か曜日のどちらか一方を選んでください。片方を選ぶと、もう片方は毎日に戻ります。"
     },
     "editor": {
@@ -512,6 +519,13 @@
     "asOf": "{time} 時点",
     "noLimitData": "未報告",
     "staleValue": "古いデータ",
+    "effectiveState": "状態（最悪のウィンドウ）",
+    "worstCredential": "バーは最悪の最新認証情報を表示",
+    "markerSlow": "{percent}% で低速",
+    "markerStop": "{percent}% で停止",
+    "markerTooltip": "{label} · 設定元: {source}",
+    "limitState": { "ok": "正常", "slow": "低速", "stop": "停止", "neutral": "読み取りなし" },
+    "limitSource": { "agent": "エージェント別", "global": "グローバル", "default": "既定" },
     "notAvailable": "該当なし",
     "credential": {
       "daemon": "デーモントークン",
@@ -1218,6 +1232,16 @@
     "fetchingContent": "文書を読み込み中..."
   },
   "settings": {
+    "pixelView": {
+      "title": "Pixel View",
+      "description": "ワークスペースのアクティビティ表示でエージェントをどう描くかを選びます。",
+      "label": "フラット 2D 表示",
+      "hint": "オフではアイソメトリックシーンを表示します。オンではゾーンをフラットな一覧で表示し、軽量で Canvas がなくても動作します。",
+      "loading": "読み込み中…",
+      "loadFailed": "この設定を読み込めませんでした。再読み込みしてください。",
+      "saved": "保存しました。",
+      "failed": "保存できませんでした。もう一度お試しください。"
+    },
     "teams": {
       "title": "エージェントチーム",
       "subtitle": "自分のエージェントを、再利用できる役割分担テンプレートにまとめます。",
@@ -1477,8 +1501,17 @@
     "checkins": "課題 {count} 件"
   },
   "pixelCanvas": {
+    "zoneEmpty": "エージェントなし",
+    "fallback": {
+      "canvas": "フラット表示に切り替えました：このブラウザーではアイソメトリックシーンを描画できません。",
+      "sprites": "フラット表示に切り替えました：ワークスペースの画像の一部を読み込めませんでした。",
+      "render": "フラット表示に切り替えました：アイソメトリックシーンでエラーが発生しました。",
+      "settingKept": "Pixel View の設定は変更されていません。",
+      "dismiss": "通知を閉じる"
+    },
     "title": "ワークスペース",
     "zoneDesks": "デスク",
+    "zoneWaiting": "待合室",
     "zoneLibrary": "図書室",
     "zoneWhiteboards": "ホワイトボード",
     "zoneArcade": "ゲームコーナー",

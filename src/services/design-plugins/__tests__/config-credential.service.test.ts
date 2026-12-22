@@ -26,7 +26,7 @@ const admin: UserAuthContext = { type: "user", companyUuid: company, actorUuid: 
 const projectAdmin: UserAuthContext = { type: "user", companyUuid: company, actorUuid: "padmin-1", workspaceAdmin: false };
 const regular: UserAuthContext = { type: "user", companyUuid: company, actorUuid: "user-1" };
 const agent: AgentAuthContext = {
-  type: "agent", companyUuid: company, actorUuid: "agent-1", roles: ["admin_agent"], permissions: [], agentName: "A",
+  type: "agent", companyUuid: company, actorUuid: "agent-1", roles: ["admin_agent"], permissions: ["design:admin"], agentName: "A",
 };
 const forbidden = { status: 403 };
 
@@ -42,7 +42,7 @@ const enable = () => updateProviderConfig(admin, "fake", { enabled: true });
 const dump = (v: unknown) => JSON.stringify(v);
 
 describe("config.service permissions", () => {
-  it.each([["agent", agent], ["project admin without workspaceAdmin", projectAdmin], ["regular user", regular]])(
+  it.each([["legacy agent", { ...agent, permissions: [] }], ["project admin without workspaceAdmin", projectAdmin], ["regular user", regular]])(
     "refuses %s with 403 and stores nothing", async (_name, auth: AuthContext) => {
       await expect(updateProviderConfig(auth, "fake", { enabled: true })).rejects.toMatchObject(forbidden);
       await expect(updateProviderConfig(auth, "fake", { config: {} })).rejects.toMatchObject(forbidden);
@@ -127,11 +127,11 @@ describe("credential.service", () => {
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 
-  it("lets only a workspace admin revoke another actor's token", async () => {
+  it("lets only a design admin revoke another actor's token", async () => {
     await enable();
     await setOwnCredential(credentialAdmin, "fake", { token: TOKEN, scope: "read" });
     const other = { actorType: "user" as const, actorUuid: "user-1" };
-    for (const auth of [agent, projectAdmin]) {
+    for (const auth of [{ ...agent, permissions: [] }, projectAdmin]) {
       await expect(revokeCredential(auth, "fake", other)).rejects.toMatchObject(forbidden);
       await expect(listProviderCredentials(auth, "fake")).rejects.toMatchObject(forbidden);
     }

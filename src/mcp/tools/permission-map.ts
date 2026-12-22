@@ -119,14 +119,14 @@ export const TOOL_PERMISSIONS = {
   chorus_list_at_jobs: "project:admin",
   chorus_get_at_job: "project:admin",
 
-  // ===== design.ts (DESIGN_PERMISSIONS: interim document:read / document:write) =====
-  chorus_design_list_providers: "document:read",
-  chorus_design_list_links: "document:read",
-  chorus_design_link: "document:write",
-  chorus_design_create: "document:write",
-  chorus_design_unlink: "document:write",
-  chorus_design_snapshot: "document:write",
-  chorus_design_open_session: "document:write",
+  // ===== design.ts =====
+  chorus_design_list_providers: "design:read",
+  chorus_design_list_links: "design:read",
+  chorus_design_link: "design:write",
+  chorus_design_create: "design:write",
+  chorus_design_unlink: "design:write",
+  chorus_design_snapshot: "design:write",
+  chorus_design_open_session: "design:write",
 } as const satisfies Record<string, Permission>;
 
 export type ManagedToolName = keyof typeof TOOL_PERMISSIONS;

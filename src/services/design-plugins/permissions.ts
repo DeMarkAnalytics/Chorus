@@ -1,12 +1,12 @@
-import { humanDesignPermissions } from "@/lib/authz/permissions";
+import { computeEffectivePermissions, humanDesignPermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
 import { ApiError } from "@/lib/api-handler";
 import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
 
-// Interim values until the design:* permission lands (the only place that changes).
-export const DESIGN_PERMISSIONS: { read: Permission; write: Permission } = {
-  read: "document:read",
-  write: "document:write",
+export const DESIGN_PERMISSIONS: { read: Permission; write: Permission; admin: Permission } = {
+  read: "design:read",
+  write: "design:write",
+  admin: "design:admin",
 };
 
 // Company-wide actions: only a user context with workspaceAdmin passes; agents and project admins get 403.
@@ -22,14 +22,14 @@ export function requireWorkspaceAdmin(auth: AuthContext): asserts auth is UserAu
 
 // Project access is checked separately. Humans hold design:<kind> through humanDesignPermissions; agents need the mapped permission.
 export function hasDesignPermission(auth: AuthContext, kind: keyof typeof DESIGN_PERMISSIONS): boolean {
-  if (auth.type === "user") return humanDesignPermissions(auth as UserAuthContext).has(`design:${kind}`);
-  return auth.type === "agent" && (auth as AgentAuthContext).permissions.includes(DESIGN_PERMISSIONS[kind]);
+  if (auth.type === "user") return humanDesignPermissions(auth as UserAuthContext).has(DESIGN_PERMISSIONS[kind]);
+  return auth.type === "agent" && computeEffectivePermissions([], (auth as AgentAuthContext).permissions).has(DESIGN_PERMISSIONS[kind]);
 }
 
 export function requireDesignPermission(auth: AuthContext, kind: keyof typeof DESIGN_PERMISSIONS): void {
   if (hasDesignPermission(auth, kind)) return;
-  const message = auth.type === "user" ? `Missing permission: design:${kind}`
-    : auth.type === "agent" ? `Missing permission: ${DESIGN_PERMISSIONS[kind]}`
+  const message = auth.type === "user" || auth.type === "agent"
+    ? `Missing permission: ${DESIGN_PERMISSIONS[kind]}`
     : "Only users and agents can use design links";
   throw new ApiError("FORBIDDEN", message, 403);
 }

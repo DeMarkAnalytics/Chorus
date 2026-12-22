@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
+import { CharacterProvider, DEFAULT_MANIFEST_URL, PlaceholderProvider, createAssetProvider } from "@/lib/iso/assets";
 import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
-import { IsoMotion, type MotionTarget } from "@/lib/iso/motion";
-import { drawFloor, drawItems, type Assets, type ZoneLabels } from "@/lib/iso/render";
+import { IsoMotion, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
+import { drawFloor, drawItems, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
-import { agentItem, buildStatics, fitScene } from "@/lib/iso/scene";
+import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type StaticItem } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
+import type { PixelFallbackReason } from "@/lib/pixel-view-mode";
 
 export interface SceneCanvasProps {
   agents: PlacedAgent[];
@@ -20,6 +21,9 @@ export interface SceneCanvasProps {
   // Called with every agent under the click, topmost first; never empty.
   onAgentsSelect?: (keys: string[]) => void;
   selectedKeys?: readonly string[];
+  // The scene cannot be drawn here: no 2D context, a baked sprite failed to load, or the draw loop threw.
+  // The loop stops on "canvas" and "render"; the parent is expected to swap in the flat view.
+  onFallback?: (reason: PixelFallbackReason, error?: unknown) => void;
 }
 
 /** One past the highest home index in use: the layout must have at least this many slots. */
@@ -27,13 +31,45 @@ export function slotsInUse(agents: readonly PlacedAgent[]): number {
   return agents.reduce((n, a) => Math.max(n, a.home + 1), 0);
 }
 
-// One provider pair for the page: furniture falls back to placeholder art until (and unless) baked sprites load.
-let sharedAssets: { assets: Assets; ready: Promise<void> } | undefined;
+// Character clips redraw at this rate when nothing walks; the fastest clip runs under 7 fps.
+const CLIP_REDRAW_MS = 1000 / 12;
+// Below this drawn height (CSS px) a clip's motion cannot be seen, so a still scene stops redrawing for it.
+const CLIP_MIN_HEIGHT_PX = 20;
+
+// What a frame drew that only changes when an agent moves or the scene changes: reused by clip-only redraws.
+interface FrameCache {
+  poses: string;
+  statics: unknown;
+  roster: unknown;
+  labels: unknown;
+  width: number;
+  dpr: number;
+  atlas: boolean;
+  order: (StaticItem | AgentItem)[];
+  tags: Map<string, PlacedTag>;
+}
+
+const poseKey = (poses: readonly AgentPose[]) => poses.map((p) => `${p.key}:${p.gx}:${p.gy}:${p.facing}:${p.walking}`).join("|");
+
+// One provider pair for the page: furniture and characters fall back to placeholder art until (and unless) the
+// baked sprites and character atlases load. A character atlas failure keeps the iso view (agents draw as 2D sprites);
+// only prop frames count toward the flat-view fallback.
+let sharedAssets:
+  | { assets: Assets; characters: CharacterProvider; ready: Promise<void>; charactersReady: Promise<void>; failedFrames: () => readonly string[] }
+  | undefined;
 function getAssets() {
   sharedAssets ??= (() => {
     // eslint-disable-next-line no-console
     const props = createAssetProvider({ manifest: { manifestUrl: DEFAULT_MANIFEST_URL, onWarn: (m) => console.debug(m) } });
-    return { assets: { props: props.provider, actors: new PlaceholderProvider() }, ready: props.ready };
+    // eslint-disable-next-line no-console
+    const characters = new CharacterProvider({ fallback: new PlaceholderProvider(), onWarn: (m, e) => console.warn(m, e) });
+    return {
+      assets: { props: props.provider, actors: characters },
+      characters,
+      ready: props.ready,
+      charactersReady: characters.load(),
+      failedFrames: props.failedFrames,
+    };
   })();
   return sharedAssets;
 }
@@ -53,7 +89,12 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-export function SceneCanvas({ agents, countText, labels, collapsed = false, onAgentsSelect, selectedKeys }: SceneCanvasProps) {
+/** Test hook: forget the page's shared asset providers so the next scene loads them again. */
+export function resetSceneAssetsForTests() {
+  sharedAssets = undefined;
+}
+
+export function SceneCanvas({ agents, countText, labels, collapsed = false, onAgentsSelect, selectedKeys, onFallback }: SceneCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [motion] = useState(() => new IsoMotion());
@@ -64,6 +105,10 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   const floorRef = useRef<{ key: string; bitmap: HTMLCanvasElement } | null>(null);
   const spritesVersionRef = useRef(0);
   const dprRef = useRef(1);
+  const onFallbackRef = useRef(onFallback);
+  onFallbackRef.current = onFallback;
+  // Name tag rectangles from the last frame drawn: clicks and hovers reuse them instead of re-placing every tag.
+  const tagsRef = useRef<ReadonlyMap<string, PlacedTag>>(new Map());
 
   // The layout depends only on these two numbers, so a roster refresh that changes neither keeps it (and any walks).
   const count = agents.length;
@@ -71,10 +116,12 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   const layout = useMemo(() => buildLayout(count, inUse), [count, inUse]);
   const nav = useMemo(() => navGridFromLayout(layout), [layout]);
   const statics = useMemo(() => buildStatics(layout), [layout]);
-  const names = useMemo(() => new Map(agents.map((a) => [a.key, a.name])), [agents]);
+  const roster = useMemo(() => new Map(agents.map((a) => [a.key, a])), [agents]);
 
-  const live = useRef({ layout, statics, names, labels, collapsed, selected: new Set(selectedKeys ?? []) });
-  live.current = { layout, statics, names, labels, collapsed, selected: new Set(selectedKeys ?? []) };
+  const live = useRef({ layout, statics, roster, labels, collapsed, reducedMotion, selected: new Set(selectedKeys ?? []) });
+  live.current = { layout, statics, roster, labels, collapsed, reducedMotion, selected: new Set(selectedKeys ?? []) };
+  const lastDrawRef = useRef(-Infinity);
+  const frameRef = useRef<FrameCache | null>(null);
 
   useEffect(() => {
     const targets: MotionTarget[] = [];
@@ -98,7 +145,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const ctx = canvas?.getContext("2d");
       if (!canvas || !ctx || widthRef.current <= 0) return;
       const { assets } = getAssets();
-      const { layout, statics, names, labels, selected } = live.current;
+      const { layout, statics, roster, labels, selected, reducedMotion } = live.current;
       const view = sceneView();
       const dpr = window.devicePixelRatio || 1;
       dprRef.current = dpr;
@@ -125,9 +172,37 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       ctx.drawImage(floorRef.current.bitmap, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const poses = motion.poses(now);
-      const agents = poses.map((pose) => agentItem(pose, names.get(pose.key)));
-      drawItems({ ctx, layout, labels, view, dpr, assets, order: mergeDrawables(statics, agents), selected });
-      dirtyRef.current = false;
+      const atlas = getAssets().characters.status === "ready";
+      // Depth order and tag placement cost O(agents x statics); a frame that only advances clips reuses the last ones.
+      const key = poseKey(poses);
+      let cache = frameRef.current;
+      const reuse =
+        cache !== null &&
+        cache.poses === key &&
+        cache.statics === statics &&
+        cache.roster === roster &&
+        cache.labels === labels &&
+        cache.width === view.width &&
+        cache.dpr === dpr &&
+        cache.atlas === atlas;
+      const order =
+        reuse && cache
+          ? cache.order
+          : mergeDrawables(
+              statics,
+              poses.map((pose) => {
+                const agent = roster.get(pose.key);
+                return agentItem(pose, agent?.name, 1, agent?.activity);
+              }),
+            );
+      const tags = drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now: reducedMotion ? undefined : now, tags: reuse ? cache?.tags : undefined });
+      if (!reuse) cache = { poses: key, statics, roster, labels, width: view.width, dpr, atlas, order, tags };
+      frameRef.current = cache;
+      tagsRef.current = tags;
+      // Tinting can fail partway through a frame: agents drawn before it are atlas characters, the rest 2D sprites.
+      // Redraw at once so the whole scene (and its tags and click bounds) shows the fallback consistently.
+      dirtyRef.current = atlas && getAssets().characters.status !== "ready";
+      lastDrawRef.current = now;
     },
     [sceneView, motion],
   );
@@ -135,6 +210,11 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
+    if (!canvasRef.current?.getContext("2d")) {
+      onFallbackRef.current?.("canvas");
+      return;
+    }
+    let stopped = false;
     const measure = () => {
       const width = Math.floor(wrap.clientWidth);
       if (width !== widthRef.current) {
@@ -149,19 +229,43 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     const loop = (now: number) => {
       // A window dragged to another monitor changes the DPR without a resize.
       if ((window.devicePixelRatio || 1) !== dprRef.current) dirtyRef.current = true;
-      if (!live.current.collapsed && (dirtyRef.current || motion.walking)) draw(now);
+      const { collapsed, reducedMotion, roster } = live.current;
+      // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
+      const clipsDue =
+        !reducedMotion &&
+        roster.size > 0 &&
+        getAssets().characters.status === "ready" &&
+        now - lastDrawRef.current >= CLIP_REDRAW_MS &&
+        characterHeightPx(sceneView().camera.pxPerM / PX_PER_M) >= CLIP_MIN_HEIGHT_PX;
+      if (!collapsed && (dirtyRef.current || motion.walking || clipsDue)) {
+        try {
+          draw(now);
+        } catch (error) {
+          // A renderer bug would otherwise throw every frame; stop and let the parent show the flat view.
+          stopped = true;
+          onFallbackRef.current?.("render", error);
+          return;
+        }
+      }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    void getAssets().ready.then(() => {
+    const shared = getAssets();
+    void shared.ready.then(() => {
+      if (stopped) return;
+      if (shared.failedFrames().length > 0) onFallbackRef.current?.("sprites");
       spritesVersionRef.current++;
       dirtyRef.current = true;
     });
+    void getAssets().charactersReady.then(() => {
+      dirtyRef.current = true;
+    });
     return () => {
+      stopped = true;
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [draw, motion]);
+  }, [draw, motion, sceneView]);
 
   const hits = useCallback(
     (event: MouseEvent<HTMLCanvasElement>) => {
@@ -171,7 +275,14 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const sy = ((event.clientY - bounds.top) * view.height) / (bounds.height || view.height);
       const wasWalking = motion.walking;
       const scale = view.camera.pxPerM / PX_PER_M;
-      const items = motion.poses(performance.now()).map((pose) => agentItem(pose, "", scale));
+      const atlas = getAssets().characters.status === "ready";
+      const items = motion.poses(performance.now()).map((pose) => {
+        // Bounds of the character as drawn: the atlas one once loaded, the 2D sprite before or without it.
+        const item = agentItem(pose, "", scale, undefined, atlas);
+        // The name tag as last drawn, so a click on a name selects its agent, as in the flat scene.
+        item.tag = tagsRef.current.get(pose.key)?.rect;
+        return item;
+      });
       // Reading poses can finish a walk the loop has not drawn yet; repaint so the arrival pose shows.
       if (wasWalking && !motion.walking) dirtyRef.current = true;
       return hitTest(sx, sy, items, view.camera).map((item) => item.id);

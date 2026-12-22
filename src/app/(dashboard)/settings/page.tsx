@@ -19,6 +19,7 @@ import { AgentCreateForm } from "@/components/AgentCreateForm";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { UserAvatarSettings } from "@/components/user-avatar-settings";
 import { UserNameSettings } from "@/components/user-name-settings";
+import { PixelViewSettings } from "@/components/pixel-view-settings";
 import { ResourceLinks } from "@/components/resource-links";
 import { AgentFormFields } from "@/components/AgentFormFields";
 import type { AgentPermissionPickerChange } from "@/components/AgentPermissionPicker";
@@ -281,6 +282,7 @@ export default function SettingsPage() {
 
       <UserAvatarSettings />
       <UserNameSettings />
+      <PixelViewSettings />
 
       <Card className="mb-8">
         <CardHeader>
