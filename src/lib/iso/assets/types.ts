@@ -14,7 +14,11 @@ export interface Sprite {
   anchor: { x: number; y: number };
   // The DPR the bitmap was made for; it can differ from the requested one when a manifest has no exact match.
   dpr: number;
-  source: "placeholder" | "manifest";
+  source: "placeholder" | "manifest" | "character";
+  // Part of `image` to draw, in device pixels; absent means the whole image (then `w` x `h`).
+  src?: { x: number; y: number };
+  // Draw mirrored about the anchor (the SW, W and NW character headings).
+  flip?: boolean;
 }
 
 export interface AssetOptions {
@@ -22,6 +26,9 @@ export interface AssetOptions {
   tint?: string;
   // Text for the `nametag` asset.
   label?: string;
+  // Character clip to play, and how far into it (ms); providers without clips ignore both.
+  clip?: string;
+  timeMs?: number;
 }
 
 export interface AssetProvider {

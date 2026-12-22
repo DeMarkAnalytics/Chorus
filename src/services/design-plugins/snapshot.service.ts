@@ -23,6 +23,7 @@ export type SnapshotTrigger = "manual" | "proposal_submit" | "proposal_approve";
 // Metadata only: never selects `image`, `tokens` or `code`.
 const META_SELECT = {
   uuid: true, linkUuid: true, trigger: true, pinned: true, imageMime: true, error: true, createdByUuid: true, createdAt: true,
+  sourceRevision: true, sourceSavedAt: true,
 } as const;
 
 interface SnapshotMetaRow {
@@ -34,6 +35,8 @@ interface SnapshotMetaRow {
   error: string | null;
   createdByUuid: string;
   createdAt: Date;
+  sourceRevision: string | null;
+  sourceSavedAt: Date | null;
 }
 
 export interface DesignSnapshotDto {
@@ -42,6 +45,8 @@ export interface DesignSnapshotDto {
   trigger: string;
   pinned: boolean;
   createdAt: string;
+  sourceRevision: string | null;
+  sourceSavedAt: string | null;
   createdByUuid: string;
   error: string | null;
   imageMime: string | null;
@@ -56,6 +61,8 @@ export function toSnapshotDto(row: SnapshotMetaRow): DesignSnapshotDto {
     trigger: row.trigger,
     pinned: row.pinned,
     createdAt: row.createdAt.toISOString(),
+    sourceRevision: row.sourceRevision ?? null,
+    sourceSavedAt: row.sourceSavedAt?.toISOString() ?? null,
     createdByUuid: row.createdByUuid,
     error: row.error ?? null,
     imageMime: row.imageMime ?? null,
@@ -156,7 +163,13 @@ async function snapshotLinkRow(
     await writeErrorRow(link, createdBy, trigger, pinned, "upstream", prepared.message);
     return { ok: false, code: "upstream", message: prepared.message };
   }
-  const row = await insertSnapshot(link, { trigger, pinned, createdByUuid: createdBy.actorUuid, ...prepared.data }, META_SELECT);
+  const source = fetched.artifacts?.source;
+  const savedAt = source?.savedAt;
+  const row = await insertSnapshot(link, {
+    trigger, pinned, createdByUuid: createdBy.actorUuid, ...prepared.data,
+    sourceRevision: source?.revision ?? null,
+    sourceSavedAt: savedAt instanceof Date && Number.isFinite(savedAt.getTime()) ? savedAt : null,
+  }, META_SELECT);
   if (!row) return { ok: false, code: "not_found", message: LINK_REMOVED };
   return { ok: true, snapshot: toSnapshotDto(row) };
 }

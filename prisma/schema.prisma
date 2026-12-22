@@ -1483,6 +1483,9 @@ model DesignLink {
   title         String?
   createdByUuid String
   createdAt     DateTime         @default(now())
+  embedGrant          String? // secret-box ciphertext bound to this link
+  embedGrantExpiresAt DateTime?
+  embedGrantClaimedAt DateTime?
   snapshots     DesignSnapshot[]
 
   @@index([companyUuid])
@@ -1497,6 +1500,8 @@ model DesignSnapshot {
   link          DesignLink @relation(fields: [linkUuid], references: [uuid], onDelete: Cascade)
   trigger       String // manual | proposal_submit | proposal_approve
   pinned        Boolean    @default(false)
+  sourceRevision String?
+  sourceSavedAt  DateTime?
   imageMime     String?
   image         Bytes? // cap 5 MB
   tokens        Json? // cap 1 MB serialized

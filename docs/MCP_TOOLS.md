@@ -4,17 +4,18 @@ This document covers all tools provided by the Chorus MCP Server, including tool
 
 ## Overview
 
-Tool visibility is driven by a **fine-grained permission model**: 5 resources (`idea`, `proposal`, `document`, `task`, `project`) × 3 actions (`read`, `write`, `admin`) = **15 permissions**. Each gated tool declares a single **required permission**. Public tools (discover, comment, session) are always registered; their calls still enforce applicable resource capabilities and project access.
+Tool visibility depends on **18 permissions** across six resources (`idea`, `proposal`, `document`, `task`, `project`, `design`) and three actions (`read`, `write`, `admin`). Each gated tool declares a single **required permission**. Public tools (discover, comment, session) are always registered. Their calls still enforce applicable resource capabilities and project access.
 
-Agents may use a **role preset** (`developer_agent`, `pm_agent`, `admin_agent`) that expands to a fixed permission set, and/or **custom permissions** added on top. The effective permission set is the union of preset + custom. See `src/lib/authz/presets.ts` for the authoritative preset mapping, `src/mcp/tools/permission-map.ts` for the tool → permission map, and [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the conceptual overview.
+Agents may use a **role preset** (`developer_agent`, `designer_agent`, `pm_agent`, `admin_agent`) that expands to a fixed permission set, and/or **custom permissions** added on top. The effective permission set is the union of preset + custom. See `src/lib/authz/presets.ts` for the authoritative preset mapping, `src/mcp/tools/permission-map.ts` for the tool → permission map, and [ARCHITECTURE.md §6.3](./ARCHITECTURE.md#63-permission-model) for the conceptual overview.
 
 ### Role Preset → Permission Set
 
 | Preset | Permission Set |
 |--------|----------------|
-| `developer_agent` | `*:read` + `task:write` (6 perms) |
-| `pm_agent` | `*:read` + `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` (10 perms) |
-| `admin_agent` | all 15 perms (`*:read` + `*:write` + `*:admin`) |
+| `developer_agent` | Read all resources except design, plus `task:write` |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` and inherited `design:read` |
+| `pm_agent` | `*:read` + `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` (11 permissions) |
+| `admin_agent` | all 18 permissions (`*:read` + `*:write` + `*:admin`) |
 
 Discovery and collaboration tools (`chorus_get_*`, `chorus_list_*`, `chorus_checkin`, `chorus_search*`, comments, elaboration answers, session management, `chorus_create_tasks`, `chorus_update_task`) are **public** and registered for every preset — they are listed under "Public Tools" and "Session Tools" below without a Required Permission row. Commenting requires the target resource's `read` capability plus project `editor` access; answering elaboration similarly requires `idea:read` plus project `editor`. Thus `developer_agent` can participate without `idea:write`, `proposal:write`, or `document:write`. Public task creation/update still requires `task:write`, and reads/searches are filtered by resource read capabilities.
 
@@ -22,7 +23,7 @@ Exception to the discovery-tool visibility shorthand: `chorus_get_project_team` 
 
 `chorus_list_schedules`, `chorus_get_schedule`, `chorus_list_at_jobs`, `chorus_get_at_job` and `chorus_preview_at_time` are also permission-gated. They require `project:admin`. The list and get tools respect project access.
 
-The seven `chorus_design_*` tools are gated by `document:read` (the two list tools) and `document:write` (the rest); see [Design Tools](#design-tools).
+The three [design list tools](#design-tools) require `design:read`. The five other design tools require `design:write`. Only design permissions inherit lower levels. `design:admin` includes `design:write`, which includes `design:read`. Existing PM and Admin agents gain their design grants on preset reassignment or through an explicit grant.
 
 > Note: `chorus_create_tasks` and `chorus_update_task` field edits are public because handler-level assignee / authorship guards enforce who can actually mutate state. Operational status transitions (`in_progress`, `to_verify`) still require the caller to be the task's assignee at the service layer — the permission gate is about tool visibility, not operation authorization.
 
@@ -90,13 +91,14 @@ The following table summarizes every permission-gated MCP tool. Each tool has ex
 | `chorus_admin_run_at_job_now` | `project:admin` |
 | `chorus_list_at_jobs` | `project:admin` |
 | `chorus_get_at_job` | `project:admin` |
-| `chorus_design_list_providers` | `document:read` |
-| `chorus_design_list_links` | `document:read` |
-| `chorus_design_link` | `document:write` |
-| `chorus_design_create` | `document:write` |
-| `chorus_design_unlink` | `document:write` |
-| `chorus_design_snapshot` | `document:write` |
-| `chorus_design_open_session` | `document:write` |
+| `chorus_design_list_providers` | `design:read` |
+| `chorus_design_list_links` | `design:read` |
+| `chorus_design_list_assets` | `design:read` |
+| `chorus_design_link` | `design:write` |
+| `chorus_design_create` | `design:write` |
+| `chorus_design_unlink` | `design:write` |
+| `chorus_design_snapshot` | `design:write` |
+| `chorus_design_open_session` | `design:write` |
 | `chorus_admin_approve_proposal` | `proposal:admin` |
 | `chorus_admin_close_proposal` | `proposal:admin` |
 | `chorus_admin_verify_task` | `task:admin` |
@@ -114,8 +116,9 @@ For agents that rely on the preset alone (no custom permissions), this is the re
 | Role | Tool Set |
 |------|----------|
 | Developer Agent | Public + Session + Developer (`task:write` tools) |
-| PM Agent | Public + Session + PM (`idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` tools — includes Developer's `task:write` tools and `project:write` project-management tools) |
-| Admin Agent | Public + Session + PM + Developer + Admin (all 15 permissions) |
+| Designer Agent | Public + Session + design tools and the tools granted by `document:write` |
+| PM Agent | Public + Session + design list tools + PM (`idea:write` + `proposal:write` + `document:write` + `task:write` + `project:write` tools — includes Developer's `task:write` tools and `project:write` project-management tools) |
+| Admin Agent | Public + Session + PM + Developer + Admin (all 18 permissions) |
 
 ## Project Filtering
 
@@ -1217,8 +1220,10 @@ deployment. In a multi-workspace deployment with none of those, set the env var 
 must be a task or idea in the saving workspace.
 
 - **Precedence**: env var, then saved value, then default. `GET` returns `fields[]` with `source` (`env|stored|default`)
-  and `readOnly` (true for env). A `PUT` naming an env-set field returns 409 and changes nothing.
-- **Body**: `{"fields": {"<key>": <value> | null}}`; `null` clears a saved value. Keys: `enabled`, `adminUserId`,
+  and `readOnly` (true for env), plus what Settings → Integrations renders from: `section`, `envVar`, `min`/`max`, `mapValue`. The view also has
+  `connection` (`connected|disconnected|disabled`), `updatedAt` and `updatedByName`. A `PUT` naming an env-set field returns 409 and changes nothing.
+- **Body**: `{"fields": {"<key>": <value> | null}, "updatedAt"?: "<from GET>"}`; `null` clears a saved value. With `updatedAt`, a config
+  saved since that read returns 409 instead of being overwritten. `GET …/slack/users` lists the active workspace users `identityMap` accepts. Keys: `enabled`, `adminUserId`,
   `defaultDmEntity`, `opsEntity`, `subscriptionWindow` (ms), `watchdogErrorWindow`, `watchdogErrorStorm`,
   `watchdogShortSession`, `watchdogShortSessionLimit`, `watchdogRetryMin`, `watchdogRetryMax` (ms),
   `identityMap` (`{slackUserId: chorusUserUuid}`, stored in `ExternalUserIdentity`), and the secrets `appToken`, `botToken`.
@@ -1228,7 +1233,7 @@ must be a task or idea in the saving workspace.
   checked with Slack, then the config is saved and applied without a restart. On any failure the old config stays active.
   Stored subscriptions are untouched; changed tokens or admin user reconnect the socket. Other instances pick up the change within 10 seconds.
 
-These tools are available to authenticated agents in the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. The server returns a disabled error unless `EXTERNAL_COMMS_SLACK_ENABLED=true`. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if neither Chorus setting identifies a company. Direct-message history is limited to the agent owner’s mapped Slack DM and threads the agent started and can still access. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the posting agent's PNG avatar. The bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
+These tools are available to authenticated agents in the company configured by `EXTERNAL_COMMS_SLACK_COMPANY_UUID` or inferred from `EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY`. The server returns a disabled error unless `EXTERNAL_COMMS_SLACK_ENABLED=true`. Inbound Socket Mode events must identify the workspace installation for the configured bot token. Channel replies are ignored if neither Chorus setting identifies a company. Direct-message history is limited to the agent owner’s mapped Slack DM and threads the agent started and can still access. Set `NEXTAUTH_URL` to the publicly reachable HTTPS Chorus URL so Slack can fetch the posting agent's PNG avatar. Without an HTTPS URL, messages use an emoji icon chosen from the agent's name. The first admin DM of a thread names the item it is about, and links to it if `NEXTAUTH_URL` is an `http://` or `https://` URL. The bot needs `chat:write`, `chat:write.customize`, `im:write` for DMs, and the corresponding conversation history scopes for reads. Invite the bot to the channels it should access.
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
@@ -2385,21 +2390,26 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ## Design Tools
 
-Link design-tool files (Figma, OpenPencil and similar providers) to proposals and documents, snapshot them, and open them for editing. The permissions are interim (`document:read` / `document:write`) until a `design:*` permission lands.
+Use `design:read` to list providers, links and frames. Listing links or frames also requires project viewer access. To link, create, unlink, snapshot or open a design, the agent needs `design:write` and project editor access. Taking a snapshot of a proposal-linked design also requires `document:write` for agents.
 
-Every tool acts with the **calling agent's own** stored design credential. The agent stores it by calling `PUT /api/design/credentials/[providerId]` with its own Chorus API key (there is deliberately no MCP tool for it), using a token its human provides out of band; no tool accepts or returns a token, and credential-like query and fragment parameters (matched by name: `token`, `key`, `sig` and similar) are removed, best-effort, from every URL a tool returns. Without a usable credential, the tools that call a provider (`chorus_design_link`, `chorus_design_create`, `chorus_design_snapshot`, `chorus_design_open_session`) return an error result with `code: "auth"` and a message naming that route. Other failure codes are `not_found`, `unsupported`, `editor_not_open`, `timeout` and `upstream`.
+**Credential setup requires `design:admin`.** A workspace admin can store their own token. To set up a designing agent, the admin briefly grants it `design:admin`. The agent uses its own Chorus API key to call `PUT /api/design/credentials/[providerId]` with its own provider token and scope. The admin then removes the temporary grant, leaving `design:write` for normal use. Keep this window short because design admins can also change plugin settings and revoke credentials. The route stores credentials only for the caller. Never send tokens through MCP or chat.
 
-Chorus records links and snapshots only. To edit the canvas, connect to the design tool's own MCP server with the provider's `agentConnection` hint: `{ serverName, transport, url | command, auth, credential?, preconditions?, setup?, docsUrl? }`, or `null` when the provider has none. The hint is built from the workspace config and never contains a credential.
+Without a usable credential, `chorus_design_link`, `chorus_design_create`, `chorus_design_snapshot` and `chorus_design_open_session` return `code: "auth"`. Frame listing uses the caller's credential when available and can also return `auth` if the provider requires one. Other provider errors include `not_found`, `unsupported`, `editor_not_open`, `timeout` and `upstream`.
+
+Snapshot metadata includes `sourceRevision`, `sourceSavedAt` (ISO time or `null`) and `saveTimeLabel`. When the provider omits the save time, the label reads “Save time unknown”. `createdAt` records the snapshot capture time.
+
+To edit the canvas, connect to the design tool's own MCP server. The provider's `agentConnection` hint contains `{ serverName, transport, url | command, auth, credential?, preconditions?, setup?, docsUrl? }` or is `null` when the provider has none. The hint is built from the workspace config and never contains a credential.
 
 | Tool | Input | Result |
 |------|-------|--------|
 | `chorus_design_list_providers` | none | `{ providers }`: each with `id`, `displayName`, `capabilities`, `enabled`, `credential` (status only: `linked`, `scope`, `expiresAt`) and `agentConnection` (`null` unless enabled and the provider publishes one) |
 | `chorus_design_list_links` | exactly one of `proposalUuid`, `documentUuid`, `projectUuid`; optional `page` (default 1), `pageSize` (default and maximum 20) | `{ links, page, pageSize, returned, total }` (a project scope lists at most its 500 oldest links, and `total` counts only those): each link with `latestSnapshot` and `pinnedSnapshot` (the approved snapshot) as metadata plus `imageUrl`, a REST path such as `/api/design/snapshots/<uuid>/image`. Image, token and code bytes are never inline. |
+| `chorus_design_list_assets` | file `linkUuid`, optional `page` (default 1) and `pageSize` (default and maximum 20) | `{ assets, page, pageSize, returned, total }`. Pass a frame's `externalId` as `urlOrId` to link it separately. Providers without frame listing return `unsupported`. |
 | `chorus_design_link` | `providerId`, `urlOrId`, `proposalUuid` and/or `documentUuid` | `{ ok, link }`. Linking the same asset twice returns the existing link. |
 | `chorus_design_create` | `providerId`, `title`, `proposalUuid` and/or `documentUuid` | `{ ok, link }` for a new file the provider created. `unsupported` when the provider cannot create files. |
 | `chorus_design_unlink` | `linkUuid` | `{ ok, uuid }`. Removes the link and its snapshots; the file in the design tool is untouched. |
 | `chorus_design_snapshot` | `linkUuid` | `{ ok, snapshot }`: a new unpinned manual snapshot (metadata and `imageUrl`) |
-| `chorus_design_open_session` | `linkUuid` | `{ ok, editorUrl, embedUrl, agentConnection }`; `embedUrl` is `null` when the provider cannot embed |
+| `chorus_design_open_session` | `linkUuid` | `{ ok, editorUrl, embedUrl, embedAvailable, embedPending, embedReason, agentConnection }`. Agents always receive `embedUrl: null`, even when `embedAvailable` is true. Only people with `design:read` and project access can fetch a live preview. |
 
 ## Test Records
 

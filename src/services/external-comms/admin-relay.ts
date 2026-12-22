@@ -2,11 +2,13 @@ import type { ExternalAdminRelay } from "@/generated/prisma/client";
 import logger from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
+import { agentIcon } from "./agent-icon";
 import { writeExternalAudit } from "./audit";
 import { InboundQueue } from "./inbound";
-import { agentIconUrl, externalEntityTypes, type ExternalAudit } from "./outbound";
+import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type SentMessage } from "./provider";
-import { DEPLOY_REMINDER, configuredSlackCompany } from "./routing";
+import { relayMessage, slackText } from "./relay-message";
+import { DEPLOY_REMINDER, configuredSlackCompany, findTarget } from "./routing";
 import { slackSettings } from "./slack-settings";
 
 const log = logger.child({ module: "external-admin-relay" });
@@ -14,11 +16,6 @@ const THREAD_WINDOW_MS = 24 * 60 * 60_000;
 const LEASE_MS = 120_000;
 const SEND_BUDGET_MS = 15_000;
 const RETRY_DELAY_MS = 15_000;
-
-function slackText(content: string) {
-  return content.replace(/@\[([^\]\r\n]*)\]\((?:agent|user):[^)]+\)/g, "@$1")
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
 
 type RelayLease = { uuid: string; nextAttemptAt: Date };
 
@@ -130,13 +127,10 @@ async function deliverAdminRelay(
     }
 
     if (!sent) {
-      const deployWhere = { uuid: entityUuid, companyUuid: job.companyUuid };
-      const deploySelect = { isDeploy: true } as const;
-      const deploy = entityType === "task" ? await prisma.task.findFirst({ where: deployWhere, select: deploySelect })
-        : entityType === "schedule" ? await prisma.schedule.findFirst({ where: deployWhere, select: deploySelect })
-        : null;
-      const body = slackText(content);
-      const text = deploy?.isDeploy ? body + "\n\n" + DEPLOY_REMINDER : body;
+      const target = await findTarget(prisma, entityType, entityUuid, job.companyUuid);
+      const converted = slackText(content);
+      const body = target?.isDeploy ? converted + "\n\n" + DEPLOY_REMINDER : converted;
+      const text = target && !thread ? relayMessage(agent.name, target, body) : body;
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       if (!job.attemptedAt) {
         const prepared = await prisma.externalAdminRelay.updateMany({
@@ -147,7 +141,7 @@ async function deliverAdminRelay(
       sent = await provider.send({
         destination: { channel, thread },
         displayName: agent.name,
-        iconUrl: agentIconUrl(agent.name),
+        ...agentIcon(agent.name),
         text,
         metadata: { type: "chorus_post", payload: { agentUuid, entityType, entityUuid, relayUuid: job.uuid } },
       });

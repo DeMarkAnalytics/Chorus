@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { authFetch, t } = vi.hoisted(() => ({ authFetch: vi.fn(), t: (key: string) => key }));
 vi.mock("@/lib/auth-client", () => ({ authFetch }));
 vi.mock("next-intl", () => ({ useTranslations: () => t }));
-import { canManageWorkspaceUsers, WorkspaceUsersNavigation } from "../workspace-users-navigation";
+import { canManageWorkspaceUsers, IntegrationsSettingsCard, WorkspaceUsersNavigation } from "../workspace-users-navigation";
 
 const identity = { user: { authType: "local", workspaceAdmin: true }, company: { localAuthEnabled: true } };
 function response(data: unknown, status = 200) { return new Response(JSON.stringify({ success: true, data }), { status }); }
@@ -22,6 +22,25 @@ describe("workspace users sidebar navigation", () => {
     expect(link).toHaveAttribute("aria-current", "page");
     expect(link).toHaveClass("bg-secondary", "text-foreground");
     expect(authFetch).toHaveBeenCalledWith("/api/auth/me", { cache: "no-store" });
+  });
+  it("adds the integrations entry for the same admins and marks it active on its page", async () => {
+    authFetch.mockResolvedValue(response(identity));
+    render(<WorkspaceUsersNavigation pathname="/settings/integrations" />);
+    const link = await screen.findByRole("link", { name: "navLabel" });
+    expect(link).toHaveAttribute("href", "/settings/integrations");
+    expect(link).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "title" })).not.toHaveAttribute("aria-current");
+  });
+  it("shows the settings card to admins only", async () => {
+    authFetch.mockResolvedValue(response(identity));
+    const { unmount } = render(<IntegrationsSettingsCard />);
+    expect(await screen.findByRole("link", { name: "manage" })).toHaveAttribute("href", "/settings/integrations");
+    unmount();
+    authFetch.mockClear();
+    authFetch.mockResolvedValue(response({ ...identity, user: { authType: "local", workspaceAdmin: false } }));
+    const { container } = render(<IntegrationsSettingsCard />);
+    await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(1));
+    expect(container).toBeEmptyDOMElement();
   });
   it.each([
     null,

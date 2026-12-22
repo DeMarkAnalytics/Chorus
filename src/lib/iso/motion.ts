@@ -1,7 +1,7 @@
 // Walking for the iso scene: an agent whose slot changes follows a tile path to the new slot, then takes the slot's pose.
 
 import { tileCentre } from "@/lib/iso/layout";
-import { findPath, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
+import { findPath, headingFromGrid, type Facing8, type NavGrid, type Tile } from "@/lib/iso/path";
 
 export interface MotionTarget {
   key: string;
@@ -105,13 +105,15 @@ export class IsoMotion {
           const f = (distance - walk.along[leg - 1]) / (walk.along[leg] - walk.along[leg - 1]);
           state.gx = a.gx + (b.gx - a.gx) * f;
           state.gy = a.gy + (b.gy - a.gy) * f;
-          state.heading = b.facing;
+          // Face along the leg actually walked: a replanned first leg starts mid-tile, off the tile step's own facing.
+          const facing = headingFromGrid(b.gx - a.gx, b.gy - a.gy) ?? b.facing;
+          state.heading = facing;
           state.leg = leg;
           poses.push({
             key: state.target.key,
             gx: state.gx,
             gy: state.gy,
-            facing: b.facing,
+            facing,
             walking: true,
             step: Math.floor(Math.max(0, now - walk.start) / STEP_MS) % 2 === 0 ? 0 : 1,
           });

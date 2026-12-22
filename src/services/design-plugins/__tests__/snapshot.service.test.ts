@@ -9,7 +9,7 @@ import { createActivity } from "@/services/activity.service";
 import { DESIGN_PROVIDER_TIMEOUT_MS } from "../provider-call";
 import { setOwnCredential } from "../credential.service";
 import type { ProviderContext, SnapshotArtifacts } from "../provider";
-import { SNAPSHOT_LIMITS, getSnapshot, getSnapshotImage, pinForProposal, pinForProposalInBackground, refreshLink } from "../snapshot.service";
+import { SNAPSHOT_LIMITS, getSnapshot, getSnapshotImage, pinForProposal, pinForProposalInBackground, refreshLink, snapshotSummariesFor } from "../snapshot.service";
 import { memoryPrisma } from "./memory-prisma";
 import { access, agent, COMPANY, customProvider, fakeProvider, PROJECT, readOnlyAgent, resetWorld, seedLink, user } from "./design-test-kit";
 
@@ -148,6 +148,42 @@ describe("refreshLink (manual snapshot)", () => {
     expect(await status(refreshLink(auth({ ...agent, permissions: ["design:write"] }), link.uuid))).toBe(404);
     expect(memoryPrisma.designSnapshot.all()).toEqual([]);
   });
+});
+
+describe("captured design version", () => {
+  it.each(["proposal_submit", "proposal_approve"] as const)("keeps the %s version separate from a later refresh", async (trigger) => {
+    const pin = { revision: "rev-1", savedAt: new Date("2026-01-01T01:02:03.456Z") };
+    const manual = { revision: "rev-2", savedAt: new Date("2026-02-03T07:08:09.123Z") };
+    let source = pin;
+    customProvider({ snapshot: async () => ({ tokens: {}, source }) });
+    const link = seedLink();
+    expect(await pinForProposal("p1", trigger)).toEqual({ pinned: 1, failed: 0 });
+    source = manual;
+    const refresh = await refreshLink(auth(user), link.uuid);
+    const [pinnedRow, manualRow] = memoryPrisma.designSnapshot.all();
+    expect(pinnedRow).toMatchObject({ sourceRevision: pin.revision, sourceSavedAt: pin.savedAt });
+    expect(manualRow).toMatchObject({ sourceRevision: manual.revision, sourceSavedAt: manual.savedAt });
+
+    const pinDto = { sourceRevision: pin.revision, sourceSavedAt: pin.savedAt.toISOString() };
+    const manualDto = { sourceRevision: manual.revision, sourceSavedAt: manual.savedAt.toISOString() };
+    expect(refresh).toMatchObject({ ok: true, snapshot: manualDto });
+    expect(await getSnapshot(auth(readOnlyAgent), pinnedRow.uuid)).toMatchObject(pinDto);
+    const { latest, pinned } = await snapshotSummariesFor([link.uuid]);
+    expect(latest.get(link.uuid)).toMatchObject(manualDto);
+    expect(pinned.get(link.uuid)).toMatchObject(pinDto);
+  });
+
+  it.each([undefined, { revision: "rev-3", savedAt: null }, { revision: "rev-4", savedAt: new Date(NaN) }])(
+    "leaves missing or invalid save times unknown for manual and pinned snapshots (source %o)", async (source) => {
+      customProvider({ snapshot: async () => ({ tokens: {}, source }) });
+      const link = seedLink();
+      const unknown = { sourceRevision: source?.revision ?? null, sourceSavedAt: null };
+      expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: true, snapshot: unknown });
+      expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 1, failed: 0 });
+      const { pinned } = await snapshotSummariesFor([link.uuid]);
+      expect(pinned.get(link.uuid)).toMatchObject(unknown);
+    },
+  );
 });
 
 describe("snapshot reads", () => {

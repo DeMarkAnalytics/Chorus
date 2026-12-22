@@ -217,13 +217,14 @@ When the idea or PRD has a UI, attach the design to the proposal (or to an exist
 chorus_design_list_providers({})                 # enabled providers, your credential status, agentConnection hint
 chorus_design_link({ providerId: "<id>", urlOrId: "<design URL>", proposalUuid: "<proposal-uuid>" })
 chorus_design_create({ providerId: "<id>", title: "<name>", proposalUuid: "<proposal-uuid>" })   # new file, linked
-chorus_design_open_session({ linkUuid: "<link-uuid>" })   # editorUrl + agentConnection
+chorus_design_list_assets({ linkUuid: "<file-link-uuid>" })   # pass each chosen frame's externalId to chorus_design_link as urlOrId
+chorus_design_open_session({ linkUuid: "<link-uuid>" })   # editorUrl, agentConnection and embedAvailable. Agents never receive a preview URL.
 chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # pinnedSnapshot = the approved snapshot
 ```
 
-- These tools act with **your own** stored design credential and never take or return a token. A `code: "auth"` error means none is stored: store one by calling `PUT /api/design/credentials/[providerId]` with your own Chorus API key (there is deliberately no MCP tool for it), using a design token your human gives you outside chat; never paste a token into chat or a tool call.
+- To store **your own** provider token, ask a workspace admin to grant you `design:admin` briefly. Call `PUT /api/design/credentials/[providerId]` with your own Chorus API key, then have the admin remove the temporary grant. Keep `design:write` for normal use. Never send tokens through MCP or chat.
 - **Chorus only records links and snapshots. Edit the canvas through the design tool's own MCP.** Read `agentConnection` from `chorus_design_list_providers` or `chorus_design_open_session` (`null` means the provider offers none): `serverName`, `transport`, `url` or `command`, `auth`, and `preconditions` (for example "the file must be open in a signed-in editor"). Connect with its `setup` line for your client (for example `claude mcp add --transport http <serverName> <url> ...`), authenticate as `auth` says, then use that server's tools.
-- Submitting and approving the proposal snapshots each linked design, and approval pins it. Build tasks find the approved snapshot as `pinnedSnapshot` in `chorus_design_list_links`; fetch its `imageUrl` (a REST path, never inline bytes).
+- Submitting and approving the proposal snapshots each linked design, and approval pins it. Build tasks find the approved snapshot as `pinnedSnapshot` in `chorus_design_list_links`. Fetch its `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
 
 ### Step 5: Validate and Submit
 

@@ -9,6 +9,7 @@ import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { designApi, type DesignLinkDto, type DesignTargetRef, type ProviderView } from "./api";
 import { DesignLinkCard } from "./design-link-card";
+import { FramePicker } from "./frame-picker";
 import { LinkDesignDialog } from "./link-design-dialog";
 import { TokenPrompt } from "./token-prompt";
 import { useDesignErrorText } from "./use-design-error";
@@ -27,6 +28,7 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
   const [providersFailed, setProvidersFailed] = useState(false);
   const latestLoad = useRef(0);
   const [loadError, setLoadError] = useState("");
+  const [frameFile, setFrameFile] = useState<DesignLinkDto | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const target: DesignTargetRef = { proposalUuid, documentUuid };
@@ -88,9 +90,21 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
         <p className="text-sm text-muted-foreground">{canWrite ? t("empty") : t("emptyReadOnly")}</p>
       ) : (
         <ul className="space-y-5">
-          {links.map((link) => (
-            <DesignLinkCard key={link.uuid} link={link} providerName={providerById.get(link.providerId)?.displayName ?? link.providerId} canWrite={canWrite} embeddable={canEmbed(providerById.get(link.providerId))} onChanged={load} />
-          ))}
+          {links.map((link) => {
+            const provider = providerById.get(link.providerId);
+            const canList = provider?.enabled && provider.capabilities.listAssets && link.kind === "file";
+            return (
+              <DesignLinkCard
+                key={link.uuid}
+                link={link}
+                providerName={provider?.displayName ?? link.providerId}
+                canWrite={canWrite}
+                embeddable={link.kind !== "frame" && canEmbed(provider)}
+                onChanged={load}
+                onAddFrames={canList ? () => setFrameFile(link) : undefined}
+              />
+            );
+          })}
         </ul>
       )}
 
@@ -100,6 +114,15 @@ export function DesignsPanel({ proposalUuid, documentUuid, canWrite }: DesignsPa
             <Plus />
             {t("linkDesign")}
           </Button>
+          {frameFile && (
+            <FramePicker
+              file={frameFile}
+              target={target}
+              links={links}
+              onClose={() => setFrameFile(null)}
+              onLinked={load}
+            />
+          )}
           <LinkDesignDialog open={dialogOpen} onOpenChange={setDialogOpen} target={target} providers={enabled} providersFailed={providersFailed} onLinked={load} />
         </>
       )}

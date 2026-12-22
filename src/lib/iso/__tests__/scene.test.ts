@@ -89,7 +89,11 @@ describe("agents merged into the statics", () => {
 
 describe("agentHitBounds", () => {
   it("keeps the sprite's size at native scale and a usable click target when the scene is scaled far down", () => {
+    // The 2D placeholder by default; the atlas character is wider and its head reaches about 1.78 m (155.88 px/m of height).
     expect(agentHitBounds(1)).toMatchObject({ left: -26, right: 26 });
+    expect(agentHitBounds(1).top).toBeCloseTo(-(1.2 * 155.88 + 8), 0);
+    expect(agentHitBounds(1, true)).toMatchObject({ left: -40, right: 40 });
+    expect(agentHitBounds(1, true).top).toBeCloseTo(-(1.78 * 155.88 + 8), 0);
     for (const scale of [0.5, 0.106, 0.044]) {
       const b = agentHitBounds(scale);
       expect((b.right - b.left) * scale).toBeGreaterThanOrEqual(24 - 1e-9);

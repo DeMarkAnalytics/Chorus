@@ -35,10 +35,10 @@ const SCHEDULE_ROUTE = /^src\/app\/api\/(?:schedules|at-jobs)\//;
 const SCHEDULE_ACCESS = /withScheduleAccess\b/;
 const SCHEDULE_SERVICE = /@\/services\/(?:schedule|at-job)(?:-runner)?\.service/;
 
-// Design link, snapshot and session routes delegate project authorization to the design services.
+// Design link and snapshot routes delegate project authorization to the design services.
 const DESIGN_ROUTE = /^src\/app\/api\/design\/(?:links|snapshots)\//;
-const DESIGN_SERVICE = /@\/services\/design-plugins\/(?:link|snapshot|session)\.service/;
-const DESIGN_SERVICE_FILES = ["link", "snapshot", "session"].map((n) => `src/services/design-plugins/${n}.service.ts`);
+const DESIGN_SERVICE = /@\/services\/design-plugins\/(?:link|snapshot|session|assets|embed)\.service/;
+const DESIGN_SERVICE_FILES = ["link", "snapshot", "session", "assets", "embed"].map((n) => `src/services/design-plugins/${n}.service.ts`);
 
 const GROUP_ROUTE = /^src\/app\/api\/project-groups(?:\/|\/\[uuid\]\/)/;
 const GROUP_ACCESS = /\b(requireGroupOperation|getGroupAccess)\b|project-group(-member|-preview)?\.service/;
@@ -73,6 +73,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/agent-teams/[uuid]/route.ts": "human-only personal template CRUD; company and creator revalidated in service",
   "src/app/api/agent-teams/candidates/route.ts": "human-only own-agent candidates scoped by company and owner in service",
   "src/app/api/external-comms/config/[provider]/route.ts": "deployment-wide provider settings; workspace admin of the bound workspace only, no project data",
+  "src/app/api/external-comms/config/[provider]/users/route.ts": "active workspace users for a provider mapping; workspace admin of the bound workspace only, no project data",
   "src/app/api/design/config/[providerId]/route.ts": "company-wide plugin config; workspace admin only, no project data",
   "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); revoking another's needs a workspace admin",
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",
@@ -81,6 +82,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/agents/[uuid]/sessions/route.ts": "agent sessions (owner-scoped)",
   "src/app/api/agents/dashboard/route.ts": "company agent dashboard (env allow-listed user UUIDs; titles from projects the caller cannot see are redacted, task/project UUIDs are returned)",
   "src/app/api/agents/route.ts": "agent management",
+  "src/app/api/session-limits/activity/route.ts": "company-level session limit audit entries (no project); workspace admin or allow-listed user only",
   "src/app/api/api-keys/[uuid]/route.ts": "API keys",
   "src/app/api/api-keys/route.ts": "API keys",
   "src/app/api/auth/callback/route.ts": "auth",

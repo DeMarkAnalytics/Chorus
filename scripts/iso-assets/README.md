@@ -1,4 +1,4 @@
-# Iso prop assets: optimize, bake, check
+# Iso assets: optimize, bake, check, characters
 
 Raw Meshy GLB -> committed GLB -> iso sprites. Dev tooling only: three.js, playwright, gltf-transform, sharp, meshoptimizer and fflate are exact-pinned `devDependencies` and never reach the app bundle (`__tests__/hygiene.test.mjs`).
 
@@ -9,6 +9,7 @@ pnpm exec playwright install chromium     # the pinned bake browser (once per bo
 pnpm iso:optimize --in <raw.glb> --id <id> --footprint 1x1 --meta <generation.json>
 pnpm iso:bake                              # assets/iso/props -> public/iso/props + assets/iso/props/contact-sheet.png
 pnpm iso:check                             # caps, manifest, sprite set, and a re-bake that must not change a byte
+pnpm iso:characters                        # assets/characters/render.config.json -> public/iso/characters/characters{.png,-mask.png,.json}
 ```
 
 - **Optimize** caps a GLB at 3000 triangles, 1024px textures and < 1,000,000 B, then writes `<id>.glb` and its `manifest.json` entry. `--meta` carries the generation record (prompt, preview/refine task ids and credits, seed, attempts). Run it **before** committing so a raw GLB never enters git history.
@@ -23,3 +24,29 @@ Notes
 - Bake only GLBs that `iso:optimize` produced or a maintainer reviewed: Chromium runs without its sandbox on devboxes, the bake page can reach only its own loopback server, and the GLB is parsed and capped before it is rendered.
 - Nothing in CI runs the Chromium bake or `iso:check` yet; the determinism proof is run by hand (two boxes, same i9 CPU, on the committed fixture).
 - `contact-sheet.png` has rendered text, so its bytes differ per machine; commit it only when reviewers need to see it.
+
+## Characters (`iso:characters`)
+
+`render-characters.mjs` renders the animated character GLBs in `assets/characters/base/` into one base atlas, one
+pixel-aligned clothing-mask atlas and `characters.json` (the module contract in the *Iso agent characters* tech design).
+Everything it does is set by `assets/characters/render.config.json`:
+
+- **frame** (`w`, `h`, `anchorY`, DPR 1): one cell size for every frame; the anchor (`w / 2`, `anchorY`) is the floor
+  point under the character. `pnpm iso:characters --measure` renders into an oversized frame and prints how far each
+  clip reaches from the anchor, so the frame can be re-sized after a new character or clip. A frame that touches its
+  cell edge fails the render.
+- **views**: the model yaw (degrees, `holder.rotation.y`) for S, SE, E, NE and N. S (45°) and E (135°) face straight
+  down and right on screen; SE (90°) and NE (180°) face along the world tile axes, so walking along a grid axis matches
+  its sprite. SW, W and NW are the runtime's horizontal flips of SE, E and NE.
+- **clips**: per clip, the GLB, and one loop to sample: `frames` evenly over `[start, start + period)`. The loop windows
+  were picked where the pose at the end best matches the start (smallest mean joint-angle difference); `fps` is
+  `frames / period`, so playback runs at the clip's real speed.
+- **encode**: the base atlas is a palette PNG (libimagequant `quality` 80, no dither); the mask alpha is snapped to
+  `maskLevels` steps. This is what keeps base + mask under the 1.5 MB budget (NFR-2) without cutting frames or scale.
+- **maxAtlasPx** caps both atlas sides (4096, the safe texture size for low-end GPUs).
+
+Same camera, light rig and GTAO pass as the prop bake (`camera.mjs`, `bake-page.mjs`), at the props' 180 px/m, DPR 1
+only. The mask pass swaps each mesh to white with an alpha map built from the base-colour texture by
+`clothing.mjs` (the classifier `--lift-grey` uses), with depth on and blending off, so skin or hair in front of
+clothing hides it exactly as in the base pass. Re-running gives an identical `characters.json` and identical atlas
+sizes; the PNG bytes may differ across machines (quantisation), which the contract does not require.

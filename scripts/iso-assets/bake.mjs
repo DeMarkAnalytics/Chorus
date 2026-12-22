@@ -12,18 +12,22 @@ import { encodePng } from './png.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const THREE_DIR = dirname(dirname(fileURLToPath(import.meta.resolve('three')))); // .../three/build/three.module.js -> .../three
+export const THREE_DIR = dirname(dirname(fileURLToPath(import.meta.resolve('three')))); // .../three/build/three.module.js -> .../three
 const TYPES = { '.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.glb': 'model/gltf-binary' };
-const CHROME_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--font-render-hinting=none'];
+export const CHROME_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--font-render-hinting=none'];
 
 // Serves only the bake page, its camera and rng modules, three.js and the asset GLBs, on a random loopback port.
 function serve(assetsDir) {
-  const routes = [
+  return serveRoutes([
     [/^\/$/, () => join(HERE, 'bake.html')],
     [/^\/(bake-page|camera|rng)\.mjs$/, (m) => join(HERE, `${m[1]}.mjs`)],
     [/^\/vendor\/three\/(build\/three\.(module|core)\.js|examples\/jsm\/.+\.js)$/, (m) => join(THREE_DIR, m[1])],
     [/^\/glb\/([a-z0-9-]+)\.glb$/, (m) => join(assetsDir, `${m[1]}.glb`)],
-  ];
+  ]);
+}
+
+// Loopback-only static server (also used by render-characters.mjs): each route is [regexp, match -> file]; anything else is a 404.
+export function serveRoutes(routes) {
   const server = createServer((req, res) => {
     let path;
     try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }

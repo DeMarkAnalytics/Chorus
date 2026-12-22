@@ -46,12 +46,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("registration", () => {
-  it("registers the five write tools only with design:write, and the two reads with design:read", () => {
+  it("registers the five write tools only with design:write, and the three reads with design:read", () => {
     expect([...tools().registered.keys()].sort()).toEqual([
-      "chorus_design_create", "chorus_design_link", "chorus_design_list_links", "chorus_design_list_providers",
+      "chorus_design_create", "chorus_design_link", "chorus_design_list_assets", "chorus_design_list_links", "chorus_design_list_providers",
       "chorus_design_open_session", "chorus_design_snapshot", "chorus_design_unlink",
     ]);
-    expect([...tools(agentAuth(["design:read"])).registered.keys()].sort()).toEqual(["chorus_design_list_links", "chorus_design_list_providers"]);
+    expect([...tools(agentAuth(["design:read"])).registered.keys()].sort()).toEqual(["chorus_design_list_assets", "chorus_design_list_links", "chorus_design_list_providers"]);
     expect(tools(agentAuth(["task:write"])).registered.size).toBe(0);
   });
 
@@ -76,7 +76,7 @@ describe("chorus_design_list_providers", () => {
     const { body } = await call("chorus_design_list_providers");
     expect(body.providers).toHaveLength(1);
     expect(body.providers[0]).toMatchObject({
-      id: "fake", enabled: true, credential: { linked: true, scope: "write" },
+      id: "fake", enabled: true, capabilities: { listAssets: true }, credential: { linked: true, scope: "write" },
       agentConnection: { serverName: "fake-design", url: "https://fake-design.example/mcp", credential: "design-credential" },
     });
     expect(JSON.stringify(body)).not.toContain("agent-secret-token");
@@ -98,6 +98,38 @@ describe("chorus_design_list_providers", () => {
     await tools().call("chorus_design_list_providers");
     expect(seen).toHaveLength(1);
     expect(seen[0]).not.toHaveProperty("credential");
+  });
+});
+
+describe("chorus_design_list_assets", () => {
+  it("pages file frames using only design:read and project viewer access", async () => {
+    access.viewOnly.add(PROJECT);
+    const { call } = tools(agentAuth(["design:read"]));
+    const { body } = await call("chorus_design_list_assets", { linkUuid: seedLink().uuid, page: 2, pageSize: 1 });
+    expect(body).toMatchObject({
+      assets: [{ providerId: "fake", externalId: "abc/frame-2", kind: "frame" }],
+      page: 2, pageSize: 1, returned: 1, total: 2,
+    });
+  });
+
+  it("checks project access before fetching frames and reports unsupported providers", async () => {
+    const { call } = tools(agentAuth(["design:read"]));
+    const input = { linkUuid: seedLink().uuid, page: 1, pageSize: 20 };
+    customProvider({ listAssets: undefined });
+    access.hidden.add(PROJECT);
+    await expect(call("chorus_design_list_assets", input)).rejects.toMatchObject({ status: 404 });
+    access.hidden.clear();
+    expect(await call("chorus_design_list_assets", input)).toMatchObject({ isError: true, body: { code: "unsupported" } });
+  });
+
+  it("omits frame URLs and provider-private fields", async () => {
+    customProvider({ listAssets: async () => [{
+      providerId: "fake", externalId: "abc/frame-1", kind: "frame",
+      url: "https://fake-design.example/doc?token=SECRET#SECRET", embedGrant: "SECRET",
+    }] });
+    const { body } = await tools().call("chorus_design_list_assets", { linkUuid: seedLink().uuid, page: 1, pageSize: 20 });
+    expect(body.assets[0]).not.toHaveProperty("url");
+    expect(JSON.stringify(body)).not.toContain("SECRET");
   });
 });
 
@@ -247,14 +279,40 @@ describe("tools against the fake provider with the calling agent's credential", 
     expect(body.snapshot).not.toHaveProperty("image");
   });
 
+  it("returns the captured revision and saved time for manual snapshots and explicitly marks unknown saves", async () => {
+    const savedAt = new Date("2025-01-15T10:00:00Z");
+    const { call } = tools();
+    const linkUuid = seedLink().uuid;
+    customProvider({ snapshot: async () => ({ tokens: {}, source: { revision: "rev-a", savedAt } }) });
+    const manual = await call("chorus_design_snapshot", { linkUuid });
+    expect(manual.body.snapshot).toMatchObject({ sourceRevision: "rev-a", sourceSavedAt: savedAt.toISOString() });
+    customProvider({ snapshot: async () => ({ tokens: {} }) });
+    const unknown = await call("chorus_design_snapshot", { linkUuid });
+    expect(unknown.body.snapshot).toMatchObject({ sourceSavedAt: null, saveTimeLabel: "Save time unknown" });
+  });
+
   it("chorus_design_open_session returns the editor URL and the agentConnection hint", async () => {
     const { body } = await tools().call("chorus_design_open_session", { linkUuid: seedLink().uuid });
     expect(body).toMatchObject({
       ok: true,
       editorUrl: "https://fake-design.example/file/abc/edit",
-      embedUrl: "https://fake-design.example/file/abc/embed",
+      embedUrl: null, embedAvailable: true,
       agentConnection: { serverName: "fake-design", transport: "http", auth: "bearer" },
     });
+  });
+
+  it("withholds a bare-fragment preview secret across session, list and snapshot results", async () => {
+    customProvider({
+      openEmbed: async () => ({ grant: "BARE-SECRET", expiresAt: new Date(Date.now() + 90 * 86400_000) }),
+      embedUrl: async (_ctx, _ref, grant) => `https://fake-design.example/preview#${grant}`,
+    });
+    const { call } = tools();
+    const linkUuid = seedLink().uuid;
+    const session = await call("chorus_design_open_session", { linkUuid });
+    expect(session.body).toMatchObject({ ok: true, embedUrl: null, embedAvailable: true });
+    const snapshot = await call("chorus_design_snapshot", { linkUuid });
+    const list = await call("chorus_design_list_links", { proposalUuid: "p1", page: 1, pageSize: 20 });
+    expect(JSON.stringify([session, list, snapshot])).not.toMatch(/BARE-SECRET|embedGrant|\/preview#/);
   });
 
   it("chorus_design_open_session returns agentConnection null when the provider has no hint", async () => {
@@ -280,13 +338,13 @@ describe("tools against the fake provider with the calling agent's credential", 
   it("chorus_design_list_links exposes the pinned snapshot with an artifact URL and no inline bytes", async () => {
     const link = seedLink();
     const png = Buffer.from("not-really-a-png");
-    const pinned = memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "proposal_approve", pinned: true, imageMime: "image/png", image: png, tokens: { a: 1 }, code: "export {}", createdByUuid: "u" });
+    const pinned = memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "proposal_approve", sourceRevision: "r1", sourceSavedAt: new Date("2025-01-15T10:00:00Z"), pinned: true, imageMime: "image/png", image: png, tokens: { a: 1 }, code: "export {}", createdByUuid: "u" });
     memoryPrisma.designSnapshot.seed({ linkUuid: link.uuid, trigger: "manual", pinned: false, imageMime: "image/png", image: png, createdByUuid: "u" });
 
     const { body } = await tools().call("chorus_design_list_links", { proposalUuid: "p1", page: 1, pageSize: 20 });
     expect(body.links).toHaveLength(1);
-    expect(body.links[0].pinnedSnapshot).toMatchObject({ uuid: pinned.uuid, pinned: true, imageUrl: `/api/design/snapshots/${pinned.uuid}/image`, imageMime: "image/png" });
-    expect(body.links[0].latestSnapshot).toMatchObject({ pinned: false });
+    expect(body.links[0].pinnedSnapshot).toMatchObject({ uuid: pinned.uuid, pinned: true, sourceRevision: "r1", sourceSavedAt: "2025-01-15T10:00:00.000Z", imageUrl: `/api/design/snapshots/${pinned.uuid}/image`, imageMime: "image/png" });
+    expect(body.links[0].latestSnapshot).toMatchObject({ pinned: false, sourceSavedAt: null, saveTimeLabel: "Save time unknown" });
 
     const text = JSON.stringify(body);
     expect(text).not.toContain(png.toString("base64"));

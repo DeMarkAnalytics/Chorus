@@ -62,14 +62,14 @@ export function pickDpr(dpr: number, available: readonly number[]): number {
   return available.find((d) => d >= dpr) ?? available[available.length - 1];
 }
 
-function defaultFetchJson(url: string): Promise<unknown> {
+export function defaultFetchJson(url: string): Promise<unknown> {
   return fetch(url).then((r) => {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   });
 }
 
-function defaultLoadImage(url: string): Promise<CanvasImageSource> {
+export function defaultLoadImage(url: string): Promise<CanvasImageSource> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -78,7 +78,7 @@ function defaultLoadImage(url: string): Promise<CanvasImageSource> {
   });
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);

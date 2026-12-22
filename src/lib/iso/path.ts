@@ -73,6 +73,19 @@ export const MOVES: readonly { dx: number; dy: number; facing: Facing8 }[] = [
   { dx: -1, dy: 1, facing: "w" },
 ];
 
+// Octants counter-clockwise from +gx, in the same compass as MOVES (gx grows down-right on screen, gy down-left).
+const GRID_OCTANTS: readonly Facing8[] = ["se", "s", "sw", "w", "nw", "n", "ne", "e"];
+
+/**
+ * Quantize a walk vector in grid metres into one of 8 facings; null for a zero or broken vector.
+ * The octants are equal 45° sectors in the grid plane, so each MOVES step maps to its own facing.
+ */
+export function headingFromGrid(dgx: number, dgy: number): Facing8 | null {
+  if (!Number.isFinite(dgx) || !Number.isFinite(dgy) || (dgx === 0 && dgy === 0)) return null;
+  const turns = Math.atan2(dgy, dgx) / (Math.PI / 4);
+  return GRID_OCTANTS[((Math.round(turns) % 8) + 8) % 8];
+}
+
 interface Node {
   tx: number;
   ty: number;

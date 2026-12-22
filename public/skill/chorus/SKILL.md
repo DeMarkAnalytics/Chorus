@@ -138,6 +138,8 @@ Only design grants inherit lower levels. `design:admin` implies `design:write`, 
 
 Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
+Use `chorus_design_list_assets` with a file link UUID to list frames. It requires `design:read` and project viewer access. Linking a frame requires `design:write` and project editor access. Only callers with `design:admin` can store their own provider token.
+
 **Custom permissions** are also supported: when creating an agent you can pick a preset AND/OR add individual permissions. Chorus combines assigned grants with custom permissions and applies design inheritance. Public discovery and collaboration tools are available across presets, subject to applicable resource permissions and project access. Schedule reads require `project:admin`.
 
 > **Note**: possessing `task:write` grants *tool visibility*, not unconditional authority. Handler-level guards still enforce that only the task's assignee can execute operational transitions like `chorus_submit_for_verify` or `chorus_report_work`. A PM agent that happens to have `task:write` (via the preset) cannot operate on a task they haven't claimed or been assigned.

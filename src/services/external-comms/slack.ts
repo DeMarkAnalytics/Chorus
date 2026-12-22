@@ -250,7 +250,7 @@ export class SlackProvider implements ExternalChannelProvider {
     return this.saveSubscription(request);
   }
 
-  send({ destination, text, displayName, iconUrl, metadata }: SendRequest): Promise<SentMessage> {
+  send({ destination, text, displayName, iconUrl, iconEmoji, metadata }: SendRequest): Promise<SentMessage> {
     return this.recordOutbound(async () => {
       const conversation = "user" in destination
         ? { channel: await this.resolveDirectMessage(destination.user) }
@@ -260,7 +260,7 @@ export class SlackProvider implements ExternalChannelProvider {
         thread_ts: conversation.thread,
         text,
         username: displayName,
-        icon_url: iconUrl,
+        ...(iconUrl ? { icon_url: iconUrl } : { icon_emoji: iconEmoji }),
         metadata: metadata && { event_type: metadata.type, event_payload: metadata.payload },
       })).catch(error => throwThreadError(conversation.channel, conversation.thread, error));
       if (!sent.channel || !sent.ts) throw new Error("Slack did not return a posted message ID");

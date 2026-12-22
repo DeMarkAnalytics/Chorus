@@ -18,7 +18,7 @@ function seeded(fn) {
 }
 
 // One render pipeline (lit scene -> GTAO -> sRGB) per frame size; the caller turns `holder` between renders.
-function makePipeline(renderer, scene, dpr, frame) {
+export function makePipeline(renderer, scene, dpr, frame) {
   const camera = makeCamera({ dpr, frameW: frame.w, frameH: frame.h, anchorY: frame.anchorY });
   const { widthPx, heightPx } = camera.userData;
   renderer.setSize(widthPx, heightPx, false);
@@ -32,6 +32,7 @@ function makePipeline(renderer, scene, dpr, frame) {
   composer.addPass(ao);
   composer.addPass(new OutputPass());
   return {
+    camera,
     render() {
       composer.render();
       return readFrame(renderer, widthPx, heightPx);
@@ -40,7 +41,7 @@ function makePipeline(renderer, scene, dpr, frame) {
   };
 }
 
-function readFrame(renderer, widthPx, heightPx) {
+export function readFrame(renderer, widthPx, heightPx) {
   const gl = renderer.getContext();
   const raw = new Uint8Array(widthPx * heightPx * 4);
   gl.readPixels(0, 0, widthPx, heightPx, gl.RGBA, gl.UNSIGNED_BYTE, raw);

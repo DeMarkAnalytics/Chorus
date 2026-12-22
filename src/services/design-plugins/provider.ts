@@ -17,10 +17,12 @@ export interface ProviderContext {
   companyUuid: string;
   config: Record<string, unknown>;
   credential?: string;
+  credentialScope?: "read" | "write";
   signal: AbortSignal;
 }
 
 export interface SnapshotArtifacts {
+  source?: { revision: string; savedAt: Date | null };
   image?: { mime: "image/png" | "image/svg+xml"; bytes: Buffer };
   tokens?: unknown;
   code?: { lang: string; text: string };
@@ -53,7 +55,7 @@ const ERROR_CODES: ReadonlySet<string> = new Set<DesignProviderErrorCode>([
 ]);
 
 // Structural, not instanceof: instrumentation and route bundles each hold their own copy of the class.
-function isDesignProviderError(e: unknown): e is DesignProviderError {
+export function isDesignProviderError(e: unknown): e is DesignProviderError {
   if (e instanceof DesignProviderError) return true;
   const o = e as { name?: unknown; code?: unknown; message?: unknown } | null;
   return typeof o === "object" && o !== null && o.name === "DesignProviderError" &&
@@ -78,7 +80,13 @@ export interface DesignProvider {
   createFile?(ctx: ProviderContext, title: string): Promise<DesignAssetRef>;
   snapshot(ctx: ProviderContext, ref: DesignAssetRef): Promise<SnapshotArtifacts>;
   editorUrl(ctx: ProviderContext, ref: DesignAssetRef): Promise<string>;
-  embedUrl?(ctx: ProviderContext, ref: DesignAssetRef): Promise<string | null>;
+  listAssets?(ctx: ProviderContext, file: DesignAssetRef): Promise<DesignAssetRef[]>;
+  // Grants are opaque secrets. A null result means the file has no saved version yet.
+  openEmbed?(ctx: ProviderContext, ref: DesignAssetRef): Promise<{ grant: string; expiresAt: Date } | null>;
+  renewEmbed?(ctx: ProviderContext, ref: DesignAssetRef, grant: string): Promise<{ expiresAt: Date }>;
+  closeEmbed?(ctx: ProviderContext, ref: DesignAssetRef, grant: string): Promise<void>;
+  // Construct locally from config and grant, without contacting the provider.
+  embedUrl?(ctx: ProviderContext, ref: DesignAssetRef, grant?: string): Promise<string | null>;
   // Pure and secret-free: built from config only.
   agentConnection?(ctx: Omit<ProviderContext, "credential">): AgentConnectionHint | null;
 }

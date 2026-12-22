@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
-import { ExternalLink, ImageOff, Loader2, Pin, RefreshCw, Unlink } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { ExternalLink, Frame, ImageOff, Loader2, Pin, RefreshCw, Unlink } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { designApi, type DesignLinkDto, type DesignSessionData } from "./api";
+import { designApi, type DesignLinkDto, type DesignPreviewData } from "./api";
 import { useDesignErrorText } from "./use-design-error";
 
 interface DesignLinkCardProps {
@@ -17,6 +17,7 @@ interface DesignLinkCardProps {
   embeddable: boolean;
   // Reloads the link list; called after a refresh (a failed one adds an error snapshot) and after an unlink.
   onChanged: () => unknown;
+  onAddFrames?: () => void;
 }
 
 const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal_submit: "triggerSubmit", proposal_approve: "triggerApprove" };
@@ -24,34 +25,56 @@ const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal
 // Read-only embed: scripts may run, but without allow-same-origin the frame gets an opaque origin and cannot reach Chorus.
 const EMBED_SANDBOX = "allow-scripts";
 
-export function DesignLinkCard({ link, providerName, canWrite, embeddable, onChanged }: DesignLinkCardProps) {
+function SavedTime({ savedAt }: { savedAt: string | null }) {
+  const t = useTranslations("designLinks");
+  const locale = useLocale();
+  if (!savedAt) return <span>{t("saveTimeUnknown")}</span>;
+  const time = new Date(savedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  return <time dateTime={savedAt}>{t("designSaved", { time })}</time>;
+}
+
+export function DesignLinkCard({ link, providerName, canWrite, embeddable, onChanged, onAddFrames }: DesignLinkCardProps) {
   const t = useTranslations("designLinks");
   const errorText = useDesignErrorText();
-  const [session, setSession] = useState<DesignSessionData | null>(null);
+  const [session, setSession] = useState<DesignPreviewData | null>(null);
   const [sessionError, setSessionError] = useState("");
   const [busy, setBusy] = useState<"refresh" | "unlink" | "editor" | null>(null);
   const [confirmUnlink, setConfirmUnlink] = useState(false);
   const title = link.title || link.externalId;
 
-  // The embed URL only comes from a live session, which needs the write permission: read-only users see the snapshot image.
-  // A new snapshot reloads the session so an embed URL that expired is replaced.
+  // Readers can reuse a live preview without starting a session. A new snapshot retries either path.
   const latestSnapshotUuid = link.latestSnapshot?.uuid;
   useEffect(() => {
     setSessionError("");
-    if (!canWrite || !embeddable) {
-      setSession(null);
-      return;
-    }
+    setSession(null);
+    if (!embeddable) return;
     let cancelled = false;
-    designApi.session(link.uuid).then(
-      (data) => !cancelled && setSession(data),
-      (error) => {
+    let retry: ReturnType<typeof setTimeout>;
+    async function load(attempt: number) {
+      try {
+        const data: DesignPreviewData = await (canWrite ? designApi.session(link.uuid) : designApi.preview(link.uuid));
         if (cancelled) return;
-        setSession(null);
-        setSessionError(errorText(error));
-      },
-    );
-    return () => { cancelled = true; };
+        // Back off through the 60-second claim lifetime. A crashed owner can then be replaced.
+        if (canWrite && data.embedReason === "pending") {
+          if (attempt >= 6) {
+            setSession({ ...data, embedPending: false, embedReason: "failed" });
+            return;
+          }
+          retry = setTimeout(() => void load(attempt + 1), 1000 * 2 ** attempt);
+        }
+        setSession(data);
+      } catch (error) {
+        if (!cancelled) {
+          setSession(null);
+          setSessionError(errorText(error));
+        }
+      }
+    }
+    void load(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
   }, [link.uuid, latestSnapshotUuid, canWrite, embeddable, errorText]);
 
   async function run(kind: "refresh" | "unlink" | "editor", action: () => Promise<unknown>) {
@@ -103,6 +126,7 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
   // The pinned image stands in only when the latest snapshot failed; a successful snapshot without an image shows the placeholder.
   const imageUrl = (link.latestSnapshot?.error ? link.pinnedSnapshot?.imageUrl : link.latestSnapshot?.imageUrl) ?? null;
   const pinned = link.pinnedSnapshot;
+  const latest = link.latestSnapshot;
 
   return (
     <li className="space-y-2" data-testid="design-link">
@@ -140,6 +164,16 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
         )}
       </div>
 
+      {latest && !latest.error && latest.uuid !== pinned?.uuid && (
+        <p className="text-xs text-muted-foreground"><SavedTime savedAt={latest.sourceSavedAt} /></p>
+      )}
+      {pinned && (
+        <p className="text-xs text-muted-foreground">{t("pinned")} · <SavedTime savedAt={pinned.sourceSavedAt} /></p>
+      )}
+      {link.kind === "frame" && <p className="text-xs text-muted-foreground">{t("embedReasons.frame")}</p>}
+      {!embedUrl && session?.embedReason && (
+        <p role="status" className="text-xs text-muted-foreground">{t(`embedReasons.${session.embedReason}`)}</p>
+      )}
       {link.latestSnapshot?.error && (
         <p role="alert" className="text-xs text-destructive">{t("snapshotFailed", { error: link.latestSnapshot.error })}</p>
       )}
@@ -155,6 +189,12 @@ export function DesignLinkCard({ link, providerName, canWrite, embeddable, onCha
             {busy === "refresh" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
             {t("refresh")}
           </Button>
+          {onAddFrames && (
+            <Button type="button" size="xs" variant="outline" disabled={busy !== null} onClick={onAddFrames}>
+              <Frame />
+              {t("addFrames")}
+            </Button>
+          )}
           {confirmUnlink ? (
             <>
               <Button type="button" size="xs" variant="destructive" disabled={busy !== null} onClick={unlink}>

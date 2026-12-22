@@ -10,9 +10,11 @@ const mocks = vi.hoisted(() => ({
   rows: new Map<string, Record<string, unknown>>(),
   identities: [] as { provider: string; companyUuid: string; userUuid: string; externalUser: string }[],
   users: new Set<string>(),
+  directory: [] as Record<string, unknown>[],
   companies: [] as { uuid: string }[],
   served: undefined as string | undefined,
   targets: new Set<string>(),
+  connection: null as { inboundConnected: boolean; inboundUpdatedAt: Date | null } | null,
 }));
 
 vi.mock("@/lib/auth", () => ({ getAuthContext: mocks.getAuthContext }));
@@ -30,6 +32,7 @@ vi.mock("../../slack", async importOriginal => ({
   verifySlackTokens: mocks.verify,
 }));
 vi.mock("@/lib/prisma", () => {
+  const person = { companyUuid: "11111111-1111-4111-8111-111111111111", status: "active", deletedAt: null, name: null, username: null, email: null, localEmail: null };
   const db: Record<string, unknown> = {
     externalProviderConfig: {
       findUnique: async ({ where }: { where: { provider: string } }) => mocks.rows.get(where.provider) ?? null,
@@ -51,8 +54,11 @@ vi.mock("@/lib/prisma", () => {
       create: async ({ data }: { data: (typeof mocks.identities)[number] }) => { mocks.identities.push(data); },
     },
     company: { findMany: async () => mocks.companies },
+    externalConnectionLock: { findUnique: async () => mocks.connection },
     user: {
-      findMany: async ({ where }: { where: { uuid: { in: string[] } } }) => where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid })),
+      findMany: async ({ where: { uuid, ...where } }: { where: Record<string, unknown> & { uuid?: { in: string[] } } }) =>
+        [...[...mocks.users].map(id => ({ ...person, uuid: id, email: `${id}@example.com` })), ...mocks.directory]
+          .filter(row => (!uuid || uuid.in.includes(row.uuid as string)) && Object.entries(where).every(([key, value]) => (row as Record<string, unknown>)[key] === value)),
     },
   };
   db.$transaction = async (fn: (tx: unknown) => unknown) => fn(db);
@@ -60,6 +66,7 @@ vi.mock("@/lib/prisma", () => {
 });
 
 import { GET, PUT } from "@/app/api/external-comms/config/[provider]/route";
+import { GET as GET_USERS } from "@/app/api/external-comms/config/[provider]/users/route";
 import { SlackTokenRejected } from "../../slack";
 import { ConfigReloadError } from "../runtime";
 import { slackCompanyUuid, slackSettings, resetSlackSettings } from "../../slack-settings";
@@ -91,9 +98,11 @@ beforeEach(() => {
   mocks.rows.clear();
   mocks.identities = [];
   mocks.users = new Set([user]);
+  mocks.directory = [];
   mocks.companies = [{ uuid: company }];
   mocks.served = undefined;
   mocks.targets = new Set();
+  mocks.connection = null;
   resetSlackSettings();
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
@@ -104,6 +113,96 @@ describe("schema", () => {
       "enabled", "defaultDmEntity", "opsEntity", "subscriptionWindow", "watchdogErrorWindow", "watchdogErrorStorm",
       "watchdogShortSession", "watchdogShortSessionLimit", "watchdogRetryMin", "watchdogRetryMax", "identityMap", "appToken", "botToken",
     ]));
+  });
+});
+
+describe("view metadata", () => {
+  it("carries what the settings page needs to render each field", async () => {
+    const view = (await (await get()).json()).data;
+    expect(view.fields.every((f: { section?: string }) => f.section?.startsWith("integrations.slack.sections."))).toBe(true);
+    const byKey = (key: string) => view.fields.find((f: { key: string }) => f.key === key);
+    expect(byKey("appToken")).toEqual(expect.objectContaining({ envVar: "SLACK_APP_TOKEN" }));
+    expect(byKey("watchdogErrorStorm")).toEqual(expect.objectContaining({ min: 1, max: 1_000 }));
+    expect(byKey("identityMap")).toEqual(expect.objectContaining({ mapValue: "user" }));
+  });
+
+  it("names who saved last, and nobody before the first save", async () => {
+    mocks.users.add("admin-1");
+    expect((await (await get()).json()).data.updatedByName).toBeNull();
+    expect((await (await put({ watchdogErrorStorm: 7 })).json()).data.updatedByName).toBe("admin-1@example.com");
+  });
+
+  it("rejects a save based on settings that were changed since they were read", async () => {
+    const putAt = (updatedAt: unknown, fields: Record<string, unknown>) => PUT(new NextRequest(url, { method: "PUT", body: JSON.stringify({ fields, updatedAt }) }), params);
+    const first = await putAt(null, { watchdogErrorStorm: 7 });
+    expect(first.status).toBe(200);
+    const readAt = (await first.json()).data.updatedAt;
+    expect((await putAt(readAt, { watchdogErrorStorm: 8 })).status).toBe(200);
+    const stale = await putAt(readAt, { identityMap: {} });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error.code).toBe("CONFLICT");
+    expect((await putAt(null, { watchdogErrorStorm: 9 })).status).toBe(409);
+    expect(await field(await get(), "watchdogErrorStorm")).toEqual(expect.objectContaining({ value: 8 }));
+  });
+
+  it("lists every active user of the workspace for the mapping, however they sign in", async () => {
+    mocks.users.clear();
+    const row = { companyUuid: company, status: "active", deletedAt: null, name: null, username: null, email: null, localEmail: null };
+    mocks.directory = [
+      { ...row, uuid: "local", authType: "local", username: "ann", localEmail: "ann@example.com", passwordHash: "hash" },
+      { ...row, uuid: "oidc", authType: "oidc", name: "Olga", email: "olga@example.com" },
+      { ...row, uuid: "unnamed", authType: "oidc", name: "", email: "un@example.com" },
+      { ...row, uuid: "off", status: "disabled" }, { ...row, uuid: "gone", deletedAt: new Date() }, { ...row, uuid: "other", companyUuid: "other-company" },
+    ];
+    const list = () => GET_USERS(new NextRequest(`${url}/users`), params);
+    const res = await list();
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect((await res.json()).data).toEqual([
+      { uuid: "local", name: "ann", email: "ann@example.com" },
+      { uuid: "oidc", name: "Olga", email: "olga@example.com" },
+      { uuid: "unnamed", name: null, email: "un@example.com" },
+    ]);
+    mocks.getAuthContext.mockResolvedValue({ ...admin, workspaceAdmin: false });
+    expect((await list()).status).toBe(403);
+    mocks.getAuthContext.mockResolvedValue(admin);
+    mocks.served = "other-company";
+    expect((await list()).status).toBe(403);
+    mocks.getAuthContext.mockResolvedValue(null);
+    expect((await list()).status).toBe(401);
+  });
+
+  it("saves a mapping only to a user the list offers", async () => {
+    const row = { companyUuid: company, status: "active", deletedAt: null };
+    const [oidc, off, gone, other] = ["a", "b", "c", "d"].map(digit => `${digit.repeat(8)}-1111-4111-8111-111111111111`);
+    mocks.directory = [
+      { ...row, uuid: oidc, authType: "oidc" }, { ...row, uuid: off, status: "disabled" },
+      { ...row, uuid: gone, deletedAt: new Date() }, { ...row, uuid: other, companyUuid: "other-company" },
+    ];
+    for (const uuid of [off, gone, other]) {
+      const res = await put({ identityMap: { U0ABC123: uuid } });
+      expect(res.status).toBe(422);
+      expect((await res.json()).error.details.errors.identityMap).toContain("is not an active user in this workspace");
+    }
+    expect((await put({ identityMap: { U0ABC123: oidc } })).status).toBe(200);
+  });
+
+  it("does not echo a token pasted into the identity map", async () => {
+    const res = await put({ identityMap: { [BOT]: user } });
+    expect(res.status).toBe(422);
+    expect(await res.text()).not.toContain(BOT);
+    expect(await (await put({ identityMap: { [BOT]: 1 } })).text()).not.toContain(BOT);
+  });
+
+  it("reports the connection only from a fresh heartbeat of an enabled provider", async () => {
+    const connection = async () => (await (await get()).json()).data.connection;
+    mocks.connection = { inboundConnected: true, inboundUpdatedAt: new Date() };
+    expect(await connection()).toBe("disabled");
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    expect(await connection()).toBe("connected");
+    mocks.connection = { inboundConnected: true, inboundUpdatedAt: new Date(Date.now() - 60_000) };
+    expect(await connection()).toBe("disconnected");
+    mocks.connection = null;
+    expect(await connection()).toBe("disconnected");
   });
 });
 
@@ -272,10 +371,18 @@ describe("validation", () => {
     expect(slackSettings().watchdog.errorStormCount).toBe(5);
   });
 
-  it("rejects an unknown field", async () => {
-    const res = await put({ nope: 1 });
+  it("rejects an unknown field without echoing its name", async () => {
+    const res = await put({ [BOT]: "botToken" });
     expect(res.status).toBe(422);
-    expect((await res.json()).error.details.errors.nope).toBe("Unknown field");
+    const text = await res.text();
+    expect(JSON.parse(text).error.details.errors).toEqual({ fields: "Unknown field" });
+    expect(text).not.toContain(BOT);
+  });
+
+  it("rejects a token that is not a valid header value", async () => {
+    const res = await put({ botToken: `${BOT}\u0000` });
+    expect(res.status).toBe(422);
+    expect((await res.json()).error.details.errors.botToken).toBe("Bot tokens start with xoxb-");
   });
 
   it("requires tokens and an admin user while enabled, and a retry range that makes sense", async () => {

@@ -25,7 +25,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
     return {
       id: provider.id,
       displayName: provider.displayName,
-      capabilities: provider.capabilities,
+      capabilities: { ...provider.capabilities, listAssets: !!provider.listAssets },
       enabled,
       // Config holds admin-edited URLs only; it is shown to design admins.
       ...(canConfigure ? { config: stored?.config ?? {} } : {}),

@@ -317,6 +317,14 @@ describe("Slack-specific behavior", () => {
     expect(JSON.parse(post.metadata)).toEqual({ event_type: "chorus_post", event_payload: { agentUuid: "agent-1" } });
   });
 
+  it("sends an emoji icon when there is no image URL", async () => {
+    const { provider, calls } = slackFixture();
+    await provider.send({ destination: subscription, text: "hello", displayName: "Agent", iconEmoji: ":owl:" });
+    const post = Object.fromEntries(calls.at(-1)!.params);
+    expect(post).toMatchObject({ username: "Agent", icon_emoji: ":owl:" });
+    expect(post).not.toHaveProperty("icon_url");
+  });
+
   it("filters bot authors and the thread root from replay, with Slack file links preserved", async () => {
     const { provider, messages, calls } = slackFixture();
     messages.push(

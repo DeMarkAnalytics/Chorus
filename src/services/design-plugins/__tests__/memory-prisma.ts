@@ -10,11 +10,14 @@ function table(compound?: string[], relations: Relations = {}, onDelete?: (rows:
 
   function matches(row: Row, where: Row = {}): boolean {
     return Object.entries(where).every(([k, v]) => {
+      if (k === "OR") return v.some((condition: Row) => matches(row, condition));
+      if (v instanceof Date) return row[k]?.getTime() === v.getTime();
       if (relations[k]) {
         const parent = relations[k].table().all().find((p) => p.uuid === row[relations[k].key]);
         return !!parent && matches(parent, v);
       }
       if (v && typeof v === "object" && !(v instanceof Date)) {
+        if ("lt" in v) return row[k] != null && row[k] < v.lt;
         if ("in" in v) return v.in.includes(row[k]);
         if ("not" in v) return row[k] !== v.not;
       }
@@ -64,6 +67,11 @@ function table(compound?: string[], relations: Relations = {}, onDelete?: (rows:
       const found = rows.find((r) => matches(r, keyOf(where)));
       if (found) return Object.assign(found, update, { updatedAt: new Date() });
       return api.seed({ ...create });
+    },
+    async updateMany({ where, data }: { where: Row; data: Row }) {
+      const found = rows.filter((r) => matches(r, where));
+      for (const row of found) Object.assign(row, data);
+      return { count: found.length };
     },
     async deleteMany({ where }: { where: Row }) {
       const gone = rows.filter((r) => matches(r, where));
