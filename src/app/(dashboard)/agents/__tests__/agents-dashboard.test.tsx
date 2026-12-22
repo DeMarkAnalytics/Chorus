@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { customItems, initSnapshot } from "@/__test-utils__/inventory-fixture";
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -726,6 +727,13 @@ describe("Custom capabilities", () => {
     await chooseType("All capability types");
     expect(screen.getAllByTestId("agent-card")).toHaveLength(4);
     expect(screen.getAllByText(/Inventory unavailable/)).toHaveLength(2);
+  });
+
+  it("shows only custom items in the detail view", async () => {
+    const { visibleCapabilities } = await import("@/services/agent-capabilities.service");
+    renderLocalized(<CapabilityDetail snapshot={visibleCapabilities(initSnapshot)} />);
+    for (const { name } of customItems) expect(screen.getByText(name)).toBeVisible();
+    expect(screen.queryByText(/CronCreate|CronDelete|CronList|Read|Bash/)).toBeNull();
   });
 
   it("groups names and sources under the report time", () => {

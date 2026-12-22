@@ -84,3 +84,59 @@ it("keeps scoped plugins, rejects embedded credentials and skips escaping workfl
     { type: "skill", name: "task-management-workflow-for-project-maintainers", source: "builtin" },
   ]);
 });
+
+it("attributes installed skills including linked directories, plugin skills and MCP servers", async ({ onTestFinished }) => {
+  const cwd = await mkdtemp(join(tmpdir(), "skills-"));
+  onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+  const home = join(cwd, "home");
+  const skills = join(cwd, ".claude", "skills");
+  await mkdir(join(skills, "deploy"), { recursive: true });
+  await mkdir(join(home, ".claude", "skills", "audit"), { recursive: true });
+  await writeFile(join(skills, "deploy", "SKILL.md"), "# Deploy");
+  await writeFile(join(home, ".claude", "skills", "audit", "SKILL.md"), "# Audit");
+  await symlink(join(skills, "deploy"), join(skills, "linked"), "dir");
+  const report = await collectCapabilities({
+    ...frame, plugins: [{ name: "demo" }], skills: ["deploy", "audit", "linked", "demo:ship", "simplify"],
+  }, cwd, { HOME: home });
+  expect(report.items).toEqual(expect.arrayContaining([
+    { type: "skill", name: "deploy", source: "project.skills" },
+    { type: "skill", name: "audit", source: "user.skills" },
+    { type: "skill", name: "linked", source: "project.skills" },
+    { type: "skill", name: "demo:ship", source: "demo" },
+    { type: "skill", name: "simplify", source: "builtin" },
+    { type: "mcp_server", name: "docs", source: "claude.init" },
+  ]));
+});
+
+it("reserves builtin for shipped items even when a provider uses that name", async () => {
+  const report = await collectCapabilities({
+    ...frame, plugins: [{ name: "builtin" }], skills: ["builtin:ship"],
+    tools: ["Read", "mcp__builtin__lookup"],
+  }, ".", { HOME: "." });
+  expect(report.items).toEqual(expect.arrayContaining([
+    { type: "plugin", name: "builtin", source: "plugin:builtin" },
+    { type: "skill", name: "builtin:ship", source: "plugin:builtin" },
+    { type: "tool", name: "mcp__builtin__lookup", source: "mcp:builtin" },
+    { type: "tool", name: "Read", source: "builtin" },
+  ]));
+});
+
+it("recognizes ancestor project skills only within the nearest repository", async ({ onTestFinished }) => {
+  const root = await mkdtemp(join(tmpdir(), "nested-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  const repo = join(root, "repo");
+  const cwd = join(repo, "packages", "app");
+  await mkdir(cwd, { recursive: true });
+  await mkdir(join(repo, ".git"));
+  for (const [base, name] of [[repo, "deploy"], [root, "simplify"]]) {
+    const dir = join(base, ".claude", "skills", name);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "SKILL.md"), "# Skill");
+  }
+  await mkdir(join(repo, ".claude", "skills", "simplify"));
+  const report = await collectCapabilities({ ...frame, skills: ["deploy", "simplify"] }, cwd, { HOME: cwd });
+  expect(report.items.filter(item => item.type === "skill")).toEqual([
+    { type: "skill", name: "deploy", source: "project.skills" },
+    { type: "skill", name: "simplify", source: "builtin" },
+  ]);
+});

@@ -1,5 +1,5 @@
-import { readFile, readdir, lstat, realpath } from "node:fs/promises";
-import { basename, join, resolve, sep } from "node:path";
+import { readFile, readdir, lstat, realpath, stat } from "node:fs/promises";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { getAgentEnv } from "./agent-cli-config.mjs";
 
@@ -41,17 +41,20 @@ export async function collectCapabilities(init, cwd, env) {
     items.set(JSON.stringify([type, name, source]), { type, name, source });
   }
 
-  const plugins = list(init.plugins).filter(p => safe(p?.name));
-  for (const p of plugins) add("plugin", p.name, p.name);
+  // Keep the reserved source distinct from a provider whose literal name is "builtin".
+  const plugins = list(init.plugins).filter(p => safe(p?.name))
+    .map(p => ({ ...p, source: p.name === "builtin" ? "plugin:builtin" : p.name }));
+  for (const p of plugins) add("plugin", p.name, p.source);
   for (const server of list(init.mcp_servers)) {
     if (!safe(server?.name)) continue;
     const plugin = plugins.find(p => server.name.startsWith(`plugin:${p.name}:`));
     const scope = ["user", "local", "project", "managed"].includes(server.source) ? server.source : "claude.init";
-    add("mcp_server", server.name, plugin?.name ?? scope);
+    add("mcp_server", server.name, plugin?.source ?? scope);
   }
   for (const tool of init.tools) {
     if (!safe(tool)) continue;
-    add("tool", tool, tool.startsWith("mcp__") ? tool.split("__")[1] : "builtin");
+    const server = tool.startsWith("mcp__") ? tool.split("__")[1] : null;
+    add("tool", tool, server === "builtin" ? "mcp:builtin" : server ?? "builtin");
   }
 
   const config = resolve(cwd, getAgentEnv(env, "CLAUDE_CONFIG_DIR") ||
@@ -70,28 +73,48 @@ export async function collectCapabilities(init, cwd, env) {
   async function entries(dir) {
     try { return await readdir(dir, { withFileTypes: true }); } catch { return []; }
   }
+  // Claude also loads skills above cwd, through the nearest repository root.
+  // Do not collect settings or workflows from those directories.
+  const skillRoots = [...roots];
+  const ancestors = [];
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (await lstat(join(dir, ".git")).catch(() => null)) {
+      for (const parent of ancestors) {
+        const root = await containedPath(parent, ".claude");
+        if (root) skillRoots.push([root, "project"]);
+      }
+      break;
+    }
+    if (dirname(dir) === dir) break;
+    ancestors.push(dirname(dir));
+  }
   for (const [type, names, dir] of [["skill", init.skills, "skills"], ["subagent", init.agents, "agents"]]) {
     const local = new Map();
-    for (const [root, scope] of roots) {
+    const loaded = new Set(list(names));
+    for (const [root, scope] of type === "skill" ? skillRoots : roots) {
       const directory = await containedPath(root, dir);
       if (!directory) continue;
       for (const entry of await entries(directory)) {
-        if (type === "skill" && entry.isDirectory()) local.set(entry.name, scope + ".skills");
+        // Check metadata only, including linked installs. Empty folders can share a built-in name.
+        if (type === "skill" && loaded.has(entry.name) && (entry.isDirectory() || entry.isSymbolicLink())) {
+          const manifest = await stat(join(directory, entry.name, "SKILL.md")).catch(() => null);
+          if (manifest?.isFile()) local.set(entry.name, scope + ".skills");
+        }
         if (type === "subagent" && entry.isFile() && entry.name.endsWith(".md"))
           local.set(entry.name.slice(0, -3), scope + ".agents");
       }
     }
-    for (const name of list(names)) {
+    for (const name of loaded) {
       if (!safe(name)) continue;
       const plugin = plugins.find(p => name.startsWith(p.name + ":"));
-      add(type, name, plugin?.name ?? local.get(name) ?? "builtin");
+      add(type, name, plugin?.source ?? local.get(name) ?? "builtin");
     }
   }
 
   // Saved workflows are scripts, not the SDK's slash_commands or protocol capabilities.
   for (const p of plugins) {
     if (typeof p.path !== "string" || !p.path) continue;
-    roots.push([p.path, p.name, true]);
+    roots.push([p.path, p.source, true]);
   }
   for (const [root, scope, plugin] of roots) {
     const manifest = plugin ? await json(root, ".claude-plugin/plugin.json") : null;
