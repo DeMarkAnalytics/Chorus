@@ -8,6 +8,7 @@ import type { DropResult } from "@hello-pangea/dnd";
 const mocks = vi.hoisted(() => ({
   move: vi.fn(),
   fetchBoard: vi.fn(),
+  fetchWorkerCounts: vi.fn(async () => ({ success: false })),
   refetch: null as null | (() => Promise<void>),
   toastError: vi.fn(),
   detail: vi.fn(),
@@ -45,7 +46,7 @@ vi.mock("../actions", () => ({
   forceMoveTaskToColumnAction: vi.fn(),
   fetchBoardTasksAction: mocks.fetchBoard,
 }));
-vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: vi.fn(async () => ({ success: false })) }));
+vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: mocks.fetchWorkerCounts }));
 vi.mock("../task-detail-panel", () => ({
   TaskDetailPanel: ({ task }: { task: { title: string } }) => {
     mocks.detail(task);
@@ -230,6 +231,7 @@ describe("KanbanBoard — scoped Done window", () => {
       onPanelClose={vi.fn()}
     />);
     expect(mocks.fetchBoard).toHaveBeenCalledOnce();
+    expect(mocks.fetchWorkerCounts).toHaveBeenCalledWith("p", [task.uuid]);
     expect(screen.getByText(task.title)).toBeTruthy();
     expect(screen.getByText("2 older hidden")).toBeTruthy();
     await act(async () => { finishRead({ success: false }); });
@@ -286,6 +288,34 @@ describe("KanbanBoard — scoped Done window", () => {
     await act(async () => { finishRead({ success: false }); });
     expect(screen.getByRole("alert").textContent).toBe("common.genericError");
     expect(screen.queryByText(task.title)).toBeNull();
+  });
+
+  it("keeps the selected detail mounted while another in-scope board read fails", async () => {
+    const selected = { ...task, ideaUuid: "idea" };
+    const props = {
+      projectUuid: "p",
+      initialBoard: { tasks: [selected], hiddenDoneCount: 0, doneVisibleDays: 7 },
+      currentUserUuid: "u",
+      openQuestionTasks: new Set<string>(),
+      selectedTaskUuid: selected.uuid,
+      selectedListTask: selected,
+      onTaskSelect: vi.fn(),
+      onPanelClose: vi.fn(),
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true, json: async () => ({ data: { ...selected, project: { uuid: "p" } } }),
+    }));
+    let finishRead!: (result: { success: boolean }) => void;
+    mocks.fetchBoard.mockReturnValue(new Promise((resolve) => { finishRead = resolve; }));
+    const { rerender } = render(<KanbanBoard {...props} />);
+    const panel = screen.getByRole("complementary");
+
+    await act(async () => { rerender(<KanbanBoard {...props} scope={{ proposalUuids: [], ideaUuid: "idea" }} />); });
+    expect(screen.getByRole("status").textContent).toBe("tasks.loadingTasks");
+    expect(screen.getByRole("complementary")).toBe(panel);
+    await act(async () => { finishRead({ success: false }); });
+    expect(screen.getByRole("alert").textContent).toBe("common.genericError");
+    expect(screen.getByRole("complementary")).toBe(panel);
   });
 
 });

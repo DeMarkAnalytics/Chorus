@@ -150,6 +150,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     loadedScopeKey: initialScopeKey,
   });
   const [failedScopeKey, setFailedScopeKey] = useState<string | null>(null);
+  const [initialBadgeTasks] = useState(() => initialScopeMatches ? initialBoard.tasks : []);
   const [workerCounts, setWorkerCounts] = useState<Record<string, number>>({});
   const [forceDialogOpen, setForceDialogOpen] = useState(false);
   const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
@@ -161,14 +162,16 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
   // Discard superseded responses when a task event or scope change starts a newer read.
   const boardRequest = useRef(0);
+  const workerRequest = useRef(0);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
   const refreshWorkerCounts = useCallback(async (boardTasks: Task[], request: number) => {
+    const badgeRequest = ++workerRequest.current;
     const result = await getBoardWorkerCountsAction(projectUuid, boardTasks.map((task) => task.uuid));
-    if (request === boardRequest.current && result.success && result.data) {
+    if (mounted.current && request === boardRequest.current && badgeRequest === workerRequest.current && result.success && result.data) {
       setWorkerCounts(result.data);
     }
   }, [projectUuid]);
@@ -203,10 +206,10 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   }, [refetchTasks]);
 
   useEffect(() => {
-    if (initialBoard.tasks.length && boardRequest.current === 0) {
-      refreshWorkerCounts(initialBoard.tasks, 0);
+    if (initialBadgeTasks.length) {
+      refreshWorkerCounts(initialBadgeTasks, boardRequest.current);
     }
-  }, [initialBoard, refreshWorkerCounts]);
+  }, [initialBadgeTasks, refreshWorkerCounts]);
 
   const taskScope = useMemo(
     () => scope && { proposalUuids: new Set(scope.proposalUuids), ideaUuid: scope.ideaUuid },
@@ -391,17 +394,14 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     setForceDialogBlockers([]);
   };
 
-  if (loadedScopeKey !== scopeKey) {
-    const failed = failedScopeKey === scopeKey;
-    return (
-      <p role={failed ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">
-        {t(failed ? "common.genericError" : "tasks.loadingTasks")}
-      </p>
-    );
-  }
-
+  const scopeLoadFailed = failedScopeKey === scopeKey;
   return (
     <>
+    {loadedScopeKey !== scopeKey ? (
+      <p role={scopeLoadFailed ? "alert" : "status"} className="p-4 text-sm text-muted-foreground">
+        {t(scopeLoadFailed ? "common.genericError" : "tasks.loadingTasks")}
+      </p>
+    ) : (
     <DragDropContext onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <LayoutGroup>
       <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
@@ -637,6 +637,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       </div>
       </LayoutGroup>
     </DragDropContext>
+    )}
 
     {/* Task Detail Panel - View/Edit */}
     {selectedTask && (
