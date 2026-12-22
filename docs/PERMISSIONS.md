@@ -29,20 +29,28 @@ The UI offers four named presets and a Custom option. Counts include inherited g
 
 | Preset | Expanded Permissions | Count | Typical Use |
 |---|---|:---:|---|
-| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write` | 6 | Execute tasks and report work |
-| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` (includes `design:read`) | 6 | Edit designs and documents without task or proposal write access |
+| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write`, `design:read` | 7 | Execute tasks, report work and read designs |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `project:read`, `task:read`, `task:write`, `design:write` (includes `design:read`) | 9 | Edit designs and documents and work on design tasks, without proposal write access |
 | `pm_agent` | All six reads plus `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` | 11 | Draft proposals, assign work and preview designs |
 | `admin_agent` | All 18 permissions | 18 | Approve proposals, verify tasks and administer designs |
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Existing Developer, PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for Developer and PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
 Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
 The authoritative mapping lives in `src/lib/authz/presets.ts`.
 
 > ⚠️ `*:admin` permissions are **human-level**. They cover proposal approval, task verification, and entity deletion — actions that normally require a human reviewer. Grant them only to agents that intentionally automate approval workflows.
+
+### Actions only people can take
+
+No agent permission, including `*:admin`, allows these:
+
+- Changing a project's design settings (`requireDesign`, `designerAgentUuid`). A person needs the right to manage the project. The designer must be an agent with `design:write`, `task:write` and `document:write`.
+- Waiving a proposal's design, or undoing the waiver. A person needs editor access to the project, the same right as approving.
+- Changing an idea's "includes UI" mark after a person has set it.
 
 ### The `Custom` option
 
@@ -68,7 +76,7 @@ computeEffectivePermissions(
 
 The function returns the **union** of:
 
-1. Every preset named in `roles[]`, excluding the PM and Admin design defaults. Those defaults are persisted in `permissions[]` at assignment.
+1. Every preset named in `roles[]`, excluding the Developer, PM and Admin design defaults. Those defaults are persisted in `permissions[]` at assignment.
 2. Every entry in `customPermissions[]` that passes `isValidPermission` (invalid strings are silently dropped — see `src/lib/authz/permissions.ts`).
 
 Chorus then expands inherited design permissions. Legacy role names (`pm`, `developer`, `designer`, `admin`) are normalized to their `_agent` form and resolve to the same presets.
@@ -145,7 +153,7 @@ The `Agent` Prisma model carries two relevant columns:
 | Column | Type | Meaning |
 |---|---|---|
 | `roles` | `string[]` | **Preset selector** — one or more of `developer_agent` / `designer_agent` / `pm_agent` / `admin_agent`. The agent create and update REST routes accept only these canonical names. Effective permission checks also normalize stored aliases (`pm`, `developer`, `designer`, `admin`). |
-| `permissions` | `string[]` | **Stored grants** include custom permissions and explicitly assigned PM or Admin design defaults. Plain `resource:action` strings. Added in the 0.7.0 migration (`prisma/migrations/.../add_agent_permissions`). |
+| `permissions` | `string[]` | **Stored grants** include custom permissions and explicitly assigned Developer, PM or Admin design defaults. Plain `resource:action` strings. Added in the 0.7.0 migration (`prisma/migrations/.../add_agent_permissions`). |
 
 API Keys do not carry their own permission state — each key inherits its Agent's permissions at authentication time (`src/lib/api-key.ts` → `validateApiKey`). Rotating a key doesn't change permissions; editing the Agent does.
 

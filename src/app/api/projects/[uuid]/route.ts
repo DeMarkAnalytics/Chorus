@@ -11,6 +11,7 @@ import {
   getProject,
   updateProject,
   deleteProject,
+  type ProjectUpdateParams,
 } from "@/services/project.service";
 import {
   isProjectVisibility,
@@ -18,6 +19,7 @@ import {
   requireProjectOperation,
 } from "@/services/project-access.service";
 import { setVisibility } from "@/services/project-member.service";
+import { getProjectDesignSettings, resolveProjectDesignUpdate } from "@/services/design-plugins/project-design.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -45,6 +47,7 @@ export const GET = withErrorHandler(async (request: NextRequest, context: RouteC
     groupUuid: project.groupUuid,
     visibility: access.visibility,
     accessLevel: access.accessLevel,
+    ...(await getProjectDesignSettings(auth.companyUuid, uuid)),
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
     counts: {
@@ -80,9 +83,11 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
     description?: string;
     visibility?: unknown;
     confirmationToken?: string;
+    requireDesign?: unknown;
+    designerAgentUuid?: unknown;
   }>(request);
 
-  const updateData: { name?: string; description?: string | null } = {};
+  const updateData: ProjectUpdateParams = {};
 
   if (body.name !== undefined) {
     if (typeof body.name !== "string" || body.name.trim() === "") {
@@ -114,6 +119,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
   if (visibilityChange !== undefined) {
     await requireProjectOperation(auth, uuid, "change_visibility");
   }
+  Object.assign(updateData, await resolveProjectDesignUpdate(auth, uuid, body));
 
   let project: Awaited<ReturnType<typeof updateProject>> = null;
   if (visibilityChange === undefined) {
@@ -136,6 +142,7 @@ export const PATCH = withErrorHandler(async (request: NextRequest, context: Rout
     name: source.name,
     description: source.description,
     visibility,
+    ...(await getProjectDesignSettings(auth.companyUuid, uuid)),
     createdAt: source.createdAt.toISOString(),
     updatedAt: source.updatedAt.toISOString(),
   });

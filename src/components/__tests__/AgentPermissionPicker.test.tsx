@@ -161,7 +161,7 @@ describe("AgentPermissionPicker", () => {
     }
   });
 
-  it("developer preset checks exactly the 6 dev permissions", () => {
+  it("developer preset checks exactly the 7 dev permissions", () => {
     render(
       <Harness
         initial={{
@@ -170,9 +170,12 @@ describe("AgentPermissionPicker", () => {
         }}
       />,
     );
-    expect(checkedCount()).toBe(6);
+    expect(checkedCount()).toBe(7);
 
     // Spot-check the expected set.
+    expect(cellCheckbox("Design", "Read").getAttribute("data-state")).toBe(
+      "checked",
+    );
     expect(cellCheckbox("Idea", "Read").getAttribute("data-state")).toBe(
       "checked",
     );

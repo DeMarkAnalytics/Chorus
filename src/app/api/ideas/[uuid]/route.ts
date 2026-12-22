@@ -63,6 +63,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       content?: string;
       status?: string;
       isContainer?: boolean;
+      includesUi?: boolean | null;
     }>(request);
 
     // Build update data
@@ -71,6 +72,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       content?: string | null;
       status?: string;
       isContainer?: boolean;
+      includesUi?: boolean | null;
     } = {};
 
     // Title validation
@@ -106,6 +108,14 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     // Container flag (freely reversible; reuses idea:write, no cascade).
     if (body.isContainer !== undefined) {
       updateData.isContainer = body.isContainer;
+    }
+
+    // UI mark; the service refuses an agent changing a person's choice.
+    if (body.includesUi !== undefined) {
+      if (body.includesUi !== null && typeof body.includesUi !== "boolean") {
+        return errors.validationError({ includesUi: "includesUi must be a boolean or null" });
+      }
+      updateData.includesUi = body.includesUi;
     }
 
     const updated = await updateIdea(idea.uuid, auth.companyUuid, updateData, {

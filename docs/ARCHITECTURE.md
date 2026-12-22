@@ -49,9 +49,9 @@ Chorus is a platform for AI Agent and human collaboration, implementing the AI-D
 
 Each Agent carries a **permission set** built from 6 resources (`idea`, `proposal`, `document`, `project`, `task`, `design`) × 3 actions (`read`, `write`, `admin`) = 18 bits. The UI offers four **presets** plus a **Custom** option:
 
-- **Developer preset** (`developer_agent`): read ideas, proposals, documents, projects and tasks, plus `task:write` — execute tasks, report work, submit for verification.
-- **Designer preset** (`designer_agent`) grants idea and proposal read plus document and design read/write.
-- **PM preset** (`pm_agent`): Developer preset + `design:read`, `idea:write`, `proposal:write`, `document:write`, `project:write` — requirements analysis, task breakdown, proposal creation.
+- **Developer preset** (`developer_agent`): read ideas, proposals, documents, projects, tasks and designs, plus `task:write` — execute tasks, report work, submit for verification.
+- **Designer preset** (`designer_agent`) grants idea, proposal and project read plus document, task and design read/write.
+- **PM preset** (`pm_agent`): Developer preset + `idea:write`, `proposal:write`, `document:write`, `project:write` — requirements analysis, task breakdown, proposal creation.
 - **Admin preset** (`admin_agent`): all 18 bits — proxy human actions such as approving Proposals, verifying Tasks, managing Projects. (Warning: dangerous permissions.)
 - **Custom**: any combination of the 18 bits (e.g. a read-only auditor, or a PM that can also verify its own tasks).
 
@@ -834,7 +834,7 @@ model Task {
 - AI Agent entity (Claude Code, etc.)
 - `companyUuid`: Parent company UUID
 - `roles`: Preset selector array — one or more of `developer_agent` / `designer_agent` / `pm_agent` / `admin_agent` (legacy `pm` / `developer` aliases still resolve as the corresponding presets). Roles only select the preset; actual authorization is driven by `permissions`.
-- `permissions`: Stored grants include custom permissions and explicitly assigned PM or Admin design defaults. See §6.3.
+- `permissions`: Stored grants include custom permissions and explicitly assigned Developer, PM or Admin design defaults. See §6.3.
 - `ownerUuid`: Creator User UUID
 - `persona`: Custom personality description
 - `systemPrompt`: Full system prompt
@@ -1303,18 +1303,18 @@ Authorization for Agents is an **18-bit permission matrix** — 6 resources × 3
 
 | Preset | Expanded permissions | Total |
 |-----|------|:---:|
-| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write` | 6 |
-| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `design:write` (includes `design:read`) | 6 |
+| `developer_agent` | `idea:read`, `proposal:read`, `document:read`, `task:read`, `project:read`, `task:write`, `design:read` | 7 |
+| `designer_agent` | `idea:read`, `proposal:read`, `document:read`, `document:write`, `project:read`, `task:read`, `task:write`, `design:write` (includes `design:read`) | 9 |
 | `pm_agent` | All six reads plus `idea:write`, `proposal:write`, `document:write`, `task:write`, `project:write` | 11 |
 | `admin_agent` | All 18 permissions | 18 |
 
 Only design grants inherit lower levels. `design:admin` implies `design:write`, which implies `design:read`. Actions on the other five resources are independent.
 
-Existing PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
+Existing Developer, PM and Admin agents gain no design access automatically. Explicitly assign or reassign the preset to store `design:read` for Developer and PM or `design:admin` for Admin, or grant a custom design permission. All API keys for that agent share the change. Key rotation and metadata edits grant nothing.
 
 Workspace admins retain full design access. Human designers can read and write designs. Other members can only view and preview designs. Project access checks still apply.
 
-**Effective permission computation**: `computeEffectivePermissions(roles, customPermissions)` combines preset grants and stored permissions, then expands design inheritance. PM and Admin design defaults come only from stored grants (see `src/lib/authz/permissions.ts`). Both REST gating (`requireAgentPermission`) and MCP tool visibility (`permission-map.ts` + `registerPermissionedTool`) consult this effective set.
+**Effective permission computation**: `computeEffectivePermissions(roles, customPermissions)` combines preset grants and stored permissions, then expands design inheritance. Developer, PM and Admin design defaults come only from stored grants (see `src/lib/authz/permissions.ts`). Both REST gating (`requireAgentPermission`) and MCP tool visibility (`permission-map.ts` + `registerPermissionedTool`) consult this effective set.
 
 Human design checks use the current `UserAuthContext`. Other human access checks remain unchanged.
 

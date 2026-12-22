@@ -60,7 +60,7 @@ export async function getResearchEligibility(
     orderBy: { createdAt: "desc" },
   });
   const tasks = proposals.length ? await db.task.findMany({
-    where: { companyUuid, proposalUuid: { in: proposals.map((p) => p.uuid) } },
+    where: { companyUuid, isDesign: false, proposalUuid: { in: proposals.map((p) => p.uuid) } },
     select: { uuid: true, status: true, proposalUuid: true },
   }) : [];
   // Shared idea-task loader (same rule as the Tracker): latest approved / pending

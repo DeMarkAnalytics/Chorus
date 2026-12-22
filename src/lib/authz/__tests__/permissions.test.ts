@@ -24,14 +24,14 @@ describe("ALL_PERMISSIONS", () => {
 });
 
 describe("ROLE_PRESETS", () => {
-  it("grants designers only the five specified permissions", () => {
+  it("grants designers only the eight specified permissions", () => {
     expect(ROLE_PRESETS.designer_agent).toEqual([
-      "idea:read", "proposal:read", "document:read", "document:write", "design:write",
+      "idea:read", "proposal:read", "document:read", "document:write", "project:read", "task:read", "task:write", "design:write",
     ]);
   });
 
-  it("developer_agent has 6 permissions", () => {
-    expect(ROLE_PRESETS.developer_agent).toHaveLength(6);
+  it("developer_agent has 7 permissions", () => {
+    expect(ROLE_PRESETS.developer_agent).toHaveLength(7);
     expect(new Set(ROLE_PRESETS.developer_agent)).toEqual(
       new Set<Permission>([
         "idea:read",
@@ -40,6 +40,7 @@ describe("ROLE_PRESETS", () => {
         "project:read",
         "task:read",
         "task:write",
+        "design:read",
       ]),
     );
   });
@@ -90,8 +91,14 @@ describe("computeEffectivePermissions", () => {
   });
 
   it("returns developer_agent preset for ['developer_agent']", () => {
-    const result = computeEffectivePermissions(["developer_agent"], []);
+    const result = computeEffectivePermissions(["developer_agent"], assignedPermissions(["developer_agent"]));
     expect(result).toEqual(new Set(ROLE_PRESETS.developer_agent));
+  });
+
+  it.each(["developer", "developer_agent"])("gives %s design read only when the role is assigned", (role) => {
+    expect(assignedPermissions([role])).toEqual(["design:read"]);
+    expect(computeEffectivePermissions([role], []).has("design:read")).toBe(false);
+    expect(computeEffectivePermissions([role], ["design:read"]).has("design:read")).toBe(true);
   });
 
   it("returns admin_agent preset for ['admin_agent']", () => {
@@ -152,7 +159,7 @@ describe("computeEffectivePermissions", () => {
       ["task:read", "task:write"],
     );
     expect(result.size).toBe(6);
-    expect(result).toEqual(new Set(ROLE_PRESETS.developer_agent));
+    expect(result).toEqual(new Set(ROLE_PRESETS.developer_agent.filter((p) => p !== "design:read")));
   });
 
   it("ignores invalid permission strings in custom input", () => {
