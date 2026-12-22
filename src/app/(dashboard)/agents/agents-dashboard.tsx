@@ -13,7 +13,7 @@ import {
   type SortColumn,
 } from "./navigation";
 import { Input } from "@/components/ui/input";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Grid2X2, List } from "lucide-react";
@@ -254,6 +254,7 @@ export function AgentsDashboard({
   const { dashboard, status } = useAgentDashboard(canViewAgents, refreshSession);
   const searchParams = useSearchParams();
   const urlSearch = searchParams?.toString() ?? "";
+  const syncedSearch = useRef(urlSearch);
   const [listState, setListState] = useState(() => parseAgentListState(searchParams));
   const { query, type, sort } = listState;
   const forbidden = !checkingAccess && (!canViewAgents || status === "forbidden");
@@ -276,12 +277,31 @@ export function AgentsDashboard({
   }, []);
 
   useEffect(() => {
+    let canWriteUrl = true;
+
+    function restoreNavigatedFilters(params: URLSearchParams) {
+      const search = params.toString();
+      if (search === syncedSearch.current) return false;
+      syncedSearch.current = search;
+      // A bare sidebar link keeps the current filters. Explicit filters in a
+      // soft navigation take precedence over any pending edits from the old URL.
+      if (!["q", "type", "sort", "dir"].some(key => params.has(key))) return false;
+      canWriteUrl = false;
+      setListState(parseAgentListState(params));
+      return true;
+    }
+
+    const currentUrl = new URL(window.location.href);
+    if (currentUrl.pathname === "/agents" && restoreNavigatedFilters(currentUrl.searchParams)) return;
+
     function commitListUrl() {
+      if (!canWriteUrl) return;
       const url = new URL(window.location.href);
-      if (url.pathname !== "/agents") return;
+      if (url.pathname !== "/agents" || restoreNavigatedFilters(url.searchParams)) return;
       const params = agentListParams(listState, url.searchParams).toString();
       if (params !== url.searchParams.toString()) {
         url.search = params;
+        syncedSearch.current = params;
         window.history.replaceState(null, "", url);
       }
     }
@@ -300,7 +320,10 @@ export function AgentsDashboard({
     function readHistoryEntry() {
       window.clearTimeout(timer);
       if (window.location.pathname === "/agents") {
-        setListState(parseAgentListState(new URLSearchParams(window.location.search)));
+        const params = new URLSearchParams(window.location.search);
+        syncedSearch.current = params.toString();
+        canWriteUrl = false;
+        setListState(parseAgentListState(params));
       }
     }
 

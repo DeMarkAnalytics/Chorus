@@ -785,6 +785,43 @@ describe("Custom capabilities", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("triage");
   });
 
+  it("adopts explicit filters on a same-page router navigation without popstate", async () => {
+    observedSearch.value = "q=tri&type=skill";
+    window.history.replaceState(null, "", `/agents?${observedSearch.value}`);
+    vi.mocked(authFetch).mockResolvedValueOnce(response([
+      { ...AGENTS[0], capabilities: [...items] },
+      { ...AGENTS[1], capabilities: [...items] },
+    ]));
+    const tree = () => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <AgentsDashboard canViewAgents />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(tree());
+    await screen.findByRole("table");
+    expect(screen.getByRole("searchbox")).toHaveValue("tri");
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "tria" } });
+    // App Router navigation changes the query without dispatching popstate.
+    observedSearch.value = "q=cap&type=tool&sort=name&dir=descending";
+    act(() => {
+      window.history.pushState(null, "", `/agents?${observedSearch.value}`);
+      // Two flushes may reach the old effect before its restored state commits.
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    rerender(tree());
+
+    expect(window.location.search).toBe(`?${observedSearch.value}`);
+    expect(screen.getByRole("searchbox")).toHaveValue("cap");
+    expect(screen.getByRole("combobox", { name: "All capability types" })).toHaveTextContent("Tools");
+    expect(rowNames()).toEqual(["Zoe", "Abe"]);
+    expect(screen.getByRole("link", { name: "Abe" })).toHaveAttribute(
+      "href",
+      "/agents/Abe?from=agents&q=cap&type=tool&sort=name&dir=descending",
+    );
+  });
+
   it("mirrors its retained filter state back to the URL when the sidebar opens bare Agents", async () => {
     observedSearch.value = "q=tri&type=skill&sort=name";
     window.history.replaceState(null, "", `/agents?${observedSearch.value}`);
