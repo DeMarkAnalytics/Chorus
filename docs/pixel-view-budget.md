@@ -14,7 +14,7 @@ The production builds at `18d46d64` emitted 1,073,964 B gzip for the project das
 
 The prop PNGs account for 2,660,536 B at DPR 1 and 8,595,286 B at DPR 2. The character PNGs total 1,067,429 B. The two manifests total 75,380 B uncompressed.
 
-The prop loader currently preloads both scales. A cold load requests 12,323,251 B of PNGs, exceeding the single-scale cap at either DPR. Loading only the selected scale would save 8,595,286 B at DPR 1 and 2,660,536 B at DPR 2. The loader needs to select frames by DPR and load the new scale if DPR changes.
+The prop loader currently preloads both scales. A cold load requests 12,323,251 B of PNGs, exceeding the single-scale cap at either DPR. Loading only the selected scale would save 8,595,286 B at DPR 1 and 2,660,536 B at DPR 2. The loader needs to select frames by DPR and load the new scale if DPR changes. See the [DPR-aware furniture loader task](http://aluminum-falcon:8637/projects/f6945dee-bc31-4be5-96d7-d9d68237e6c5/tasks/0f594d1e-adfc-467c-8d94-bae8b4b26aab).
 
 ## Reproduce the byte measurements
 
@@ -31,13 +31,13 @@ The script sums the unique JavaScript chunks in the Next.js build manifest for t
 
 ## 20-agent frame rate
 
-The qa3 FPS check is pending. The Chorus staging build on port 8638 serves both manifests from `18d46d64`. Chrome 156.0.8078.47 on this devbox reported ANGLE SwiftShader and software-only Canvas 2D through DevTools SystemInfo. The check requires an authenticated workspace with 20 test agents. Record the browser renderer and FPS at both DPRs.
+**Hardware FPS verification is pending BillW.** The rollout task called this a qa3 check. The target deployment is Chorus staging on port 8638. The hardware run needs an authenticated workspace with 20 test agents. Record the renderer, idle FPS, and walking FPS at each DPR against the 60 and 30 FPS targets.
 
-Marvin's 20-agent software-rendering run used a local production build at `12885ebd`, headless Chrome 156 with SwiftShader, and an 860 × 484 CSS px canvas. Host load averaged 69–124 on 32 cores. The harness counted browser `requestAnimationFrame` intervals over 10 seconds per phase. Agents played their activity loops during idle and changed zones every 3.5 seconds during walking. See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/238d7a5966793272ca35da093c80e71a7d666879/evidence/iso-verify-20).
+Marvin's 20-agent software-rendering run used a local production build at `12885ebd`, headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero), and an 860 × 484 CSS px canvas. Host load averaged 69–124 on 32 cores. The harness counted browser `requestAnimationFrame` intervals over 10 seconds per phase. Agents played their activity loops during idle and changed zones every 3.5 seconds during walking. See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/238d7a5966793272ca35da093c80e71a7d666879/evidence/iso-verify-20).
 
-| DPR | Idle FPS (target ≥ 60) | Walking FPS (target ≥ 30) |
+| DPR | Software idle FPS (target ≥ 60) | Software walking FPS (target ≥ 30) |
 | --- | --- | --- |
 | 1 | 49.4–58.8, all runs fail | 28.4–51.2, two pass and one fails |
 | 2 | 28.7–46.4, all runs fail | 15.6–27.1, all runs fail |
 
-The ranges include run A, whose values are recorded in `RESULTS.md`. Its raw files were overwritten by run B. The table describes performance on this software renderer under the measured host load. GPU-backed qa3 results are still needed.
+The ranges include run A, whose values are recorded in `RESULTS.md`. Its raw files were overwritten by run B. The table describes performance on this software renderer under the measured host load.
