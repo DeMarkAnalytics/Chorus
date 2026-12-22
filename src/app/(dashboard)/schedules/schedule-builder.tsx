@@ -30,7 +30,7 @@ const FIELDS: CronFieldName[] = ["minute", "hour", "dayOfMonth", "month", "dayOf
 
 const GRID: Record<CronFieldName, string> = {
   minute: "grid-cols-10",
-  hour: "grid-cols-8 sm:grid-cols-12",
+  hour: "grid-cols-6 max-w-64",
   dayOfMonth: "grid-cols-7",
   month: "grid-cols-4 sm:grid-cols-6",
   dayOfWeek: "grid-cols-4 sm:grid-cols-7",
@@ -138,8 +138,7 @@ function ValueGrid({ field, values, single = false, onChange }: {
     <ToggleGroup {...selection} onValueChange={select} aria-label={t(`fields.${field}`)}
       spacing={1} variant="outline" className={`grid ${GRID[field]} w-full`}>
       {FIELD_VALUES[field].map((value) => (
-        <ToggleGroupItem key={value} value={String(value)}
-          className={`${field === "hour" ? "h-6 px-0.5" : "h-7 px-1"} text-xs tabular-nums ${SELECTED}`}>
+        <ToggleGroupItem key={value} value={String(value)} className={`h-7 px-1 text-xs tabular-nums ${SELECTED}`}>
           {valueLabel(field, value)}
         </ToggleGroupItem>
       ))}

@@ -166,10 +166,10 @@ describe("Hour grid", () => {
     );
   });
 
-  it("keeps the compact 8 and 12 column layout", () => {
+  it("lays the hours out as a compact 6 by 4 grid", () => {
     renderBuilder("custom");
-    expect(grid("hour")).toHaveClass("grid-cols-8", "sm:grid-cols-12");
-    expect(within(grid("hour")).getByRole("button", { name: "00" })).toHaveClass("h-6");
+    expect(grid("hour")).toHaveClass("grid-cols-6", "max-w-64");
+    expect(within(grid("hour")).getAllByRole("button")).toHaveLength(24);
   });
 
   it("toggles with the keyboard", async () => {
