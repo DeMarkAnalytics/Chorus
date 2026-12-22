@@ -38,33 +38,33 @@ export const DEFAULT_WATCHDOG: WatchdogThresholds = {
   shortSessionLimit: 3,
 };
 
-const field = (key: string, type: ConfigField["type"], extra: Partial<ConfigField> = {}): ConfigField => ({
-  key, type, labelKey: `integrations.slack.${key}.label`, helpKey: `integrations.slack.${key}.help`, ...extra,
+const field = (section: string, key: string, type: ConfigField["type"], extra: Partial<ConfigField> = {}): ConfigField => ({
+  key, type, section: `integrations.slack.sections.${section}`, labelKey: `integrations.slack.${key}.label`, helpKey: `integrations.slack.${key}.help`, ...extra,
 });
 
 export const SLACK_FIELDS: ConfigField[] = [
-  field("enabled", "bool", { default: false, envVar: "EXTERNAL_COMMS_SLACK_ENABLED" }),
-  field("adminUserId", "string", { envVar: "EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", pattern: /^[UW][A-Z0-9]+$/, patternHint: "Use a Slack member ID such as U0123ABCD" }),
-  field("defaultDmEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", pattern: ENTITY, patternHint: entityHint }),
-  field("opsEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_OPS_ENTITY", pattern: ENTITY, patternHint: entityHint }),
+  field("general", "enabled", "bool", { default: false, envVar: "EXTERNAL_COMMS_SLACK_ENABLED" }),
+  field("general", "adminUserId", "string", { envVar: "EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", pattern: /^[UW][A-Z0-9]+$/, patternHint: "Use a Slack member ID such as U0123ABCD" }),
+  field("general", "defaultDmEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", pattern: ENTITY, patternHint: entityHint }),
+  field("general", "opsEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_OPS_ENTITY", pattern: ENTITY, patternHint: entityHint }),
   // Env is in days (EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS); the value is milliseconds.
-  field("subscriptionWindow", "duration", {
+  field("watchdog", "subscriptionWindow", "duration", {
     default: DEFAULT_SUBSCRIPTION_WINDOW_MS, min: 60 * 60 * 1_000, max: 365 * DAY_MS,
     envVar: "EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS", fromEnv: raw => Number(raw) * DAY_MS,
   }),
-  field("watchdogErrorWindow", "duration", { default: DEFAULT_WATCHDOG.errorWindowMs, min: 10_000, max: 3_600_000 }),
-  field("watchdogErrorStorm", "number", { default: DEFAULT_WATCHDOG.errorStormCount, min: 1, max: 1_000, integer: true }),
-  field("watchdogShortSession", "duration", { default: DEFAULT_WATCHDOG.shortSessionMs, min: 1_000, max: 600_000 }),
-  field("watchdogShortSessionLimit", "number", { default: DEFAULT_WATCHDOG.shortSessionLimit, min: 1, max: 100, integer: true }),
-  field("watchdogRetryMin", "duration", { default: DEFAULT_WATCHDOG.retryMinMs, min: 1_000, max: 600_000 }),
-  field("watchdogRetryMax", "duration", { default: DEFAULT_WATCHDOG.retryMaxMs, min: 1_000, max: 3_600_000 }),
+  field("watchdog", "watchdogErrorWindow", "duration", { default: DEFAULT_WATCHDOG.errorWindowMs, min: 10_000, max: 3_600_000 }),
+  field("watchdog", "watchdogErrorStorm", "number", { default: DEFAULT_WATCHDOG.errorStormCount, min: 1, max: 1_000, integer: true }),
+  field("watchdog", "watchdogShortSession", "duration", { default: DEFAULT_WATCHDOG.shortSessionMs, min: 1_000, max: 600_000 }),
+  field("watchdog", "watchdogShortSessionLimit", "number", { default: DEFAULT_WATCHDOG.shortSessionLimit, min: 1, max: 100, integer: true }),
+  field("watchdog", "watchdogRetryMin", "duration", { default: DEFAULT_WATCHDOG.retryMinMs, min: 1_000, max: 600_000 }),
+  field("watchdog", "watchdogRetryMax", "duration", { default: DEFAULT_WATCHDOG.retryMaxMs, min: 1_000, max: 3_600_000 }),
   // Slack member ID -> Chorus user UUID. Backed by ExternalUserIdentity.
-  field("identityMap", "map", {
-    table: true, default: {},
+  field("identity", "identityMap", "map", {
+    table: true, default: {}, mapValue: "user",
     keyPattern: /^[UW][A-Z0-9]{2,32}$/, valuePattern: new RegExp(`^${UUID}$`, "i"),
   }),
-  field("appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-\S+$/, patternHint: "App-level tokens start with xapp-" }),
-  field("botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-\S+$/, patternHint: "Bot tokens start with xoxb-" }),
+  field("tokens", "botToken", "secret", { envVar: "SLACK_BOT_TOKEN", pattern: /^xoxb-\S+$/, patternHint: "Bot tokens start with xoxb-" }),
+  field("tokens", "appToken", "secret", { envVar: "SLACK_APP_TOKEN", pattern: /^xapp-\S+$/, patternHint: "App-level tokens start with xapp-" }),
 ];
 
 function validateSlack(values: Record<string, unknown>): FieldErrors {

@@ -3161,5 +3161,196 @@
       "timeout": "设计工具响应超时。",
       "upstream": "设计工具返回了错误，请稍后重试。"
     }
+  },
+  "integrations": {
+    "title": "集成",
+    "navLabel": "集成",
+    "subtitle": "配置外部通信提供方。由环境变量设置的字段在此为只读。",
+    "manage": "管理集成",
+    "manageDesc": "将 Chorus 连接到 Slack。仅工作区管理员可见。",
+    "breadcrumbSettings": "Chorus / 设置",
+    "backToSettings": "返回设置",
+    "denied": "只有工作区管理员可以查看和更改集成。如需访问，请联系工作区管理员。",
+    "loading": "正在加载集成…",
+    "loadFailed": "无法加载集成设置，请重试。",
+    "retry": "重试",
+    "configure": "配置 →",
+    "noSchema": "尚未声明配置架构",
+    "notAvailable": "不可用",
+    "notInstalled": "未安装",
+    "connection": {
+      "connected": "已连接 · Socket Mode",
+      "connectedEnv": "已连接 · 环境变量令牌",
+      "disconnected": "未连接",
+      "disabled": "已停用"
+    },
+    "formLabel": "{name} 设置",
+    "hotReload": "保存后立即生效，无需重启（热重载）。",
+    "envOverride": "环境变量覆盖",
+    "envOverrideNamed": "环境变量覆盖 · {name}",
+    "source": {
+      "env": "环境变量",
+      "stored": "已保存",
+      "default": "默认"
+    },
+    "units": {
+      "duration": "时长",
+      "number": "数字"
+    },
+    "on": "开启",
+    "off": "关闭",
+    "onByEnv": "开启 — 由环境变量设置，如需更改请修改该变量",
+    "offByEnv": "关闭 — 由环境变量设置，如需更改请修改该变量",
+    "setByEnv": "由环境变量设置",
+    "unsetEnv": "此处只读。取消设置 {name} 后即可在 Chorus 中管理。",
+    "tokenSet": "令牌已设置 — 永不显示",
+    "tokenNotSet": "未设置",
+    "storedEncrypted": "已保存 · 已加密",
+    "replace": "替换",
+    "setToken": "设置令牌",
+    "replaceNamed": "替换{label}",
+    "setNamed": "设置{label}",
+    "replacing": "{label} — 替换中",
+    "savedEncrypted": "使用 CHORUS_SECRETS_KEY 加密保存（AES-256-GCM）。",
+    "secretsDisabledTitle": "令牌字段已禁用",
+    "secretsDisabled": "CHORUS_SECRETS_KEY 未设置或不是有效密钥，因此 Chorus 无法加密令牌，也不会以明文保存。请在服务器上设置 CHORUS_SECRETS_KEY 并重启。由环境变量提供的令牌仍可正常使用。",
+    "rowLabel": "{label}，第 {row} 行",
+    "removeRow": "移除映射 {row}",
+    "addMapping": "添加映射",
+    "selectUser": "选择用户…",
+    "loadingUsers": "正在加载用户…",
+    "lastSaved": "上次保存：{date}",
+    "lastSavedBy": "{name} 于 {date} 保存",
+    "neverSaved": "尚未保存任何设置",
+    "discard": "放弃更改",
+    "saveChanges": "保存更改",
+    "saving": "正在保存…",
+    "saved": "设置已保存",
+    "notSaved": "未保存",
+    "notSavedFields": "未保存 — {count} 个字段无效",
+    "stillRunning": "{name} 仍在使用之前的配置运行。",
+    "stillRunningFix": "{name} 仍在使用之前的配置运行。请修正标出的 {count} 个字段后重新保存。",
+    "saveFailed": "无法保存设置，请重试。",
+    "localErrors": {
+      "duration": "请输入时长，例如 30s、10m、12h 或 14d。",
+      "number": "请输入数字。",
+      "between": "必须介于 {min} 和 {max} 之间。",
+      "mapIncomplete": "请填写每行的两列，或移除该行。",
+      "mapDuplicate": "{key} 重复出现。",
+      "secretEmpty": "请粘贴令牌，或取消以保留当前令牌。"
+    },
+    "serverErrors": {
+      "required": "启用 Slack 时必填",
+      "retryOrder": "不得小于最小重试延迟",
+      "slackMember": "请使用 Slack 成员 ID，例如 U0123ABCD",
+      "entityFormat": "请使用 task:'<uuid>' 或 idea:'<uuid>'",
+      "entityMissing": "此工作区中没有该任务或想法",
+      "appTokenFormat": "应用级令牌以 xapp- 开头",
+      "botTokenFormat": "机器人令牌以 xoxb- 开头",
+      "appTokenRejected": "Slack 拒绝了应用令牌",
+      "botTokenRejected": "Slack 拒绝了机器人令牌",
+      "slackUnreachable": "无法连接 Slack 以验证令牌",
+      "userMappedTwice": "每个用户只能映射到一个 Slack ID",
+      "userInactive": "用户 {value} 不是此工作区的活跃用户",
+      "invalidKey": "无效的键：{value}",
+      "invalidValue": "{value} 的值无效",
+      "tooLong": "最多 {value} 个字符",
+      "wholeNumber": "必须为整数",
+      "secretsKey": "CHORUS_SECRETS_KEY 未设置",
+      "envSet": "由环境变量 {value} 设置；请在部署环境中更改",
+      "conflict": "保存时配置已被更改；请刷新后重试"
+    },
+    "teams": {
+      "name": "Microsoft Teams"
+    },
+    "email": {
+      "name": "邮件 (SMTP)"
+    },
+    "slack": {
+      "name": "Slack",
+      "description": "私信、运维告警、话题订阅",
+      "unavailable": "Slack 对此工作区不可用。如果此服务器承载多个工作区，运维人员必须将 EXTERNAL_COMMS_SLACK_COMPANY_UUID 设置为拥有 Slack 的工作区的 UUID 并重启。",
+      "sections": {
+        "general": {
+          "help": "Slack 消息和告警的接收对象",
+          "title": "常规"
+        },
+        "watchdog": {
+          "help": "时长支持 s、m、h、d",
+          "title": "订阅与看门狗"
+        },
+        "identity": {
+          "help": "Slack 用户 ID → Chorus 用户",
+          "title": "身份映射"
+        },
+        "tokens": {
+          "help": "机密字段：只写，静态加密",
+          "title": "令牌"
+        }
+      },
+      "enabled": {
+        "label": "启用",
+        "help": "开启或关闭 Slack 提供方。"
+      },
+      "adminUserId": {
+        "label": "管理员 Slack 用户",
+        "help": "由 Chorus 转发私信的管理员的 Slack 成员 ID。启用 Slack 时必填。",
+        "placeholder": "U0123ABCD"
+      },
+      "defaultDmEntity": {
+        "label": "默认私信实体",
+        "help": "接收未指定对象的私信的任务或想法。",
+        "placeholder": "task:'<uuid>'"
+      },
+      "opsEntity": {
+        "label": "运维实体",
+        "help": "接收健康状况和看门狗告警的任务或想法。默认使用私信实体。",
+        "placeholder": "idea:'<uuid>'"
+      },
+      "subscriptionWindow": {
+        "label": "订阅时长",
+        "help": "话题静默超过此时长后自动退订。"
+      },
+      "watchdogErrorWindow": {
+        "label": "错误统计窗口",
+        "help": "在此时间段内统计连接错误。"
+      },
+      "watchdogErrorStorm": {
+        "label": "触发重建的错误数",
+        "help": "窗口内达到此错误数时重建连接。"
+      },
+      "watchdogShortSession": {
+        "label": "短会话",
+        "help": "早于此时长结束的连接视为短会话。"
+      },
+      "watchdogShortSessionLimit": {
+        "label": "触发重建的短会话数",
+        "help": "连续出现此数量的短会话时重建连接。"
+      },
+      "watchdogRetryMin": {
+        "label": "最小重试延迟",
+        "help": "首次重连前的等待时间。"
+      },
+      "watchdogRetryMax": {
+        "label": "最大重试延迟",
+        "help": "两次重连之间的最长等待时间。"
+      },
+      "identityMap": {
+        "label": "用户映射",
+        "help": "来自已映射 Slack 用户的消息归属于对应的 Chorus 用户。",
+        "keyLabel": "Slack 用户 ID",
+        "valueLabel": "Chorus 用户"
+      },
+      "botToken": {
+        "label": "机器人令牌",
+        "help": "只写。粘贴新令牌即可替换；已保存的值永不返回。",
+        "placeholder": "xoxb-…  粘贴新令牌"
+      },
+      "appToken": {
+        "label": "应用级令牌",
+        "help": "只写。粘贴新令牌即可替换；已保存的值永不返回。",
+        "placeholder": "xapp-…  粘贴新令牌"
+      }
+    }
   }
 }

@@ -129,6 +129,16 @@ export async function recordSlackOutbound({ at, ok }: { at: Date; ok: boolean })
   `;
 }
 
+type InboundRow = { inboundUpdatedAt: Date | null; inboundConnected: boolean } | null;
+
+function isInboundStale(health: InboundRow, now = Date.now()): boolean {
+  return !!health?.inboundUpdatedAt && now - +health.inboundUpdatedAt >= 3 * HEALTH_HEARTBEAT_MS;
+}
+
+export function isInboundConnected(health: InboundRow): boolean {
+  return !isInboundStale(health) && (health?.inboundConnected ?? false);
+}
+
 export async function getSlackHealth(auth: AgentAuthContext) {
   if (!slackSettings().enabled) {
     return { error: "Slack external communications is disabled." };
@@ -140,7 +150,7 @@ export async function getSlackHealth(auth: AgentAuthContext) {
   }
   const health = await prisma.externalConnectionLock.findUnique({ where: { provider: "slack" } });
   const now = Date.now();
-  const stale = health?.inboundUpdatedAt && now - +health.inboundUpdatedAt >= 3 * HEALTH_HEARTBEAT_MS;
+  const stale = isInboundStale(health, now);
   return {
     provider: "slack",
     inbound: {

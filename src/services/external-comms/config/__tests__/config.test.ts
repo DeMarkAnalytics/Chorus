@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   companies: [] as { uuid: string }[],
   served: undefined as string | undefined,
   targets: new Set<string>(),
+  connection: null as { inboundConnected: boolean; inboundUpdatedAt: Date | null } | null,
 }));
 
 vi.mock("@/lib/auth", () => ({ getAuthContext: mocks.getAuthContext }));
@@ -51,7 +52,10 @@ vi.mock("@/lib/prisma", () => {
       create: async ({ data }: { data: (typeof mocks.identities)[number] }) => { mocks.identities.push(data); },
     },
     company: { findMany: async () => mocks.companies },
+    externalConnectionLock: { findUnique: async () => mocks.connection },
     user: {
+      findFirst: async ({ where }: { where: { uuid: string; companyUuid: string } }) =>
+        where.uuid === "admin-1" && where.companyUuid === company ? { name: null, email: "admin@example.com" } : null,
       findMany: async ({ where }: { where: { uuid: { in: string[] } } }) => where.uuid.in.filter(uuid => mocks.users.has(uuid)).map(uuid => ({ uuid })),
     },
   };
@@ -94,6 +98,7 @@ beforeEach(() => {
   mocks.companies = [{ uuid: company }];
   mocks.served = undefined;
   mocks.targets = new Set();
+  mocks.connection = null;
   resetSlackSettings();
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
@@ -104,6 +109,34 @@ describe("schema", () => {
       "enabled", "defaultDmEntity", "opsEntity", "subscriptionWindow", "watchdogErrorWindow", "watchdogErrorStorm",
       "watchdogShortSession", "watchdogShortSessionLimit", "watchdogRetryMin", "watchdogRetryMax", "identityMap", "appToken", "botToken",
     ]));
+  });
+});
+
+describe("view metadata", () => {
+  it("carries what the settings page needs to render each field", async () => {
+    const view = (await (await get()).json()).data;
+    expect(view.fields.every((f: { section?: string }) => f.section?.startsWith("integrations.slack.sections."))).toBe(true);
+    const byKey = (key: string) => view.fields.find((f: { key: string }) => f.key === key);
+    expect(byKey("appToken")).toEqual(expect.objectContaining({ envVar: "SLACK_APP_TOKEN" }));
+    expect(byKey("watchdogErrorStorm")).toEqual(expect.objectContaining({ min: 1, max: 1_000 }));
+    expect(byKey("identityMap")).toEqual(expect.objectContaining({ mapValue: "user" }));
+  });
+
+  it("names who saved last, and nobody before the first save", async () => {
+    expect((await (await get()).json()).data.updatedByName).toBeNull();
+    expect((await (await put({ watchdogErrorStorm: 7 })).json()).data.updatedByName).toBe("admin@example.com");
+  });
+
+  it("reports the connection only from a fresh heartbeat of an enabled provider", async () => {
+    const connection = async () => (await (await get()).json()).data.connection;
+    mocks.connection = { inboundConnected: true, inboundUpdatedAt: new Date() };
+    expect(await connection()).toBe("disabled");
+    vi.stubEnv("EXTERNAL_COMMS_SLACK_ENABLED", "true");
+    expect(await connection()).toBe("connected");
+    mocks.connection = { inboundConnected: true, inboundUpdatedAt: new Date(Date.now() - 60_000) };
+    expect(await connection()).toBe("disconnected");
+    mocks.connection = null;
+    expect(await connection()).toBe("disconnected");
   });
 });
 

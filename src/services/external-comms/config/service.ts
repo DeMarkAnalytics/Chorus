@@ -10,12 +10,12 @@ import {
   type FieldErrors, type FieldView, type ProviderConfigDeclaration, type ResolvedField, type StoredConfig,
 } from "./schema";
 import { SLACK_DECLARATION, slackSettingsFromValues } from "./slack-config";
-import { slackBoundCompany, slackCheckWrites } from "./slack-bindings";
+import { slackBoundCompany, slackCheckWrites, slackIsConnected } from "./slack-bindings";
 import { slackIdentityTable } from "./slack-identity";
 
 const log = logger.child({ module: "external-comms.config" });
 const declarations = new Map<string, ProviderConfigDeclaration>([
-  ["slack", { ...SLACK_DECLARATION, tables: { identityMap: slackIdentityTable }, boundCompany: slackBoundCompany, checkWrites: slackCheckWrites }],
+  ["slack", { ...SLACK_DECLARATION, tables: { identityMap: slackIdentityTable }, boundCompany: slackBoundCompany, checkWrites: slackCheckWrites, isConnected: slackIsConnected }],
 ]);
 const queues = new Map<string, Promise<unknown>>();
 
@@ -24,6 +24,8 @@ export interface ProviderConfigView {
   secretsWritable: boolean;
   fields: FieldView[];
   updatedAt: string | null;
+  updatedByName: string | null;
+  connection: "connected" | "disconnected" | "disabled";
 }
 
 type Row = { provider: string; companyUuid: string; values: unknown; secrets: unknown; updatedByUuid: string; updatedAt: Date };
@@ -105,7 +107,19 @@ export async function getProviderConfigView(auth: AuthContext, provider: string)
     secretsWritable: getSecretBoxStatus(CHORUS_SECRETS_KEY_ENV).available,
     fields: resolved.map(toFieldView),
     updatedAt: own?.updatedAt.toISOString() ?? null,
+    updatedByName: own ? await userName(auth.companyUuid, own.updatedByUuid) : null,
+    connection: await connectionState(decl, resolved),
   };
+}
+
+async function userName(companyUuid: string, uuid: string): Promise<string | null> {
+  const user = await prisma.user.findFirst({ where: { uuid, companyUuid }, select: { name: true, email: true } });
+  return user?.name ?? user?.email ?? null;
+}
+
+async function connectionState(decl: ProviderConfigDeclaration, resolved: ResolvedField[]): Promise<ProviderConfigView["connection"]> {
+  if (effectiveValues(resolved).enabled !== true) return "disabled";
+  return await decl.isConnected?.(prisma) ? "connected" : "disconnected";
 }
 
 function failure(status: number, code: string, message: string, errors: FieldErrors): ApiError {

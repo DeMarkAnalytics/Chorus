@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import { IntegrationsSettingsCard } from "@/components/workspace-users-navigation";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -307,6 +308,8 @@ export default function SettingsPage() {
           </Button>
         </CardContent>
       </Card>
+
+      <IntegrationsSettingsCard />
 
       {/* Language Section */}
       <div className="mb-8 space-y-4">

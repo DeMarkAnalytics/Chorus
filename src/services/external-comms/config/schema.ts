@@ -6,6 +6,10 @@ export interface ConfigField {
   type: FieldType;
   labelKey: string;
   helpKey: string;
+  // i18n key stem of the form section the UI groups this field under.
+  section?: string;
+  // What a map's values identify, so the UI can offer a picker.
+  mapValue?: "user";
   default?: unknown;
   // Env var that overrides the stored value; `fromEnv` converts its text (default: by `type`).
   envVar?: string;
@@ -91,6 +95,8 @@ export interface ProviderConfigDeclaration {
   tables?: Record<string, TableField>;
   // Company the provider is bound to (env or what it already serves); undefined while unbound.
   boundCompany?(): Promise<string | undefined>;
+  // Whether the running provider currently has a live connection.
+  isConnected?(db: unknown): Promise<boolean>;
   // Async checks on the fields being written, e.g. that referenced entities belong to the saving company.
   checkWrites?(companyUuid: string, written: Record<string, unknown>, db: unknown): Promise<FieldErrors>;
 }
@@ -150,6 +156,11 @@ export interface FieldView {
   helpKey: string;
   source: FieldSource;
   readOnly: boolean;
+  section?: string;
+  envVar?: string;
+  mapValue?: "user";
+  min?: number;
+  max?: number;
   // Absent for secrets, which only report isSet.
   value?: unknown;
   isSet?: boolean;
@@ -161,6 +172,9 @@ export function toFieldView({ field, value, source, isSet }: ResolvedField): Fie
     key: field.key, type: field.type, labelKey: field.labelKey, helpKey: field.helpKey,
     source, readOnly: source === "env",
   };
+  for (const key of ["section", "envVar", "mapValue", "min", "max"] as const) {
+    if (field[key] !== undefined) Object.assign(view, { [key]: field[key] });
+  }
   if (field.type === "secret") view.isSet = isSet;
   else {
     view.value = value;
