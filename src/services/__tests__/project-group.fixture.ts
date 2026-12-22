@@ -149,23 +149,25 @@ export const events = {
   emitProjectAccessChanged: vi.fn((data: Row) => fixture.events.push({ type: "access", data, inTransaction: fixture.inTransaction })),
   emit: vi.fn(),
 };
+// One time for every seeded row: lists sort by it, so a clock tick between two rows would reorder them.
+const SEEDED_AT = new Date("2025-01-01T00:00:00Z");
 export function group(uuid = "g", visibility = "private", initialized = true) {
-  fixture.state.projectGroup.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "group", visibility, createdByUuid: initialized ? "admin" : null, accessVersion: initialized ? 1 : 0, sortOrder: null, createdAt: new Date(), updatedAt: new Date() });
+  fixture.state.projectGroup.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "group", visibility, createdByUuid: initialized ? "admin" : null, accessVersion: initialized ? 1 : 0, sortOrder: null, createdAt: SEEDED_AT, updatedAt: SEEDED_AT });
   if (initialized) groupMember(uuid, "admin", "admin");
   return uuid;
 }
 export function groupMember(groupUuid: string, userUuid: string, role: string) {
-  fixture.state.projectGroupMember.push({ uuid: `${groupUuid}-${userUuid}`, companyUuid: "c", groupUuid, userUuid, role, addedByUuid: "admin", createdAt: new Date(), updatedAt: new Date() });
+  fixture.state.projectGroupMember.push({ uuid: `${groupUuid}-${userUuid}`, companyUuid: "c", groupUuid, userUuid, role, addedByUuid: "admin", createdAt: SEEDED_AT, updatedAt: SEEDED_AT });
 }
 export function project(uuid = "p", groupUuid: string | null = "g", visibility = "private") {
-  fixture.state.project.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "project", visibility, groupUuid, createdByUuid: null, sortOrder: null, createdAt: new Date(), updatedAt: new Date() });
+  fixture.state.project.push({ id: 1, uuid, companyUuid: "c", name: uuid, description: "project", visibility, groupUuid, createdByUuid: null, sortOrder: null, createdAt: SEEDED_AT, updatedAt: SEEDED_AT });
   return uuid;
 }
 export function localMember(projectUuid: string, userUuid: string, role: string) {
-  fixture.state.projectMember.push({ uuid: `${projectUuid}-${userUuid}`, companyUuid: "c", projectUuid, userUuid, role, addedByUuid: "admin", createdAt: new Date(), updatedAt: new Date() });
+  fixture.state.projectMember.push({ uuid: `${projectUuid}-${userUuid}`, companyUuid: "c", projectUuid, userUuid, role, addedByUuid: "admin", createdAt: SEEDED_AT, updatedAt: SEEDED_AT });
 }
 export function idea(uuid: string, projectUuid: string, parentUuid: string | null = null, companyUuid = "c") {
-  fixture.state.idea.push({ id: 1, uuid, companyUuid, projectUuid, title: uuid, parentUuid, createdByUuid: "admin", createdAt: new Date(), updatedAt: new Date() });
+  fixture.state.idea.push({ id: 1, uuid, companyUuid, projectUuid, title: uuid, parentUuid, createdByUuid: "admin", createdAt: SEEDED_AT, updatedAt: SEEDED_AT });
   return uuid;
 }
 export const auth = (actorUuid = "admin") => ({ type: "user" as const, companyUuid: "c", actorUuid });
