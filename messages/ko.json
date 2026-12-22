@@ -3178,5 +3178,199 @@
       "timeout": "디자인 도구의 응답 시간이 초과되었습니다.",
       "upstream": "디자인 도구에서 오류가 반환되었습니다. 나중에 다시 시도하세요."
     }
+  },
+  "integrations": {
+    "title": "통합",
+    "navLabel": "통합",
+    "subtitle": "외부 커뮤니케이션 제공자를 설정합니다. 환경 변수로 설정된 필드는 여기에서 읽기 전용입니다.",
+    "manage": "통합 관리",
+    "manageDesc": "Chorus를 Slack에 연결합니다. 워크스페이스 관리자에게만 표시됩니다.",
+    "breadcrumbSettings": "Chorus / 설정",
+    "backToSettings": "설정으로 돌아가기",
+    "denied": "워크스페이스 관리자만 통합을 보고 변경할 수 있습니다. 접근이 필요하면 워크스페이스 관리자에게 문의하세요.",
+    "loading": "통합을 불러오는 중…",
+    "loadFailed": "통합 설정을 불러오지 못했습니다. 다시 시도하세요.",
+    "retry": "다시 시도",
+    "configure": "설정 →",
+    "noSchema": "아직 설정 스키마가 없습니다",
+    "notAvailable": "사용할 수 없음",
+    "notInstalled": "설치되지 않음",
+    "connection": {
+      "connected": "연결됨 · Socket Mode",
+      "connectedEnv": "연결됨 · 환경 변수 토큰",
+      "disconnected": "연결되지 않음",
+      "disabled": "비활성화됨"
+    },
+    "formLabel": "{name} 설정",
+    "hotReload": "저장하면 재시작 없이 바로 적용됩니다(핫 리로드).",
+    "envOverrideNamed": "환경 변수 재정의 · {name}",
+    "source": {
+      "stored": "저장됨",
+      "default": "기본값"
+    },
+    "units": {
+      "duration": "기간",
+      "number": "숫자"
+    },
+    "on": "켜짐",
+    "off": "꺼짐",
+    "onByEnv": "켜짐 — 환경 변수로 설정됨. 변경하려면 환경 변수를 수정하세요",
+    "offByEnv": "꺼짐 — 환경 변수로 설정됨. 변경하려면 환경 변수를 수정하세요",
+    "setByEnv": "환경 변수로 설정됨",
+    "unsetEnv": "여기에서는 읽기 전용입니다. Chorus에서 관리하려면 {name} 설정을 해제하세요.",
+    "tokenSet": "토큰이 설정됨 — 표시되지 않음",
+    "tokenNotSet": "설정되지 않음",
+    "storedEncrypted": "저장됨 · 암호화됨",
+    "replace": "교체",
+    "setToken": "토큰 설정",
+    "replaceNamed": "{label} 교체",
+    "setNamed": "{label} 설정",
+    "replacing": "{label} — 교체 중",
+    "savedEncrypted": "CHORUS_SECRETS_KEY로 암호화되어 저장됩니다(AES-256-GCM).",
+    "secretsDisabledTitle": "토큰 필드가 비활성화되었습니다",
+    "secretsDisabled": "CHORUS_SECRETS_KEY가 설정되지 않았거나 유효한 키가 아니어서 Chorus가 토큰을 암호화할 수 없으며 평문으로 저장하지 않습니다. 서버에 CHORUS_SECRETS_KEY를 설정하고 재시작하세요. 환경 변수로 제공된 토큰은 계속 작동합니다.",
+    "rowLabel": "{label}, {row}행",
+    "removeRow": "매핑 {row} 제거",
+    "addMapping": "매핑 추가",
+    "selectUser": "사용자 선택…",
+    "loadingUsers": "사용자를 불러오는 중…",
+    "lastSaved": "마지막 저장: {date}",
+    "lastSavedBy": "마지막 저장: {date}, {name}",
+    "neverSaved": "아직 저장된 설정이 없습니다",
+    "discard": "취소",
+    "saveChanges": "변경 사항 저장",
+    "saving": "저장 중…",
+    "saved": "설정이 저장되었습니다",
+    "notSaved": "저장되지 않음",
+    "notSavedFields": "저장되지 않음 — 필드 {count}개가 올바르지 않습니다",
+    "stillRunning": "{name}은(는) 이전 설정으로 계속 실행 중입니다.",
+    "stillRunningFix": "{name}은(는) 이전 설정으로 계속 실행 중입니다. 표시된 필드 {count}개를 수정한 뒤 다시 저장하세요.",
+    "signInAgain": "세션이 만료되었습니다. 저장하려면 다시 로그인하세요.",
+    "unconfirmedTitle": "저장이 확인되지 않음",
+    "unconfirmed": "서버가 저장을 확인하지 않아 적용 여부를 알 수 없습니다. 페이지를 새로고침하여 현재 설정을 확인하세요.",
+    "tokenDisabled": "CHORUS_SECRETS_KEY가 설정될 때까지 비활성화됩니다.",
+    "envTokenUnaffected": "환경 변수로 제공된 토큰은 키가 없어도 영향을 받지 않습니다.",
+    "localErrors": {
+      "duration": "30s, 10m, 12h, 14d와 같은 기간을 입력하세요.",
+      "number": "숫자를 입력하세요.",
+      "between": "{min}에서 {max} 사이여야 합니다.",
+      "mapIncomplete": "모든 행의 두 열을 채우거나 행을 제거하세요.",
+      "mapDuplicate": "{key}이(가) 두 번 이상 있습니다.",
+      "secretEmpty": "토큰을 붙여넣거나 취소하여 현재 토큰을 유지하세요."
+    },
+    "serverErrors": {
+      "required": "Slack이 활성화된 동안 필수입니다",
+      "retryOrder": "최소 재시도 지연 이상이어야 합니다",
+      "slackMember": "U0123ABCD와 같은 Slack 멤버 ID를 사용하세요",
+      "entityFormat": "task:'<uuid>' 또는 idea:'<uuid>'를 사용하세요",
+      "entityMissing": "이 워크스페이스에 해당 작업이나 아이디어가 없습니다",
+      "appTokenFormat": "앱 수준 토큰은 xapp-로 시작합니다",
+      "botTokenFormat": "봇 토큰은 xoxb-로 시작합니다",
+      "appTokenRejected": "Slack이 앱 토큰을 거부했습니다",
+      "botTokenRejected": "Slack이 봇 토큰을 거부했습니다",
+      "slackUnreachable": "토큰을 확인하기 위해 Slack에 연결할 수 없습니다",
+      "userMappedTwice": "각 사용자는 하나의 Slack ID에만 매핑할 수 있습니다",
+      "userInactive": "사용자 {value}은(는) 이 워크스페이스의 활성 사용자가 아닙니다",
+      "keyTooLong": "키가 너무 깁니다",
+      "tooManyEntries": "항목은 최대 {value}개까지 가능합니다",
+      "invalidValue": "{value}의 값이 올바르지 않습니다",
+      "tooLong": "최대 {value}자까지 가능합니다",
+      "wholeNumber": "정수여야 합니다",
+      "secretsKey": "CHORUS_SECRETS_KEY가 설정되지 않았습니다",
+      "envSet": "{value} 환경 변수로 설정되어 있습니다. 배포 환경에서 변경하세요",
+      "conflict": "저장하는 동안 설정이 변경되었습니다. 새로고침한 후 다시 시도하세요"
+    },
+    "teams": {
+      "name": "Microsoft Teams"
+    },
+    "email": {
+      "name": "이메일 (SMTP)"
+    },
+    "slack": {
+      "name": "Slack",
+      "description": "DM, 운영 알림, 스레드 구독",
+      "unavailable": "이 워크스페이스에서는 Slack을 사용할 수 없습니다. 이 서버에 워크스페이스가 둘 이상이면 운영자가 EXTERNAL_COMMS_SLACK_COMPANY_UUID를 Slack을 소유한 워크스페이스의 UUID로 설정하고 재시작해야 합니다.",
+      "sections": {
+        "general": {
+          "help": "Slack 메시지와 알림의 수신 대상",
+          "title": "일반"
+        },
+        "watchdog": {
+          "help": "기간에는 s, m, h, d를 사용할 수 있습니다",
+          "title": "구독 및 워치독"
+        },
+        "identity": {
+          "help": "Slack 사용자 ID → Chorus 사용자",
+          "title": "ID 매핑"
+        },
+        "tokens": {
+          "help": "비밀 필드: 쓰기 전용, 저장 시 암호화",
+          "title": "토큰"
+        }
+      },
+      "enabled": {
+        "label": "사용",
+        "help": "Slack 제공자를 켜거나 끕니다."
+      },
+      "adminUserId": {
+        "label": "관리자 Slack 사용자",
+        "help": "Chorus가 DM을 중계하는 관리자의 Slack 멤버 ID입니다. Slack이 활성화된 동안 필수입니다.",
+        "placeholder": "U0123ABCD"
+      },
+      "defaultDmEntity": {
+        "label": "기본 DM 대상",
+        "help": "대상이 지정되지 않은 DM을 받는 작업 또는 아이디어입니다.",
+        "placeholder": "task:'<uuid>'"
+      },
+      "opsEntity": {
+        "label": "운영 대상",
+        "help": "상태 및 워치독 알림을 받는 작업 또는 아이디어입니다. 기본값은 DM 대상입니다.",
+        "placeholder": "idea:'<uuid>'"
+      },
+      "subscriptionWindow": {
+        "label": "구독 기간",
+        "help": "이 기간 동안 조용한 스레드는 구독이 해제됩니다."
+      },
+      "watchdogErrorWindow": {
+        "label": "오류 집계 기간",
+        "help": "이 기간 동안의 소켓 오류를 집계합니다."
+      },
+      "watchdogErrorStorm": {
+        "label": "재구축 전 오류 수",
+        "help": "기간 내 오류가 이 수에 도달하면 연결을 재구축합니다."
+      },
+      "watchdogShortSession": {
+        "label": "짧은 세션",
+        "help": "이보다 일찍 끝난 연결은 짧은 세션으로 간주합니다."
+      },
+      "watchdogShortSessionLimit": {
+        "label": "재구축 전 짧은 세션 수",
+        "help": "짧은 세션이 이 횟수만큼 연속되면 연결을 재구축합니다."
+      },
+      "watchdogRetryMin": {
+        "label": "최소 재시도 지연",
+        "help": "첫 재연결 시도 전 대기 시간입니다."
+      },
+      "watchdogRetryMax": {
+        "label": "최대 재시도 지연",
+        "help": "재연결 시도 사이의 최대 대기 시간입니다."
+      },
+      "identityMap": {
+        "label": "사용자 매핑",
+        "help": "매핑된 Slack 사용자의 메시지는 해당 Chorus 사용자의 것으로 처리됩니다.",
+        "keyLabel": "Slack 사용자 ID",
+        "valueLabel": "Chorus 사용자"
+      },
+      "botToken": {
+        "label": "봇 토큰",
+        "help": "쓰기 전용입니다. 새 토큰을 붙여넣어 교체하세요. 저장된 값은 반환되지 않습니다.",
+        "placeholder": "xoxb-…  새 토큰 붙여넣기"
+      },
+      "appToken": {
+        "label": "앱 수준 토큰",
+        "help": "쓰기 전용입니다. 새 토큰을 붙여넣어 교체하세요. 저장된 값은 반환되지 않습니다.",
+        "placeholder": "xapp-…  새 토큰 붙여넣기"
+      }
+    }
   }
 }

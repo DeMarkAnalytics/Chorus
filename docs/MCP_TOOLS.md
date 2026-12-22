@@ -1220,8 +1220,10 @@ deployment. In a multi-workspace deployment with none of those, set the env var 
 must be a task or idea in the saving workspace.
 
 - **Precedence**: env var, then saved value, then default. `GET` returns `fields[]` with `source` (`env|stored|default`)
-  and `readOnly` (true for env). A `PUT` naming an env-set field returns 409 and changes nothing.
-- **Body**: `{"fields": {"<key>": <value> | null}}`; `null` clears a saved value. Keys: `enabled`, `adminUserId`,
+  and `readOnly` (true for env), plus what Settings → Integrations renders from: `section`, `envVar`, `min`/`max`, `mapValue`. The view also has
+  `connection` (`connected|disconnected|disabled`), `updatedAt` and `updatedByName`. A `PUT` naming an env-set field returns 409 and changes nothing.
+- **Body**: `{"fields": {"<key>": <value> | null}, "updatedAt"?: "<from GET>"}`; `null` clears a saved value. With `updatedAt`, a config
+  saved since that read returns 409 instead of being overwritten. `GET …/slack/users` lists the active workspace users `identityMap` accepts. Keys: `enabled`, `adminUserId`,
   `defaultDmEntity`, `opsEntity`, `subscriptionWindow` (ms), `watchdogErrorWindow`, `watchdogErrorStorm`,
   `watchdogShortSession`, `watchdogShortSessionLimit`, `watchdogRetryMin`, `watchdogRetryMax` (ms),
   `identityMap` (`{slackUserId: chorusUserUuid}`, stored in `ExternalUserIdentity`), and the secrets `appToken`, `botToken`.
