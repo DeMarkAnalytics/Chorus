@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { AssetProvider, Sprite } from "@/lib/iso/assets";
 import type { ScreenRect } from "@/lib/iso/hit";
 import { buildLayout, tileCentre } from "@/lib/iso/layout";
-import { clearOfLabels, nameTagRect, placeNameTags, zoneLabelBoxes, zoneLabelMeasure } from "@/lib/iso/render";
+import { liftClearOf, nameTagRect, placeNameTags, zoneLabelBoxes, zoneLabelMeasure } from "@/lib/iso/render";
 import { agentItem, fitScene } from "@/lib/iso/scene";
+import { sortDrawables } from "@/lib/iso/depth";
 import type { Facing8 } from "@/lib/iso/path";
 
 const labels = { desks: "DESKS", waiting: "WAITING", library: "LIBRARY", whiteboards: "WHITEBOARDS", arcade: "ARCADE" };
@@ -57,6 +58,64 @@ describe("iso/render zone labels", () => {
   }
 });
 
+// A typical tag ("agent-12" in 12 px semibold is about 52 px of text plus padding), at DPR 1.
+const TYPICAL_TAG: Sprite = { ...WIDEST_TAG, w: 64, anchor: { x: 32, y: 20 } };
+
+/** `perZone` agents in the first slots of every zone, in draw order (back to front), as the canvas passes them. */
+function fill(count: number, perZone: number) {
+  const layout = buildLayout(count);
+  const spots = Object.values(layout.zones).flatMap((z) => z.slots.slice(0, perZone).map((s) => ({ ...tileCentre(s.tx, s.ty), key: s.key })));
+  return { layout, agents: sortDrawables(spots.map((s) => agentItem(pose(s.key, s.gx, s.gy), s.key))) };
+}
+
+describe("iso/render tag decluttering", () => {
+  for (const count of [20, 22]) {
+    for (const width of [900, 1200]) {
+      it(`keeps name tags off one another and off the labels at ${count} agents, ${width} px wide`, () => {
+        const { layout, agents } = fill(count, Math.ceil(count / 5));
+        const view = fitScene(layout.bounds, width);
+        const boxes = zoneLabelBoxes(layout, view, labels, measure);
+        const tags = [...placeNameTags(agents, view, { get: () => TYPICAL_TAG }, 1, boxes).values()];
+        for (let i = 0; i < tags.length; i++) {
+          for (let j = i + 1; j < tags.length; j++) expect(overlaps(tags[i].rect, tags[j].rect), `tags ${i} and ${j}`).toBe(false);
+          for (const box of boxes) expect(overlaps(tags[i].rect, box.rect)).toBe(false);
+          // Never more than four of its own heights above its head, and never below it.
+          expect(tags[i].home.y - tags[i].rect.y).toBeGreaterThanOrEqual(0);
+          expect(tags[i].home.y - tags[i].rect.y).toBeLessThanOrEqual(4 * tags[i].home.h);
+        }
+      });
+    }
+  }
+
+  it("keeps the nearest agent's tag above its head and steps the one behind it up", () => {
+    const view = fitScene(buildLayout(2).bounds, 900);
+    const back = agentItem(pose("back", 4.5, 4.5), "back");
+    const front = agentItem(pose("front", 4.5, 4.5), "front");
+    const tags = placeNameTags([back, front], view, { get: () => TYPICAL_TAG }, 1, []);
+    // Draw order is kept: back first, so the nearer tag draws on top.
+    expect([...tags.keys()]).toEqual(["back", "front"]);
+    expect(tags.get("front")!.rect).toEqual(tags.get("front")!.home);
+    expect(tags.get("back")!.rect.y).toBeCloseTo(tags.get("front")!.rect.y - 2 - 15);
+  });
+
+  it("leaves a tag where it is when clearing the others would carry it too far from its agent", () => {
+    const view = fitScene(buildLayout(6).bounds, 900);
+    // Six agents on one spot: the sixth tag from the front would have to rise five tag heights.
+    const stack = Array.from({ length: 6 }, (_, i) => agentItem(pose(`a${i}`, 4.5, 4.5), `a${i}`));
+    const tags = placeNameTags(stack, view, { get: () => TYPICAL_TAG }, 1, []);
+    const lifts = stack.map((a) => tags.get(a.id)!.home.y - tags.get(a.id)!.rect.y);
+    expect(Math.max(...lifts)).toBeLessThanOrEqual(4 * 15 + 1e-9);
+    expect(lifts[0]).toBe(0);
+  });
+
+  it("only clears zone labels, not other tags, in a scene of more than 60 agents", () => {
+    const view = fitScene(buildLayout(61).bounds, 900);
+    const stack = Array.from({ length: 61 }, (_, i) => agentItem(pose(`a${i}`, 40.5, 40.5), `a${i}`));
+    const tags = placeNameTags(stack, view, { get: () => TYPICAL_TAG }, 1, []);
+    for (const { rect, home } of tags.values()) expect(rect).toEqual(home);
+  });
+});
+
 describe("iso/render name tags", () => {
   it("centres a tag above the head at three quarters of its design size", () => {
     const view = fitScene(buildLayout(1).bounds, 900);
@@ -69,12 +128,12 @@ describe("iso/render name tags", () => {
 
   it("leaves a tag that touches no label where it is", () => {
     const tag = { x: 0, y: 100, w: 50, h: 15 };
-    expect(clearOfLabels(tag, [{ x: 60, y: 100, w: 40, h: 17 }])).toEqual(tag);
-    expect(clearOfLabels(tag, [])).toEqual(tag);
+    expect(liftClearOf(tag, [{ x: 60, y: 100, w: 40, h: 17 }])).toEqual(tag);
+    expect(liftClearOf(tag, [])).toEqual(tag);
   });
 
   it("lifts a tag straight up above the label it covers", () => {
-    const lifted = clearOfLabels({ x: 0, y: 100, w: 50, h: 15 }, [{ x: 20, y: 105, w: 40, h: 17 }]);
+    const lifted = liftClearOf({ x: 0, y: 100, w: 50, h: 15 }, [{ x: 20, y: 105, w: 40, h: 17 }]);
     expect(lifted).toEqual({ x: 0, y: 105 - 2 - 15, w: 50, h: 15 });
   });
 
@@ -83,7 +142,7 @@ describe("iso/render name tags", () => {
       { x: 20, y: 105, w: 40, h: 17 },
       { x: 30, y: 80, w: 40, h: 17 },
     ];
-    const lifted = clearOfLabels({ x: 0, y: 100, w: 50, h: 15 }, labelsAbove);
+    const lifted = liftClearOf({ x: 0, y: 100, w: 50, h: 15 }, labelsAbove);
     expect(lifted.y).toBe(80 - 2 - 15);
     for (const l of labelsAbove) expect(overlaps(lifted, l)).toBe(false);
   });

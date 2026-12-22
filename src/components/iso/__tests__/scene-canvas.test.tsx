@@ -171,14 +171,19 @@ describe("SceneCanvas clicks", () => {
     expect(onAgentsSelect).not.toHaveBeenCalled();
   });
 
-  it("selects both agents once each from a click on two stacked name tags", () => {
+  it("steps the tags of two agents on one spot apart, each selecting its own agent once", () => {
     const onAgentsSelect = vi.fn();
     render(<SceneCanvas countText="" labels={labels} agents={[agent("a", 0), agent("b", 0)]} onAgentsSelect={onAgentsSelect} />);
     tick();
     const h = head(0);
+    // The nearer tag keeps its place above the head; the other steps up one tag height (15 px) plus a 2 px gap.
     clickAt(h.sx + 16, h.sy - 10);
-    expect(onAgentsSelect).toHaveBeenCalledTimes(1);
-    expect([...onAgentsSelect.mock.calls[0][0]].sort()).toEqual(["a", "b"]);
+    clickAt(h.sx + 16, h.sy - 10 - 17);
+    expect(onAgentsSelect).toHaveBeenCalledTimes(2);
+    const [lower, upper] = onAgentsSelect.mock.calls.map(([keys]) => keys);
+    expect(lower).toHaveLength(1);
+    expect(upper).toHaveLength(1);
+    expect([...lower, ...upper].sort()).toEqual(["a", "b"]);
   });
 
   it("hit-tests hovers against the tags last drawn, without re-rendering any tag", () => {

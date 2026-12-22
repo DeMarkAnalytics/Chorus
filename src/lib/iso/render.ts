@@ -36,8 +36,15 @@ const ZONE_LABEL_HEIGHT_M = 2.2;
 const ZONE_LABEL_PX = 11;
 const ZONE_LABEL_PAD_X = 6;
 const ZONE_LABEL_PAD_Y = 3;
-// Gap left between a lifted name tag and the zone label it clears.
+// Gap left between a lifted name tag and the zone label or tag it clears.
 const TAG_CLEARANCE_PX = 2;
+// Tags also step around each other up to this many agents; past it the scene is too dense for any placement to help,
+// and the per-frame cost stays linear in the roster.
+const DECLUTTER_MAX_AGENTS = 60;
+// A tag moves at most this many of its own heights above its head to clear other tags; past that it keeps its place.
+const MAX_TAG_LIFT_HEIGHTS = 4;
+// A tag lifted further than this from its head gets a leader line back to it.
+const LEADER_MIN_PX = 4;
 
 export interface Assets {
   // Furniture, floor and walls: placeholder art, with baked sprites over it once loaded.
@@ -137,18 +144,18 @@ export function nameTagRect(tag: Sprite, gx: number, gy: number, view: SceneView
   return { x: r.x, y: r.y, w: r.w, h: r.h };
 }
 
-/** The name tag sprite of an agent at this DPR: the one `drawItems` draws, so hit tests can use its exact size. */
-export function nameTagSprite(actors: AssetProvider, name: string, dpr: number): Sprite {
+/** The name tag sprite of an agent at this DPR. */
+function nameTagSprite(actors: AssetProvider, name: string, dpr: number): Sprite {
   return actors.get("nametag", 0, snapDpr(dpr * TAG_SCALE), { label: tagText(name) });
 }
 
-/** A tag rectangle moved straight up until it covers none of `labels`; a tag already clear stays above its head. */
-export function clearOfLabels(tag: ScreenRect, labels: readonly ScreenRect[]): ScreenRect {
+/** A tag rectangle moved straight up until it covers none of `obstacles`; a tag already clear stays where it is. */
+export function liftClearOf(tag: ScreenRect, obstacles: readonly ScreenRect[]): ScreenRect {
   let y = tag.y;
-  // Each pass lifts the tag above the highest label it still touches; a label can be cleared at most once, as the tag only rises.
-  for (let pass = 0; pass <= labels.length; pass++) {
+  // Each pass lifts the tag above the highest obstacle it still touches; one can be cleared at most once, as the tag only rises.
+  for (let pass = 0; pass <= obstacles.length; pass++) {
     let top = Infinity;
-    for (const l of labels) {
+    for (const l of obstacles) {
       if (tag.x < l.x + l.w && l.x < tag.x + tag.w && y < l.y + l.h && l.y < y + tag.h) top = Math.min(top, l.y);
     }
     if (top === Infinity) break;
@@ -157,10 +164,16 @@ export function clearOfLabels(tag: ScreenRect, labels: readonly ScreenRect[]): S
   return y === tag.y ? tag : { ...tag, y };
 }
 
-/** Where every agent's name tag goes: above its head, lifted clear of any zone label. drawItems draws these and returns them for hit tests. */
+/**
+ * Where every agent's name tag goes: above its head, lifted clear of every zone label and, in scenes of up to
+ * DECLUTTER_MAX_AGENTS agents, of nearer agents' tags. `agents` is in draw order (back to front), and so is the result.
+ * drawItems draws these and returns them for hit tests.
+ */
 export interface PlacedTag {
   sprite: Sprite;
   rect: ScreenRect;
+  // Where the tag would sit with nothing in the way: centred just above the agent's head.
+  home: ScreenRect;
 }
 
 export function placeNameTags(
@@ -171,11 +184,26 @@ export function placeNameTags(
   labelBoxes: readonly ZoneLabelBox[],
 ): Map<string, PlacedTag> {
   const labels = labelBoxes.map((b) => b.rect);
-  const placed = new Map<string, PlacedTag>();
-  for (const agent of agents) {
+  const declutter = agents.length <= DECLUTTER_MAX_AGENTS;
+  const tags: PlacedTag[] = new Array(agents.length);
+  const obstacles: ScreenRect[] = [...labels];
+  // Front to back: the nearest agents keep their tags above their heads, and tags further back step up around them.
+  for (let i = agents.length - 1; i >= 0; i--) {
+    const agent = agents[i];
     const sprite = nameTagSprite(actors, agent.name, dpr);
-    placed.set(agent.id, { sprite, rect: clearOfLabels(nameTagRect(sprite, agent.pose.gx, agent.pose.gy, view), labels) });
+    const home = nameTagRect(sprite, agent.pose.gx, agent.pose.gy, view);
+    // Zone labels are always cleared; other tags only within the lift limit, so a tag never strays far from its agent.
+    let rect = liftClearOf(home, labels);
+    if (declutter) {
+      const clear = liftClearOf(rect, obstacles);
+      if (home.y - clear.y <= MAX_TAG_LIFT_HEIGHTS * home.h) rect = clear;
+      obstacles.push(rect);
+    }
+    tags[i] = { sprite, rect, home };
   }
+  // Insertion order is draw order: back to front, so a nearer agent's tag draws over a further one where they still meet.
+  const placed = new Map<string, PlacedTag>();
+  agents.forEach((agent, i) => placed.set(agent.id, tags[i]));
   return placed;
 }
 
@@ -189,6 +217,22 @@ interface FrameInput {
   // Walls, props and agents in back-to-front order.
   order: readonly (StaticItem | AgentItem)[];
   selected: ReadonlySet<string>;
+}
+
+/** A thin line from each lifted tag back down to the head it names. */
+function drawLeaders(ctx: CanvasRenderingContext2D, tags: Iterable<PlacedTag>): void {
+  ctx.save();
+  ctx.strokeStyle = "rgba(58,58,60,0.7)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const { rect, home } of tags) {
+    if (home.y - rect.y < LEADER_MIN_PX) continue;
+    const x = home.x + home.w / 2;
+    ctx.moveTo(x, rect.y + rect.h);
+    ctx.lineTo(x, home.y + home.h);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**
@@ -211,6 +255,7 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   const boxes = zoneLabelBoxes(layout, view, labels, zoneLabelMeasure(ctx));
   const agents = order.filter((item): item is AgentItem => item.kind === "agent");
   const placed = placeNameTags(agents, view, assets.actors, dpr, boxes);
+  drawLeaders(ctx, placed.values());
   for (const { sprite, rect } of placed.values()) ctx.drawImage(sprite.image, rect.x, rect.y, rect.w, rect.h);
   drawZoneLabels(ctx, boxes);
   return placed;
