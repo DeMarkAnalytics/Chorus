@@ -1060,7 +1060,7 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 | priority | enum | No | Priority: low, medium, high |
 | storyPoints | number | No | Effort estimate (Agent hours) |
 | isDeploy | boolean | No | Mark the task as a deployment. Defaults to false. |
-| isDesign | boolean | No | Mark the task as the design work of its proposal. Working on it does not start development of the idea. It shows in the idea's progress once the proposal is approved. An unfinished one closes when the proposal is closed or deleted. Requires `proposalUuid`, is rejected with `ideaUuid`, and cannot be changed later. Defaults to false. |
+| isDesign | boolean | No | Mark the task as the design work of its proposal. Working on it does not start development of the idea. It shows in the idea's progress once the proposal is approved. An unfinished one closes when the proposal is closed or deleted. Requires `proposalUuid`, is rejected with `ideaUuid` or on a closed proposal, and cannot be changed later. Defaults to false. |
 | acceptanceCriteriaItems | array | **Yes** | Structured acceptance criteria: `[{ description: string, required?: boolean }]`. At least one item with a non-blank `description` is required; an empty or all-blank array is rejected. |
 | draftUuid | string | No | Temporary UUID for intra-batch `dependsOnDraftUuids` references |
 | dependsOnDraftUuids | string[] | No | Intra-batch draftUuids this task depends on |

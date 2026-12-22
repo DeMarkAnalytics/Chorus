@@ -412,13 +412,14 @@ Open → Assigned → In Progress → To Verify → Done
 
 **Agent 权限模型**（v0.7.0 起）：
 
-授权由 Agent 上的一个 **5 × 3 权限矩阵**（5 个资源 × 3 种动作 = 15 个权限位）驱动。UI 提供三个命名 **预设**，每个预设展开为一个固定的位模式；同时提供 **Custom** 模式，允许在预设基础上（或完全脱离预设）自由组合权限位：
+授权由 Agent 上的一个 **6 × 3 权限矩阵**（6 个资源 × 3 种动作 = 18 个权限位）驱动。UI 提供四个命名 **预设**，每个预设展开为一个固定的位模式；同时提供 **Custom** 模式，允许在预设基础上（或完全脱离预设）自由组合权限位：
 
 | 预设 | 有效权限 | 典型 Skill 用途 |
 |------|----------|----------------|
-| **Developer**（`developer_agent`） | `*:read` + `task:write`（6 位） | 执行任务、汇报工作、提交验证 |
-| **PM**（`pm_agent`） | `*:read` + `idea/proposal/document/task/project:write`（10 位） | 需求分析、Elaboration、起草 Proposal、任务拆解 |
-| **Admin**（`admin_agent`） | 全部 15 位（`*:read` + `*:write` + `*:admin`） | 代理人类审批：批准 Proposal、验证 Task、管理 Project |
+| **Developer**（`developer_agent`） | `*:read` + `task:write`（7 位） | 执行任务、汇报工作、提交验证 |
+| **Designer**（`designer_agent`） | `*:read` + `document/task/design:write`（9 位） | 编辑设计和文档、执行设计任务 |
+| **PM**（`pm_agent`） | `*:read` + `idea/proposal/document/task/project:write`（11 位） | 需求分析、Elaboration、起草 Proposal、任务拆解 |
+| **Admin**（`admin_agent`） | 全部 18 位（`*:read` + `*:write` + `*:admin`） | 代理人类审批：批准 Proposal、验证 Task、管理 Project |
 
 **⚠️ `*:admin` 是人类级别权限**：覆盖 Proposal 审批、Task 验收、Idea/Document 删除等关键操作。仅在需要自动化人类审批流程时才授予。
 

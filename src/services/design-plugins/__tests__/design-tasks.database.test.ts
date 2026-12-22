@@ -106,6 +106,22 @@ describe("design tasks and role presets", () => {
       expect(await ideaState(idea)).toMatchObject({ badge: "verify_work", research: { eligible: true } });
     });
 
+    it.each([
+      ["done", "deleted", { eligible: true }],
+      ["open", "closed", { eligible: false, reason: "idea_completed" }],
+    ])("for research on an approved proposal, with a %s design task and its build task %s", async (designStatus, buildState, research) => {
+      const [idea, twin] = [await w.newIdea(), await w.newIdea()];
+      for (const ideaUuid of [idea, twin]) {
+        const proposal = await w.newProposal([ideaUuid]);
+        if (ideaUuid === idea) await db.task.update({ where: { uuid: await newTask(proposal) }, data: { status: designStatus } });
+        const build = await approve(proposal);
+        if (buildState === "deleted") await deleteTask(build);
+        else await setStatus(build, buildState);
+      }
+      expect((await ideaState(twin)).research).toEqual(research);
+      expect((await ideaState(idea)).research).toEqual(research);
+    });
+
     it("while a started build task still counts, also after its proposal is revoked", async () => {
       const idea = await w.newIdea();
       const proposal = await w.newProposal([idea]);
@@ -146,6 +162,12 @@ describe("design tasks and role presets", () => {
       expect(await db.task.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
     });
 
+    it("refuses a new design task on a closed proposal", async () => {
+      const proposal = await w.newProposal([await w.newIdea()]);
+      await closeProposal(proposal, w.person.actorUuid, "no");
+      await expect(newTask(proposal)).rejects.toMatchObject({ status: 400 });
+    });
+
     it("never gains an idea link later, even after its proposal is deleted", async () => {
       const idea = await w.newIdea();
       const proposal = await w.newProposal([idea]);
@@ -164,7 +186,11 @@ describe("design tasks and role presets", () => {
       const tasks = [{ title: "Plain", ...criteria }, { title: "Design", isDesign: true, ...criteria }];
       expect(await call("chorus_create_tasks", { projectUuid: w.projectUuid, tasks })).toMatchObject({ isError: true, text: expect.stringContaining("proposalUuid") });
       expect(await call("chorus_create_tasks", { projectUuid: w.projectUuid, ideaUuid: idea, tasks })).toMatchObject({ isError: true });
-      expect(await db.task.count({ where: { projectUuid: w.projectUuid } })).toBe(0);
+      const otherProject = await w.newProject("second");
+      expect(await call("chorus_create_tasks", { projectUuid: otherProject, proposalUuid: proposal, tasks })).toMatchObject({ isError: true });
+      const closed = await w.newProposal([idea], { status: "closed" });
+      expect(await call("chorus_create_tasks", { projectUuid: w.projectUuid, proposalUuid: closed, tasks })).toMatchObject({ isError: true, text: expect.stringContaining("closed") });
+      expect(await db.task.count({ where: { companyUuid: w.companyUuid } })).toBe(0);
 
       expect((await call("chorus_create_tasks", { projectUuid: w.projectUuid, proposalUuid: proposal, tasks: [tasks[1]] })).isError).toBe(false);
       const { uuid } = await db.task.findFirstOrThrow({ where: { proposalUuid: proposal } });

@@ -1401,8 +1401,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
       }
 
-      // createTask checks this too; checked up front so the batch is all-or-nothing.
-      if (tasks.some((task) => task.isDesign) && (!proposalUuid || ideaUuid)) {
+      // createTask checks design tasks too; checked up front so the batch is all-or-nothing.
+      const hasDesignTask = tasks.some((task) => task.isDesign);
+      if (hasDesignTask && (!proposalUuid || ideaUuid)) {
         return { content: [{ type: "text", text: taskService.DESIGN_TASK_LINK_MESSAGE }], isError: true };
       }
 
@@ -1418,8 +1419,11 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
 
       if (proposalUuid) {
         const proposal = await proposalService.getProposalByUuid(auth.companyUuid, proposalUuid);
-        if (!proposal) {
+        if (!proposal || (hasDesignTask && proposal.projectUuid !== projectUuid)) {
           return { content: [{ type: "text", text: "Proposal not found" }], isError: true };
+        }
+        if (hasDesignTask && proposal.status === "closed") {
+          return { content: [{ type: "text", text: taskService.DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE }], isError: true };
         }
       }
 

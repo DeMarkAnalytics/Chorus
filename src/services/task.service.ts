@@ -715,6 +715,7 @@ export const TASK_IDEA_LINK_PROPOSAL_CONFLICT_MESSAGE = "A task linked to a prop
 export const TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE = "Idea must be in the same project as the task";
 export const TASK_IDEA_LINK_CONTAINER_MESSAGE = "Theme ideas cannot have tasks; link a child idea";
 export const DESIGN_TASK_LINK_MESSAGE = "A design task belongs to a proposal (proposalUuid) and cannot link to an idea directly";
+export const DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE = "This proposal is closed, so it cannot get a new design task";
 
 /** A design task needs a proposal and never takes a direct Idea link, which would count it as progress on the Idea. */
 export function assertValidDesignTaskLink(link: { isDesign?: boolean; proposalUuid?: string | null; ideaUuid?: string | null }): void {
@@ -759,9 +760,10 @@ export async function assertValidTaskIdeaLink(
 export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "$queryRaw">, params: TaskCreateParams) {
   assertValidDesignTaskLink(params);
   if (params.isDesign) {
-    // Locked so a concurrent close or delete of the proposal cannot miss this task.
-    const proposals = await db.$queryRaw<unknown[]>`SELECT "uuid" FROM "Proposal" WHERE "uuid" = ${params.proposalUuid} AND "companyUuid" = ${params.companyUuid} AND "projectUuid" = ${params.projectUuid} FOR UPDATE`;
-    if (!proposals.length) throw new ApiError("NOT_FOUND", "Proposal not found", 404);
+    // Locked so a concurrent close or delete either closes this task or is seen here.
+    const [proposal] = await db.$queryRaw<{ status: string }[]>`SELECT "status" FROM "Proposal" WHERE "uuid" = ${params.proposalUuid} AND "companyUuid" = ${params.companyUuid} AND "projectUuid" = ${params.projectUuid} FOR UPDATE`;
+    if (!proposal) throw new ApiError("NOT_FOUND", "Proposal not found", 404);
+    if (proposal.status === "closed") throw new ApiError("BAD_REQUEST", DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE, 400);
   }
   await assertValidTaskIdeaLink(params.companyUuid, {
     projectUuid: params.projectUuid,
