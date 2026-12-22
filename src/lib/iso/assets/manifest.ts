@@ -47,7 +47,7 @@ export function parseManifest(raw: unknown): SpriteManifest {
     if (!isObj(p) || !isObj(p.footprint) || !isNum(p.footprint.w) || !isNum(p.footprint.d) || !isObj(p.frames)) throw new Error(`sprite manifest: bad prop ${id}`);
     const frames: Record<string, ManifestFrame> = Object.create(null);
     for (const [key, f] of Object.entries(p.frames)) {
-      if (!isObj(f) || !safeSrc(f.src) || !isNum(f.w) || !isNum(f.h) || f.w <= 0 || f.h <= 0 || !isObj(f.anchor) || !isNum(f.anchor.x) || !isNum(f.anchor.y)) {
+      if (!isObj(f) || !safeSrc(f.src) || !isNum(f.w) || !isNum(f.h) || f.w <= 0 || f.h <= 0 || !isObj(f.anchor) || !isNum(f.anchor.x) || !isNum(f.anchor.y) || f.anchor.x < 0 || f.anchor.x > f.w || f.anchor.y < 0 || f.anchor.y > f.h) {
         throw new Error(`sprite manifest: bad frame ${id} ${key}`);
       }
       frames[key] = { src: f.src, w: f.w, h: f.h, anchor: { x: f.anchor.x, y: f.anchor.y } };
@@ -113,7 +113,15 @@ export class ManifestProvider implements AssetProvider {
     this.fetchJson = o.fetchJson ?? defaultFetchJson;
     this.loadImage = o.loadImage ?? defaultLoadImage;
     // eslint-disable-next-line no-console
-    this.warn = o.onWarn ?? ((m, e) => console.warn(m, e));
+    const warn = o.onWarn ?? ((m, e) => console.warn(m, e));
+    // A throwing callback must not break the "load() never rejects" promise.
+    this.warn = (m, e) => {
+      try {
+        warn(m, e);
+      } catch {
+        /* ignore */
+      }
+    };
   }
 
   /** Fetch the manifest and preload every frame. Resolves (never rejects): a failure leaves the provider on its fallback. */

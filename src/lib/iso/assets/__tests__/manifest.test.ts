@@ -55,6 +55,8 @@ describe("parseManifest", () => {
     ["tab-split hop in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: ".\t./x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
     ["query in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "x.png?y=1", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
     ["backslash in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "a\\..\\x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
+    ["anchor right of the bitmap", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "a.png", w: 10, h: 10, anchor: { x: 11, y: 5 } } } } } }],
+    ["anchor above the bitmap", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "a.png", w: 10, h: 10, anchor: { x: 5, y: -1 } } } } } }],
     ["bad facing", { ...FIXTURE, facings: [0, 45] }],
     ["scheme in src", { ...FIXTURE, props: { a: { footprint: { w: 1, d: 1 }, frames: { "0@1": { src: "https://evil/x.png", w: 1, h: 1, anchor: { x: 0, y: 0 } } } } } }],
   ])("rejects %s", (_name, doc) => {
@@ -169,6 +171,29 @@ describe("ManifestProvider", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps load() from rejecting when onWarn throws", async () => {
+    const f = fakeCanvasFactory();
+    const mk = (over: Partial<ConstructorParameters<typeof ManifestProvider>[0]>) =>
+      new ManifestProvider({
+        manifestUrl: URL,
+        fallback: new PlaceholderProvider({ createCanvas: f.create }),
+        onWarn: () => {
+          throw new Error("logger down");
+        },
+        fetchJson: async () => FIXTURE,
+        loadImage: async () => ({}) as CanvasImageSource,
+        ...over,
+      });
+    const badManifest = mk({ fetchJson: async () => Promise.reject(new Error("404")) });
+    await expect(badManifest.load()).resolves.toBeUndefined();
+    expect(badManifest.status).toBe("failed");
+    const badFrame = mk({ loadImage: async (u) => (u.endsWith("/0@1x.png") ? Promise.reject(new Error("decode")) : ({}) as CanvasImageSource) });
+    await expect(badFrame.load()).resolves.toBeUndefined();
+    expect(badFrame.status).toBe("ready");
+    expect(badFrame.get("desk-a", 0, 1).source).toBe("placeholder");
+    expect(badFrame.get("desk-a", 90, 1).source).toBe("manifest");
   });
 
   it("falls back when the manifest is malformed", async () => {
