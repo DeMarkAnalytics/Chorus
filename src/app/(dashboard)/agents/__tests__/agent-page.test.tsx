@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../../../messages/en.json";
 import AgentPage from "../[uuid]/page";
@@ -24,12 +25,31 @@ vi.mock("@/services/agent-capabilities.service", () => ({ readCapabilities: mock
 vi.mock("@/services/agent-dashboard.service", () => ({ getAgentDashboard: mocks.dashboard }));
 vi.mock("../[uuid]/actions", () => ({ sessionLimits: mocks.limits }));
 
+vi.mock("next/navigation", async importOriginal => ({
+  ...await importOriginal<typeof import("next/navigation")>(),
+  useSearchParams() {
+    const search = useSyncExternalStore(subscribeToHistory, () => window.location.search);
+    return new URLSearchParams(search);
+  },
+}));
+
+// Model the App Router notification when its patched history method updates the URL.
+function subscribeToHistory(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  return () => window.removeEventListener("popstate", onChange);
+}
+
 const auth = { companyUuid: "company", actorUuid: "viewer" };
 const generatedAt = "2026-12-22T23:00:00.000Z";
 
 beforeEach(() => {
   vi.resetAllMocks();
   window.history.replaceState(null, "", "/agents/agent");
+  const replaceState = window.history.replaceState.bind(window.history);
+  vi.spyOn(window.history, "replaceState").mockImplementation((...args) => {
+    replaceState(...args);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
   mocks.auth.mockResolvedValue(auth);
   mocks.allowed.mockResolvedValue(true);
   mocks.limits.mockResolvedValue({
@@ -52,7 +72,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 async function openPage(search: AgentSearchParams = {}) {
   render(
@@ -100,6 +123,13 @@ describe("Agent detail", () => {
     expect(input).toHaveValue(55);
   });
 
+  it("selects the URL tab when history restores a cached page without it", async () => {
+    window.history.replaceState(null, "", "/agents/agent?from=agents&tab=limits");
+    await openPage({ from: "agents" });
+
+    expect(screen.getByRole("tab", { name: "Session limits" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("keeps the name and limits and never fetches dashboard data for other viewers", async () => {
     mocks.allowed.mockResolvedValue(false);
     await openPage({ from: "agents", tab: "capabilities" });
@@ -116,11 +146,13 @@ describe("Agent detail", () => {
   it("logs a summary failure and retains capabilities and limits", async () => {
     const error = new Error("summary lookup failed");
     mocks.dashboard.mockRejectedValue(error);
+    window.history.replaceState(null, "", "/agents/agent?tab=limits");
     await openPage({ tab: "limits" });
 
     expect(mocks.log).toHaveBeenCalledWith(expect.objectContaining({ err: error }), expect.any(String));
     expect(screen.getByRole("heading", { name: "Example agent" })).toBeVisible();
     expect(screen.getByRole("tab", { name: "Capabilities" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Session limits" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByLabelText("Weekly slow (%)")).toBeVisible();
     expect(screen.queryByText("Partial history")).toBeNull();
   });

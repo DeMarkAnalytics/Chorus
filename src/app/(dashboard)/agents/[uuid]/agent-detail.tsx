@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRelativeTime } from "@/components/agent-presence/hooks";
@@ -9,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { DashboardAgent } from "@/services/agent-dashboard.service";
-import type { getAgentBackLink, getAgentTab } from "../navigation";
+import { getAgentTab, type getAgentBackLink } from "../navigation";
 
 export type AgentSummary = Pick<DashboardAgent, "online" | "lastHeartbeatAt" | "busyPct" | "historyComplete"> & {
   ownerName: string | null;
@@ -61,16 +62,17 @@ function SummaryMetrics({ summary }: { summary: AgentSummary }) {
   );
 }
 
-export function AgentDetail({ name, summary, backLink, initialTab, capabilities, children }: {
+export function AgentDetail({ name, summary, backLink, capabilities, children }: {
   name: string;
   summary: AgentSummary | null;
   backLink: ReturnType<typeof getAgentBackLink>;
-  initialTab: ReturnType<typeof getAgentTab>;
   capabilities: ReactNode;
   children: ReactNode;
 }) {
   const t = useTranslations("agentPage");
   const dashboard = useTranslations("agentsDashboard");
+  const searchParams = useSearchParams();
+  const activeTab = getAgentTab({ tab: searchParams?.get("tab") ?? undefined });
 
   function updateTab(value: string) {
     const url = new URL(window.location.href);
@@ -93,7 +95,7 @@ export function AgentDetail({ name, summary, backLink, initialTab, capabilities,
         {summary && <SummaryMetrics summary={summary} />}
       </header>
       {capabilities ? (
-        <Tabs key={initialTab} defaultValue={initialTab} onValueChange={updateTab} className="gap-4">
+        <Tabs value={activeTab} onValueChange={updateTab} className="gap-4">
           <TabsList aria-label={t("tabsLabel")}>
             <TabsTrigger value="capabilities">{t("capabilities")}</TabsTrigger>
             <TabsTrigger value="limits">{t("limits")}</TabsTrigger>

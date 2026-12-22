@@ -5,7 +5,7 @@ import { readCapabilities } from "@/services/agent-capabilities.service";
 import { getAgentDashboard } from "@/services/agent-dashboard.service";
 import { notFound } from "next/navigation";
 import { CapabilityDetail } from "../capabilities";
-import { getAgentBackLink, getAgentTab, type AgentSearchParams } from "../navigation";
+import { getAgentBackLink, type AgentSearchParams } from "../navigation";
 import { AgentDetail, type AgentSummary } from "./agent-detail";
 import { sessionLimits } from "./actions";
 import { SessionLimits } from "./session-limits";
@@ -49,7 +49,6 @@ export default async function AgentPage({ params, searchParams }: {
       name={initial.name}
       summary={summary}
       backLink={getAgentBackLink(query, allowed)}
-      initialTab={getAgentTab(query)}
       capabilities={snapshot && <CapabilityDetail snapshot={snapshot} />}
     >
       <SessionLimits uuid={uuid} initial={initial} />
