@@ -55,6 +55,7 @@ describe("GET /api/session-limits/activity", () => {
     expect((await get()).status).toBe(200);
     expect(mockList).toHaveBeenCalledWith("co", { skip: 0, take: 20, action: undefined });
     expect((await get("?action=task_created")).status).toBe(422);
+    expect((await get("?action=")).status).toBe(422);
     expect(mockList).toHaveBeenCalledTimes(1);
   });
 });

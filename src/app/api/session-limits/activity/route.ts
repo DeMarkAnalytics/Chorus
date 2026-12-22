@@ -12,7 +12,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   if (!(await isSessionLimitAdmin(auth))) return errors.forbidden("Admin required");
   const requested = parseQuery(request).action;
   const action = SESSION_LIMIT_ACTIONS.find(a => a === requested);
-  if (requested && !action) {
+  if (requested !== undefined && !action) {
     return errors.validationError({ action: `Must be one of ${SESSION_LIMIT_ACTIONS.join(", ")}` });
   }
   const { page, pageSize, skip, take } = parsePagination(request);
