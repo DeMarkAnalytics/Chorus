@@ -36,7 +36,8 @@ function readGrant(ciphertext: string, binding: string): string | null {
   }
 }
 
-async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: ProviderContext, write: boolean): Promise<Preview> {
+async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: ProviderContext, attempt: { write: boolean; renewing: boolean }): Promise<Preview> {
+  const { write } = attempt;
   if (link.kind === "frame") return unavailable("unsupported");
   if (!provider.capabilities.embed || !provider.embedUrl) return unavailable("unsupported");
   const ref = refOfLink(link);
@@ -65,8 +66,12 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   const expiry = row.embedGrantExpiresAt?.getTime() ?? 0;
   const binding = aad(link, ctx);
   const live = row.embedGrant && expiry > Date.now() ? readGrant(row.embedGrant, binding) : null;
+  const reuse = async (grant: string) => {
+    if (provider.canReuseEmbed && !await provider.canReuseEmbed(ctx, ref, grant)) return unavailable("failed");
+    return urlFor(grant);
+  };
   const canWrite = write && !!ctx.credential && ctx.credentialScope === "write";
-  if (live && (!canWrite || !provider.renewEmbed || expiry > Date.now() + RENEW_WITHIN)) return urlFor(live);
+  if (live && (!canWrite || !provider.renewEmbed || expiry > Date.now() + RENEW_WITHIN)) return reuse(live);
   if (!canWrite && row.embedGrant && expiry > Date.now()) return unavailable("failed");
   // An automatic retry from a different writer can observe the claim without
   // obtaining permission to make a second share on that writer's behalf.
@@ -93,14 +98,19 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
   let next: { grant: string; expiresAt: Date } | null = null;
   try {
     if (live && provider.renewEmbed) {
+      attempt.renewing = true;
       try {
         const { expiresAt } = await provider.renewEmbed(ctx, ref, live);
         next = { grant: live, expiresAt };
       } catch (error) {
+        ctx.signal.throwIfAborted();
         if (!isDesignProviderError(error) || error.code !== "not_found") {
-          return expiry > Date.now() ? urlFor(live) : unavailable("failed");
+          return expiry > Date.now() ? reuse(live) : unavailable("failed");
         }
         clear = true;
+      } finally {
+        // Preserve the phase at timeout, even if the provider immediately rejects on abort.
+        if (!ctx.signal.aborted) attempt.renewing = false;
       }
     }
     if (!next) {
@@ -136,11 +146,12 @@ async function resolvePreview(link: LinkRow, provider: DesignProvider, ctx: Prov
 
 // Keep errors from operations handling secrets out of the generic provider logger and response.
 export async function previewForLink(link: LinkRow, writer?: AuthContext): Promise<Preview> {
+  const attempt = { write: !!writer, renewing: false };
   const result = await callDesignProvider({
     companyUuid: link.companyUuid, providerId: link.providerId, actors: writer ? [credentialActorOf(writer)] : [],
   }, async (provider, ctx) => {
     try {
-      return await resolvePreview(link, provider, ctx, !!writer);
+      return await resolvePreview(link, provider, ctx, attempt);
     } catch (error) {
       return unavailable(isDesignProviderError(error) && error.code === "auth" ? "no_credential" : "failed");
     }
@@ -150,7 +161,7 @@ export async function previewForLink(link: LinkRow, writer?: AuthContext): Promi
     return { embedUrl, embedReason, ...(embedOrigin && { embedOrigin }) };
   }
   // A provider that ignores cancellation during renewal may still have a live grant.
-  if (writer && result.code === "timeout") {
+  if (attempt.renewing && result.code === "timeout") {
     const fallback = await previewForLink(link);
     if (fallback.embedUrl) return fallback;
   }
