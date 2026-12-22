@@ -102,6 +102,9 @@ describe("fake design provider", () => {
     expect(await codeOf(fake.resolve(ctx(), "https://fake-design.example/wat/1"))).toBe("not_found");
     expect(await codeOf(fake.resolve(ctx(), "https://fake-design.example/file"))).toBe("not_found");
     expect(await codeOf(fake.resolve(ctx(), "missing-1"))).toBe("not_found");
+    for (const path of ["./embed", "%2e/edit", "%2E./file/other", ".%2e/file/other"]) {
+      expect(await codeOf(fake.resolve(ctx(), `https://fake-design.example/file/${path}#private-grant`))).toBe("not_found");
+    }
     expect(await codeOf(fake.resolve(ctx(), "."))).toBe("not_found");
     expect(await codeOf(fake.resolve(ctx(), ".."))).toBe("not_found");
     expect(await codeOf(fake.resolve(ctx(), "  "))).toBe("not_found");

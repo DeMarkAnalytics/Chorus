@@ -96,8 +96,14 @@ export function createFakeProvider(): FakeDesignProvider {
       let kind: DesignAssetKind = "file";
       let id = input;
       if (/\/frame-[12]$/.test(input)) kind = "frame";
+      if (/[\t\r\n]/.test(input)) throw new DesignProviderError("not_found", "Not a fake design URL");
       if (/^https?:/i.test(input)) {
-        if (!URL.canParse(input)) throw new DesignProviderError("not_found", "Not a fake design URL");
+        // URL normalizes dot segments away, which could turn /file/./embed into a link to an asset named "embed".
+        const rawPath = input.split(/[?#]/, 1)[0];
+        const hasDotSegment = rawPath.split("/").some((part) => /^(?:\.|%2e){1,2}$/i.test(part));
+        if (rawPath.includes("\\") || hasDotSegment || !URL.canParse(input)) {
+          throw new DesignProviderError("not_found", "Not a fake design URL");
+        }
         const parsed = new URL(input);
         if (parsed.username || parsed.password) throw new DesignProviderError("not_found", "Not a fake design URL");
         const path = parsed.origin + parsed.pathname;
