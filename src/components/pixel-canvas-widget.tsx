@@ -10,6 +10,12 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { SceneCanvas } from "@/components/iso/scene-canvas";
+import { SceneErrorBoundary } from "@/components/iso/scene-error-boundary";
+import { PixelFlatScene, type FlatZoneLabels } from "@/components/pixel-flat-scene";
+import { usePixelViewPreference } from "@/contexts/pixel-view-preference-context";
+import { selectPixelViewMode, type PixelFallbackReason } from "@/lib/pixel-view-mode";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { layoutCapacity } from "@/lib/iso/layout";
 import {
   assignHomeSlots,
@@ -82,6 +88,26 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     }),
     [t],
   );
+  const flatLabels = useMemo<FlatZoneLabels>(
+    () => ({
+      workstation: labels.desks,
+      waiting: t("zoneWaiting"),
+      library: labels.library,
+      whiteboard: labels.whiteboards,
+      arcade: labels.arcade,
+    }),
+    [labels, t],
+  );
+  const { flat2d } = usePixelViewPreference();
+  // The first reason the iso scene could not run here. Lasts for the page session and never touches the setting.
+  const [fallbackReason, setFallbackReason] = useState<PixelFallbackReason | null>(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const fallBack = useCallback((reason: PixelFallbackReason, error?: unknown) => {
+    // eslint-disable-next-line no-console
+    if (error !== undefined) console.warn("Pixel View: isometric scene failed; showing the flat view", error);
+    setFallbackReason((current) => current ?? reason);
+  }, []);
+  const mode = selectPixelViewMode(flat2d, fallbackReason);
   const total = placed.length + overflowCount;
   const countText =
     overflowCount > 0
@@ -247,15 +273,46 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
         <DialogDescription className="sr-only">
           {t("title")}
         </DialogDescription>
+        {fallbackReason && !noticeDismissed && (
+          <div role="status" className="flex items-start gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground">
+            <p className="flex-1">
+              {t(`fallback.${fallbackReason}`)} <span className="text-muted-foreground">{t("fallback.settingKept")}</span>
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-6 shrink-0"
+              aria-label={t("fallback.dismiss")}
+              onClick={() => setNoticeDismissed(true)}
+            >
+              <X className="size-4" />
+            </Button>
+          </div>
+        )}
         <div className="overflow-hidden rounded-lg border border-border">
-          <SceneCanvas
-            agents={placed}
-            countText={countText}
-            labels={labels}
-            collapsed={!open}
-            onAgentsSelect={setSelectedKeys}
-            selectedKeys={selectedKeys}
-          />
+          {mode === "flat" ? (
+            <PixelFlatScene
+              agents={placed}
+              countText={countText}
+              labels={flatLabels}
+              emptyText={t("zoneEmpty")}
+              onAgentsSelect={setSelectedKeys}
+              selectedKeys={selectedKeys}
+            />
+          ) : (
+            <SceneErrorBoundary onError={(error) => fallBack("render", error)}>
+              <SceneCanvas
+                agents={placed}
+                countText={countText}
+                labels={labels}
+                collapsed={!open}
+                onAgentsSelect={setSelectedKeys}
+                selectedKeys={selectedKeys}
+                onFallback={fallBack}
+              />
+            </SceneErrorBoundary>
+          )}
         </div>
         {refreshFailed && <p role="status" className="text-sm text-muted-foreground">{t("refreshFailed")}</p>}
         {placed.length > 0 && (

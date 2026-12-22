@@ -1218,6 +1218,16 @@
     "fetchingContent": "加载文档中..."
   },
   "settings": {
+    "pixelView": {
+      "title": "像素视图",
+      "description": "选择工作区活动视图如何展示你的 Agent。",
+      "label": "平面 2D 视图",
+      "hint": "关闭时显示等距场景；开启时以平面分区列表显示，更轻量，且不依赖 Canvas。",
+      "loading": "加载中…",
+      "loadFailed": "无法加载此设置，请刷新后重试。",
+      "saved": "已保存。",
+      "failed": "保存失败，请重试。"
+    },
     "teams": {
       "title": "Agent 团队",
       "subtitle": "将你自己的 Agent 组织为可复用的职责模板。",
@@ -1477,6 +1487,15 @@
     "checkins": "{count} 个任务"
   },
   "pixelCanvas": {
+    "zoneWaiting": "等待区",
+    "zoneEmpty": "暂无 Agent",
+    "fallback": {
+      "canvas": "已切换为平面视图：此浏览器无法绘制等距场景。",
+      "sprites": "已切换为平面视图：部分工作区图像加载失败。",
+      "render": "已切换为平面视图：等距场景出错。",
+      "settingKept": "你的像素视图设置未被更改。",
+      "dismiss": "关闭提示"
+    },
     "title": "工作区",
     "zoneDesks": "工位",
     "zoneLibrary": "图书馆",

@@ -1218,6 +1218,16 @@
     "fetchingContent": "Loading document..."
   },
   "settings": {
+    "pixelView": {
+      "title": "Pixel View",
+      "description": "Choose how the workspace activity view draws your agents.",
+      "label": "Flat 2D view",
+      "hint": "Off shows the isometric scene. On shows a flat list of zones, which is lighter and works without canvas.",
+      "loading": "Loading…",
+      "loadFailed": "Could not load this setting. Reload to try again.",
+      "saved": "Saved.",
+      "failed": "Could not save. Try again."
+    },
     "teams": {
       "title": "Agent teams",
       "subtitle": "Organize your own agents into reusable responsibility templates.",
@@ -1477,6 +1487,15 @@
     "checkins": "{count} task(s)"
   },
   "pixelCanvas": {
+    "zoneWaiting": "WAITING",
+    "zoneEmpty": "No agents",
+    "fallback": {
+      "canvas": "Showing the flat view: this browser cannot draw the isometric scene.",
+      "sprites": "Showing the flat view: some workspace art failed to load.",
+      "render": "Showing the flat view: the isometric scene hit an error.",
+      "settingKept": "Your Pixel View setting is unchanged.",
+      "dismiss": "Dismiss notice"
+    },
     "title": "Workspace",
     "zoneDesks": "DESKS",
     "zoneLibrary": "LIBRARY",

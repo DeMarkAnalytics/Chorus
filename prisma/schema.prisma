@@ -67,6 +67,8 @@ model User {
   status           String                @default("active")
   designer         Boolean               @default(false)
   workspaceAdmin   Boolean               @default(false)
+  // Pixel View renders the flat 2D (DOM) view instead of the isometric scene.
+  pixelViewFlat2d  Boolean               @default(false)
   sessionVersion   Int                   @default(0)
   deletedAt        DateTime?
   credentialTokens UserCredentialToken[]
