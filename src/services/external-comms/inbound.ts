@@ -249,7 +249,11 @@ export class InboundQueue {
         }, { timeout: 20_000 });
         if (!deliveryResult) return;
         const { publish, replay, key } = deliveryResult;
-        if (replay && current()) options.onReplay?.(replay);
+        if (replay && options.onReplay && current()) {
+          // Older offline replies must arrive before any live replies in this drain.
+          excluded.push(conversationKey(replay));
+          options.onReplay(replay);
+        }
         if (publish) {
           await publish().catch(() => log.warn(key, "Could not publish external delivery effects"));
         }

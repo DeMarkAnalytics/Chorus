@@ -431,6 +431,50 @@ describe.skipIf(!databaseUrl)("Slack routing on PostgreSQL", () => {
     expect(marker(followUp.content).approvalEligible).toBe(false);
   });
 
+  it("never transfers approval from a deleted subscriber to an unanswered question", async () => {
+    const thread = timestamp();
+    await receive("Riker: question", { ts: thread });
+    const other = await db.task.create({ data: {
+      companyUuid, projectUuid, title: "Deleted subscriber", createdByUuid: bob.uuid,
+    } });
+    const route = { companyUuid, agentUuid: bob.uuid, entityType: "task", entityUuid: other.uuid };
+    await queue.subscribe({ channel, thread, route });
+    await db.externalPost.create({ data: { provider: "slack", channel, thread, ts: timestamp(), ...route } });
+    await db.task.delete({ where: { uuid: other.uuid } });
+    await receive("Follow-up", { thread });
+    const reply = (await comments()).find(row => row.content.includes("> Follow-up"))!;
+    expect(reply.content).toContain("@[Riker]");
+    expect(marker(reply.content).approvalEligible).toBe(false);
+  });
+
+  it("holds a live reply during DM history backoff and until older replies have been replayed", async () => {
+    const thread = timestamp();
+    const offline = timestamp();
+    const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };
+    await queue.persist({ ...common, ts: timestamp(), thread, text: "Live" });
+    let failed = false;
+    const worker = new InboundWorker(queue, { user: slackUser, open: async () => ({ channel }) },
+      async request => {
+        if (request.channel !== channel) return { messages: [] };
+        if (!failed) {
+          failed = true;
+          throw new ReplayRateLimited(Date.now() - 1);
+        }
+        return { messages: [request.thread
+          ? { ...common, ts: offline, thread, text: "Offline" }
+          : { ...common, ts: thread, text: "Riker: question" }] };
+      }, 14 * 86_400_000, () => createInboundRouter(provider, 14 * 86_400_000), () => true);
+    worker.setConnected(true);
+    await worker.tick();
+    expect(await comments()).toHaveLength(0);
+    await worker.tick();
+    expect(await comments()).toHaveLength(1);
+    await worker.tick();
+    const rows = await comments();
+    expect(rows).toHaveLength(3);
+    expect(rows.every(row => row.content.includes("@[Riker]"))).toBe(true);
+  });
+
   it("holds a follow-up while delivery of its named DM root is backing off", async () => {
     const thread = timestamp();
     const common = { channel, originalAt: new Date(), user: slackUser, raw: {} };

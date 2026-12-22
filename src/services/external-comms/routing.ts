@@ -182,16 +182,7 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
       },
       select: { originalAt: true, commentUuids: true },
     }) : null;
-  // A queued or replayed follow-up can predate the subscription we see at drain time.
-  // Only a linked answer already present in Slack when admin wrote can confer approval.
-  let answered = false;
-  if (question && routes.length) {
-    answered = !!await db.externalPost.findFirst({
-      where: { ...where, companyUuid, ts: { gt: thread, lt: message.ts },
-        OR: routes.map(({ agentUuid, entityType, entityUuid }) => ({ agentUuid, entityType, entityUuid })) },
-      select: { ts: true },
-    });
-  }
+  const activeSubscriptions = question ? [...routes] : [];
   if (question?.commentUuids.length && (active(question.originalAt) || active(conversation?.lastActivityAt))) {
     routes.push(...await questionRoutes(db, companyUuid, question.commentUuids));
   }
@@ -225,12 +216,32 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
     });
     if (agent && await canReceive(db, group.target, agent.uuid)) group.agents.push(agent);
   }
+  let approvalEntity = rootEntity;
+  if (!rootEntity && !routeLookupFailed && grouped.size === 1) {
+    const [[key, { target }]] = grouped;
+    if (!question) {
+      approvalEntity = key;
+    } else {
+      // A subscription at drain time may postdate this follow-up. Only a prior linked
+      // answer for the surviving item can make the reply eligible for approval.
+      const agentUuids = activeSubscriptions
+        .filter(route => route.entityType === target.type && route.entityUuid === target.uuid)
+        .map(route => route.agentUuid);
+      if (agentUuids.length && await db.externalPost.findFirst({
+        where: {
+          ...where, companyUuid, entityType: target.type, entityUuid: target.uuid,
+          agentUuid: { in: agentUuids }, ts: { gt: thread, lt: message.ts },
+        },
+        select: { ts: true },
+      })) approvalEntity = key;
+    }
+  }
   return {
     matched: routes.length > 0,
     expired: !routes.length && Boolean((root?.entityType && root.entityUuid) || subscriptions.length || question),
     groups: [...grouped.entries()]
       .filter(([, group]) => group.agents.length > 0)
-      .map(([key, group]) => ({ ...group, approvalTarget: rootEntity ? key === rootEntity : (!question || answered) && !routeLookupFailed && grouped.size === 1 })),
+      .map(([key, group]) => ({ ...group, approvalTarget: key === approvalEntity })),
   };
 }
 
