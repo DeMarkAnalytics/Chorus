@@ -74,8 +74,13 @@ describe.skipIf(!url)("a design task while its proposal closes", () => {
     };
   };
 
-  it.each(["close", "delete", "revoke"])("stays closed when the %s starts after a submit has checked the status", async (action) => {
-    const { submit, end, stored, closed } = await startedDesignTask(action);
+  it.each([
+    ["close", "submit"], ["delete", "submit"], ["revoke", "submit"],
+    // A task closed on its own can be reopened, which the close must also wait for.
+    ["close", "reopen"], ["delete", "reopen"],
+  ])("stays closed when the %s starts after a %s has checked the status", async (action, from) => {
+    const { uuid, board, submit, end, stored, closed } = await startedDesignTask(action);
+    if (from === "reopen") await db.task.update({ where: { uuid }, data: { status: "closed", completedAt: new Date() } });
     const checked = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
     // updateTask writes this activity between its status check and its status write.
@@ -84,7 +89,7 @@ describe.skipIf(!url)("a design task while its proposal closes", () => {
       await resume.promise;
       return query(args);
     } } } });
-    const submitting = submit();
+    const submitting = from === "reopen" ? board() : submit();
     await checked.promise;
     let ended = false;
     const ending = end().then(() => { ended = true; });

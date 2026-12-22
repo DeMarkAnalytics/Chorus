@@ -1233,6 +1233,10 @@ export async function rejectProposal(
 
 // Closes the proposal's unfinished design tasks and returns their uuids. All other tasks are left alone.
 async function closeDesignTasksInTx(tx: ExtendedTransactionClient, companyUuid: string, proposalUuid: string): Promise<string[]> {
+  // Finished tasks too: one that is being reopened right now must be seen with its new status.
+  await tx.$queryRaw`SELECT "uuid" FROM "Task"
+    WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposalUuid} AND "isDesign"
+    ORDER BY "uuid" FOR UPDATE`;
   const closed = await tx.task.updateManyAndReturn({
     where: { companyUuid, proposalUuid, isDesign: true, status: { notIn: FINISHED_TASK_STATUSES } },
     data: { status: "closed", completedAt: new Date() },

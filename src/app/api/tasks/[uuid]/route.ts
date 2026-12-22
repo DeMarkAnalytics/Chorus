@@ -175,7 +175,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       actorType: auth.type,
       actorUuid: auth.actorUuid,
     }, task.status);
-    // Logged only once the change is made: the entry counts as proof that work started.
+    // Logged only once the change is made, so a refused update leaves no entry.
     if (forcedPast) {
       await createActivity({
         companyUuid: auth.companyUuid,
