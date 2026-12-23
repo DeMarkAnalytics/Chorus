@@ -15,7 +15,7 @@ import { CronSummary, formatScheduleDate, ScheduleOutcomeBadge, ScheduleTaskLink
 import type { ScheduleDto } from "./schedule-types";
 
 /**
- * The per-schedule actions the dashboard owns. The table row and the card both call these,
+ * The per-schedule actions the dashboard owns. Every layout calls these,
  * so permissions, pending state and dialog focus restore live in one place.
  */
 export interface ScheduleRowActions {
@@ -58,7 +58,7 @@ export function ScheduleStatusBadge({ enabled }: { enabled: boolean }) {
 }
 
 /**
- * The ellipsis menu for one schedule. The table puts every action in it; the card shows Run now
+ * The ellipsis menu for one schedule. The table and stacked list put every action in it; the card shows Run now
  * and Pause/Resume as buttons, so its menu holds only History, Edit and Delete.
  */
 export function ScheduleActionsMenu({
