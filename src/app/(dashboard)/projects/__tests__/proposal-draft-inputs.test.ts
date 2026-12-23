@@ -267,9 +267,15 @@ describe("approving", () => {
     ]);
   });
 
-  it("refuses a pending proposal whose criteria have no text, and names the draft", async () => {
-    const uuid = await storeWith([{ uuid: "b", title: "Blank", acceptanceCriteriaItems: [{}] }], "pending");
+  it.each([[[{}]], [{}], [{ description: "works" }], [5]])("refuses a pending proposal whose criteria are %j, and names the draft", async (items) => {
+    const uuid = await storeWith([{ uuid: "b", title: "Blank", acceptanceCriteriaItems: items }], "pending");
     await expect(approveProposal(uuid, world.companyUuid, world.person.actorUuid)).rejects.toThrow('Task draft "Blank"');
+  });
+
+  it.each([[null], [[]]])("still approves a pending proposal stored with %j as its criteria", async (items) => {
+    const uuid = await storeWith([{ uuid: "b", title: "Old", acceptanceCriteriaItems: items }], "pending");
+    await approveProposal(uuid, world.companyUuid, world.person.actorUuid);
+    expect(await db.task.count({ where: { proposalUuid: uuid } })).toBe(1);
   });
 
   it("refuses a stored proposal with repeated task draft IDs, and creates nothing", async () => {

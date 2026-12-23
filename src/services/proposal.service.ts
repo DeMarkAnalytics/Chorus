@@ -1071,9 +1071,9 @@ export async function approveProposal(
     // 3. Batch create tasks (1 SQL)
     if (taskDrafts && taskDrafts.length > 0) {
       // Validate AC items before materializing — every draft with AC must have
-      // at least one non-blank criterion (shared helper = single source of truth).
+      // at least one non-blank criterion. Only a missing or empty list counts as no AC.
       for (const draft of taskDrafts) {
-        if (draft.acceptanceCriteriaItems && draft.acceptanceCriteriaItems.length > 0
+        if (draft.acceptanceCriteriaItems && draft.acceptanceCriteriaItems.length !== 0
           && !hasNonEmptyAcceptanceCriteria(criteriaWithText(draft))) {
           throw new Error(
             `Task draft "${draft.title}": acceptanceCriteriaItems has no non-empty description`
