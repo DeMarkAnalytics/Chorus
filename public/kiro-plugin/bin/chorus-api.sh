@@ -223,7 +223,8 @@ cmd_checkin() {
 # Returns the text content from the tool result
 cmd_mcp_tool() {
   local tool_name="${1:-}"
-  local arguments="${2:-{\}}"
+  local arguments="${2:-}"
+  [ -n "$arguments" ] || arguments='{}'   # Bash 3.2 turns "${2:-{\}}" into {\}
   [ -n "$tool_name" ] || die "Usage: chorus-api.sh mcp-tool <tool_name> [arguments_json]"
 
   # Decide ONCE whether we can delegate to the native `chorus` CLI. `chorus mcp`
