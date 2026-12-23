@@ -151,7 +151,7 @@ export async function createSession(params: SessionCreateParams): Promise<Sessio
 // Get Session details (including active checkins). Audit-trail read — does
 // NOT apply the staleness filter; refreshes lastActiveAt as a side effect on
 // non-closed rows so the returned timestamp reflects the touch.
-// `agent` limits a lookup, close or reopen to sessions of matching agents. Callers acting for a user pass
+// `agent` limits a lookup, list, close or reopen to sessions of matching agents. Callers acting for a user pass
 // manageableAgents(auth); MCP tools omit it on lookups to tell another agent's session from an unknown one.
 export async function getSession(
   companyUuid: string,
@@ -226,12 +226,14 @@ export async function listAgentSessions(
 // List Agent's Sessions for the Settings UI — filtered to active+fresh only.
 export async function listAgentSessionsForUI(
   companyUuid: string,
-  agentUuid: string
+  agentUuid: string,
+  agent: Prisma.AgentWhereInput
 ): Promise<SessionResponse[]> {
   const sessions = await prisma.agentSession.findMany({
     where: {
       companyUuid,
       agentUuid,
+      agent,
       ...freshSessionWhereClause(),
     },
     include: {
@@ -269,7 +271,7 @@ export async function closeSession(
       SELECT "status", "lastActiveAt" FROM "AgentSession" WHERE "uuid" = ${sessionUuid} FOR UPDATE`;
     if (!prior) throw new Error("Session not found");
     if (prior.status === "closed") {
-      const row = await tx.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid }, include: closeInclude });
+      const row = await tx.agentSession.findUniqueOrThrow({ where: { uuid: sessionUuid, agent }, include: closeInclude });
       return { updated: row, activeCheckins: [] };
     }
     const checkins = await tx.sessionTaskCheckin.findMany({

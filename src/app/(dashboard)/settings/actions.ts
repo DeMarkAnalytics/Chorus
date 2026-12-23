@@ -171,7 +171,7 @@ export async function getAgentSessionsAction(agentUuid: string): Promise<{
     if (!await canManageAgent(auth, agentUuid)) {
       return { success: false, error: "Agent not found" };
     }
-    const sessions = await listAgentSessionsForUI(auth.companyUuid, agentUuid);
+    const sessions = await listAgentSessionsForUI(auth.companyUuid, agentUuid, manageableAgents(auth));
     return { success: true, data: sessions };
   } catch (error) {
     logger.error({ err: error }, "Failed to fetch agent sessions");

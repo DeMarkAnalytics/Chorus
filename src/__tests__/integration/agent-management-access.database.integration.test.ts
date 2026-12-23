@@ -191,6 +191,28 @@ describe.skipIf(!url)("agent management access — real PostgreSQL", () => {
     });
   });
 
+  const reads = paths.filter(([name]) => /list sessions/.test(name));
+  const closeClosed: (typeof paths)[number][] = paths.filter(([name]) => /close session/.test(name))
+    .map(([name, run, refusal]) => [`${name}, already closed`, (i) => run({ ...i, open: i.closed }), refusal]);
+  it.each([...reads, ...closeClosed])("%s shows no session when the owner changes after the check", async (_name, run) => {
+    state.auth = users.owner;
+    const before = await run(owned);
+    expect(before.ok).toBe(true);
+    const beforeRead = async <A, R>({ args, query }: { args: A; query: (args: A) => Promise<R> }) => {
+      await db.agent.updateMany({ where: { uuid: owned.agent }, data: { ownerUuid: users.member.actorUuid } });
+      return query(args);
+    };
+    state.db = db.$extends({ query: { agentSession: { findMany: beforeRead, findUniqueOrThrow: beforeRead } } });
+    try {
+      const after = await run(owned).catch(() => ({ ok: false, answer: null }));
+      expect(JSON.stringify(after.answer)).not.toContain(owned.open);
+      expect(JSON.stringify(after.answer)).not.toContain(owned.closed);
+      expect(after).not.toEqual(before);
+    } finally {
+      state.db = db;
+    }
+  });
+
   // Deletion holds a lock on the agent instead, so its check cannot go stale.
   const writes = paths.filter(([name]) => /create|revoke|edit|read session|close|reopen/.test(name));
   it.each(writes)("%s writes nothing when the owner changes after the check", async (_name, run) => {

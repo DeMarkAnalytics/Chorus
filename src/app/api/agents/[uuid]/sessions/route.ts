@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { withErrorHandler } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
+import { manageableAgents } from "@/lib/agent-management";
 import { canManageAgent } from "@/services/agent.service";
 import { listAgentSessionsForUI } from "@/services/session.service";
 
@@ -32,7 +33,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       return errors.notFound("Agent");
     }
 
-    const sessions = await listAgentSessionsForUI(auth.companyUuid, uuid);
+    const sessions = await listAgentSessionsForUI(auth.companyUuid, uuid, manageableAgents(auth));
 
     return success(sessions);
   }

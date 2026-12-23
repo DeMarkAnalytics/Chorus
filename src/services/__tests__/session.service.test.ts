@@ -918,11 +918,12 @@ describe("staleness filter (1h cutoff)", () => {
   it("listAgentSessionsForUI applies status='active' AND lastActiveAt > now - 1h filter", async () => {
     mockPrisma.agentSession.findMany.mockResolvedValue([]);
 
-    await listAgentSessionsForUI(companyUuid, agentUuid);
+    await listAgentSessionsForUI(companyUuid, agentUuid, { ownerUuid: "owner" });
 
     const call = mockPrisma.agentSession.findMany.mock.calls[0]?.[0];
     expect(call.where.companyUuid).toBe(companyUuid);
     expect(call.where.agentUuid).toBe(agentUuid);
+    expect(call.where.agent).toEqual({ ownerUuid: "owner" });
     expect(call.where.status).toBe("active");
     expect(call.where.lastActiveAt).toBeDefined();
     expect(call.where.lastActiveAt.gt).toBeInstanceOf(Date);
