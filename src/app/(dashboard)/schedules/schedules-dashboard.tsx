@@ -36,9 +36,10 @@ import { scheduleRequest, ScheduleRequestError, useSchedules } from "./use-sched
 type Action = "run" | "pause" | "resume" | "delete";
 const ALL_PROJECTS = "all";
 export const SCHEDULES_VIEW_MODE_KEY = "chorus_schedules_view_mode";
-/** List width in px from which all eight columns stay readable; narrower lists fold three of them. */
+/** List width in px at which a folded list unfolds to all eight columns. */
 const ALL_COLUMNS_MIN_WIDTH = 880;
-/** Wider than a scrollbar, so a fold that toggles the page scrollbar cannot unfold itself again. */
+/** The list folds only this far below that width, so the columns must fit there too.
+ * Wider than a scrollbar, so toggling one cannot undo a fold. */
 const FOLD_HYSTERESIS = 32;
 const ALL_COLUMNS = {
   name: "w-[18%]", project: "w-[13%]", cron: "w-[20%]", assignee: "w-[12%]", status: "", nextRun: "w-[13%]", lastRun: "",
@@ -163,7 +164,7 @@ export function SchedulesDashboard({
     }
   }
 
-  /** One set of handlers per schedule, shared by the table row and the card. */
+  /** One set of handlers per schedule, shared by every layout. */
   function actionsFor(schedule: ScheduleDto): ScheduleRowActions {
     const rememberRowActions = () => {
       returnFocus.current = rowActions.current.get(schedule.uuid) ?? null;
