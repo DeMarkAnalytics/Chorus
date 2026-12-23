@@ -60,17 +60,17 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 describe("deleting an agent from settings", () => {
   it.each([
-    ["en", "Delete Agent", "all its API keys", "unfinished tasks and ideas will be released", "except tasks in To Verify", "cannot be undone"],
-    ["ja", "エージェントを削除", "すべての API キー", "未完了の課題と着想は担当が解除され", "検証待ちの課題を除く", "取り消せません"],
-    ["ko", "에이전트 삭제", "모든 API 키", "완료되지 않은 작업과 아이디어는 해제되어", "검증 대기 작업 제외", "되돌릴 수 없습니다"],
-    ["zh", "删除智能体", "所有 API 密钥", "未完成的任务和想法将被释放", "待验证的任务除外", "无法撤销"],
-  ] as const)("names the agent and says what is deleted and released in %s", async (locale, button, keys, released, kept, final) => {
+    ["en", "Delete Agent", "all its API keys", "Its Assigned and In Progress tasks and its unfinished ideas will be released", "cannot be undone"],
+    ["ja", "エージェントを削除", "すべての API キー", "「割り当て済み」と「進行中」の課題、および未完了の着想は担当が解除され", "取り消せません"],
+    ["ko", "에이전트 삭제", "모든 API 키", "“배정됨” 및 “진행 중” 상태의 작업과 완료되지 않은 아이디어는 해제되어", "되돌릴 수 없습니다"],
+    ["zh", "删除智能体", "所有 API 密钥", "「已分配」和「进行中」的任务以及未完成的想法将被释放", "无法撤销"],
+  ] as const)("names the agent and says what is deleted and released in %s", async (locale, button, keys, released, final) => {
     const user = mount(locale);
     const dialog = await openDialog(user, 0, button);
 
     expect(within(dialog).getByRole("heading")).toHaveTextContent("Scout");
     const description = document.getElementById(dialog.getAttribute("aria-describedby")!)!;
-    for (const text of ["Scout", keys, released, kept, final]) expect(description).toHaveTextContent(text);
+    for (const text of ["Scout", keys, released, final]) expect(description).toHaveTextContent(text);
     expect(within(dialog).getByRole("button", { name: button })).toBeInTheDocument();
   });
 

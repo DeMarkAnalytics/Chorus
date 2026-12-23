@@ -58,8 +58,8 @@ function agentLabel(key: ApiKey): string {
   return key.name || `${key.keyPrefix}...`;
 }
 
-// Preset mode only when the roles match one preset with no extra permissions;
-// otherwise Custom, so saving in the edit modal keeps the extras.
+// Custom unless the agent has one preset role with exactly its default stored
+// permissions, so saving in the edit modal keeps any others.
 function deriveEditPreset(
   roles: string[],
   customPermissions: string[],

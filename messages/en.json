@@ -1394,7 +1394,7 @@
     "creating": "Creating...",
     "deleteAgent": "Delete Agent",
     "confirmDeleteTitle": "Delete agent “{name}”?",
-    "confirmDeleteDesc": "The agent “{name}” and all its API keys will be deleted. Its unfinished tasks and ideas will be released and have no assignee (except tasks in To Verify). This action cannot be undone.",
+    "confirmDeleteDesc": "The agent “{name}” and all its API keys will be deleted. Its Assigned and In Progress tasks and its unfinished ideas will be released and have no assignee. This action cannot be undone.",
     "editAgent": "Edit Agent",
     "saveChanges": "Save Changes",
     "saving": "Saving...",
