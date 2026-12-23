@@ -449,6 +449,8 @@ test("reviewer nudge fires on outer chorus_submit_for_verify", async () => {
     ctx,
   );
   expect(userMessages.some((m) => /chorus-task-reviewer/.test(m))).toBe(true);
+  // The text is fixed, so it states the design-task exception in words.
+  expect(userMessages.some((m) => /design task \(isDesign\) whose proposal is not approved yet, do not verify it/.test(m))).toBe(true);
 });
 
 test("plain mcp with target event.input.tool does not nudge", async () => {

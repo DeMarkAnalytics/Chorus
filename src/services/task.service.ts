@@ -781,6 +781,8 @@ export const TASK_IDEA_LINK_PROPOSAL_CONFLICT_MESSAGE = "A task linked to a prop
 export const TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE = "Idea must be in the same project as the task";
 export const TASK_IDEA_LINK_CONTAINER_MESSAGE = "Theme ideas cannot have tasks; link a child idea";
 export const DESIGN_TASK_LINK_MESSAGE = "A design task belongs to a proposal (proposalUuid) and cannot link to an idea directly";
+export const DESIGN_TASK_UNAPPROVED_MESSAGE = "This is a design task, so it can be verified only once its proposal is approved";
+export const DESIGN_TASK_STAYS_FINISHED_MESSAGE = "This design task stays finished because its proposal is closed or deleted";
 export const DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE = "This proposal is closed, so it cannot get a new design task";
 
 /** A design task needs a proposal and never takes a direct Idea link, which would count it as progress on the Idea. */
@@ -1001,14 +1003,19 @@ export async function updateTask(
       if (current && (current.projectUuid !== anchor.projectUuid || (readStatus && current.status !== readStatus))) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
-      // Like creating one. This also stops a page that has not shown the close yet.
-      if (current?.isDesign && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(data.status)) {
+      const reopens = current && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(data.status);
+      const finishes = data.status === "done" && current?.status !== "done";
+      if (current?.isDesign && (reopens || finishes)) {
         const proposal = current.proposalUuid && await tx.proposal.findFirst({
           where: { uuid: current.proposalUuid, companyUuid: anchor.companyUuid },
           select: { status: true },
         });
-        if (!proposal || proposal.status === "closed") {
-          throw new ApiError("INVALID_STATUS_TRANSITION", "This design task stays finished because its proposal is closed or deleted", 400);
+        if (finishes && (!proposal || proposal.status !== "approved")) {
+          throw new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_UNAPPROVED_MESSAGE, 400);
+        }
+        // Like creating one. This also stops a page that has not shown the close yet.
+        if (reopens && (!proposal || proposal.status === "closed")) {
+          throw new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_STAYS_FINISHED_MESSAGE, 400);
         }
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };

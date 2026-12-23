@@ -5,7 +5,9 @@
 # (Codex spawn_agent vs TRAE Agent tool) and parses either tool_response shape.
 # Bash 3.2 compatible (CLAUDE.md pitfall #10).
 #
-# Reminds the main agent to spawn chorus-task-reviewer.
+# Reminds the main agent to spawn chorus-task-reviewer. A design task is verified
+# only after its proposal is approved, so until then the reminder says to check
+# the design and wait instead.
 
 set -euo pipefail
 
@@ -16,12 +18,47 @@ source "${DIR}/hook-output.sh"
 source "${DIR}/hook-runtime.sh"
 RUNTIME=$(chorus_hook_runtime "$DIR")
 
+# CHORUS_MCP_CALL overrides the MCP caller (tests).
+MCP="${CHORUS_MCP_CALL:-${DIR}/chorus-mcp-call.sh}"
+
 EVENT=""
 if [ ! -t 0 ]; then EVENT=$(cat); fi
 
 # Extract the UUID from tool_response (object or JSON-encoded string);
 # fall back to tool_input / post_tool_use.tool_input.
 TASK_UUID=$(chorus_event_uuid "$EVENT" taskUuid)
+
+# Is this a design task whose proposal is not approved yet? Prints yes | no | unknown (a read failed).
+design_waits() {
+  local task_json is_design proposal_uuid proposal_json status
+  task_json=$("$MCP" chorus_get_task "$(jq -nc --arg u "$TASK_UUID" '{taskUuid: $u}')") || task_json=""
+  is_design=$(printf '%s' "$task_json" | jq -r 'if .uuid then .isDesign == true else empty end') || is_design=""
+  [ -n "$is_design" ] || { echo unknown; return 0; }
+  [ "$is_design" = "true" ] || { echo no; return 0; }
+  proposal_uuid=$(printf '%s' "$task_json" | jq -r '.proposalUuid // empty') || proposal_uuid=""
+  proposal_json=$("$MCP" chorus_get_proposal "$(printf '{"proposalUuid":"%s"}' "$proposal_uuid")") || proposal_json=""
+  status=$(printf '%s' "$proposal_json" | jq -r '.status // empty') || status=""
+  case "$status" in
+    approved) echo no ;;
+    "") echo unknown ;;
+    *) echo yes ;;
+  esac
+}
+
+# hooks.json allows 10 s, so a server that hangs may cost 6 s, not the reminder. The exec matters:
+# Codex waits until stderr closes, and the subshell would hold it open.
+DESIGN_WAITS=unknown
+if [ -n "$TASK_UUID" ]; then
+  read -r -t 6 DESIGN_WAITS < <(exec 2>/dev/null; design_waits) || DESIGN_WAITS=unknown
+fi
+
+PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call \`chorus_admin_verify_task\`."
+if [ "$DESIGN_WAITS" = "yes" ]; then
+  PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Do NOT verify the task now: this is a design task, and its proposal is not approved yet. Check the design against the task: every screen and state it lists has a linked frame with a captured image, or a reason for leaving it out. Then leave the task submitted and wait for the proposal's approval."
+elif [ "$DESIGN_WAITS" = "unknown" ]; then
+  PASS_LINES="${PASS_LINES}
+- If this is a design task (\`isDesign\` on chorus_get_task) whose proposal is not approved yet, do NOT verify it after a PASS: check the design against the task, then wait for the proposal's approval."
+fi
 
 CTX="[Chorus — Task Submitted for Verification]
 Task ${TASK_UUID:-<uuid>} has been submitted for verification.
@@ -56,7 +93,7 @@ CTX="${CTX}
 ${SPAWN}
 
 The reviewer is read-only (read-only sandbox) and posts its VERDICT as a comment. After it returns, read THIS round's \`VERDICT:\` comment on the task — the one posted after you dispatched the reviewer, not an older round's. Do not verify or reopen before you have read it:
-- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call \`chorus_admin_verify_task\`.
+${PASS_LINES}
 - **VERDICT: FAIL** — Do NOT verify. Call \`chorus_admin_reopen_task\`, fix BLOCKERs, resubmit."
 
 hook_output "" "$CTX" "PostToolUse"

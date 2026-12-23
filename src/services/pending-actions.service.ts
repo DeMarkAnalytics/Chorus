@@ -342,7 +342,7 @@ export async function buildPendingItems(
       ? prisma.task.findMany({
           where: { companyUuid, projectUuid: inProjects, status: "to_verify" },
           select: {
-            uuid: true, projectUuid: true, title: true, proposalUuid: true, ideaUuid: true,
+            uuid: true, projectUuid: true, title: true, proposalUuid: true, ideaUuid: true, isDesign: true,
             createdByUuid: true, assignedByType: true, assignedByUuid: true,
             assigneeType: true, assigneeUuid: true, updatedAt: true,
           },
@@ -396,7 +396,7 @@ export async function buildPendingItems(
     taskProposalUuids.length > 0
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: taskProposalUuids } },
-          select: { uuid: true, inputType: true, inputUuids: true },
+          select: { uuid: true, status: true, inputType: true, inputUuids: true },
         })
       : Promise.resolve([]),
     pendingRoundIdeaUuids.length > 0
@@ -771,6 +771,8 @@ export async function buildPendingItems(
     let handlers: Set<string>;
     if (t.proposalUuid) {
       const source = taskProposalByUuid.get(t.proposalUuid);
+      // Nobody can verify it before then (updateTask refuses).
+      if (t.isDesign && source?.status !== "approved") continue;
       handlers = source ? proposalRequesters(source) : new Set();
     } else if (t.ideaUuid) {
       handlers = new Set(ideaRequesters(t.ideaUuid));

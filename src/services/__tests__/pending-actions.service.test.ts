@@ -284,6 +284,18 @@ describe("proposal_pending", () => {
 // ===== task_to_verify =====
 
 describe("task_to_verify", () => {
+  it("lists a design task only once its proposal is approved, and a normal task always", async () => {
+    for (const status of ["draft", "pending", "approved"]) {
+      setDb({
+        proposal: [proposal("P", { status, inputUuids: ["I"] })],
+        idea: [idea("I", { createdByUuid: U })],
+        task: [task("T-design", { proposalUuid: "P", isDesign: true }), task("T-build", { proposalUuid: "P" })],
+      });
+      const items = await buildPendingItems(auth, { now: NOW, types: ["task_to_verify"] });
+      expect(items.map((i) => i.key).sort()).toEqual(status === "approved" ? ["task_to_verify:T-build", "task_to_verify:T-design"] : ["task_to_verify:T-build"]);
+    }
+  });
+
   it("resolves handlers via the task's proposal input ideas and counts AC + unblocked dependents", async () => {
     setDb({
       idea: [idea("idea-1")],

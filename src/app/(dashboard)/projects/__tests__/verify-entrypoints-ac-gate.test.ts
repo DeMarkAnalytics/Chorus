@@ -47,8 +47,10 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions", ()
 vi.mock("@/app/(dashboard)/projects/comment-actions", () => ({ createCommentAction: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { moveTaskToColumnAction } from "../[uuid]/tasks/actions";
-import { verifyTaskAction } from "../[uuid]/tasks/[taskUuid]/actions";
+import { ApiError } from "@/lib/api-handler";
+import { DESIGN_TASK_UNAPPROVED_MESSAGE } from "@/services/task.service";
+import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../[uuid]/tasks/actions";
+import { updateTaskStatusAction, verifyTaskAction } from "../[uuid]/tasks/[taskUuid]/actions";
 import { verifyTaskFromPending } from "../../pending/actions";
 
 const row = (uuid: string, required: boolean, status: string) => ({
@@ -93,5 +95,21 @@ describe("verify entry points share the AC gate", () => {
     mocks.criteria.mockResolvedValue([row("a", true, "passed"), row("c", false, "pending")]);
     expect(await verify()).toEqual({ success: true });
     expect(mocks.updateTask).toHaveBeenCalledWith(TASK.uuid, { status: "done" }, { actorType: "user", actorUuid: "user-1" }, "to_verify");
+  });
+
+  it.each(Object.entries({
+    ...entryPoints,
+    "forced move": () => forceMoveTaskToColumnAction(TASK.uuid, "done"),
+    "status change": () => updateTaskStatusAction(TASK.uuid, "done"),
+  }))("%s says why a design task cannot be verified yet", async (_name, verify) => {
+    mocks.criteria.mockResolvedValue([]);
+    mocks.updateTask.mockRejectedValueOnce(new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_UNAPPROVED_MESSAGE));
+    expect(await verify()).toEqual({ success: false, error: DESIGN_TASK_UNAPPROVED_MESSAGE });
+  });
+
+  it.each(Object.entries(entryPoints))("%s keeps an unexpected error to itself", async (_name, verify) => {
+    mocks.criteria.mockResolvedValue([]);
+    mocks.updateTask.mockRejectedValueOnce(new Error("connection string"));
+    expect(await verify()).toEqual({ success: false, error: expect.stringMatching(/^Failed to (verify|move) task$/) });
   });
 });

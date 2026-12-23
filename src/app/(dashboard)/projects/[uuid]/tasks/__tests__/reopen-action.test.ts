@@ -17,8 +17,10 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/task.service")>()),
   getTaskByUuid: vi.fn(async () => ({ uuid: "t", projectUuid: "p", status: mocks.status })),
   updateTask: mocks.update,
+  checkAcceptanceCriteriaGate: vi.fn(async () => ({ allowed: true })),
 }));
 
+import { DESIGN_TASK_STAYS_FINISHED_MESSAGE, DESIGN_TASK_UNAPPROVED_MESSAGE } from "@/services/task.service";
 import { moveTaskToColumnAction } from "../actions";
 
 const actor = { actorType: "user", actorUuid: "u" };
@@ -36,12 +38,22 @@ describe("moving a finished task to To Do", () => {
     expect(mocks.createActivity).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["CONFLICT", "statusChanged"],
-    ["INVALID_STATUS_TRANSITION", "designTaskStaysFinished"],
-  ])("names the reason when updateTask refuses with %s", async (code, reason) => {
-    mocks.update.mockRejectedValue(new ApiError(code, "refused", 409));
-    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toEqual({ success: false, error: "Failed to move task", reason });
+  it("names the reason when the task changed during the move", async () => {
+    mocks.update.mockRejectedValue(new ApiError("CONFLICT", "refused", 409));
+    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toEqual({ success: false, error: "Failed to move task", reason: "statusChanged" });
+  });
+
+  it("names the reason when a design task's proposal is closed or deleted", async () => {
+    mocks.update.mockRejectedValue(new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_STAYS_FINISHED_MESSAGE, 400));
+    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toEqual({
+      success: false, error: DESIGN_TASK_STAYS_FINISHED_MESSAGE, reason: "designTaskStaysFinished",
+    });
+  });
+
+  it("does not call an unapproved design task finished", async () => {
+    mocks.status = "to_verify";
+    mocks.update.mockRejectedValue(new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_UNAPPROVED_MESSAGE, 400));
+    expect(await moveTaskToColumnAction("t", "done", "p")).toEqual({ success: false, error: DESIGN_TASK_UNAPPROVED_MESSAGE });
   });
 
   it.each(["closed", "in_progress"])("refuses a Reopen shown as done when the task is now %s", async (status) => {

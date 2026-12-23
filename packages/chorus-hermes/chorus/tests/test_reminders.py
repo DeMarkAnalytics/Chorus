@@ -94,6 +94,45 @@ def test_task_reminder_evidence_bundle():
     assert "chorus_admin_reopen_task" in text and "chorus_admin_verify_task" in text
 
 
+# --- Task submitted: a design task waits for its proposal's approval -------------
+
+VERIFY_LINE = "- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call `chorus_admin_verify_task`.\n"
+
+
+@pytest.mark.parametrize("status", ["draft", "pending"])
+def test_submitted_design_task_of_unapproved_proposal_is_not_verified(status):
+    chorus = FakeChorus(status=status, is_design=True)
+    text = r.task_submitted(T, r.design_task_waits(T, chorus))
+    assert "chorus_admin_verify_task" not in text and "Mark AC" not in text
+    assert "Do NOT verify the task now" in text and "wait for the proposal's approval" in text
+    assert "chorus:chorus-task-reviewer" in text and "chorus_admin_reopen_task" in text
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"is_design": False, "status": "draft"},
+    {"is_design": False, "status": "approved"},
+    {"is_design": True, "status": "approved"},
+    {"task_proposal": None, "task_idea": IDEA},
+])
+def test_every_other_submitted_task_keeps_its_reminder(kwargs):
+    text = r.task_submitted(T, r.design_task_waits(T, FakeChorus(**kwargs)))
+    assert VERIFY_LINE + "- **VERDICT: FAIL**" in text and "design" not in text
+
+
+def test_submitted_task_that_is_not_a_design_task_needs_one_read():
+    chorus = FakeChorus()
+    assert r.design_task_waits(T, chorus) is False
+    assert [n for n, _ in chorus.calls] == ["chorus_get_task"]
+
+
+@pytest.mark.parametrize("failing", ["chorus_get_task", "chorus_get_proposal"])
+def test_submitted_task_states_the_exception_when_a_read_fails(failing):
+    waits = r.design_task_waits(T, FakeChorus(status="draft", is_design=True, fail=[failing]))
+    text = r.task_submitted(T, waits)
+    assert waits is None and VERIFY_LINE + "- If this is a design task" in text
+    assert "do NOT verify it after a PASS" in text
+
+
 def test_all_branches_fire_in_order(repo):
     out = run_verify(FakeChorus(), repo)
     assert out.index(A) < out.index(C) < out.index(B)

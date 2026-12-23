@@ -26,7 +26,7 @@
 # Silent exit 0 (no nudge) when: no parseable taskUuid, the task has neither
 # a proposal nor a linked idea (unlinked Quick Task), the proposal is not
 # idea-rooted, the task is a design task (isDesign) whose proposal is not
-# approved yet (it can be verified early, on a draft or pending proposal),
+# approved yet (only an older server allows verifying it that early),
 # tasks remain non-terminal, or Chorus is unreachable.
 #
 # Bash 3.2 compatible (CLAUDE.md pitfall #10). All JSON is parsed with
