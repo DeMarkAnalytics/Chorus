@@ -31,7 +31,7 @@ TASK_UUID=$(chorus_event_uuid "$EVENT" taskUuid)
 # Is this a design task whose proposal is not approved yet? Prints yes | no | unknown (a read failed).
 design_waits() {
   local task_json is_design proposal_uuid proposal_json status
-  task_json=$("$MCP" chorus_get_task "$(printf '{"taskUuid":"%s"}' "$TASK_UUID")") || task_json=""
+  task_json=$("$MCP" chorus_get_task "$(jq -nc --arg u "$TASK_UUID" '{taskUuid: $u}')") || task_json=""
   is_design=$(printf '%s' "$task_json" | jq -r 'if .uuid then .isDesign == true else empty end') || is_design=""
   [ -n "$is_design" ] || { echo unknown; return 0; }
   [ "$is_design" = "true" ] || { echo no; return 0; }
@@ -45,10 +45,11 @@ design_waits() {
   esac
 }
 
-# hooks.json kills this hook after 10 s, so a server that hangs may cost 6 s, not the reminder.
+# hooks.json allows 10 s, so a server that hangs may cost 6 s, not the reminder. The exec matters:
+# Codex waits until stderr closes, and the subshell would hold it open.
 DESIGN_WAITS=unknown
 if [ -n "$TASK_UUID" ]; then
-  read -r -t 6 DESIGN_WAITS < <(design_waits 2>/dev/null) || DESIGN_WAITS=unknown
+  read -r -t 6 DESIGN_WAITS < <(exec 2>/dev/null; design_waits) || DESIGN_WAITS=unknown
 fi
 
 PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call \`chorus_admin_verify_task\`."

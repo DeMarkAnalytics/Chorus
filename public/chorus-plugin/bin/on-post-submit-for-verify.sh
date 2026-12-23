@@ -48,7 +48,7 @@ export CHORUS_SESSION_ID
 
 # Is this a design task whose proposal is not approved yet? yes | no | unknown (a read failed).
 DESIGN_WAITS=unknown
-TASK_JSON=$("$API" mcp-tool chorus_get_task "$(printf '{"taskUuid":"%s"}' "$TASK_UUID")" 2>/dev/null) || TASK_JSON=""
+TASK_JSON=$("$API" mcp-tool chorus_get_task "$(jq -nc --arg u "$TASK_UUID" '{taskUuid: $u}')" 2>/dev/null) || TASK_JSON=""
 IS_DESIGN=$(printf '%s' "$TASK_JSON" | jq -r 'if .uuid then .isDesign == true else empty end' 2>/dev/null) || IS_DESIGN=""
 if [ "$IS_DESIGN" = "false" ]; then
   DESIGN_WAITS=no

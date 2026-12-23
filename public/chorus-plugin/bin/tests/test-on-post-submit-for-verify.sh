@@ -60,7 +60,7 @@ same() { # <label> <expected> <actual>
 }
 check() { # <label> <has|lacks> <text> <reminder>
   local found=lacks
-  if printf '%s' "$4" | grep -Fq -- "$3"; then found=has; fi
+  case "$4" in *"$3"*) found=has ;; esac
   same "$1 ('$3')" "$2" "$found"
 }
 
@@ -99,10 +99,26 @@ for v in claude codex trae kiro; do
   done
 done
 
+# Codex waits until stdout and stderr both close, so the pipe here holds both.
 started=$SECONDS
-text=$(reminder codex hang)
+text=$(reminder codex hang 2>&1)
 check "hang [codex]: states the exception" has "whose proposal is not approved yet, do NOT verify it after a PASS" "$text"
 same "hang [codex]: answers within 9 s" yes "$([ $((SECONDS - started)) -le 9 ] && echo yes || echo no)"
+
+# The real Codex caller over a fake curl, on a server that returns no session id (Bash 3.2 crashed here).
+mkdir -p "$SANDBOX/curl"
+cat > "$SANDBOX/curl/curl" <<'SHIM'
+#!/usr/bin/env bash
+case "$*" in
+  *chorus_get_task*) echo '{"result":{"content":[{"text":"{\"uuid\":\"task-1\",\"isDesign\":true,\"proposalUuid\":\"prop-1\"}"}]}}' ;;
+  *chorus_get_proposal*) echo '{"result":{"content":[{"text":"{\"status\":\"draft\"}"}]}}' ;;
+esac
+SHIM
+chmod +x "$SANDBOX/curl/curl"
+cp "$REPO_ROOT/plugins/chorus/hooks/chorus-mcp-call.sh" "$SANDBOX/codex/"
+text=$(printf '%s' "$EVENT" | env -i HOME="$SANDBOX" PATH="$SANDBOX/curl:$PATH" CHORUS_MCP_NO_CLI=1 CHORUS_URL=http://chorus.test \
+  CHORUS_API_KEY=cho_test CHORUS_HOOK_RUNTIME=codex "$BASH" "$SANDBOX/codex/$NAME")
+check "real caller [codex]: says not to verify now" has "Do NOT verify the task now" "$text"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
