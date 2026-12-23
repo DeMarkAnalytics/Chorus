@@ -37,7 +37,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
 import { visibleUnresolvedLinks } from "@/lib/task-links";
 import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
-import { taskStatusI18nKeys } from "./blocker-list";
+import { STATUS_I18N } from "../graph/node-status";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
 import { readProjectTask } from "./read-project-task";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
@@ -466,7 +466,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                       statusColors[task.status] || ""
                                     }
                                   >
-                                    {t(`status.${taskStatusI18nKeys[task.status] || task.status}`)}
+                                    {t(`status.${STATUS_I18N[task.status] || task.status}`)}
                                   </Badge>
                                   <div className="flex items-center gap-1.5">
                                     {task.storyPoints && (

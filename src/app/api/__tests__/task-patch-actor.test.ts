@@ -5,7 +5,6 @@ import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), access: vi.fn(), getTask: vi.fn(), updateTask: vi.fn(), forceUpdate: vi.fn(),
-  activity: vi.fn(),
 }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/auth")>(),
@@ -21,7 +20,6 @@ vi.mock("@/services/project-access.service", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/services/project-access.service")>(),
   requireEntityAccess: mocks.access,
 }));
-vi.mock("@/services/activity.service", () => ({ createActivity: mocks.activity }));
 
 import { PATCH } from "@/app/api/tasks/[uuid]/route";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
@@ -40,7 +38,7 @@ beforeEach(() => {
     uuid: "task", projectUuid: "project", status: "assigned", assigneeType: "agent", assigneeUuid: "actor",
   });
   mocks.updateTask.mockResolvedValue({ uuid: "task" });
-  mocks.forceUpdate.mockResolvedValue({ task: { uuid: "task" }, skipped: ["upstream"] });
+  mocks.forceUpdate.mockResolvedValue({ uuid: "task" });
 });
 
 describe("REST task actor propagation", () => {
@@ -95,15 +93,7 @@ describe("REST task actor propagation", () => {
     expect(mocks.forceUpdate).toHaveBeenCalledWith("task", { status: "in_progress" }, {
       actorType: "user", actorUuid: "actor", auth,
     }, "assigned");
-    expect(mocks.activity).toHaveBeenCalledWith(expect.objectContaining({
-      action: "force_status_change", actorType: "user", actorUuid: "actor",
-    }));
-  });
-
-  it("records no forced change when the update is refused", async () => {
-    mocks.forceUpdate.mockRejectedValue(new ApiError("CONFLICT", "Task changed during update", 409));
-    expect((await patch({ status: "in_progress", force: true })).status).toBe(409);
-    expect(mocks.activity).not.toHaveBeenCalled();
+    expect(mocks.updateTask).not.toHaveBeenCalled();
   });
 });
 

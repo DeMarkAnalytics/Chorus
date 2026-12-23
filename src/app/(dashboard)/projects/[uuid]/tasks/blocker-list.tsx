@@ -5,19 +5,10 @@ import { Monitor } from "lucide-react";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { Badge } from "@/components/ui/badge";
 import { isAgentAssignee } from "@/lib/assignee-identity";
-import { isHiddenTaskLink, type HiddenTaskLink } from "@/lib/task-links";
-import type { BlockerInfo } from "@/services/task.service";
+import { isHiddenTaskLink } from "@/lib/task-links";
+import type { TaskBlocker } from "@/services/task.service";
+import { STATUS_I18N } from "../graph/node-status";
 import { HiddenTaskLine } from "./hidden-task-line";
-
-// Status to i18n key mapping
-export const taskStatusI18nKeys: Record<string, string> = {
-  open: "open",
-  assigned: "assigned",
-  in_progress: "inProgress",
-  to_verify: "toVerify",
-  done: "done",
-  closed: "closed",
-};
 
 // Blocker status badge colors
 const blockerStatusColors: Record<string, string> = {
@@ -28,7 +19,7 @@ const blockerStatusColors: Record<string, string> = {
 };
 
 /** The unfinished tasks that keep a task from starting. */
-export function BlockerList({ blockers }: { blockers: (BlockerInfo | HiddenTaskLink)[] }) {
+export function BlockerList({ blockers }: { blockers: TaskBlocker[] }) {
   const t = useTranslations();
   return (
     <div className="rounded-lg bg-background p-3">
@@ -71,7 +62,7 @@ export function BlockerList({ blockers }: { blockers: (BlockerInfo | HiddenTaskL
             <Badge
               className={`shrink-0 ${blockerStatusColors[blocker.status] || "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground"}`}
             >
-              {t(`status.${taskStatusI18nKeys[blocker.status] || blocker.status}`)}
+              {t(`status.${STATUS_I18N[blocker.status] || blocker.status}`)}
             </Badge>
           </div>
         ))}

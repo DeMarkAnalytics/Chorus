@@ -11,8 +11,7 @@
 
 import { getServerAuthContext } from "@/lib/auth-server";
 import { getProposalByUuid, type DocumentDraft, type TaskDraft } from "@/services/proposal.service";
-import { getTaskByUuid, listAcceptanceCriteriaStatus, type BlockerInfo } from "@/services/task.service";
-import type { HiddenTaskLink } from "@/lib/task-links";
+import { getTaskByUuid, listAcceptanceCriteriaStatus, type TaskBlocker } from "@/services/task.service";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 import {
   approveProposalAction,
@@ -32,7 +31,7 @@ import {
 
 export type PendingActionResult =
   | { success: true; warning?: "noteFailed" }
-  | { success: false; code?: "stale"; error?: string; blockers?: (BlockerInfo | HiddenTaskLink)[] };
+  | { success: false; code?: "stale"; error?: string; blockers?: TaskBlocker[] };
 
 const STALE: PendingActionResult = { success: false, code: "stale" };
 
@@ -64,7 +63,7 @@ async function guardTask(taskUuid: string, expectedVersion: string): Promise<Gua
   return { ok: true };
 }
 
-function normalize(result: { success: boolean; error?: string; blockers?: (BlockerInfo | HiddenTaskLink)[] }): PendingActionResult {
+function normalize(result: { success: boolean; error?: string; blockers?: TaskBlocker[] }): PendingActionResult {
   if (result.success) return { success: true };
   return { success: false, error: result.error, ...(result.blockers && { blockers: result.blockers }) };
 }

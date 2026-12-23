@@ -17,7 +17,7 @@ import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
-import { updateTask } from "@/services/task.service";
+import { forceUpdateTask, updateTask } from "@/services/task.service";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import type { AgentAuthContext } from "@/types/auth";
 import { reopenTaskFromPending } from "../../pending/actions";
@@ -147,25 +147,22 @@ it("a refusal keeps blockers out of what the logger prints", async () => {
   expect(JSON.stringify(error)).not.toContain("dependency");
 });
 
-const forced: Record<string, { from: string; start: (uuid: string) => Promise<unknown>; started: unknown; value: object; logsWithoutBlockers: boolean }> = {
+const forced: Record<string, { from: string; start: (uuid: string) => Promise<unknown>; started: unknown }> = {
   "board forced move": {
     from: "assigned", start: (uuid) => forceMoveTaskToColumnAction(uuid, "in_progress"), started: { success: true },
-    value: { from: "assigned", to: "in_progress" }, logsWithoutBlockers: true,
   },
   "REST force": {
     from: "assigned", start: (uuid) => patch(uuid, { status: "in_progress", force: true }), started: { status: 200 },
-    value: { from: "assigned", to: "in_progress" }, logsWithoutBlockers: false,
   },
   "MCP forced reopen": {
     from: "to_verify", start: (taskUuid) => tool("chorus_admin_reopen_task", { taskUuid, force: true }), started: { isError: false },
-    value: { status: "in_progress", force: true }, logsWithoutBlockers: true,
   },
 };
 
-describe.each(Object.entries(forced))("%s", (_name, { from, start, started, value, logsWithoutBlockers }) => {
+describe.each(Object.entries(forced))("%s", (_name, { from, start, started }) => {
   const forcedChanges = async (uuid: string) => (await activities(uuid))
     .filter((activity) => activity.action === "force_status_change")
-    .map((activity) => typeof activity.value === "string" ? JSON.parse(activity.value) : activity.value);
+    .map((activity) => JSON.parse(activity.value as string));
 
   it("starts a blocked task and stores the blockers it skipped", async () => {
     const uuid = await newTask(from, ["done", "open", "assigned"]);
@@ -173,7 +170,7 @@ describe.each(Object.entries(forced))("%s", (_name, { from, start, started, valu
     expect(answer).toMatchObject(started as object);
     expect(JSON.stringify(answer)).not.toContain("blockers");
     expect((await stored(uuid)).status).toBe("in_progress");
-    expect(await forcedChanges(uuid)).toEqual([{ ...value, blockers: [
+    expect(await forcedChanges(uuid)).toEqual([{ from, to: "in_progress", blockers: [
       expect.objectContaining({ title: "open dependency", projectUuid: world.projectUuid }),
       expect.objectContaining({ title: "assigned dependency", projectUuid: world.projectUuid }),
     ] }]);
@@ -183,8 +180,16 @@ describe.each(Object.entries(forced))("%s", (_name, { from, start, started, valu
     const uuid = await newTask(from, ["done"]);
     expect(await start(uuid)).toMatchObject(started as object);
     expect((await stored(uuid)).status).toBe("in_progress");
-    expect(await forcedChanges(uuid)).toEqual(logsWithoutBlockers ? [value] : []);
+    expect(await forcedChanges(uuid)).toEqual([{ from, to: "in_progress" }]);
   });
+});
+
+it("a forced start that is refused for another reason records nothing", async () => {
+  const uuid = await newTask("assigned", ["open"]);
+  await expect(forceUpdateTask(uuid, { status: "in_progress" }, { actorType: "user", actorUuid: world.person.actorUuid, auth: world.person }, "open"))
+    .rejects.toMatchObject({ code: "CONFLICT" });
+  expect((await stored(uuid)).status).toBe("assigned");
+  expect(await activities(uuid)).toEqual([]);
 });
 
 it("REST force from an agent is still refused", async () => {

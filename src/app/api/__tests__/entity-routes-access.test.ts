@@ -90,7 +90,7 @@ const svc = vi.hoisted(() => {
   return {
     // task.service
     getTask: f(), getTaskByUuid: f(), updateTask: f(), deleteTask: f(), isValidTaskStatusTransition: f(),
-    forceUpdateTask: f(), claimTask: f(), releaseTask: f(), addTaskDependency: f(),
+    claimTask: f(), releaseTask: f(), addTaskDependency: f(),
     getTaskDependencies: f(), removeTaskDependency: f(),
     // session.service
     getSessionsForTask: f(),
@@ -120,7 +120,7 @@ const svc = vi.hoisted(() => {
 vi.mock("@/services/task.service", () => ({
   getTask: svc.getTask, getTaskByUuid: svc.getTaskByUuid, updateTask: svc.updateTask, deleteTask: svc.deleteTask,
   isValidTaskStatusTransition: svc.isValidTaskStatusTransition,
-  forceUpdateTask: svc.forceUpdateTask, claimTask: svc.claimTask,
+  claimTask: svc.claimTask,
   releaseTask: svc.releaseTask, addTaskDependency: svc.addTaskDependency,
   getTaskDependencies: svc.getTaskDependencies, removeTaskDependency: svc.removeTaskDependency,
 }));

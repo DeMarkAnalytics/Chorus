@@ -130,8 +130,7 @@ const forceAsInsider = () => forceAs(insider);
 async function storedMove(viewer: AuthContext) {
   state.auth = viewer;
   const { activities } = await getTaskActivitiesAction(world.task);
-  const { value } = activities.find((a) => a.action === "force_status_change")!;
-  return typeof value === "string" ? JSON.parse(value) : value;
+  return JSON.parse(activities.find((a) => a.action === "force_status_change")!.value as string);
 }
 const assignTo = (auth: AuthContext, status = "assigned") => db.task.update({
   where: { uuid: world.task }, data: { status, assigneeType: "agent", assigneeUuid: auth.actorUuid },

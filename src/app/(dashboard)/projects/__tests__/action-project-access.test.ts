@@ -208,7 +208,7 @@ beforeEach(() => {
     status: "open",
     projectUuid: uuid === T_PUB ? "pub" : "priv",
   }));
-  svc.forceUpdateTask.mockResolvedValue({ task: {}, skipped: [] });
+  svc.forceUpdateTask.mockResolvedValue({});
   svc.updateIdea.mockResolvedValue({ uuid: "i-priv" });
   svc.createIdea.mockResolvedValue({ uuid: "i-new" });
   svc.getProposalByUuid.mockResolvedValue({ uuid: "p-priv", status: "pending", projectUuid: "priv" });

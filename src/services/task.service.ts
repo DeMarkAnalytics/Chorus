@@ -1002,18 +1002,29 @@ export async function updateTask(
   }
 }
 
-/**
- * updateTask for a caller that may start a task despite unresolved dependencies.
- * `skipped` has every detail of them, so put it in the stored activity and never in an answer.
- */
+/** updateTask for a caller that may start a task despite unresolved dependencies. Records the forced change and the blockers it skipped. */
 export async function forceUpdateTask(
   uuid: string,
   data: TaskUpdateParams,
-  actorContext: TaskActorContext,
+  actorContext: TaskActorContext & { auth: AuthContext },
   readStatus: string,
-): Promise<{ task: TaskResponse; skipped: (StoredBlocker | HiddenTaskLink)[] }> {
-  const { task, blocked } = await applyTaskUpdate(uuid, data, actorContext, readStatus, true);
-  return { task, skipped: blocked ? await describeBlockers(blocked, "record") : [] };
+): Promise<TaskResponse> {
+  const { task, projectUuid, blocked } = await applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+  await activityService.createActivity({
+    companyUuid: actorContext.auth.companyUuid,
+    projectUuid,
+    targetType: "task",
+    targetUuid: uuid,
+    actorType: actorContext.actorType,
+    actorUuid: actorContext.actorUuid,
+    action: "force_status_change",
+    value: JSON.stringify({
+      from: readStatus,
+      to: data.status,
+      ...(blocked && { blockers: await describeBlockers(blocked, "record") }),
+    }),
+  });
+  return task;
 }
 
 type TaskActorContext = {
@@ -1036,7 +1047,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-): Promise<{ task: TaskResponse; blocked?: BlockedTask }> {
+): Promise<{ task: TaskResponse; projectUuid: string; blocked?: BlockedTask }> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
   }
@@ -1174,7 +1185,7 @@ async function applyTaskUpdate(
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
 
-  return { task: await formatTaskResponse(task), blocked };
+  return { task: await formatTaskResponse(task), projectUuid: task.projectUuid, blocked };
 }
 
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")
@@ -1933,6 +1944,8 @@ export interface BlockerInfo {
   assignee: { type: string; uuid: string; name: string; avatarSeed?: string | null } | null;
   sessionCheckin: { sessionUuid: string; sessionName: string } | null;
 }
+/** A blocker as a viewer sees it. */
+export type TaskBlocker = BlockerInfo | HiddenTaskLink;
 type StoredBlocker = BlockerInfo & { projectUuid: string };
 
 /** The unfinished tasks that `taskUuid` depends on. Runs in the caller's transaction. */

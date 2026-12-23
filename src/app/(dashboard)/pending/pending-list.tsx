@@ -30,7 +30,7 @@ import { Label } from "@/components/ui/label";
 import { ApprovalScope, AcceptanceScope } from "@/components/approval-scope";
 import { VerifyTaskDialog } from "@/components/verify-task-dialog";
 import { BlockerList } from "@/app/(dashboard)/projects/[uuid]/tasks/blocker-list";
-import type { BlockedStart } from "@/app/(dashboard)/projects/[uuid]/tasks/dependency-blocked-dialog";
+import type { TaskBlocker } from "@/services/task.service";
 import type { ApprovalScopeData, AcceptanceScopeData } from "@/lib/approval-scope";
 import { elapsedBucket } from "@/lib/pending-time";
 import { authFetch } from "@/lib/auth-client";
@@ -408,7 +408,7 @@ export function PendingActionDialog({
   const t = useTranslations();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [blockers, setBlockers] = useState<BlockedStart["blockers"] | null>(null);
+  const [blockers, setBlockers] = useState<TaskBlocker[] | null>(null);
   const [isPending, startTransition] = useTransition();
   const [approvalScope, setApprovalScope] = useState<ApprovalScopeData | null>(null);
   const [acceptanceScope, setAcceptanceScope] = useState<AcceptanceScopeData | null>(null);

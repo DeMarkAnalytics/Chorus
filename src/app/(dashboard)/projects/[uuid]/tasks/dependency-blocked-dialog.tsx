@@ -13,14 +13,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { clientLogger } from "@/lib/logger-client";
-import type { HiddenTaskLink } from "@/lib/task-links";
-import type { BlockerInfo } from "@/services/task.service";
+import type { TaskBlocker } from "@/services/task.service";
 import { forceMoveTaskToColumnAction } from "./actions";
 import { BlockerList } from "./blocker-list";
 
 export interface BlockedStart {
   taskUuid: string;
-  blockers: (BlockerInfo | HiddenTaskLink)[];
+  blockers: TaskBlocker[];
 }
 
 /** Shown when a task can't start because of its dependencies. The user can start it anyway. */
