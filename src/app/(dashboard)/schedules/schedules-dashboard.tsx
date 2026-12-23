@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { CalendarClock, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,14 @@ import { ScheduleEditor } from "./schedule-editor";
 import { ScheduleHistory } from "./schedule-history";
 import { CronSummary } from "./schedule-display";
 import {
-  ScheduleActionsMenu, ScheduleCard, ScheduleLastRun, ScheduleNextRun, ScheduleStatusBadge,
-  type ScheduleRowActions,
+  ScheduleActionsMenu, ScheduleCard, ScheduleField, ScheduleLastRun, ScheduleNameButton, ScheduleNextRun,
+  ScheduleStackedItem, ScheduleStatusBadge, type ScheduleRowActions,
 } from "./schedule-card";
 import { VIEW_MODES, ViewModeToggle, type ViewMode } from "@/components/view-mode-toggle";
+import { useFitsWidth } from "@/hooks/use-fits-width";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
+import { cn } from "@/lib/utils";
 import type { CreateScheduleInput, UpdateScheduleInput } from "@/services/schedule.service";
 import type { ScheduleDto, ScheduleRunDto } from "./schedule-types";
 import { scheduleRequest, ScheduleRequestError, useSchedules } from "./use-schedules";
@@ -35,6 +37,14 @@ import { scheduleRequest, ScheduleRequestError, useSchedules } from "./use-sched
 type Action = "run" | "pause" | "resume" | "delete";
 const ALL_PROJECTS = "all";
 export const SCHEDULES_VIEW_MODE_KEY = "chorus_schedules_view_mode";
+/** List width in px from which all eight columns stay readable; narrower lists fold three of them. */
+const ALL_COLUMNS_MIN_WIDTH = 880;
+const ALL_COLUMNS = {
+  name: "w-[18%]", project: "w-[13%]", cron: "w-[20%]", assignee: "w-[12%]", status: "", nextRun: "w-[13%]", lastRun: "",
+} as const;
+const WRAP = "whitespace-normal wrap-anywhere";
+const FOLDED_COLUMNS = { name: "w-[28%]", cron: "w-[28%]", status: "", nextRun: "w-[24%]" } as const;
+
 export function SchedulesDashboard({
   canViewSchedules, checkingAccess, refreshSession, activeTab, onTabChange,
 }: {
@@ -70,8 +80,10 @@ export function SchedulesDashboard({
   const [viewMode, setViewMode] = useStoredChoice<ViewMode>(SCHEDULES_VIEW_MODE_KEY, VIEW_MODES, "list");
   const isMobile = useIsMobile();
   // Exactly one view is mounted, so the per-schedule focus-restore refs and aria-labels are never
-  // duplicated. Below md the table always shows, whatever the stored choice.
+  // duplicated. Below md the stacked list always shows, whatever the stored choice.
   const showGrid = viewMode === "grid" && !isMobile;
+  const [tableRef, showAllColumns] = useFitsWidth<HTMLDivElement>(ALL_COLUMNS_MIN_WIDTH);
+  const columns = Object.entries(showAllColumns ? ALL_COLUMNS : FOLDED_COLUMNS) as [keyof typeof ALL_COLUMNS, string][];
 
   function restoreDialogFocus(event: Event) {
     event.preventDefault();
@@ -168,6 +180,11 @@ export function SchedulesDashboard({
     };
   }
 
+  function openHistoryFromName(event: MouseEvent<HTMLButtonElement>, schedule: ScheduleDto) {
+    returnFocus.current = event.currentTarget;
+    setHistory(schedule);
+  }
+
   if (checkingAccess) return <p role="status" className="p-4 text-muted-foreground md:p-6">{t("loading")}</p>;
   if (!canViewSchedules || schedules.status === "forbidden" || options.status === "forbidden") {
     return <p role="status" className="p-4 text-muted-foreground md:p-6">{t("forbidden")}</p>;
@@ -200,7 +217,7 @@ export function SchedulesDashboard({
       </header>
       <div className="flex items-center gap-3">
         <Select value={projectFilter} onValueChange={setProjectFilter}>
-          <SelectTrigger ref={filterTrigger} aria-label={t("filterProject")} className="min-w-48">
+          <SelectTrigger ref={filterTrigger} aria-label={t("filterProject")} className="max-w-full min-w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -240,45 +257,76 @@ export function SchedulesDashboard({
             })}
           </ul>
         )
+      ) : isMobile ? (
+        schedules.data?.length === 0 ? (
+          <p className="rounded-lg border bg-card py-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
+        ) : (
+          <ul aria-labelledby="schedules-heading" className="divide-y rounded-lg border bg-card">
+            {schedules.data?.map((schedule) => {
+              const project = projects.find((item) => item.uuid === schedule.projectUuid);
+              const assignee = assignees.find((item) => item.uuid === schedule.assigneeUuid);
+              return (
+                <ScheduleStackedItem
+                  key={schedule.uuid}
+                  schedule={schedule}
+                  projectName={project?.name}
+                  assigneeName={assignee?.name}
+                  canEdit={Boolean(project?.canEdit)}
+                  pending={pending !== null}
+                  actions={actionsFor(schedule)}
+                  onNameClick={(event) => openHistoryFromName(event, schedule)}
+                />
+              );
+            })}
+          </ul>
+        )
       ) : (
-        <div className="rounded-lg border bg-card">
+        <div ref={tableRef} className="rounded-lg border bg-card">
           <Table aria-labelledby="schedules-heading">
             <TableHeader>
               <TableRow>
-                {(["name", "project", "cron", "assignee", "status", "nextRun", "lastRun"] as const).map((column) => (
-                  <TableHead key={column} scope="col">{t(`columns.${column}`)}</TableHead>
+                {columns.map(([column, width]) => (
+                  <TableHead key={column} scope="col" className={cn("whitespace-normal", width)}>{t(`columns.${column}`)}</TableHead>
                 ))}
                 <TableHead scope="col"><span className="sr-only">{t("actions")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {schedules.data?.length === 0 && <TableRow>
-                <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">{t("empty")}</TableCell>
+                <TableCell colSpan={columns.length + 1} className="py-8 text-center text-muted-foreground">{t("empty")}</TableCell>
               </TableRow>}
               {schedules.data?.map((schedule) => {
                 const project = projects.find((item) => item.uuid === schedule.projectUuid);
                 const assignee = assignees.find((item) => item.uuid === schedule.assigneeUuid);
                 return (
                   <TableRow key={schedule.uuid}>
-                    <TableCell>
-                      <Button variant="link" className="h-auto p-0 font-medium" onClick={(event) => {
-                        returnFocus.current = event.currentTarget;
-                        setHistory(schedule);
-                      }}>
-                        {schedule.name}
-                      </Button>
+                    <TableCell className={WRAP}>
+                      <ScheduleNameButton name={schedule.name} onClick={(event) => openHistoryFromName(event, schedule)} />
+                      {!showAllColumns && (
+                        <dl className="mt-1 space-y-0.5 text-xs">
+                          <ScheduleField inline label={t("columns.project")}>{project?.name ?? t("unavailable")}</ScheduleField>
+                          <ScheduleField inline label={t("columns.assignee")}>{assignee?.name ?? t("unavailable")}</ScheduleField>
+                        </dl>
+                      )}
                     </TableCell>
-                    <TableCell>{project?.name ?? t("unavailable")}</TableCell>
-                    <TableCell><CronSummary cron={schedule.cron} timezone={schedule.timezone} /></TableCell>
-                    <TableCell>{assignee?.name ?? t("unavailable")}</TableCell>
+                    {showAllColumns && <TableCell className={WRAP}>{project?.name ?? t("unavailable")}</TableCell>}
+                    <TableCell className={WRAP}><CronSummary cron={schedule.cron} timezone={schedule.timezone} /></TableCell>
+                    {showAllColumns && <TableCell className={WRAP}>{assignee?.name ?? t("unavailable")}</TableCell>}
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
                         <ScheduleStatusBadge enabled={schedule.enabled} />
                         {schedule.isDeploy && <DeploymentBadge compact />}
                       </div>
                     </TableCell>
-                    <TableCell><ScheduleNextRun schedule={schedule} /></TableCell>
-                    <TableCell><ScheduleLastRun schedule={schedule} /></TableCell>
+                    <TableCell className="whitespace-normal">
+                      <ScheduleNextRun schedule={schedule} />
+                      {!showAllColumns && (
+                        <dl className="mt-1 text-xs">
+                          <ScheduleField inline label={t("columns.lastRun")}><ScheduleLastRun schedule={schedule} /></ScheduleField>
+                        </dl>
+                      )}
+                    </TableCell>
+                    {showAllColumns && <TableCell className="whitespace-normal"><ScheduleLastRun schedule={schedule} /></TableCell>}
                     <TableCell className="text-right">
                       <ScheduleActionsMenu
                         schedule={schedule} actions={actionsFor(schedule)} canEdit={Boolean(project?.canEdit)}

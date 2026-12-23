@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, type Ref } from "react";
+import { useId, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Ellipsis, Pause, Play, Zap } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { DeploymentBadge } from "@/components/deployment-badge";
 import { Button } from "@/components/ui/button";
@@ -89,6 +90,74 @@ export function ScheduleActionsMenu({
         <DropdownMenuItem disabled={!canEdit} variant="destructive" onSelect={actions.remove}>{t("delete")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The schedule name as a wrapping link that opens History; the table and the stacked list share it. */
+export function ScheduleNameButton({ name, onClick }: { name: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
+  return (
+    <Button
+      variant="link"
+      className="h-auto shrink justify-start p-0 text-left font-medium whitespace-normal wrap-anywhere"
+      onClick={onClick}
+    >
+      {name}
+    </Button>
+  );
+}
+
+/** One labelled value, for use inside a `<dl>`. `inline` puts the label beside the value. */
+export function ScheduleField({ label, inline = false, className, children }: {
+  label: string;
+  inline?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("min-w-0", inline ? "flex flex-wrap items-baseline gap-x-1.5" : "space-y-1", className)}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 wrap-anywhere">{children}</dd>
+    </div>
+  );
+}
+
+/** Phone list item for one schedule: every field and action of the table row, stacked. */
+export function ScheduleStackedItem({
+  schedule, projectName, assigneeName, canEdit, pending, actions, onNameClick,
+}: {
+  schedule: ScheduleDto;
+  projectName: string | undefined;
+  assigneeName: string | undefined;
+  canEdit: boolean;
+  pending: boolean;
+  actions: ScheduleRowActions;
+  onNameClick: (event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const t = useTranslations("schedules");
+  return (
+    <li className="space-y-3 p-4 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 space-y-1.5">
+          <ScheduleNameButton name={schedule.name} onClick={onNameClick} />
+          <div className="flex flex-wrap gap-1">
+            <ScheduleStatusBadge enabled={schedule.enabled} />
+            {schedule.isDeploy && <DeploymentBadge compact />}
+          </div>
+        </div>
+        <div className="-mt-2 -mr-2 shrink-0">
+          <ScheduleActionsMenu schedule={schedule} actions={actions} canEdit={canEdit} pending={pending} includeRunActions />
+        </div>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <ScheduleField label={t("columns.cron")} className="col-span-2">
+          <CronSummary cron={schedule.cron} timezone={schedule.timezone} />
+        </ScheduleField>
+        <ScheduleField label={t("columns.nextRun")}><ScheduleNextRun schedule={schedule} /></ScheduleField>
+        <ScheduleField label={t("columns.lastRun")}><ScheduleLastRun schedule={schedule} /></ScheduleField>
+        <ScheduleField label={t("columns.project")}>{projectName ?? t("unavailable")}</ScheduleField>
+        <ScheduleField label={t("columns.assignee")}>{assigneeName ?? t("unavailable")}</ScheduleField>
+      </dl>
+    </li>
   );
 }
 
