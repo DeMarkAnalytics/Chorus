@@ -970,6 +970,41 @@
       "area": "proposals-documents",
       "action": "move"
     },
+    "rdsnote01": {
+      "name": "NOTE Design for UI ideas — project setting, Includes UI, design check and waiver (task 259cb737)",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "rdsL000": {
+      "name": "Project settings — Design section (Require a design for UI ideas) — Light",
+      "area": "projects",
+      "action": "move"
+    },
+    "rdsD000": {
+      "name": "Project settings — Design section (Require a design for UI ideas) — Dark",
+      "area": "projects",
+      "action": "move"
+    },
+    "iuiL000": {
+      "name": "Idea panel — Includes UI (Not set / Yes / No, read-only) — Light",
+      "area": "ideas",
+      "action": "move"
+    },
+    "iuiD000": {
+      "name": "Idea panel — Includes UI (Not set / Yes / No, read-only) — Dark",
+      "area": "ideas",
+      "action": "move"
+    },
+    "pdwL000": {
+      "name": "Proposal page — design check and “No design needed” waiver — Light",
+      "area": "proposals-documents",
+      "action": "move"
+    },
+    "pdwD000": {
+      "name": "Proposal page — design check and “No design needed” waiver — Dark",
+      "area": "proposals-documents",
+      "action": "move"
+    },
     "capInv061": {
       "name": "Agent capability inventory — Light",
       "area": "agents",
