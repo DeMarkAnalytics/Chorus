@@ -117,6 +117,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       content: body.content.trim(),
       authorType: isUser(auth) ? "user" : "agent",
       authorUuid: auth.actorUuid,
+      auth,
     });
 
     return success(comment);

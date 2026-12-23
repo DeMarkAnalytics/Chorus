@@ -572,6 +572,7 @@ const COMPANY = "11111111-1111-4111-8111-111111111111";
 const PROJECT = "22222222-2222-4222-8222-222222222222";
 const AGENT = "33333333-3333-4333-8333-333333333333";
 const USER = "44444444-4444-4444-8444-444444444444";
+const AUTHOR = { type: "user", companyUuid: COMPANY, actorUuid: USER } as const;
 const IDEA = "55555555-5555-4555-8555-555555555555";
 const TASK = "66666666-6666-4666-8666-666666666666";
 const COMMENT = "77777777-7777-4777-8777-777777777777";
@@ -821,6 +822,7 @@ describe("integration: task-assignment instance pin is the SAME shape the wake r
     try {
       const marker = buildMentionMarker("Daemon Agent", "agent", AGENT, PIN_HOST, PIN_CWD);
       await createMentions({
+        auth: AUTHOR,
         companyUuid: COMPANY,
         sourceType: "task",
         sourceUuid: TASK,

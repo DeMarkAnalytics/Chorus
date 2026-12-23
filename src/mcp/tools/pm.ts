@@ -1052,6 +1052,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
                 : {}),
               ...(usesProjectFixedTarget
                 ? {
+                    resolvedCwdAgentUuid: resolvedTarget.agentUuid,
                     resolvedCwdSource: resolvedTarget.source,
                     resolvedCwdHost: resolvedTarget.host,
                     resolvedRuntimeCwd: resolvedTarget.cwd,
@@ -1475,7 +1476,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
               ...(isContainer !== undefined ? { isContainer } : {}),
               ...(includesUi !== undefined ? { includesUi } : {}),
             },
-            { actorType: "agent", actorUuid: auth.actorUuid },
+            { actorType: "agent", actorUuid: auth.actorUuid, auth },
           );
           title_ = updated.title;
         }

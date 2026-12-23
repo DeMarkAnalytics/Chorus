@@ -211,6 +211,7 @@ export async function executeStageAdvance(
     ...(resolvedTarget
       ? {
           resolvedCwdActorUserUuid: resolvedTarget.actorUserUuid,
+          resolvedCwdAgentUuid: resolvedTarget.agentUuid,
           resolvedCwdSource: resolvedTarget.source,
           resolvedCwdHost: resolvedTarget.host,
           resolvedRuntimeCwd: resolvedTarget.cwd,

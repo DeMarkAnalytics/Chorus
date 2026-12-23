@@ -700,7 +700,8 @@ export async function updateIdea(
   uuid: string,
   companyUuid: string,
   { includesUi, ...data }: { title?: string; content?: string | null; status?: string; isContainer?: boolean; includesUi?: boolean | null },
-  actorContext?: { actorType: string; actorUuid: string }
+  // Without `auth`, a folder in a new mention is ignored.
+  actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext }
 ): Promise<IdeaResponse> {
   // If content is being updated and we have actor context, capture old content for mention diffing
   let oldContent: string | null = null;
@@ -768,6 +769,7 @@ export async function updateIdea(
       data.content,
       actorContext.actorType,
       actorContext.actorUuid,
+      actorContext.auth ?? null,
     ).catch((err) => logger.error({ err }, "Failed to process idea mentions"));
   }
 
@@ -1068,6 +1070,7 @@ async function processNewIdeaMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
+  auth: AuthContext | null,
 ): Promise<void> {
   const oldMentions = oldContent ? mentionService.parseMentions(oldContent) : [];
   const newMentions = mentionService.parseMentions(newContent);
@@ -1086,6 +1089,7 @@ async function processNewIdeaMentions(
     actorUuid,
     projectUuid,
     entityTitle: ideaTitle,
+    auth,
   });
 
   for (const mention of brandNewMentions) {

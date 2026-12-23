@@ -218,6 +218,7 @@ describe("createComment", () => {
       actorUuid: authorUuid,
       projectUuid,
       entityTitle: "Test Task",
+      auth: null,
     });
     expect(createActivity).toHaveBeenCalledWith({
       companyUuid,

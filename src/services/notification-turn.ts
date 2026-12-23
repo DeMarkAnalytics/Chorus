@@ -314,8 +314,11 @@ export interface WakeNotificationContext {
   // `pinnedCwd` null = unknown-path instance.
   pinnedHost?: string | null;
   pinnedCwd?: string | null;
+  // The agent each folder was chosen for; the folder is used only for that recipient.
+  temporaryAgentUuid?: string | null;
   temporaryHost?: string | null;
   temporaryRuntimeCwd?: string | null;
+  resolvedCwdAgentUuid?: string | null;
   resolvedCwdSource?: string | null;
   resolvedCwdHost?: string | null;
   resolvedRuntimeCwd?: string | null;
@@ -433,8 +436,9 @@ async function resolvePinnedTarget(
 ): Promise<PinnedTarget | null> {
   // Stage-entry operations carry their actor-bearing target snapshot in the
   // activity. Consume it verbatim so preference/actor/registry changes cannot
-  // alter the target between the stage action and notification delivery.
-  if (ctx.resolvedCwdSource && ctx.resolvedCwdSource !== "unconfigured") {
+  // alter the target between the stage action and notification delivery. The recipient
+  // is looked up later, so a folder chosen for another agent is dropped.
+  if (ctx.resolvedCwdSource && ctx.resolvedCwdSource !== "unconfigured" && ctx.resolvedCwdAgentUuid === ctx.recipientUuid) {
     return {
       // An invalid fixed target is still a hard pin. The sentinel cannot match a
       // daemon host, producing the same notify-only behavior as an offline target.
@@ -448,7 +452,7 @@ async function resolvePinnedTarget(
     };
   }
 
-  if (ctx.temporaryHost && ctx.temporaryRuntimeCwd) {
+  if (ctx.temporaryHost && ctx.temporaryRuntimeCwd && ctx.temporaryAgentUuid === ctx.recipientUuid) {
     return {
       host: ctx.temporaryHost,
       cwd: null,

@@ -304,6 +304,7 @@ describe("project-Agent fixed cwd resolution", () => {
 
       const result = await createTurnAndResolveTarget(
         ctx({
+          resolvedCwdAgentUuid: agentUuid,
           resolvedCwdSource: "registered_instance",
           resolvedCwdHost: "root-host",
           resolvedRuntimeCwd: "/work/root",
@@ -334,6 +335,7 @@ describe("project-Agent fixed cwd resolution", () => {
       ctx({
         actorType: "user",
         actorUuid: "user-1",
+        temporaryAgentUuid: agentUuid,
         temporaryHost: "host-a",
         temporaryRuntimeCwd: "/work/temporary",
       }),
@@ -361,6 +363,7 @@ describe("project-Agent fixed cwd resolution", () => {
         projectUuid: "project-1",
         actorType: "user",
         actorUuid: "user-1",
+        resolvedCwdAgentUuid: agentUuid,
         resolvedCwdSource: "project_fixed",
         resolvedCwdHost: "fixed-host",
         resolvedRuntimeCwd: "/work/fixed",
@@ -389,6 +392,7 @@ describe("project-Agent fixed cwd resolution", () => {
         projectUuid: "project-1",
         actorType: "user",
         actorUuid: "user-1",
+        resolvedCwdAgentUuid: agentUuid,
         resolvedCwdSource: "project_fixed",
         resolvedCwdHost: "offline-fixed-host",
         resolvedRuntimeCwd: "/work/fixed",
@@ -2640,6 +2644,7 @@ describe("createTurnAndResolveTarget — un-pinned @mention residual cwd upgrade
         entityUuid: ideaUuid,
         projectUuid: "project-1",
         // mention.service pre-resolved the mentioner-owner's project-fixed cwd (ai-pm).
+        resolvedCwdAgentUuid: agentUuid,
         resolvedCwdSource: "project_fixed",
         resolvedCwdHost: "host-aipm",
         resolvedRuntimeCwd: "/home/u/dev/ai-pm",

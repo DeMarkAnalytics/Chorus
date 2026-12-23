@@ -75,7 +75,7 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
         content: input.content,
         ...(input.isContainer !== undefined ? { isContainer: input.isContainer } : {}),
       },
-      { actorType: auth.type, actorUuid: auth.actorUuid },
+      { actorType: auth.type, actorUuid: auth.actorUuid, auth },
     );
 
     revalidatePath(`/projects/${input.projectUuid}/ideas`);
