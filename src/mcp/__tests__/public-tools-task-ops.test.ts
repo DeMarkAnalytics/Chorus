@@ -10,14 +10,12 @@ const mockProjectService = vi.hoisted(() => ({
 const mockTaskService = vi.hoisted(() => ({
   listTasks: vi.fn(),
   getUnblockedTasks: vi.fn(),
-  createTask: vi.fn(),
   createTaskBatch: vi.fn(),
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
-  createAcceptanceCriteria: vi.fn(),
   replaceAcceptanceCriteria: vi.fn(),
   assertValidTaskIdeaLink: vi.fn(),
   TaskUpdateParams: {},
@@ -142,7 +140,6 @@ describe("chorus_create_tasks", () => {
       }),
     );
 
-    expect(mockTaskService.createAcceptanceCriteria).not.toHaveBeenCalled();
 
     const parsed = JSON.parse((result as { content: { text: string }[] }).content[0].text);
     expect(parsed.tasks).toHaveLength(1);
@@ -186,7 +183,6 @@ describe("chorus_create_tasks", () => {
 
   it("rejects the whole batch and creates no task when any task lacks acceptance criteria", async () => {
     mockProjectService.projectExists.mockResolvedValue(true);
-    mockTaskService.createTaskBatch.mockResolvedValue([{ uuid: "task-x", title: "x" }]);
 
     const result = await toolHandlers["chorus_create_tasks"]({
       projectUuid: "project-1",
@@ -200,7 +196,6 @@ describe("chorus_create_tasks", () => {
     const text = (result as { content: { text: string }[] }).content[0].text;
     expect(text).toContain("No AC");
     expect(mockTaskService.createTaskBatch).not.toHaveBeenCalled();
-    expect(mockTaskService.createAcceptanceCriteria).not.toHaveBeenCalled();
   });
 
   it("rejects a task whose acceptance criteria are all blank", async () => {

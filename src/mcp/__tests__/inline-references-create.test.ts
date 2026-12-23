@@ -29,10 +29,8 @@ const mockProjectService = vi.hoisted(() => ({
 }));
 
 const mockTaskService = vi.hoisted(() => ({
-  createTask: vi.fn(),
   createTaskBatch: vi.fn(),
   addTaskDependency: vi.fn(),
-  createAcceptanceCriteria: vi.fn(),
 }));
 
 const mockActivityService = vi.hoisted(() => ({

@@ -8,7 +8,7 @@ vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
 
-import { countLockWaits, createWorld, type World } from "@/services/design-plugins/__tests__/design-database-kit";
+import { countLockWaits, createWorld } from "@/services/design-plugins/__tests__/design-database-kit";
 import { deleteCompany } from "@/services/company.service";
 import { markAcceptanceCriteria } from "@/services/task.service";
 
@@ -31,12 +31,9 @@ describe.skipIf(!url)("deleting a company during a criteria change", () => {
     await pool.end();
   });
 
-  const settled = <T>(promise: Promise<T>) => promise.then((value) => ({ value }), (error: unknown) => ({ error }));
+  type Settled = Promise<{ value: unknown } | { error: unknown }>;
+  const settled = (promise: Promise<unknown>): Settled => promise.then((value) => ({ value }), (error: unknown) => ({ error }));
   const waiting = (count: number) => vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(count), { timeout: 3_000 });
-
-  const mark = (world: World, task: string, criterion: string) => markAcceptanceCriteria(
-    world.companyUuid, task, [{ uuid: criterion, status: "passed" }], { type: "user", actorUuid: world.person.actorUuid },
-  );
 
   // With the deletion first, it used to delete the criterion and then wait for the task, which the mark held while it waited for the criterion.
   it.each(["the deletion", "the mark"])("ends without a deadlock when %s starts first", async (first) => {
@@ -50,32 +47,34 @@ describe.skipIf(!url)("deleting a company during a criteria change", () => {
       include: { acceptanceCriteriaItems: true },
     });
     const criterion = task.acceptanceCriteriaItems[0].uuid;
-    const calls: (() => Promise<unknown>)[] = [() => deleteCompany(id), () => mark(world, task.uuid, criterion)];
-    if (first === "the mark") calls.reverse();
 
-    // A third connection holds the criterion until both calls wait: the first for the criterion, the second for it or for the project.
-    const gate = new pg.Client({ connectionString: url });
-    await gate.connect();
+    let deleted!: Settled;
+    let marked!: Settled;
+    const starts = [
+      () => { deleted = settled(deleteCompany(id)); },
+      () => { marked = settled(markAcceptanceCriteria(world.companyUuid, task.uuid, [{ uuid: criterion, status: "passed" }], world.person)); },
+    ];
+    if (first === "the mark") starts.reverse();
+
     try {
-      await gate.query("BEGIN");
-      await gate.query(`SELECT 1 FROM "AcceptanceCriterion" WHERE "uuid" = $1 FOR UPDATE`, [criterion]);
-      const started = settled(calls[0]());
-      await waiting(1);
-      const waited = settled(calls[1]());
-      await waiting(2);
-      await gate.query("COMMIT");
+      // This connection holds the criterion until both calls wait: the first for the criterion, the second for it or for the project.
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "AcceptanceCriterion" WHERE "uuid" = ${criterion} FOR UPDATE`;
+        starts[0]();
+        await waiting(1);
+        starts[1]();
+        await waiting(2);
+      }, { timeout: 15_000 });
 
-      const results = await Promise.all([started, waited]);
-      const [deleted, marked] = first === "the mark" ? results.reverse() : results;
-      expect(deleted).not.toHaveProperty("error");
+      expect(await deleted).not.toHaveProperty("error");
       // A mark that waited for the deletion finds no task. One that ran first is saved; only its read-back can miss the task.
-      if (first === "the deletion" || "error" in marked) expect(marked).toMatchObject({ error: { message: "Task not found" } });
+      const mark = await marked;
+      if (first === "the deletion" || "error" in mark) expect(mark).toMatchObject({ error: { message: "Task not found" } });
       expect(await db.company.findUnique({ where: { id } })).toBeNull();
       expect(await db.task.count({ where: { companyUuid: world.companyUuid } })).toBe(0);
     } finally {
-      await gate.query("ROLLBACK").catch(() => {});
-      await gate.end();
       // Only when the test failed is there anything left to delete.
+      await Promise.all([deleted, marked]);
       await deleteCompany(id).catch(() => {});
     }
   }, 20_000);

@@ -1761,14 +1761,14 @@ describe("createAcceptanceCriteria", () => {
     const result = await createAcceptanceCriteria(TASK_UUID, [
       { description: "Criterion 1", required: true },
       { description: "Criterion 2", required: false },
-    ]);
+    ], mockPrisma as never);
 
     expect(result).toHaveLength(2);
     expect(mockPrisma.acceptanceCriterion.create).toHaveBeenCalledTimes(2);
   });
 
   it("should return empty array when no items provided", async () => {
-    const result = await createAcceptanceCriteria(TASK_UUID, []);
+    const result = await createAcceptanceCriteria(TASK_UUID, [], mockPrisma as never);
     expect(result).toEqual([]);
   });
 
@@ -1777,7 +1777,7 @@ describe("createAcceptanceCriteria", () => {
       makeAcceptanceCriterion({ uuid: "c1" })
     );
 
-    await createAcceptanceCriteria(TASK_UUID, [{ description: "Test" }]);
+    await createAcceptanceCriteria(TASK_UUID, [{ description: "Test" }], mockPrisma as never);
 
     const createData = mockPrisma.acceptanceCriterion.create.mock.calls[0][0].data;
     expect(createData.required).toBe(true);
@@ -1791,7 +1791,7 @@ describe("createAcceptanceCriteria", () => {
     await createAcceptanceCriteria(TASK_UUID, [
       { description: "First" },
       { description: "Second" },
-    ]);
+    ], mockPrisma as never);
 
     expect(mockPrisma.acceptanceCriterion.create.mock.calls[0][0].data.sortOrder).toBe(0);
     expect(mockPrisma.acceptanceCriterion.create.mock.calls[1][0].data.sortOrder).toBe(1);

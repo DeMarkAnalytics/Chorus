@@ -13,7 +13,7 @@ import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, createWorld, mcpTools, type World } from "@/services/design-plugins/__tests__/design-database-kit";
-import { getAcceptanceStatus, markAcceptanceCriteria, reportCriteriaSelfCheck } from "@/services/task.service";
+import { createTaskBatch, getAcceptanceStatus, markAcceptanceCriteria, reportCriteriaSelfCheck } from "@/services/task.service";
 import type { AgentAuthContext } from "@/types/auth";
 
 const url = process.env.RESEARCH_DATABASE_URL;
@@ -59,10 +59,9 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
     },
   });
 
-  /** The database client, failing the save of the criterion with this description. */
-  const failingCriterion = (description: string) => db.$extends({ query: { acceptanceCriterion: { create: async ({ args, query }) => {
-    if (args.data.description === description) throw new Error("criterion could not be saved");
-    return query(args);
+  /** The database client, failing when the criteria are saved. */
+  const failingCriteria = () => db.$extends({ query: { acceptanceCriterion: { createMany: async () => {
+    throw new Error("criteria could not be saved");
   } } } });
 
   describe("chorus_create_tasks without a proposal", () => {
@@ -100,25 +99,35 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
     });
 
     it("saves no task of the batch when a criterion can't be saved, and reports the error", async () => {
-      state.db = failingCriterion("fails");
+      state.db = failingCriteria();
 
       await expect(tools.call("chorus_create_tasks", {
         projectUuid: world.projectUuid,
         tasks: [
           { title: "1 first", acceptanceCriteriaItems: [{ description: "builds" }] },
-          { title: "2 second", acceptanceCriteriaItems: [{ description: "works" }, { description: "fails" }] },
+          { title: "2 second", acceptanceCriteriaItems: [{ description: "works" }] },
         ],
-      })).rejects.toThrow("criterion could not be saved");
+      })).rejects.toThrow("criteria could not be saved");
 
       expect(await savedTasks()).toEqual([]);
       expect(await db.acceptanceCriterion.count({ where: { task: { companyUuid: world.companyUuid } } })).toBe(0);
     });
   });
 
+  it("the service saves no task of a batch in which one has no criterion with a description", async () => {
+    const task = { companyUuid: world.companyUuid, projectUuid: world.projectUuid, createdByUuid: world.person.actorUuid };
+
+    await expect(createTaskBatch([
+      { ...task, title: "1 first", acceptanceCriteriaItems: [{ description: "builds" }] },
+      { ...task, title: "2 second", acceptanceCriteriaItems: [{ description: "  " }] },
+    ])).rejects.toMatchObject({ status: 400, message: "At least one acceptance criterion with a non-empty description is required." });
+
+    expect(await savedTasks()).toEqual([]);
+  });
+
   describe("criteria evidence", () => {
     const atLimit = "e".repeat(MAX_CRITERION_EVIDENCE_LENGTH);
     const tooLong = `${atLimit}e`;
-    const user = () => ({ type: "user", actorUuid: world.person.actorUuid });
     let task: string;
     let criterion: string;
 
@@ -139,10 +148,6 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
       where: { uuid: criterion }, select: { devStatus: true, devEvidence: true, status: true, evidence: true },
     });
 
-    it("has a limit of 10,000 characters", () => {
-      expect(MAX_CRITERION_EVIDENCE_LENGTH).toBe(10_000);
-    });
-
     it("accepts evidence at the limit in a self-check and in a mark", async () => {
       const checked = await tools.call("chorus_report_criteria_self_check", { taskUuid: task, criteria: [{ uuid: criterion, devStatus: "passed", devEvidence: atLimit }] });
       const marked = await tools.call("chorus_mark_acceptance_criteria", { taskUuid: task, criteria: [{ uuid: criterion, status: "passed", evidence: atLimit }] });
@@ -160,20 +165,14 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
     });
 
     it.each([
-      ["a self-check", () => reportCriteriaSelfCheck(world.companyUuid, task, [{ uuid: criterion, devStatus: "passed", devEvidence: tooLong }], user())],
-      ["a mark", () => markAcceptanceCriteria(world.companyUuid, task, [{ uuid: criterion, status: "passed", evidence: tooLong }], user())],
+      ["a self-check", () => reportCriteriaSelfCheck(world.companyUuid, task, [{ uuid: criterion, devStatus: "passed", devEvidence: tooLong }], world.person)],
+      ["a mark", () => markAcceptanceCriteria(world.companyUuid, task, [{ uuid: criterion, status: "passed", evidence: tooLong }], world.person)],
     ])("%s with evidence over the limit is refused without waiting for the project lock", async (_label, write) => {
       // Another connection holds the lock every criteria write takes first. A write that reached it would wait until the test timed out.
-      const holder = new pg.Client({ connectionString: url });
-      await holder.connect();
-      try {
-        await holder.query("BEGIN");
-        await holder.query(`SELECT 1 FROM "Project" WHERE "uuid" = $1 FOR UPDATE`, [world.projectUuid]);
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Project" WHERE "uuid" = ${world.projectUuid} FOR UPDATE`;
         await expect(write()).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message: "Evidence for one criterion can be at most 10000 characters." });
-      } finally {
-        await holder.query("ROLLBACK");
-        await holder.end();
-      }
+      });
       expect(await stored()).toEqual({ devStatus: "pending", devEvidence: null, status: "pending", evidence: null });
     }, 5_000);
 
@@ -183,7 +182,7 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
       const other = await db.acceptanceCriterion.create({ data: { taskUuid: task, description: "second", sortOrder: 1 } });
 
       // A write to another criterion of the task leaves it alone.
-      await markAcceptanceCriteria(world.companyUuid, task, [{ uuid: other.uuid, status: "passed", evidence: "ok" }], user());
+      await markAcceptanceCriteria(world.companyUuid, task, [{ uuid: other.uuid, status: "passed", evidence: "ok" }], world.person);
 
       const { items } = await getAcceptanceStatus(world.companyUuid, task);
       expect(items[0]).toMatchObject({ devEvidence: long, evidence: long });
