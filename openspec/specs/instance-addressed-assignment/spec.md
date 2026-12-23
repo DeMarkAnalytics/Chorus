@@ -119,6 +119,7 @@ tokens SHALL require no migration.
 
 #### Scenario: Pinned mention resolves to an instance
 
+- **GIVEN** an author who may pin work to that agent
 - **WHEN** a comment contains `@[Name](agent:uuid?cwd=/work&host=prod)` and an `AgentInstance`
   exists for that agent at `(host="prod", cwd="/work")`
 - **THEN** the mention resolves to that `AgentInstance` for wake targeting, with no change to

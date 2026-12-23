@@ -2012,7 +2012,7 @@ describe("updateTask", () => {
     // Wait for async processing to complete
     await new Promise(resolve => setTimeout(resolve, 10));
 
-    expect(mockMentionService.parseMentions).toHaveBeenCalledWith(oldDesc);
+    expect(mockMentionService.parseMentions).toHaveBeenCalledWith(oldDesc, Infinity);
     expect(mockMentionService.parseMentions).toHaveBeenCalledWith(newDesc);
     expect(mockMentionService.createMentions).toHaveBeenCalledWith(expect.objectContaining({
       content: newDesc,

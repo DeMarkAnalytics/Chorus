@@ -254,6 +254,41 @@ describe.skipIf(!url)("wake target access — real PostgreSQL", () => {
       }
     });
 
+    it("quoted in a review request, from a title or a name, is not delivered", async () => {
+      const text = mention(target, target.chosen);
+      const asker = agentAuth(sibling, owner.actorUuid);
+      const rename = (agent: Seeded, name: string) => db.agent.update({ where: { uuid: agent.agent }, data: { name } });
+      const recipient = await seedAgent(member.actorUuid);
+      const review = async (title: string) => {
+        state.auth = asker;
+        const targetUuid = await newIdea({ title, assigneeType: "agent", assigneeUuid: recipient.agent });
+        await tool("chorus_request_review", { targetType: "idea", targetUuid, reviewerUuid: stranger.agent, round: 1 });
+        expect(await startOf(stranger.agent)).toEqual(at(stranger.first));
+        expect(await db.notification.count({ where: { recipientUuid: target.agent } })).toBe(0);
+      };
+      await review(text);
+      await rename(recipient, text);
+      await review("I");
+      await rename(recipient, "R");
+      await rename(stranger, `x${text.slice(text.indexOf("]"))} @[y`);
+      await review("I");
+    });
+
+    it.each(["task edit route", "idea edit route"])("already in the text is not delivered again by the %s", async (way) => {
+      const others = Array.from({ length: 10 }, () => buildMentionMarker("X", "agent", randomUUID())).join(" ");
+      // The second text holds the old mention past the limit of 10; the edit moves it within.
+      for (const before of ["", others]) {
+        const old = mention(target, target.chosen);
+        const add = mention(sibling, sibling.chosen);
+        state.auth = owner;
+        await (way === "task edit route"
+          ? patchTask(request("PATCH", { description: `${old} ${add}` }), params({ uuid: await newTask({ description: `${before} ${old}` }) }))
+          : patchIdea(request("PATCH", { content: `${old} ${add}` }), params({ uuid: await newIdea({ content: `${before} ${old}` }) })));
+        expect(await startOf(sibling.agent)).toEqual(at(sibling.chosen));
+        expect(await db.notification.count({ where: { recipientUuid: target.agent } })).toBe(0);
+      }
+    });
+
     it("keeps the idea's own pin, whoever the author is and whatever folder they name", async () => {
       const idea = () => instanceOf(target.chosen).then((assigneeUuid) => newIdea({ assigneeType: "agent_instance", assigneeUuid }));
       for (const [author, text] of [

@@ -316,14 +316,14 @@ export interface SearchMentionablesParams {
 /**
  * Parse @[Name](type:uuid) patterns from content string, including any optional
  * pinned-instance suffix `?cwd=…&host=…` (cwd-addressable instances, T3).
- * Returns deduplicated list of mention references (max 10). An UN-pinned mention
+ * Returns deduplicated list of mention references (first `limit`, 10 by default). An UN-pinned mention
  * yields a `MentionRef` with NO `pinnedHost`/`pinnedCwd` keys at all — so it is
  * object-identical to before this change (existing consumers and tests that
  * deep-equal the un-pinned shape are unaffected). A pinned mention adds the
  * two keys. Dedup key is `type:uuid` (the pin does not widen the key: a mention
  * targets the agent; the pin only refines which instance wakes).
  */
-export function parseMentions(content: string): MentionRef[] {
+export function parseMentions(content: string, limit = MAX_MENTIONS_PER_CONTENT): MentionRef[] {
   const mentions: MentionRef[] = [];
   const seen = new Set<string>();
 
@@ -332,7 +332,7 @@ export function parseMentions(content: string): MentionRef[] {
   MENTION_REGEX.lastIndex = 0;
 
   while ((match = MENTION_REGEX.exec(content)) !== null) {
-    if (mentions.length >= MAX_MENTIONS_PER_CONTENT) break;
+    if (mentions.length >= limit) break;
 
     const displayName = match[1];
     const type = match[2].toLowerCase() as "user" | "agent";

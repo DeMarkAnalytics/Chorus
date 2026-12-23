@@ -1712,7 +1712,7 @@ describe("updateIdea", () => {
     );
 
     // Should parse old and new content
-    expect(mockParseMentions).toHaveBeenCalledWith(oldContent);
+    expect(mockParseMentions).toHaveBeenCalledWith(oldContent, Infinity);
     expect(mockParseMentions).toHaveBeenCalledWith(newContent);
 
     // Should create mentions for the new content

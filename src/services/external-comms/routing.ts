@@ -1,6 +1,7 @@
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
 import { storeExternalCommentInTx } from "@/services/comment.service";
 import { storeNotificationInTx } from "@/services/notification.service";
+import { escapeMentions } from "@/lib/mention-format";
 import { canActorAccessProject, resolveEntityProjectUuid } from "@/services/project-access.service";
 import { isDm, recordQuestion } from "./admin-thread";
 import { InboundQueue, type InboundDelivery, type InboundHandler } from "./inbound";
@@ -246,7 +247,7 @@ async function threadRoutes(db: Db, event: InboundDelivery, quietWindowMs: numbe
 }
 
 function externalText(text: string) {
-  return text.replace(/@\[/g, "@\u200b[").replace(/[\r\n]+/g, "\n");
+  return escapeMentions(text).replace(/[\r\n]+/g, "\n");
 }
 
 function ageLabel(ms: number) {
