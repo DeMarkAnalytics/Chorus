@@ -37,6 +37,7 @@ import {
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/assignee-section";
 import { isAssignedToActor } from "@/lib/assignee-identity";
+import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
 import { moveTaskToColumnAction } from "./actions";
 import { HiddenTaskLine } from "./hidden-task-line";
@@ -486,8 +487,10 @@ export function TaskDetailPanel({
 
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
 
+  const [blockedStart, setBlockedStart] = useState<BlockedStart | null>(null);
+
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; reason?: "statusChanged" | "designTaskStaysFinished" }>
+    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; blockers?: BlockedStart["blockers"]; reason?: "statusChanged" | "designTaskStaysFinished" }>
   ) => {
     setIsLoading(true);
     const result = await action();
@@ -495,6 +498,8 @@ export function TaskDetailPanel({
     if (result.success) {
       onClose();
       router.refresh();
+    } else if (task && result.blockers) {
+      setBlockedStart({ taskUuid: task.uuid, blockers: result.blockers });
     } else {
       toast.error(
         result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber })
@@ -1650,6 +1655,15 @@ export function TaskDetailPanel({
           </div>
         </div>
       </div>
+
+      <DependencyBlockedDialog
+        blocked={blockedStart?.taskUuid === task?.uuid ? blockedStart : null}
+        onClose={() => setBlockedStart(null)}
+        onForced={() => {
+          onClose();
+          router.refresh();
+        }}
+      />
 
       {/* Assign Task Modal */}
       {task && showAssignModal && (
