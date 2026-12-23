@@ -1,4 +1,4 @@
-// Every task board action rejects malformed input before it reads anything.
+// Task board actions reject malformed task and project IDs, columns and statuses before they read anything.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INVALID_ARGS } from "@/lib/action-args";
 

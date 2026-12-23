@@ -68,9 +68,9 @@ describe("task moves with two companies", () => {
       .toEqual({ success: false, error: "Task not found" });
   });
 
-  it("scopes the dependency and criteria lookups to the company", async () => {
-    expect(await checkDependenciesResolved(own.companyUuid, other.blocked)).toEqual({ resolved: true, blockers: [] });
-    expect(await checkAcceptanceCriteriaGate(own.companyUuid, other.submitted)).toEqual({ allowed: true });
+  it("refuses another company's task in the dependency and criteria checks", async () => {
+    expect(await checkDependenciesResolved(own.companyUuid, other.blocked)).toEqual({ resolved: false, blockers: [] });
+    expect(await checkAcceptanceCriteriaGate(own.companyUuid, other.submitted)).toEqual({ allowed: false, reason: "Task not found" });
     expect((await checkDependenciesResolved(other.companyUuid, other.blocked)).blockers).toHaveLength(1);
     expect((await checkAcceptanceCriteriaGate(other.companyUuid, other.submitted)).allowed).toBe(false);
   });
