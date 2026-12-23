@@ -68,5 +68,6 @@ and 6 side by side.
 ## Known limits
 
 - One open tab saves for everyone in a document. The check makes that the person's tab while it's
-  open, so the save during it waits about a minute.
+  open, so the save during it waits about a minute. The first save after the person leaves can wait
+  about 30 seconds.
 - The design is small. It doesn't cover large pages or long frame lists.
