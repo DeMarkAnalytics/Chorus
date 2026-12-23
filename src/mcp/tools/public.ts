@@ -1650,9 +1650,8 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       const hasFieldUpdates = Object.keys(updateData).length > 0;
       const acReplaced = acceptanceCriteriaItems !== undefined;
 
-      // The fields, the status and the criteria are saved in one transaction: a refusal saves none of
-      // them, and then no dependency is changed and no activity is written either. Replacing the
-      // criteria discards prior dev/admin verification marks, which is correct since the AC changed.
+      // Saved in one transaction, before dependencies and activities: a refusal changes nothing.
+      // New criteria start without dev or admin marks.
       let updatedStatus = task.status;
       if (hasFieldUpdates || acReplaced) {
         try {

@@ -2208,15 +2208,14 @@ describe("updateTask — an edit form's save", () => {
     expect(mockPrisma.task.update).toHaveBeenCalledTimes(2);
   });
 
-  it("compares new mentions with the text it locked, not with an earlier read", async () => {
-    mockPrisma.task.findUnique
-      .mockResolvedValueOnce({ description: "read before the lock" })
-      .mockResolvedValue(rawTask({ description: "locked text" }));
+  it("compares new mentions with the text it locked, without an earlier read", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ description: "locked text" }));
     mockMentionService.parseMentions.mockReturnValue([]);
 
     await updateTask(TASK_UUID, { description: "My text" }, { actorType: "user", actorUuid: "u1" }, undefined, { loaded: { description: "locked text" } });
 
     await vi.waitFor(() => expect(mockMentionService.parseMentions).toHaveBeenCalledWith("locked text", Infinity));
+    expect(mockPrisma.task.findUnique).not.toHaveBeenCalledWith({ where: { uuid: TASK_UUID }, select: { description: true } });
   });
 
   it("replaces the criteria with the fields, under the project and task locks", async () => {

@@ -458,16 +458,13 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
       return { success: false, error: "Task not found" };
     }
 
-    // Checked before the fields are saved, so refused criteria leave the task as it was.
+    // Refuses bad criteria before any lock is taken.
     if (input.acceptanceCriteriaItems !== undefined) {
       await assertReplacementCriteria(auth.companyUuid, input.taskUuid, input.acceptanceCriteriaItems);
     }
 
     const ideaUuid = normalizeIdeaUuid(input.ideaUuid);
-    // Structured acceptance criteria are replaced only when the client sends
-    // them (i.e. they actually changed). Omitting the field leaves the existing
-    // criteria — and their dev/admin verification marks — untouched. They are
-    // saved in the same transaction as the fields, so a refusal saves neither.
+    // Omitted criteria keep their marks.
     await updateTask(input.taskUuid, {
       title: input.title,
       description: input.description,

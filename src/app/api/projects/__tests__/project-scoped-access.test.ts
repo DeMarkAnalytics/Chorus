@@ -51,10 +51,6 @@ vi.mock("@/lib/prisma", () => ({
         return i ? { projectUuid: i.projectUuid } : null;
       }),
     },
-    activity: {
-      findMany: vi.fn(async () => []),
-      count: vi.fn(async () => 0),
-    },
   },
 }));
 
@@ -131,6 +127,7 @@ vi.mock("@/services/assignment.service", () => ({
   getAvailableItems: vi.fn(async () => ({ ideas: [], tasks: [] })),
 }));
 vi.mock("@/services/activity.service", () => ({
+  listActivities: vi.fn(async () => ({ activities: [], total: 0 })),
   listActivitiesWithActorNames: vi.fn(async () => ({ activities: [] })),
 }));
 vi.mock("@/services/resource-graph.service", () => ({

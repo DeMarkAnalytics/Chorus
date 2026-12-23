@@ -372,15 +372,8 @@ export async function assertAssigneeProjectAccess(
 
 // ===== Internal Helper Functions =====
 
-// Resolve the polymorphic assignee for a claim/assign, honoring an optional
-// durable AgentInstance override pin (add-agent-instance-addressing). When
-// `instanceUuid` is given it must be one of the assignee agent's own instances
-// (`requirePinnableInstance` checks the caller first), and we persist the assignment as the TASK
-// ROW's own assigneeType="agent_instance"/assigneeUuid=<instance uuid>;
-// otherwise the caller's own `assigneeType`/`assigneeUuid` are returned
-// unchanged (an un-pinned task whose wake-time instance is inherited from the
-// root idea by the wake path in T6, never resolved here).
-async function resolveTaskAssigneeFields(
+/** The assignee columns of a task or an idea. A pin must be one of the assigned agent's own instances; `requirePinnableInstance` checks the caller first. */
+export async function resolveAssigneeFields(
   companyUuid: string,
   assigneeType: string,
   assigneeUuid: string,
@@ -405,7 +398,7 @@ async function resolveTaskAssigneeFields(
   };
 }
 
-function normalizeAssignmentProvenance(
+export function normalizeAssignmentProvenance(
   assignedByType?: "user" | "agent" | null,
   assignedByUuid?: string | null,
 ): {
@@ -446,35 +439,37 @@ async function linkFormatter(viewer: AuthContext | null, tasks: RawTaskLinks[]) 
   });
 }
 
+type RawTask = {
+  companyUuid: string;
+  projectUuid?: string;
+  uuid: string;
+  title: string;
+  description: string | null;
+  status: string;
+  priority: string;
+  storyPoints: number | null;
+  isDeploy: boolean;
+  isDesign: boolean;
+  acceptanceCriteria: string | null;
+  assigneeType: string | null;
+  assigneeUuid: string | null;
+  assignedAt: Date | null;
+  assignedByType: string | null;
+  assignedByUuid: string | null;
+  proposalUuid: string | null;
+  ideaUuid?: string | null;
+  createdByUuid: string;
+  createdAt: Date;
+  updatedAt: Date;
+  project?: { uuid: string; name: string };
+  dependsOn?: Array<{ dependsOn: RawLinkedTask }>;
+  dependedBy?: Array<{ task: RawLinkedTask }>;
+  acceptanceCriteriaItems?: Array<{ uuid: string; description: string; required: boolean; devStatus: string; devEvidence: string | null; devMarkedByType: string | null; devMarkedBy: string | null; devMarkedAt: Date | null; status: string; evidence: string | null; markedByType: string | null; markedBy: string | null; markedAt: Date | null; sortOrder: number }>;
+};
+
 // Format a single Task into API response format
 async function formatTaskResponse(
-  task: {
-    companyUuid: string;
-    projectUuid?: string;
-    uuid: string;
-    title: string;
-    description: string | null;
-    status: string;
-    priority: string;
-    storyPoints: number | null;
-    isDeploy: boolean;
-    isDesign: boolean;
-    acceptanceCriteria: string | null;
-    assigneeType: string | null;
-    assigneeUuid: string | null;
-    assignedAt: Date | null;
-    assignedByType: string | null;
-    assignedByUuid: string | null;
-    proposalUuid: string | null;
-    ideaUuid?: string | null;
-    createdByUuid: string;
-    createdAt: Date;
-    updatedAt: Date;
-    project?: { uuid: string; name: string };
-    dependsOn?: Array<{ dependsOn: RawLinkedTask }>;
-    dependedBy?: Array<{ task: RawLinkedTask }>;
-    acceptanceCriteriaItems?: Array<{ uuid: string; description: string; required: boolean; devStatus: string; devEvidence: string | null; devMarkedByType: string | null; devMarkedBy: string | null; devMarkedAt: Date | null; status: string; evidence: string | null; markedByType: string | null; markedBy: string | null; markedAt: Date | null; sortOrder: number }>;
-  },
+  task: RawTask,
   commentCount: number = 0,
   viewer: AuthContext | null = null,
 ): Promise<TaskResponse> {
@@ -526,36 +521,8 @@ async function formatTaskResponse(
 }
 
 // Batch format multiple tasks with bounded queries instead of per-task lookups.
-type RawTaskForBatch = {
-  companyUuid: string;
-  projectUuid?: string;
-  uuid: string;
-  title: string;
-  description: string | null;
-  status: string;
-  priority: string;
-  storyPoints: number | null;
-  isDeploy: boolean;
-  isDesign: boolean;
-  acceptanceCriteria: string | null;
-  assigneeType: string | null;
-  assigneeUuid: string | null;
-  assignedAt: Date | null;
-  assignedByType: string | null;
-  assignedByUuid: string | null;
-  proposalUuid: string | null;
-  ideaUuid?: string | null;
-  createdByUuid: string;
-  createdAt: Date;
-  updatedAt: Date;
-  project?: { uuid: string; name: string };
-  dependsOn?: Array<{ dependsOn: RawLinkedTask }>;
-  dependedBy?: Array<{ task: RawLinkedTask }>;
-  acceptanceCriteriaItems?: Array<{ uuid: string; description: string; required: boolean; devStatus: string; devEvidence: string | null; devMarkedByType: string | null; devMarkedBy: string | null; devMarkedAt: Date | null; status: string; evidence: string | null; markedByType: string | null; markedBy: string | null; markedAt: Date | null; sortOrder: number }>;
-};
-
 async function formatTaskResponsesBatch(
-  tasks: RawTaskForBatch[],
+  tasks: RawTask[],
   commentCounts: Record<string, number>,
   viewer: AuthContext | null = null,
 ): Promise<TaskResponse[]> {
@@ -1088,18 +1055,16 @@ async function applyTaskUpdate(
   // Without a lock, the criteria limits are checked before anything is read.
   if (criteria) assertReplacementLimits(criteria);
 
+  const locks = Boolean(data.status || criteria || loaded);
   // If description is being updated and we have actor context, capture old description for mention diffing
   let oldDescription: string | null = null;
-  if (data.description !== undefined && actorContext) {
+  if (data.description !== undefined && actorContext && !locks) {
     const existing = await prisma.task.findUnique({ where: { uuid }, select: { description: true } });
     oldDescription = existing?.description ?? null;
   }
 
   let publishForcedStart: (() => void) | undefined;
-  // If moving FROM to_verify to any status EXCEPT done, reset acceptance criteria
-  // Wrapped in transaction to prevent TOCTOU race condition
   const task = await prisma.$transaction(async (tx) => {
-    const locks = Boolean(data.status || criteria || loaded);
     const anchor = locks || data.ideaUuid !== undefined
       ? await tx.task.findUnique({
           where: { uuid },
@@ -1195,6 +1160,7 @@ async function applyTaskUpdate(
         );
       }
     }
+    // Moving back from to_verify resets the criteria marks.
     if (previous?.status === "to_verify" && data.status !== "done") {
       await tx.acceptanceCriterion.updateMany({
         where: { taskUuid: uuid },
@@ -1299,7 +1265,7 @@ export async function claimTaskInTx(db: ProjectAccessClient & Pick<typeof prisma
     // ownership; may promote the row to assigneeType="agent_instance"). With no
     // override the assignee fields are written as-is — re-assigning without an
     // override therefore reverts a prior instance pin back to a plain agent.
-    const resolved = await resolveTaskAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, db);
+    const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, db);
     const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
 
     // The assignee must have editor access to the task's project (private
@@ -1559,10 +1525,7 @@ async function replaceCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, t
  * description, at most 200 criteria, and descriptions within the limit. A longer description that the task
  * already stores may be sent back unchanged, as often as the task stores it.
  *
- * A caller may call this before it reads or locks anything, so that a refusal costs little; the save calls it
- * again with `db`, the transaction that holds the task lock. The stored criteria are read only when a
- * description is over the limit. Outside the lock, a replacement that runs at the same time may already have
- * removed them.
+ * Callers may use it early for a cheap refusal; the save calls it again with `db`, under the task lock.
  */
 export async function assertReplacementCriteria(
   companyUuid: string,
@@ -1770,7 +1733,7 @@ export async function assertRequiredCriteriaPassed(
 // ===== Mention Processing (append-only) =====
 
 // Process new @mentions by diffing old vs new content
-async function processNewMentions(
+export async function processNewMentions(
   companyUuid: string,
   projectUuid: string,
   sourceType: "task" | "idea",

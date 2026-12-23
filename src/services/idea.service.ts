@@ -9,7 +9,6 @@ import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
 import { assertLoaded } from "@/services/edit-conflict-error";
-import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import * as documentService from "@/services/document.service";
 import * as proposalService from "@/services/proposal.service";
@@ -19,6 +18,9 @@ import {
   AssigneeAccessError,
   ASSIGNEE_ACCESS_DENIED_MESSAGE,
   type AssigneeLookupClient,
+  normalizeAssignmentProvenance,
+  processNewMentions,
+  resolveAssigneeFields,
 } from "@/services/task.service";
 import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances, type AssigneeInstances } from "@/services/assignee-access.service";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
@@ -243,53 +245,6 @@ export function isValidIdeaStatusTransition(from: string, to: string): boolean {
 }
 
 // ===== Internal Helper Functions =====
-
-// Resolve the polymorphic assignee fields for a claim/assign, honoring an
-// optional durable AgentInstance pin (add-agent-instance-addressing). When
-// `instanceUuid` is given it must be one of the assignee agent's own instances
-// (`requirePinnableInstance` checks the caller first), and we persist the assignment as
-// assigneeType="agent_instance"/assigneeUuid=<instance uuid>; otherwise the
-// caller's own `assigneeType`/`assigneeUuid` are returned unchanged so an
-// un-pinned assignment (or a user assignment) is byte-identical to before.
-async function resolveAssigneeFields(
-  companyUuid: string,
-  assigneeType: string,
-  assigneeUuid: string,
-  instanceUuid?: string | null,
-): Promise<{ assigneeType: string; assigneeUuid: string; accessActor: { type: string; uuid: string } }> {
-  if (!instanceUuid) {
-    return { assigneeType, assigneeUuid, accessActor: { type: assigneeType, uuid: assigneeUuid } };
-  }
-  const instance = await prisma.agentInstance.findFirst({
-    where: { uuid: instanceUuid, companyUuid, agentUuid: assigneeUuid },
-    select: { uuid: true, agentUuid: true },
-  });
-  if (!instance) {
-    throw new Error("Agent instance not found");
-  }
-  // Project access for a pinned instance is decided by the agent it belongs to.
-  return {
-    assigneeType: "agent_instance",
-    assigneeUuid: instance.uuid,
-    accessActor: { type: "agent", uuid: instance.agentUuid },
-  };
-}
-
-function normalizeAssignmentProvenance(
-  assignedByType?: "user" | "agent" | null,
-  assignedByUuid?: string | null,
-): {
-  assignedByType?: "user" | "agent";
-  assignedByUuid?: string;
-} {
-  if (!assignedByType && !assignedByUuid) {
-    return {};
-  }
-  if (!assignedByType || !assignedByUuid) {
-    throw new Error("Assignment provenance type and UUID must be provided together");
-  }
-  return { assignedByType, assignedByUuid };
-}
 
 // Format a single Idea into API response format
 async function formatIdeaResponse(
@@ -791,9 +746,10 @@ export async function updateIdea(
 
   // Process new @mentions in content (append-only: only new mentions)
   if (data.content !== undefined && actorContext && data.content) {
-    processNewIdeaMentions(
+    processNewMentions(
       idea.companyUuid,
       idea.project!.uuid,
+      "idea",
       idea.uuid,
       idea.title,
       oldContent,
@@ -973,7 +929,7 @@ export async function claimIdea({
 
   // Resolve the polymorphic assignee, applying an optional durable instance pin
   // (validates company ownership and may promote to assigneeType="agent_instance").
-  const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid);
+  const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, prisma);
   const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
   // The assignee must have editor access to the idea's project (private project isolation).
   await assertAssigneeProjectAccess(
@@ -1029,7 +985,7 @@ export async function assignIdea({
   // Omitting `instanceUuid` reverts an instance-pinned idea back to a plain
   // assignment (agent→agent, instance→instance, or instance→agent revert), since
   // the caller's `assigneeType`/`assigneeUuid` are persisted as-is when no pin.
-  const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid);
+  const resolved = await resolveAssigneeFields(companyUuid, assigneeType, assigneeUuid, instanceUuid, prisma);
   const provenance = normalizeAssignmentProvenance(assignedByType, assignedByUuid);
   // The assignee must have editor access to the idea's project (private project isolation).
   await assertAssigneeProjectAccess(
@@ -1092,61 +1048,6 @@ export async function releaseIdea(uuid: string): Promise<IdeaResponse> {
   eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
 
   return formatIdeaResponse(idea, null);
-}
-
-// Process new @mentions in idea content (append-only: only new mentions)
-async function processNewIdeaMentions(
-  companyUuid: string,
-  projectUuid: string,
-  ideaUuid: string,
-  ideaTitle: string,
-  oldContent: string | null,
-  newContent: string,
-  actorType: string,
-  actorUuid: string,
-  auth?: AuthContext,
-): Promise<void> {
-  // Every old mention counts, also those past the delivery limit.
-  const oldMentions = oldContent ? mentionService.parseMentions(oldContent, Infinity) : [];
-  const newMentions = mentionService.parseMentions(newContent);
-
-  const oldKeys = new Set(oldMentions.map((m) => `${m.type}:${m.uuid}`));
-  const brandNewMentions = newMentions.filter((m) => !oldKeys.has(`${m.type}:${m.uuid}`));
-
-  if (brandNewMentions.length === 0) return;
-
-  await mentionService.createMentions({
-    companyUuid,
-    sourceType: "idea",
-    sourceUuid: ideaUuid,
-    content: newContent,
-    excludeMentions: oldMentions,
-    actorType,
-    actorUuid,
-    projectUuid,
-    entityTitle: ideaTitle,
-    auth,
-  });
-
-  for (const mention of brandNewMentions) {
-    if (mention.type === actorType && mention.uuid === actorUuid) continue;
-    await activityService.createActivity({
-      companyUuid,
-      projectUuid,
-      targetType: "idea",
-      targetUuid: ideaUuid,
-      actorType,
-      actorUuid,
-      action: "mentioned",
-      value: {
-        mentionedType: mention.type,
-        mentionedUuid: mention.uuid,
-        mentionedName: mention.displayName,
-        sourceType: "idea",
-        sourceUuid: ideaUuid,
-      },
-    });
-  }
 }
 
 // Delete Idea

@@ -84,13 +84,8 @@ export interface WakeTargetPreview {
   resolvedTarget?: Awaited<ReturnType<typeof resolveProjectAgentCwdTarget>>;
 }
 
-/**
- * Map an ONLINE `ConnectionView` to the canonical `InstanceCandidate` the picker consumes.
- * Identical projection to the assign-modal instance actions (idea/task
- * `getAgentInstances`) so the "" / null sentinels and the durable
- * `agentInstanceUuid` pointer never drift across surfaces.
- */
-function toInstanceCandidate(c: ConnectionView): InstanceCandidate {
+/** A connection as the instance picker shows it, for the assign dialogs and the wake preview. */
+export function toInstanceCandidate(c: ConnectionView): InstanceCandidate {
   return {
     connectionUuid: c.uuid,
     agentInstanceUuid: c.agentInstanceUuid,

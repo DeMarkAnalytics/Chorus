@@ -3,13 +3,12 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parsePagination } from "@/lib/api-handler";
 import { paginated, errors } from "@/lib/api-response";
 import { getAuthContext, checkAgentPermission } from "@/lib/auth";
 import { requireProjectAccess } from "@/services/project-access.service";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
-import { activitiesForViewer } from "@/services/assignee-access.service";
+import { listActivities } from "@/services/activity.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -29,32 +28,9 @@ export const GET = withErrorHandler<{ uuid: string }>(
     // Project access (404 when not visible to the caller)
     const project = await requireProjectAccess(auth, projectUuid, "viewer");
 
-    const where = {
-      projectUuid: project.uuid,
-      companyUuid: auth.companyUuid,
-    };
-
-    const [storedActivities, total] = await Promise.all([
-      prisma.activity.findMany({
-        where,
-        skip,
-        take,
-        orderBy: { createdAt: "desc" },
-        select: {
-          uuid: true,
-          targetType: true,
-          targetUuid: true,
-          actorType: true,
-          actorUuid: true,
-          action: true,
-          value: true,
-          createdAt: true,
-        },
-      }),
-      prisma.activity.count({ where }),
-    ]);
-
-    const activities = await activitiesForViewer(auth, [project.uuid], storedActivities);
+    const { activities, total } = await listActivities({
+      companyUuid: auth.companyUuid, projectUuid: project.uuid, skip, take, viewer: auth,
+    });
     const identities = await batchResolveActorIdentities(auth.companyUuid, activities
       .filter(activity => activity.actorType === "user")
       .map(activity => ({ type: activity.actorType, uuid: activity.actorUuid })));

@@ -12,7 +12,7 @@ import * as proposalService from "@/services/proposal.service";
 import { TASK_DRAFT_KINDS } from "@/types/task-draft";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
-import { hiddenDependencyHint, visibleUnresolvedLinks } from "@/lib/task-links";
+import { claimedTaskAnswer } from "@/mcp/tools/claimed-task-answer";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import {
   REFERENCE_TYPES,
@@ -845,41 +845,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         // Fetch full task details with dependencies
         const fullTask = await taskService.getTask(auth.companyUuid, task.uuid, auth);
 
-        // Build compact response with only essential fields
-        const compact: Record<string, unknown> = {
-          uuid: fullTask?.uuid,
-          title: fullTask?.title,
-          description: fullTask?.description,
-          status: fullTask?.status,
-          acceptanceCriteriaItems: fullTask?.acceptanceCriteriaItems?.length
-            ? fullTask.acceptanceCriteriaItems
-            : undefined,
-          dependsOn: fullTask?.dependsOn?.length ? fullTask.dependsOn : undefined,
-          dependedBy: fullTask?.dependedBy?.length ? fullTask.dependedBy : undefined,
-        };
-
-        // Build blocking hints
-        const hints: string[] = [];
-        if (fullTask?.dependsOn?.length) {
-          const unresolved = visibleUnresolvedLinks(fullTask.dependsOn);
-          if (unresolved.length > 0) {
-            const names = unresolved.map((d) => `"${d.title}" (${d.status})`).join(", ");
-            hints.push(`⚠ BLOCKED: This task depends on unfinished tasks: ${names}. They must be verified to done by an admin or human before work can proceed.`);
-          }
-        }
-        const hiddenHint = hiddenDependencyHint(fullTask?.dependsOn ?? []);
-        if (hiddenHint) hints.push(hiddenHint);
-        if (fullTask?.dependedBy?.length) {
-          const waiting = visibleUnresolvedLinks(fullTask.dependedBy);
-          if (waiting.length > 0) {
-            const names = waiting.map((d) => `"${d.title}"`).join(", ");
-            hints.push(`IMPORTANT: Downstream tasks are waiting on this one: ${names}. After completion, an admin or human must verify this task to done to unblock them.`);
-          }
-        }
-
-        if (hints.length > 0) {
-          compact._hints = hints;
-        }
+        const compact = claimedTaskAnswer(fullTask, { proceed: "work can proceed", finish: "After completion" });
 
         return {
           content: [{ type: "text", text: JSON.stringify(compact, null, 2) }],

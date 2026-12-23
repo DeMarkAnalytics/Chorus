@@ -4,6 +4,7 @@ import { resolveProjectFolder } from "@/services/assignment-target.service";
 import { listConnectionsForAgent, mayReadConnections } from "@/services/daemon-connection.service";
 import { getProjectAccess } from "@/services/project-access.service";
 import { resolveProjectAgentCwdTarget, type ResolvedProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import { toInstanceCandidate } from "@/services/wake-preview.service";
 import type { UserAuthContext } from "@/types/auth";
 
 /** The pinned idea that a task follows. */
@@ -62,13 +63,7 @@ export async function getAgentInstances(
     });
     return {
       canPin: true,
-      instances: connections.map((c) => ({
-        connectionUuid: c.uuid,
-        agentInstanceUuid: c.agentInstanceUuid,
-        host: c.host,
-        cwd: c.cwd,
-        effectiveStatus: c.effectiveStatus,
-      })),
+      instances: connections.map(toInstanceCandidate),
       resolvedTarget: ideaTarget ?? folder?.target ?? null,
       ...(pinned ? { followedIdea: { isRoot: pinned.isRoot, link: await ideaLink(auth, pinned.idea) } } : {}),
     };
