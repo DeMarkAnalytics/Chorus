@@ -101,6 +101,7 @@ describe("download proof", () => {
       expect(difference([frame], [{ ...frame, [key]: "changed" }])).toBeTruthy();
     }
     expect(difference([], [frame])).toContain("unexpected");
+    expect(difference([frame], [{ ...frame, maskType: "ALPHA" }])).toBe("maskType of layer " + frame.id);
     expect(difference([frame], [frame], "8:9")).toContain("8:9");
     expect(difference([frame], [frame], frame.id)).toBeNull();
   });
@@ -231,6 +232,10 @@ describe("download proof", () => {
     expect(difference(live, saved("white", "srgb", []))).toBe("missing layer image aa");
     // The other way round, this tab hasn't downloaded someone else's image.
     expect(difference(live, saved("white", "srgb", ["aa", "bb"]))).toBeNull();
+    // Removing or replacing an image changes the layer that shows it.
+    const shown = (...hashes) => file([{ ...frame, fills: hashes.map(imageHash => ({ type: "IMAGE", imageHash })) }], [], [], { images: ["aa", "bb"] });
+    expect(difference(shown(), shown("aa"))).toBe("fills of layer 3:5");
+    expect(difference(shown("bb"), shown("aa"))).toBe("fills of layer 3:5");
   });
 
   it("matches the hidden page of variables and styles, which each export gives a new ID", () => {
@@ -244,13 +249,23 @@ describe("download proof", () => {
   });
 
   it("matches component properties that each export numbers again", () => {
-    const button = (id, label = "Label") => file([
+    const button = (id, label = "Label", text = "Pay") => file([
       { ...frame, componentPropertyDefinitions: [{ id, name: label, type: "TEXT" }], variantPropSpecs: [{ propDefId: id, value: "On" }],
-        pluginData: [{ pluginId: "open-pencil", key: "behaviour", value: JSON.stringify({ property: id }) }] },
-      { ...frame, id: "3:6", componentPropertyReferences: [{ propertyId: id, field: "TEXT" }], componentPropertyAssignments: { [id]: "Pay" } },
+        pluginData: [{ pluginId: "open-pencil", key: "behaviour", value: JSON.stringify({
+          booleans: { on: { propertyId: id, on: text } }, texts: { label: { propertyId: id } }, parts: { icon: id }, states: { propertyId: id, hover: text } }) }] },
+      { ...frame, id: "3:6", componentPropertyReferences: [{ propertyId: id, field: "TEXT" }], componentPropertyAssignments: { [id]: text } },
     ]);
     expect(difference(button("0:2"), button("0:3"))).toBeNull();
     expect(difference(button("0:2"), button("0:3", "Title"))).toBe("componentPropertyDefinitions of layer 3:5");
+    const variant = (id, key) => file([
+      { ...frame, componentPropertyDefinitions: [{ id, name: "State", type: "VARIANT" }] },
+      { ...frame, id: "3:6", variantPropSpecs: [{ propDefId: id, value: "On" }], componentPropertyValues: { [key]: "On" } },
+    ]);
+    expect(difference(variant("0:2", "0:2"), variant("0:3", "0:3"))).toBeNull();
+    expect(difference(variant("0:2", "0:3"), variant("0:3", "0:2"))).toBe("componentPropertyValues of layer 3:6");
+    // Text that looks like one of the IDs is still text.
+    expect(difference(button("0:2", "0:2", "0:2"), button("0:3", "0:2", "0:2"))).toBeNull();
+    expect(difference(button("0:2", "Label", "0:2"), button("0:3", "Label", "0:3"))).toBe("pluginData of layer 3:5");
   });
 
   it("exports the tab's file without marking its edits as saved", async () => {

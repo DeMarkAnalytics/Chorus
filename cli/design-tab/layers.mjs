@@ -1,7 +1,3 @@
-// Export numbers component properties again in every tab, so these fields need stable names.
-const PROPERTY_FIELDS = ["componentPropertyDefinitions", "componentPropertyReferences", "componentPropertyAssignments",
-  "componentPropertyValues", "variantPropSpecs"];
-
 // Computed from other fields, by each tab for itself.
 const DERIVED = ["source", "derivedLayout", "derivedTextGlyphs", "derivedTextHeight", "textPicture", "instanceOverrides"];
 
@@ -29,22 +25,38 @@ export function layers(graph) {
       if (!properties.has(id)) properties.set(id, named(node.id) + "#" + i);
     });
   }
+  // Export numbers component properties again in every tab. Rename only the fields that hold their
+  // IDs, since a person's own text can look like one.
+  const property = id => properties.get(id) ?? id;
   const renamed = value => {
-    if (typeof value === "string") return properties.get(value) ?? value;
     if (Array.isArray(value)) return value.map(renamed);
     if (!value || typeof value !== "object") return value;
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [renamed(key), renamed(item)]));
+    return Object.fromEntries(Object.entries(value).map(([key, item]) =>
+      [key, key === "propertyId" || key === "propDefId" ? property(item) : renamed(item)]));
   };
+  const renamedKeys = (value, isId = () => true) => value
+    && Object.fromEntries(Object.entries(value).map(([key, item]) => [isId(key) ? property(key) : key, item]));
+  const behaviour = value => ({ ...renamed(value),
+    parts: Object.fromEntries(Object.entries(value.parts ?? {}).map(([part, id]) => [part, property(id)])) });
   // OpenPencil's own entries. Cloud saves leave comments out and an exported copy keeps them, and
   // only a tab that loaded a file writes "AUTO" for a default.
   const ownData = entry => {
     if (entry.pluginId !== "open-pencil") return entry;
     if (entry.key === "comments" || entry.value === "AUTO") return null;
-    try { return { ...entry, value: renamed(JSON.parse(entry.value)) }; } catch { return entry; }
+    try {
+      const value = JSON.parse(entry.value);
+      return { ...entry, value: entry.key === "behaviour" ? behaviour(value) : value };
+    } catch { return entry; }
   };
   const list = [...nodes.values()].map(node => {
     const layer = { ...node, id: named(node.id), parentId: named(node.parentId), childIds: node.childIds?.map(named) };
-    for (const key of PROPERTY_FIELDS) if (key in layer) layer[key] = renamed(layer[key]);
+    layer.componentPropertyDefinitions = node.componentPropertyDefinitions?.map(item => ({ ...item, id: property(item.id) }));
+    layer.componentPropertyReferences = renamed(node.componentPropertyReferences);
+    layer.variantPropSpecs = renamed(node.variantPropSpecs);
+    layer.componentPropertyAssignments = renamedKeys(node.componentPropertyAssignments);
+    // Keyed by the property's name, or by its ID when the parser can't find the name.
+    layer.componentPropertyValues = renamedKeys(node.componentPropertyValues,
+      key => node.variantPropSpecs?.some(spec => spec.propDefId === key));
     for (const key of DERIVED) delete layer[key];
     // The parser leaves these outside the layer's own fields.
     if (node.type === "CANVAS") {

@@ -349,6 +349,10 @@ async function runChecks(state) {
     await review.getByTestId("pin-badge").first().waitFor();
     const shownTimes = await review.getByTestId("design-link").locator("time").evaluateAll(times => times.map(time => time.dateTime));
     check("the card shows the last save", shownTimes.length >= 3 && shownTimes.every(time => time === savedAt), [...new Set(shownTimes)].join());
+    const pins = review.getByTestId("design-link").locator("img");
+    await until("the pinned images", () => pins.evaluateAll(images =>
+      images.length === 2 && images.every(image => image.complete && image.naturalWidth > 0)), 15);
+    await until("the live preview of the submitted design", () => previewShows(GREEN), 45, 1000);
     await review.screenshot({ path: join(out, "6-pinned-on-submit.png"), fullPage: true });
 
     // Approval, then the build agent reads the approved frame.
@@ -413,6 +417,7 @@ async function runChecks(state) {
         `${atSubmit.latestSnapshot.error}; ${recorded} failure activities`);
       await review.goto(`${chorus}/projects/${chorusUsers.project}/proposals/${offlineProposal}`);
       await review.getByText("The last snapshot failed").waitFor();
+      await sleep(1000);
       await review.screenshot({ path: join(out, "8-server-stopped.png"), fullPage: true });
     } finally {
       await compose(state.env, "start", "cloud");
