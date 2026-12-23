@@ -6,9 +6,10 @@ vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () =
 
 import { ApiError } from "@/lib/api-handler";
 import { createActivity } from "@/services/activity.service";
-import { DESIGN_PROVIDER_TIMEOUT_MS } from "../provider-call";
+import { DESIGN_RENDER_INTERACTIVE_TIMEOUT_MS } from "../provider-call";
 import { setOwnCredential } from "../credential.service";
 import type { ProviderContext, SnapshotArtifacts } from "../provider";
+import { registerDesignProvider } from "../registry";
 import { SNAPSHOT_LIMITS, getSnapshot, getSnapshotImage, pinForProposal, pinForProposalInBackground, refreshLink, snapshotSummariesFor } from "../snapshot.service";
 import { memoryPrisma } from "./memory-prisma";
 import { access, agent, COMPANY, customProvider, fakeProvider, PROJECT, readOnlyAgent, resetWorld, seedLink, user } from "./design-test-kit";
@@ -93,12 +94,12 @@ describe("refreshLink (manual snapshot)", () => {
     expect(memoryPrisma.designSnapshot.all()[0]).toMatchObject({ linkUuid: link.uuid, trigger: "manual", pinned: false, error: expect.stringContaining(`${mode}: `) });
   });
 
-  it("times out a provider that never answers after 30 s and records an error row", async () => {
+  it("times out a provider that never answers after 60 s and records an error row", async () => {
     vi.useFakeTimers();
     let signal: AbortSignal | undefined;
     customProvider({ snapshot: (ctx: ProviderContext) => { signal = ctx.signal; return new Promise(() => {}); } });
     const pending = refreshLink(auth(user), seedLink().uuid);
-    await vi.advanceTimersByTimeAsync(DESIGN_PROVIDER_TIMEOUT_MS - 1);
+    await vi.advanceTimersByTimeAsync(DESIGN_RENDER_INTERACTIVE_TIMEOUT_MS - 1);
     expect(signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(await pending).toMatchObject({ ok: false, code: "timeout" });
@@ -152,10 +153,11 @@ describe("refreshLink (manual snapshot)", () => {
 
 describe("captured design version", () => {
   it.each(["proposal_submit", "proposal_approve"] as const)("skips preview-only files and frames on %s", async trigger => {
-    vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
+    const fake = fakeProvider();
+    registerDesignProvider({ ...fake, id: "preview-only", capabilities: { ...fake.capabilities, snapshot: [] } });
     const supported = seedLink();
-    seedLink({ providerId: "openpencil" });
-    seedLink({ providerId: "openpencil", kind: "frame", externalId: "abc/12:3" });
+    seedLink({ providerId: "preview-only" });
+    seedLink({ providerId: "preview-only", kind: "frame", externalId: "abc/12:3" });
     expect(await pinForProposal("p1", trigger)).toEqual({ pinned: 1, failed: 0 });
     expect(memoryPrisma.designSnapshot.all()).toMatchObject([{ linkUuid: supported.uuid, trigger }]);
     expect(createActivity).not.toHaveBeenCalled();
@@ -323,6 +325,29 @@ describe("pinForProposal", () => {
     await pinForProposal("p1", "proposal_submit");
     expect(seen).toEqual(["agent-token"]);
     expect(memoryPrisma.designSnapshot.all()[0]).toMatchObject({ createdByUuid: "agent-1" });
+  });
+
+  it("pins all same-document frames in one capture with their creator's credential", async () => {
+    const snapshot = vi.fn(async () => ({}));
+    const dispose = vi.fn(async () => {});
+    const capture = vi.fn(async (ctx: ProviderContext, refs: { externalId: string }[]) => {
+      expect(ctx.credential).toBe("linker-token");
+      return {
+        read: async (index: number) => ({ ok: true as const, artifacts: { tokens: { externalId: refs[index].externalId } } }),
+        dispose,
+      };
+    });
+    customProvider({ snapshot, snapshotBatch: { groupKey: ref => ref.externalId.split("/")[0], capture } });
+    await setOwnCredential(auth({ ...user, workspaceAdmin: true }), "fake", { token: "linker-token", scope: "read" });
+    for (let i = 0; i < 5; i++) seedLink({ externalId: `doc/1:${i}`, kind: "frame", createdByUuid: "user-1" });
+
+    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 5, failed: 0 });
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(capture).toHaveBeenCalledOnce();
+    expect(snapshot).not.toHaveBeenCalled();
+    expect(memoryPrisma.designSnapshot.all().map(row => row.tokens)).toEqual(
+      Array.from({ length: 5 }, (_, i) => ({ externalId: `doc/1:${i}` })),
+    );
   });
 
   it("pins with at most four fetches in flight", async () => {

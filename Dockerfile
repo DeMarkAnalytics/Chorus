@@ -47,6 +47,14 @@ RUN mkdir -p /pglite-deps/node_modules/@electric-sql \
  && cp -rL node_modules/@electric-sql/pglite /pglite-deps/node_modules/@electric-sql/pglite \
  && cp -rL node_modules/@electric-sql/pglite-socket /pglite-deps/node_modules/@electric-sql/pglite-socket
 
+# Keep the renderer's dependencies out of the Next.js build and the main lockfile.
+FROM node:22-alpine AS openpencil-render
+
+WORKDIR /opt/openpencil-render
+COPY packages/openpencil-render/package.json packages/openpencil-render/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY packages/openpencil-render/render.mjs packages/openpencil-render/fonts.mjs ./
+
 # Production stage (standalone)
 FROM node:22-alpine AS production
 
@@ -55,6 +63,9 @@ RUN apk add --no-cache openssl && corepack enable
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV OPENPENCIL_RENDER_PATH=/opt/openpencil-render/render.mjs
+
+COPY --from=openpencil-render /opt/openpencil-render /opt/openpencil-render
 
 # Copy standalone server (includes server.js + minimal node_modules)
 COPY --from=builder /app/.next/standalone ./

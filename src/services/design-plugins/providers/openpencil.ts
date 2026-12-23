@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DesignProviderError, type DesignAssetRef, type DesignProvider, type ProviderContext } from "../provider";
+import { renderAssets, renderSnapshot, renderSnapshotBatch } from "../openpencil/render-client";
 import { safeUrl } from "./safe-url";
 
 // OpenPencil Cloud 0.18.0, packages/cloud/src/contract/{api/,}{documents,sharing}.ts
@@ -165,11 +166,23 @@ async function setExpiry(ctx: ProviderContext, ref: DesignAssetRef, grant: strin
   return { expiresAt };
 }
 
+function renderDocument(ctx: ProviderContext, id: string) {
+  if (!ctx.credential) throw new DesignProviderError("auth", "Connect an OpenPencil token with the required access");
+  return { baseUrl: config(ctx).baseUrl, token: ctx.credential, documentId: id };
+}
+
+function snapshotTarget(ref: DesignAssetRef) {
+  const nodeId = ref.externalId.split("/")[1];
+  const want: ("image" | "tokens" | "code")[] = ["image", "tokens"];
+  if (nodeId) want.push("code");
+  return { nodeId, want };
+}
+
 export function createOpenPencilProvider(): DesignProvider {
   return {
     id: "openpencil",
     displayName: "OpenPencil",
-    capabilities: { embed: true, liveSession: true, create: true, snapshot: [] },
+    capabilities: { embed: true, liveSession: true, create: true, snapshot: ["image", "tokens", "code"] },
     validateConfig(input) {
       const parsed = configSchema.safeParse(input);
       return parsed.success ? { ok: true, config: parsed.data } : {
@@ -242,8 +255,26 @@ export function createOpenPencilProvider(): DesignProvider {
       const [id, secret] = readGrant(grant);
       return config(ctx).baseUrl + "/embed/share/" + id + "#" + secret;
     },
-    async snapshot() {
-      throw new DesignProviderError("unsupported", "OpenPencil snapshots are not available yet");
+    async snapshot(ctx, ref) {
+      const doc = renderDocument(ctx, documentId(ctx, ref));
+      return renderSnapshot(doc, snapshotTarget(ref), ctx.signal);
+    },
+    snapshotBatch: {
+      groupKey: ref => JSON.stringify([ref.externalId.split("/")[0], ref.url?.split("#")[0]]),
+      async capture(ctx, refs) {
+        const id = documentId(ctx, refs[0]);
+        if (refs.some(ref => documentId(ctx, ref) !== id)) throw invalidAsset();
+        return renderSnapshotBatch(renderDocument(ctx, id), refs.map(snapshotTarget), ctx.signal);
+      },
+    },
+    async listAssets(ctx, file) {
+      if (file.kind !== "file") throw invalidAsset();
+      const id = documentId(ctx, file);
+      const doc = renderDocument(ctx, id);
+      const frames = await renderAssets(doc, ctx.signal);
+      return frames.map(({ nodeId, title }) => ({
+        ...asset(doc.baseUrl, { id, name: title, currentRevisionId: null }, nodeId), title,
+      }));
     },
   };
 }

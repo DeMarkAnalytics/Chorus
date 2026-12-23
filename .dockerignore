@@ -3,6 +3,8 @@ scripts/design/node_modules
 .next
 .git
 packages
+!packages/openpencil-render/
+packages/openpencil-render/node_modules
 *.md
 .env
 .env.*

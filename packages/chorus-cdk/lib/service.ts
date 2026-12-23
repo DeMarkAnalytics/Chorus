@@ -5,6 +5,7 @@ import {
   Fn,
   CfnCondition,
   CfnOutput,
+  IgnoreMode,
   aws_ecs as ecs,
   aws_ec2 as ec2,
   aws_elasticloadbalancingv2 as elbv2,
@@ -231,12 +232,13 @@ export class Service extends Construct {
       props.cache.redisSecret.grantRead(taskExecutionRole);
     }
 
+    const taskMemoryMiB = props.taskMemoryMiB ?? 2048;
     const taskDefinition = new ecs.FargateTaskDefinition(
       this,
       'TaskDefinition',
       {
         cpu: props.taskCpu ?? 1024,
-        memoryLimitMiB: props.taskMemoryMiB ?? 2048,
+        memoryLimitMiB: taskMemoryMiB,
         executionRole: taskExecutionRole,
       },
     );
@@ -247,22 +249,16 @@ export class Service extends Construct {
         directory: path.join(__dirname, '../../..'),
         file: 'Dockerfile',
         platform: ecr_assets.Platform.LINUX_AMD64,
-        exclude: [
-          'packages',
-          'node_modules',
-          '.git',
-          '.next',
-          '.env',
-          '.env.*',
-          '!.env.example',
-        ],
+        ignoreMode: IgnoreMode.DOCKER,
       }),
     );
 
     const container = taskDefinition.addContainer('App', {
       image: containerImage,
-      memoryLimitMiB: props.taskMemoryMiB ?? 2048,
+      memoryLimitMiB: taskMemoryMiB,
       environment: {
+        // Reserve space for Chorus alongside the renderer's 1.5 GiB budget.
+        OPENPENCIL_RENDER_CONCURRENCY: taskMemoryMiB < 4096 ? '1' : '2',
         REGION: Aws.REGION,
         DB_NAME: DB_NAME,
         DB_HOST: props.database.dbEndpointAddress,
