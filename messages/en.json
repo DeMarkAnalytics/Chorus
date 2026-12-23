@@ -790,7 +790,7 @@
   "fixedCwdAnchor": {
     "title": "Fixed working directory",
     "ideaTitle": "Working directory of the task's idea",
-    "ideaNote": "This agent already works on the task's idea in this directory, so the task stays there. The project's fixed directory isn't used.",
+    "ideaNote": "The task's idea is already pinned to this directory for this agent. The task follows its idea, not the project's fixed directory.",
     "host": "Host",
     "cwd": "Directory",
     "status": "Status",

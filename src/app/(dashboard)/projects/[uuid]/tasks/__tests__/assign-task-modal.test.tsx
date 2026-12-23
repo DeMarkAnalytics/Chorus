@@ -45,6 +45,14 @@ it("uses the shared agent selector and submits the chosen agent without changing
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+async function pickTester(user: ReturnType<typeof userEvent.setup>) {
+  render(<NextIntlClientProvider locale="en" messages={en}><AssignTaskModal task={{ uuid: "task-one", title: "Build feature", description: null, status: "open", assignee: null }} projectUuid="project-one" currentUserUuid="user-one" onClose={vi.fn()} /></NextIntlClientProvider>);
+  await user.click(await screen.findByText(en.assign.orAssignToAgent));
+  screen.getByRole("combobox", { name: en.tasks.selectAgent }).focus();
+  await user.keyboard("{Enter}");
+  await user.click(await screen.findByRole("option", { name: "Tester" }));
+}
+
 const place = {
   connectionUuid: "connection-one", agentInstanceUuid: "instance-one", host: "laptop", cwd: "/work/chorus", effectiveStatus: "online",
 };
@@ -54,11 +62,7 @@ it.each([
 ])("%s", async (_name, answer, picker) => {
   const user = userEvent.setup();
   loadInstances.mockResolvedValue(answer);
-  render(<NextIntlClientProvider locale="en" messages={en}><AssignTaskModal task={{ uuid: "task-one", title: "Build feature", description: null, status: "open", assignee: null }} projectUuid="project-one" currentUserUuid="user-one" onClose={vi.fn()} /></NextIntlClientProvider>);
-  await user.click(await screen.findByText(en.assign.orAssignToAgent));
-  screen.getByRole("combobox", { name: en.tasks.selectAgent }).focus();
-  await user.keyboard("{Enter}");
-  await user.click(await screen.findByRole("option", { name: "Tester" }));
+  await pickTester(user);
   await waitFor(() => expect(screen.queryByText(en.assignInstance.loadingInstances)).toBeNull());
   expect(screen.queryAllByText(en.assignInstance.workingDirectory).length > 0).toBe(picker);
   expect(screen.queryByText(en.assignInstance.noInstances)).toBeNull();
@@ -76,11 +80,7 @@ it.each([
 ])("shows %s instead of the picker, and sends no instance", async (_name, source, followedIdea, title, href) => {
   const user = userEvent.setup();
   loadInstances.mockResolvedValue({ canPin: true, instances: [place], resolvedTarget: { ...target, ...source }, followedIdea });
-  render(<NextIntlClientProvider locale="en" messages={en}><AssignTaskModal task={{ uuid: "task-one", title: "Build feature", description: null, status: "open", assignee: null }} projectUuid="project-one" currentUserUuid="user-one" onClose={vi.fn()} /></NextIntlClientProvider>);
-  await user.click(await screen.findByText(en.assign.orAssignToAgent));
-  screen.getByRole("combobox", { name: en.tasks.selectAgent }).focus();
-  await user.keyboard("{Enter}");
-  await user.click(await screen.findByRole("option", { name: "Tester" }));
+  await pickTester(user);
   expect(await screen.findByRole("region", { name: title })).toHaveTextContent("/work/idea");
   expect(screen.queryByText(texts.ideaNote) !== null).toBe(!!followedIdea);
   expect(screen.queryByText("/work/chorus")).toBeNull();

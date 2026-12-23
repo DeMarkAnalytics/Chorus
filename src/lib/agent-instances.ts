@@ -1,9 +1,9 @@
 import type { InstanceCandidate } from "@/components/agent-presence/instance-picker";
 import logger from "@/lib/logger";
-import { resolveFolderTarget } from "@/services/assignment-target.service";
+import { resolveProjectFolder } from "@/services/assignment-target.service";
 import { listConnectionsForAgent, mayReadConnections } from "@/services/daemon-connection.service";
 import { getProjectAccess } from "@/services/project-access.service";
-import type { ResolvedProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import { resolveProjectAgentCwdTarget, type ResolvedProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import type { UserAuthContext } from "@/types/auth";
 
 /** The pinned idea that a task follows. `link` is null when the user can't open the idea. */
@@ -44,9 +44,18 @@ export async function getAgentInstances(
     if (!(await mayReadConnections(auth, agentUuid))) return NO_AGENT_INSTANCES;
     const [connections, folder] = await Promise.all([
       listConnectionsForAgent(auth.companyUuid, agentUuid),
-      projectUuid ? resolveFolderTarget(auth, projectUuid, agentUuid, taskUuid) : null,
+      projectUuid ? resolveProjectFolder(auth, projectUuid, agentUuid, taskUuid) : null,
     ]);
     const idea = folder?.pinnedIdea;
+    const ideaTarget = idea && await resolveProjectAgentCwdTarget({
+      companyUuid: auth.companyUuid,
+      actorUserUuid: auth.actorUuid,
+      projectUuid: idea.projectUuid,
+      agentUuid,
+      registeredInstanceUuid: idea.assigneeUuid,
+      registeredHost: idea.cwdHost,
+      registeredRuntimeCwd: idea.runtimeCwd,
+    });
     return {
       canPin: true,
       instances: connections.map((c) => ({
@@ -56,7 +65,7 @@ export async function getAgentInstances(
         cwd: c.cwd,
         effectiveStatus: c.effectiveStatus,
       })),
-      resolvedTarget: folder?.target ?? null,
+      resolvedTarget: ideaTarget ?? folder?.target ?? null,
       ...(idea ? { followedIdea: { link: await ideaLink(auth, idea) } } : {}),
     };
   } catch (error) {
