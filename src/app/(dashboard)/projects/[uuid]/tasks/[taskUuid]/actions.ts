@@ -93,7 +93,7 @@ export async function claimTaskToAgentAction(
       return { success: false, error: "Task is not available for claiming" };
     }
 
-    const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid);
+    const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, taskUuid);
     await claimTask({
       taskUuid,
       companyUuid: auth.companyUuid,
@@ -566,10 +566,11 @@ export async function getDeveloperAgentsAction() {
   }
 }
 
-// The agent's instances for the assign dialog's folder picker.
-export async function getAgentInstancesAction(agentUuid: string, projectUuid?: string): Promise<AgentInstances> {
+// The agent's instances for the assign dialog's folder picker, and the folder that assigning `taskUuid` uses.
+export async function getAgentInstancesAction(agentUuid: string, projectUuid?: string, taskUuid?: string): Promise<AgentInstances> {
   const auth = await getServerAuthContext();
-  if (!auth || auth.type !== "user" || !areIds(agentUuid)) return NO_AGENT_INSTANCES;
+  if (!auth || auth.type !== "user" || !areIds(agentUuid) || !areOptionalIds(taskUuid)) return NO_AGENT_INSTANCES;
   if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) return NO_AGENT_INSTANCES;
-  return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid);
+  if (taskUuid && (await denyUnlessEntityAccess(auth, "task", taskUuid, "viewer"))) return NO_AGENT_INSTANCES;
+  return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid, taskUuid);
 }

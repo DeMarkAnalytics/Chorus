@@ -1,39 +1,52 @@
 import type { InstanceCandidate } from "@/components/agent-presence/instance-picker";
 import logger from "@/lib/logger";
+import { resolveFolderTarget } from "@/services/assignment-target.service";
 import { listConnectionsForAgent, mayReadConnections } from "@/services/daemon-connection.service";
-import { resolveProjectAgentCwdTarget, type ResolvedProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import { getProjectAccess } from "@/services/project-access.service";
+import type { ResolvedProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import type { UserAuthContext } from "@/types/auth";
+
+/** The pinned idea that a task follows. `link` is null when the user can't open the idea. */
+export interface FollowedIdea {
+  link: { uuid: string; title: string; projectUuid: string } | null;
+}
 
 export interface AgentInstances {
   canPin: boolean;
   instances: InstanceCandidate[];
   resolvedTarget: ResolvedProjectAgentCwdTarget | null;
+  /** Set when `resolvedTarget` is the folder of the task's idea. */
+  followedIdea?: FollowedIdea;
 }
 
 export const NO_AGENT_INSTANCES: AgentInstances = { canPin: false, instances: [], resolvedTarget: null };
 
+async function ideaLink(
+  auth: UserAuthContext,
+  { uuid, title, projectUuid }: NonNullable<FollowedIdea["link"]>,
+): Promise<FollowedIdea["link"]> {
+  const { level } = await getProjectAccess(auth, projectUuid);
+  return level === "none" ? null : { uuid, title, projectUuid };
+}
+
 /**
  * An agent's instances for the assign dialogs; `canPin` is false when the user may not manage the
- * agent. The caller checks access to the project first.
+ * agent. With `taskUuid`, the target is the one an assignment of that task gets. The caller checks
+ * access to the project and the task first.
  */
 export async function getAgentInstances(
   auth: UserAuthContext,
   agentUuid: string,
   projectUuid?: string,
+  taskUuid?: string,
 ): Promise<AgentInstances> {
   try {
     if (!(await mayReadConnections(auth, agentUuid))) return NO_AGENT_INSTANCES;
-    const [connections, resolvedTarget] = await Promise.all([
+    const [connections, folder] = await Promise.all([
       listConnectionsForAgent(auth.companyUuid, agentUuid),
-      projectUuid
-        ? resolveProjectAgentCwdTarget({
-            companyUuid: auth.companyUuid,
-            actorUserUuid: auth.actorUuid,
-            projectUuid,
-            agentUuid,
-          })
-        : null,
+      projectUuid ? resolveFolderTarget(auth, projectUuid, agentUuid, taskUuid) : null,
     ]);
+    const idea = folder?.pinnedIdea;
     return {
       canPin: true,
       instances: connections.map((c) => ({
@@ -43,7 +56,8 @@ export async function getAgentInstances(
         cwd: c.cwd,
         effectiveStatus: c.effectiveStatus,
       })),
-      resolvedTarget,
+      resolvedTarget: folder?.target ?? null,
+      ...(idea ? { followedIdea: { link: await ideaLink(auth, idea) } } : {}),
     };
   } catch (error) {
     logger.error({ err: error }, "Failed to get agent instances");

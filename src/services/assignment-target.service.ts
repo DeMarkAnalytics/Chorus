@@ -6,7 +6,7 @@ import { mayReadConnections, requirePinnableInstance } from "@/services/daemon-c
 import { getIdeaByUuid } from "@/services/idea.service";
 import { resolveRootIdea } from "@/services/lineage.service";
 import { membershipPrincipal } from "@/services/project-access.service";
-import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import { resolveProjectAgentCwdTarget, type ResolvedProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import type { AuthContext } from "@/types/auth";
 
 /** The task or idea as it is stored before the assignment. */
@@ -32,27 +32,44 @@ async function isPinnedToAgent(auth: AuthContext, work: Pick<AssignableWork, "as
     && (await resolveAssigneeAgentUuid(auth.companyUuid, work.assigneeType, work.assigneeUuid)) === agentUuid;
 }
 
-/** Whether the task's own idea or its root idea is pinned to the agent. The task's wakes then follow that idea. */
-async function followsPinnedIdea(auth: AuthContext, taskUuid: string, agentUuid: string): Promise<boolean> {
+type Idea = NonNullable<Awaited<ReturnType<typeof getIdeaByUuid>>>;
+
+/** The idea that the task's wakes follow for the agent: its root idea or its own idea, if that is pinned to the agent. */
+async function findPinnedIdea(auth: AuthContext, taskUuid: string, agentUuid: string): Promise<Idea | null> {
   const { directIdeaUuid, rootIdeaUuid } = await resolveRootIdea(auth.companyUuid, "task", taskUuid);
-  for (const ideaUuid of new Set([directIdeaUuid, rootIdeaUuid])) {
+  // The root idea first: a task's wake takes its pin before it looks at the task's own idea.
+  for (const ideaUuid of new Set([rootIdeaUuid, directIdeaUuid])) {
     const idea = ideaUuid ? await getIdeaByUuid(auth.companyUuid, ideaUuid) : null;
-    if (idea && (await isPinnedToAgent(auth, idea, agentUuid))) return true;
+    if (idea && (await isPinnedToAgent(auth, idea, agentUuid))) return idea;
   }
-  return false;
+  return null;
 }
 
-/** The project's fixed folder for the agent: the user's own, or the owner's when an agent assigns. */
-async function fixedFolderPin(auth: AuthContext, projectUuid: string, agentUuid: string): Promise<AssignmentPin | null> {
+/**
+ * The project's folder target for the agent: the user's own, or the owner's when an agent assigns. `pinnedIdea` is
+ * the idea that `followingTaskUuid` follows instead of a saved fixed folder. Doesn't check access to that idea.
+ */
+export async function resolveFolderTarget(
+  auth: AuthContext,
+  projectUuid: string,
+  agentUuid: string,
+  followingTaskUuid?: string,
+): Promise<{ target: ResolvedProjectAgentCwdTarget | null; pinnedIdea: Idea | null }> {
   const actorUserUuid = membershipPrincipal(auth);
-  if (!actorUserUuid) return null;
-  const target = await resolveProjectAgentCwdTarget({ companyUuid: auth.companyUuid, actorUserUuid, projectUuid, agentUuid });
-  if (target.source !== "project_fixed") return null;
+  if (!actorUserUuid) return { target: null, pinnedIdea: null };
+  const params = { companyUuid: auth.companyUuid, actorUserUuid, projectUuid, agentUuid };
+  const target = await resolveProjectAgentCwdTarget(params);
+  const pinnedIdea = target.source === "project_fixed" && followingTaskUuid
+    ? await findPinnedIdea(auth, followingTaskUuid, agentUuid) : null;
+  if (!pinnedIdea) return { target, pinnedIdea };
   return {
-    ...(target.agentInstanceUuid ? { instanceUuid: target.agentInstanceUuid } : {}),
-    cwdSource: target.source,
-    cwdHost: target.host,
-    runtimeCwd: target.cwd,
+    target: await resolveProjectAgentCwdTarget({
+      ...params,
+      registeredInstanceUuid: pinnedIdea.assigneeUuid,
+      registeredHost: pinnedIdea.cwdHost,
+      registeredRuntimeCwd: pinnedIdea.runtimeCwd,
+    }),
+    pinnedIdea,
   };
 }
 
@@ -62,7 +79,7 @@ async function fixedFolderPin(auth: AuthContext, projectUuid: string, agentUuid:
  * can't see, so take what you answer from the updated work.
  *
  * With `followingTaskUuid`, the fixed folder doesn't apply to a task whose own idea or root idea is already pinned
- * to the agent. The task dialog leaves it out, because it shows the fixed folder it assigns to.
+ * to the agent.
  */
 export async function resolveAssignmentTarget(
   auth: AuthContext,
@@ -76,8 +93,15 @@ export async function resolveAssignmentTarget(
     const { assigneeUuid, cwdSource, cwdHost, runtimeCwd } = work;
     return { instanceUuid: assigneeUuid!, cwdSource, cwdHost, runtimeCwd };
   }
-  const fixed = await fixedFolderPin(auth, work.projectUuid, agentUuid);
-  if (fixed && !(followingTaskUuid && (await followsPinnedIdea(auth, followingTaskUuid, agentUuid)))) return fixed;
+  const { target } = await resolveFolderTarget(auth, work.projectUuid, agentUuid, followingTaskUuid);
+  if (target?.source === "project_fixed") {
+    return {
+      ...(target.agentInstanceUuid ? { instanceUuid: target.agentInstanceUuid } : {}),
+      cwdSource: target.source,
+      cwdHost: target.host,
+      runtimeCwd: target.cwd,
+    };
+  }
   if (!instanceUuid) return {};
   await requirePinnableInstance(auth, agentUuid, instanceUuid);
   return { instanceUuid };
