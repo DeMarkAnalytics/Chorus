@@ -284,7 +284,7 @@ describe("agent teams against isolated in-memory PostgreSQL", () => {
   it("cascades existing agent-service deletion to memberships while preserving teams and other agents", async () => {
     const first = await teams.createAgentTeam(auth, { name: "First", members: [binding(agentUuid), binding(agentUuid, "review"), binding(secondAgentUuid)] });
     const second = await teams.createAgentTeam(auth, { name: "Second", members: [binding(agentUuid)] });
-    await agents.deleteAgent(auth.companyUuid, agentUuid, auth.actorUuid);
+    await agents.deleteAgent(auth, agentUuid);
     expect(await db.agentTeamMember.count({ where: { agentUuid } })).toBe(0);
     expect((await teams.getAgentTeam(auth, first.uuid)).members).toMatchObject([binding(secondAgentUuid)]);
     expect((await teams.getAgentTeam(auth, second.uuid)).members).toEqual([]);
@@ -313,7 +313,7 @@ describe("agent teams against isolated in-memory PostgreSQL", () => {
     const template = await teams.createAgentTeam(auth, { name: "Frozen", members: [] });
     await projectTeams.saveProjectAgentTeam(auth, project.uuid, { templateUuid: template.uuid, overrides: { development: [agentUuid] } });
     await teams.deleteAgentTeam(auth, template.uuid);
-    await agents.deleteAgent(auth.companyUuid, agentUuid, auth.actorUuid);
+    await agents.deleteAgent(auth, agentUuid);
     const frozen = await projectTeams.getProjectAgentTeam(auth, project.uuid);
     expect(frozen).toMatchObject({ frozen: true, templateUuid: null, roles: { development: [] }, overrides: { development: [agentUuid] } });
     await expect(projectTeams.saveProjectAgentTeam(auth, project.uuid, {
@@ -330,7 +330,7 @@ describe("agent teams against isolated in-memory PostgreSQL", () => {
     const template = await teams.createAgentTeam(auth, { name: "Frozen", members: [binding(agentUuid), binding(secondAgentUuid, "lead")] });
     await projectTeams.saveProjectAgentTeam(auth, project.uuid, { templateUuid: template.uuid });
     await teams.deleteAgentTeam(auth, template.uuid);
-    if (change === "deleted") await agents.deleteAgent(auth.companyUuid, agentUuid, auth.actorUuid);
+    if (change === "deleted") await agents.deleteAgent(auth, agentUuid);
     else await db.agent.update({ where: { uuid: agentUuid }, data: change === "other-owner"
       ? { ownerUuid: otherOwner.actorUuid }
       : { companyUuid: otherCompany.companyUuid, ownerUuid: otherCompany.actorUuid } });

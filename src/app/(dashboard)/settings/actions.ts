@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { getServerAuthContext } from "@/lib/auth-server";
 import {
+  canManageAgent,
   listApiKeys,
   createAgent,
   createApiKey,
@@ -14,10 +15,12 @@ import {
 import {
   listAgentSessionsForUI,
   closeSession,
+  getSessionOwnership,
   reopenSession,
   type SessionResponse,
 } from "@/services/session.service";
 import logger from "@/lib/logger";
+import { manageableAgents } from "@/lib/agent-management";
 import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import {
   computeEffectivePermissions,
@@ -117,11 +120,8 @@ export async function createAgentAndKeyAction(input: CreateAgentKeyInput): Promi
     });
 
     // Create API key for the agent
-    const apiKey = await createApiKey({
-      companyUuid: auth.companyUuid,
-      agentUuid: agent.uuid,
-      name: input.name,
-    });
+    const apiKey = await createApiKey(auth, { agentUuid: agent.uuid, name: input.name });
+    if (!apiKey) return { success: false, error: "Agent not found" };
 
     return { success: true, key: apiKey.key, agentUuid: agent.uuid };
   } catch (error) {
@@ -141,13 +141,14 @@ export async function deleteApiKeyAction(uuid: string): Promise<{
   if (!areIds(uuid)) return INVALID_ARGS;
 
   try {
-    // Verify the API key belongs to the current user
-    const apiKey = await getApiKey(auth.companyUuid, uuid, auth.actorUuid);
+    const apiKey = await getApiKey(auth, uuid);
     if (!apiKey) {
       return { success: false, error: "API key not found" };
     }
 
-    await deleteAgent(auth.companyUuid, apiKey.agentUuid, auth.actorUuid);
+    if (!await deleteAgent(auth, apiKey.agentUuid)) {
+      return { success: false, error: "API key not found" };
+    }
     return { success: true };
   } catch (error) {
     logger.error({ err: error }, "Failed to delete API key");
@@ -167,6 +168,9 @@ export async function getAgentSessionsAction(agentUuid: string): Promise<{
   if (!areIds(agentUuid)) return INVALID_ARGS;
 
   try {
+    if (!await canManageAgent(auth, agentUuid)) {
+      return { success: false, error: "Agent not found" };
+    }
     const sessions = await listAgentSessionsForUI(auth.companyUuid, agentUuid);
     return { success: true, data: sessions };
   } catch (error) {
@@ -186,7 +190,11 @@ export async function closeSessionAction(sessionUuid: string): Promise<{
   if (!areIds(sessionUuid)) return INVALID_ARGS;
 
   try {
-    await closeSession(auth.companyUuid, sessionUuid);
+    const agents = manageableAgents(auth);
+    if (!await getSessionOwnership(auth.companyUuid, sessionUuid, agents)) {
+      return { success: false, error: "Session not found" };
+    }
+    await closeSession(auth.companyUuid, sessionUuid, agents);
     return { success: true };
   } catch (error) {
     logger.error({ err: error }, "Failed to close session");
@@ -205,7 +213,11 @@ export async function reopenSessionAction(sessionUuid: string): Promise<{
   if (!areIds(sessionUuid)) return INVALID_ARGS;
 
   try {
-    await reopenSession(auth.companyUuid, sessionUuid);
+    const agents = manageableAgents(auth);
+    if (!await getSessionOwnership(auth.companyUuid, sessionUuid, agents)) {
+      return { success: false, error: "Session not found" };
+    }
+    await reopenSession(auth.companyUuid, sessionUuid, agents);
     return { success: true };
   } catch (error) {
     logger.error({ err: error }, "Failed to reopen session");
@@ -251,11 +263,13 @@ export async function updateAgentAction(input: UpdateAgentInput): Promise<{
     if (input.persona !== undefined) updateData.persona = input.persona;
     if (input.permissions !== undefined) updateData.permissions = input.permissions;
 
-    await updateAgent(input.agentUuid, updateData, auth.companyUuid);
+    if (!await updateAgent(auth, input.agentUuid, updateData)) {
+      return { success: false, error: "Agent not found" };
+    }
 
     // Sync API key names to match the updated agent name
     if (input.name !== undefined) {
-      await syncApiKeyNames(input.agentUuid, input.name);
+      await syncApiKeyNames(auth, input.agentUuid, input.name);
     }
 
     return { success: true };

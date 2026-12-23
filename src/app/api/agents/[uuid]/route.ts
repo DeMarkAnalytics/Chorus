@@ -9,6 +9,7 @@ import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
 import { isValidPermission, reassignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { manageableAgents } from "@/lib/agent-management";
 import { deleteAgent } from "@/services/agent.service";
 import { publishAccountAccessChanged } from "@/lib/account-access-events";
 
@@ -30,7 +31,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
     const { uuid } = await context.params;
 
     const agent = await prisma.agent.findFirst({
-      where: { uuid, companyUuid: auth.companyUuid, builtInKind: null },
+      where: { uuid, ...manageableAgents(auth) },
       include: {
         apiKeys: {
           where: { revokedAt: null },
@@ -91,7 +92,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     const { uuid } = await context.params;
 
     const agent = await prisma.agent.findFirst({
-      where: { uuid, companyUuid: auth.companyUuid, builtInKind: null },
+      where: { uuid, ...manageableAgents(auth) },
     });
 
     if (!agent) {
@@ -162,6 +163,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     const updated = await prisma.agent.update({
       where: {
         uuid: agent.uuid,
+        ...manageableAgents(auth),
         ...(body.roles !== undefined && body.permissions === undefined && {
           permissions: { equals: agent.permissions },
         }),
@@ -216,8 +218,8 @@ export const DELETE = withErrorHandler<{ uuid: string }>(
     const { uuid } = await context.params;
 
     // Releases unfinished assignments, then deletes the Agent (API Keys and
-    // AgentInstances cascade) in one company-scoped transaction.
-    const deleted = await deleteAgent(auth.companyUuid, uuid, auth.actorUuid);
+    // AgentInstances cascade) in one transaction.
+    const deleted = await deleteAgent(auth, uuid);
 
     if (!deleted) {
       return errors.notFound("Agent");

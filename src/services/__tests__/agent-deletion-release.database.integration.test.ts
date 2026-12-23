@@ -109,7 +109,7 @@ describe.skipIf(!url)("agent deletion releases assignments — real PostgreSQL",
       createdByUuid: userUuid, ...assigned("agent", agentUuid),
     } });
 
-    const deleted = await deleteAgent(companyUuid, agentUuid, userUuid);
+    const deleted = await deleteAgent({ type: "user", companyUuid, actorUuid: userUuid }, agentUuid);
     expect(deleted?.uuid).toBe(agentUuid);
 
     const byUuid = async (uuid: string) => db.task.findUniqueOrThrow({ where: { uuid } });
@@ -152,7 +152,7 @@ describe.skipIf(!url)("agent deletion releases assignments — real PostgreSQL",
     await task("done", "agent", otherAgentUuid, { proposalUuid: doneProposal.uuid });
     await task("closed", "agent", otherAgentUuid, { proposalUuid: doneProposal.uuid });
 
-    await deleteAgent(companyUuid, agentUuid, userUuid);
+    await deleteAgent({ type: "user", companyUuid, actorUuid: userUuid }, agentUuid);
 
     expect(await db.idea.findUniqueOrThrow({ where: { uuid: elaborating.uuid } })).toMatchObject({
       status: "open", assigneeType: null, assigneeUuid: null, elaborationDepth: null, elaborationStatus: null,
@@ -193,7 +193,7 @@ describe.skipIf(!url)("agent deletion releases assignments — real PostgreSQL",
       },
     });
 
-    await expect(deleteAgent(companyUuid, agentUuid, userUuid)).rejects.toThrow("simulated delete failure");
+    await expect(deleteAgent({ type: "user", companyUuid, actorUuid: userUuid }, agentUuid)).rejects.toThrow("simulated delete failure");
     state.db = db;
 
     expect(await db.task.findUniqueOrThrow({ where: { uuid: t.uuid } })).toMatchObject({
@@ -210,7 +210,7 @@ describe.skipIf(!url)("agent deletion releases assignments — real PostgreSQL",
   it("is company-scoped: deleting from another company finds nothing and touches nothing", async () => {
     const t = await task("in_progress");
 
-    expect(await deleteAgent(foreignCompanyUuid, agentUuid, userUuid)).toBeNull();
+    expect(await deleteAgent({ type: "user", companyUuid: foreignCompanyUuid, actorUuid: userUuid }, agentUuid)).toBeNull();
 
     expect(await db.task.findUniqueOrThrow({ where: { uuid: t.uuid } })).toMatchObject({
       status: "in_progress", assigneeUuid: agentUuid,

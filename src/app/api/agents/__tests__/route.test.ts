@@ -410,7 +410,7 @@ describe("DELETE /api/agents/[uuid]", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: { deleted: true } });
-    expect(mockDeleteAgent).toHaveBeenCalledWith(companyUuid, agentUuid, userUuid);
+    expect(mockDeleteAgent).toHaveBeenCalledWith(userAuth, agentUuid);
     expect(mockPrisma.agent.delete).not.toHaveBeenCalled();
   });
 
