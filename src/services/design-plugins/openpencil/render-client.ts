@@ -63,7 +63,7 @@ const warningMessages = {
   image_reduced_byte_limit: "OpenPencil image exceeded 5 MiB at full size and was stored at a reduced size",
 } as const;
 // These are logged like the others, and also recorded on the snapshot for the people who look at the image.
-const reducedWarnings: ReadonlySet<string> = new Set(["image_reduced_pixel_limit", "image_reduced_byte_limit"]);
+const reducedWarnings: ReadonlySet<keyof typeof warningMessages> = new Set(["image_reduced_pixel_limit", "image_reduced_byte_limit"] as const);
 const snapshotSchema = z.object({
   ok: z.literal(true),
   files: fileSchema,
