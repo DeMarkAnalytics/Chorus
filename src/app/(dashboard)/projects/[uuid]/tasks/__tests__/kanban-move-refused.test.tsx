@@ -271,6 +271,40 @@ describe("KanbanBoard — scoped Done window", () => {
     expect(screen.getByText("sessions.workerCount")).toBeTruthy();
   });
 
+  it("ignores a late intermediate badge response while the latest filter loads", async () => {
+    const overlapping = { ...task, ideaUuid: "shared" };
+    const props = {
+      projectUuid: "p",
+      initialBoard: { tasks: [overlapping], hiddenDoneCount: 0, doneVisibleDays: 7 },
+      currentUserUuid: "u",
+      openQuestionTasks: new Set<string>(),
+      onTaskSelect: vi.fn(),
+      onPanelClose: vi.fn(),
+    };
+    const intermediate = Promise.withResolvers<{ success: boolean; data: Record<string, number> }>();
+    const latest = Promise.withResolvers<{ success: boolean; data: typeof props.initialBoard }>();
+    mocks.fetchWorkerCounts
+      .mockResolvedValueOnce({ success: true, data: { [task.uuid]: 1 } })
+      .mockReturnValueOnce(intermediate.promise)
+      .mockResolvedValueOnce({ success: false });
+    mocks.fetchBoard
+      .mockResolvedValueOnce({ success: true, data: { ...props.initialBoard, tasks: [] } })
+      .mockReturnValueOnce(latest.promise);
+    const { rerender } = render(<KanbanBoard {...props} />);
+    expect(await screen.findByText("sessions.workerCount")).toBeTruthy();
+
+    await act(async () => {
+      rerender(<KanbanBoard {...props} scope={{ proposalUuids: ["other"], ideaUuid: null }} />);
+    });
+    expect(mocks.fetchWorkerCounts).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      rerender(<KanbanBoard {...props} scope={{ proposalUuids: [], ideaUuid: "shared" }} />);
+    });
+    await act(async () => { intermediate.resolve({ success: true, data: {} }); });
+    await act(async () => { latest.resolve({ success: true, data: props.initialBoard }); });
+    expect(screen.getByText("sessions.workerCount")).toBeTruthy();
+  });
+
   it("keeps an open detail current after its finished card ages out", async () => {
     const listTask = { ...task, status: "done", title: "Original list title" };
     const boardTask = { ...listTask, title: "Newer card title", acceptanceCriteriaItems: [] };
@@ -378,9 +412,10 @@ describe("KanbanBoard — scoped Done window", () => {
   });
 
   it.each([
-    { refusal: { gateBlocked: true, unresolvedCriteria: [] }, toast: undefined },
-    { refusal: { error: "An open question blocks the move", openRoundNumber: 2 }, toast: "questions.submitBlocked" },
-  ])("handles a late refusal after the filter changes: $refusal", async ({ refusal, toast }) => {
+    { refusal: { gateBlocked: true, unresolvedCriteria: [] }, toast: undefined, switchedView: false },
+    { refusal: { error: "An open question blocks the move", openRoundNumber: 2 }, toast: "questions.submitBlocked", switchedView: false },
+    { refusal: { error: "An open question blocks the move", openRoundNumber: 2 }, toast: "questions.submitBlocked", switchedView: true },
+  ])("handles a late move refusal after navigation: $refusal, view change: $switchedView", async ({ refusal, toast, switchedView }) => {
     const props = {
       projectUuid: "p",
       initialBoard: { tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 },
@@ -392,7 +427,7 @@ describe("KanbanBoard — scoped Done window", () => {
     let finishMove!: (result: unknown) => void;
     mocks.move.mockReturnValue(new Promise((resolve) => { finishMove = resolve; }));
     mocks.fetchBoard.mockResolvedValue({ success: true, data: { ...props.initialBoard, tasks: [] } });
-    const { rerender } = render(<KanbanBoard {...props} />);
+    const { rerender, unmount } = render(<KanbanBoard {...props} />);
     let moveCompletion: Promise<void> | undefined;
     act(() => {
       moveCompletion = mocks.onDragEnd?.({
@@ -401,7 +436,11 @@ describe("KanbanBoard — scoped Done window", () => {
         destination: { droppableId: "to_verify", index: 0 },
       } as DropResult);
     });
-    await act(async () => { rerender(<KanbanBoard {...props} scope={{ proposalUuids: ["new"], ideaUuid: null }} />); });
+    if (switchedView) {
+      unmount();
+    } else {
+      await act(async () => { rerender(<KanbanBoard {...props} scope={{ proposalUuids: ["new"], ideaUuid: null }} />); });
+    }
     await act(async () => {
       finishMove({ success: false, ...refusal });
       await moveCompletion;

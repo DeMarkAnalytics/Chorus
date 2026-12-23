@@ -168,6 +168,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   // Discard superseded responses when a task event or scope change starts a newer read.
   const boardRequest = useRef(0);
   const workerRequest = useRef(0);
+  const currentWorkerScope = useRef(scopeKey);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -217,13 +218,17 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   // and the tasks may have changed since the initial server snapshot.
   const currentRefetch = useRef(!refreshOnMount && initialScopeMatches ? refetchTasks : null);
   useEffect(() => {
+    if (currentWorkerScope.current !== scopeKey) {
+      currentWorkerScope.current = scopeKey;
+      workerRequest.current++;
+    }
     if (currentRefetch.current !== refetchTasks) {
       currentRefetch.current = refetchTasks;
       setForceDialogOpen(false);
       setGateDialogOpen(false);
       refetchTasks();
     }
-  }, [refetchTasks]);
+  }, [refetchTasks, scopeKey]);
 
   const taskScope = useMemo(
     () => scope && { proposalUuids: new Set(scope.proposalUuids), ideaUuid: scope.ideaUuid },
@@ -356,13 +361,12 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         tasks: previous.tasks.map((row) => row === optimisticTask ? task : row),
       }));
 
-      if (!mounted.current) return;
-      // A refusal from a previous scope must not open a move dialog in this one.
-      const sameScope = currentRefetch.current === refetchTasks;
+      // Only an active board in the original scope can present a move dialog.
+      const canShowMoveDialog = mounted.current && currentRefetch.current === refetchTasks;
 
       // Check if blocked by dependencies
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
-        if (!sameScope) return;
+        if (!canShowMoveDialog) return;
         // Show force move dialog
         setForceDialogTask(task);
         setForceDialogBlockers(result2.blockers as BlockerInfo[]);
@@ -372,7 +376,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
 
       // Show gate blocked dialog with criteria details
       if ("gateBlocked" in result2 && result2.gateBlocked) {
-        if (!sameScope) return;
+        if (!canShowMoveDialog) return;
         const criteria = "unresolvedCriteria" in result2 && Array.isArray(result2.unresolvedCriteria) ? result2.unresolvedCriteria : [];
         setGateDialogCriteria(criteria as Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>);
         setGateDialogOpen(true);
