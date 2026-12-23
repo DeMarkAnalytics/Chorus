@@ -493,7 +493,7 @@ export function TaskDetailPanel({
       onClose();
       router.refresh();
     } else {
-      toast.error("openRoundNumber" in result && result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber }) : result.error);
+      toast.error(result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber }) : result.error);
     }
   };
 
