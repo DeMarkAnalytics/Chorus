@@ -16,6 +16,7 @@ import { PATCH } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import { DESIGN_TASK_UNAPPROVED_MESSAGE } from "@/services/task.service";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import type { AgentAuthContext } from "@/types/auth";
 import { verifyTaskFromPending } from "../../pending/actions";
 import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../[uuid]/tasks/actions";
@@ -96,7 +97,9 @@ describe.each(Object.entries(entryPoints))("%s", (_name, { finish, refused, fini
     const uuid = await newTask([]);
     await db.task.update({ where: { uuid }, data: { isDesign: true } });
     const before = await stored(uuid);
-    expect(JSON.stringify(await finish(uuid))).toContain(DESIGN_TASK_UNAPPROVED_MESSAGE);
+    // The MCP server turns a tool's throw into an error reply.
+    const reply = await finish(uuid).catch((error: Error) => error.message);
+    expect(JSON.stringify(reply)).toContain(DESIGN_TASK_UNAPPROVED_MESSAGE);
     expect(await stored(uuid)).toEqual(before);
     expect(await activities(uuid)).toBe(0);
   });
@@ -113,6 +116,13 @@ it.each(["task detail panel", "Pending inline verify", "board drag to Done"])("%
   } finally {
     state.db = db;
   }
+});
+
+it("a refusal keeps criterion text out of what the logger prints", () => {
+  const error = new UnmetCriteriaError("refused", [{ evidence: "secret output" } as never]);
+  expect(Object.keys(error)).not.toContain("details");
+  expect(JSON.stringify(error)).not.toContain("secret output");
+  expect(error.details).toEqual({ unresolvedCriteria: [{ evidence: "secret output" }] });
 });
 
 describe("forced move", () => {

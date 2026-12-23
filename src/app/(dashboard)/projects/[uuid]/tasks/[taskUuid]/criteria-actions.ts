@@ -19,6 +19,8 @@ function refuseCriteriaWrite(error: unknown, message: string) {
 export async function markCriteriaAction(
   taskUuid: string,
   criteria: Array<{ uuid: string; status: "passed" | "failed"; evidence?: string }>,
+  /** The status the caller shows. The write is refused if the task has left it. */
+  expectedStatus?: string,
 ) {
   const auth = await getServerAuthContext();
   if (!auth) {
@@ -43,6 +45,7 @@ export async function markCriteriaAction(
       taskUuid,
       criteria,
       { type: auth.type, actorUuid: auth.actorUuid },
+      expectedStatus ?? task.status,
     );
 
     revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
@@ -57,6 +60,8 @@ export async function markCriteriaAction(
 export async function resetCriterionAction(
   taskUuid: string,
   criterionUuid: string,
+  /** The status the caller shows. The write is refused if the task has left it. */
+  expectedStatus?: string,
 ) {
   const auth = await getServerAuthContext();
   if (!auth) {
@@ -76,7 +81,7 @@ export async function resetCriterionAction(
       return { success: false, error: "Task not found" };
     }
 
-    await resetAcceptanceCriterion(auth.companyUuid, taskUuid, criterionUuid);
+    await resetAcceptanceCriterion(auth.companyUuid, taskUuid, criterionUuid, expectedStatus ?? task.status);
 
     revalidatePath(`/projects/${task.projectUuid}/tasks/${taskUuid}`);
     revalidatePath(`/projects/${task.projectUuid}/tasks`);

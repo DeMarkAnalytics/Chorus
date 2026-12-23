@@ -241,7 +241,7 @@ Proposal 是**容器**，持有 `documentDrafts`（JSON）和 `taskDrafts`（JSO
 
 - `AcceptanceCriterion` 独立成表，**双轨验证**：开发自检（`devStatus/devEvidence/...`）+ Admin 验证（`status/evidence/...`）。
 - `reportCriteriaSelfCheck()`（`:784`）开发期自检；`markAcceptanceCriteria()`（`:744`）Admin 终判。
-- 闸门：`checkAcceptanceCriteriaGate()`（`:871-904`）阻断 `to_verify → done`，除非所有 `required` 标准 `status === "passed"`。
+- 闸门：`assertRequiredCriteriaPassed()`阻断 `to_verify → done`，除非所有 `required` 标准 `status === "passed"`。
 - 回退重置：任务从 `to_verify` 退回非 `done` 状态时，所有 AC 字段重置（`:539-558`）。
 
 ### 3.7 `/yolo`：Chorus 现有的「全自动编排」
