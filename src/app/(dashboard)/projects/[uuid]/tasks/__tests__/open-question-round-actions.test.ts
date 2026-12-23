@@ -50,7 +50,7 @@ describe("task UI actions refused by an open question round", () => {
   });
 
   it("kanban forced move passes the status it read", async () => {
-    mockUpdate.mockResolvedValue({ task: {}, skipped: [] });
+    mockUpdate.mockResolvedValue({});
     expect(await forceMoveTaskToColumnAction(T, "in_progress")).toEqual({ success: true });
     expect(mockUpdate).toHaveBeenCalledWith(T, { status: "in_progress" }, ACTOR, "in_progress");
   });

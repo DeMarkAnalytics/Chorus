@@ -42,7 +42,7 @@ import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskF
 import { moveTaskToColumnAction } from "./actions";
 import { HiddenTaskLine } from "./hidden-task-line";
 import { isHiddenTaskLink, visibleTaskLinks } from "@/lib/task-links";
-import type { TaskDependencyInfo, TaskLink } from "@/services/task.service";
+import type { TaskBlocker, TaskDependencyInfo, TaskLink } from "@/services/task.service";
 import { canReopenTask } from "@/services/task-completion";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
@@ -490,7 +490,7 @@ export function TaskDetailPanel({
   const [blockedStart, setBlockedStart] = useState<BlockedStart | null>(null);
 
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; blockers?: BlockedStart["blockers"]; reason?: "statusChanged" | "designTaskStaysFinished" }>
+    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; blockers?: TaskBlocker[]; reason?: "statusChanged" | "designTaskStaysFinished" }>
   ) => {
     setIsLoading(true);
     const result = await action();

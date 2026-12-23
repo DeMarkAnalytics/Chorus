@@ -4,7 +4,6 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { listBoardTasks, type BoardScope, listTasks, updateTask, forceUpdateTask, getTaskByUuid, getProjectTaskDependencies } from "@/services/task.service";
-import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
@@ -110,22 +109,7 @@ export async function forceMoveTaskToColumnAction(
       return { success: false, error: "Task not found" };
     }
 
-    const { skipped } = await forceUpdateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
-
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: task.projectUuid,
-      targetType: "task",
-      targetUuid: task.uuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "force_status_change",
-      value: JSON.stringify({
-        from: task.status,
-        to: status,
-        ...(skipped.length > 0 && { blockers: skipped }),
-      }),
-    });
+    await forceUpdateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
     return { success: true };
   } catch (error) {

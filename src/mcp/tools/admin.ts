@@ -228,39 +228,23 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only reopen Tasks in to_verify status, current status: ${task.status}` }], isError: true };
       }
 
-      const change = { status: "in_progress" };
-      const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
       let updated: taskService.TaskResponse;
-      if (force === true) {
-        const forced = await taskService.forceUpdateTask(task.uuid, change, actor, task.status);
-        updated = forced.task;
-        await activityService.createActivity({
-          companyUuid: auth.companyUuid,
-          projectUuid: task.projectUuid,
-          targetType: "task",
-          targetUuid: task.uuid,
-          actorType: "agent",
-          actorUuid: auth.actorUuid,
-          action: "force_status_change",
-          value: { status: "in_progress", force: true, ...(forced.skipped.length > 0 && { blockers: forced.skipped }) },
-        });
-      } else {
-        try {
-          updated = await taskService.updateTask(task.uuid, change, actor, task.status);
-        } catch (error) {
-          if (!(error instanceof UnresolvedDependenciesError)) throw error;
-          return {
-            content: [{
-              type: "text",
-              text: JSON.stringify({
-                error: "blocked_by_dependencies",
-                message: `Task is blocked by ${error.blockers.length} unresolved dependency(ies). Use force=true to bypass.`,
-                blockers: error.blockers,
-              }),
-            }],
-            isError: true,
-          };
-        }
+      try {
+        const start = force === true ? taskService.forceUpdateTask : taskService.updateTask;
+        updated = await start(task.uuid, { status: "in_progress" }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
+      } catch (error) {
+        if (!(error instanceof UnresolvedDependenciesError)) throw error;
+        return {
+          content: [{
+            type: "text",
+            text: JSON.stringify({
+              error: "blocked_by_dependencies",
+              message: `Task is blocked by ${error.blockers.length} unresolved dependency(ies). Use force=true to bypass.`,
+              blockers: error.blockers,
+            }),
+          }],
+          isError: true,
+        };
       }
 
       await activityService.createActivity({

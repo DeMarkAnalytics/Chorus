@@ -14,7 +14,6 @@ import {
   deleteTask,
   isValidTaskStatusTransition,
 } from "@/services/task.service";
-import { createActivity } from "@/services/activity.service";
 import { requireEntityAccess } from "@/services/project-access.service";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
@@ -153,32 +152,15 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
     // force is only accepted from user or super_admin
     const force = body.status === "in_progress" && body.force && (auth.type === "user" || auth.type === "super_admin");
-    if (!force) {
-      try {
-        return success(await updateTask(task.uuid, updateData, actor, task.status));
-      } catch (error) {
-        if (!(error instanceof UnresolvedDependenciesError)) throw error;
-        return NextResponse.json(
-          { success: false, error: error.message, blocked: true, blockers: error.blockers },
-          { status: error.status }
-        );
-      }
+    try {
+      return success(await (force ? forceUpdateTask : updateTask)(task.uuid, updateData, actor, task.status));
+    } catch (error) {
+      if (!(error instanceof UnresolvedDependenciesError)) throw error;
+      return NextResponse.json(
+        { success: false, error: error.message, blocked: true, blockers: error.blockers },
+        { status: error.status }
+      );
     }
-
-    const { task: updated, skipped } = await forceUpdateTask(task.uuid, updateData, actor, task.status);
-    if (skipped.length > 0) {
-      await createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: task.projectUuid,
-        targetType: "task",
-        targetUuid: task.uuid,
-        actorType: auth.type,
-        actorUuid: auth.actorUuid,
-        action: "force_status_change",
-        value: JSON.stringify({ from: task.status, to: body.status, blockers: skipped }),
-      });
-    }
-    return success(updated);
   }
 );
 
