@@ -24,7 +24,8 @@ export async function visibleLinkProjects(
 
 type StoredValue = { blockers?: unknown };
 
-function parseStoredValue(value: unknown): StoredValue | null {
+/** An activity value as an object. Some writers store it as a JSON string. */
+export function parseStoredValue(value: unknown): StoredValue | null {
   let parsed = value;
   if (typeof value === "string") {
     try {

@@ -1028,6 +1028,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           cwdSource: usesProjectFixedTarget ? resolvedTarget.source : null,
           cwdHost: usesProjectFixedTarget ? resolvedTarget.host : null,
           runtimeCwd: usesProjectFixedTarget ? resolvedTarget.cwd : null,
+          viewer: auth,
         });
 
         // The actor-bearing `assigned` Activity triggers the idea_claimed wake
@@ -1243,7 +1244,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           ideaUuid,
           targetProjectUuid,
           auth.actorUuid,
-          auth.type
+          auth.type,
+          auth
         );
 
         // Surface both the updated idea identity and the cascade counts so

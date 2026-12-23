@@ -122,6 +122,7 @@ export async function fetchIdeasAction(projectUuid: string) {
       projectUuid,
       skip: 0,
       take: 1000,
+      viewer: auth,
     });
 
     const allIdeaUuids = allIdeas.map((idea) => idea.uuid);

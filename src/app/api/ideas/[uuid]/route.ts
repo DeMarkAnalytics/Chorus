@@ -29,7 +29,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
 
     const { uuid } = await context.params;
     await requireEntityAccess(auth, "idea", uuid, "viewer");
-    const idea = await getIdea(auth.companyUuid, uuid);
+    const idea = await getIdea(auth.companyUuid, uuid, auth);
 
     if (!idea) {
       return errors.notFound("Idea");

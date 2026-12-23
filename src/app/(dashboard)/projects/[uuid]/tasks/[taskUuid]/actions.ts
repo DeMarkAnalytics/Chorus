@@ -568,6 +568,7 @@ export async function getTaskIdeaOptionsAction(projectUuid: string): Promise<{
       projectUuid,
       skip: 0,
       take: TASK_IDEA_OPTIONS_LIMIT,
+      viewer: auth,
     });
     return {
       success: true,

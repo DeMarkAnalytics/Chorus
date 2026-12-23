@@ -75,7 +75,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
     const targetDenied = await requireTargetProject(auth, targetProjectUuid, "viewer");
     if (targetDenied) return targetDenied;
 
-    const result = await moveIdeaPreview(auth.companyUuid, ideaUuid, targetProjectUuid);
+    const result = await moveIdeaPreview(auth.companyUuid, ideaUuid, targetProjectUuid, auth);
     return success({ moved: result.moved, blockedAssignees: result.blockedAssignees });
   }
 );

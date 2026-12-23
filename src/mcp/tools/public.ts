@@ -284,6 +284,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         skip,
         take: pageSize,
         status,
+        viewer: auth,
       });
 
       return {
@@ -770,7 +771,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // getIdeaWithDerivedStatus = getIdea + the shared derived-status
       // computation (tracker/dashboard parity), so hooks can gate on
       // `derivedStatus` instead of re-deriving completion client-side.
-      const idea = await ideaService.getIdeaWithDerivedStatus(auth.companyUuid, ideaUuid);
+      const idea = await ideaService.getIdeaWithDerivedStatus(auth.companyUuid, ideaUuid, auth);
       if (!idea) {
         return { content: [{ type: "text", text: "Idea not found" }], isError: true };
       }

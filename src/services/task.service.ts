@@ -6,7 +6,7 @@ import { prisma, TransactionClient } from "@/lib/prisma";
 import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
-import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
+import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
@@ -19,6 +19,7 @@ import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { visibleLinkProjects, withoutProject } from "@/services/task-link-access.service";
+import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances } from "@/services/assignee-access.service";
 import { HIDDEN_TASK_LINK, isHiddenTaskLink, type HiddenTaskLink } from "@/lib/task-links";
 import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
@@ -78,6 +79,8 @@ export interface TaskClaimParams {
   cwdSource?: string | null;
   cwdHost?: string | null;
   runtimeCwd?: string | null;
+  /** Who gets the returned task. Without it, a pinned assignee is returned as a plain agent. */
+  viewer?: AuthContext;
 }
 
 export interface TaskUpdateParams {
@@ -443,7 +446,7 @@ async function formatTaskResponse(
   commentCount: number = 0,
   viewer: AuthContext | null = null,
 ): Promise<TaskResponse> {
-  const [assignee, createdBy, linksOf] = await Promise.all([
+  const [assignee, instances, createdBy, linksOf] = await Promise.all([
     formatAssigneeComplete(
       task.assigneeType,
       task.assigneeUuid,
@@ -452,6 +455,7 @@ async function formatTaskResponse(
       task.assignedByType,
       task.companyUuid,
     ),
+    loadAssigneeInstances(task.companyUuid, viewer, [task]),
     formatCreatedBy(task.createdByUuid, undefined, task.companyUuid),
     linkFormatter(viewer, [task]),
   ]);
@@ -476,7 +480,7 @@ async function formatTaskResponse(
     acceptanceCriteriaItems: criteriaItems,
     acceptanceStatus,
     acceptanceSummary,
-    assignee,
+    assignee: assigneeWithInstance(assignee, instances),
     proposalUuid: task.proposalUuid,
     ideaUuid: task.ideaUuid ?? null,
     ...(task.project && { project: task.project }),
@@ -528,25 +532,19 @@ async function formatTaskResponsesBatch(
   // Collect all unique actors for batch resolution
   const actors: Array<{ type: string; uuid: string }> = [];
   const createdByUuids: string[] = [];
-  const instanceUuids: string[] = [];
 
   for (const task of tasks) {
     if (task.assigneeType && task.assigneeUuid) {
       actors.push({ type: task.assigneeType, uuid: task.assigneeUuid });
-      // An instance-pinned assignee also needs its (host, cwd) + owning agent for
-      // the card render; collect its uuid for the batched instance lookup.
-      if (task.assigneeType === "agent_instance") {
-        instanceUuids.push(task.assigneeUuid);
-      }
     }
     createdByUuids.push(task.createdByUuid);
   }
 
   // Batch queries instead of N * (3-5) individual queries
-  const [actorNames, createdByMap, instanceInfoMap, assignedByActors, linksOf] = await Promise.all([
+  const [actorNames, createdByMap, instances, assignedByActors, linksOf] = await Promise.all([
     batchResolveActorIdentities(tasks[0].companyUuid, actors),
     batchFormatCreatedBy(createdByUuids, tasks[0].companyUuid),
-    batchGetAssigneeInstanceInfo(instanceUuids),
+    loadAssigneeInstances(tasks[0].companyUuid, viewer, tasks),
     batchResolveAssignmentActors(
       tasks[0].companyUuid,
       tasks.map((task) => ({
@@ -564,16 +562,11 @@ async function formatTaskResponsesBatch(
       const identity = actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`);
       if (identity) {
         const assignedBy = assignedByActors[taskIndex];
-        const instanceInfo =
-          task.assigneeType === "agent_instance"
-            ? instanceInfoMap.get(task.assigneeUuid)
-            : undefined;
-        assignee = {
+        assignee = assigneeWithInstance({
           ...identity,
           assignedAt: task.assignedAt?.toISOString() ?? null,
           assignedBy,
-          ...(instanceInfo ? { instance: instanceInfo } : {}),
-        };
+        }, instances);
       }
     }
 
@@ -1013,7 +1006,7 @@ export async function forceUpdateTask(
 type TaskActorContext = {
   actorType: string;
   actorUuid: string;
-  // Without it, a folder in a new mention is ignored and blockers in other projects are hidden.
+  // Without it, a folder in a new mention is ignored, and blockers in other projects and pinned instances are hidden.
   auth?: AuthContext;
 };
 
@@ -1174,7 +1167,7 @@ async function applyTaskUpdate(
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
 
-  return formatTaskResponse(task);
+  return formatTaskResponse(task, 0, actorContext?.auth ?? null);
 }
 
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")
@@ -1183,7 +1176,7 @@ async function applyTaskUpdate(
 export async function claimTask(params: TaskClaimParams): Promise<TaskResponse> {
   const { task, publish } = await claimTaskInTx(prisma, params);
   publish();
-  return formatTaskResponse(task);
+  return formatTaskResponse(task, 0, params.viewer ?? null);
 }
 
 export async function claimTaskWithAssignmentActivity(
@@ -1958,7 +1951,7 @@ type BlockedTask = {
 
 /**
  * Adds assignees and sessions to unresolved dependencies. A blocker the viewer cannot access keeps no details.
- * "record" keeps every detail. It is only for a stored activity, which hideStoredBlockers filters for each viewer.
+ * "record" keeps every detail. It is only for a stored activity, which activitiesForViewer filters for each viewer.
  */
 async function describeBlockers(
   { companyUuid, projectUuid, dependencies }: BlockedTask,
@@ -1971,7 +1964,7 @@ async function describeBlockers(
     : await visibleLinkProjects(viewer, [projectUuid], linkedProjects);
   const visibleDeps = dependencies.filter((d) => visible.has(d.dependsOn.projectUuid));
 
-  const [checkins, actorNames] = await Promise.all([
+  const [checkins, instances, actorNames] = await Promise.all([
     db.sessionTaskCheckin.findMany({
       where: {
         taskUuid: { in: visibleDeps.map((d) => d.dependsOn.uuid) },
@@ -1984,6 +1977,7 @@ async function describeBlockers(
         session: { select: { name: true } },
       },
     }),
+    viewer === "record" ? null : loadAssigneeInstances(companyUuid, viewer, visibleDeps.map((d) => d.dependsOn), db),
     batchResolveActorIdentities(companyUuid,
       visibleDeps
         .filter((d) => d.dependsOn.assigneeType && d.dependsOn.assigneeUuid)
@@ -1996,11 +1990,12 @@ async function describeBlockers(
 
   return dependencies.map(({ dependsOn: task }): StoredBlocker | HiddenTaskLink => {
     if (!visible.has(task.projectUuid)) return HIDDEN_TASK_LINK;
+    const assignee = actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`) ?? null;
     return {
       uuid: task.uuid,
       title: task.title,
       status: task.status,
-      assignee: actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`) ?? null,
+      assignee: assignee && instances ? assigneeForViewer(assignee, instances) : assignee,
       sessionCheckin: checkinMap.get(task.uuid) ?? null,
       projectUuid: task.projectUuid,
     };
