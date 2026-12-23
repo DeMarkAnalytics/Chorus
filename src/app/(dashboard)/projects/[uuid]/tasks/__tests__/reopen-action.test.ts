@@ -43,9 +43,11 @@ describe("moving a finished task to To Do", () => {
     expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toEqual({ success: false, error: "Failed to move task", reason: "statusChanged" });
   });
 
-  it("names the reason when a design task's proposal is closed or deleted", async () => {
+  // Dragging a closed card to Done sends it to To Verify first, which is a reopen.
+  it.each([["done", "todo"], ["closed", "done"]])("names the reason when a %s design task moved to %s has a closed or deleted proposal", async (status, column) => {
+    mocks.status = status;
     mocks.update.mockRejectedValue(new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_STAYS_FINISHED_MESSAGE, 400));
-    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toEqual({
+    expect(await moveTaskToColumnAction("t", column, "p")).toEqual({
       success: false, error: DESIGN_TASK_STAYS_FINISHED_MESSAGE, reason: "designTaskStaysFinished",
     });
   });
