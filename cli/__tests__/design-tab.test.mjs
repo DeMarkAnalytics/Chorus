@@ -252,6 +252,12 @@ describe("download proof", () => {
     ]);
     expect(difference(button("0:2"), button("0:3"))).toBeNull();
     expect(difference(button("0:2"), button("0:3", "Title"))).toBe("componentPropertyDefinitions of layer 3:5");
+    const variant = (id, key) => file([
+      { ...frame, componentPropertyDefinitions: [{ id, name: "State", type: "VARIANT" }] },
+      { ...frame, id: "3:6", variantPropSpecs: [{ propDefId: id, value: "On" }], componentPropertyValues: { [key]: "On" } },
+    ]);
+    expect(difference(variant("0:2", "0:2"), variant("0:3", "0:3"))).toBeNull();
+    expect(difference(variant("0:2", "0:3"), variant("0:3", "0:2"))).toBe("componentPropertyValues of layer 3:6");
     // Text that looks like one of the IDs is still text.
     expect(difference(button("0:2", "0:2", "0:2"), button("0:3", "0:2", "0:2"))).toBeNull();
     expect(difference(button("0:2", "Label", "0:2"), button("0:3", "Label", "0:3"))).toBe("pluginData of layer 3:5");
