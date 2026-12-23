@@ -298,7 +298,8 @@ describe("PixelCanvasWidget scope", () => {
     render(<PixelCanvasWidget defaultScope={P} />);
     await flush();
     expect(screen.getByText("Current — title")).toBeTruthy();
-    const labels = screen.getAllByRole("button").map((b) => b.textContent);
+    // Every button but the size toggle is a scope option here.
+    const labels = screen.getAllByRole("button").map((b) => b.textContent).filter((label) => label !== "fullSize");
     expect(labels).toEqual(["scopeAll", "Alpha group", "Alpha one", "Current", "Loose"]);
   });
 
