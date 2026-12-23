@@ -1,6 +1,6 @@
 import { constants, openSync, closeSync, fstatSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { layers } from "./layers.mjs";
+import { exportFile, image, layerName } from "./layers.mjs";
 import { Worker } from "node:worker_threads";
 import { TabError, toolsDir, ownerUid } from "./browser.mjs";
 
@@ -60,9 +60,16 @@ export async function openPencil(page, { url, email, passwordFile }) {
   const api = origin + "/api" + pathname;
   const request = page.context().request;
   const headers = { Origin: origin };
-  const login = await request.post(origin + "/api/auth/sign-in/email", {
+  const signIn = () => request.post(origin + "/api/auth/sign-in/email", {
     headers, data: { email, password: readPassword(passwordFile) }, maxRedirects: 0, timeout: 15000,
   });
+  let login = await signIn();
+  // OpenPencil allows three sign-ins per ten seconds, shared by everyone behind one proxy.
+  if (login.status() === 429) {
+    await new Promise(resolve => setTimeout(resolve, 10000));
+    login = await signIn();
+  }
+  if (login.status() === 429) throw new TabError("OpenPencil is limiting sign-ins. Wait a minute, then run start again.");
   if (!login.ok() || !(await login.json()).user) throw new TabError("OpenPencil sign-in failed. Check the account and password file.");
   await login.dispose();
 
@@ -124,14 +131,23 @@ export async function openPencil(page, { url, email, passwordFile }) {
     if (bytes.length !== document.byteSize || createHash("sha256").update(bytes).digest("base64") !== document.checksum) {
       throw new TabError("Saved file failed its integrity check.");
     }
-    return parseFile(bytes, signal);
+    // Cloud keeps images beside the file, and lists the ones it holds.
+    return [...await parseFile(bytes, signal), ...document.images.map(({ name }) => image(name))];
+  }
+
+  // Through the same writer and parser as the saved file, so equal documents compare equal.
+  async function live(signal) {
+    const file = await page.evaluate(exportFile, id);
+    if (file === null) throw new TabError("OpenPencil cannot export this document, so it cannot save it either. Open it in the editor and check for a save error.");
+    return parseFile(new Uint8Array(Buffer.from(file, "base64")), signal);
   }
 
   return {
     ready,
     expired: async () => !(await json(origin + "/api/auth/get-session"))?.user,
     save: expect => verifySave({
-      current, snapshot, live: () => page.evaluate(layers, id),
+      current, snapshot, live,
+      layerName: layer => page.evaluate(layerName, layer),
       dirty: () => page.evaluate(() => window.openPencil.getStore().hasUnsavedChanges()),
       press: () => page.keyboard.press("Control+s"),
       observe: notify => observeUploads(page, api, notify),
@@ -198,18 +214,20 @@ export function difference(live, saved, expect) {
   for (const layer of live) {
     const found = byId.get(layer.id);
     if (!found) return "missing layer " + layer.id;
-    for (const key of Object.keys(layer)) {
+    for (const key of Object.keys({ ...layer, ...found })) {
       if (!matches(layer, found, key)) return key + " of layer " + layer.id;
     }
     byId.delete(layer.id);
   }
-  return byId.size ? "unexpected layer " + byId.keys().next().value : null;
+  // This tab may not have downloaded an image that another tab added.
+  const extra = [...byId.values()].find(layer => layer.type !== "IMAGE");
+  return extra ? "unexpected layer " + extra.id : null;
 }
 
 // Keep edits that were outstanding at invocation, including deletions.
 // Peers may still change other layers while the upload is in flight.
 function outstanding(initial, target) {
-  const before = new Map(initial.map(n => [n.id, n]));
+  const before = new Map(initial.filter(n => n.type !== "IMAGE").map(n => [n.id, n]));
   const edits = [];
   for (const layer of target) {
     const old = before.get(layer.id);
@@ -252,39 +270,34 @@ export async function verifySave(session, expect, limit = 88000) {
   });
 
   async function run() {
-    // Read the revision and signed URL together so a racing peer commit
-    // cannot invalidate a separate summary lookup while we fetch the file.
-    // Pin it before reading the tab. A later peer rename must not become
-    // part of the baseline against which we infer our own pending edits.
+    // Read the revision and its signed URL together, and before the tab, so a peer's later
+    // edit can't become part of the baseline for our own pending edits.
     const { revision: initial, read } = await session.snapshot();
-    const [original, target] = await Promise.all([read(signal), session.live()]);
+    const [original, target] = await Promise.all([read(signal), session.live(signal)]);
     signal.throwIfAborted();
+    if (expect) expect = await session.layerName(expect);
     const pending = outstanding(original, target);
     const mismatch = difference(target, original, expect);
     if (mismatch) reason = mismatch;
     else if (initial && !(await session.dirty())) {
-      reason = difference(await session.live(), original, expect);
+      reason = difference(await session.live(signal), original, expect);
       if (!reason && await session.current() === initial) return "Verified saved revision " + initial + ".";
       reason ||= "revision changed during verification";
     }
-    let nextPress = 0, checked, firstChange;
+    let nextPress = 0, checked;
     while (!signal.aborted) {
       const revision = await session.current();
       signal.throwIfAborted();
-      // A collaborator may be the room's elected uploader. Cloud checks
-      // baseRevisionId at upload creation AND commit. The first revision
-      // change could be from before our call. Its successor necessarily
-      // started afterwards, even if another editor made both uploads.
-      if (revision && revision !== initial) firstChange ??= revision;
-      const fresh = committed.has(revision) || (firstChange && revision !== firstChange && revision !== initial);
-      if (revision && revision !== checked && fresh) {
+      // One tab saves for the whole room, and it may not be this one. The comparison covers the
+      // whole document, so it proves the save whoever uploaded the file.
+      if (revision && revision !== checked && (revision !== initial || committed.has(revision))) {
         const snapshot = await session.snapshot(revision);
         signal.throwIfAborted();
         if (!snapshot) continue;
         const saved = await snapshot.read(signal);
         signal.throwIfAborted();
         checked = revision;
-        reason = pending(saved) || difference(await session.live(), saved, expect);
+        reason = pending(saved) || difference(await session.live(signal), saved, expect);
         if (!reason && await session.current() === revision) return "Verified saved revision " + revision + ".";
         reason ||= "revision changed during verification";
       }
