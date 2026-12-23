@@ -2,14 +2,14 @@
 // OpenPencil end-to-end check. See README.md. Usage: run.mjs up | check | down
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { openTab, privateDir } from "../../../cli/design-tab/browser.mjs";
 import { openPencil } from "../../../cli/design-tab/openpencil.mjs";
 import sharp from "sharp";
-import { accounts, caFile, compose, http, ok, readState, remove, start, until, workDir } from "./stack.mjs";
+import { accounts, caFile, compose, http, ok, readState, remove, signIn, start, until, workDir } from "./stack.mjs";
 
 const cli = fileURLToPath(new URL("../../../chorus.mjs", import.meta.url));
 const icon = readFileSync(new URL("../../../public/chorus-icon.png", import.meta.url)).toString("base64");
@@ -61,7 +61,7 @@ function chorusAgent({ chorus }, agent) {
     },
     async rest(method, path, body) {
       const response = await http(chorus + path, { method, body, headers });
-      if (response.json) record(`${method} ${path}`, response.bytes.toString("utf8"));
+      record(`${method} ${path}`, response.bytes.toString("latin1"));
       return response;
     },
   };
@@ -91,7 +91,7 @@ function designTab(...args) {
 }
 
 // The person's Chrome trusts the private authority through a disposable profile.
-async function personBrowser(state, url) {
+async function personBrowser(state, url, cookie) {
   const { person } = state.cloudUsers;
   let page;
   const tab = await openTab({
@@ -113,7 +113,7 @@ async function personBrowser(state, url) {
   }, () => {});
   const context = page.context();
   context.setDefaultTimeout(15_000);
-  const [name, value] = state.chorusUsers.person.cookie.split(";").find(part => part.includes("user_session=")).trim().split("=");
+  const [name, value] = cookie.split(";").find(part => part.includes("user_session=")).trim().split("=");
   await context.addCookies([{ name, value, url: state.chorus }]);
   return { page, context, close: tab.close };
 }
@@ -151,12 +151,12 @@ async function sideBySide(context, file, images) {
 async function runChecks() {
   const state = readState();
   const { cloud, chorus, cloudUsers, chorusUsers } = state;
-  mkdirSync(out, { recursive: true });
+  const cookie = await signIn(chorus, chorusUsers.person.login);
   const designer = chorusAgent(state, chorusUsers.designer);
   const planner = chorusAgent(state, chorusUsers.planner);
   const builder = chorusAgent(state, chorusUsers.builder);
   const asPerson = (method, path, body) =>
-    http(chorus + path, { method, body, headers: { Cookie: chorusUsers.person.cookie } });
+    http(chorus + path, { method, body, headers: { Cookie: cookie } });
   const tokenPath = "/api/design/credentials/openpencil";
   const tokenBody = account => ({ token: account.token, scope: "write", expectedBaseUrl: cloud });
   const setPermissions = permissions => asPerson("PATCH", `/api/agents/${chorusUsers.designer.uuid}`, { permissions });
@@ -189,7 +189,7 @@ async function runChecks() {
 
   // Setup: server, tokens and proposals.
   await ok(chorus + "/api/design/config/openpencil", {
-    method: "PUT", headers: { Cookie: chorusUsers.person.cookie },
+    method: "PUT", headers: { Cookie: cookie },
     body: { enabled: true, config: { baseUrl: cloud, workspaceId: cloudUsers.workspaceId } },
   });
   const refused = await designer.rest("PUT", tokenPath, tokenBody(cloudUsers.designer));
@@ -237,13 +237,14 @@ async function runChecks() {
     const layer = async name => (await draw("find_nodes", { name })).nodes.find(node => node.name === name).id;
     const heading = await layer("Heading");
     await draw("set_image_fill", { id: await layer("Photo"), image_data: icon });
+    const accent = (await draw("list_variables", { query: "Accent" })).variables[0];
     const recolor = async (color, text) => {
       await draw("set_fill", { id: card.id, color });
       await draw("set_text", { id: heading, text });
     };
 
     // Two accounts edit at once: the person draws with the mouse while the agent changes text.
-    person = await personBrowser(state, url);
+    person = await personBrowser(state, url, cookie);
     await person.page.bringToFront();
     await person.page.keyboard.press("Shift+1");
     await sleep(500);
@@ -299,15 +300,19 @@ async function runChecks() {
     const previewShows = async color => shows(await preview.screenshot(), color);
     await until("the live preview", () => previewShows(BLUE), 45, 1000);
     await fileCard.screenshot({ path: join(out, "3-live-preview-before.png") });
+    const revision = async () =>
+      (await ok(`${cloud}/api/documents/${documentId}`, { headers: cloudUsers.person.headers })).json.document.revisionId;
+    const savedRevision = await revision();
     await recolor(ORANGE, "Seen live");
     const live = await until("the edit in the live preview", () => previewShows(ORANGE), 20);
     await fileCard.screenshot({ path: join(out, "4-live-preview-after-edit.png") });
-    check("the Chorus preview follows an unsaved edit", live);
+    check("the Chorus preview follows an unsaved edit", live && await revision() === savedRevision);
 
     // The last edit, a save, and a submit by a different agent straight away.
     const earlier = await designer.must("chorus_design_snapshot", { linkUuid: linkFor(linked, card).uuid });
     const earlierImage = await imageOf(earlier.snapshot);
     await recolor(GREEN, "Final version");
+    await draw("set_variable", { id: accent.id, mode: Object.keys(accent.valuesByMode)[0], value: GREEN });
     const liveImage = await draw("export_image", { ids: [card.id], scale: 2 });
     const save = await designTab("save", "--url", url, "--expect", card.id);
     const saveEnded = Date.now();
@@ -342,7 +347,7 @@ async function runChecks() {
     const artifact = (await builder.rest("GET", `/api/design/snapshots/${approved.uuid}`)).json.data.snapshot;
     const approvedImage = await imageOf(approved);
     check("the build agent reads the pinned image, tokens and code",
-      await shade(approvedImage) === GREEN && JSON.stringify(artifact.tokens).includes("Accent") && artifact.code.includes("Final version"),
+      await shade(approvedImage) === GREEN && new RegExp(`"Accent".*"${GREEN}"`, "i").test(JSON.stringify(artifact.tokens)) && artifact.code.includes("Final version"),
       `${approvedImage.length} byte PNG, ${JSON.stringify(artifact.tokens).length} byte tokens, ${artifact.code.length} characters of code`);
     writeFileSync(join(out, "approved-frame.jsx"), artifact.code);
     writeFileSync(join(out, "approved-tokens.json"), JSON.stringify(artifact.tokens, null, 2));
@@ -358,12 +363,13 @@ async function runChecks() {
     const denied = await Promise.all([
       builder.mcp("chorus_design_link", { providerId: "openpencil", urlOrId: url, proposalUuid: unsavedProposal }).then(result => result.failed),
       builder.mcp("chorus_design_snapshot", { linkUuid: file.uuid }).then(result => result.failed),
+      builder.mcp("chorus_design_open_session", { linkUuid: file.uuid }).then(result => result.failed),
       builder.rest("POST", "/api/design/links", { providerId: "openpencil", url, proposalUuid: unsavedProposal }).then(result => result.status === 403),
       builder.rest("POST", `/api/design/links/${file.uuid}/snapshot`).then(result => result.status === 403),
       builder.rest("POST", `/api/design/links/${file.uuid}/session`).then(result => result.status === 403),
     ]);
     check("an agent without design:write can't link, snapshot or open a session",
-      denied.every(Boolean) && !tools.includes("chorus_design_link") && !tools.includes("chorus_design_snapshot"), denied.join());
+      denied.every(Boolean) && !["link", "snapshot", "open_session"].some(name => tools.includes(`chorus_design_${name}`)), denied.join());
 
     // Submit while an edit is still only in the live room.
     const frame = `${url}#node=${card.id}`;
@@ -402,6 +408,13 @@ async function runChecks() {
       await compose(state.env, "start", "cloud");
     }
 
+    // The other design reads an agent has, now that a token is stored and the preview is shared.
+    await Promise.all([
+      designer.mcp("chorus_design_list_providers"), designer.mcp("chorus_design_list_assets", { linkUuid: file.uuid }),
+      designer.rest("GET", tokenPath), designer.rest("GET", "/api/design/providers"), designer.rest("GET", "/api/design/config/openpencil"),
+      designer.rest("GET", `/api/design/links?proposalUuid=${mainProposal}`), designer.rest("GET", `/api/design/links/${file.uuid}`),
+      designer.rest("GET", `/api/design/links/${file.uuid}/assets`),
+    ]);
     // Both tokens, both share-secret forms, and any future grant that looks like one.
     const secrets = [cloudUsers.person.token, cloudUsers.designer.token, shareSecret, "/embed/share/", "opc_"];
     const leaks = agentResponses.filter(({ text }) => secrets.some(secret => text.includes(secret)) || /#[a-f0-9]{48}/.test(text));
@@ -416,9 +429,6 @@ async function runChecks() {
     check("the agent's tab reconnects after the server returns", reconnected.code === 0, reconnected.output ?? reconnected.message);
   } finally {
     await Promise.all([person?.close(), designTab("stop", "--url", url)]);
-    writeFileSync(join(out, "results.json"), JSON.stringify({
-      openpencil: state.env.OPENPENCIL_VERSION, chorus: state.env.CHORUS_IMAGE, at: new Date(began).toISOString(), checks,
-    }, null, 2));
   }
 }
 
@@ -443,7 +453,14 @@ if (action === "up") {
 } else if (action === "check" && !trusted) {
   await restart(action);
 } else if (action === "check") {
-  await runChecks();
+  mkdirSync(out, { recursive: true });
+  // Only this script's files, since E2E_OUT can be any directory.
+  for (const name of readdirSync(out)) if (/^(\d-[a-z-]+\.png|approved-.*|results\.json)$/.test(name)) rmSync(join(out, name));
+  // An error message can quote the preview's address, which ends in its secret.
+  await runChecks().catch(error => check("the check ran to the end", false, error.message.replace(/#[a-f0-9]{48}/g, "#…")));
+  writeFileSync(join(out, "results.json"), JSON.stringify({
+    openpencil: readState().env.OPENPENCIL_VERSION, chorus: readState().env.CHORUS_IMAGE, at: new Date(began).toISOString(), checks,
+  }, null, 2));
   const failed = checks.filter(entry => !entry.passed).length;
   console.log(`${checks.length - failed} passed, ${failed} failed. Results: ${out}`);
   if (failed) process.exitCode = 1;

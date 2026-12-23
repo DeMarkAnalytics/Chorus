@@ -30,29 +30,36 @@ node scripts/verification/openpencil-e2e/run.mjs down    # remove containers, da
 |---|---|---|
 | `OPENPENCIL_VERSION` | the renderer's version | Server version to test. Set it for `up`. |
 | `CHORUS_IMAGE` | built from this checkout | Reuse an image instead of building one. |
-| `E2E_HOST` | `127.0.0.1` | Address the containers publish on. Use the Docker bridge address when Docker runs outside your machine. |
+| `E2E_HOST` | `127.0.0.1` | Address the containers publish on. Use the Docker bridge address when Docker runs outside your machine. Anyone who can reach it can sign up and read the test mail. |
 | `E2E_PORT` | `18840` | First of four consecutive ports. |
 | `E2E_PROJECT` | `chorus-openpencil-e2e` | Container prefix, and the directory in `~/.cache` that holds the secrets. |
 | `E2E_OUT` | `openpencil-e2e-results` | Where results go. |
 
-To test an OpenPencil upgrade, first update `@open-pencil/core` to the same version in
-`packages/openpencil-render` and `~/.chorus/design-tab`. `up` then starts that server version.
+To test an OpenPencil upgrade, first set the new version in these places. `up` then starts that server.
+
+- Every `@open-pencil` package in `packages/openpencil-render`.
+- `@open-pencil/core` in `~/.chorus/design-tab`.
+- The install command in `cli/design-tab/browser.mjs`, `cli/design-tab/openpencil.mjs` and the develop
+  skills, which users copy.
+
+The accounts' OpenPencil tokens last a day. After that, run `down` and `up` again.
 
 ## What it checks
 
 1. The designer stores its token only while it has `design:admin`, then works with `design:write`.
 2. The designer creates a design from a proposal, opens its tab and edits while a person draws in the
-   same document. `design-tab save` verifies the result, including an image, a component and a variable.
+   same document. `design-tab save` compares the saved file with the agent's tab, with an image, a component and a
+   variable in it.
 3. The designer links one frame and the person links another with the picker. The preview in Chorus
    follows an edit that isn't saved yet.
 4. The designer makes a last edit and saves. Another agent submits straight away. The pin has that edit
-   and that save's time.
+   and that save's time. The edit includes the variable's value.
 5. After approval, a build agent reads the pinned image, tokens and code.
 6. A pin taken while an edit is unsaved shows the earlier design and time.
 7. With OpenPencil stopped, a proposal can still be submitted and approved, and records the failure.
    The agent's tab reconnects when the server returns.
 8. An agent without `design:write` can't link, snapshot or open a session, and no response to an agent
-   contains a token or share secret.
+   that the check records contains a token or share secret.
 
 Look at the screenshots too. `5-last-edit-and-pin.png` and `7-unsaved-edit-and-pin.png` show steps 4
 and 6 side by side.

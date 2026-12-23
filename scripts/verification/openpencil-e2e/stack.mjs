@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -59,7 +60,7 @@ export async function ok(url, options) {
 }
 
 export function compose(env, ...args) {
-  return exec("docker", ["compose", "-f", composeFile, ...args],
+  return exec("docker", ["compose", "-p", project, "-f", composeFile, ...args],
     { env: { ...process.env, ...env }, maxBuffer: 1 << 26 });
 }
 
@@ -78,12 +79,13 @@ async function certificates(host) {
 
 // Writes the addresses, certificates and secrets, then starts every container.
 export async function start() {
-  mkdirSync(workDir, { recursive: false, mode: 0o700 });
+  assert(!existsSync(workDir), `${workDir} exists. Run down first.`);
   const image = process.env.CHORUS_IMAGE ?? "chorus-openpencil-e2e:local";
   if (!process.env.CHORUS_IMAGE) {
     console.log("Building the Chorus image (several minutes). Set CHORUS_IMAGE to reuse one.");
     await exec("docker", ["build", "--target", "production", "-t", image, repo], { maxBuffer: 1 << 28 });
   }
+  mkdirSync(workDir, { mode: 0o700 });
   const host = process.env.E2E_HOST ?? "127.0.0.1";
   const port = Number(process.env.E2E_PORT ?? 18840);
   const rootPassword = randomBytes(18).toString("hex");
@@ -141,6 +143,10 @@ async function cloudAccounts(state) {
   return { person, designer, workspaceId: workspace.id };
 }
 
+// A Chorus sign-in lasts an hour, so every check starts its own.
+export const signIn = async (chorus, login) =>
+  (await ok(chorus + "/api/auth/local/login", { method: "POST", body: login })).cookie;
+
 async function chorusAccounts({ chorus, rootPassword }) {
   await until("Chorus", async () => (await http(chorus + "/api/health")).status === 200, 120);
   const post = async (path, body, cookie) =>
@@ -151,7 +157,8 @@ async function chorusAccounts({ chorus, rootPassword }) {
   }, root.cookie)).json.data;
   const password = randomBytes(18).toString("hex");
   await post("/api/auth/local/accept", { token: new URL(credentialLink.url, chorus).searchParams.get("token"), password });
-  const { cookie } = await post("/api/auth/local/login", { companyUuid: company.uuid, identifier: "person", password });
+  const login = { companyUuid: company.uuid, identifier: "person", password };
+  const cookie = await signIn(chorus, login);
 
   const agent = async (name, roles, permissions = []) => {
     const { uuid } = (await post("/api/agents", { name, roles, permissions }, cookie)).json.data;
@@ -164,7 +171,7 @@ async function chorusAccounts({ chorus, rootPassword }) {
     agent("Builder", ["developer_agent"], ["design:read"]),
     post("/api/projects", { name: "OpenPencil check" }, cookie).then(result => result.json.data.uuid),
   ]);
-  return { person: { cookie }, designer, planner, builder, project };
+  return { person: { login }, designer, planner, builder, project };
 }
 
 export async function accounts() {
@@ -174,6 +181,8 @@ export async function accounts() {
 }
 
 export async function remove() {
-  await compose(readState().env, "down", "--volumes", "--remove-orphans");
-  rmSync(workDir, { recursive: true });
+  // By name alone, so a start that failed halfway can still be removed. The working directory
+  // keeps Compose from reading the repository's own file.
+  await exec("docker", ["compose", "-p", project, "down", "--volumes", "--remove-orphans"], { cwd: tmpdir() });
+  rmSync(workDir, { recursive: true, force: true });
 }
