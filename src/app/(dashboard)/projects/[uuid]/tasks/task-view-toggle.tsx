@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { LayoutGrid, GitBranch, Plus, List, Lightbulb, X } from "lucide-react";
@@ -147,6 +147,20 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
       router.replace(href, { scroll: false });
     }
   }, [router, pathname, searchParams, view]);
+
+  // Board filters skip the server render that feeds the other views, so
+  // refresh it when leaving the board.
+  const lastScopeKey = useRef(scopeKey);
+  const serverTasksStale = useRef(false);
+  useEffect(() => {
+    if (view === "kanban") {
+      if (lastScopeKey.current !== scopeKey) serverTasksStale.current = true;
+    } else if (serverTasksStale.current) {
+      serverTasksStale.current = false;
+      router.refresh();
+    }
+    lastScopeKey.current = scopeKey;
+  }, [view, scopeKey, router]);
 
   // Switch to list view on mobile after hydration
   useEffect(() => {
