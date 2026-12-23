@@ -10,6 +10,7 @@ import { getAuthContext, isUser, isAgent, hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getIdeaByUuid, claimIdea } from "@/services/idea.service";
 import { requirePinnableInstance } from "@/services/daemon-connection.service";
+import { areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { AlreadyClaimedError } from "@/lib/errors";
 import { requireEntityAccess } from "@/services/project-access.service";
 
@@ -55,12 +56,11 @@ export const POST = withErrorHandler<{ uuid: string }>(
       const body = await parseBody<{
         assignToSelf?: boolean;
         agentUuid?: string;
-        // Optional durable AgentInstance pin: the uuid of the (agent, host, cwd)
-        // instance to root this idea at. The instance must belong to this
-        // company (validated server-side in claimIdea); a non-existent or
-        // foreign-company uuid is rejected. Omitted → no pin (plain agent).
+        // Optional AgentInstance pin: the (agent, host, cwd) place to root this idea at.
+        // Omitted, null or empty: no pin.
         instanceUuid?: string | null;
       }>(request);
+      if (!areOptionalIds(body.agentUuid, body.instanceUuid)) return errors.badRequest(INVALID_ARGS.error);
 
       if (body.agentUuid) {
         // Assign to any agent with idea:write — the assignee is whoever the
@@ -94,10 +94,8 @@ export const POST = withErrorHandler<{ uuid: string }>(
         assigneeUuid = agent.uuid;
         assignedByType = "user";
         assignedByUuid = auth.actorUuid;
-        // Carry the optional instance pin only when assigning to an agent. The
-        // service validates the instance belongs to this company and, when
-        // present, persists the idea as assigneeType="agent_instance".
-        instanceUuid = body.instanceUuid ?? null;
+        // Carry the optional instance pin only when assigning to an agent.
+        instanceUuid = body.instanceUuid || null;
       } else {
         // Assign to self (all owned PM Agents can handle it)
         assigneeType = "user";
@@ -110,11 +108,8 @@ export const POST = withErrorHandler<{ uuid: string }>(
     }
 
     try {
-      // Thread the optional instance pin through to the service. When present,
-      // claimIdea validates the instance belongs to this company and persists
-      // the idea as assigneeType="agent_instance"/assigneeUuid=<instance uuid>;
-      // when null it is byte-identical to a plain-agent claim. Pass it only when
-      // set so an un-pinned claim's args are unchanged from before.
+      // A pinned idea is saved as assigneeType="agent_instance"; without a pin the
+      // arguments are those of a plain-agent claim.
       if (instanceUuid != null) await requirePinnableInstance(auth, assigneeUuid, instanceUuid);
       const updated = await claimIdea({
         ideaUuid: idea.uuid,
@@ -131,8 +126,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       if (e instanceof AlreadyClaimedError) {
         return errors.alreadyClaimed();
       }
-      // A foreign-company / non-existent instance pin is rejected by the
-      // service with a plain Error; surface it as a 400 rather than a 500.
+      // A refused or unknown instance is a plain Error; answer 400, not 500.
       if (e instanceof Error && e.message === "Agent instance not found") {
         return errors.badRequest(e.message);
       }

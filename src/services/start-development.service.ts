@@ -15,6 +15,7 @@ import {
   executeStageAdvance,
   StageAdvanceError,
   type StageAdvanceDefinition,
+  type TemporaryStageCwd,
 } from "@/services/stage-advance.service";
 
 // Per-stage precondition sub-codes (StageAdvanceError.reason) — the server
@@ -95,7 +96,7 @@ export async function startDevelopment({
   ideaUuid: string;
   actorUuid: string;
   actorType: string;
-  temporaryCwd?: { host: string; cwd: string } | null;
+  temporaryCwd?: TemporaryStageCwd | null;
 }): Promise<void> {
   await executeStageAdvance(START_DEVELOPMENT_STAGE, {
     companyUuid,

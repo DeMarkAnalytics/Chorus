@@ -191,7 +191,9 @@ delivery, and SHALL NOT propagate an error to the client.
 
 The server SHALL make the self-reported metadata of a `DaemonConnection` (notably
 `host` and `clientVersion`) visible only to the user who owns the agent that holds
-the connection. Any future read API or UI built on this registry SHALL enforce
+the connection. The assign dialogs, the wake preview and instance pins use the rule in
+the daemon-cwd-instance-addressing capability, which also covers the other callers who may
+manage the agent. Any other future read API or UI built on this registry SHALL enforce
 owner-scoped visibility and SHALL NOT expose another agent's connection metadata
 to other members of the same company. This change introduces no read endpoint;
 the requirement binds the consumer (`f2fe9a7f`) that adds one.
@@ -200,8 +202,8 @@ the requirement binds the consumer (`f2fe9a7f`) that adds one.
 
 - **GIVEN** a `DaemonConnection` belonging to an agent owned by user U
 - **WHEN** a future read API returns connection metadata
-- **THEN** it MUST return that connection only to user U (the agent's owner)
-- **AND** it MUST NOT return that connection's `host` or `clientVersion` to other members of U's company
+- **THEN** it MUST return that connection only to user U (the agent's owner) or, where the daemon-cwd-instance-addressing rule applies, to a caller that rule allows
+- **AND** it MUST NOT return that connection's `host` or `clientVersion` to any other member of U's company
 
 ### Requirement: Registration SHALL skip and signal a conflict when a live different-process daemon already holds the same (agent, host, cwd)
 

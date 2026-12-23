@@ -92,7 +92,7 @@ export async function startDevelopmentAction(
       ideaUuid,
       actorUuid: auth.actorUuid,
       actorType: auth.type,
-      temporaryCwd,
+      temporaryCwd: temporary && temporaryCwd && { agentUuid: temporary.agentUuid, ...temporaryCwd },
     });
 
     // Revalidate the ideas page so the panel refreshes
@@ -196,7 +196,7 @@ export async function yoloRequestedAction(
       ideaUuid,
       actorUuid: auth.actorUuid,
       actorType: auth.type,
-      temporaryCwd,
+      temporaryCwd: temporary && temporaryCwd && { agentUuid: temporary.agentUuid, ...temporaryCwd },
     });
 
     // Revalidate the ideas page so the panel refreshes

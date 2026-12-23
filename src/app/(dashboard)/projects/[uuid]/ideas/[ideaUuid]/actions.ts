@@ -61,8 +61,8 @@ export async function claimIdeaAction(ideaUuid: string) {
 // Claim idea to a specific agent, optionally pinning a DURABLE AgentInstance (the
 // (agent, host, cwd) place). The idea is the authoritative pin ROOT: when
 // `instanceUuid` is given the row is persisted as
-// assigneeType="agent_instance"/assigneeUuid=<that uuid> (validated company-scoped
-// in assignIdea), and proposals/tasks/wakes for the same agent inherit it.
+// assigneeType="agent_instance"/assigneeUuid=<that uuid> (checked by
+// requirePinnableInstance), and proposals/tasks/wakes for the same agent inherit it.
 // Omitting it assigns the plain agent — which is also the path that REVERTS a
 // prior instance pin back to the plain agent on re-assignment. The InstancePicker
 // only offers ONLINE instances, so a pin is always to a reachable place.

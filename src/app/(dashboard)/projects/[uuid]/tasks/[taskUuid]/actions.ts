@@ -71,7 +71,7 @@ export async function claimTaskAction(taskUuid: string) {
 // Claim task to a specific agent, optionally pinning a DURABLE AgentInstance
 // (the (agent, host, cwd) place) for the autonomous wake. When `instanceUuid` is
 // given the row is persisted as assigneeType="agent_instance"/assigneeUuid=<that
-// uuid> (validated company-scoped in claimTask); omitting it assigns the plain
+// uuid> (checked by requirePinnableInstance); omitting it assigns the plain
 // agent. The InstancePicker only offers ONLINE instances, so a pin is always to a
 // reachable place; a fully-offline agent shows no picker and assigns plainly.
 export async function claimTaskToAgentAction(

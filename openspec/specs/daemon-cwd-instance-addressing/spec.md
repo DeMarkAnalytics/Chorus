@@ -132,7 +132,7 @@ On every instance-picker surface (the @-mention secondary picker, the task-assig
 
 The task and idea assign dialogs, and the idea wake-target preview, SHALL return an agent's connection ids, hosts and folders only to a user who may manage that agent (its owner or a workspace admin, or an allow-listed admin for an agent without an owner on an install without local accounts). For any other user they SHALL return none of these and SHALL say that the user cannot pin.
 
-An instance id sent by a client to assign or re-pin a task or an idea (server action, REST route or MCP tool) SHALL be accepted only when the instance belongs to the named agent and the caller may pin to that agent: a user who may manage it, or an agent that is that agent or has the same owner. Two missing owners SHALL NOT count as the same owner. A refused instance SHALL be answered exactly like an unknown one, before anything is written. A project's fixed folder SHALL keep precedence over a client-sent instance.
+An instance id sent by a client to assign or re-pin a task or an idea (server action, REST route or MCP tool) SHALL be accepted only when the instance belongs to the named agent and the caller may pin to that agent: a user who may manage it, or an agent that is that agent or has the same owner. Two missing owners SHALL NOT count as the same owner. A refused instance SHALL be answered exactly like an unknown one, before anything is written. The assign dialogs' actions and `chorus_pm_assign_idea` SHALL keep giving a project's fixed folder precedence over a client-sent instance. A one-off folder for Start Development or Yolo SHALL be accepted only for the agent it was validated for.
 
 #### Scenario: A user assigns another user's agent
 
