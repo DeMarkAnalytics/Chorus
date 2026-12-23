@@ -434,10 +434,8 @@ async function resolvePinnedTarget(
   ctx: WakeNotificationContext,
   trigger: TurnTrigger,
 ): Promise<PinnedTarget | null> {
-  // Stage-entry operations carry their actor-bearing target snapshot in the
-  // activity. Consume it verbatim so preference/actor/registry changes cannot
-  // alter the target between the stage action and notification delivery. The recipient
-  // is looked up later, so a folder chosen for another agent is dropped.
+  // Use the target stored by the action as is, whatever changed since, but only for the agent
+  // it was chosen for: the recipient is looked up at delivery.
   if (ctx.resolvedCwdSource && ctx.resolvedCwdSource !== "unconfigured" && ctx.resolvedCwdAgentUuid === ctx.recipientUuid) {
     return {
       // An invalid fixed target is still a hard pin. The sentinel cannot match a

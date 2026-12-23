@@ -1107,7 +1107,7 @@ export async function updateTask(
       data.description,
       actorContext.actorType,
       actorContext.actorUuid,
-      actorContext.auth ?? null,
+      actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
 
@@ -1584,7 +1584,7 @@ async function processNewMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
-  auth: AuthContext | null,
+  auth?: AuthContext,
 ): Promise<void> {
   const oldMentions = oldContent ? mentionService.parseMentions(oldContent) : [];
   const newMentions = mentionService.parseMentions(newContent);

@@ -302,7 +302,7 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     content,
     authorType,
     authorUuid,
-    params.auth ?? null,
+    params.auth,
     reviewAnchor,
   );
   if (reviewAnchor) {
@@ -517,7 +517,7 @@ async function processCommentMentions(
   content: string,
   authorType: string,
   authorUuid: string,
-  auth: AuthContext | null,
+  auth?: AuthContext,
   reviewAnchor?: { agentUuid: string; sessionAnchorHint: string },
 ): Promise<mentionService.MentionDelivery[]> {
   const mentions = mentionService.parseMentions(content);

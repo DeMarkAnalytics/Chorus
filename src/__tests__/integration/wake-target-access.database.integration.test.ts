@@ -201,7 +201,8 @@ describe.skipIf(!url)("wake target access — real PostgreSQL", () => {
     });
 
     it("is delivered like one without a folder for anyone else", async () => {
-      for (const author of actor === "user" ? [member] : [agentAuth(stranger, member.actorUuid), agentAuth(ownerless)]) {
+      const authors = actor === "user" ? [member] : [agentAuth(stranger, member.actorUuid), agentAuth(ownerless)];
+      for (const author of authors) {
         state.auth = author;
         await post(mention(target));
         const without = await startOf(target.agent);
@@ -209,7 +210,7 @@ describe.skipIf(!url)("wake target access — real PostgreSQL", () => {
         await post(mention(target, target.chosen));
         expect(await startOf(target.agent)).toEqual(without);
       }
-      const count = actor === "user" ? 2 : 4;
+      const count = authors.length * 2;
       expect(await db.notification.count({ where: { recipientUuid: target.agent, action: "mentioned" } })).toBe(count);
       expect(await db.mention.count({ where: { mentionedUuid: target.agent, sourceType: source } })).toBe(count);
     });
@@ -223,7 +224,7 @@ describe.skipIf(!url)("wake target access — real PostgreSQL", () => {
 
     it("without the author's sign-in context ignores the folder", async () => {
       await createMentions({
-        companyUuid, projectUuid, sourceType: "task", sourceUuid: await newTask(), entityTitle: "T", auth: null,
+        companyUuid, projectUuid, sourceType: "task", sourceUuid: await newTask(), entityTitle: "T",
         content: mention(target, target.chosen), actorType: "user", actorUuid: owner.actorUuid,
       });
       expect(await startOf(target.agent)).toEqual(at(target.first));
