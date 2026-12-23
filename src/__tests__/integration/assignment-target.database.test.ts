@@ -1,0 +1,261 @@
+/**
+ * Which folder assigned or re-pinned work gets, through every action, route and tool that assigns work to an agent.
+ * Runs the real services on an in-memory database.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { PrismaClient } from "../../generated/prisma/client";
+import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
+
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
+vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
+vi.mock("@/lib/auth", async (original) => ({
+  ...(await original<typeof import("@/lib/auth")>()),
+  getAuthContext: async () => state.auth,
+}));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
+import { computeEffectivePermissions } from "@/lib/authz/permissions";
+import { registerPmTools } from "@/mcp/tools/pm";
+import * as taskActions from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import * as ideaActions from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/actions";
+import { POST as claimTaskRoute } from "@/app/api/tasks/[uuid]/claim/route";
+import { POST as claimIdeaRoute } from "@/app/api/ideas/[uuid]/claim/route";
+
+let db: PrismaClient;
+let stop: (() => Promise<void>) | undefined;
+let companyUuid: string;
+let projectUuid: string;
+let owner: UserAuthContext;
+let member: UserAuthContext;
+let admin: UserAuthContext;
+let runner: AgentAuthContext;
+let sibling: AgentAuthContext;
+let stranger: AgentAuthContext;
+let chosen: string;
+let other: string;
+
+const FIXED = { host: "fixed-host", cwd: "/fixed/folder" };
+
+beforeAll(async () => {
+  ({ db, stop } = await startDatabase());
+  state.db = db;
+  companyUuid = (await db.company.create({ data: { name: "targets" } })).uuid;
+  const user = async (name: string): Promise<UserAuthContext> => ({
+    type: "user", companyUuid, actorUuid: (await db.user.create({ data: { companyUuid, name, oidcSub: name } })).uuid,
+  });
+  // The first user of a company is an automatic admin of some projects, so no caller is the first.
+  await user("first");
+  owner = await user("owner");
+  member = await user("member");
+  admin = { ...(await user("admin")), workspaceAdmin: true };
+  const agent = async (name: string, ownerUuid: string): Promise<AgentAuthContext> => {
+    const roles: AgentAuthContext["roles"] = ["admin_agent"];
+    const { uuid } = await db.agent.create({ data: { companyUuid, name, ownerUuid, roles } });
+    return { type: "agent", companyUuid, actorUuid: uuid, ownerUuid, agentName: name, roles, permissions: [...computeEffectivePermissions(roles, [])] };
+  };
+  runner = await agent("runner", owner.actorUuid);
+  sibling = await agent("sibling", owner.actorUuid);
+  stranger = await agent("stranger", member.actorUuid);
+  const place = async (cwd: string) =>
+    (await db.agentInstance.create({ data: { companyUuid, agentUuid: runner.actorUuid, host: "host", cwd } })).uuid;
+  chosen = await place("/chosen");
+  other = await place("/other");
+}, 60_000);
+afterAll(() => stop?.());
+
+beforeEach(async () => {
+  projectUuid = (await db.project.create({ data: { companyUuid, name: "project", createdByUuid: owner.actorUuid } })).uuid;
+});
+
+type Kind = "task" | "idea";
+type Pin = { assigneeType: string | null; assigneeUuid: string | null; cwdSource: string | null; cwdHost: string | null; runtimeCwd: string | null };
+const NO_FOLDER = { cwdSource: null, cwdHost: null, runtimeCwd: null };
+const unassigned: Pin = { assigneeType: null, assigneeUuid: null, ...NO_FOLDER };
+const plain = (agent = runner): Pin => ({ assigneeType: "agent", assigneeUuid: agent.actorUuid, ...NO_FOLDER });
+const pinnedTo = (instance: string): Pin => ({ assigneeType: "agent_instance", assigneeUuid: instance, ...NO_FOLDER });
+const inFolder = (instance: string): Pin =>
+  ({ ...pinnedTo(instance), cwdSource: "project_fixed", cwdHost: "old-host", runtimeCwd: "/old/folder" });
+
+async function create(kind: Kind, pin: Pin = unassigned): Promise<string> {
+  const data = { companyUuid, projectUuid, title: "work", createdByUuid: owner.actorUuid, ...pin };
+  return kind === "task"
+    ? (await db.task.create({ data: { ...data, status: pin.assigneeUuid ? "assigned" : "open" } })).uuid
+    : (await db.idea.create({ data: { ...data, status: pin.assigneeUuid ? "elaborating" : "open" } })).uuid;
+}
+async function stored(kind: Kind, uuid: string): Promise<Pin> {
+  const query = { where: { uuid }, select: { assigneeType: true, assigneeUuid: true, cwdSource: true, cwdHost: true, runtimeCwd: true } };
+  return kind === "task" ? db.task.findUniqueOrThrow(query) : db.idea.findUniqueOrThrow(query);
+}
+const assignedValue = async (uuid: string) =>
+  (await db.activity.findFirst({ where: { targetUuid: uuid, action: "assigned" } }))?.value ?? null;
+
+/** Saves the user's fixed folder for the runner in this project. */
+async function fixFolder(user = owner) {
+  await db.projectAgentCwdPreference.create({
+    data: { companyUuid, userUuid: user.actorUuid, projectUuid, agentUuid: runner.actorUuid, ...FIXED },
+  });
+}
+async function fixedPin(): Promise<Pin> {
+  const { uuid } = await db.agentInstance.findFirstOrThrow({ where: { agentUuid: runner.actorUuid, ...FIXED } });
+  return { ...pinnedTo(uuid), cwdSource: "project_fixed", cwdHost: FIXED.host, runtimeCwd: FIXED.cwd };
+}
+
+const rest = async (route: typeof claimTaskRoute, uuid: string, body: object) => {
+  const request = new NextRequest("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
+  const response = await route(request, { params: Promise.resolve({ uuid }) });
+  return { status: response.status, body: await response.json() };
+};
+const tool = async (name: string, args: object) => {
+  const handlers: Record<string, (args: object) => Promise<{ content: { text: string }[]; isError?: boolean }>> = {};
+  registerPmTools({
+    registerTool: (id: string, _meta: unknown, handler: (typeof handlers)[string]) => { handlers[id] = handler; },
+  } as unknown as McpServer, state.auth as AgentAuthContext);
+  const { content, isError } = await handlers[name](args);
+  return { isError: isError ?? false, text: content[0].text };
+};
+
+type Way = { kind: Kind; byAgent?: true; logs?: true; reassigns?: true; run: (uuid: string, agent: string, instance?: string) => Promise<unknown> };
+const assignments: Record<string, Way> = {
+  "task action": { kind: "task", logs: true, reassigns: true, run: taskActions.claimTaskToAgentAction },
+  "idea action": { kind: "idea", logs: true, reassigns: true, run: ideaActions.claimIdeaToAgentAction },
+  "task route": { kind: "task", reassigns: true, run: (uuid, agentUuid, instanceUuid) => rest(claimTaskRoute, uuid, { agentUuid, instanceUuid }) },
+  // The idea route refuses an idea that already has an assignee.
+  "idea route": { kind: "idea", run: (uuid, agentUuid, instanceUuid) => rest(claimIdeaRoute, uuid, { agentUuid, instanceUuid }) },
+  "task tool": {
+    kind: "task", byAgent: true, logs: true, reassigns: true,
+    run: (taskUuid, agentUuid, instanceUuid) => tool("chorus_pm_assign_task", { taskUuid, agentUuid, instanceUuid }),
+  },
+  "idea tool": {
+    kind: "idea", byAgent: true, logs: true, reassigns: true,
+    run: (ideaUuid, assigneeUuid, instanceUuid) =>
+      tool("chorus_pm_assign_idea", { ideaUuid, assigneeType: "agent", assigneeUuid, instanceUuid }),
+  },
+};
+
+describe.each(Object.entries(assignments))("assigning through the %s", (_name, { kind, byAgent, logs, reassigns, run }) => {
+  const manager = (): AuthContext => (byAgent ? sibling : owner);
+  const outsider = (): AuthContext => (byAgent ? stranger : member);
+
+  it("uses the fixed folder, with or without an instance ID", async () => {
+    await fixFolder();
+    state.auth = manager();
+    for (const instance of [chosen, undefined]) {
+      const uuid = await create(kind);
+      await run(uuid, runner.actorUuid, instance);
+      const pin = await fixedPin();
+      expect(await stored(kind, uuid)).toEqual(pin);
+      if (logs) {
+        expect(await assignedValue(uuid)).toMatchObject({
+          instanceUuid: pin.assigneeUuid, resolvedCwdAgentUuid: runner.actorUuid, resolvedCwdSource: "project_fixed",
+          resolvedCwdHost: FIXED.host, resolvedRuntimeCwd: FIXED.cwd,
+        });
+      }
+    }
+  });
+
+  it("without a fixed folder, uses the instance ID or assigns the plain agent", async () => {
+    state.auth = manager();
+    for (const [instance, pin] of [[chosen, pinnedTo(chosen)], [undefined, plain()]] as const) {
+      const uuid = await create(kind);
+      await run(uuid, runner.actorUuid, instance);
+      expect(await stored(kind, uuid)).toEqual(pin);
+      if (logs) expect(JSON.stringify(await assignedValue(uuid))).not.toContain("resolvedCwd");
+    }
+  });
+
+  it("ignores a fixed folder that someone else saved", async () => {
+    await fixFolder(member);
+    state.auth = manager();
+    const uuid = await create(kind);
+    await run(uuid, runner.actorUuid, chosen);
+    expect(await stored(kind, uuid)).toEqual(pinnedTo(chosen));
+  });
+
+  describe.runIf(reassigns)("again", () => {
+    it.each([["an instance", () => pinnedTo(other)], ["a fixed folder", () => inFolder(other)]])(
+      "keeps a pin to %s that the caller may not see, and answers as if there were none", async (_label, pin) => {
+        state.auth = outsider();
+        const answers = [];
+        for (const before of [pin(), plain()]) {
+          const uuid = await create(kind, before);
+          const answer = JSON.stringify(await run(uuid, runner.actorUuid)).replaceAll(uuid, "ID");
+          answers.push(answer.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "TIME"));
+          expect(await stored(kind, uuid)).toEqual(before);
+        }
+        expect(answers[0]).toBe(answers[1]);
+      },
+    );
+
+    it("clears the pin for a caller who may see it", async () => {
+      for (const caller of byAgent ? [sibling, runner] : [owner, admin]) {
+        state.auth = caller;
+        const uuid = await create(kind, inFolder(other));
+        await run(uuid, runner.actorUuid);
+        expect(await stored(kind, uuid)).toEqual(plain());
+      }
+    });
+
+    it("drops the pin when the agent changes", async () => {
+      state.auth = outsider();
+      const uuid = await create(kind, inFolder(other));
+      await run(uuid, stranger.actorUuid);
+      expect(await stored(kind, uuid)).toEqual(plain(stranger));
+    });
+
+    it("refuses an instance the caller may not choose, and keeps the pin", async () => {
+      state.auth = outsider();
+      const uuid = await create(kind, pinnedTo(other));
+      expect(JSON.stringify(await run(uuid, runner.actorUuid, chosen))).toMatch(/not found|Failed to claim/);
+      expect(await stored(kind, uuid)).toEqual(pinnedTo(other));
+      expect(await assignedValue(uuid)).toBeNull();
+    });
+
+    it("moves work pinned elsewhere to the fixed folder", async () => {
+      await fixFolder();
+      state.auth = manager();
+      const uuid = await create(kind, pinnedTo(other));
+      await run(uuid, runner.actorUuid);
+      expect(await stored(kind, uuid)).toEqual(await fixedPin());
+    });
+  });
+});
+
+describe.each([
+  ["task", taskActions.reassignTaskInstanceNoWakeAction],
+  ["idea", ideaActions.reassignIdeaInstanceNoWakeAction],
+] as const)("re-pinning a %s before a wake", (kind, repin) => {
+  const run = async (before: Pin) => {
+    state.auth = owner;
+    const uuid = await create(kind, before);
+    expect(await repin(uuid, runner.actorUuid, chosen)).toEqual({ success: true });
+    expect(await assignedValue(uuid)).toBeNull();
+    return stored(kind, uuid);
+  };
+
+  it("uses the fixed folder for work that has no folder yet", async () => {
+    await fixFolder();
+    for (const before of [plain(), plain(stranger)]) expect(await run(before)).toEqual(await fixedPin());
+  });
+
+  it("leaves work that already has a folder where it is while a fixed folder is saved", async () => {
+    await fixFolder();
+    for (const before of [pinnedTo(other), inFolder(other)]) expect(await run(before)).toEqual(before);
+  });
+
+  it("without a fixed folder, pins to the chosen instance", async () => {
+    for (const before of [plain(), pinnedTo(other), inFolder(other)]) expect(await run(before)).toEqual(pinnedTo(chosen));
+  });
+});
+
+it.each([["task", claimTaskRoute], ["idea", claimIdeaRoute]] as const)("an agent that claims a %s itself gets no pin", async (kind, route) => {
+  await fixFolder();
+  state.auth = runner;
+  const uuid = await create(kind);
+  expect(await rest(route, uuid, {})).toMatchObject({ status: 200 });
+  expect(await stored(kind, uuid)).toEqual(plain());
+});

@@ -37,8 +37,7 @@ import { registerPermissionedTool } from "./register-helpers";
 import { hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { enforceToolClassification } from "./collection-contract";
-import { requirePinnableInstance } from "@/services/daemon-connection.service";
-import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import { pinActivityValue, resolveAssignmentTarget } from "@/services/assignment-target.service";
 
 // chorus_move_idea error text. A move blocked by assignees names every blocked
 // assignee (and what each holds) from the structured details, not just the
@@ -784,7 +783,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         instanceUuid: z
           .string()
           .nullish()
-          .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. The instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected."),
+          .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. A fixed folder your owner saved for the agent in this project takes precedence over both. When used, the instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected."),
       }),
     },
     async ({ taskUuid, agentUuid, instanceUuid: requestedInstanceUuid }) => {
@@ -823,7 +822,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       try {
-        if (instanceUuid) await requirePinnableInstance(auth, agentUuid, instanceUuid);
+        const { pin } = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid);
         await taskService.claimTaskWithAssignmentActivity({
           taskUuid: task.uuid,
           companyUuid: auth.companyUuid,
@@ -831,16 +830,16 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           assigneeUuid: agentUuid,
           assignedByType: "agent",
           assignedByUuid: auth.actorUuid,
-          ...(instanceUuid != null ? { instanceUuid } : {}),
+          ...pin,
         }, {
           actorType: "agent",
           actorUuid: auth.actorUuid,
           value: {
-            assigneeType: instanceUuid != null ? "agent_instance" : "agent",
-            assigneeUuid: instanceUuid != null ? instanceUuid : agentUuid,
+            assigneeType: pin.instanceUuid ? "agent_instance" : "agent",
+            assigneeUuid: pin.instanceUuid ?? agentUuid,
             agentUuid,
             assignedBy: auth.actorUuid,
-            ...(instanceUuid != null ? { instanceUuid } : {}),
+            ...pinActivityValue(agentUuid, pin),
           },
         });
 
@@ -974,26 +973,6 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         }
       }
 
-      // Resolve the same immutable project target snapshot as the UI action. A
-      // project-fixed owner preference deliberately wins over a caller-supplied
-      // instance so MCP and UI cannot route the same project to different roots.
-      const resolvedTarget =
-        assigneeType === "agent" && auth.ownerUuid
-          ? await resolveProjectAgentCwdTarget({
-              companyUuid: auth.companyUuid,
-              actorUserUuid: auth.ownerUuid,
-              projectUuid: idea.projectUuid,
-              agentUuid: assigneeUuid,
-            })
-          : null;
-      const usesProjectFixedTarget =
-        resolvedTarget?.source === "project_fixed";
-      const effectiveInstanceUuid =
-        assigneeType === "agent"
-          ? usesProjectFixedTarget
-            ? resolvedTarget.agentInstanceUuid
-            : instanceUuid
-          : null;
       const currentAssigneeAgentUuid =
         assigneeType === "agent"
           ? await resolveAssigneeAgentUuid(
@@ -1012,9 +991,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       // open→elaborating else status preserved) and applies the effective instance
       // pin via resolveAssigneeFields (validates company ownership → agent_instance).
       try {
-        if (instanceUuid && !usesProjectFixedTarget) {
-          await requirePinnableInstance(auth, assigneeUuid, instanceUuid);
-        }
+        const { pin, shownPin } = assigneeType === "agent"
+          ? await resolveAssignmentTarget(auth, idea, assigneeUuid, instanceUuid)
+          : { pin: {}, shownPin: {} };
         const updated = await ideaService.assignIdea({
           ideaUuid: idea.uuid,
           companyUuid: auth.companyUuid,
@@ -1022,12 +1001,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           assigneeUuid,
           assignedByType: "agent",
           assignedByUuid: auth.actorUuid,
-          ...(effectiveInstanceUuid != null
-            ? { instanceUuid: effectiveInstanceUuid }
-            : {}),
-          cwdSource: usesProjectFixedTarget ? resolvedTarget.source : null,
-          cwdHost: usesProjectFixedTarget ? resolvedTarget.host : null,
-          runtimeCwd: usesProjectFixedTarget ? resolvedTarget.cwd : null,
+          ...pin,
           viewer: auth,
         });
 
@@ -1048,17 +1022,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
             value: {
               assigneeType,
               assigneeUuid,
-              ...(effectiveInstanceUuid != null
-                ? { instanceUuid: effectiveInstanceUuid }
-                : {}),
-              ...(usesProjectFixedTarget
-                ? {
-                    resolvedCwdAgentUuid: resolvedTarget.agentUuid,
-                    resolvedCwdSource: resolvedTarget.source,
-                    resolvedCwdHost: resolvedTarget.host,
-                    resolvedRuntimeCwd: resolvedTarget.cwd,
-                  }
-                : {}),
+              ...pinActivityValue(assigneeUuid, pin),
             },
           });
         }
@@ -1074,16 +1038,10 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
               assigneeType === "agent" && shouldEmitAssignedActivity,
             target: assigneeType === "agent"
               ? {
-                  instanceUuid: effectiveInstanceUuid ?? null,
-                  resolvedCwdSource: usesProjectFixedTarget
-                    ? resolvedTarget.source
-                    : null,
-                  resolvedCwdHost: usesProjectFixedTarget
-                    ? resolvedTarget.host
-                    : null,
-                  resolvedRuntimeCwd: usesProjectFixedTarget
-                    ? resolvedTarget.cwd
-                    : null,
+                  instanceUuid: shownPin.instanceUuid ?? null,
+                  resolvedCwdSource: shownPin.cwdSource ?? null,
+                  resolvedCwdHost: shownPin.cwdHost ?? null,
+                  resolvedRuntimeCwd: shownPin.runtimeCwd ?? null,
                 }
               : null,
           }, null, 2) }],

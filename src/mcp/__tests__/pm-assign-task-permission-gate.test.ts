@@ -28,6 +28,11 @@ vi.mock("@/services/daemon-connection.service", () => ({
   requirePinnableInstance: mockRequirePinnableInstance,
 }));
 
+const mockResolveProjectAgentCwdTarget = vi.hoisted(() => vi.fn());
+vi.mock("@/services/project-agent-cwd.service", () => ({
+  resolveProjectAgentCwdTarget: mockResolveProjectAgentCwdTarget,
+}));
+
 vi.mock("@/services/project.service", () => ({ projectExists: vi.fn() }));
 vi.mock("@/services/idea.service", () => ({}));
 vi.mock("@/services/document.service", () => ({}));
@@ -77,6 +82,7 @@ function registerWith(auth: AgentAuthContext) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockResolveProjectAgentCwdTarget.mockResolvedValue({ source: "unconfigured" });
   mockTaskService.getTaskByUuid.mockResolvedValue({
     uuid: taskUuid,
     projectUuid,

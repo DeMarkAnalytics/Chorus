@@ -113,6 +113,7 @@ function makeTaskRow(
 describe("reassignTaskInstanceNoWakeAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockResolveProjectAgentCwdTarget.mockResolvedValue({ source: "unconfigured" });
   });
 
   it("returns Unauthorized when there is no auth context", async () => {

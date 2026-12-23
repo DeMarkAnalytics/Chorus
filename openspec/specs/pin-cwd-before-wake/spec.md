@@ -54,7 +54,7 @@ The preview SHALL return the agent's currently-online `(host, cwd)` candidate in
 
 ### Requirement: The system SHALL provide a non-waking instance-reassign action
 
-The system SHALL provide a server action that promotes an Idea's (or Task's) assignee from a bare `agent` to a specific `agent_instance`, identified by a durable `AgentInstance.uuid`, WITHOUT producing any daemon wake. This action SHALL persist the pin (the assignee becomes `assigneeType = "agent_instance"`) and SHALL emit only the ordinary UI-refresh change event — it SHALL NOT emit the `assigned` activity that the waking assign path emits, and therefore SHALL NOT create a wake notification or turn. The action SHALL be company-scoped and callable only by a `user` auth type. The referenced `AgentInstance` MUST belong to the named agent, and the caller MUST be allowed to pin to that agent (see the daemon-cwd-instance-addressing capability); a refused or missing instance SHALL be rejected without mutating the assignee.
+The system SHALL provide a server action that promotes an Idea's (or Task's) assignee from a bare `agent` to a specific `agent_instance`, identified by a durable `AgentInstance.uuid`, WITHOUT producing any daemon wake. This action SHALL persist the pin (the assignee becomes `assigneeType = "agent_instance"`) and SHALL emit only the ordinary UI-refresh change event — it SHALL NOT emit the `assigned` activity that the waking assign path emits, and therefore SHALL NOT create a wake notification or turn. The action SHALL be company-scoped and callable only by a `user` auth type. The referenced `AgentInstance` MUST belong to the named agent, and the caller MUST be allowed to pin to that agent (see the daemon-cwd-instance-addressing capability); a refused or missing instance SHALL be rejected without mutating the assignee. While the user has a fixed folder for that agent in the project, the action SHALL use it instead of the instance that was sent, and SHALL leave work that is already pinned to that agent unchanged (see the project-cwd-anchoring capability).
 
 #### Scenario: Reassign to an instance persists the pin without waking
 
@@ -62,6 +62,13 @@ The system SHALL provide a server action that promotes an Idea's (or Task's) ass
 - **WHEN** the non-waking instance-reassign action is invoked with one of that agent's `AgentInstance` uuids
 - **THEN** the Idea's `assigneeType` MUST become `"agent_instance"` referencing that instance
 - **AND** no wake notification, turn, or `assigned` activity MUST be produced
+
+#### Scenario: A fixed folder is saved while the picker is open
+
+- **GIVEN** a user who saved a fixed folder for an agent after the picker opened
+- **WHEN** the non-waking instance-reassign action is invoked with another instance of that agent
+- **THEN** work without a pin MUST be pinned to the fixed folder
+- **AND** work that is already pinned to that agent MUST keep its pin
 
 #### Scenario: A foreign instance is rejected
 

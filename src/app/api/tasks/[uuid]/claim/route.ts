@@ -9,7 +9,7 @@ import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getTaskByUuid, claimTask } from "@/services/task.service";
-import { requirePinnableInstance } from "@/services/daemon-connection.service";
+import { resolveAssignmentTarget } from "@/services/assignment-target.service";
 import { areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { AlreadyClaimedError } from "@/lib/errors";
 import { requireEntityAccess } from "@/services/project-access.service";
@@ -106,9 +106,10 @@ export const POST = withErrorHandler<{ uuid: string }>(
     }
 
     try {
-      // A pinned task is saved as assigneeType="agent_instance"; without a pin the
-      // arguments are those of a plain-agent claim.
-      if (instanceUuid != null) await requirePinnableInstance(auth, assigneeUuid, instanceUuid);
+      // A self-claim is never pinned: the agent runs wherever it already is.
+      const pin = isUser(auth) && assigneeType === "agent"
+        ? (await resolveAssignmentTarget(auth, task, assigneeUuid, instanceUuid)).pin
+        : {};
       const updated = await claimTask({
         taskUuid: task.uuid,
         companyUuid: auth.companyUuid,
@@ -116,7 +117,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
         assigneeUuid,
         assignedByType,
         assignedByUuid,
-        ...(instanceUuid != null ? { instanceUuid } : {}),
+        ...pin,
         viewer: auth,
       });
 

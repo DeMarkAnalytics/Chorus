@@ -108,7 +108,7 @@ different agent, choosing a different instance, and reverting to a plain agent.
 
 #### Scenario: Idea can be reverted to a plain agent
 
-- **WHEN** the user re-assigns an instance-pinned Idea back to the plain agent
+- **WHEN** a user who may see the pin, and has no fixed folder for the agent, re-assigns an instance-pinned Idea back to the plain agent
 - **THEN** the Idea's `assigneeType` becomes `"agent"` and downstream wakes resolve
   online-first
 

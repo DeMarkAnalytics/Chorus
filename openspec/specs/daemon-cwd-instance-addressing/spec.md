@@ -132,7 +132,7 @@ On every instance-picker surface (the @-mention secondary picker, the task-assig
 
 The task and idea assign dialogs, and the idea wake-target preview, SHALL return an agent's connection ids, hosts and folders only to a user who may manage that agent (its owner or a workspace admin, or an allow-listed admin for an agent without an owner on an install without local accounts). For any other user they SHALL return none of these and SHALL say that the user cannot pin.
 
-An instance id sent by a client to assign or re-pin a task or an idea (server action, REST route or MCP tool) SHALL be accepted only when the instance belongs to the named agent and the caller may pin to that agent: a user who may manage it, or an agent that is that agent or has the same owner. Two missing owners SHALL NOT count as the same owner. A refused instance SHALL be answered exactly like an unknown one, before anything is written. The assign dialogs' actions and `chorus_pm_assign_idea` SHALL keep giving a project's fixed folder precedence over a client-sent instance. A one-off folder for Start Development or Yolo SHALL be accepted only for the agent it was validated for.
+An instance id sent by a client to assign or re-pin a task or an idea (server action, REST route or MCP tool) SHALL be accepted only when the instance belongs to the named agent and the caller may pin to that agent: a user who may manage it, or an agent that is that agent or has the same owner. Two missing owners SHALL NOT count as the same owner. A refused instance SHALL be answered exactly like an unknown one, before anything is written. On every one of these paths a project's fixed folder SHALL take precedence over a client-sent instance (see the project-cwd-anchoring capability). A one-off folder for Start Development or Yolo SHALL be accepted only for the agent it was validated for.
 
 A folder in a mention (the `?cwd=…&host=…` suffix) SHALL be used only when the mention's author may pin to the mentioned agent by the same rule. This SHALL hold for mentions in comments, tasks and ideas, including edits that add a mention. Otherwise, or when the author's auth context is not available, the folder SHALL be ignored and the mention SHALL be delivered exactly like one without a folder: the Idea's own pin and the agent owner's fixed folder apply as usual. The stored text SHALL NOT change. An edit SHALL deliver only the mentions it adds, and text the server quotes in a generated comment (titles, names) SHALL NOT be read as a mention.
 
@@ -188,6 +188,19 @@ The filter SHALL run when the data is read, and stored rows SHALL NOT change. A 
 - **WHEN** the member reads them, their lists or their activity
 - **THEN** the assignee MUST be G as a plain agent, and no instance id, host or folder MUST be returned
 - **AND** the member MUST still be able to reassign the work
+
+#### Scenario: A project member assigns the same agent again
+
+- **GIVEN** the same task and idea, and a caller who may not manage G
+- **WHEN** the caller assigns them to G again without choosing an instance
+- **THEN** the pin MUST stay as it was, including its host and folder
+- **AND** the answer MUST be the same as for work without a pin
+
+#### Scenario: The pin is dropped as before in every other case
+
+- **GIVEN** the same task and idea, and no fixed folder
+- **WHEN** a caller who may manage G assigns them to G again without choosing an instance, or any caller assigns them to another agent
+- **THEN** the pin MUST be cleared
 
 #### Scenario: The owner reads the same work
 

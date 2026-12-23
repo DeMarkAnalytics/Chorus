@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { assignIdea, releaseIdea, getIdeaByUuid } from "@/services/idea.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
-import { requirePinnableInstance } from "@/services/daemon-connection.service";
-import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
 import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
@@ -58,14 +57,7 @@ export async function claimIdeaAction(ideaUuid: string) {
   }
 }
 
-// Claim idea to a specific agent, optionally pinning a DURABLE AgentInstance (the
-// (agent, host, cwd) place). The idea is the authoritative pin ROOT: when
-// `instanceUuid` is given the row is persisted as
-// assigneeType="agent_instance"/assigneeUuid=<that uuid> (checked by
-// requirePinnableInstance), and proposals/tasks/wakes for the same agent inherit it.
-// Omitting it assigns the plain agent — which is also the path that REVERTS a
-// prior instance pin back to the plain agent on re-assignment. The InstancePicker
-// only offers ONLINE instances, so a pin is always to a reachable place.
+// Assigns the idea to an agent and wakes it. `resolveAssignmentTarget` decides which folder it is pinned to.
 export async function claimIdeaToAgentAction(
   ideaUuid: string,
   agentUuid: string,
@@ -85,19 +77,7 @@ export async function claimIdeaToAgentAction(
       return { success: false, error: "Idea not found" };
     }
 
-    const target = await resolveProjectAgentCwdTarget({
-      companyUuid: auth.companyUuid,
-      actorUserUuid: auth.actorUuid,
-      projectUuid: idea.projectUuid,
-      agentUuid,
-    });
-    let resolvedInstanceUuid = instanceUuid;
-    if (target.source === "project_fixed") {
-      resolvedInstanceUuid = target.agentInstanceUuid;
-    } else if (instanceUuid) {
-      await requirePinnableInstance(auth, agentUuid, instanceUuid);
-    }
-
+    const { pin } = await resolveAssignmentTarget(auth, idea, agentUuid, instanceUuid);
     await assignIdea({
       ideaUuid,
       companyUuid: auth.companyUuid,
@@ -105,10 +85,7 @@ export async function claimIdeaToAgentAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      instanceUuid: resolvedInstanceUuid ?? undefined,
-      cwdSource: target.source === "project_fixed" ? target.source : null,
-      cwdHost: target.source === "project_fixed" ? target.host : null,
-      runtimeCwd: target.source === "project_fixed" ? target.cwd : null,
+      ...pin,
     });
 
     await createActivity({
@@ -122,15 +99,7 @@ export async function claimIdeaToAgentAction(
       value: {
         assigneeType: "agent",
         assigneeUuid: agentUuid,
-        ...(resolvedInstanceUuid ? { instanceUuid: resolvedInstanceUuid } : {}),
-        ...(target.source === "project_fixed"
-          ? {
-              resolvedCwdAgentUuid: target.agentUuid,
-              resolvedCwdSource: target.source,
-              resolvedCwdHost: target.host,
-              resolvedRuntimeCwd: target.cwd,
-            }
-          : {}),
+        ...pinActivityValue(agentUuid, pin),
       },
     });
 
@@ -144,15 +113,7 @@ export async function claimIdeaToAgentAction(
   }
 }
 
-// Pin an idea's assignee to a specific DURABLE AgentInstance WITHOUT waking the
-// agent (pin-cwd-before-wake, D2). This is the non-waking sibling of
-// `claimIdeaToAgentAction`: it calls the same non-waking `assignIdea` service
-// (which promotes the row to assigneeType="agent_instance" via
-// resolveAssigneeFields and emits only emitChange('updated')) but DELIBERATELY
-// omits the `createActivity({action:"assigned"})` call — that activity is what
-// triggers the wake today. The result is a durably-pinned idea that has NOT been
-// woken; the caller (the pin-then-wake button flow) fires the wake as a separate
-// step. `requirePinnableInstance` checks `instanceUuid` before any write.
+// Pins the idea to a folder before a wake. Records no `assigned` activity, because that would wake the agent.
 export async function reassignIdeaInstanceNoWakeAction(
   ideaUuid: string,
   agentUuid: string,
@@ -172,7 +133,8 @@ export async function reassignIdeaInstanceNoWakeAction(
       return { success: false, error: "Idea not found" };
     }
 
-    await requirePinnableInstance(auth, agentUuid, instanceUuid);
+    const pin = await resolveRepin(auth, idea, agentUuid, instanceUuid);
+    if (!pin) return { success: true };
     await assignIdea({
       ideaUuid,
       companyUuid: auth.companyUuid,
@@ -180,7 +142,7 @@ export async function reassignIdeaInstanceNoWakeAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      instanceUuid,
+      ...pin,
       allowElaboratedInstanceRepin: true,
     });
 
