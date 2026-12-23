@@ -92,6 +92,7 @@ export async function verifyOidcAccessToken(
       designer: user.designer,
       email: user.email || oidcPayload.email,
       name: user.name || oidcPayload.name,
+      localAuthEnabled: company.localAuthEnabled,
     };
     rememberStreamCredential(context, { kind: "oidc", issuer, expiresAt: typeof payload.exp === "number" ? payload.exp * 1000 : undefined });
     return context;
