@@ -146,6 +146,10 @@ describe.skipIf(!url)("agent management access — real PostgreSQL", () => {
       state.auth = users.owner;
       expect(await run(owned)).toMatchObject({ ok: true });
     });
+    it.each(["admin", "ssoListed"] as const)("works for %s on their own agent", async (caller) => {
+      state.auth = users[caller];
+      expect(await run(await seedAgent(users[caller].actorUuid))).toMatchObject({ ok: true });
+    });
     it("is not found for another member, with no write", async () => {
       state.auth = users.member;
       await expectRefused(path, owned);
