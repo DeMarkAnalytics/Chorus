@@ -7,6 +7,7 @@ import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, 
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
+import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
@@ -18,7 +19,6 @@ const columnToStatusMap: Record<string, string> = {
   done: "done",
 };
 
-// Server action arguments are untyped at runtime.
 const uuidSchema = z.guid();
 const moveTaskSchema = z.object({
   taskUuid: uuidSchema,
@@ -40,7 +40,7 @@ export async function moveTaskToColumnAction(
     return { success: false, error: "Unauthorized" };
   }
   if (!moveTaskSchema.safeParse({ taskUuid, columnId, projectUuid, expectedStatus }).success) {
-    return { success: false, error: "Invalid input" };
+    return INVALID_ARGS;
   }
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
@@ -111,7 +111,7 @@ export async function forceMoveTaskToColumnAction(
     return { success: false, error: "Unauthorized" };
   }
   if (!forceMoveTaskSchema.safeParse({ taskUuid, status }).success) {
-    return { success: false, error: "Invalid input" };
+    return INVALID_ARGS;
   }
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
@@ -152,7 +152,7 @@ export async function fetchTasksAction(projectUuid: string) {
     return { success: false as const, error: "Unauthorized" };
   }
   if (!uuidSchema.safeParse(projectUuid).success) {
-    return { success: false as const, error: "Invalid input" };
+    return INVALID_ARGS;
   }
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
   if (denied) return denied;
@@ -180,7 +180,7 @@ export async function fetchBoardTasksAction(projectUuid: string, scope: BoardSco
   const auth = await getServerAuthContext();
   if (!auth) return { success: false as const, error: "Unauthorized" };
   const parsedScope = boardScopeSchema.safeParse(scope);
-  if (typeof projectUuid !== "string" || !parsedScope.success) {
+  if (!uuidSchema.safeParse(projectUuid).success || !parsedScope.success) {
     return { success: false as const, error: "Invalid task scope" };
   }
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
