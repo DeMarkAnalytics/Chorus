@@ -335,6 +335,33 @@ describe("Pixel View agent details", () => {
       expect(scrolled).toHaveLength(2);
       select(["r"]);
       expect(scrolled).toHaveLength(2);
+      // Back at normal size with an agent still selected: the switch itself does not scroll.
+      fireEvent.click(sizeButton()!);
+      expect(regions()).toHaveLength(1);
+      expect(scrolled).toHaveLength(2);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("are not scrolled to when a refresh drops one of the selected agents", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this);
+    };
+    try {
+      await mount();
+      select(["w", "q"]);
+      expect(regions()).toHaveLength(2);
+      expect(scrolled).toHaveLength(1);
+      // Agent Q leaves before the next refresh. Its details go, and the window stays where the person left it.
+      fetchAction.mockResolvedValue({ success: true, data: agentsData.filter((agent) => agent.key !== "q") });
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(regions().map((r) => within(r).getByRole("heading").textContent)).toEqual(["Agent W"]);
+      expect(scrolled).toHaveLength(1);
+      // Selecting again scrolls again.
+      select(["r"]);
+      expect(scrolled).toHaveLength(2);
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }

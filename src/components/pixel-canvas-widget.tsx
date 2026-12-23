@@ -187,13 +187,20 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   const full = phone || size === "full";
   const toggleSize = () => setSize(size === "full" ? "normal" : "full");
   const inspectRef = useRef<HTMLButtonElement>(null);
-  // At normal size the details sit under a scene that can fill the window, so a first selection would open them out
-  // of sight. Scroll the window just far enough to show them; the scene keeps its size.
+  // At normal size the details sit under a scene that can fill the window, so a selection would open them out of
+  // sight. Scroll the window just far enough to show them; the scene keeps its size.
   const detailsRef = useRef<HTMLDivElement>(null);
-  const selection = selectedAgents.map((agent) => agent.key).join("|");
+  const revealDetailsRef = useRef(false);
+  const selectAgents = useCallback((keys: string[]) => {
+    revealDetailsRef.current = keys.length > 0;
+    setSelectedKeys(keys);
+  }, []);
+  // Only a selection the person makes scrolls: not a refresh that drops an agent, and not a switch of size.
   useEffect(() => {
-    if (!full && selection) detailsRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [full, selection]);
+    if (!revealDetailsRef.current) return;
+    revealDetailsRef.current = false;
+    if (!full) detailsRef.current?.scrollIntoView?.({ block: "nearest" });
+  });
   const closeDetails = () => {
     setSelectedKeys([]);
     // The close button leaves with the panel; hand focus to the control that can open it again.
@@ -332,7 +339,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setOpen(false);
   };
   const inspect = placed.length > 0 && (
-    <Select value={selectedKeys[0] ?? ""} onValueChange={(next) => setSelectedKeys([next])}>
+    <Select value={selectedKeys[0] ?? ""} onValueChange={(next) => selectAgents([next])}>
       <SelectTrigger ref={inspectRef} aria-label={t("inspectAgent")} className="max-w-full" size="sm">
         <SelectValue placeholder={t("inspectAgent")} />
       </SelectTrigger>
@@ -446,7 +453,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
                   countText={countText}
                   labels={flatLabels}
                   emptyText={t("zoneEmpty")}
-                  onAgentsSelect={setSelectedKeys}
+                  onAgentsSelect={selectAgents}
                   selectedKeys={selectedKeys}
                 />
               </div>
@@ -458,7 +465,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
                   labels={labels}
                   collapsed={!open}
                   fill={full}
-                  onAgentsSelect={setSelectedKeys}
+                  onAgentsSelect={selectAgents}
                   selectedKeys={selectedKeys}
                   onFallback={fallBack}
                 />
