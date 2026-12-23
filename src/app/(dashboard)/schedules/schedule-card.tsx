@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, type Ref } from "react";
+import { useId, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Ellipsis, Pause, Play, Zap } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { DeploymentBadge } from "@/components/deployment-badge";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,74 @@ export function ScheduleActionsMenu({
   );
 }
 
+/** The schedule name as a wrapping link that opens History; the table and the stacked list share it. */
+export function ScheduleNameButton({ name, onClick }: { name: string; onClick: (event: MouseEvent<HTMLButtonElement>) => void }) {
+  return (
+    <Button
+      variant="link"
+      className="h-auto shrink justify-start p-0 text-left font-medium whitespace-normal wrap-anywhere"
+      onClick={onClick}
+    >
+      {name}
+    </Button>
+  );
+}
+
+/** One labelled value, for use inside a `<dl>`. `inline` puts the label beside the value. */
+export function ScheduleField({ label, inline = false, className, children }: {
+  label: string;
+  inline?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("min-w-0", inline ? "flex flex-wrap items-baseline gap-x-1.5" : "space-y-1", className)}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 wrap-anywhere">{children}</dd>
+    </div>
+  );
+}
+
+/** Phone list item for one schedule: every field and action of the table row, stacked. */
+export function ScheduleStackedItem({
+  schedule, projectName, assigneeName, canEdit, pending, actions, onNameClick,
+}: {
+  schedule: ScheduleDto;
+  projectName: string | undefined;
+  assigneeName: string | undefined;
+  canEdit: boolean;
+  pending: boolean;
+  actions: ScheduleRowActions;
+  onNameClick: (event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const t = useTranslations("schedules");
+  return (
+    <li className="space-y-3 p-4 text-sm">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 space-y-1.5">
+          <ScheduleNameButton name={schedule.name} onClick={onNameClick} />
+          <div className="flex flex-wrap gap-1">
+            <ScheduleStatusBadge enabled={schedule.enabled} />
+            {schedule.isDeploy && <DeploymentBadge compact />}
+          </div>
+        </div>
+        <div className="-mt-2 -mr-2 shrink-0">
+          <ScheduleActionsMenu schedule={schedule} actions={actions} canEdit={canEdit} pending={pending} includeRunActions />
+        </div>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <ScheduleField label={t("columns.cron")} className="col-span-2">
+          <CronSummary cron={schedule.cron} timezone={schedule.timezone} />
+        </ScheduleField>
+        <ScheduleField label={t("columns.nextRun")}><ScheduleNextRun schedule={schedule} /></ScheduleField>
+        <ScheduleField label={t("columns.lastRun")}><ScheduleLastRun schedule={schedule} /></ScheduleField>
+        <ScheduleField label={t("columns.project")}>{projectName ?? t("unavailable")}</ScheduleField>
+        <ScheduleField label={t("columns.assignee")}>{assigneeName ?? t("unavailable")}</ScheduleField>
+      </dl>
+    </li>
+  );
+}
+
 /** Grid-view card for one schedule: every field of the table row, plus its actions. */
 export function ScheduleCard({
   schedule, projectName, assigneeName, canEdit, pending, actions,
@@ -106,8 +175,6 @@ export function ScheduleCard({
 }) {
   const t = useTranslations("schedules");
   const titleId = useId();
-  const field = "min-w-0 space-y-1";
-  const label = "text-xs text-muted-foreground";
 
   return (
     <Card role="group" aria-labelledby={titleId} className="h-full gap-4 py-4" data-testid="schedule-card">
@@ -122,26 +189,13 @@ export function ScheduleCard({
       </CardHeader>
       <CardContent className="flex-1 px-4 text-sm">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <div className={field}>
-            <dt className={label}>{t("columns.project")}</dt>
-            <dd className="break-words">{projectName ?? t("unavailable")}</dd>
-          </div>
-          <div className={field}>
-            <dt className={label}>{t("columns.assignee")}</dt>
-            <dd className="break-words">{assigneeName ?? t("unavailable")}</dd>
-          </div>
-          <div className={`${field} col-span-2`}>
-            <dt className={label}>{t("columns.cron")}</dt>
-            <dd className="break-words"><CronSummary cron={schedule.cron} timezone={schedule.timezone} /></dd>
-          </div>
-          <div className={field}>
-            <dt className={label}>{t("columns.nextRun")}</dt>
-            <dd><ScheduleNextRun schedule={schedule} /></dd>
-          </div>
-          <div className={field}>
-            <dt className={label}>{t("columns.lastRun")}</dt>
-            <dd><ScheduleLastRun schedule={schedule} /></dd>
-          </div>
+          <ScheduleField label={t("columns.project")}>{projectName ?? t("unavailable")}</ScheduleField>
+          <ScheduleField label={t("columns.assignee")}>{assigneeName ?? t("unavailable")}</ScheduleField>
+          <ScheduleField label={t("columns.cron")} className="col-span-2">
+            <CronSummary cron={schedule.cron} timezone={schedule.timezone} />
+          </ScheduleField>
+          <ScheduleField label={t("columns.nextRun")}><ScheduleNextRun schedule={schedule} /></ScheduleField>
+          <ScheduleField label={t("columns.lastRun")}><ScheduleLastRun schedule={schedule} /></ScheduleField>
         </dl>
       </CardContent>
       <CardFooter className="gap-2 border-t px-4 [.border-t]:pt-4">

@@ -1095,6 +1095,26 @@
       "name": "Task Detail Panel — footer of a done task with Reopen — Dark",
       "area": "tasks",
       "action": "move"
+    },
+    "schFoldLight000": {
+      "name": "Chorus - Schedules (folded table, 768px) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schFoldDark000": {
+      "name": "Chorus - Schedules (folded table, 768px) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schStackLight000": {
+      "name": "Mobile - Schedules (stacked list) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schStackDark000": {
+      "name": "Mobile - Schedules (stacked list) — Dark",
+      "area": "schedules",
+      "action": "move"
     }
   }
 }
