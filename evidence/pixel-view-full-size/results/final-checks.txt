@@ -1,0 +1,112 @@
+PASS [size-button] opens at normal size with nothing stored — size=normal stored=null
+PASS [size-button] button reads Full size
+PASS [size-button] Tab reaches the button and Enter switches to full size — focused="Full size" window=1440x900@0,0
+PASS [size-button] the choice is stored
+PASS [size-button] button now reads Normal size and still has focus
+PASS [size-button] scope kept across the switch — Pixel check project — Workspace
+PASS [size-button] selected agent kept across the switch — Juno
+PASS [size-button] same canvas element after the switch (scene not remounted)
+PASS [size-button] agent count unchanged — 1 agent
+PASS [size-button] Space switches back to normal size and stores it
+PASS [size-button] same canvas element after switching back
+PASS [size-button] a mouse click switches to full size
+PASS [size-button] after a reload the view opens at full size — 1440x900@0,0
+PASS [size-button] and at normal size after switching back and reloading
+PASS [storage-throws] opens at normal size when storage throws on read
+PASS [storage-throws] the button still switches to full size
+PASS [storage-throws] and back to normal size
+PASS [storage-throws] storage did throw on read and on both writes, with no page error — {"get":1,"set":2} errors=0
+PASS [esc-focus] normal size, opened by mouse: Esc closes the view and focus returns to the control that opened it — focus after close: Online agents — open details
+PASS [esc-focus] normal size, opened by keyboard: Esc closes the view and focus returns to the control that opened it — focus after close: Online agents — open details
+PASS [esc-focus] full size, opened by mouse: Esc closes the view (from the details panel) and focus returns to the control that opened it — focus after close: Online agents — open details
+PASS [esc-focus] full size, opened by keyboard: Esc closes the view (from the details panel) and focus returns to the control that opened it — focus after close: Online agents — open details
+PASS [notices] fallback notice shows at normal size, above the flat view
+PASS [notices] fallback notice shows at full size, inside the window
+PASS [notices] refresh message shows at normal size without scrolling, scene still whole — canvas 1230x654@105,107
+PASS [notices] refresh message shows at full size, inside the window — message bottom 884
+PASS [details] this browser's scrollbars take layout space — gutter 30px in total
+PASS [details] normal: details are below the scene — details top 718, scene bottom 662
+PASS [details] normal: no panel and no close button
+PASS [details] normal: selecting an agent does not change the scene's size — 1230x686@105,107 -> 1230x686@105,-25
+PASS [details] normal: the window scrolls for the details, and a scrollbar shows — scroll height 940 > 808
+PASS [details] normal: the window's own size is unchanged
+PASS [details] normal: the details are scrolled into view — details 718..838, window bottom 855
+PASS [details] normal: after the selection grows the details are still in view — last details bottom 792, window bottom 855
+PASS [details] normal: several selected agents all appear — 3 agents: Juno, Kepler, Marvin
+PASS [details] normal: the scene's size is still unchanged — 1230x686@105,-23
+PASS [details] the same agents are listed in the panel after switching to full size — Juno, Kepler, Marvin
+PASS [details] full 1440x900: details open in a panel over the right side of the scene — panel 320x822@1103,61, scene area 1408x824@16,60
+PASS [details] full 1440x900: opening the panel does not resize or move the scene — 1406x798@17,73 -> 1406x798@17,73
+PASS [details] full 1440x900: the window does not scroll
+PASS [details] full 1440x900: the close button clears the selection
+PASS [details] full 1440x900: closing the panel does not resize or move the scene — 1406x798@17,73
+PASS [details] full 1440x900: focus moves to the agent list, and the view stays open
+PASS [details] full 1920x1080: details open in a panel over the right side of the scene — panel 320x1002@1583,61, scene area 1888x1004@16,60
+PASS [details] full 1920x1080: opening the panel does not resize or move the scene — 1886x1002@17,61 -> 1886x1002@17,61
+PASS [details] full 1920x1080: the window does not scroll
+PASS [details] full 1920x1080: the close button clears the selection
+PASS [details] full 1920x1080: closing the panel does not resize or move the scene — 1886x1002@17,61
+PASS [details] full 1920x1080: focus moves to the agent list, and the view stays open
+PASS [details] full, short window: several selected agents all appear in the one panel — 4 agents: Bender, Atlas, Mario, Marvin
+PASS [details] full, short window: the panel's list is taller than the panel — 576 > 397
+PASS [details] full, short window: the panel scrolls by itself to its last agent — last agent bottom 670 -> 491, panel bottom 503
+PASS [details] full, short window: the scene did not resize or move — 966x442@17,61
+PASS [details] under 640 px wide: the panel sits along the bottom of the scene, full width — panel 566x190@17,593, scene area 568x724@16,60
+PASS [details] under 640 px wide: the scene did not resize or move — 566x328@17,258
+PASS [details] under 640 px wide: the close button clears the selection
+PASS [phones] 390x844, remembered normal: the window fills the screen — 390x844@0,0
+PASS [phones] 390x844, remembered normal: no size button
+PASS [phones] 390x844, remembered normal: the whole scene is inside its area — canvas 356x210@17,353
+PASS [phones] 390x844, remembered normal: the remembered size is unchanged after use — stored=normal
+PASS [phones] 390x844, remembered full: the window fills the screen — 390x844@0,0
+PASS [phones] 390x844, remembered full: no size button
+PASS [phones] 390x844, remembered full: the whole scene is inside its area — canvas 356x210@17,353
+PASS [phones] 390x844, remembered full: the remembered size is unchanged after use — stored=full
+PASS [phones] 390x844, remembered null: the window fills the screen — 390x844@0,0
+PASS [phones] 390x844, remembered null: no size button
+PASS [phones] 390x844, remembered null: the whole scene is inside its area — canvas 356x210@17,353
+PASS [phones] 390x844, remembered null: the remembered size is unchanged after use — stored=null
+PASS [phones] 844x390, remembered normal: the window fills the screen — 844x390@0,0
+PASS [phones] 844x390, remembered normal: no size button
+PASS [phones] 844x390, remembered normal: the whole scene is inside its area — canvas 810x312@17,61
+PASS [phones] 844x390, remembered normal: the remembered size is unchanged after use — stored=normal
+PASS [phones] 844x390, remembered full: the window fills the screen — 844x390@0,0
+PASS [phones] 844x390, remembered full: no size button
+PASS [phones] 844x390, remembered full: the whole scene is inside its area — canvas 810x312@17,61
+PASS [phones] 844x390, remembered full: the remembered size is unchanged after use — stored=full
+PASS [phones] 844x390, remembered null: the window fills the screen — 844x390@0,0
+PASS [phones] 844x390, remembered null: no size button
+PASS [phones] 844x390, remembered null: the whole scene is inside its area — canvas 810x312@17,61
+PASS [phones] 844x390, remembered null: the remembered size is unchanged after use — stored=null
+PASS [flat] flat 1440x900 normal: five zones and 20 agents listed — 5 zones, 20 agents
+PASS [flat] flat 1440x900 normal: window as specified — 1296x330@72,285
+PASS [flat] flat 1440x900 normal: every zone and agent can be scrolled to — cards 206 px in 206 px
+PASS [flat] flat 1440x900 normal: clicking an agent opens its details
+PASS [flat] flat 1440x900 normal: with details open, every zone and agent can still be scrolled to and none sits under the panel
+PASS [flat] flat 1440x900 full: five zones and 20 agents listed — 5 zones, 20 agents
+PASS [flat] flat 1440x900 full: window as specified — 1440x900@0,0
+PASS [flat] flat 1440x900 full: every zone and agent can be scrolled to — cards 822 px in 822 px
+PASS [flat] flat 1440x900 full: clicking an agent opens its details
+PASS [flat] flat 1440x900 full: with details open, every zone and agent can still be scrolled to and none sits under the panel
+PASS [flat] flat 1920x1080 normal: five zones and 20 agents listed — 5 zones, 20 agents
+PASS [flat] flat 1920x1080 normal: window as specified — 1400x330@260,375
+PASS [flat] flat 1920x1080 normal: every zone and agent can be scrolled to — cards 206 px in 206 px
+PASS [flat] flat 1920x1080 normal: clicking an agent opens its details
+PASS [flat] flat 1920x1080 normal: with details open, every zone and agent can still be scrolled to and none sits under the panel
+PASS [flat] flat 1920x1080 full: five zones and 20 agents listed — 5 zones, 20 agents
+PASS [flat] flat 1920x1080 full: window as specified — 1920x1080@0,0
+PASS [flat] flat 1920x1080 full: every zone and agent can be scrolled to — cards 1002 px in 1002 px
+PASS [flat] flat 1920x1080 full: clicking an agent opens its details
+PASS [flat] flat 1920x1080 full: with details open, every zone and agent can still be scrolled to and none sits under the panel
+PASS [flat] flat 390x844 phone: five zones and 20 agents listed — 5 zones, 20 agents
+PASS [flat] flat 390x844 phone: window as specified — 390x844@0,0
+PASS [flat] flat 390x844 phone: every zone and agent can be scrolled to — cards 738 px in 738 px
+PASS [flat] flat 390x844 phone: clicking an agent opens its details
+PASS [flat] flat 390x844 phone: with details open, every zone and agent can still be scrolled to and none sits under the panel
+PASS [flat] flat 844x390 phone: five zones and 20 agents listed — 5 zones, 20 agents
+PASS [flat] flat 844x390 phone: window as specified — 844x390@0,0
+PASS [flat] flat 844x390 phone: every zone and agent can be scrolled to — cards 368 px in 312 px
+PASS [flat] flat 844x390 phone: clicking an agent opens its details
+PASS [flat] flat 844x390 phone: with details open, every zone and agent can still be scrolled to and none sits under the panel
+
+110 passed, 0 failed

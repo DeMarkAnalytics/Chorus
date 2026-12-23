@@ -1,0 +1,662 @@
+[
+ {
+  "section": "size-button",
+  "name": "opens at normal size with nothing stored",
+  "ok": true,
+  "detail": "size=normal stored=null"
+ },
+ {
+  "section": "size-button",
+  "name": "button reads Full size",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "size-button",
+  "name": "Tab reaches the button and Enter switches to full size",
+  "ok": true,
+  "detail": "focused=\"Full size\" window=1440x900@0,0"
+ },
+ {
+  "section": "size-button",
+  "name": "the choice is stored",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "size-button",
+  "name": "button now reads Normal size and still has focus",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "size-button",
+  "name": "scope kept across the switch",
+  "ok": true,
+  "detail": "Pixel check project — Workspace"
+ },
+ {
+  "section": "size-button",
+  "name": "selected agent kept across the switch",
+  "ok": true,
+  "detail": "Juno"
+ },
+ {
+  "section": "size-button",
+  "name": "same canvas element after the switch (scene not remounted)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "size-button",
+  "name": "agent count unchanged",
+  "ok": true,
+  "detail": "1 agent"
+ },
+ {
+  "section": "size-button",
+  "name": "Space switches back to normal size and stores it",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "size-button",
+  "name": "same canvas element after switching back",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "size-button",
+  "name": "a mouse click switches to full size",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "size-button",
+  "name": "after a reload the view opens at full size",
+  "ok": true,
+  "detail": "1440x900@0,0"
+ },
+ {
+  "section": "size-button",
+  "name": "and at normal size after switching back and reloading",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "storage-throws",
+  "name": "opens at normal size when storage throws on read",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "storage-throws",
+  "name": "the button still switches to full size",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "storage-throws",
+  "name": "and back to normal size",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "storage-throws",
+  "name": "storage did throw on read and on both writes, with no page error",
+  "ok": true,
+  "detail": "{\"get\":1,\"set\":2} errors=0"
+ },
+ {
+  "section": "esc-focus",
+  "name": "normal size, opened by mouse: Esc closes the view and focus returns to the control that opened it",
+  "ok": true,
+  "detail": "focus after close: Online agents — open details"
+ },
+ {
+  "section": "esc-focus",
+  "name": "normal size, opened by keyboard: Esc closes the view and focus returns to the control that opened it",
+  "ok": true,
+  "detail": "focus after close: Online agents — open details"
+ },
+ {
+  "section": "esc-focus",
+  "name": "full size, opened by mouse: Esc closes the view (from the details panel) and focus returns to the control that opened it",
+  "ok": true,
+  "detail": "focus after close: Online agents — open details"
+ },
+ {
+  "section": "esc-focus",
+  "name": "full size, opened by keyboard: Esc closes the view (from the details panel) and focus returns to the control that opened it",
+  "ok": true,
+  "detail": "focus after close: Online agents — open details"
+ },
+ {
+  "section": "notices",
+  "name": "fallback notice shows at normal size, above the flat view",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "notices",
+  "name": "fallback notice shows at full size, inside the window",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "notices",
+  "name": "refresh message shows at normal size without scrolling, scene still whole",
+  "ok": true,
+  "detail": "canvas 1230x654@105,107"
+ },
+ {
+  "section": "notices",
+  "name": "refresh message shows at full size, inside the window",
+  "ok": true,
+  "detail": "message bottom 884"
+ },
+ {
+  "section": "details",
+  "name": "this browser's scrollbars take layout space",
+  "ok": true,
+  "detail": "gutter 30px in total"
+ },
+ {
+  "section": "details",
+  "name": "normal: details are below the scene",
+  "ok": true,
+  "detail": "details top 718, scene bottom 662"
+ },
+ {
+  "section": "details",
+  "name": "normal: no panel and no close button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "details",
+  "name": "normal: selecting an agent does not change the scene's size",
+  "ok": true,
+  "detail": "1230x686@105,107 -> 1230x686@105,-25"
+ },
+ {
+  "section": "details",
+  "name": "normal: the window scrolls for the details, and a scrollbar shows",
+  "ok": true,
+  "detail": "scroll height 940 > 808"
+ },
+ {
+  "section": "details",
+  "name": "normal: the window's own size is unchanged",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "details",
+  "name": "normal: the details are scrolled into view",
+  "ok": true,
+  "detail": "details 718..838, window bottom 855"
+ },
+ {
+  "section": "details",
+  "name": "normal: after the selection grows the details are still in view",
+  "ok": true,
+  "detail": "last details bottom 792, window bottom 855"
+ },
+ {
+  "section": "details",
+  "name": "normal: several selected agents all appear",
+  "ok": true,
+  "detail": "3 agents: Juno, Kepler, Marvin"
+ },
+ {
+  "section": "details",
+  "name": "normal: the scene's size is still unchanged",
+  "ok": true,
+  "detail": "1230x686@105,-23"
+ },
+ {
+  "section": "details",
+  "name": "the same agents are listed in the panel after switching to full size",
+  "ok": true,
+  "detail": "Juno, Kepler, Marvin"
+ },
+ {
+  "section": "details",
+  "name": "full 1440x900: details open in a panel over the right side of the scene",
+  "ok": true,
+  "detail": "panel 320x822@1103,61, scene area 1408x824@16,60"
+ },
+ {
+  "section": "details",
+  "name": "full 1440x900: opening the panel does not resize or move the scene",
+  "ok": true,
+  "detail": "1406x798@17,73 -> 1406x798@17,73"
+ },
+ {
+  "section": "details",
+  "name": "full 1440x900: the window does not scroll",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "details",
+  "name": "full 1440x900: the close button clears the selection",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "details",
+  "name": "full 1440x900: closing the panel does not resize or move the scene",
+  "ok": true,
+  "detail": "1406x798@17,73"
+ },
+ {
+  "section": "details",
+  "name": "full 1440x900: focus moves to the agent list, and the view stays open",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "details",
+  "name": "full 1920x1080: details open in a panel over the right side of the scene",
+  "ok": true,
+  "detail": "panel 320x1002@1583,61, scene area 1888x1004@16,60"
+ },
+ {
+  "section": "details",
+  "name": "full 1920x1080: opening the panel does not resize or move the scene",
+  "ok": true,
+  "detail": "1886x1002@17,61 -> 1886x1002@17,61"
+ },
+ {
+  "section": "details",
+  "name": "full 1920x1080: the window does not scroll",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "details",
+  "name": "full 1920x1080: the close button clears the selection",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "details",
+  "name": "full 1920x1080: closing the panel does not resize or move the scene",
+  "ok": true,
+  "detail": "1886x1002@17,61"
+ },
+ {
+  "section": "details",
+  "name": "full 1920x1080: focus moves to the agent list, and the view stays open",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "details",
+  "name": "full, short window: several selected agents all appear in the one panel",
+  "ok": true,
+  "detail": "4 agents: Bender, Atlas, Mario, Marvin"
+ },
+ {
+  "section": "details",
+  "name": "full, short window: the panel's list is taller than the panel",
+  "ok": true,
+  "detail": "576 > 397"
+ },
+ {
+  "section": "details",
+  "name": "full, short window: the panel scrolls by itself to its last agent",
+  "ok": true,
+  "detail": "last agent bottom 670 -> 491, panel bottom 503"
+ },
+ {
+  "section": "details",
+  "name": "full, short window: the scene did not resize or move",
+  "ok": true,
+  "detail": "966x442@17,61"
+ },
+ {
+  "section": "details",
+  "name": "under 640 px wide: the panel sits along the bottom of the scene, full width",
+  "ok": true,
+  "detail": "panel 566x190@17,593, scene area 568x724@16,60"
+ },
+ {
+  "section": "details",
+  "name": "under 640 px wide: the scene did not resize or move",
+  "ok": true,
+  "detail": "566x328@17,258"
+ },
+ {
+  "section": "details",
+  "name": "under 640 px wide: the close button clears the selection",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered normal: the window fills the screen",
+  "ok": true,
+  "detail": "390x844@0,0"
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered normal: no size button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered normal: the whole scene is inside its area",
+  "ok": true,
+  "detail": "canvas 356x210@17,353"
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered normal: the remembered size is unchanged after use",
+  "ok": true,
+  "detail": "stored=normal"
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered full: the window fills the screen",
+  "ok": true,
+  "detail": "390x844@0,0"
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered full: no size button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered full: the whole scene is inside its area",
+  "ok": true,
+  "detail": "canvas 356x210@17,353"
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered full: the remembered size is unchanged after use",
+  "ok": true,
+  "detail": "stored=full"
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered null: the window fills the screen",
+  "ok": true,
+  "detail": "390x844@0,0"
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered null: no size button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered null: the whole scene is inside its area",
+  "ok": true,
+  "detail": "canvas 356x210@17,353"
+ },
+ {
+  "section": "phones",
+  "name": "390x844, remembered null: the remembered size is unchanged after use",
+  "ok": true,
+  "detail": "stored=null"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered normal: the window fills the screen",
+  "ok": true,
+  "detail": "844x390@0,0"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered normal: no size button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered normal: the whole scene is inside its area",
+  "ok": true,
+  "detail": "canvas 810x312@17,61"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered normal: the remembered size is unchanged after use",
+  "ok": true,
+  "detail": "stored=normal"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered full: the window fills the screen",
+  "ok": true,
+  "detail": "844x390@0,0"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered full: no size button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered full: the whole scene is inside its area",
+  "ok": true,
+  "detail": "canvas 810x312@17,61"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered full: the remembered size is unchanged after use",
+  "ok": true,
+  "detail": "stored=full"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered null: the window fills the screen",
+  "ok": true,
+  "detail": "844x390@0,0"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered null: no size button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered null: the whole scene is inside its area",
+  "ok": true,
+  "detail": "canvas 810x312@17,61"
+ },
+ {
+  "section": "phones",
+  "name": "844x390, remembered null: the remembered size is unchanged after use",
+  "ok": true,
+  "detail": "stored=null"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 normal: five zones and 20 agents listed",
+  "ok": true,
+  "detail": "5 zones, 20 agents"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 normal: window as specified",
+  "ok": true,
+  "detail": "1296x330@72,285"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 normal: every zone and agent can be scrolled to",
+  "ok": true,
+  "detail": "cards 206 px in 206 px"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 normal: clicking an agent opens its details",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 normal: with details open, every zone and agent can still be scrolled to and none sits under the panel",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 full: five zones and 20 agents listed",
+  "ok": true,
+  "detail": "5 zones, 20 agents"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 full: window as specified",
+  "ok": true,
+  "detail": "1440x900@0,0"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 full: every zone and agent can be scrolled to",
+  "ok": true,
+  "detail": "cards 822 px in 822 px"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 full: clicking an agent opens its details",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 1440x900 full: with details open, every zone and agent can still be scrolled to and none sits under the panel",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 normal: five zones and 20 agents listed",
+  "ok": true,
+  "detail": "5 zones, 20 agents"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 normal: window as specified",
+  "ok": true,
+  "detail": "1400x330@260,375"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 normal: every zone and agent can be scrolled to",
+  "ok": true,
+  "detail": "cards 206 px in 206 px"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 normal: clicking an agent opens its details",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 normal: with details open, every zone and agent can still be scrolled to and none sits under the panel",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 full: five zones and 20 agents listed",
+  "ok": true,
+  "detail": "5 zones, 20 agents"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 full: window as specified",
+  "ok": true,
+  "detail": "1920x1080@0,0"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 full: every zone and agent can be scrolled to",
+  "ok": true,
+  "detail": "cards 1002 px in 1002 px"
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 full: clicking an agent opens its details",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 1920x1080 full: with details open, every zone and agent can still be scrolled to and none sits under the panel",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 390x844 phone: five zones and 20 agents listed",
+  "ok": true,
+  "detail": "5 zones, 20 agents"
+ },
+ {
+  "section": "flat",
+  "name": "flat 390x844 phone: window as specified",
+  "ok": true,
+  "detail": "390x844@0,0"
+ },
+ {
+  "section": "flat",
+  "name": "flat 390x844 phone: every zone and agent can be scrolled to",
+  "ok": true,
+  "detail": "cards 738 px in 738 px"
+ },
+ {
+  "section": "flat",
+  "name": "flat 390x844 phone: clicking an agent opens its details",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 390x844 phone: with details open, every zone and agent can still be scrolled to and none sits under the panel",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 844x390 phone: five zones and 20 agents listed",
+  "ok": true,
+  "detail": "5 zones, 20 agents"
+ },
+ {
+  "section": "flat",
+  "name": "flat 844x390 phone: window as specified",
+  "ok": true,
+  "detail": "844x390@0,0"
+ },
+ {
+  "section": "flat",
+  "name": "flat 844x390 phone: every zone and agent can be scrolled to",
+  "ok": true,
+  "detail": "cards 368 px in 312 px"
+ },
+ {
+  "section": "flat",
+  "name": "flat 844x390 phone: clicking an agent opens its details",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "section": "flat",
+  "name": "flat 844x390 phone: with details open, every zone and agent can still be scrolled to and none sits under the panel",
+  "ok": true,
+  "detail": ""
+ }
+]

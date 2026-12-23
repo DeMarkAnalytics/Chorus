@@ -1,0 +1,1050 @@
+[
+ {
+  "size": "normal",
+  "viewport": "1280x720",
+  "agents": "20 agents",
+  "window": {
+   "x": 64,
+   "y": 36,
+   "w": 1152,
+   "h": 648
+  },
+  "area": {
+   "x": 96,
+   "y": 97,
+   "w": 1088,
+   "h": 526
+  },
+  "canvas": {
+   "x": 97,
+   "y": 98,
+   "w": 1086,
+   "h": 524
+  },
+  "drawn": {
+   "left": 93,
+   "top": 12,
+   "right": 93,
+   "bottom": 11,
+   "w": 900,
+   "h": 501
+  },
+  "windowOk": true,
+  "wantW": 1152,
+  "maxH": 648,
+  "noScroll": true,
+  "sceneInside": true,
+  "uncropped": true,
+  "limitedBy": "height",
+  "console": 0,
+  "afterResize": {
+   "1440x900": {
+    "window": {
+     "x": 72,
+     "y": 45,
+     "w": 1296,
+     "h": 810
+    },
+    "canvas": {
+     "x": 105,
+     "y": 107,
+     "w": 1230,
+     "h": 686
+    },
+    "drawn": {
+     "left": 20,
+     "top": 13,
+     "right": 20,
+     "bottom": 11,
+     "w": 1190,
+     "h": 662
+    },
+    "windowOk": true,
+    "wantW": 1296,
+    "maxH": 810,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "1920x1080": {
+    "window": {
+     "x": 260,
+     "y": 99,
+     "w": 1400,
+     "h": 882
+    },
+    "canvas": {
+     "x": 293,
+     "y": 161,
+     "w": 1334,
+     "h": 758
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1320,
+     "h": 734
+    },
+    "windowOk": true,
+    "wantW": 1400,
+    "maxH": 972,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   },
+   "2560x1440": {
+    "window": {
+     "x": 580,
+     "y": 279,
+     "w": 1400,
+     "h": 882
+    },
+    "canvas": {
+     "x": 613,
+     "y": 341,
+     "w": 1334,
+     "h": 758
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1320,
+     "h": 734
+    },
+    "windowOk": true,
+    "wantW": 1400,
+    "maxH": 1296,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   }
+  }
+ },
+ {
+  "size": "normal",
+  "viewport": "1440x900",
+  "agents": "20 agents",
+  "window": {
+   "x": 72,
+   "y": 45,
+   "w": 1296,
+   "h": 810
+  },
+  "area": {
+   "x": 104,
+   "y": 106,
+   "w": 1232,
+   "h": 688
+  },
+  "canvas": {
+   "x": 105,
+   "y": 107,
+   "w": 1230,
+   "h": 686
+  },
+  "drawn": {
+   "left": 20,
+   "top": 13,
+   "right": 20,
+   "bottom": 11,
+   "w": 1190,
+   "h": 662
+  },
+  "windowOk": true,
+  "wantW": 1296,
+  "maxH": 810,
+  "noScroll": true,
+  "sceneInside": true,
+  "uncropped": true,
+  "limitedBy": "height",
+  "console": 0,
+  "afterResize": {
+   "1280x720": {
+    "window": {
+     "x": 64,
+     "y": 36,
+     "w": 1152,
+     "h": 648
+    },
+    "canvas": {
+     "x": 97,
+     "y": 98,
+     "w": 1086,
+     "h": 524
+    },
+    "drawn": {
+     "left": 93,
+     "top": 12,
+     "right": 93,
+     "bottom": 11,
+     "w": 900,
+     "h": 501
+    },
+    "windowOk": true,
+    "wantW": 1152,
+    "maxH": 648,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "1920x1080": {
+    "window": {
+     "x": 260,
+     "y": 99,
+     "w": 1400,
+     "h": 882
+    },
+    "canvas": {
+     "x": 293,
+     "y": 161,
+     "w": 1334,
+     "h": 758
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1320,
+     "h": 734
+    },
+    "windowOk": true,
+    "wantW": 1400,
+    "maxH": 972,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   },
+   "2560x1440": {
+    "window": {
+     "x": 580,
+     "y": 279,
+     "w": 1400,
+     "h": 882
+    },
+    "canvas": {
+     "x": 613,
+     "y": 341,
+     "w": 1334,
+     "h": 758
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1320,
+     "h": 734
+    },
+    "windowOk": true,
+    "wantW": 1400,
+    "maxH": 1296,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   }
+  }
+ },
+ {
+  "size": "normal",
+  "viewport": "1920x1080",
+  "agents": "20 agents",
+  "window": {
+   "x": 260,
+   "y": 99,
+   "w": 1400,
+   "h": 882
+  },
+  "area": {
+   "x": 292,
+   "y": 160,
+   "w": 1336,
+   "h": 760
+  },
+  "canvas": {
+   "x": 293,
+   "y": 161,
+   "w": 1334,
+   "h": 758
+  },
+  "drawn": {
+   "left": 7,
+   "top": 13,
+   "right": 7,
+   "bottom": 11,
+   "w": 1320,
+   "h": 734
+  },
+  "windowOk": true,
+  "wantW": 1400,
+  "maxH": 972,
+  "noScroll": true,
+  "sceneInside": true,
+  "uncropped": true,
+  "limitedBy": "width",
+  "console": 0,
+  "afterResize": {
+   "1280x720": {
+    "window": {
+     "x": 64,
+     "y": 36,
+     "w": 1152,
+     "h": 648
+    },
+    "canvas": {
+     "x": 97,
+     "y": 98,
+     "w": 1086,
+     "h": 524
+    },
+    "drawn": {
+     "left": 93,
+     "top": 12,
+     "right": 93,
+     "bottom": 11,
+     "w": 900,
+     "h": 501
+    },
+    "windowOk": true,
+    "wantW": 1152,
+    "maxH": 648,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "1440x900": {
+    "window": {
+     "x": 72,
+     "y": 45,
+     "w": 1296,
+     "h": 810
+    },
+    "canvas": {
+     "x": 105,
+     "y": 107,
+     "w": 1230,
+     "h": 686
+    },
+    "drawn": {
+     "left": 20,
+     "top": 13,
+     "right": 20,
+     "bottom": 11,
+     "w": 1190,
+     "h": 662
+    },
+    "windowOk": true,
+    "wantW": 1296,
+    "maxH": 810,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "2560x1440": {
+    "window": {
+     "x": 580,
+     "y": 279,
+     "w": 1400,
+     "h": 882
+    },
+    "canvas": {
+     "x": 613,
+     "y": 341,
+     "w": 1334,
+     "h": 758
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1320,
+     "h": 734
+    },
+    "windowOk": true,
+    "wantW": 1400,
+    "maxH": 1296,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   }
+  }
+ },
+ {
+  "size": "normal",
+  "viewport": "2560x1440",
+  "agents": "20 agents",
+  "window": {
+   "x": 580,
+   "y": 279,
+   "w": 1400,
+   "h": 882
+  },
+  "area": {
+   "x": 612,
+   "y": 340,
+   "w": 1336,
+   "h": 760
+  },
+  "canvas": {
+   "x": 613,
+   "y": 341,
+   "w": 1334,
+   "h": 758
+  },
+  "drawn": {
+   "left": 7,
+   "top": 13,
+   "right": 7,
+   "bottom": 11,
+   "w": 1320,
+   "h": 734
+  },
+  "windowOk": true,
+  "wantW": 1400,
+  "maxH": 1296,
+  "noScroll": true,
+  "sceneInside": true,
+  "uncropped": true,
+  "limitedBy": "width",
+  "console": 0,
+  "afterResize": {
+   "1280x720": {
+    "window": {
+     "x": 64,
+     "y": 36,
+     "w": 1152,
+     "h": 648
+    },
+    "canvas": {
+     "x": 97,
+     "y": 98,
+     "w": 1086,
+     "h": 524
+    },
+    "drawn": {
+     "left": 93,
+     "top": 12,
+     "right": 93,
+     "bottom": 11,
+     "w": 900,
+     "h": 501
+    },
+    "windowOk": true,
+    "wantW": 1152,
+    "maxH": 648,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "1440x900": {
+    "window": {
+     "x": 72,
+     "y": 45,
+     "w": 1296,
+     "h": 810
+    },
+    "canvas": {
+     "x": 105,
+     "y": 107,
+     "w": 1230,
+     "h": 686
+    },
+    "drawn": {
+     "left": 20,
+     "top": 13,
+     "right": 20,
+     "bottom": 11,
+     "w": 1190,
+     "h": 662
+    },
+    "windowOk": true,
+    "wantW": 1296,
+    "maxH": 810,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "1920x1080": {
+    "window": {
+     "x": 260,
+     "y": 99,
+     "w": 1400,
+     "h": 882
+    },
+    "canvas": {
+     "x": 293,
+     "y": 161,
+     "w": 1334,
+     "h": 758
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1320,
+     "h": 734
+    },
+    "windowOk": true,
+    "wantW": 1400,
+    "maxH": 972,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   }
+  }
+ },
+ {
+  "size": "full",
+  "viewport": "1280x720",
+  "agents": "20 agents",
+  "window": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 720
+  },
+  "area": {
+   "x": 16,
+   "y": 60,
+   "w": 1248,
+   "h": 644
+  },
+  "canvas": {
+   "x": 17,
+   "y": 61,
+   "w": 1246,
+   "h": 642
+  },
+  "drawn": {
+   "left": 67,
+   "top": 13,
+   "right": 67,
+   "bottom": 11,
+   "w": 1112,
+   "h": 618
+  },
+  "windowOk": true,
+  "wantW": 1280,
+  "maxH": 720,
+  "noScroll": true,
+  "sceneInside": true,
+  "uncropped": true,
+  "limitedBy": "height",
+  "console": 0,
+  "afterResize": {
+   "1440x900": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1440,
+     "h": 900
+    },
+    "canvas": {
+     "x": 17,
+     "y": 73,
+     "w": 1406,
+     "h": 798
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1392,
+     "h": 774
+    },
+    "windowOk": true,
+    "wantW": 1440,
+    "maxH": 900,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   },
+   "1920x1080": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1920,
+     "h": 1080
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 1886,
+     "h": 1002
+    },
+    "drawn": {
+     "left": 64,
+     "top": 13,
+     "right": 64,
+     "bottom": 11,
+     "w": 1758,
+     "h": 978
+    },
+    "windowOk": true,
+    "wantW": 1920,
+    "maxH": 1080,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "2560x1440": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 2560,
+     "h": 1440
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 2526,
+     "h": 1362
+    },
+    "drawn": {
+     "left": 60,
+     "top": 13,
+     "right": 60,
+     "bottom": 11,
+     "w": 2406,
+     "h": 1338
+    },
+    "windowOk": true,
+    "wantW": 2560,
+    "maxH": 1440,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   }
+  }
+ },
+ {
+  "size": "full",
+  "viewport": "1440x900",
+  "agents": "20 agents",
+  "window": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900
+  },
+  "area": {
+   "x": 16,
+   "y": 60,
+   "w": 1408,
+   "h": 824
+  },
+  "canvas": {
+   "x": 17,
+   "y": 73,
+   "w": 1406,
+   "h": 798
+  },
+  "drawn": {
+   "left": 7,
+   "top": 13,
+   "right": 7,
+   "bottom": 11,
+   "w": 1392,
+   "h": 774
+  },
+  "windowOk": true,
+  "wantW": 1440,
+  "maxH": 900,
+  "noScroll": true,
+  "sceneInside": true,
+  "uncropped": true,
+  "limitedBy": "width",
+  "console": 0,
+  "afterResize": {
+   "1280x720": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 720
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 1246,
+     "h": 642
+    },
+    "drawn": {
+     "left": 67,
+     "top": 13,
+     "right": 67,
+     "bottom": 11,
+     "w": 1112,
+     "h": 618
+    },
+    "windowOk": true,
+    "wantW": 1280,
+    "maxH": 720,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "1920x1080": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1920,
+     "h": 1080
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 1886,
+     "h": 1002
+    },
+    "drawn": {
+     "left": 64,
+     "top": 13,
+     "right": 64,
+     "bottom": 11,
+     "w": 1758,
+     "h": 978
+    },
+    "windowOk": true,
+    "wantW": 1920,
+    "maxH": 1080,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "2560x1440": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 2560,
+     "h": 1440
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 2526,
+     "h": 1362
+    },
+    "drawn": {
+     "left": 60,
+     "top": 13,
+     "right": 60,
+     "bottom": 11,
+     "w": 2406,
+     "h": 1338
+    },
+    "windowOk": true,
+    "wantW": 2560,
+    "maxH": 1440,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   }
+  }
+ },
+ {
+  "size": "full",
+  "viewport": "1920x1080",
+  "agents": "20 agents",
+  "window": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 1080
+  },
+  "area": {
+   "x": 16,
+   "y": 60,
+   "w": 1888,
+   "h": 1004
+  },
+  "canvas": {
+   "x": 17,
+   "y": 61,
+   "w": 1886,
+   "h": 1002
+  },
+  "drawn": {
+   "left": 64,
+   "top": 13,
+   "right": 64,
+   "bottom": 11,
+   "w": 1758,
+   "h": 978
+  },
+  "windowOk": true,
+  "wantW": 1920,
+  "maxH": 1080,
+  "noScroll": true,
+  "sceneInside": true,
+  "uncropped": true,
+  "limitedBy": "height",
+  "console": 0,
+  "afterResize": {
+   "1280x720": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 720
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 1246,
+     "h": 642
+    },
+    "drawn": {
+     "left": 67,
+     "top": 13,
+     "right": 67,
+     "bottom": 11,
+     "w": 1112,
+     "h": 618
+    },
+    "windowOk": true,
+    "wantW": 1280,
+    "maxH": 720,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "1440x900": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1440,
+     "h": 900
+    },
+    "canvas": {
+     "x": 17,
+     "y": 73,
+     "w": 1406,
+     "h": 798
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1392,
+     "h": 774
+    },
+    "windowOk": true,
+    "wantW": 1440,
+    "maxH": 900,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   },
+   "2560x1440": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 2560,
+     "h": 1440
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 2526,
+     "h": 1362
+    },
+    "drawn": {
+     "left": 60,
+     "top": 13,
+     "right": 60,
+     "bottom": 11,
+     "w": 2406,
+     "h": 1338
+    },
+    "windowOk": true,
+    "wantW": 2560,
+    "maxH": 1440,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   }
+  }
+ },
+ {
+  "size": "full",
+  "viewport": "2560x1440",
+  "agents": "20 agents",
+  "window": {
+   "x": 0,
+   "y": 0,
+   "w": 2560,
+   "h": 1440
+  },
+  "area": {
+   "x": 16,
+   "y": 60,
+   "w": 2528,
+   "h": 1364
+  },
+  "canvas": {
+   "x": 17,
+   "y": 61,
+   "w": 2526,
+   "h": 1362
+  },
+  "drawn": {
+   "left": 60,
+   "top": 13,
+   "right": 60,
+   "bottom": 11,
+   "w": 2406,
+   "h": 1338
+  },
+  "windowOk": true,
+  "wantW": 2560,
+  "maxH": 1440,
+  "noScroll": true,
+  "sceneInside": true,
+  "uncropped": true,
+  "limitedBy": "height",
+  "console": 0,
+  "afterResize": {
+   "1280x720": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1280,
+     "h": 720
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 1246,
+     "h": 642
+    },
+    "drawn": {
+     "left": 67,
+     "top": 13,
+     "right": 67,
+     "bottom": 11,
+     "w": 1112,
+     "h": 618
+    },
+    "windowOk": true,
+    "wantW": 1280,
+    "maxH": 720,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   },
+   "1440x900": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1440,
+     "h": 900
+    },
+    "canvas": {
+     "x": 17,
+     "y": 73,
+     "w": 1406,
+     "h": 798
+    },
+    "drawn": {
+     "left": 7,
+     "top": 13,
+     "right": 7,
+     "bottom": 11,
+     "w": 1392,
+     "h": 774
+    },
+    "windowOk": true,
+    "wantW": 1440,
+    "maxH": 900,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "width",
+    "sameAsFresh": true
+   },
+   "1920x1080": {
+    "window": {
+     "x": 0,
+     "y": 0,
+     "w": 1920,
+     "h": 1080
+    },
+    "canvas": {
+     "x": 17,
+     "y": 61,
+     "w": 1886,
+     "h": 1002
+    },
+    "drawn": {
+     "left": 64,
+     "top": 13,
+     "right": 64,
+     "bottom": 11,
+     "w": 1758,
+     "h": 978
+    },
+    "windowOk": true,
+    "wantW": 1920,
+    "maxH": 1080,
+    "noScroll": true,
+    "sceneInside": true,
+    "uncropped": true,
+    "limitedBy": "height",
+    "sameAsFresh": true
+   }
+  }
+ }
+]

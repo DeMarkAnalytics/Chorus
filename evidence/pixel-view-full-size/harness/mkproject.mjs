@@ -1,0 +1,14 @@
+import { launch, BASE } from "./lib.mjs";
+import { writeFileSync } from "node:fs";
+const { browser, ctx } = await launch();
+const p = await ctx.request.post(`${BASE}/api/projects`, { data: { name: "Pixel check project", description: "For the scope check" } });
+const pj = await p.json();
+console.log(p.status(), JSON.stringify(pj).slice(0, 200));
+const uuid = pj.data?.uuid;
+const i = await ctx.request.post(`${BASE}/api/projects/${uuid}/ideas`, { data: { title: "Ping target", content: "Comments here refresh the open view" } });
+const ij = await i.json();
+console.log(i.status(), JSON.stringify(ij).slice(0, 200));
+writeFileSync(new URL("./idea.txt", import.meta.url), ij.data?.uuid ?? "");
+const c = await ctx.request.post(`${BASE}/api/comments`, { data: { targetType: "idea", targetUuid: ij.data?.uuid, content: "ping" } });
+console.log("comment", c.status());
+await browser.close();

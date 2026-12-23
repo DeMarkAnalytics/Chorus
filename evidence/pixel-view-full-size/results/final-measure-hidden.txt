@@ -1,0 +1,33 @@
+normal 1280x720  20 agents | window 1152x648@64,36 (want w 1152, max h 648) ok=true | canvas 1086x524@97,98 by height | drawn 900x501 margins L93 T12 R93 B11 | noScroll=true inside=true uncropped=true console=0
+         -> resized to 1440x900: window 1296x810@72,45 canvas 1230x686@105,107 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1920x1080: window 1400x882@260,99 canvas 1334x758@293,161 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 2560x1440: window 1400x882@580,279 canvas 1334x758@613,341 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+normal 1440x900  20 agents | window 1296x810@72,45 (want w 1296, max h 810) ok=true | canvas 1230x686@105,107 by height | drawn 1190x662 margins L20 T13 R20 B11 | noScroll=true inside=true uncropped=true console=0
+         -> resized to 1280x720: window 1152x648@64,36 canvas 1086x524@97,98 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1920x1080: window 1400x882@260,99 canvas 1334x758@293,161 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 2560x1440: window 1400x882@580,279 canvas 1334x758@613,341 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+normal 1920x1080 20 agents | window 1400x882@260,99 (want w 1400, max h 972) ok=true | canvas 1334x758@293,161 by width | drawn 1320x734 margins L7 T13 R7 B11 | noScroll=true inside=true uncropped=true console=0
+         -> resized to 1280x720: window 1152x648@64,36 canvas 1086x524@97,98 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1440x900: window 1296x810@72,45 canvas 1230x686@105,107 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 2560x1440: window 1400x882@580,279 canvas 1334x758@613,341 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+normal 2560x1440 20 agents | window 1400x882@580,279 (want w 1400, max h 1296) ok=true | canvas 1334x758@613,341 by width | drawn 1320x734 margins L7 T13 R7 B11 | noScroll=true inside=true uncropped=true console=0
+         -> resized to 1280x720: window 1152x648@64,36 canvas 1086x524@97,98 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1440x900: window 1296x810@72,45 canvas 1230x686@105,107 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1920x1080: window 1400x882@260,99 canvas 1334x758@293,161 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+full   1280x720  20 agents | window 1280x720@0,0 (want w 1280, max h 720) ok=true | canvas 1246x642@17,61 by height | drawn 1112x618 margins L67 T13 R67 B11 | noScroll=true inside=true uncropped=true console=0
+         -> resized to 1440x900: window 1440x900@0,0 canvas 1406x798@17,73 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1920x1080: window 1920x1080@0,0 canvas 1886x1002@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 2560x1440: window 2560x1440@0,0 canvas 2526x1362@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+full   1440x900  20 agents | window 1440x900@0,0 (want w 1440, max h 900) ok=true | canvas 1406x798@17,73 by width | drawn 1392x774 margins L7 T13 R7 B11 | noScroll=true inside=true uncropped=true console=0
+         -> resized to 1280x720: window 1280x720@0,0 canvas 1246x642@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1920x1080: window 1920x1080@0,0 canvas 1886x1002@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 2560x1440: window 2560x1440@0,0 canvas 2526x1362@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+full   1920x1080 20 agents | window 1920x1080@0,0 (want w 1920, max h 1080) ok=true | canvas 1886x1002@17,61 by height | drawn 1758x978 margins L64 T13 R64 B11 | noScroll=true inside=true uncropped=true console=0
+         -> resized to 1280x720: window 1280x720@0,0 canvas 1246x642@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1440x900: window 1440x900@0,0 canvas 1406x798@17,73 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 2560x1440: window 2560x1440@0,0 canvas 2526x1362@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+full   2560x1440 20 agents | window 2560x1440@0,0 (want w 2560, max h 1440) ok=true | canvas 2526x1362@17,61 by height | drawn 2406x1338 margins L60 T13 R60 B11 | noScroll=true inside=true uncropped=true console=0
+         -> resized to 1280x720: window 1280x720@0,0 canvas 1246x642@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1440x900: window 1440x900@0,0 canvas 1406x798@17,73 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+         -> resized to 1920x1080: window 1920x1080@0,0 canvas 1886x1002@17,61 ok=true noScroll=true inside=true uncropped=true sameAsFresh=true
+ALL PASS

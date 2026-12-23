@@ -1,0 +1,593 @@
+{
+ "cores": 32,
+ "rows": [
+  {
+   "round": 1,
+   "config": "control: projects page, no scene",
+   "viewport": {
+    "width": 1031,
+    "height": 900
+   },
+   "dpr": 1,
+   "env": {
+    "dpr": 1,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "",
+   "canvasCss": null,
+   "canvasPx": null,
+   "load1": [
+    3.8,
+    4.1
+   ],
+   "idle": {
+    "fps": 60,
+    "frames": 600,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 0,
+    "callbackMs": null
+   },
+   "walking": null
+  },
+  {
+   "round": 1,
+   "config": "862 px scene (today's size)",
+   "viewport": {
+    "width": 1031,
+    "height": 900
+   },
+   "dpr": 1,
+   "env": {
+    "dpr": 1,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "20 agents",
+   "canvasCss": {
+    "x": 84.5546875,
+    "y": 203,
+    "width": 861.890625,
+    "height": 494
+   },
+   "canvasPx": {
+    "w": 862,
+    "h": 494
+   },
+   "load1": [
+    4.1,
+    4.9
+   ],
+   "idle": {
+    "fps": 60,
+    "frames": 600,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.8,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 10.5,
+    "callbackMs": {
+     "p50": 0,
+     "p95": 1.3
+    }
+   },
+   "walking": {
+    "fps": 59.9,
+    "frames": 599,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 33.2
+    },
+    "sceneDrawsPerSecond": 60,
+    "callbackMs": {
+     "p50": 1.3,
+     "p95": 3.2
+    }
+   }
+  },
+  {
+   "round": 1,
+   "config": "full size 1920x1080",
+   "viewport": {
+    "width": 1920,
+    "height": 1080
+   },
+   "dpr": 1,
+   "env": {
+    "dpr": 1,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "20 agents",
+   "canvasCss": {
+    "x": 17,
+    "y": 61,
+    "width": 1886,
+    "height": 1002
+   },
+   "canvasPx": {
+    "w": 1886,
+    "h": 1002
+   },
+   "load1": [
+    5.4,
+    6.4
+   ],
+   "idle": {
+    "fps": 59.3,
+    "frames": 593,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.8,
+     "max": 33.4
+    },
+    "sceneDrawsPerSecond": 10.5,
+    "callbackMs": {
+     "p50": 0,
+     "p95": 2.2
+    }
+   },
+   "walking": {
+    "fps": 59,
+    "frames": 590,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.8,
+     "max": 33.4
+    },
+    "sceneDrawsPerSecond": 59.1,
+    "callbackMs": {
+     "p50": 1,
+     "p95": 2.7
+    }
+   }
+  },
+  {
+   "round": 1,
+   "config": "control: projects page, no scene",
+   "viewport": {
+    "width": 1031,
+    "height": 900
+   },
+   "dpr": 2,
+   "env": {
+    "dpr": 2,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "",
+   "canvasCss": null,
+   "canvasPx": null,
+   "load1": [
+    6.4,
+    5.6
+   ],
+   "idle": {
+    "fps": 60,
+    "frames": 601,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 0,
+    "callbackMs": null
+   },
+   "walking": null
+  },
+  {
+   "round": 1,
+   "config": "862 px scene (today's size)",
+   "viewport": {
+    "width": 1031,
+    "height": 900
+   },
+   "dpr": 2,
+   "env": {
+    "dpr": 2,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "20 agents",
+   "canvasCss": {
+    "x": 84.5546875,
+    "y": 203,
+    "width": 861.890625,
+    "height": 494
+   },
+   "canvasPx": {
+    "w": 1724,
+    "h": 988
+   },
+   "load1": [
+    4.8,
+    7.3
+   ],
+   "idle": {
+    "fps": 60,
+    "frames": 600,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 10.5,
+    "callbackMs": {
+     "p50": 0,
+     "p95": 1.9
+    }
+   },
+   "walking": {
+    "fps": 59.5,
+    "frames": 594,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.8,
+     "max": 50
+    },
+    "sceneDrawsPerSecond": 59.6,
+    "callbackMs": {
+     "p50": 1,
+     "p95": 2.2
+    }
+   }
+  },
+  {
+   "round": 1,
+   "config": "full size 1920x1080",
+   "viewport": {
+    "width": 1920,
+    "height": 1080
+   },
+   "dpr": 2,
+   "env": {
+    "dpr": 2,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "20 agents",
+   "canvasCss": {
+    "x": 17,
+    "y": 61,
+    "width": 1886,
+    "height": 1002
+   },
+   "canvasPx": {
+    "w": 3772,
+    "h": 2004
+   },
+   "load1": [
+    6.4,
+    4.9
+   ],
+   "idle": {
+    "fps": 50.6,
+    "frames": 505,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 33.4,
+     "max": 50.1
+    },
+    "sceneDrawsPerSecond": 10.6,
+    "callbackMs": {
+     "p50": 0,
+     "p95": 16
+    }
+   },
+   "walking": {
+    "fps": 31.5,
+    "frames": 314,
+    "frameMs": {
+     "p50": 33.3,
+     "p95": 33.4,
+     "max": 50
+    },
+    "sceneDrawsPerSecond": 31.6,
+    "callbackMs": {
+     "p50": 20.4,
+     "p95": 29
+    }
+   }
+  },
+  {
+   "round": 2,
+   "config": "control: projects page, no scene",
+   "viewport": {
+    "width": 1031,
+    "height": 900
+   },
+   "dpr": 1,
+   "env": {
+    "dpr": 1,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "",
+   "canvasCss": null,
+   "canvasPx": null,
+   "load1": [
+    4.9,
+    3.9
+   ],
+   "idle": {
+    "fps": 60,
+    "frames": 601,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.8,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 0,
+    "callbackMs": null
+   },
+   "walking": null
+  },
+  {
+   "round": 2,
+   "config": "862 px scene (today's size)",
+   "viewport": {
+    "width": 1031,
+    "height": 900
+   },
+   "dpr": 1,
+   "env": {
+    "dpr": 1,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "20 agents",
+   "canvasCss": {
+    "x": 84.5546875,
+    "y": 203,
+    "width": 861.890625,
+    "height": 494
+   },
+   "canvasPx": {
+    "w": 862,
+    "h": 494
+   },
+   "load1": [
+    3.7,
+    3
+   ],
+   "idle": {
+    "fps": 60,
+    "frames": 600,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 10.6,
+    "callbackMs": {
+     "p50": 0,
+     "p95": 2.4
+    }
+   },
+   "walking": {
+    "fps": 60,
+    "frames": 599,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 60.1,
+    "callbackMs": {
+     "p50": 1.4,
+     "p95": 2.8
+    }
+   }
+  },
+  {
+   "round": 2,
+   "config": "full size 1920x1080",
+   "viewport": {
+    "width": 1920,
+    "height": 1080
+   },
+   "dpr": 1,
+   "env": {
+    "dpr": 1,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "20 agents",
+   "canvasCss": {
+    "x": 17,
+    "y": 61,
+    "width": 1886,
+    "height": 1002
+   },
+   "canvasPx": {
+    "w": 1886,
+    "h": 1002
+   },
+   "load1": [
+    2.7,
+    2.1
+   ],
+   "idle": {
+    "fps": 59.9,
+    "frames": 599,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 33.3
+    },
+    "sceneDrawsPerSecond": 10.4,
+    "callbackMs": {
+     "p50": 0,
+     "p95": 2
+    }
+   },
+   "walking": {
+    "fps": 59.9,
+    "frames": 598,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.8,
+     "max": 33.3
+    },
+    "sceneDrawsPerSecond": 60,
+    "callbackMs": {
+     "p50": 0.9,
+     "p95": 1.9
+    }
+   }
+  },
+  {
+   "round": 2,
+   "config": "control: projects page, no scene",
+   "viewport": {
+    "width": 1031,
+    "height": 900
+   },
+   "dpr": 2,
+   "env": {
+    "dpr": 2,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "",
+   "canvasCss": null,
+   "canvasPx": null,
+   "load1": [
+    2.1,
+    2.1
+   ],
+   "idle": {
+    "fps": 60,
+    "frames": 600,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.8,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 0,
+    "callbackMs": null
+   },
+   "walking": null
+  },
+  {
+   "round": 2,
+   "config": "862 px scene (today's size)",
+   "viewport": {
+    "width": 1031,
+    "height": 900
+   },
+   "dpr": 2,
+   "env": {
+    "dpr": 2,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "20 agents",
+   "canvasCss": {
+    "x": 84.5546875,
+    "y": 203,
+    "width": 861.890625,
+    "height": 494
+   },
+   "canvasPx": {
+    "w": 1724,
+    "h": 988
+   },
+   "load1": [
+    2.2,
+    2.2
+   ],
+   "idle": {
+    "fps": 60,
+    "frames": 600,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 10.5,
+    "callbackMs": {
+     "p50": 0,
+     "p95": 2.5
+    }
+   },
+   "walking": {
+    "fps": 60,
+    "frames": 599,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 16.7,
+     "max": 16.8
+    },
+    "sceneDrawsPerSecond": 60.1,
+    "callbackMs": {
+     "p50": 1,
+     "p95": 2.1
+    }
+   }
+  },
+  {
+   "round": 2,
+   "config": "full size 1920x1080",
+   "viewport": {
+    "width": 1920,
+    "height": 1080
+   },
+   "dpr": 2,
+   "env": {
+    "dpr": 2,
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36"
+   },
+   "caption": "20 agents",
+   "canvasCss": {
+    "x": 17,
+    "y": 61,
+    "width": 1886,
+    "height": 1002
+   },
+   "canvasPx": {
+    "w": 3772,
+    "h": 2004
+   },
+   "load1": [
+    2.7,
+    2.3
+   ],
+   "idle": {
+    "fps": 50.7,
+    "frames": 506,
+    "frameMs": {
+     "p50": 16.7,
+     "p95": 33.3,
+     "max": 50
+    },
+    "sceneDrawsPerSecond": 10.6,
+    "callbackMs": {
+     "p50": 0,
+     "p95": 16.4
+    }
+   },
+   "walking": {
+    "fps": 29.9,
+    "frames": 298,
+    "frameMs": {
+     "p50": 33.3,
+     "p95": 50,
+     "max": 66.6
+    },
+    "sceneDrawsPerSecond": 30,
+    "callbackMs": {
+     "p50": 22,
+     "p95": 33
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+round 1 dpr 1 862 px scene (today's size): canvas 861.890625x494 css, 862x494 px; idle 60 fps (draws 10.5/s), walking 59.9 fps (draws 60/s); load 4.1→4.9
+round 1 dpr 1 full size 1920x1080: canvas 1886x1002 css, 1886x1002 px; idle 59.3 fps (draws 10.5/s), walking 59 fps (draws 59.1/s); load 5.4→6.4
+round 1 dpr 2 862 px scene (today's size): canvas 861.890625x494 css, 1724x988 px; idle 60 fps (draws 10.5/s), walking 59.5 fps (draws 59.6/s); load 4.8→7.3
+round 1 dpr 2 full size 1920x1080: canvas 1886x1002 css, 3772x2004 px; idle 50.6 fps (draws 10.6/s), walking 31.5 fps (draws 31.6/s); load 6.4→4.9
+round 2 dpr 1 862 px scene (today's size): canvas 861.890625x494 css, 862x494 px; idle 60 fps (draws 10.6/s), walking 60 fps (draws 60.1/s); load 3.7→3
+round 2 dpr 1 full size 1920x1080: canvas 1886x1002 css, 1886x1002 px; idle 59.9 fps (draws 10.4/s), walking 59.9 fps (draws 60/s); load 2.7→2.1
+round 2 dpr 2 862 px scene (today's size): canvas 861.890625x494 css, 1724x988 px; idle 60 fps (draws 10.5/s), walking 60 fps (draws 60.1/s); load 2.2→2.2
+round 2 dpr 2 full size 1920x1080: canvas 1886x1002 css, 3772x2004 px; idle 50.7 fps (draws 10.6/s), walking 29.9 fps (draws 30/s); load 2.7→2.3
+round 1 dpr 1 control: 60 fps; load 3.8→4.1
+round 1 dpr 2 control: 60 fps; load 6.4→5.6
+round 2 dpr 1 control: 60 fps; load 4.9→3.9
+round 2 dpr 2 control: 60 fps; load 2.1→2.1
+exit 0
+ 17:48:31 up 12 days, 6 min,  0 user,  load average: 2.30, 3.70, 6.44
