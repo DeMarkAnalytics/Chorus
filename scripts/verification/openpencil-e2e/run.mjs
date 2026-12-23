@@ -282,7 +282,7 @@ async function runChecks(state) {
     const richSave = await designTab("save", "--url", url, "--expect", drawn.id);
     check("save waits for the person's tab and verifies both accounts' edits", richSave.code === 0,
       richSave.detail);
-    // The person leaves, so later saves are the agent's own and don't wait.
+    // The person leaves, so the agent's tab takes over saving. The next save can wait about 30 s for that.
     await person.page.goto("about:blank");
 
     // One frame linked by the agent and one by the person through the picker.
