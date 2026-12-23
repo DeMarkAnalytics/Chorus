@@ -240,7 +240,10 @@ check "failed tool call (error set): no reminder" [ "$(jq -c . "$WORK/rem-err.js
 IDEA="1dea0000-0000-4000-8000-0000000000c3"
 PROJ="be0e0000-0000-4000-8000-0000000000d4"
 printf '{"uuid":"%s","proposalUuid":"%s","project":{"uuid":"%s"}}' "$TASK" "$PROP" "$PROJ" >"$MOCK_DIR/chorus_get_task.json"
-printf '{"uuid":"%s","status":"approved","inputType":"idea","inputUuids":["%s"],"description":"x"}' "$PROP" "$IDEA" >"$MOCK_DIR/chorus_get_proposal.json"
+mock_proposal() { # <status>
+  printf '{"uuid":"%s","status":"%s","inputType":"idea","inputUuids":["%s"],"description":"x"}' "$PROP" "$1" "$IDEA" >"$MOCK_DIR/chorus_get_proposal.json"
+}
+mock_proposal approved
 printf '{"uuid":"%s","derivedStatus":"done"}' "$IDEA" >"$MOCK_DIR/chorus_get_idea.json"
 printf '%s' '{"total":1,"tasks":[{"status":"done"}]}' >"$MOCK_DIR/chorus_list_tasks.json"
 printf '%s' '{"total":0,"documents":[]}' >"$MOCK_DIR/chorus_get_documents.json"
@@ -250,16 +253,15 @@ run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem3.json"
 V=$(sysmsg "$WORK/rem3.json")
 check "admin_verify_task (last task): code-review gateway via chorus-code-reviewer" sh -c 'case "$1" in *"Code-Review Gateway Trigger"*"'"$IDEA"'"*chorus-code-reviewer*) exit 0;; esac; exit 1' _ "$V"
 check "admin_verify_task (last task): idea-completion report reminder" sh -c 'case "$1" in *"Idea-Completion Report Trigger"*) exit 0;; esac; exit 1' _ "$V"
-# A design task verified early is the only task of a draft or pending proposal: no report,
-# and no gateway on an older server that sends no derivedStatus.
+# A design task verified early is the only task of a draft or pending proposal: no reminder,
+# even while the server still reports the idea "done".
 for status in draft pending; do
-  printf '{"uuid":"%s","status":"%s","inputType":"idea","inputUuids":["%s"],"description":"x"}' "$PROP" "$status" "$IDEA" >"$MOCK_DIR/chorus_get_proposal.json"
-  printf '{"uuid":"%s"}' "$IDEA" >"$MOCK_DIR/chorus_get_idea.json"
+  mock_proposal "$status"
   run_hook on-post-tool.sh "$WORK/post-verify.json" >/dev/null
   run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem-design.json"
   check "admin_verify_task (only task of a $status proposal): no reminder" [ "$(jq -c . "$WORK/rem-design.json")" = "{}" ]
 done
-printf '{"uuid":"%s","status":"approved","inputType":"idea","inputUuids":["%s"],"description":"x"}' "$PROP" "$IDEA" >"$MOCK_DIR/chorus_get_proposal.json"
+mock_proposal approved
 printf '{"uuid":"%s","derivedStatus":"building"}' "$IDEA" >"$MOCK_DIR/chorus_get_idea.json"
 printf '%s' '{"total":2,"tasks":[{"status":"done"},{"status":"open"}]}' >"$MOCK_DIR/chorus_list_tasks.json"
 run_hook on-post-tool.sh "$WORK/post-verify.json" >/dev/null

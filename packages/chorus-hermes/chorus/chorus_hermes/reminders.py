@@ -256,10 +256,12 @@ def verify_task_reminders(
     any failure of a shared lookup skips every branch, a failure inside one
     branch skips only that branch (same as the shell hook).
 
-    A Quick Task with no proposal but a linked ``ideaUuid`` runs only branch C;
-    A and B stay proposal-only, and need the proposal to be approved: a design
+    No branch runs for a task of a proposal that is not approved: a design
     task can be verified early, as the only task of a draft or pending
-    proposal. Branch C's older-server fallback applies the same gate. Branch C resolves the idea (proposal
+    proposal, and nothing is finished yet.
+
+    A Quick Task with no proposal but a linked ``ideaUuid`` runs only branch C;
+    A and B stay proposal-only. Branch C resolves the idea (proposal
     ``inputUuids[0]`` or ``task.ideaUuid``) and fires only when the server's
     ``chorus_get_idea`` ``derivedStatus`` is ``"done"`` (union of
     approved-proposal and linked Quick Tasks), so a mixed idea never fires
@@ -282,7 +284,7 @@ def verify_task_reminders(
         proposal: Mapping = {}
         if proposal_uuid:
             proposal = call("chorus_get_proposal", {"proposalUuid": proposal_uuid})
-            if not isinstance(proposal, Mapping):
+            if not isinstance(proposal, Mapping) or proposal.get("status") != "approved":
                 return ""
     except Exception:
         return ""
@@ -308,10 +310,8 @@ def verify_task_reminders(
                 tasks_cache["v"] = None
         return tasks_cache["v"]
 
-    approved = proposal.get("status") == "approved"
-
     def branch_a() -> str:
-        if not proposal_uuid or not approved:  # proposal-only, once approved
+        if not proposal_uuid:  # proposal-only
             return ""
         if env.get(ENV_OPENSPEC_MODE) == "off":
             return ""
@@ -367,9 +367,9 @@ def verify_task_reminders(
             if not linked or not all_terminal(linked):
                 return ""
         else:
-            # Legacy fallback, proposal task: the proposal approved, its tasks terminal
+            # Legacy fallback, proposal task: this proposal's tasks terminal
             # (zero-task proposal -> skip) and linked Quick Tasks terminal (none is fine).
-            items = tasks() if approved else None
+            items = tasks()
             if not items or not all_terminal(items):
                 return ""
             if not all_terminal(linked_tasks(idea_uuid)):
@@ -377,7 +377,7 @@ def verify_task_reminders(
         return code_review(proposal_uuid or None, idea_uuid)
 
     def branch_b() -> str:
-        if not proposal_uuid or not approved:  # proposal-only, once approved
+        if not proposal_uuid:  # proposal-only
             return ""
         if proposal.get("inputType") != "idea":
             return ""

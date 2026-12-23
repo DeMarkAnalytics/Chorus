@@ -106,13 +106,13 @@ def test_all_branches_fire_in_order(repo):
 # --- Design task verified before its proposal is approved -----------------------
 
 @pytest.mark.parametrize("status", ["draft", "pending", None])
-def test_only_task_of_unapproved_proposal_asks_for_nothing(repo, status):
-    # The design task is the only task of a draft or pending proposal. No report, no archive,
-    # and no code review on an older server that sends no derivedStatus.
-    chorus = FakeChorus(tasks=["done"], status=status)
+@pytest.mark.parametrize("idea", [None, {"derivedStatus": "done"}])
+def test_only_task_of_unapproved_proposal_asks_for_nothing(repo, status, idea):
+    # The design task is the only task of a draft or pending proposal. Nothing is asked for,
+    # whether the server reports the idea "done" or (older server) sends no derivedStatus.
+    chorus = FakeChorus(tasks=["done"], status=status, idea=idea)
     assert run_verify(chorus, repo) == ""
-    assert not any(n == "chorus_get_documents" for n, _ in chorus.calls)
-    assert run_verify(FakeChorus(tasks=["done"], status=status, idea={"derivedStatus": "elaborating"}), repo) == ""
+    assert [n for n, _ in chorus.calls] == ["chorus_get_task", "chorus_get_proposal"]
 
 
 def test_last_task_of_approved_proposal_still_asks_for_report_and_archive(repo):

@@ -77,13 +77,15 @@
 #                          linked Quick Tasks done -> `spawn code-reviewer`
 #
 # Fixtures for a design task verified before its proposal is approved. The
-# design task is the only task of its proposal, and the proposal carries an
-# OpenSpec slug, so only the proposal status keeps the hook quiet:
-#   design-draft    — proposal still draft   -> no archive, no report, no gateway
-#   design-pending  — proposal submitted     -> no archive, no report, no gateway
-#   design-approved — proposal approved      -> archive and report both fire
+# design task is the only task of its proposal, the proposal carries an
+# OpenSpec slug and the server reports the idea "done" (as it can when the
+# idea's linked Quick Tasks are finished), so only the proposal status keeps
+# the hook quiet:
+#   design-draft    — proposal still draft   -> no output at all
+#   design-pending  — proposal submitted     -> no output at all
+#   design-approved — proposal approved      -> archive, report and gateway fire
 #
-# The fixtures above register no chorus_get_idea response, so they exercise
+# The fixtures before the design-* ones register no chorus_get_idea response, so they exercise
 # the legacy (older-server) fallback. The mixed-* fixtures (CR-R3 B3)
 # answer chorus_get_idea with/without derivedStatus and assert the gateway
 # fires only when the server-derived idea status is "done".
@@ -545,8 +547,10 @@ case "$cmd" in
       # ----- Design task verified before its proposal is approved -----
       # The design task is the only task of its proposal. design-draft and
       # design-pending differ from design-approved only in the proposal status
-      # (the fixture name's suffix); no chorus_get_idea answer is registered,
-      # so Branch C takes the older-server fallback.
+      # (the fixture name's suffix).
+      design-*:chorus_get_idea)
+        echo '{"uuid":"idea-D","derivedStatus":"done"}'
+        ;;
       design-*:chorus_get_task)
         echo '{"uuid":"task-D","title":"Design the screens","status":"done","isDesign":true,"proposalUuid":"prop-D","project":{"uuid":"proj-1","name":"P"}}'
         ;;
@@ -973,8 +977,10 @@ case "${fixture}:${tool}" in
   # ----- Design task verified before its proposal is approved -----
   # The design task is the only task of its proposal. design-draft and
   # design-pending differ from design-approved only in the proposal status
-  # (the fixture name's suffix); no chorus_get_idea answer is registered,
-  # so Branch C takes the older-server fallback.
+  # (the fixture name's suffix).
+  design-*:chorus_get_idea)
+    echo '{"uuid":"idea-D","derivedStatus":"done"}'
+    ;;
   design-*:chorus_get_task)
     echo '{"uuid":"task-D","title":"Design the screens","status":"done","isDesign":true,"proposalUuid":"prop-D","project":{"uuid":"proj-1","name":"P"}}'
     ;;
@@ -1335,21 +1341,18 @@ run_one "mixed-done-qt-wording"  "mixed-done-qt" "claude" "must-contain" "any ap
 run_one "mixed-done-qt-no-report" "mixed-done-qt" "claude" "must-not-contain" "" "create idea-completion report"
 
 # ===== Design task verified before its proposal is approved =====
-# D1/D2: the only task of a draft or pending proposal -> nothing is asked for.
+for v in claude codex kiro; do
+  # D1/D2: the only task of a draft or pending proposal -> the hook prints
+  # nothing (the forbidden pattern "." matches any output).
+  run_one "design-draft-silent"   "design-draft"   "$v" "must-not-contain" "" "."
+  run_one "design-pending-silent" "design-pending" "$v" "must-not-contain" "" "."
+  # D3: the last task of an approved proposal still asks for everything.
+  run_one "design-approved-gateway" "design-approved" "$v" "must-contain" "gateway for idea idea-D"
+done
 for v in claude codex; do
-  for f in design-draft design-pending; do
-    run_one "$f-no-report"  "$f" "$v" "must-not-contain" "" "create idea-completion report"
-    run_one "$f-no-archive" "$f" "$v" "must-not-contain" "" "openspec archive"
-    run_one "$f-no-gateway" "$f" "$v" "must-not-contain" "" "ode-Review Gateway"
-  done
-  # D3: the last task of an approved proposal still asks for both.
   run_one "design-approved-report"  "design-approved" "$v" "must-contain" "create idea-completion report"
   run_one "design-approved-archive" "design-approved" "$v" "must-contain" "openspec archive my-feature"
 done
-for f in design-draft design-pending; do
-  run_one "$f-no-gateway" "$f" "kiro" "must-not-contain" "" "ode-Review Gateway"
-done
-run_one "design-approved-gateway" "design-approved" "kiro" "must-contain" "gateway for idea idea-D"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

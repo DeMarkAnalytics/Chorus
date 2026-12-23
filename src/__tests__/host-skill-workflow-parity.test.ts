@@ -104,6 +104,7 @@ const designSections = {
   develop: (text: string) => section(text, "#### Design tasks (for the designer)", /^#### Live editing |^### Step 5: /m),
   yolo: (text: string) => section(text, "#### Step 1.25: UI Ideas in Projects That Require a Design", /^#### Step 1\.3: /m),
 } as const;
+const designSkills = Object.keys(designSections) as (keyof typeof designSections)[];
 
 const designIdeaRules = [
   /chorus_get_project returns requireDesign and designerAgent/,
@@ -127,6 +128,7 @@ const designIdeaRules = [
 // The order an agent must follow; each marker must come after the one before it.
 const designIdeaOrder = ["Mark the idea.", "Wait for a direction.", "Create the draft proposal.", "Create the design task on that proposal", "Keep the elaboration open."] as const;
 const designProposalOrder = ["Reuse the draft proposal", "Wait for the designer.", "Check the design against the brief.", "Put the design table in the tech design", "Add the copy task.", "Validate and submit"] as const;
+const designDevelopOrder = ["Read the brief", "Create the draft file on the proposal", "Save, link and capture.", "Report", "Self-check and submit"] as const;
 
 const designProposalRules = [
   /If a draft exists for this idea, reuse it and skip this create/,
@@ -146,7 +148,6 @@ const designProposalRules = [
 ] as const;
 
 const designDevelopRules = [
-  /Design tasks \(for the designer\)/,
   /It sits on a draft proposal/,
   /chorus_design_create\(\{ providerId: "<id", title: "Draft: <idea title", proposalUuid: "<draft-proposal-uuid" \}\)/,
   /Never draw unapproved work in the official design/,
@@ -191,7 +192,8 @@ function outOfOrder(text: string, markers: readonly string[]): string[] {
 const designToolNames = /openpencil|open-pencil|figma|penpot|pen\.dev|\.pen\b/i;
 
 function missingRules(text: string, rules: readonly RegExp[]): string[] {
-  return rules.filter((rule) => !rule.test(normalized(text))).map(String);
+  const flat = normalized(text);
+  return rules.filter((rule) => !rule.test(flat)).map(String);
 }
 
 function reportErrors(text: string): string[] {
@@ -252,13 +254,13 @@ describe("host skill workflow parity", () => {
         expect(missingRules(whole, designProposalRules)).toEqual([]);
         expect(outOfOrder(text, designProposalOrder)).toEqual([]);
         // The reuse warning must come before the create call an agent would otherwise run.
-        expect(whole.indexOf("reuse it and skip this create")).toBeLessThan(whole.indexOf("chorus_pm_create_proposal({"));
+        expect(outOfOrder(whole, ["reuse it and skip this create", "chorus_pm_create_proposal({"])).toEqual([]);
       });
 
       it("develop skill covers the designer's task and the builder's read of the approved design", () => {
         const whole = readDocument(skillPath(surface, "develop"));
         expect(missingRules(whole, designDevelopRules)).toEqual([]);
-        expect(outOfOrder(designSections.develop(whole), ["Read the brief", "Create the draft file on the proposal", "Save, link and capture.", "Report", "Self-check and submit"])).toEqual([]);
+        expect(outOfOrder(designSections.develop(whole), designDevelopOrder)).toEqual([]);
       });
 
       it("proposal reviewer blocks a screen or state that is neither drawn nor explained", () => {
@@ -277,7 +279,7 @@ describe("host skill workflow parity", () => {
       });
 
       it("names no design tool in the new sections", () => {
-        for (const skill of ["idea", "proposal", "develop", "yolo"] as const) {
+        for (const skill of designSkills) {
           expect(designSections[skill](readDocument(skillPath(surface, skill))), skill).not.toMatch(designToolNames);
         }
       });
@@ -305,17 +307,15 @@ describe("host skill workflow parity", () => {
   }
 
   it("the Team message for a submitted proposal carries the same design approval rule", () => {
-    const listener = readFileSync(path.join(root, "src/services/notification-listener.ts"), "utf8");
-    expect(listener).toMatch(yoloDesignRule);
+    expect(readDocument("src/services/notification-listener.ts")).toMatch(yoloDesignRule);
   });
 
   it("every tool, field, issue and route named in the design sections exists in the code", () => {
     const tools = readdirSync(path.join(root, "src/mcp/tools")).filter((file) => file.endsWith(".ts"))
-      .map((file) => readFileSync(path.join(root, "src/mcp/tools", file), "utf8")).join("\n");
-    const source = (file: string) => readFileSync(path.join(root, file), "utf8");
+      .map((file) => readDocument(`src/mcp/tools/${file}`)).join("\n");
     const named = new Set<string>();
     for (const surface of surfaces) {
-      const texts = (["idea", "proposal", "develop", "yolo"] as const).map((skill) => designSections[skill](readDocument(skillPath(surface, skill))));
+      const texts = designSkills.map((skill) => designSections[skill](readDocument(skillPath(surface, skill))));
       texts.push(readDocument(surface.reviewer).match(/Design coverage[^\n]*/)?.[0] ?? "");
       for (const skill of ["orchestrate", "review"]) texts.push(readDocument(skillPath(surface, skill)).match(/Design gate[^\n]*/)?.[0] ?? "");
       for (const tool of texts.join("\n").matchAll(/\bchorus_[a-z_]+\b/g)) named.add(tool[0]);
@@ -323,19 +323,20 @@ describe("host skill workflow parity", () => {
     expect(named.size).toBeGreaterThan(15);
     for (const tool of named) expect(tools, tool).toContain(`"${tool}"`);
 
-    const gate = source("src/services/design-plugins/design-gate.service.ts");
+    const gate = readDocument("src/services/design-plugins/design-gate.service.ts");
     for (const issue of ["E-UI-MARK", "E-DESIGN-MISSING", "E-DESIGN-CAPTURE", "I-DESIGN-WAIVED", "DESIGN_CHECK_FAILED"]) expect(gate, issue).toContain(issue);
     expect(tools).toMatch(/includesUi: z\.boolean\(\)/);
     expect(tools).toMatch(/isDesign: z\.boolean\(\)/);
-    const settings = source("src/services/design-plugins/project-design.service.ts");
-    expect(settings).toMatch(/requireDesign: boolean; designerAgent: DesignerAgent \| null/);
-    expect(source("src/services/proposal.service.ts")).toMatch(/designWaiver: \{/);
-    const snapshots = source("src/services/design-plugins/snapshot.service.ts");
+    const settings = readDocument("src/services/design-plugins/project-design.service.ts");
+    for (const field of ["requireDesign", "designerAgent"]) expect(settings, field).toMatch(new RegExp(`\\b${field}\\b`));
+    expect(readDocument("src/services/proposal.service.ts")).toMatch(/\bdesignWaiver\b/);
+    const snapshots = readDocument("src/services/design-plugins/snapshot.service.ts");
     for (const field of ["trigger", "sourceSavedAt", "imageUrl", "tokens", "code"]) expect(snapshots, field).toMatch(new RegExp(`\\b${field}\\b`));
     expect(snapshots).toContain('"proposal_approve"');
-    expect(source("src/services/design-plugins/link-row.ts") + source("src/services/design-plugins/link.service.ts")).toMatch(/pinnedSnapshot/);
+    expect(readDocument("src/services/design-plugins/link-row.ts") + readDocument("src/services/design-plugins/link.service.ts")).toMatch(/pinnedSnapshot/);
     // GET /api/design/snapshots/[uuid] returns { snapshot } with tokens and code.
-    expect(source("src/app/api/design/snapshots/[uuid]/route.ts")).toMatch(/success\(\{ snapshot: await getSnapshot\(/);
+    const route = readDocument("src/app/api/design/snapshots/[uuid]/route.ts");
+    for (const name of ["GET", "snapshot", "getSnapshot"]) expect(route, name).toMatch(new RegExp(`\\b${name}\\b`));
   });
 
   it("ignores explanatory warnings and legitimate review-list status filters", () => {

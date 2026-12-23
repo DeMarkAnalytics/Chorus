@@ -25,7 +25,9 @@
 #
 # Silent exit 0 (no nudge) when: no parseable taskUuid, the task has neither
 # a proposal nor a linked idea (unlinked Quick Task), the proposal is not
-# idea-rooted, tasks remain non-terminal, or Chorus is unreachable.
+# idea-rooted or not approved (a design task can be verified early, on a
+# draft or pending proposal), tasks remain non-terminal, or Chorus is
+# unreachable.
 #
 # Bash 3.2 compatible (CLAUDE.md pitfall #10). All JSON is parsed with
 # `printf '%s' "$VAR" | jq ...` (echo corrupts multi-line JSON on \n).
@@ -111,8 +113,13 @@ if [ -n "$PROPOSAL_UUID" ]; then
     exit 0
   fi
 
-  IDEA_UUID=$(printf '%s' "$PROPOSAL_JSON" | jq -r '(.inputUuids // [])[0] // empty' 2>/dev/null) || true
+  # Only an approved proposal can be finished.
   PROPOSAL_STATUS=$(printf '%s' "$PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null) || true
+  if [ "$PROPOSAL_STATUS" != "approved" ]; then
+    exit 0
+  fi
+
+  IDEA_UUID=$(printf '%s' "$PROPOSAL_JSON" | jq -r '(.inputUuids // [])[0] // empty' 2>/dev/null) || true
 else
   IDEA_UUID="$TASK_IDEA_UUID"
 fi
@@ -131,10 +138,8 @@ fi
 if [ -n "$DERIVED_STATUS" ]; then
   [ "$DERIVED_STATUS" = "done" ] || exit 0
 elif [ -n "$PROPOSAL_UUID" ]; then
-  # Legacy fallback (no derivedStatus): the proposal must be approved (a
-  # design task can be verified early on a draft or pending proposal) and
-  # all its tasks terminal (zero-task proposal -> skip) ...
-  [ "$PROPOSAL_STATUS" = "approved" ] || exit 0
+  # Legacy fallback (no derivedStatus): all tasks of this proposal must be
+  # terminal (zero-task proposal -> skip) ...
   TASKS_JSON=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || exit 0
   tasks_all_terminal "$TASKS_JSON" no || exit 0
 
