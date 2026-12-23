@@ -992,7 +992,7 @@ export async function updateTask(
   readStatus?: string
 ): Promise<TaskResponse> {
   try {
-    return (await applyTaskUpdate(uuid, data, actorContext, readStatus, false)).task;
+    return await applyTaskUpdate(uuid, data, actorContext, readStatus, false);
   } catch (error) {
     if (!(error instanceof StartBlocked)) throw error;
     const blockers = await describeBlockers(error.blocked, actorContext?.auth ?? null);
@@ -1004,25 +1004,10 @@ export async function updateTask(
 export async function forceUpdateTask(
   uuid: string,
   data: TaskUpdateParams,
-  actorContext: TaskActorContext & { auth: AuthContext },
+  actorContext: TaskActorContext,
   readStatus: string,
 ): Promise<TaskResponse> {
-  const { task, projectUuid, blocked } = await applyTaskUpdate(uuid, data, actorContext, readStatus, true);
-  await activityService.createActivity({
-    companyUuid: actorContext.auth.companyUuid,
-    projectUuid,
-    targetType: "task",
-    targetUuid: uuid,
-    actorType: actorContext.actorType,
-    actorUuid: actorContext.actorUuid,
-    action: "force_status_change",
-    value: JSON.stringify({
-      from: readStatus,
-      to: data.status,
-      ...(blocked && { blockers: await describeBlockers(blocked, "record") }),
-    }),
-  });
-  return task;
+  return applyTaskUpdate(uuid, data, actorContext, readStatus, true);
 }
 
 type TaskActorContext = {
@@ -1032,7 +1017,7 @@ type TaskActorContext = {
   auth?: AuthContext;
 };
 
-/** Ends the transaction of a refused start. Describing the blockers needs other connections, so that waits until the locks are released. */
+/** Ends the transaction of a refused start. The viewer's access is looked up on other connections, so that waits until the locks are released. */
 class StartBlocked extends Error {
   constructor(readonly blocked: BlockedTask) {
     super("Dependencies not resolved");
@@ -1045,7 +1030,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-): Promise<{ task: TaskResponse; projectUuid: string; blocked?: BlockedTask }> {
+): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
   }
@@ -1057,7 +1042,7 @@ async function applyTaskUpdate(
     oldDescription = existing?.description ?? null;
   }
 
-  let blocked: BlockedTask | undefined;
+  let publishForcedStart: (() => void) | undefined;
   // If moving FROM to_verify to any status EXCEPT done, reset acceptance criteria
   // Wrapped in transaction to prevent TOCTOU race condition
   const task = await prisma.$transaction(async (tx) => {
@@ -1101,10 +1086,20 @@ async function applyTaskUpdate(
       }
       if (data.status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
       if (data.status === "in_progress" && current) {
+        const { companyUuid, projectUuid } = anchor;
         const dependencies = await findUnresolvedDependencies(uuid, tx);
-        if (dependencies.length > 0) {
-          blocked = { companyUuid: anchor.companyUuid, projectUuid: anchor.projectUuid, dependencies };
-          if (!force) throw new StartBlocked(blocked);
+        const blocked = dependencies.length > 0 ? { companyUuid, projectUuid, dependencies } : null;
+        if (blocked && !force) throw new StartBlocked(blocked);
+        if (force) {
+          ({ publish: publishForcedStart } = await activityService.createActivityInTx(tx, {
+            companyUuid, projectUuid, targetType: "task", targetUuid: uuid, action: "force_status_change",
+            actorType: actorContext?.actorType ?? "system", actorUuid: actorContext?.actorUuid ?? "",
+            value: JSON.stringify({
+              from: current.status,
+              to: data.status,
+              ...(blocked && { blockers: await describeBlockers(blocked, "record", tx) }),
+            }),
+          }));
         }
       }
       // Route activity writes happen later: persist history atomically with execution.
@@ -1161,6 +1156,7 @@ async function applyTaskUpdate(
   });
 
   eventBus.emitChange({ companyUuid: task.companyUuid, projectUuid: task.project.uuid, entityType: "task", entityUuid: task.uuid, action: "updated" });
+  publishForcedStart?.();
 
   // Process new @mentions in description (append-only: only new mentions)
   if (data.description !== undefined && actorContext && data.description) {
@@ -1178,7 +1174,7 @@ async function applyTaskUpdate(
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
 
-  return { task: await formatTaskResponse(task), projectUuid: task.projectUuid, blocked };
+  return formatTaskResponse(task);
 }
 
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")
@@ -1967,6 +1963,7 @@ type BlockedTask = {
 async function describeBlockers(
   { companyUuid, projectUuid, dependencies }: BlockedTask,
   viewer: AuthContext | null | "record",
+  db: Pick<typeof prisma, "sessionTaskCheckin" | "user" | "agent" | "agentInstance"> = prisma,
 ): Promise<(StoredBlocker | HiddenTaskLink)[]> {
   const linkedProjects = dependencies.map((d) => d.dependsOn.projectUuid);
   const visible = viewer === "record"
@@ -1975,7 +1972,7 @@ async function describeBlockers(
   const visibleDeps = dependencies.filter((d) => visible.has(d.dependsOn.projectUuid));
 
   const [checkins, actorNames] = await Promise.all([
-    prisma.sessionTaskCheckin.findMany({
+    db.sessionTaskCheckin.findMany({
       where: {
         taskUuid: { in: visibleDeps.map((d) => d.dependsOn.uuid) },
         checkoutAt: null,
@@ -1990,7 +1987,9 @@ async function describeBlockers(
     batchResolveActorIdentities(companyUuid,
       visibleDeps
         .filter((d) => d.dependsOn.assigneeType && d.dependsOn.assigneeUuid)
-        .map((d) => ({ type: d.dependsOn.assigneeType!, uuid: d.dependsOn.assigneeUuid! }))
+        .map((d) => ({ type: d.dependsOn.assigneeType!, uuid: d.dependsOn.assigneeUuid! })),
+      false,
+      db,
     ),
   ]);
   const checkinMap = new Map(checkins.map((c) => [c.taskUuid, { sessionUuid: c.sessionUuid, sessionName: c.session.name }]));

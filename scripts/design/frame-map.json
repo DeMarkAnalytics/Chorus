@@ -1095,6 +1095,26 @@
       "name": "Task Detail Panel — footer of a done task with Reopen — Dark",
       "area": "tasks",
       "action": "move"
+    },
+    "blockedStartLight": {
+      "name": "Dialog — Start blocked by dependencies (board and task panel) — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedStartDark": {
+      "name": "Dialog — Start blocked by dependencies (board and task panel) — Dark",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedReopenLight": {
+      "name": "Pending — Reopen refused by dependencies — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "blockedReopenDark": {
+      "name": "Pending — Reopen refused by dependencies — Dark",
+      "area": "tasks",
+      "action": "move"
     }
   }
 }

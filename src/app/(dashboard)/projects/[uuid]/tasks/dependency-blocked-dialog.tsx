@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +41,7 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
         onClose();
         onForced();
       } else {
+        toast.error(t("common.genericError"));
         clientLogger.error("Failed to force move task:", result.error);
       }
     } finally {

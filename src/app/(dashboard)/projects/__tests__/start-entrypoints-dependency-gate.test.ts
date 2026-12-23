@@ -17,6 +17,7 @@ import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
+import * as activityService from "@/services/activity.service";
 import { forceUpdateTask, updateTask } from "@/services/task.service";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import type { AgentAuthContext } from "@/types/auth";
@@ -181,6 +182,18 @@ describe.each(Object.entries(forced))("%s", (_name, { from, start, started }) =>
     expect(await start(uuid)).toMatchObject(started as object);
     expect((await stored(uuid)).status).toBe("in_progress");
     expect(await forcedChanges(uuid)).toEqual([{ from, to: "in_progress" }]);
+  });
+
+  it("does not start a task when its record can't be saved", async () => {
+    const uuid = await newTask(from, ["open"]);
+    const before = await stored(uuid);
+    const save = vi.spyOn(activityService, "createActivityInTx").mockRejectedValueOnce(new Error("not saved"));
+    const answer = await start(uuid).catch(() => "failed");
+    expect(save).toHaveBeenCalledOnce();
+    save.mockRestore();
+    expect(answer).not.toMatchObject(started as object);
+    expect(await stored(uuid)).toEqual(before);
+    expect(await activities(uuid)).toEqual([]);
   });
 });
 

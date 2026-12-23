@@ -265,7 +265,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
         report: z.string().describe("Work report content"),
-        status: z.enum(["in_progress", "to_verify"]).optional().describe("Optional: update status at the same time"),
+        status: z.enum(["in_progress", "to_verify"]).optional().describe("Optional: update status at the same time. `in_progress` requires all dependencies resolved. The report is saved even if the change is refused."),
         sessionUuid: z.string().optional().describe("Session UUID (for sub-agent identification)"),
       }),
     },
