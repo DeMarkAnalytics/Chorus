@@ -29,6 +29,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { ElaborationView } from "./elaboration-view";
 import { ProposalView, type ProposalData } from "./proposal-view";
 import { OverviewTimeline } from "./overview-timeline";
+import { IncludesUiCard } from "./includes-ui-card";
 import { ReportsList } from "./reports-list";
 import { TaskListView } from "./task-list-view";
 import { ActivityCommentsView } from "./activity-comments-view";
@@ -210,6 +211,9 @@ function IdeaDetailPanelContent({
   const [idea, setIdea] = useState<IdeaWithDerivedStatus | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The idea's project requires a design for UI ideas; drives the "Includes UI" card.
+  const [requireDesign, setRequireDesign] = useState(false);
+  const [isSavingUiMark, setIsSavingUiMark] = useState(false);
 
   // Top-level data: proposals and tasks
   const [proposals, setProposals] = useState<ProposalData[]>([]);
@@ -330,6 +334,7 @@ function IdeaDetailPanelContent({
       const result = await getIdeaAction(ideaUuid);
       if (result.success) {
         setIdea(result.data);
+        setRequireDesign(result.requireDesign);
         setError(null);
       } else {
         setError(tTracker(result.error === "Not found" ? "panel.notFound" : "panel.loadFailed"));
@@ -657,6 +662,28 @@ function IdeaDetailPanelContent({
     }
   };
 
+  // Set or clear the UI mark. Optimistic like the theme toggle; "Not set" (null) also clears who set it.
+  const handleUiMarkChange = async (next: boolean | null) => {
+    if (!idea) return;
+    const previous = { includesUi: idea.includesUi, includesUiSetByType: idea.includesUiSetByType };
+    setIsSavingUiMark(true);
+    setIdea({ ...idea, includesUi: next, includesUiSetByType: next === null ? null : "user" });
+    const result = await updateIdeaAction({
+      ideaUuid: idea.uuid,
+      projectUuid,
+      title: idea.title,
+      content: idea.content ?? null,
+      includesUi: next,
+    });
+    setIsSavingUiMark(false);
+    if (result.success) {
+      await fetchIdea();
+    } else {
+      setIdea({ ...idea, ...previous });
+      toast.error(result.error || t("ideas.updateFailed"));
+    }
+  };
+
   const status = idea?.derivedStatus || "todo";
   const isContainer = idea?.isContainer === true;
   const canAssign = idea !== null && canEdit;
@@ -922,6 +949,15 @@ function IdeaDetailPanelContent({
                           aria-label={tLineage("makeContainer")}
                         />
                       </div>
+                      {requireDesign && !isContainer && (
+                        <IncludesUiCard
+                          includesUi={idea.includesUi}
+                          setByType={idea.includesUiSetByType}
+                          canEdit={canEdit}
+                          saving={isSavingUiMark}
+                          onChange={handleUiMarkChange}
+                        />
+                      )}
                       <OverviewTimeline
                         idea={idea}
                         proposals={proposals}

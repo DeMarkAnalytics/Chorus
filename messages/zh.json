@@ -767,6 +767,21 @@
     "dangerZone": "危险区域",
     "deleteTitle": "删除此项目",
     "deleteDescription": "永久删除此项目及其所有数据，此操作无法撤销。",
+    "design": {
+      "title": "设计",
+      "description": "适用于新增或更改界面的想法。",
+      "requireLabel": "UI 想法必须有设计",
+      "requireDescription": "包含 UI 的想法，其提案须先捕获设计画框，或由人确认不需要设计，才能提交。",
+      "designer": "设计师",
+      "designerPlaceholder": "选择设计师",
+      "designerHint": "此项目中 UI 想法的设计任务会分配给这个 Agent。",
+      "noCandidates": "暂时没有可担任设计师的 Agent。设计师需要对设计稿、任务和文档的写入权限。",
+      "noDesigner": "尚未选择设计师，设计任务无法分配。",
+      "noPlugin": "此工作区尚未启用设计插件。工作区管理员可以先启用一个。",
+      "pluginLink": "设置 → 设计插件",
+      "pluginDisabledOnSave": "未保存：此工作区已不再启用设计插件。",
+      "designerNotEligible": "未保存：所选 Agent 已不能担任设计师，请另选一个。"
+    },
     "agentCwds": {
       "title": "Agent 工作目录",
       "description": "为此项目中的每个 Agent 固定主机和目录。",
@@ -2119,6 +2134,21 @@
       "humanConductRequired": "需要指挥",
       "done": "已完成"
     },
+    "includesUi": {
+      "label": "包含 UI",
+      "unset": "未设置",
+      "yes": "是",
+      "no": "否",
+      "description": "这个想法是否新增或更改界面？设置为“是”或“否”后，其提案才能提交。",
+      "setBy": {
+        "agent": "由 Agent 设置。你可以更改。",
+        "person": "由人设置。Agent 不能更改。"
+      },
+      "setByReadOnly": {
+        "agent": "由 Agent 设置。",
+        "person": "由人设置。"
+      }
+    },
     "lineage": {
       "derivedCount": "{count} 派生",
       "title": "派生关系",
@@ -3208,6 +3238,18 @@
     "createFile": "创建新文件",
     "noProviders": "尚未启用任何设计提供方。工作区管理员可在“设置 → 设计插件”中启用。",
     "providersFailed": "无法加载设计提供方。请关闭此对话框后重试。",
+    "waiver": {
+      "title": "不需要设计",
+      "dialogDescription": "之后此提案无需捕获设计即可提交。你的姓名、时间和理由会显示在提案上。",
+      "reason": "理由",
+      "reasonPlaceholder": "为什么此提案不需要设计？",
+      "required": "必填。",
+      "confirm": "确认",
+      "undo": "撤销",
+      "waived": "已标记为不需要设计",
+      "undone": "已撤销，此提案重新需要设计",
+      "unknownPerson": "某人"
+    },
     "errors": {
       "generic": "请求失败，请重试。",
       "forbidden": "你没有执行此操作的权限。",

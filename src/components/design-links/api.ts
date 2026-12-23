@@ -21,6 +21,10 @@ export type DesignPreviewData = Pick<DesignSession, "embedUrl" | "embedOrigin"> 
 
 export interface DesignApiError { code?: string; message?: string }
 
+// Fired on `window` after a change that can alter the proposal's submission checklist: links, snapshots and the waiver.
+export const PROPOSAL_DESIGN_CHANGED = "proposal-design-changed";
+export const notifyProposalDesignChanged = () => window.dispatchEvent(new Event(PROPOSAL_DESIGN_CHANGED));
+
 // Throws the API error body ({ code, message }) on any non-success response.
 async function designRequest<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
@@ -50,6 +54,8 @@ export const designApi = {
   refresh: (linkUuid: string) => designRequest<{ snapshot: DesignSnapshotDto }>(`/api/design/links/${linkUuid}/snapshot`, { method: "POST" }),
   listAssets: (linkUuid: string) => designRequest<{ assets: DesignAssetRef[] }>(`/api/design/links/${linkUuid}/assets`).then((d) => d.assets),
   preview: (linkUuid: string) => designRequest<Pick<DesignSession, "embedUrl" | "embedReason" | "embedOrigin">>(`/api/design/links/${linkUuid}/preview`),
+  waive: (proposalUuid: string, reason: string) => designRequest<unknown>(`/api/proposals/${proposalUuid}/design-waiver`, post({ reason })),
+  removeWaiver: (proposalUuid: string) => designRequest<unknown>(`/api/proposals/${proposalUuid}/design-waiver`, { method: "DELETE" }),
   session: (linkUuid: string, intent?: "share") => designRequest<DesignSession>(`/api/design/links/${linkUuid}/session`, {
     method: "POST", ...(intent && { headers: { "X-Design-Session": intent } }),
   }),

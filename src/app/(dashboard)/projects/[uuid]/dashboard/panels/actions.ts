@@ -16,6 +16,7 @@ import { getTask, listTasks, AssigneeAccessError } from "@/services/task.service
 import { listProjects } from "@/services/project.service";
 import { listProjectGroups } from "@/services/project-group.service";
 import { getElaboration } from "@/services/elaboration.service";
+import { projectRequiresDesign } from "@/services/design-plugins/project-design.service";
 import type { ElaborationResponse } from "@/types/elaboration";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
@@ -34,7 +35,9 @@ export async function getIdeaAction(ideaUuid: string) {
     return { success: false as const, error: "Not found" };
   }
 
-  return { success: true as const, data: idea };
+  // The idea panel shows "Includes UI" only in projects that require a design.
+  const requireDesign = idea.project ? await projectRequiresDesign(auth.companyUuid, idea.project.uuid) : false;
+  return { success: true as const, data: idea, requireDesign };
 }
 
 export async function getTaskAction(taskUuid: string) {

@@ -40,6 +40,32 @@ export async function listDesignerCandidates(companyUuid: string): Promise<Desig
     .map(({ uuid, name }) => ({ uuid, name }));
 }
 
+/** True when the project exists and requires a design for UI ideas. */
+export async function projectRequiresDesign(companyUuid: string, projectUuid: string): Promise<boolean> {
+  const project = await prisma.project.findFirst({ where: { uuid: projectUuid, companyUuid }, select: { requireDesign: true } });
+  return project?.requireDesign === true;
+}
+
+export interface ProjectDesignOptions extends ProjectDesignSettings {
+  designerCandidates: DesignerAgent[];
+  designPluginEnabled: boolean;
+}
+
+/** What the project settings form needs to offer the design fields. Null when the project does not exist. */
+export async function getProjectDesignOptions(companyUuid: string, projectUuid: string): Promise<ProjectDesignOptions | null> {
+  const settings = await getProjectDesignSettings(companyUuid, projectUuid);
+  if (!settings) return null;
+  const [designerCandidates, designPluginEnabled] = await Promise.all([
+    listDesignerCandidates(companyUuid),
+    hasEnabledDesignProvider(companyUuid),
+  ]);
+  return { ...settings, designerCandidates, designPluginEnabled };
+}
+
+// `details.reason` of the two refusals a settings form tells apart.
+export const DESIGN_PLUGIN_DISABLED = "design_plugin_disabled";
+export const DESIGNER_NOT_ELIGIBLE = "designer_not_eligible";
+
 export async function hasEnabledDesignProvider(companyUuid: string): Promise<boolean> {
   const configs = await listProviderConfigs(companyUuid);
   return listDesignProviders().some((provider) => configs.get(provider.id)?.enabled);
@@ -63,12 +89,12 @@ export async function resolveProjectDesignUpdate(
 
   const current = await getProjectDesignSettings(auth.companyUuid, projectUuid);
   if (requireDesign && !current?.requireDesign && !(await hasEnabledDesignProvider(auth.companyUuid))) {
-    throw new ApiError("VALIDATION_ERROR", "Enable a design plugin before requiring designs", 422);
+    throw new ApiError("VALIDATION_ERROR", "Enable a design plugin before requiring designs", 422, { reason: DESIGN_PLUGIN_DISABLED });
   }
   // An unchanged designer is not re-checked, so other settings can still be saved after it loses a permission.
   if (designerAgentUuid && designerAgentUuid !== current?.designerAgent?.uuid
     && !(await listDesignerCandidates(auth.companyUuid)).some((agent) => agent.uuid === designerAgentUuid)) {
-    throw new ApiError("VALIDATION_ERROR", `The designer must be an agent with ${DESIGNER_PERMISSIONS.join(", ")}`, 422);
+    throw new ApiError("VALIDATION_ERROR", `The designer must be an agent with ${DESIGNER_PERMISSIONS.join(", ")}`, 422, { reason: DESIGNER_NOT_ELIGIBLE });
   }
   return {
     ...(requireDesign !== undefined && { requireDesign }),

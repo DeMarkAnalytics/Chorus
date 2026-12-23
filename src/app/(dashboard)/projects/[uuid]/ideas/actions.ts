@@ -7,6 +7,7 @@ import { checkIdeasAvailability } from "@/services/proposal.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import { INVALID_ARGS } from "@/lib/action-args";
 
 interface Attachment {
   type: string;
@@ -56,6 +57,8 @@ interface UpdateIdeaInput {
   title: string;
   content: string | null;
   isContainer?: boolean;
+  /** null clears the mark and who set it. */
+  includesUi?: boolean | null;
 }
 
 export async function updateIdeaAction(input: UpdateIdeaInput) {
@@ -65,6 +68,9 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
   }
   const denied = await denyUnlessEntityAccess(auth, "idea", input?.ideaUuid, "editor");
   if (denied) return denied;
+  if (input.includesUi !== undefined && input.includesUi !== null && typeof input.includesUi !== "boolean") {
+    return INVALID_ARGS;
+  }
 
   try {
     const idea = await updateIdea(
@@ -74,6 +80,7 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
         title: input.title,
         content: input.content,
         ...(input.isContainer !== undefined ? { isContainer: input.isContainer } : {}),
+        ...(input.includesUi !== undefined ? { includesUi: input.includesUi } : {}),
       },
       { actorType: auth.type, actorUuid: auth.actorUuid },
     );
