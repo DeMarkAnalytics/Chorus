@@ -1143,6 +1143,23 @@ describe("replaceAcceptanceCriteria", () => {
   });
 });
 
+// ---------- criteria evidence length ----------
+
+describe("criteria evidence length", () => {
+  const tooLong = "e".repeat(10_001);
+
+  it.each([
+    ["a mark", () => markAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", status: "passed" }, { uuid: "c2", status: "passed", evidence: tooLong }], { type: "user", actorUuid: "u1" })],
+    ["a self-check", () => reportCriteriaSelfCheck(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", devStatus: "passed" }, { uuid: "c2", devStatus: "passed", devEvidence: tooLong }], { type: "agent", actorUuid: "a1" })],
+  ])("refuses %s with evidence over 10,000 characters before it reads or locks anything", async (_label, write) => {
+    await expect(write()).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+
+    expect(mockPrisma.task.findFirst).not.toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockPrisma.acceptanceCriterion.update).not.toHaveBeenCalled();
+  });
+});
+
 // ---------- reportCriteriaSelfCheck ----------
 
 describe("reportCriteriaSelfCheck", () => {

@@ -1465,13 +1465,11 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         ideaUuid: ideaUuid || null,
         createdByUuid: auth.actorUuid,
       }));
-      const createdTasks = proposalUuid
-        ? await taskService.createProposalTaskBatch(taskInputs.map((params, i) => ({
-          ...params,
-          proposalUuid,
-          acceptanceCriteriaItems: normalizeAcceptanceCriteria(tasks[i].acceptanceCriteriaItems),
-        })))
-        : await Promise.all(taskInputs.map(params => taskService.createTask(params)));
+      // Tasks and their criteria are saved together: a failure saves none of the batch.
+      const createdTasks = await taskService.createTaskBatch(taskInputs.map((params, i) => ({
+        ...params,
+        acceptanceCriteriaItems: normalizeAcceptanceCriteria(tasks[i].acceptanceCriteriaItems),
+      })));
 
       const draftToTaskUuidMap: Record<string, string> = {};
       for (let i = 0; i < tasks.length; i++) {
@@ -1511,17 +1509,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           }
         }
 
-        if (!proposalUuid) {
-          try {
-            await taskService.createAcceptanceCriteria(realUuid, normalizeAcceptanceCriteria(task.acceptanceCriteriaItems));
-          } catch (error) {
-            warnings.push(`Task "${task.title}": failed to create acceptance criteria: ${error instanceof Error ? error.message : "unknown error"}`);
-          }
-        }
-
         // Inline references (Thread C): attach AFTER the task row exists so
         // targetUuid is the real DB-generated uuid — same post-insert sequencing
-        // as deps/AC above. Fail-soft — a bad ref is reported in referenceErrors,
+        // as the dependencies above. Fail-soft — a bad ref is reported in referenceErrors,
         // never aborts task creation.
         if (task.references && task.references.length > 0) {
           const refResult = await referenceArtifactService.createReferences(

@@ -18,7 +18,7 @@ import { DesignGateError, readableRefusal } from "@/services/design-plugins/desi
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { zArray } from "./schema-utils";
-import { MAX_CRITERIA_PER_WRITE } from "@/lib/acceptance-criteria";
+import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 
@@ -276,7 +276,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         criteria: zArray(z.object({
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           status: z.enum(["passed", "failed"]).describe("Verification result"),
-          evidence: z.string().optional().describe("Optional evidence/notes"),
+          evidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
         }), MAX_CRITERIA_PER_WRITE).describe("Criteria verification results (batch)"),
       }),
     },

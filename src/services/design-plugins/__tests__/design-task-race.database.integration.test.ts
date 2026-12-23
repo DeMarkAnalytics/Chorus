@@ -15,7 +15,7 @@ import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { approveProposal, closeProposal, deleteProposal, rejectProposal, revokeProposal } from "@/services/proposal.service";
 import { moveIdea } from "@/services/idea.service";
 import { createDocument } from "@/services/document.service";
-import { createProposalTaskBatch, createTask, createTaskInTx } from "@/services/task.service";
+import { createTaskBatch, createTask, createTaskInTx } from "@/services/task.service";
 import { countLockWaits, createWorld, mcpTools, overlapOnLock, type World } from "./design-database-kit";
 
 const url = process.env.RESEARCH_DATABASE_URL;
@@ -302,7 +302,7 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
       createdByUuid: w.person.actorUuid, expectedProposalStatus: "pending",
       acceptanceCriteriaItems: [{ description: "Task is complete" }],
     };
-    await expect(createProposalTaskBatch([
+    await expect(createTaskBatch([
       { ...linked, title: "Valid task" },
       { ...linked, title: "Invalid link", ideaUuid },
     ])).rejects.toMatchObject({ status: 400 });

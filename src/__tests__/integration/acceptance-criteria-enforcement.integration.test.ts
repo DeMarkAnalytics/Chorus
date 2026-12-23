@@ -65,6 +65,7 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockIsA
 // public.ts (createTask, getTaskByUuid, ...). One mock satisfies both.
 const mockTaskService = vi.hoisted(() => ({
   createTask: vi.fn(),
+  createTaskBatch: vi.fn(),
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
@@ -164,10 +165,12 @@ beforeEach(() => {
   // task.service AC fns are mocked here (real-task layer) — wire them to acStore
   // so cross-layer assertions stay meaningful. The real transactional behavior of
   // replaceAcceptanceCriteria is covered by its own unit test in task.service.test.ts.
-  mockTaskService.createAcceptanceCriteria.mockImplementation(async (taskUuid: string, items: { description: string; required: boolean }[]) => {
-    items.forEach((item, index) => acStore.push({ taskUuid, description: item.description, required: item.required, sortOrder: index }));
-    return [];
-  });
+  mockTaskService.createTaskBatch.mockImplementation(async (inputs: { title: string; acceptanceCriteriaItems: { description: string; required: boolean }[] }[]) =>
+    inputs.map((input, taskIndex) => {
+      const taskUuid = `task-${taskIndex + 1}`;
+      input.acceptanceCriteriaItems.forEach((item, index) => acStore.push({ taskUuid, description: item.description, required: item.required, sortOrder: index }));
+      return { uuid: taskUuid, title: input.title };
+    }));
   mockTaskService.replaceAcceptanceCriteria.mockImplementation(async (_companyUuid: string, taskUuid: string, items: { description: string; required?: boolean }[]) => {
     const normalized = normalizeAcceptanceCriteria(items);
     for (let i = acStore.length - 1; i >= 0; i--) {
@@ -201,17 +204,15 @@ describe("AC enforcement — cross-layer integration", () => {
 
   it("real-task layer: chorus_create_tasks rejects missing AC but persists rows for a non-empty set", async () => {
     // Missing AC → isError, no task created.
-    mockTaskService.createTask.mockResolvedValue({ uuid: "task-1", title: "x" });
     const bad = await toolHandlers["chorus_create_tasks"]({
       projectUuid: "project-1",
       tasks: [{ title: "No AC" }],
     });
     expect(isError(bad)).toBe(true);
-    expect(mockTaskService.createTask).not.toHaveBeenCalled();
+    expect(mockTaskService.createTaskBatch).not.toHaveBeenCalled();
     expect(acStore).toHaveLength(0);
 
     // Non-empty AC → task created and AC rows landed.
-    mockTaskService.createTask.mockResolvedValue({ uuid: "task-1", title: "Good" });
     const ok = await toolHandlers["chorus_create_tasks"]({
       projectUuid: "project-1",
       tasks: [{ title: "Good", acceptanceCriteriaItems: [{ description: "ships" }] }],
