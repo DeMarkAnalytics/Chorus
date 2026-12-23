@@ -14,7 +14,7 @@ The production builds at `18d46d64` emitted 1,073,964 B gzip for the project das
 
 The prop PNGs account for 2,660,536 B at DPR 1 and 8,595,286 B at DPR 2. The character PNGs total 1,067,429 B. The two manifests total 75,380 B uncompressed.
 
-The prop loader currently preloads both scales. A cold load requests 12,323,251 B of PNGs, exceeding the single-scale cap at either DPR. Loading only the selected scale would save 8,595,286 B at DPR 1 and 2,660,536 B at DPR 2. The loader needs to select frames by DPR and load the new scale if DPR changes. See the [DPR-aware furniture loader task](http://aluminum-falcon:8637/projects/f6945dee-bc31-4be5-96d7-d9d68237e6c5/tasks/0f594d1e-adfc-467c-8d94-bae8b4b26aab).
+The current loader preloads both scales. A cold load requests 12,323,251 B of PNGs at either DPR and 12,398,631 B including both manifests before compression. The PNG total exceeds both caps. The table above gives the size of each packaged scale with the shared character PNGs. The loader change that selects one scale based on the rendered scene is pending merge. See [Chorus PR #133](https://github.com/DeMarkAnalytics/Chorus/pull/133).
 
 ## Reproduce the byte measurements
 
