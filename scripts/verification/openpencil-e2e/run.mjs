@@ -243,6 +243,7 @@ async function runChecks(state) {
     const heading = await layer("Heading");
     await draw("set_image_fill", { id: await layer("Photo"), image_data: icon });
     const accent = (await draw("list_variables", { query: "Accent" })).variables[0];
+    await draw("add_comment", { node: heading, text: "Comments must not stop a save." });
     const recolor = async (color, text) => {
       await draw("set_fill", { id: card.id, color });
       await draw("set_text", { id: heading, text });
@@ -250,7 +251,7 @@ async function runChecks(state) {
 
     // The first save, before anyone else opens the document.
     const firstSave = await designTab("save", "--url", url);
-    check("save verifies an image fill, auto-sized text, a variant set, an instance and a variable", firstSave.code === 0, firstSave.detail);
+    check("save verifies an image fill, auto-sized text, a variant set, an instance, a variable and a comment", firstSave.code === 0, firstSave.detail);
 
     // Two accounts edit at once: the person draws with the mouse while the agent changes text.
     person = await personBrowser(state, url, cookie);

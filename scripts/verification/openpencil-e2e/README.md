@@ -49,7 +49,8 @@ The accounts' OpenPencil tokens last a day. After that, run `down` and `up` agai
 1. The designer stores its token only while it has `design:admin`, then works with `design:write`.
 2. The designer creates a design from a proposal, opens its tab, edits and saves. Then a person draws in
    the same document while the designer edits. `design-tab save` compares the saved file with the
-   agent's tab both times. The design has an image, a variant set, an instance and a variable.
+   agent's tab both times. The design has an image, a variant set, an instance, a variable
+   and a comment.
 3. The designer links one frame and the person links another with the picker. The preview in Chorus
    follows an edit that isn't saved yet.
 4. The designer makes a last edit and saves. Another agent submits straight away. The pin has that edit

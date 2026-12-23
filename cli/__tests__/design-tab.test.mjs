@@ -245,7 +245,8 @@ describe("download proof", () => {
 
   it("matches component properties that each export numbers again", () => {
     const button = (id, label = "Label") => file([
-      { ...frame, componentPropertyDefinitions: [{ id, name: label, type: "TEXT" }], variantPropSpecs: [{ propDefId: id, value: "On" }] },
+      { ...frame, componentPropertyDefinitions: [{ id, name: label, type: "TEXT" }], variantPropSpecs: [{ propDefId: id, value: "On" }],
+        pluginData: [{ pluginId: "open-pencil", key: "behaviour", value: JSON.stringify({ property: id }) }] },
       { ...frame, id: "3:6", componentPropertyReferences: [{ propertyId: id, field: "TEXT" }], componentPropertyAssignments: { [id]: "Pay" } },
     ]);
     expect(difference(button("0:2"), button("0:3"))).toBeNull();
@@ -275,6 +276,10 @@ describe("download proof", () => {
     const saved = file([{ ...frame, derivedTextHeight: 10, pluginData: own("AUTO") }]);
     expect(difference(file([{ ...frame, derivedTextHeight: 12, pluginData: [] }]), saved)).toBeNull();
     expect(difference(file([{ ...frame, pluginData: own("RTL") }]), saved)).toBe("pluginData of layer 3:5");
+    // Cloud keeps comments itself, so its files never have them.
+    const comments = [{ pluginId: "open-pencil", key: "comments", value: "[]" }];
+    expect(difference(file([{ ...frame, pluginData: comments }]), saved)).toBeNull();
+    expect(difference(file([{ ...frame, pluginData: [{ ...comments[0], pluginId: "other" }] }]), saved)).toBe("pluginData of layer 3:5");
   });
 
   it("matches layers inside an instance by position, since the file gives them new IDs", async () => {

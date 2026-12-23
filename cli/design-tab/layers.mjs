@@ -35,6 +35,13 @@ export function layers(graph) {
     if (!value || typeof value !== "object") return value;
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [renamed(key), renamed(item)]));
   };
+  // OpenPencil's own entries. Cloud saves leave comments out and an exported copy keeps them, and
+  // only a tab that loaded a file writes "AUTO" for a default.
+  const ownData = entry => {
+    if (entry.pluginId !== "open-pencil") return entry;
+    if (entry.key === "comments" || entry.value === "AUTO") return null;
+    try { return { ...entry, value: renamed(JSON.parse(entry.value)) }; } catch { return entry; }
+  };
   const list = [...nodes.values()].map(node => {
     const layer = { ...node, id: named(node.id), parentId: named(node.parentId), childIds: node.childIds?.map(named) };
     for (const key of PROPERTY_FIELDS) if (key in layer) layer[key] = renamed(layer[key]);
@@ -45,8 +52,7 @@ export function layers(graph) {
       layer.background = { backgroundColor, backgroundPaints };
     }
     if (node.id === graph.rootId) layer.colorSpace = graph.documentColorSpace;
-    // OpenPencil's own entries. A tab that loaded a file writes default markers that others don't.
-    layer.pluginData = node.pluginData?.filter(entry => entry.pluginId !== "open-pencil" || entry.value !== "AUTO");
+    layer.pluginData = node.pluginData?.map(ownData).filter(Boolean);
     return layer;
   });
   return [...list, ...graph.variables.values(), ...graph.variableCollections.values(), ...[...graph.images.keys()].map(image)];
