@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved, checkAcceptanceCriteriaGate } from "@/services/task.service";
+import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved, checkAcceptanceCriteriaGate, DESIGN_TASK_STAYS_FINISHED_MESSAGE } from "@/services/task.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
@@ -21,7 +21,9 @@ const columnToStatusMap: Record<string, string> = {
 export async function moveTaskToColumnAction(
   taskUuid: string,
   columnId: string,
-  projectUuid: string
+  projectUuid: string,
+  /** The status the caller shows. The move is refused if the task has left it. */
+  expectedStatus?: string
 ) {
   const auth = await getServerAuthContext();
   if (!auth) {
@@ -35,6 +37,10 @@ export async function moveTaskToColumnAction(
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);
     if (!task) {
       return { success: false, error: "Task not found" };
+    }
+
+    if (expectedStatus !== undefined && task.status !== expectedStatus) {
+      return { success: false, error: "Task status changed", reason: "statusChanged" as const };
     }
 
     // Get the new status from the column
@@ -71,7 +77,13 @@ export async function moveTaskToColumnAction(
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
-    if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
+    if (error instanceof ApiError && error.code === "CONFLICT") {
+      return { success: false, error: "Failed to move task", reason: "statusChanged" as const };
+    }
+    if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") {
+      if (error.message !== DESIGN_TASK_STAYS_FINISHED_MESSAGE) return { success: false, error: error.message };
+      return { success: false, error: error.message, reason: "designTaskStaysFinished" as const };
+    }
     logger.error({ err: error }, "Failed to move task");
     return { success: false, error: "Failed to move task" };
   }

@@ -668,6 +668,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         projectUuid={projectUuid}
         currentUserUuid={currentUserUuid}
         onClose={onPanelClose}
+        onReopenRefused={() => { currentRefetch.current?.(); }}
         urlTab={selectedTab}
         onTabChange={onTabChange}
       />

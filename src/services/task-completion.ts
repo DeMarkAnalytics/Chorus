@@ -1,4 +1,20 @@
+// Client components import this file, so keep it free of server-only modules.
 export const FINISHED_TASK_STATUSES = ["done", "closed"];
+
+// Task status transition rules (ARCHITECTURE.md §7.2)
+export const TASK_STATUS_TRANSITIONS: Record<string, string[]> = {
+  open: ["assigned", "closed"],
+  assigned: ["open", "in_progress", "closed"],
+  in_progress: ["to_verify", "closed"],
+  to_verify: ["done", "in_progress", "closed"],
+  done: ["closed"],
+  closed: [],
+};
+
+/** A finished task can be reopened unless its status is terminal. */
+export function canReopenTask(status: string): boolean {
+  return FINISHED_TASK_STATUSES.includes(status) && (TASK_STATUS_TRANSITIONS[status]?.length ?? 0) > 0;
+}
 
 export function completionPatch(previous: string, next: string): { completedAt?: Date | null } {
   const wasFinished = FINISHED_TASK_STATUSES.includes(previous);

@@ -219,6 +219,7 @@ function IdeaDetailPanelContent({
   const [loadedTaskSource, setLoadedTaskSource] = useState<ProposalData[] | null>(null);
   const proposalRequestRef = useRef(0);
   const taskRequestRef = useRef(0);
+  const selectedTaskRequestRef = useRef(0);
 
   // Tab state
   const [activeTab, setActiveTab] = useState<TabId>("overview");
@@ -280,6 +281,7 @@ function IdeaDetailPanelContent({
   // Child panel state — only one secondary panel at a time
   const [selectedTaskUuid, setSelectedTaskUuid] = useState<string | null>(null);
   const [selectedTask, setSelectedTask] = useState<TaskForPanel | null>(null);
+  const [taskReloadKey, setTaskReloadKey] = useState(0);
   const [selectedDoc, setSelectedDoc] = useState<{ title: string; type: string; content: string } | null>(null);
 
   const openTask = useCallback((taskUuid: string) => {
@@ -514,18 +516,19 @@ function IdeaDetailPanelContent({
 
   // Fetch task when selected from any tab view
   const fetchSelectedTask = useCallback(() => {
+    const request = ++selectedTaskRequestRef.current;
     if (!selectedTaskUuid) {
       setSelectedTask(null);
       return;
     }
     getTaskAction(selectedTaskUuid).then((result) => {
-      if (result.success) setSelectedTask(result.data);
+      if (result.success && request === selectedTaskRequestRef.current) setSelectedTask(result.data);
     }).catch((e) => clientLogger.error("Failed to load task details:", e));
   }, [selectedTaskUuid]);
 
   useEffect(() => {
     fetchSelectedTask();
-  }, [fetchSelectedTask]);
+  }, [fetchSelectedTask, taskReloadKey]);
 
   // Re-fetch selected task on SSE task events (status changes, AC updates, etc.)
   useRealtimeEntityTypeEvent("task", fetchSelectedTask);
@@ -1183,6 +1186,7 @@ function IdeaDetailPanelContent({
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           mode={isWideScreen ? "sidebyside" : "overlay"}
+          onReopenRefused={() => setTaskReloadKey((key) => key + 1)}
           onClose={() => {
             setSelectedTaskUuid(null);
             setSelectedTask(null);

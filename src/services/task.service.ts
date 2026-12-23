@@ -3,7 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, TransactionClient } from "@/lib/prisma";
-import { completionPatch, FINISHED_TASK_STATUSES } from "./task-completion";
+import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
@@ -154,15 +154,7 @@ export interface TaskResponse {
   updatedAt: string;
 }
 
-// Task status transition rules (ARCHITECTURE.md §7.2)
-export const TASK_STATUS_TRANSITIONS: Record<string, string[]> = {
-  open: ["assigned", "closed"],
-  assigned: ["open", "in_progress", "closed"],
-  in_progress: ["to_verify", "closed"],
-  to_verify: ["done", "in_progress", "closed"],
-  done: ["closed"],
-  closed: [],
-};
+export { TASK_STATUS_TRANSITIONS };
 
 // Validate whether a status transition is valid
 export function isValidTaskStatusTransition(from: string, to: string): boolean {
@@ -790,6 +782,7 @@ export const TASK_IDEA_LINK_CROSS_PROJECT_MESSAGE = "Idea must be in the same pr
 export const TASK_IDEA_LINK_CONTAINER_MESSAGE = "Theme ideas cannot have tasks; link a child idea";
 export const DESIGN_TASK_LINK_MESSAGE = "A design task belongs to a proposal (proposalUuid) and cannot link to an idea directly";
 export const DESIGN_TASK_UNAPPROVED_MESSAGE = "This is a design task, so it can be verified only once its proposal is approved";
+export const DESIGN_TASK_STAYS_FINISHED_MESSAGE = "This design task stays finished because its proposal is closed or deleted";
 export const DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE = "This proposal is closed, so it cannot get a new design task";
 
 /** A design task needs a proposal and never takes a direct Idea link, which would count it as progress on the Idea. */
@@ -1022,7 +1015,7 @@ export async function updateTask(
         }
         // Like creating one. This also stops a page that has not shown the close yet.
         if (reopens && (!proposal || proposal.status === "closed")) {
-          throw new ApiError("INVALID_STATUS_TRANSITION", "This design task stays finished because its proposal is closed or deleted", 400);
+          throw new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_STAYS_FINISHED_MESSAGE, 400);
         }
       }
       if (current) previous = { projectUuid: anchor.projectUuid, status: current.status };
