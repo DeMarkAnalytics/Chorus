@@ -23,7 +23,8 @@ export interface ProviderContext {
 
 export interface SnapshotArtifacts {
   source?: { revision: string; savedAt: Date | null };
-  image?: { mime: "image/png" | "image/svg+xml"; bytes: Buffer };
+  // `reduced` is true when the provider stored the image smaller than the design, to fit a size limit.
+  image?: { mime: "image/png" | "image/svg+xml"; bytes: Buffer; reduced?: boolean };
   tokens?: unknown;
   code?: { lang: string; text: string };
 }

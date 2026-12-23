@@ -8,7 +8,7 @@ vi.mock("@/services/project-access.service", async () => (await import("@/servic
 vi.mock("@/services/activity.service", () => ({ createActivity: vi.fn(async () => ({})) }));
 
 import { memoryPrisma } from "@/services/design-plugins/__tests__/memory-prisma";
-import { access, agent, fakeProvider, PROJECT, readOnlyAgent, resetWorld, seedLink, user } from "@/services/design-plugins/__tests__/design-test-kit";
+import { access, agent, customProvider, fakeProvider, PROJECT, readOnlyAgent, resetWorld, seedLink, user } from "@/services/design-plugins/__tests__/design-test-kit";
 import { GET as listLinks, POST as postLink } from "../links/route";
 import { POST as postCreate } from "../links/create/route";
 import { DELETE as deleteLink } from "../links/[uuid]/route";
@@ -154,7 +154,6 @@ describe("link routes", () => {
     const created = await postCreate(req("/api/design/links/create", "POST", { proposalUuid: "p1", providerId: "fake", title: "Checkout" }), noCtx);
     expect(created.status).toBe(201);
     expect((await created.json()).data.link).toMatchObject({ title: "Checkout", externalId: "fake-file-1" });
-    const { customProvider } = await import("@/services/design-plugins/__tests__/design-test-kit");
     customProvider({ capabilities: { ...fakeProvider().capabilities, create: false } });
     const refused = await postCreate(req("/api/design/links/create", "POST", { proposalUuid: "p1", providerId: "fake", title: "Checkout" }), noCtx);
     expect(refused.status).toBe(422);
@@ -190,6 +189,28 @@ describe("link routes", () => {
     expect(agent.permissions).not.toContain("proposal:write");
     as(agent);
     expect((await postSnapshot(req("/x", "POST"), withId(link.uuid))).status).toBe(201);
+  });
+});
+
+describe("reduced images in REST results", () => {
+  it("says so in the refresh, list and detail results for a reduced image, and not for a normal one", async () => {
+    const link = seedLink();
+    const admin = { ...user, workspaceAdmin: true };
+    await setOwnCredential(admin, "fake", { token: "test", scope: "write" });
+    const refresh = async () => (await (await postSnapshot(req(`/api/design/links/${link.uuid}/snapshot`, "POST"), withId(link.uuid))).json()).data.snapshot;
+    const listed = async () => (await (await listLinks(req("/api/design/links?proposalUuid=p1"), noCtx)).json()).data.links[0];
+    const detail = async (uuid: string) => (await (await getSnapshot(req(`/api/design/snapshots/${uuid}`), withId(uuid))).json()).data.snapshot;
+
+    const normal = await refresh();
+    expect(normal).toMatchObject({ imageMime: "image/png", imageReduced: false });
+    expect((await listed()).latestSnapshot).toMatchObject({ uuid: normal.uuid, imageReduced: false });
+    expect(await detail(normal.uuid)).toMatchObject({ imageReduced: false });
+
+    customProvider({ snapshot: async () => ({ image: { mime: "image/png", bytes: PNG, reduced: true } }) });
+    const reduced = await refresh();
+    expect(reduced).toMatchObject({ imageMime: "image/png", imageReduced: true });
+    expect((await listed()).latestSnapshot).toMatchObject({ uuid: reduced.uuid, imageReduced: true });
+    expect(await detail(reduced.uuid)).toMatchObject({ imageReduced: true });
   });
 });
 

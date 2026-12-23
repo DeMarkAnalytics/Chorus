@@ -198,6 +198,57 @@ describe("captured design version", () => {
   );
 });
 
+describe("reduced images", () => {
+  const image = (reduced?: unknown) => ({ image: { mime: "image/png", bytes: PNG, reduced } }) as SnapshotArtifacts;
+
+  it("marks a manual and a pinned snapshot whose image the provider stored smaller, in the row and every result", async () => {
+    customProvider({ snapshot: async () => image(true) });
+    const link = seedLink();
+    const refresh = await refreshLink(auth(user), link.uuid);
+    expect(refresh).toMatchObject({ ok: true, snapshot: { imageReduced: true, imageMime: "image/png" } });
+    expect(await pinForProposal("p1", "proposal_approve")).toEqual({ pinned: 1, failed: 0 });
+    const rows = memoryPrisma.designSnapshot.all();
+    expect(rows.map(row => [row.trigger, row.imageReduced])).toEqual([["manual", true], ["proposal_approve", true]]);
+    expect(await getSnapshot(auth(readOnlyAgent), rows[0].uuid)).toMatchObject({ imageReduced: true });
+    const { latest, pinned } = await snapshotSummariesFor([link.uuid]);
+    expect(latest.get(link.uuid)).toMatchObject({ trigger: "proposal_approve", imageReduced: true });
+    expect(pinned.get(link.uuid)).toMatchObject({ pinned: true, imageReduced: true });
+  });
+
+  // Only `true` from the provider counts; anything else is a normal image.
+  it.each([[false], [undefined], ["yes"], [1]])("does not mark an image the provider reports as %o", async (reduced) => {
+    customProvider({ snapshot: async () => image(reduced) });
+    const link = seedLink();
+    expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: true, snapshot: { imageReduced: false, imageMime: "image/png" } });
+    expect(memoryPrisma.designSnapshot.all()[0].imageReduced).toBeUndefined();
+    expect((await snapshotSummariesFor([link.uuid])).latest.get(link.uuid)).toMatchObject({ imageReduced: false });
+  });
+
+  it("does not mark the fake provider's image, a snapshot without an image, or a failed one", async () => {
+    const fake = fakeProvider();
+    const link = seedLink();
+    expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: true, snapshot: { imageReduced: false, imageMime: "image/png" } });
+    customProvider({ snapshot: async () => ({ tokens: {} }) });
+    expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: true, snapshot: { imageReduced: false, imageUrl: null } });
+    registerDesignProvider(fake);
+    fake.setFailureMode("timeout");
+    expect(await refreshLink(auth(user), link.uuid)).toMatchObject({ ok: false, code: "timeout" });
+    expect((await snapshotSummariesFor([link.uuid])).latest.get(link.uuid)).toMatchObject({ error: expect.stringMatching(/^timeout: /), imageReduced: false });
+  });
+
+  it("marks only the reduced frames of a batch", async () => {
+    const capture = vi.fn(async () => ({
+      read: async (index: number) => ({ ok: true as const, artifacts: image(index === 1 ? true : undefined) }),
+      dispose: async () => {},
+    }));
+    customProvider({ snapshotBatch: { groupKey: ref => ref.externalId.split("/")[0], capture } });
+    for (let i = 0; i < 3; i++) seedLink({ externalId: `doc/1:${i}`, kind: "frame", createdByUuid: "user-1" });
+    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 3, failed: 0 });
+    expect(capture).toHaveBeenCalledOnce();
+    expect(memoryPrisma.designSnapshot.all().map(row => row.imageReduced === true)).toEqual([false, true, false]);
+  });
+});
+
 describe("snapshot reads", () => {
   const withImage = () => {
     const link = seedLink();

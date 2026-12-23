@@ -291,6 +291,23 @@ describe("tools against the fake provider with the calling agent's credential", 
     expect(unknown.body.snapshot).toMatchObject({ sourceSavedAt: null, saveTimeLabel: "Save time unknown" });
   });
 
+  it("says in the snapshot and list results when an image was stored at reduced size, and only then", async () => {
+    const { call } = tools();
+    const linkUuid = seedLink().uuid;
+    const listed = async () => (await call("chorus_design_list_links", { proposalUuid: "p1", page: 1, pageSize: 20 })).body.links[0];
+    const normal = await call("chorus_design_snapshot", { linkUuid });
+    expect(normal.body.snapshot).toMatchObject({ imageMime: "image/png", imageReduced: false });
+    expect((await listed()).latestSnapshot).toMatchObject({ imageReduced: false });
+
+    customProvider({ snapshot: async () => ({ image: { mime: "image/png", bytes: Buffer.from("png"), reduced: true } }) });
+    const reduced = await call("chorus_design_snapshot", { linkUuid });
+    expect(reduced.body.snapshot).toMatchObject({ imageMime: "image/png", imageReduced: true });
+    memoryPrisma.designSnapshot.seed({ linkUuid, trigger: "proposal_approve", pinned: true, imageMime: "image/png", imageReduced: true, image: Buffer.from("png"), createdByUuid: "u" });
+    const link = await listed();
+    expect(link.latestSnapshot).toMatchObject({ imageReduced: true });
+    expect(link.pinnedSnapshot).toMatchObject({ trigger: "proposal_approve", imageReduced: true });
+  });
+
   it("chorus_design_open_session returns the editor URL and the agentConnection hint", async () => {
     const { body } = await tools().call("chorus_design_open_session", { linkUuid: seedLink().uuid });
     expect(body).toMatchObject({

@@ -1521,6 +1521,7 @@ model DesignSnapshot {
   sourceSavedAt  DateTime?
   imageMime     String?
   image         Bytes? // cap 5 MB
+  imageReduced  Boolean    @default(false) // the image is smaller than the design, to fit a size limit
   tokens        Json? // cap 1 MB serialized
   code          String? // cap 1 MB
   error         String? // set when the provider failed; artifacts null

@@ -2425,6 +2425,8 @@ Without a usable credential, `chorus_design_link`, `chorus_design_create`, `chor
 
 Snapshot metadata includes `sourceRevision`, `sourceSavedAt` (ISO time or `null`) and `saveTimeLabel`. When the provider omits the save time, the label reads “Save time unknown”. `createdAt` records the snapshot capture time.
 
+Snapshot metadata also includes `imageReduced`. It is `true` when the design was over a size limit and the provider stored a smaller image of the whole design, and `false` otherwise. The same field is in the REST results (`GET /api/design/links`, `POST /api/design/links/[uuid]/snapshot` and `GET /api/design/snapshots/[uuid]`), and the design card shows a note under a reduced image. Open the design itself when you need full detail.
+
 To edit the canvas, connect to the design tool's own MCP server. The provider's `agentConnection` hint contains `{ serverName, transport, url | command, auth, credential?, preconditions?, setup?, docsUrl? }` or is `null` when the provider has none. The hint is built from the workspace config and never contains a credential.
 
 | Tool | Input | Result |
@@ -2435,7 +2437,7 @@ To edit the canvas, connect to the design tool's own MCP server. The provider's 
 | `chorus_design_link` | `providerId`, `urlOrId`, `proposalUuid` and/or `documentUuid` | `{ ok, link }`. Linking the same asset twice returns the existing link. |
 | `chorus_design_create` | `providerId`, `title`, `proposalUuid` and/or `documentUuid` | `{ ok, link }` for a new file the provider created. `unsupported` when the provider cannot create files. |
 | `chorus_design_unlink` | `linkUuid` | `{ ok, uuid }`. Removes the link and its snapshots; the file in the design tool is untouched. |
-| `chorus_design_snapshot` | `linkUuid` | `{ ok, snapshot }`: a new unpinned manual snapshot (metadata and `imageUrl`). An OpenPencil page or frame larger than 8192 × 8192 pixels, or over 5 MiB as a PNG, is stored as a smaller image of the whole design. |
+| `chorus_design_snapshot` | `linkUuid` | `{ ok, snapshot }`: a new unpinned manual snapshot (metadata and `imageUrl`). An OpenPencil page or frame larger than 8192 × 8192 pixels, or over 5 MiB as a PNG, is stored as a smaller image of the whole design, and the snapshot has `imageReduced: true`. |
 | `chorus_design_open_session` | `linkUuid` | `{ ok, editorUrl, embedUrl, embedAvailable, embedPending, embedReason, agentConnection }`. Agents always receive `embedUrl: null`, even when `embedAvailable` is true. Only people with `design:read` and project access can fetch a live preview. |
 
 ## Test Records
