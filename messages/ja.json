@@ -175,6 +175,13 @@
       "editTitle": "スケジュールを編集",
       "createTitle": "スケジュールを作成",
       "description": "このテンプレートからタスクを作成して割り当てる時刻を設定します。",
+      "tabs": {
+        "label": "スケジュールフォームのセクション",
+        "overview": "概要",
+        "calendar": "カレンダー",
+        "cron": "Cron スケジュール",
+        "needsAttention": "要確認"
+      },
       "name": "スケジュール名",
       "project": "プロジェクト",
       "chooseProject": "プロジェクトを選択",
@@ -187,10 +194,14 @@
       "cron": "Cron 式",
       "cronExample": "0 6,15 * * *",
       "when": "実行タイミング",
-      "advanced": "cron で編集",
       "notRepresentable": "この式はビルダーで表示できないため、cron テキストで編集してください。",
-      "builderNeedsValidCron": "ビルダーに戻すには有効な cron 式を入力してください。",
+      "builderPaused": "有効な cron 式を入力すると、ビルダーを再び使えます。",
       "customSummary": "カスタムスケジュール",
+      "summaryProblem": {
+        "cron": "スケジュールが未入力か、無効です。",
+        "timezone": "タイムゾーンが未入力か、無効です。",
+        "refused": "サーバーがこのスケジュールを拒否しました。"
+      },
       "timezone": "タイムゾーン",
       "timezoneExample": "America/Phoenix",
       "nextRuns": "次回の実行（5 件）",

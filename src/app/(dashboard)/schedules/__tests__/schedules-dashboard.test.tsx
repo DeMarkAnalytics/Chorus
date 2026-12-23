@@ -117,10 +117,8 @@ async function selectOption(combobox: HTMLElement, option: string) {
   fireEvent.click(await screen.findByRole("option", { name: option }));
 }
 
-/** New schedules open in the builder; switch to typed cron. */
-function switchToCron(form: ReturnType<typeof within>) {
-  expect(form.getByRole("radio", { name: en.schedules.builder.presets.week })).toBeChecked();
-  fireEvent.click(form.getByRole("switch", { name: en.schedules.editor.advanced }));
+function openTab(form: ReturnType<typeof within>, tab: "overview" | "calendar" | "cron") {
+  fireEvent.mouseDown(form.getByRole("tab", { name: new RegExp(`^${en.schedules.editor.tabs[tab]}`) }), { button: 0 });
 }
 
 async function startDelete() {
@@ -233,10 +231,11 @@ describe("Schedules dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const dialog = screen.getByRole("dialog", { name: en.schedules.editor.createTitle });
     const form = within(dialog);
-    switchToCron(form);
+    openTab(form, "cron");
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: report.timezone } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: report.cron } });
 
+    openTab(form, "calendar");
     const preview = await form.findByRole("list", { name: en.schedules.editor.nextRuns });
     expect(within(preview).getAllByRole("listitem")).toHaveLength(5);
     expect([...preview.querySelectorAll("time")].map((time) => time.dateTime)).toEqual(upcoming);
@@ -246,6 +245,7 @@ describe("Schedules dashboard", () => {
       body: JSON.stringify({ cron: report.cron, timezone: report.timezone }),
     }));
 
+    openTab(form, "overview");
     await selectOption(form.getByRole("combobox", { name: en.schedules.editor.project }), project.name);
     const assignee = form.getByRole("combobox", { name: en.schedules.editor.assignee });
     await waitFor(() => expect(assignee).toBeEnabled());
@@ -263,10 +263,11 @@ describe("Schedules dashboard", () => {
     await screen.findByRole("row", { name: /Daily report/ });
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const form = within(screen.getByRole("dialog", { name: en.schedules.editor.createTitle }));
-    switchToCron(form);
+    openTab(form, "cron");
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "Asia/Tokyo" } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 9 * * *" } });
 
+    openTab(form, "calendar");
     const calendar = await form.findByRole("region", { name: en.schedules.calendar.label });
     const times = () => [...calendar.querySelectorAll("time")];
     expect(times()).toHaveLength(23);
@@ -299,12 +300,13 @@ describe("Schedules dashboard", () => {
     await screen.findByRole("row", { name: /Daily report/ });
     fireEvent.click(screen.getByRole("button", { name: en.schedules.create }));
     const form = within(screen.getByRole("dialog", { name: en.schedules.editor.createTitle }));
-    switchToCron(form);
+    openTab(form, "cron");
     fireEvent.change(form.getByLabelText(en.schedules.editor.timezone), { target: { value: "UTC" } });
     fireEvent.change(form.getByLabelText(en.schedules.editor.cron), { target: { value: "0 0 31 2 *" } });
 
     // The form rejects it before asking the server, with the same rule save uses.
     expect(await form.findByRole("alert")).toHaveTextContent(/never runs/);
+    openTab(form, "calendar");
     expect(form.queryByRole("region", { name: en.schedules.calendar.label })).not.toBeInTheDocument();
     expect(request).not.toHaveBeenCalledWith("/api/schedules/preview", expect.anything());
 
@@ -320,6 +322,7 @@ describe("Schedules dashboard", () => {
     fireEvent.keyDown(actions, { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("menuitem", { name: en.schedules.edit }));
     const dialog = await screen.findByRole("dialog", { name: en.schedules.editor.editTitle });
+    openTab(within(dialog), "cron");
     expect(within(dialog).getByRole("radio", { name: en.schedules.builder.presets.day })).toBeChecked();
     const save = within(dialog).getByRole("button", { name: en.common.save });
     await waitFor(() => expect(save).toBeEnabled());
