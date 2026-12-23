@@ -187,13 +187,16 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       const view = sceneView();
       const dpr = deviceDpr();
       dprRef.current = dpr;
-      const w = Math.round(view.width * dpr);
-      const h = Math.round(view.height * dpr);
+      // At least one device pixel each way: a canvas with none cannot be drawn from.
+      const w = Math.max(1, Math.round(view.width * dpr));
+      const h = Math.max(1, Math.round(view.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
-        canvas.style.height = `${view.height}px`;
       }
+      // Set apart from the backing size: below DPR 1 a new height can round to the same number of device pixels.
+      const cssHeight = `${view.height}px`;
+      if (canvas.style.height !== cssHeight) canvas.style.height = cssHeight;
       // Centred in a taller box, on a whole pixel so the scene stays sharp.
       const top = `${Math.max(0, Math.floor((heightRef.current - view.height) / 2))}px`;
       if (canvas.style.top !== top) canvas.style.top = top;

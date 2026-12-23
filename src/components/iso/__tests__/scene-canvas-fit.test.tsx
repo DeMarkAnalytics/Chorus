@@ -211,6 +211,22 @@ describe("SceneCanvas height fit", () => {
     expect(onAgentsSelect).not.toHaveBeenCalled();
   });
 
+  it("keeps the canvas's CSS height in step when a new height rounds to the same backing size", () => {
+    // Zoomed out to DPR 0.5, 101 and 102 CSS px both round to 51 device px.
+    vi.stubGlobal("devicePixelRatio", 0.5);
+    box.height = 101;
+    render(<SceneCanvas countText="" labels={labels} agents={roster} fill />);
+    tick();
+    expect(fit(101).height).toBe(101);
+    expect(canvas().height).toBe(51);
+    expect(canvas().style.height).toBe("101px");
+    box.height = 102;
+    resize();
+    tick();
+    expect(canvas().height).toBe(51);
+    expect(canvas().style.height).toBe("102px");
+  });
+
   it("does not resize the box inside the resize observer's callback: the next frame does", () => {
     render(<SceneCanvas countText="" labels={labels} agents={roster} />);
     tick();
