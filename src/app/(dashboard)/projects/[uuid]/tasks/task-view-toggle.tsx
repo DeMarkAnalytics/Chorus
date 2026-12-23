@@ -468,7 +468,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
       )}
 
       {/* Create Task Panel */}
-      {showCreatePanel && !selectedTask && (
+      {showCreatePanel && !selectedTaskUuid && (
         <TaskDetailPanel
           task={null}
           projectUuid={projectUuid}

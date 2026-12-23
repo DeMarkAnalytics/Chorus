@@ -183,6 +183,34 @@ describe("a task outside the list's 1,000 rows", () => {
     expect(mocks.fetchBoard).not.toHaveBeenCalled();
   });
 
+  it("opens from a link on a narrow screen, where the board gives way to the list", async () => {
+    mocks.isMobile = true;
+    startAt("?panel=hidden");
+    render(view([]));
+    await userEvent.click(await reopenButton());
+    expect(mocks.move).toHaveBeenCalledExactlyOnceWith("hidden", "todo", "p", "done");
+    expect(mocks.fetchBoard).not.toHaveBeenCalled();
+  });
+
+  it("does not open from a link on a narrow screen when the read is refused", async () => {
+    mocks.isMobile = true;
+    mocks.lookup.mockResolvedValue(refused(404));
+    startAt("?panel=hidden");
+    render(view([]));
+    await waitFor(() => expect(window.location.search).toBe(""));
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+  });
+
+  it("gives way to a task selected while the New Task panel is open", async () => {
+    render(view(firstThousand));
+    await userEvent.click(screen.getByRole("button", { name: "New Task" }));
+    expect(screen.getByRole("button", { name: "Create" })).toBeTruthy();
+
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=hidden"); });
+    await reopenButton();
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+  });
+
   it.each([
     ["the viewer is signed out", refused(401)],
     ["the viewer may not access it", refused(403)],

@@ -246,7 +246,6 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     ? taskDetail.task : selectedListTask;
   const selectedTask = boardSelectedTask
     ?? (lastKnownTask && taskMatchesScope(lastKnownTask, taskScope) ? lastKnownTask : null);
-  const selectedFallbackUuid = lastKnownTask?.uuid ?? selectedTaskUuid;
 
   // A selected task absent from the board may have aged out, moved, or been deleted.
   // Validate it directly before relying on its cached details. With more than 1,000
@@ -256,7 +255,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       setTaskDetail({ projectUuid, task: boardSelectedTask });
       return;
     }
-    if (!selectedFallbackUuid) return;
+    if (!selectedTaskUuid) return;
     const controller = new AbortController();
 
     function closeSelection() {
@@ -281,11 +280,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       }
     }
 
-    validateSelection(selectedFallbackUuid).catch((error) => {
+    validateSelection(selectedTaskUuid).catch((error) => {
       if (!controller.signal.aborted) clientLogger.error("Failed to validate selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [boardSelectedTask, selectedFallbackUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onPanelClose]);
+  }, [boardSelectedTask, selectedTaskUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onPanelClose]);
 
   const getTasksForColumn = (statuses: string[]) => {
     return tasks.filter((task) => statuses.includes(task.status));
