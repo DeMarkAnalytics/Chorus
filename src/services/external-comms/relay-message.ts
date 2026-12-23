@@ -25,13 +25,14 @@ export function relayMessage(
 
 /** The text of one mention DM. Over the limit, it is shortened and links to the full post. */
 export function relayText(
-  { markdown, isShortVersion, limit, url, reminder, wrap = body => body }: {
+  { markdown: source, isShortVersion, limit, url, reminder, wrap = body => body }: {
     markdown: string; isShortVersion: boolean; limit: number; url?: string; reminder?: string; wrap?: (body: string) => string;
   },
 ): string {
+  const { markdown } = linkLargeTables(source, url);
   const fullPost = url ? "<" + escapeSlack(url) + "|Read the full post in Chorus>" : "The full post is in Chorus.";
   const render = (part: string, partial: boolean) => wrap(
-    [slackText(linkLargeTables(part, url).markdown), partial && fullPost, reminder].filter(Boolean).join("\n\n"));
+    [slackText(part), partial && fullPost, reminder].filter(Boolean).join("\n\n"));
   const whole = render(markdown, isShortVersion);
   if (visibleLength(markdown) <= limit && whole.length <= SLACK_TEXT_LIMIT) return whole;
   return render(shortenMarkdown(markdown, part =>

@@ -31,9 +31,9 @@ const TOO_LONG_ADVICE = "Nothing was saved or changed. Add `slackText`, a short 
 
 /** Measures the Slack version of a post, and refuses one that is over the limit. */
 function checkPost({ content, slackText }: RelayPost, advice = TOO_LONG_ADVICE): SlackPostInfo {
-  const markdown = slackText ?? content;
+  const { markdown, changes } = linkLargeTables(slackText ?? content);
   const limit = slackSettings().maxMessageLength;
-  return { length: requireSlackLength(markdown, limit, advice), limit, changes: linkLargeTables(markdown).changes };
+  return { length: requireSlackLength(markdown, limit, advice), limit, changes };
 }
 
 type RelayAuthor = Omit<RelayComment, "commentUuid" | "replyToCommentUuid">;

@@ -127,6 +127,13 @@ describe("chorus_add_comment", () => {
     expect((await relay())[0]).toMatch(/Table with 21 columns: <https:\/\/chorus\.test\/projects\/[^|]+\|open in Chorus>/);
   });
 
+  it("measures a post without the table it replaces", async () => {
+    const rows = Array.from({ length: 150 }, (_, index) => `| row ${index} | some text |`);
+    const result = await comment({ content: `${mention} See:\n\n| a | b |\n| --- | --- |\n${rows.join("\n")}` });
+    expect(JSON.parse(result.text).slack).toMatchObject({ queued: true, changes: ["Table with 151 rows replaced with a link"] });
+    expect((await relay())[0]).toContain("Table with 151 rows: <https://chorus.test/");
+  });
+
   it("follows a changed limit without a restart, and shortens what was already queued", async () => {
     const paragraph = "word ".repeat(110).trim();
     await comment({ content: `${mention} ${paragraph}\n\n${paragraph}` });
