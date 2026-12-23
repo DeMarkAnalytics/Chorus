@@ -8,7 +8,7 @@ import type { AuthContext } from "@/types/auth";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
-import { EditConflictError, isLoadedText } from "@/services/edit-conflict-error";
+import { assertLoaded } from "@/services/edit-conflict-error";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import * as documentService from "@/services/document.service";
@@ -746,10 +746,8 @@ export async function updateIdea(
     const [stored] = await tx.$queryRaw<{ title: string; content: string | null }[]>`SELECT "title", "content" FROM "Idea"
       WHERE "uuid" = ${uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
     if (stored) {
-      if (data.title !== undefined && loaded.title !== undefined && stored.title !== loaded.title) throw new EditConflictError("Idea");
-      if (data.content !== undefined && loaded.content !== undefined && !isLoadedText(stored.content, loaded.content)) {
-        throw new EditConflictError("Idea");
-      }
+      assertLoaded("Idea", data.title, loaded.title, stored.title);
+      assertLoaded("Idea", data.content, loaded.content, stored.content);
       // Mentions are compared with the text that this save replaces.
       oldContent = stored.content;
     }

@@ -39,7 +39,7 @@ import { MoveIdeaDialog } from "./move-idea-dialog";
 import { SetParentDialog } from "./set-parent-dialog";
 import { NewIdeaDialog } from "../new-idea-dialog";
 import { deleteIdeaAction, updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
-import { changedText, isChangedSinceLoaded } from "@/lib/edit-form";
+import { ideaEdit, isChangedSinceLoaded } from "@/lib/edit-form";
 import { getIdeaAction, getTaskAction, getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAction } from "./actions";
 import { getElaborationAction, verifyElaborationAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions";
 import { AssignIdeaModal } from "@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal";
@@ -575,19 +575,11 @@ function IdeaDetailPanelContent({
       setEditError(t("ideas.titleRequired"));
       return;
     }
-    const title = editTitle.trim();
-    const content = changedText(loaded.content, editContent);
 
     setIsSaving(true);
     setEditError(null);
 
-    const result = await updateIdeaAction({
-      ideaUuid: loaded.uuid,
-      projectUuid,
-      ...(title !== loaded.title && { title }),
-      ...(content !== undefined && { content }),
-      loaded: { title: loaded.title, content: loaded.content ?? null },
-    });
+    const result = await updateIdeaAction({ ideaUuid: loaded.uuid, projectUuid, ...ideaEdit(loaded, editTitle, editContent) });
 
     setIsSaving(false);
 

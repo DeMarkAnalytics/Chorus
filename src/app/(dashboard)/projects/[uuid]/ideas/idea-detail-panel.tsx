@@ -36,7 +36,7 @@ import { isAssignedToActor, isAgentAssignee } from "@/lib/assignee-identity";
 import { UnifiedComments } from "@/components/unified-comments";
 import { getIdeaActivitiesAction } from "./[ideaUuid]/activity-actions";
 import { updateIdeaAction, deleteIdeaAction } from "./actions";
-import { changedText, isChangedSinceLoaded } from "@/lib/edit-form";
+import { ideaEdit, isChangedSinceLoaded } from "@/lib/edit-form";
 import type { ActivityResponse } from "@/services/activity.service";
 import { MarkdownContent } from "@/components/markdown-content";
 import { ContentWithMentions } from "@/components/mention-renderer";
@@ -353,19 +353,11 @@ export function IdeaDetailPanel({
     }
 
     const loaded = loadedIdea.current;
-    const title = editTitle.trim();
-    const content = changedText(loaded.content, editContent);
 
     setIsSaving(true);
     setEditError(null);
 
-    const result = await updateIdeaAction({
-      ideaUuid: loaded.uuid,
-      projectUuid,
-      ...(title !== loaded.title && { title }),
-      ...(content !== undefined && { content }),
-      loaded: { title: loaded.title, content: loaded.content ?? null },
-    });
+    const result = await updateIdeaAction({ ideaUuid: loaded.uuid, projectUuid, ...ideaEdit(loaded, editTitle, editContent) });
 
     setIsSaving(false);
 

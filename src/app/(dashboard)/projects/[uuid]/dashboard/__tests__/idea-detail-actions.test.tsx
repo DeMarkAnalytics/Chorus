@@ -71,7 +71,7 @@ describe("Tracker panel action integration", { timeout: 20_000 }, () => {
     expect(save.closest('[data-slot="scroll-area"]')).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cancel" }).closest('[data-slot="scroll-area"]')).toBeTruthy();
     await user.click(save);
-    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ ideaUuid: "idea-1", projectUuid: "project-1", title: "Updated", loaded: { title: "Test idea", content: "Body" } }));
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ ideaUuid: "idea-1", projectUuid: "project-1", title: "Updated", loaded: { title: "Test idea" } }));
     await open(user); await user.click(screen.getByRole("menuitem", { name: "Edit Idea" }));
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(mocks.close).not.toHaveBeenCalled();
@@ -217,7 +217,7 @@ describe("Tracker panel action integration", { timeout: 20_000 }, () => {
     await user.type(text, " and more");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({
-      ideaUuid: "idea-1", projectUuid: "project-1", content: "Body and more", loaded: { title: "Test idea", content: "Body" },
+      ideaUuid: "idea-1", projectUuid: "project-1", content: "Body and more", loaded: { content: "Body" },
     }));
   });
 
@@ -243,7 +243,7 @@ describe("Tracker panel action integration", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     // The save names what this form loaded, so the server can refuse it.
     await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({
-      ideaUuid: "idea-1", projectUuid: "project-1", content: "Body mine", loaded: { title: "Test idea", content: "Body" },
+      ideaUuid: "idea-1", projectUuid: "project-1", content: "Body mine", loaded: { content: "Body" },
     }));
   });
 
