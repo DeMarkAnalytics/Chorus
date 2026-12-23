@@ -123,6 +123,9 @@ const designIdeaRules = [
   /Design task template/,
   /Draft: <idea title/,
   /\| Screen \| New or changed \| States needed \|/,
+  /Light, Dark, <each of mobile, empty and error that the change affects/,
+  /Draw every new or changed screen in Light and Dark, plus the mobile, empty and error states the change affects\. Give a reason for each state you leave out/,
+  /If the app has only one theme, say so in the report instead/,
   /OpenSpec change slug: <slug or Spec-lite: \.chorus\/specs\/<slug\//,
 ] as const;
 
@@ -171,7 +174,10 @@ const designReviewerRules = [
   /check each input idea's includesUi against the PRD/,
   /the idea is marked false, raise a BLOCKER/,
   /compare the design table in the tech design with the PRD/,
-  /A screen or affected state that is neither drawn nor explained is a BLOCKER/,
+  /must be drawn in Light and in Dark, and in each mobile, empty and error state that the change affects/,
+  /or is listed as left out with a reason/,
+  /For an app with only one theme, the table says so instead/,
+  /A screen, theme or affected state that is neither drawn nor explained is a BLOCKER/,
   /Skip this check when requireDesign is false/,
   /your host lets a reviewer call it; otherwise rely on the table/,
 ] as const;

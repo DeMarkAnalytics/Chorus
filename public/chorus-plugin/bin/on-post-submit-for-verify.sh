@@ -2,6 +2,8 @@
 # on-post-submit-for-verify.sh — PostToolUse hook for chorus_submit_for_verify
 # Triggered after a task is submitted for verification.
 # Returns additionalContext instructing the main agent to spawn chorus:task-reviewer.
+# A design task is verified only after its proposal is approved, so until then
+# the reminder says to check the design and wait instead.
 
 set -euo pipefail
 
@@ -40,6 +42,36 @@ fi
 # Max rounds config (0 = unlimited)
 MAX_ROUNDS="${CLAUDE_PLUGIN_OPTION_MAXTASKREVIEWROUNDS:-3}"
 
+# Keep chorus-api.sh's temp files under this session's state directory.
+CHORUS_SESSION_ID=$(printf '%s' "$EVENT" | jq -r '.session_id // .sessionId // empty' 2>/dev/null) || true
+export CHORUS_SESSION_ID
+
+# Is this a design task whose proposal is not approved yet? yes | no | unknown (a read failed).
+DESIGN_WAITS=unknown
+TASK_JSON=$("$API" mcp-tool chorus_get_task "$(printf '{"taskUuid":"%s"}' "$TASK_UUID")" 2>/dev/null) || TASK_JSON=""
+IS_DESIGN=$(printf '%s' "$TASK_JSON" | jq -r 'if .uuid then .isDesign == true else empty end' 2>/dev/null) || IS_DESIGN=""
+if [ "$IS_DESIGN" = "false" ]; then
+  DESIGN_WAITS=no
+elif [ "$IS_DESIGN" = "true" ]; then
+  PROPOSAL_UUID=$(printf '%s' "$TASK_JSON" | jq -r '.proposalUuid // empty' 2>/dev/null) || PROPOSAL_UUID=""
+  PROPOSAL_JSON=$("$API" mcp-tool chorus_get_proposal "$(printf '{"proposalUuid":"%s"}' "$PROPOSAL_UUID")" 2>/dev/null) || PROPOSAL_JSON=""
+  PROPOSAL_STATUS=$(printf '%s' "$PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null) || PROPOSAL_STATUS=""
+  case "$PROPOSAL_STATUS" in
+    approved) DESIGN_WAITS=no ;;
+    "") ;;
+    *) DESIGN_WAITS=yes ;;
+  esac
+fi
+
+PASS_LINES="- **VERDICT: PASS** — All AC verified, no issues. Proceed to mark AC and call chorus_admin_verify_task.
+- **VERDICT: PASS WITH NOTES** — All AC verified, minor non-blocking notes. Still proceed to verify."
+if [ "$DESIGN_WAITS" = "yes" ]; then
+  PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Do NOT verify the task now: this is a design task, and its proposal is not approved yet. Check the design against the task: every screen and state it lists has a linked frame with a captured image, or a reason for leaving it out. Then leave the task submitted and wait for the proposal's approval."
+elif [ "$DESIGN_WAITS" = "unknown" ]; then
+  PASS_LINES="${PASS_LINES}
+- If this is a design task (\`isDesign\` on chorus_get_task) whose proposal is not approved yet, do NOT verify it after a PASS: check the design against the task, then wait for the proposal's approval."
+fi
+
 CONTEXT="[Chorus Plugin — Task Submitted for Verification]
 Task${TITLE_DISPLAY} (UUID: ${TASK_UUID}) has been submitted for verification.
 
@@ -53,8 +85,7 @@ Example:
 The reviewer is read-only and will post its VERDICT as a comment on the task.
 
 Wait for the reviewer to complete (its completion notification), then read this round's \`VERDICT:\` comment with chorus_get_comments — on THIS task, posted after you dispatched the reviewer. Do not settle for an older VERDICT from a previous round:
-- **VERDICT: PASS** — All AC verified, no issues. Proceed to mark AC and call chorus_admin_verify_task.
-- **VERDICT: PASS WITH NOTES** — All AC verified, minor non-blocking notes. Still proceed to verify.
+${PASS_LINES}
 - **VERDICT: FAIL** — BLOCKERs found. Do NOT verify. Reopen the task (chorus_admin_reopen_task) and fix the BLOCKERs.
 
 IMPORTANT: the launch result is not the verdict — these reviewer subagent types report an async launch regardless of the flag you pass. Do NOT verify or reopen before you have read this round's VERDICT comment. If it is missing, check what the reviewer did post: a comment reporting the round limit was reached, or any other explicit refusal to review, is a deliberate escalation — STOP: do not respawn, do not self-review, do not post a VERDICT of your own; leave it pending the human's decision. If it posted nothing at all, respawn once and apply this same check again to what the retry posts — an explicit refusal still means STOP; only a second true silence lets you review the task yourself as a read-only pass and post the VERDICT. Absence is never a PASS."

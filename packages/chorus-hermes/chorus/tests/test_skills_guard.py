@@ -42,6 +42,8 @@ def test_find_marker_and_names():
     "mcp__chorus__chorus_update_task", "mcp__chorus__chorus_admin_verify_task",
     "mcp__chorus__chorus_pm_create_idea", "mcp__chorus__chorus_create_session",
     "write_file", "patch", "terminal", "execute_code", "delegate_task", "memory", "skill_manage",
+    "mcp__chorus__chorus_design_link", "mcp__chorus__chorus_design_create", "mcp__chorus__chorus_design_unlink",
+    "mcp__chorus__chorus_design_snapshot", "mcp__chorus__chorus_design_open_session",
     "some_unknown_tool", "mcp__chorus__chorus_admin_move_pr_7f3a9c21",  # hash-clamped name
 ])
 def test_reviewer_write_tools_blocked(guard, marker_in, tool):
@@ -53,7 +55,7 @@ def test_reviewer_write_tools_blocked(guard, marker_in, tool):
 
 @pytest.mark.parametrize("tool", [
     "mcp__chorus__chorus_add_comment", "mcp__chorus__chorus_get_task", "mcp__chorus__chorus_get_proposal",
-    "mcp__chorus__chorus_list_tasks", "mcp__chorus__chorus_search", "mcp__chorus__chorus_get_comments",
+    "mcp__chorus__chorus_list_tasks", "mcp__chorus__chorus_design_list_links", "mcp__chorus__chorus_search", "mcp__chorus__chorus_get_comments",
     "mcp__chorus__read_resource", "chorus_get_task",
     "read_file", "search_files", "skill_view", "skills_list", "web_search",
     "tool_search", "tool_describe",

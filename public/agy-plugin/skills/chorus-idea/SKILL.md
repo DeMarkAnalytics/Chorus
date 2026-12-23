@@ -237,7 +237,9 @@ Direction: <the direction the person picked, in two or three sentences>
 Screens and states to draw:
 | Screen | New or changed | States needed |
 |---|---|---|
-| <screen> | changed | <for example: light, dark, mobile, empty, error> |
+| <screen> | changed | Light, Dark, <each of mobile, empty and error that the change affects> |
+
+Draw every new or changed screen in Light and Dark, plus the mobile, empty and error states the change affects. Give a reason for each state you leave out. If the app has only one theme, say so in the report instead.
 
 Current design of these screens: <the official design file and the frames in it; ask a person if you do not know>
 
@@ -249,7 +251,7 @@ Steps:
 5. Submit the task, and tell <your agent name> in a comment that @mentions them.
 ```
 
-List every new or changed screen, and for each one the states that the change affects. The designer follows the "Design tasks" section of the develop skill.
+List every new or changed screen, each with Light, Dark and the mobile, empty and error states that the change affects. The designer follows the "Design tasks" section of the develop skill.
 
 
 <!-- agy-continued -->

@@ -381,7 +381,8 @@ class ChorusHooks:
                 text = reminders.proposal_submitted(
                     _extract_uuid(result, args, ("proposalUuid", "uuid")))
             elif op == reminders.SUBMIT_VERIFY_OP:
-                text = reminders.task_submitted(_extract_uuid(result, args, ("taskUuid", "uuid")))
+                task_uuid = _extract_uuid(result, args, ("taskUuid", "uuid"))
+                text = reminders.task_submitted(task_uuid, self._design_waits(task_uuid))
             else:
                 text = self._verify_text(_extract_uuid(result, args, ("taskUuid", "uuid")))
             if not text:
@@ -390,6 +391,13 @@ class ChorusHooks:
         except Exception:
             logger.exception("Chorus: transform_tool_result failed")
             return None
+
+    def _design_waits(self, task_uuid: Optional[str]) -> Optional[bool]:
+        try:
+            client = self._client_factory(self._config(), REMINDER_CALL_TIMEOUT)
+        except Exception:
+            return None
+        return reminders.design_task_waits(task_uuid, lambda name, arguments: client.call_tool(name, arguments))
 
     def _verify_text(self, task_uuid: Optional[str]) -> str:
         if not task_uuid:

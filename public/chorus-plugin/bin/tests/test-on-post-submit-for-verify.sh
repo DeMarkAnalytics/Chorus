@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# test-on-post-submit-for-verify.sh — the task reminder after chorus_submit_for_verify
+# in the Claude, Codex / TRAE and Kiro hooks. (Antigravity: scripts/test-syntax.sh;
+# Hermes, Pi and dsh: their own test suites.)
+#
+# A design task is verified only after its proposal is approved:
+#   design-draft, design-pending     -> says to check the design and wait, never to verify
+#   design-approved, build-*, quick  -> the usual reminder, without a word about design
+#   no-task, no-proposal             -> a read failed: the usual reminder plus the exception
+#
+# Each hook runs in a sandbox beside a fake Chorus caller; CHORUS_FIXTURE picks the answers.
+# Bash 3.2 compatible.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
+SANDBOX=$(mktemp -d)
+trap 'rm -rf "$SANDBOX"' EXIT
+mkdir -p "$SANDBOX/claude" "$SANDBOX/codex" "$SANDBOX/kiro"
+NAME=on-post-submit-for-verify.sh
+cp "$REPO_ROOT/public/chorus-plugin/bin/$NAME" "$SANDBOX/claude/"
+cp "$REPO_ROOT/public/kiro-plugin/bin/$NAME" "$SANDBOX/kiro/"
+cp "$REPO_ROOT/plugins/chorus/hooks/$NAME" "$REPO_ROOT/plugins/chorus/hooks/hook-output.sh" \
+  "$REPO_ROOT/plugins/chorus/hooks/hook-runtime.sh" "$SANDBOX/codex/"
+
+# Codex shape: chorus-mcp-call.sh <tool> <json>.
+cat > "$SANDBOX/codex/chorus-mcp-call.sh" <<'SHIM'
+#!/usr/bin/env bash
+printf '%s\n' "$1" >> "$CHORUS_CALLS"
+case "$CHORUS_FIXTURE:$1" in
+  no-task:*|no-proposal:chorus_get_proposal) echo "Chorus is down"; exit 1 ;;
+  design-*:chorus_get_task|no-proposal:chorus_get_task) echo '{"uuid":"task-1","isDesign":true,"proposalUuid":"prop-1"}' ;;
+  build-*:chorus_get_task) echo '{"uuid":"task-1","isDesign":false,"proposalUuid":"prop-1"}' ;;
+  quick:chorus_get_task) echo '{"uuid":"task-1","proposalUuid":null}' ;;
+  *:chorus_get_proposal) printf '{"uuid":"prop-1","status":"%s"}' "${CHORUS_FIXTURE#*-}" ;;
+  *) exit 1 ;;
+esac
+SHIM
+# Claude and Kiro shape: chorus-api.sh mcp-tool <tool> <json> | hook-output "" <context> <event>.
+cat > "$SANDBOX/claude/chorus-api.sh" <<'SHIM'
+#!/usr/bin/env bash
+cmd="$1"; shift
+case "$cmd" in
+  mcp-tool) exec "$(dirname "$0")/../codex/chorus-mcp-call.sh" "$@" ;;
+  hook-output) jq -n --arg ac "$2" --arg hen "$3" '{hookSpecificOutput:{hookEventName:$hen, additionalContext:$ac}}' ;;
+esac
+SHIM
+cp "$SANDBOX/claude/chorus-api.sh" "$SANDBOX/kiro/"
+chmod +x "$SANDBOX"/*/*.sh
+
+PASS=0
+FAIL=0
+check() { # <label> <has|lacks> <text> <reminder>
+  local found=lacks
+  if printf '%s' "$4" | grep -Fq -- "$3"; then found=has; fi
+  if [ "$found" = "$2" ]; then
+    PASS=$((PASS + 1)); echo "  PASS  $1"
+  else
+    FAIL=$((FAIL + 1)); echo "  FAIL  $1: reminder $found '$3'"
+  fi
+}
+
+EVENT='{"session_id":"s1","tool_name":"chorus_submit_for_verify","tool_input":{"taskUuid":"task-1"},"tool_response":{"title":"Task 1"}}'
+reminder() { # <variant> <fixture> -> the text the agent sees
+  local dir="$1" runtime=codex out
+  if [ "$dir" = trae ]; then dir=codex; runtime=trae; fi
+  : > "$SANDBOX/calls"
+  out=$(printf '%s' "$EVENT" | env -i HOME="$SANDBOX" PATH="$PATH" CHORUS_FIXTURE="$2" CHORUS_CALLS="$SANDBOX/calls" \
+    CHORUS_HOOK_RUNTIME="$runtime" "$BASH" "$SANDBOX/$dir/$NAME")
+  if [ "$dir" = kiro ]; then printf '%s' "$out"; else printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext'; fi
+}
+
+for v in claude codex trae kiro; do
+  for f in design-draft design-pending; do
+    text=$(reminder "$v" "$f")
+    check "$f [$v]: asks for the review" has "task-reviewer" "$text"
+    check "$f [$v]: says not to verify now" has "Do NOT verify the task now" "$text"
+    check "$f [$v]: says to check the design" has "Check the design against the task" "$text"
+    check "$f [$v]: says to wait for the approval" has "wait for the proposal's approval" "$text"
+    check "$f [$v]: never names the verify call" lacks "chorus_admin_verify_task" "$text"
+    check "$f [$v]: never says to proceed" lacks "roceed to" "$text"
+    check "$f [$v]: a FAIL is still reopened" has "chorus_admin_reopen_task" "$text"
+  done
+  usual=$(reminder "$v" build-approved)
+  check "build-approved [$v]: names the verify call" has "chorus_admin_verify_task" "$usual"
+  check "build-approved [$v]: no word about design" lacks "design" "$usual"
+  check "build-approved [$v]: does not read the proposal" lacks "chorus_get_proposal" "$(cat "$SANDBOX/calls")"
+  for f in build-draft design-approved quick; do
+    if [ "$(reminder "$v" "$f")" = "$usual" ]; then
+      PASS=$((PASS + 1)); echo "  PASS  $f [$v]: the usual reminder"
+    else
+      FAIL=$((FAIL + 1)); echo "  FAIL  $f [$v]: differs from the usual reminder"
+    fi
+  done
+  for f in no-task no-proposal; do
+    text=$(reminder "$v" "$f")
+    check "$f [$v]: names the verify call" has "chorus_admin_verify_task" "$text"
+    check "$f [$v]: states the exception" has "whose proposal is not approved yet, do NOT verify it after a PASS" "$text"
+  done
+done
+
+echo ""
+echo "Results: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

@@ -104,8 +104,37 @@ def proposal_submitted(proposal_uuid: Optional[str]) -> str:
     )
 
 
-def task_submitted(task_uuid: Optional[str]) -> str:
+def design_task_waits(task_uuid: Optional[str], call: CallTool) -> Optional[bool]:
+    """Is this a design task whose proposal is not approved yet? ``None`` when a read failed."""
+    if not task_uuid:
+        return None
+    try:
+        task = call("chorus_get_task", {"taskUuid": task_uuid})
+        if not isinstance(task, Mapping) or not task.get("uuid"):
+            return None
+        if task.get("isDesign") is not True:
+            return False
+        proposal = call("chorus_get_proposal", {"proposalUuid": task.get("proposalUuid")})
+        status = proposal.get("status") if isinstance(proposal, Mapping) else None
+        return status != "approved" if status else None
+    except Exception:
+        return None
+
+
+def task_submitted(task_uuid: Optional[str], design_waits: Optional[bool] = None) -> str:
+    """Reviewer reminder; ``design_waits`` is the :func:`design_task_waits` answer (``None`` = unknown)."""
     uuid = task_uuid or "<uuid>"
+    pass_lines = "- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call `chorus_admin_verify_task`.\n"
+    if design_waits:
+        pass_lines = (
+            "- **VERDICT: PASS / PASS WITH NOTES** — Do NOT verify the task now: this is a design task, and its "
+            "proposal is not approved yet. Check the design against the task: every screen and state it lists has a "
+            "linked frame with a captured image, or a reason for leaving it out. Then leave the task submitted and "
+            "wait for the proposal's approval.\n")
+    elif design_waits is None:
+        pass_lines += (
+            "- If this is a design task (`isDesign` on chorus_get_task) whose proposal is not approved yet, do NOT "
+            "verify it after a PASS: check the design against the task, then wait for the proposal's approval.\n")
     return (
         "[Chorus — Task Submitted for Verification]\n"
         f"Task {uuid} has been submitted for verification.\n\n"
@@ -122,7 +151,7 @@ def task_submitted(task_uuid: Optional[str]) -> str:
         "The reviewer is read-only and posts its VERDICT as a comment. After it returns, read THIS round's "
         "`VERDICT:` comment on the task — the one posted after you dispatched the reviewer, not an older "
         "round's. Do not verify or reopen before you have read it:\n"
-        "- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call `chorus_admin_verify_task`.\n"
+        + pass_lines +
         "- **VERDICT: FAIL** — Do NOT verify. Call `chorus_admin_reopen_task`, fix BLOCKERs, resubmit."
     )
 

@@ -239,8 +239,8 @@ Assign it an Idea or task, or @mention it, to wake it.
   `[chorus-reviewer:<kind>]` (`proposal`, `task`, `code`) and the child is told
   to `skill_view("chorus:chorus-<kind>-reviewer")`. While a session carries the
   marker, the guard makes it read-only: it allows Chorus `get_`/`list_`/`search`
-  reads, `chorus_add_comment` (the VERDICT), `read_file`, `search_files`,
-  `skill_view` and tool search, and blocks everything else, including terminal,
+  reads, `chorus_design_list_links`, `chorus_add_comment` (the VERDICT),
+  `read_file`, `search_files`, `skill_view` and tool search, and blocks everything else, including terminal,
   writes, nested delegation, `chorus_checkin` and `chorus_get_notifications`.
 
 ## Known limitations
