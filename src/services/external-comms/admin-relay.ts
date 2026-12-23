@@ -8,7 +8,7 @@ import { writeExternalAudit } from "./audit";
 import { InboundQueue } from "./inbound";
 import { externalEntityTypes, type ExternalAudit } from "./outbound";
 import { ExternalThreadUnavailable, ReplayRateLimited, type ExternalChannelProvider, type SentMessage } from "./provider";
-import { relayMessage, slackText } from "./relay-message";
+import { entityUrl, relayMessage, relayText } from "./relay-message";
 import { DEPLOY_REMINDER, configuredSlackCompany, findTarget } from "./routing";
 import { slackSettings } from "./slack-settings";
 
@@ -137,9 +137,14 @@ async function deliverAdminRelay(
 
     if (!sent) {
       const target = await findTarget(prisma, entityType, entityUuid, job.companyUuid);
-      const converted = slackText(content);
-      const body = target?.isDeploy ? converted + "\n\n" + DEPLOY_REMINDER : converted;
-      const text = target && !thread ? relayMessage(agent.name, target, body) : body;
+      const text = relayText({
+        markdown: job.shortText ?? content,
+        isShortVersion: job.shortText !== null,
+        limit: slackSettings().maxMessageLength,
+        url: target ? entityUrl(target) : undefined,
+        reminder: target?.isDeploy ? DEPLOY_REMINDER : undefined,
+        wrap: target && !thread ? body => relayMessage(agent.name, target, body) : undefined,
+      });
       if (!current() || Date.now() + SEND_BUDGET_MS >= +lease.nextAttemptAt) return;
       if (!job.attemptedAt) {
         const prepared = await prisma.externalAdminRelay.updateMany({

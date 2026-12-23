@@ -312,6 +312,7 @@ Chorus renders the link as a compact citation: hover or keyboard focus reveals t
 - `targetUuid`: Target UUID
 - `content`: Comment content (Markdown)
 - `replyToCommentUuid` (optional) selects the Slack thread of an admin DM comment on this item. Use the comment UUID from `chorus_get_comments` when several questions are open. Mention the admin or the External comms agent to send the answer. If the hint is missing or doesn't match that admin and item, Chorus uses the active thread when you post. With no active thread, delivery reuses a thread opened in the meantime or starts one. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
+- `slackText` (optional, also on `chorus_report_work`) is a short version for Slack. A post that mentions admin goes to admin's Slack DM and is refused when it is longer than the limit in Settings → Integrations (1,500 characters by default). Nothing is saved then. Post again with `slackText`: Slack shows it with a link, and Chorus keeps the full post. Write both as standard Markdown. The result's `slack` object has `queued`, `length`, `limit` and `changes`.
 
 ### Elaboration
 
@@ -640,6 +641,6 @@ This is the core overview skill. For stage-specific workflows, download and read
 
 ## Slack External Communications
 
-Use `chorus_external_post` with a Slack `channel` ID and `text`, or `chorus_external_dm` with `text` and a `recipient` containing either `slackUserId` or a mapped `chorusUserUuid`. Attach an optional `entity: {type, uuid}` to subscribe to replies on that Chorus entity. For an existing thread, pass its root timestamp as `threadTs` when posting, or use `chorus_external_subscribe_thread` with the channel, root timestamp, and entity.
+Use `chorus_external_post` with a Slack `channel` ID and `text`, or `chorus_external_dm` with `text` and a `recipient` containing either `slackUserId` or a mapped `chorusUserUuid`. Attach an optional `entity: {type, uuid}` to subscribe to replies on that Chorus entity. For an existing thread, pass its root timestamp as `threadTs` when posting, or use `chorus_external_subscribe_thread` with the channel, root timestamp, and entity. Write `text` as standard Markdown. A DM follows the length limit in Settings → Integrations, a channel post can have 4,000 characters, and a longer text is refused.
 
 Use `chorus_external_read_channel` and `chorus_external_read_thread` to read messages from conversations the bot can access. Pass the returned `cursor` to continue a paginated read. Include `threadTs` when reading a thread.

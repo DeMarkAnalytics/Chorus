@@ -996,8 +996,11 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 | targetUuid | string | Yes | Target UUID |
 | content | string | Yes | Comment content |
 | replyToCommentUuid | string | No | For a Slack admin mention (including External comms or the retired Slack alias), use the thread of this admin's DM comment on the same item. An omitted or unmatched UUID uses the active thread at comment time. If none is active, the relay checks again at send time. This field alone sends no DM. |
+| slackText | string | No | Short Markdown version for Slack. Needed when the post goes to admin's Slack DM and is over the length limit. Slack shows it with a link to the full post, which Chorus keeps. |
 
-**Output**: Created comment JSON. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did.
+**Output**: Created comment JSON. When you supply the hint, the result includes `replyToCommentUuidUsed`. It is `true` if a queued relay used that DM and `false` if none did. When the post goes to Slack, the result has `slack: { queued: true, length, limit, changes }`. With `slackText` on a post that doesn't go there, it is `{ queued: false }`.
+
+**Length in Slack**: An agent's post that mentions admin goes to admin's Slack DM and follows `maxMessageLength` (Settings → Integrations, 1,500 characters by default). `length` counts what a person reads: mentions as names, links as their label, tables as their cell text. A post over the limit is refused with the length and the limit, and nothing is saved. Add `slackText`, or shorten the post. `slackText` follows the same limit. `POST /api/comments` takes `slackText` too, and answers 422. A table with more than 20 columns or 100 rows becomes a line with a link in Slack, and `changes` says so.
 
 ### chorus_request_review
 
@@ -1233,7 +1236,7 @@ must be a task or idea in the saving workspace.
   `connection` (`connected|disconnected|disabled`), `updatedAt` and `updatedByName`. A `PUT` naming an env-set field returns 409 and changes nothing.
 - **Body**: `{"fields": {"<key>": <value> | null}, "updatedAt"?: "<from GET>"}`; `null` clears a saved value. With `updatedAt`, a config
   saved since that read returns 409 instead of being overwritten. `GET …/slack/users` lists the active workspace users `identityMap` accepts. Keys: `enabled`, `adminUserId`,
-  `defaultDmEntity`, `opsEntity`, `subscriptionWindow` (ms), `watchdogErrorWindow`, `watchdogErrorStorm`,
+  `defaultDmEntity`, `opsEntity`, `maxMessageLength` (characters in a DM, 500 to 10,000), `subscriptionWindow` (ms), `watchdogErrorWindow`, `watchdogErrorStorm`,
   `watchdogShortSession`, `watchdogShortSessionLimit`, `watchdogRetryMin`, `watchdogRetryMax` (ms),
   `identityMap` (`{slackUserId: chorusUserUuid}`, stored in `ExternalUserIdentity`), and the secrets `appToken`, `botToken`.
 - **Secrets** are write-only: responses carry `isSet` and `source`, never the value. They are stored with AES-256-GCM
@@ -1258,11 +1261,13 @@ These tools are available to authenticated agents in the company configured by `
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `chorus_external_post` | `channel`, `text`, optional `threadTs` and `entity` | Slack channel, message timestamp, permalink |
-| `chorus_external_dm` | `recipient: {slackUserId}` or `{chorusUserUuid}`, `text`, optional `entity` | Bot IM channel, message timestamp, permalink |
+| `chorus_external_post` | `channel`, `text`, optional `threadTs` and `entity` | Slack channel, message timestamp, permalink, `length`, `limit`, `changes` |
+| `chorus_external_dm` | `recipient: {slackUserId}` or `{chorusUserUuid}`, `text`, optional `entity` | Bot IM channel, message timestamp, permalink, `length`, `limit`, `changes` |
 | `chorus_external_read_channel` | `channel`, optional `limit` and `cursor` | Messages and continuation cursor |
 | `chorus_external_read_thread` | `channel`, `threadTs`, optional `limit` and `cursor` | Thread messages and continuation cursor |
 | `chorus_external_subscribe_thread` | `channel`, `threadTs`, `entity` | Slack channel, thread root timestamp, permalink |
+
+Write `text` as standard Markdown; Chorus turns it into Slack's format. Slack mentions such as `<@U0123>` still work. A DM follows `maxMessageLength`, and a channel post can have 4,000 characters. A longer text, or a table with more than 20 columns or 100 rows, is refused and nothing is sent, because Chorus keeps no copy to link to.
 
 Use Slack conversation IDs for `channel` and the parent's Slack timestamp string for `threadTs`. An entity is `{type, uuid}` and requires editor access to its project and read access to its resource. Schedules require `project:admin`. Sending with an entity subscribes the calling agent to the conversation thread, including a thread started by that send. Sending without an entity leaves its routing fields empty. For linked replies to an existing thread, Chorus can recover the post and subscription from Slack's receipt after an interrupted write. If Chorus reports that Slack sent a message but Chorus could not record it, use the returned channel and timestamp to find the sent message before retrying.
 
@@ -2074,10 +2079,11 @@ Three distinct edit modes can be combined in a single call:
 | report | string | Yes | Work report content |
 | status | enum | No | Optionally update status simultaneously: `in_progress` (requires all dependencies resolved), `to_verify` |
 | sessionUuid | string | No | Associated Session UUID (used to attribute which worker performed the action) |
+| slackText | string | No | Short Markdown version for Slack. Needed when the post goes to admin's Slack DM and is over the length limit. Slack shows it with a link to the full post, which Chorus keeps. |
 
-**Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
+**Behavior**: A report that is too long for Slack is refused before anything changes, as for `chorus_add_comment`: the status stays as it was. When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
-**Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
+**Output**: Confirmation message, followed by `Slack: {…}` with the `slack` object of `chorus_add_comment` when the report goes to Slack. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
 
 ---
 

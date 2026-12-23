@@ -87,6 +87,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     targetType: string;
     targetUuid: string;
     content: string;
+    slackText?: string;
   }>(request);
 
   // Validate required fields
@@ -106,6 +107,12 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     });
   }
 
+  if (body.slackText !== undefined && (typeof body.slackText !== "string" || !body.slackText.trim())) {
+    return errors.validationError({
+      slackText: "slackText must be text that is not blank",
+    });
+  }
+
   // Editor on the target's project (hidden → same 404 as a missing target).
   await requireEntityAccess(auth, body.targetType as AccessEntityType, body.targetUuid, "editor");
 
@@ -115,6 +122,7 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
       targetType: body.targetType as TargetType,
       targetUuid: body.targetUuid,
       content: body.content.trim(),
+      slackText: body.slackText?.trim(),
       authorType: isUser(auth) ? "user" : "agent",
       authorUuid: auth.actorUuid,
       auth,

@@ -474,6 +474,36 @@ describe.skipIf(!databaseUrl)("outbound MCP tools with Slack Web API and Postgre
     ]);
   });
 
+  it.each([
+    ["dm to a user", "dm", { recipient: { slackUserId } }, 1_500],
+    ["post to a DM", "post", { channel: dmChannel, threadTs: root }, 1_500],
+    ["post to a channel", "post", { channel }, 4_000],
+    ["post to a private channel", "post", { channel: "G0T3TEST" }, 4_000],
+  ])("limits a %s by its destination", async (_name, action, destination, limit) => {
+    await prisma.externalPost.create({ data: {
+      provider: "slack", channel: dmChannel, ts: root, companyUuid: auth.companyUuid, agentUuid: auth.actorUuid,
+    } });
+    expect(await call(client, action, { ...destination, text: "x".repeat(limit) }))
+      .toMatchObject({ data: { ts: sentTs, length: limit, limit, changes: [] } });
+    calls.length = 0;
+    const refused = await call(client, action, { ...destination, text: "x".repeat(limit + 1) });
+    expect(refused).toMatchObject({ error: true, data: expect.stringMatching(/limit is .*Nothing was sent/) });
+    expect(calls).toEqual([]);
+  });
+
+  it("posts Markdown in Slack's format, and keeps Slack mentions", async () => {
+    await call(client, "post", { channel, text: "**Done** by <@U0123>, see [PR](https://chorus.test/1)" });
+    expect(calls.find(({ method }) => method === "chat.postMessage")!.args.get("text"))
+      .toBe("*Done* by <@U0123>, see <https://chorus.test/1|PR>");
+  });
+
+  it("refuses a table Slack can't show", async () => {
+    const row = (cell: string) => `|${` ${cell} |`.repeat(21)}`;
+    expect(await call(client, "post", { channel, text: [row("h"), row("---"), row("c")].join("\n") }))
+      .toMatchObject({ error: true, data: expect.stringContaining("Table with 21 columns") });
+    expect(calls).toEqual([]);
+  });
+
   it("reports failed MCP owner DM access checks as outbound failures", async () => {
     const ownerClient = await connect({ ...auth, ownerUuid: userUuid });
     try {

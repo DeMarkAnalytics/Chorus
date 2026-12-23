@@ -3439,6 +3439,10 @@
         "help": "接收健康状况和看门狗告警的任务或想法。默认使用私信实体。",
         "placeholder": "idea:'<uuid>'"
       },
+      "maxMessageLength": {
+        "label": "Slack 消息最大长度",
+        "help": "私信的字符数上限。超过上限的内容需要提供简短的 Slack 版本。频道消息最多 4,000 个字符。"
+      },
       "subscriptionWindow": {
         "label": "订阅时长",
         "help": "话题静默超过此时长后自动退订。"

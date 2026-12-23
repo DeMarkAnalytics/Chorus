@@ -548,12 +548,14 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         targetUuid: z.string().describe("Target UUID"),
         content: z.string().describe("Comment content"),
         replyToCommentUuid: z.string().optional().describe("For a Slack admin mention, reply under this admin DM comment on the same item. Otherwise use the current thread."),
+        slackText: z.string().trim().min(1).optional().describe("Short Markdown version for Slack, used only when the post mentions admin and is over the length limit or needs a summary there. Chorus keeps the full post and Slack links to it."),
       }),
     },
-    async ({ targetType, targetUuid, content, replyToCommentUuid }) => {
+    async ({ targetType, targetUuid, content, replyToCommentUuid, slackText }) => {
       try {
         const comment = await commentService.createComment({
           replyToCommentUuid,
+          slackText,
           companyUuid: auth.companyUuid,
           targetType,
           targetUuid,
@@ -580,6 +582,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         return {
           content: [{ type: "text", text: JSON.stringify({
             uuid: comment.uuid, targetType, targetUuid, replyToCommentUuidUsed: comment.replyToCommentUuidUsed,
+            slack: comment.slack,
           }, null, 2) }],
         };
       } catch (error) {

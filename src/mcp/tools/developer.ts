@@ -233,9 +233,10 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         report: z.string().describe("Work report content"),
         status: z.enum(["in_progress", "to_verify"]).optional().describe("Optional: update status at the same time. `in_progress` requires all dependencies resolved. The report is saved even if the change is refused."),
         sessionUuid: z.string().optional().describe("Session UUID (for sub-agent identification)"),
+        slackText: z.string().trim().min(1).optional().describe("Short Markdown version for Slack, used only when the post mentions admin and is over the length limit or needs a summary there. Chorus keeps the full post and Slack links to it."),
       }),
     },
-    async ({ taskUuid, report, status, sessionUuid }) => {
+    async ({ taskUuid, report, status, sessionUuid, slackText }) => {
       const task = await taskService.getTaskByUuid(auth.companyUuid, taskUuid);
       if (!task) {
         return { content: [{ type: "text", text: "Task not found" }], isError: true };
@@ -248,6 +249,13 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       if (!isAssignee) {
         return { content: [{ type: "text", text: "Only the assignee can report work" }], isError: true };
       }
+
+      const comment = {
+        companyUuid: auth.companyUuid, targetType: "task", targetUuid: task.uuid,
+        content: report, slackText, authorType: "agent", authorUuid: auth.actorUuid, auth,
+      } as const;
+      // A report that is too long for Slack must not change the status first.
+      await commentService.checkSlackLength(comment);
 
       // Resolve session info
       let sessionName: string | undefined;
@@ -276,15 +284,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
       }
 
       // Write comment
-      await commentService.createComment({
-        companyUuid: auth.companyUuid,
-        targetType: "task",
-        targetUuid: task.uuid,
-        content: report,
-        authorType: "agent",
-        authorUuid: auth.actorUuid,
-        auth,
-      });
+      const { slack } = await commentService.createComment(comment);
 
       // Log activity
       await activityService.createActivity({
@@ -307,13 +307,13 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
           ...(refused instanceof UnresolvedDependenciesError && { blockers: refused.blockers }),
         };
         return {
-          content: [{ type: "text", text: JSON.stringify({ error, reportSaved: true }) }],
+          content: [{ type: "text", text: JSON.stringify({ error, reportSaved: true, slack }) }],
           isError: true,
         };
       }
 
       return {
-        content: [{ type: "text", text: `Work report recorded: ${report}` }],
+        content: [{ type: "text", text: `Work report recorded: ${report}${slack ? `\n\nSlack: ${JSON.stringify(slack)}` : ""}` }],
       };
     }
   );

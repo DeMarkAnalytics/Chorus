@@ -1418,6 +1418,8 @@ model ExternalAdminRelay {
   userUuid      String
   externalUser  String
   legacyAlias   Boolean
+  /// Short version for Slack. Null sends the comment itself.
+  shortText     String?
   createdAt     DateTime  @default(now())
   nextAttemptAt DateTime? @default(now())
   attemptedAt   DateTime?

@@ -28,6 +28,7 @@ const mockActivityService = vi.hoisted(() => ({
 
 const mockCommentService = vi.hoisted(() => ({
   createComment: vi.fn(),
+  checkSlackLength: vi.fn(),
 }));
 
 const mockSessionService = vi.hoisted(() => ({

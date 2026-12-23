@@ -3439,6 +3439,10 @@
         "help": "Task or idea that receives health and watchdog alerts. Defaults to the DM entity.",
         "placeholder": "idea:'<uuid>'"
       },
+      "maxMessageLength": {
+        "label": "Longest Slack message",
+        "help": "Number of characters in a DM. A longer post needs a short Slack version. Channel posts can have 4,000."
+      },
       "subscriptionWindow": {
         "label": "Subscription window",
         "help": "Quiet threads unsubscribe after this long."

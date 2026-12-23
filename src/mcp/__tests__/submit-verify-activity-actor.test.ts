@@ -21,7 +21,7 @@ const mockTaskService = vi.hoisted(() => ({
 
 const mockIdeaService = vi.hoisted(() => ({ getIdeaByUuid: vi.fn(), releaseIdea: vi.fn() }));
 const mockActivityService = vi.hoisted(() => ({ createActivity: vi.fn() }));
-const mockCommentService = vi.hoisted(() => ({ createComment: vi.fn() }));
+const mockCommentService = vi.hoisted(() => ({ createComment: vi.fn(), checkSlackLength: vi.fn() }));
 const mockSessionService = vi.hoisted(() => ({ getSession: vi.fn(), heartbeatSession: vi.fn() }));
 const mockPrisma = vi.hoisted(() => ({ prisma: { agentInstance: { findFirst: vi.fn() } } }));
 

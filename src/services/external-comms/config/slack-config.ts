@@ -6,6 +6,7 @@ export const DAY_MS = 24 * 60 * 60 * 1_000;
 const UUID = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const ENTITY = new RegExp(`^(?:task|idea):${UUID}$`, "i");
 export const DEFAULT_SUBSCRIPTION_WINDOW_MS = 14 * DAY_MS;
+export const DEFAULT_MAX_MESSAGE_LENGTH = 1_500;
 
 export const slackProblem = defineProblems("slack.", {
   required: "Required while Slack is enabled",
@@ -40,6 +41,8 @@ export interface SlackSettings {
   adminUserId?: string;
   defaultDmEntity?: string;
   opsEntity?: string;
+  /** Longest DM, in characters a person reads. */
+  maxMessageLength: number;
   subscriptionWindowMs: number;
   watchdog: WatchdogThresholds;
 }
@@ -62,6 +65,7 @@ export const SLACK_FIELDS: ConfigField[] = [
   field("general", "adminUserId", "string", { envVar: "EXTERNAL_COMMS_SLACK_ADMIN_USER_ID", pattern: /^[UW][A-Z0-9]+$/, patternProblem: slackProblem("memberFormat") }),
   field("general", "defaultDmEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_DEFAULT_DM_ENTITY", pattern: ENTITY, patternProblem: slackProblem("entityFormat") }),
   field("general", "opsEntity", "string", { envVar: "EXTERNAL_COMMS_SLACK_OPS_ENTITY", pattern: ENTITY, patternProblem: slackProblem("entityFormat") }),
+  field("general", "maxMessageLength", "number", { default: DEFAULT_MAX_MESSAGE_LENGTH, min: 500, max: 10_000, integer: true }),
   // Env is in days (EXTERNAL_COMMS_SUBSCRIPTION_QUIET_DAYS); the value is milliseconds.
   field("watchdog", "subscriptionWindow", "duration", {
     default: DEFAULT_SUBSCRIPTION_WINDOW_MS, min: 60 * 60 * 1_000, max: 365 * DAY_MS,
@@ -115,6 +119,7 @@ export function slackSettingsFromValues(values: Record<string, unknown>): SlackS
     adminUserId: optionalString(values.adminUserId),
     defaultDmEntity: optionalString(values.defaultDmEntity),
     opsEntity: optionalString(values.opsEntity),
+    maxMessageLength: number("maxMessageLength", DEFAULT_MAX_MESSAGE_LENGTH),
     subscriptionWindowMs: number("subscriptionWindow", DEFAULT_SUBSCRIPTION_WINDOW_MS),
     watchdog: {
       errorWindowMs: number("watchdogErrorWindow", DEFAULT_WATCHDOG.errorWindowMs),

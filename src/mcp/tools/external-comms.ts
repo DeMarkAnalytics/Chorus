@@ -26,7 +26,7 @@ import {
 const channel = z.string().regex(/^[CGD][A-Z0-9]+$/).describe("Slack conversation ID");
 const threadTs = z.string().regex(/^\d{1,13}\.\d{6}$/).describe("Slack thread root timestamp");
 const entity = z.object({ type: z.enum(externalEntityTypes), uuid: z.uuid() }).strict();
-const text = z.string().min(1).max(4_000);
+const text = z.string().min(1).describe("Standard Markdown. A DM follows the length limit in Settings → Integrations (1,500 characters by default); a channel post can have 4,000. Slack mentions such as <@U0123> work.");
 const readPage = {
   cursor: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(COLLECTION_TOOL_INVENTORY.chorus_external_read_channel.maximumRows).default(15),

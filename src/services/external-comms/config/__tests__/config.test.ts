@@ -79,7 +79,7 @@ import { slackCompanyUuid, slackSettings, resetSlackSettings } from "../../slack
 import { loadSlackSettings } from "../service";
 import { SocketWatchdog } from "../../watchdog";
 import { validateField } from "../schema";
-import { SLACK_FIELDS, slackProblem } from "../slack-config";
+import { SLACK_FIELDS, slackProblem, slackSettingsFromValues } from "../slack-config";
 
 const KEY = randomBytes(32).toString("base64");
 const company = "11111111-1111-4111-8111-111111111111";
@@ -135,7 +135,13 @@ describe("schema", () => {
     expect(SLACK_FIELDS.map(f => f.key)).toEqual(expect.arrayContaining([
       "enabled", "defaultDmEntity", "opsEntity", "subscriptionWindow", "watchdogErrorWindow", "watchdogErrorStorm",
       "watchdogShortSession", "watchdogShortSessionLimit", "watchdogRetryMin", "watchdogRetryMax", "identityMap", "appToken", "botToken",
+      "maxMessageLength",
     ]));
+  });
+
+  it("limits a DM to 1,500 characters by default, and to between 500 and 10,000", () => {
+    expect(slackSettingsFromValues({}).maxMessageLength).toBe(1_500);
+    expect(SLACK_FIELDS.find(f => f.key === "maxMessageLength")).toMatchObject({ type: "number", min: 500, max: 10_000, integer: true });
   });
 });
 

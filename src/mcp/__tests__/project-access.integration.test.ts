@@ -109,7 +109,7 @@ const fixture = vi.hoisted(() => {
       }),
     },
     activity: { createActivity: vi.fn(async () => undefined) },
-    comment: { createComment: vi.fn(async () => ({ uuid: "new-comment" })), resolveProjectUuid: vi.fn(async () => "private") },
+    comment: { checkSlackLength: vi.fn(), createComment: vi.fn(async () => ({ uuid: "new-comment" })), resolveProjectUuid: vi.fn(async () => "private") },
     elaboration: { answerElaboration: vi.fn(async () => ({ uuid: "round", status: "answered" })) },
     question: {
       QuestionRoundError: class QuestionRoundError extends Error {

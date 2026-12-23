@@ -6,6 +6,9 @@ import { agentIcon } from "./agent-icon";
 import { externalProviders } from "./index";
 import { storeOutboundPost } from "./outbound-receipts";
 import type { ExternalChannelProvider, ReadRequest, SendRequest } from "./provider";
+import {
+  CHANNEL_MESSAGE_LENGTH, SLACK_TEXT_LIMIT, SlackPostTooLongError, refuseLargeTables, requireSlackLength, slackText, type SlackPostInfo,
+} from "./slack-format";
 import { slackSettings } from "./slack-settings";
 
 const log = logger.child({ module: "external-comms.outbound" });
@@ -85,6 +88,23 @@ function routeFor(auth: AgentAuthContext, entity: ExternalEntity) {
   };
 }
 
+const TOO_LONG_ADVICE = "Nothing was sent. Shorten the text, or post it in Chorus and send a link to it.";
+
+function formatPost(destination: SendRequest["destination"], markdown: string): SlackPostInfo & { text: string } {
+  const isDm = "user" in destination || destination.channel.startsWith("D");
+  const limit = isDm ? slackSettings().maxMessageLength : CHANNEL_MESSAGE_LENGTH;
+  const length = requireSlackLength(markdown, limit, TOO_LONG_ADVICE);
+  refuseLargeTables(markdown);
+  const text = slackText(markdown, { keepTokens: true });
+  if (text.length > SLACK_TEXT_LIMIT) {
+    throw new SlackPostTooLongError(
+      `This Slack message has ${text.length} characters with its link addresses, and Slack splits it after ${SLACK_TEXT_LIMIT}.`,
+      TOO_LONG_ADVICE, { length, limit },
+    );
+  }
+  return { text, length, limit, changes: [] };
+}
+
 export async function postExternal(
   provider: ExternalChannelProvider,
   auth: AgentAuthContext,
@@ -93,6 +113,7 @@ export async function postExternal(
   audit: ExternalAudit,
 ) {
   const { entity } = audit;
+  const { text, ...info } = formatPost(destination, message);
   if (entity) await requireRoutingAccess(auth, entity);
   const thread = "thread" in destination ? destination.thread : undefined;
   if ("user" in destination) {
@@ -111,7 +132,7 @@ export async function postExternal(
     : undefined;
   const sent = await provider.send({
     destination,
-    text: message,
+    text,
     displayName: auth.agentName,
     ...agentIcon(auth.agentName),
     metadata: {
@@ -149,7 +170,7 @@ export async function postExternal(
 
   // A permalink lookup failure must not turn an already completed send into a retry.
   audit.permalink = await provider.permalink(sent.channel, sent.ts).catch(() => null);
-  return { ...sent, permalink: audit.permalink };
+  return { ...sent, permalink: audit.permalink, ...info };
 }
 
 export async function readExternal(provider: ExternalChannelProvider, request: ReadRequest, audit: ExternalAudit) {

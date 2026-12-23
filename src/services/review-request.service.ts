@@ -96,6 +96,7 @@ export async function requestReview(params: RequestReviewParams) {
   const comment = await commentService.createComment({
     companyUuid, targetType, targetUuid, content, authorType: "agent", authorUuid: actorUuid, auth: params.auth,
     reviewAnchor: { agentUuid: reviewer.uuid, sessionAnchorHint },
+    slackLengthAdvice: "Nothing was saved and no review was requested. Shorten `note`, or remove the mention of admin from it.",
   });
   const dispatch = comment.reviewDispatch;
   if (!dispatch) {

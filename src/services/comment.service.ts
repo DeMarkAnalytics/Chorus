@@ -14,7 +14,8 @@ import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import type { AuthContext } from "@/types/auth";
-import { enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
+import { checkAdminRelays, enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
+import type { SlackPostInfo } from "./external-comms/slack-format";
 import { slackSettings } from "@/services/external-comms/slack-settings";
 
 export interface CommentListParams {
@@ -101,6 +102,10 @@ export interface CommentCreateParams {
   authorType: "user" | "agent";
   authorUuid: string;
   replyToCommentUuid?: string;
+  /** A short version for Slack. Chorus keeps the full content. */
+  slackText?: string;
+  /** How the caller can shorten a post that is too long for Slack. */
+  slackLengthAdvice?: string;
   /** Set only by the structured review-request service; see mention.service. */
   reviewAnchor?: { agentUuid: string; sessionAnchorHint: string };
 }
@@ -128,6 +133,8 @@ export interface CommentResponse {
   updatedAt: string;
   /** Returned only on creation when the caller supplied a Slack reply hint. */
   replyToCommentUuidUsed?: boolean;
+  /** Returned only on creation, when the post goes to Slack or the caller supplied a short version for it. */
+  slack?: { queued: false } | { queued: true } & SlackPostInfo;
   /**
    * Present only for structured review requests: the named reviewer's notification
    * and queued wake turn, or null when the reviewer was not notified.
@@ -270,6 +277,17 @@ export async function storeExternalCommentInTx(
   return { uuid: comment.uuid, publish: () => publishCommentChange(params, projectUuid) };
 }
 
+const slackMentionsOf = ({ authorType, content }: Pick<CommentCreateParams, "authorType" | "content">) =>
+  authorType === "agent" && slackSettings().enabled ? mentionService.parseMentions(content) : [];
+
+/** Refuses a post that createComment would refuse as too long for Slack, for callers that change something first. */
+export async function checkSlackLength(
+  params: Pick<CommentCreateParams, "companyUuid" | "targetType" | "targetUuid" | "content" | "authorType" | "authorUuid" | "slackText">,
+): Promise<void> {
+  const mentions = slackMentionsOf(params);
+  if (mentions.length) await checkAdminRelays(prisma, params, mentions, params);
+}
+
 export async function createComment(params: CommentCreateParams): Promise<CommentResponse> {
   const { companyUuid, targetType, targetUuid, content, authorType, authorUuid, reviewAnchor } = params;
   const exists = await validateTargetExists(targetType, targetUuid, companyUuid);
@@ -277,17 +295,18 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     throw new Error(`Target ${targetType} with UUID ${targetUuid} not found`);
   }
 
-  const slackMentions = authorType === "agent" && slackSettings().enabled
-    ? mentionService.parseMentions(content) : [];
-  const { comment, hintUsed } = slackMentions.length ? await prisma.$transaction(async tx => {
+  const slackMentions = slackMentionsOf(params);
+  const { comment, relay } = slackMentions.length ? await prisma.$transaction(async tx => {
     const row = await insertComment(tx, params);
-    const hintUsed = await enqueueAdminRelays(tx, {
+    const relay = await enqueueAdminRelays(tx, {
       companyUuid, targetType, targetUuid, authorUuid, commentUuid: row.uuid, replyToCommentUuid: params.replyToCommentUuid,
-    }, slackMentions);
-    return { comment: row, hintUsed };
-  }) : { comment: await insertComment(prisma, params), hintUsed: false };
+    }, slackMentions, params, params.slackLengthAdvice);
+    return { comment: row, relay };
+  }) : { comment: await insertComment(prisma, params), relay: undefined };
   const [response] = await toCommentResponses([comment], companyUuid);
-  if (params.replyToCommentUuid !== undefined) response.replyToCommentUuidUsed = hintUsed === true;
+  if (params.replyToCommentUuid !== undefined) response.replyToCommentUuidUsed = relay?.hintUsed === true;
+  if (relay) response.slack = { queued: true, ...relay.slack };
+  else if (params.slackText !== undefined) response.slack = { queued: false };
 
   resolveProjectUuid(targetType, targetUuid, companyUuid).then((projectUuid) => {
     if (projectUuid) publishCommentChange(params, projectUuid);

@@ -3439,6 +3439,10 @@
         "help": "상태 및 워치독 알림을 받는 작업 또는 아이디어입니다. 기본값은 DM 대상입니다.",
         "placeholder": "idea:'<uuid>'"
       },
+      "maxMessageLength": {
+        "label": "Slack 메시지 최대 길이",
+        "help": "DM의 최대 글자 수입니다. 더 긴 게시물에는 짧은 Slack 버전이 필요합니다. 채널 게시물은 4,000자까지 가능합니다."
+      },
       "subscriptionWindow": {
         "label": "구독 기간",
         "help": "이 기간 동안 조용한 스레드는 구독이 해제됩니다."

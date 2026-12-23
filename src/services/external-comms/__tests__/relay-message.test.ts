@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { relayMessage, slackText } from "../relay-message";
+import { relayMessage, relayText } from "../relay-message";
+import { slackText } from "../slack-format";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -42,5 +43,33 @@ describe("relayMessage", () => {
   ])("names the entity without a link when the Chorus URL is %s", origin => {
     vi.stubEnv("NEXTAUTH_URL", origin);
     expect(relayMessage("Bob", target, "body")).toMatch(/^\*Bob\* on task Fix &lt;b&gt; &amp; \| c:\n/);
+  });
+});
+
+describe("relayText", () => {
+  const url = "https://chorus.test/projects/p1/tasks/t1";
+  const link = `<${url}|Read the full post in Chorus>`;
+  const base = { isShortVersion: false, limit: 500, url };
+
+  it("sends a post within the limit unchanged, without a link", () => {
+    expect(relayText({ ...base, markdown: "**Done**" })).toBe("*Done*");
+  });
+
+  it("links a short version to the full post, before the deploy reminder", () => {
+    expect(relayText({ ...base, markdown: "Short", isShortVersion: true, reminder: "Not an approval" }))
+      .toBe(`Short\n\n${link}\n\nNot an approval`);
+    expect(relayText({ ...base, markdown: "Short", isShortVersion: true, url: undefined })).toBe("Short\n\nThe full post is in Chorus.");
+  });
+
+  it("shortens a queued post at a paragraph break when the limit is lower now", () => {
+    const paragraph = "word ".repeat(60).trim();
+    const text = relayText({ ...base, markdown: [paragraph, paragraph, "Last"].join("\n\n"), wrap: body => `Bob:\n\n${body}` });
+    expect(text).toBe(`Bob:\n\n${paragraph}\n\n${link}`);
+  });
+
+  it("stays under the length at which Slack splits a message", () => {
+    const text = relayText({ ...base, limit: 10_000, markdown: Array(20).fill("<".repeat(100)).join("\n\n") });
+    expect(text.length).toBeLessThanOrEqual(4_000);
+    expect(text).toContain(link);
   });
 });
