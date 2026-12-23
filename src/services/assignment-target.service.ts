@@ -37,7 +37,7 @@ type Idea = NonNullable<Awaited<ReturnType<typeof getIdeaByUuid>>>;
 /** The idea that the task's wakes follow for the agent: its root idea or its own idea, if that is pinned to the agent. */
 async function findPinnedIdea(auth: AuthContext, taskUuid: string, agentUuid: string): Promise<Idea | null> {
   const { directIdeaUuid, rootIdeaUuid } = await resolveRootIdea(auth.companyUuid, "task", taskUuid);
-  // The root idea first: a task's wake takes its pin before it looks at the task's own idea.
+  // The root idea first: a task's wake takes its pin, and follows the task's own idea only through its session.
   for (const ideaUuid of new Set([rootIdeaUuid, directIdeaUuid])) {
     const idea = ideaUuid ? await getIdeaByUuid(auth.companyUuid, ideaUuid) : null;
     if (idea && (await isPinnedToAgent(auth, idea, agentUuid))) return idea;
@@ -46,10 +46,10 @@ async function findPinnedIdea(auth: AuthContext, taskUuid: string, agentUuid: st
 }
 
 /**
- * The project's folder target for the agent: the user's own, or the owner's when an agent assigns. `pinnedIdea` is
- * the idea that `followingTaskUuid` follows instead of a saved fixed folder. Doesn't check access to that idea.
+ * The project's folder target for the agent: the user's own, or the owner's when an agent assigns. A saved fixed
+ * folder doesn't apply when `pinnedIdea` is set: `followingTaskUuid` follows that idea. Doesn't check access to it.
  */
-export async function resolveFolderTarget(
+export async function resolveProjectFolder(
   auth: AuthContext,
   projectUuid: string,
   agentUuid: string,
@@ -57,20 +57,10 @@ export async function resolveFolderTarget(
 ): Promise<{ target: ResolvedProjectAgentCwdTarget | null; pinnedIdea: Idea | null }> {
   const actorUserUuid = membershipPrincipal(auth);
   if (!actorUserUuid) return { target: null, pinnedIdea: null };
-  const params = { companyUuid: auth.companyUuid, actorUserUuid, projectUuid, agentUuid };
-  const target = await resolveProjectAgentCwdTarget(params);
+  const target = await resolveProjectAgentCwdTarget({ companyUuid: auth.companyUuid, actorUserUuid, projectUuid, agentUuid });
   const pinnedIdea = target.source === "project_fixed" && followingTaskUuid
     ? await findPinnedIdea(auth, followingTaskUuid, agentUuid) : null;
-  if (!pinnedIdea) return { target, pinnedIdea };
-  return {
-    target: await resolveProjectAgentCwdTarget({
-      ...params,
-      registeredInstanceUuid: pinnedIdea.assigneeUuid,
-      registeredHost: pinnedIdea.cwdHost,
-      registeredRuntimeCwd: pinnedIdea.runtimeCwd,
-    }),
-    pinnedIdea,
-  };
+  return { target, pinnedIdea };
 }
 
 /**
@@ -93,8 +83,8 @@ export async function resolveAssignmentTarget(
     const { assigneeUuid, cwdSource, cwdHost, runtimeCwd } = work;
     return { instanceUuid: assigneeUuid!, cwdSource, cwdHost, runtimeCwd };
   }
-  const { target } = await resolveFolderTarget(auth, work.projectUuid, agentUuid, followingTaskUuid);
-  if (target?.source === "project_fixed") {
+  const { target, pinnedIdea } = await resolveProjectFolder(auth, work.projectUuid, agentUuid, followingTaskUuid);
+  if (target?.source === "project_fixed" && !pinnedIdea) {
     return {
       ...(target.agentInstanceUuid ? { instanceUuid: target.agentInstanceUuid } : {}),
       cwdSource: target.source,
