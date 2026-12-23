@@ -13,23 +13,22 @@ type StoredAssignee = { assigneeType?: string | null; assigneeUuid?: string | nu
 /** Pinned instances by ID, each with whether the viewer may see its details. */
 export type AssigneeInstances = Map<string, { info: AssigneeInstanceInfo; readable: boolean }>;
 
-async function findInstances(companyUuid: string, instanceUuids: string[], db: Db) {
-  const unique = [...new Set(instanceUuids)];
-  if (unique.length === 0) return [];
-  return db.agentInstance.findMany({
-    where: { companyUuid, uuid: { in: unique } },
+/** The instances with these IDs, and which of their agents and `agentUuids` the viewer may see. */
+async function loadReadable(
+  companyUuid: string, viewer: AuthContext | null, instanceUuids: string[], agentUuids: string[], db: Db,
+): Promise<{ instances: AssigneeInstances; readable: Set<string> }> {
+  const rows = instanceUuids.length === 0 ? [] : await db.agentInstance.findMany({
+    where: { companyUuid, uuid: { in: [...new Set(instanceUuids)] } },
     select: { uuid: true, agentUuid: true, host: true, cwd: true },
   });
-}
-
-async function readableAgents(viewer: AuthContext | null, agentUuids: string[], db: Db): Promise<Set<string>> {
-  const unique = [...new Set(agentUuids)];
-  if (!viewer || unique.length === 0) return new Set();
-  const agents = await db.agent.findMany({
-    where: { uuid: { in: unique }, ...connectionReadableAgents(viewer) },
+  const candidates = [...new Set([...rows.map((row) => row.agentUuid), ...agentUuids])];
+  const agents = !viewer || candidates.length === 0 ? [] : await db.agent.findMany({
+    where: { uuid: { in: candidates }, ...connectionReadableAgents(viewer) },
     select: { uuid: true },
   });
-  return new Set(agents.map((agent) => agent.uuid));
+  const readable = new Set(agents.map((agent) => agent.uuid));
+  const instances = new Map(rows.map(({ uuid, ...info }) => [uuid, { info, readable: readable.has(info.agentUuid) }]));
+  return { instances, readable };
 }
 
 /** Loads the pinned instances of a whole list, with one access check. Without a viewer, no details may be shown. */
@@ -41,9 +40,7 @@ export async function loadAssigneeInstances(
 ): Promise<AssigneeInstances> {
   const pinned = assignees.flatMap(({ assigneeType, assigneeUuid }) =>
     assigneeType === "agent_instance" && assigneeUuid ? [assigneeUuid] : []);
-  const rows = await findInstances(companyUuid, pinned, db);
-  const readable = await readableAgents(viewer, rows.map((row) => row.agentUuid), db);
-  return new Map(rows.map(({ uuid, ...info }) => [uuid, { info, readable: readable.has(info.agentUuid) }]));
+  return (await loadReadable(companyUuid, viewer, pinned, [], db)).instances;
 }
 
 /** A pinned assignee as the viewer may see it: unchanged, or as a plain assignment to the agent. */
@@ -101,25 +98,25 @@ async function hideRunTargets<T extends { value: unknown }>(viewer: AuthContext,
   const found = stored.filter((entry) => entry !== null);
   if (found.length === 0) return activities;
 
-  const rows = await findInstances(viewer.companyUuid, found.flatMap(({ target, blockers }) =>
-    [...(target?.instances ?? []), ...blockers.map((blocker) => blocker.assignee.uuid)]), prisma);
-  const agentOf = new Map(rows.map((row) => [row.uuid, row.agentUuid]));
-  const readable = await readableAgents(
-    viewer, [...agentOf.values(), ...found.flatMap(({ target }) => target?.agents ?? [])], prisma,
+  const { instances, readable } = await loadReadable(
+    viewer.companyUuid,
+    viewer,
+    found.flatMap(({ target, blockers }) => [...(target?.instances ?? []), ...blockers.map((blocker) => blocker.assignee.uuid)]),
+    found.flatMap(({ target }) => target?.agents ?? []),
+    prisma,
   );
-  const instances: AssigneeInstances = new Map(rows.map(({ uuid, ...info }) =>
-    [uuid, { info, readable: readable.has(info.agentUuid) }]));
+  const agentOf = (instanceUuid: string) => instances.get(instanceUuid)?.info.agentUuid;
 
   return activities.map((activity, index) => {
     const entry = stored[index];
     if (!entry) return activity;
     let value = entry.value;
     if (entry.target) {
-      const agents = [...entry.target.agents, ...entry.target.instances.flatMap((uuid) => agentOf.get(uuid) ?? [])];
+      const agents = [...entry.target.agents, ...entry.target.instances.flatMap((uuid) => agentOf(uuid) ?? [])];
       if (agents.length === 0 || !agents.every((uuid) => readable.has(uuid))) {
         value = Object.fromEntries(Object.entries(value).filter(([key]) => !RUN_TARGET_KEY.test(key)));
         if (value.assigneeType === "agent_instance") {
-          value = { ...value, assigneeType: "agent", assigneeUuid: agentOf.get(String(value.assigneeUuid)) ?? agents[0] ?? null };
+          value = { ...value, assigneeType: "agent", assigneeUuid: agentOf(String(value.assigneeUuid)) ?? agents[0] ?? null };
         }
       }
     }

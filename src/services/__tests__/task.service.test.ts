@@ -80,9 +80,6 @@ const mockUuidResolver = vi.hoisted(() => ({
   batchGetActorNames: vi.fn().mockResolvedValue(new Map()),
   batchResolveActorIdentities: vi.fn().mockResolvedValue(new Map()),
   batchFormatCreatedBy: vi.fn().mockResolvedValue(new Map()),
-  // add-agent-instance-addressing: the batch path now also resolves the (host, cwd)
-  // place of any agent_instance assignee. Default to an empty map (no instance pins
-  // in these fixtures).
   batchResolveAssignmentActors: vi.fn().mockImplementation(
     async (_companyUuid: string, assignments: Array<{ assignedByUuid: string | null }>) =>
       assignments.map(() => null),

@@ -441,11 +441,8 @@ export interface AssigneeInfo {
 }
 
 /**
- * Resolve an `agent_instance` assignee's durable (host, cwd) place + owning agent
- * for the UI payload. Returns null for a non-instance type or a missing instance
- * row. Company-scoping is intentionally NOT applied here: callers pass an
- * assigneeUuid already read off a company-scoped Idea/Task row, so the instance is
- * by construction in the same company; the lookup is by its unique uuid.
+ * Where a pinned assignee runs, without an access check: the caller must apply `connectionReadableAgents`.
+ * For an assignee in a response, use assignee-access.service.
  */
 export async function resolveAssigneeInstanceInfo(
   assigneeType: string | null,
