@@ -36,12 +36,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
     let assigneeUuid: string;
     let assignedByType: "user" | null = null;
     let assignedByUuid: string | null = null;
-    // Optional durable AgentInstance pin (add-agent-instance-addressing). When a
-    // user assigns to an agent, they may pin which (agent, host, cwd) instance
-    // the work targets by passing the instance's uuid. Presence → the task is
-    // persisted as assigneeType="agent_instance"; absence → plain agent
-    // (backward-compatible). Only the user→agent path threads a pin; an agent
-    // self-claim never pins one (it runs wherever it already is).
+    // The instance the user chose, if any. resolveAssignmentTarget decides the pin.
     let instanceUuid: string | null = null;
 
     if (isAgent(auth)) {
@@ -108,7 +103,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
     try {
       // A self-claim is never pinned: the agent runs wherever it already is.
       const pin = isUser(auth) && assigneeType === "agent"
-        ? (await resolveAssignmentTarget(auth, task, assigneeUuid, instanceUuid)).pin
+        ? await resolveAssignmentTarget(auth, task, assigneeUuid, instanceUuid)
         : {};
       const updated = await claimTask({
         taskUuid: task.uuid,

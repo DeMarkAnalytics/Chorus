@@ -93,7 +93,7 @@ export async function claimTaskToAgentAction(
       return { success: false, error: "Task is not available for claiming" };
     }
 
-    const { pin } = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid);
+    const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid);
     await claimTask({
       taskUuid,
       companyUuid: auth.companyUuid,
@@ -130,7 +130,7 @@ export async function claimTaskToAgentAction(
   }
 }
 
-// Pins the task to a folder before a wake. Records no `assigned` activity, because that would wake the agent.
+// Pins the task to a folder before a wake.
 export async function reassignTaskInstanceNoWakeAction(
   taskUuid: string,
   agentUuid: string,

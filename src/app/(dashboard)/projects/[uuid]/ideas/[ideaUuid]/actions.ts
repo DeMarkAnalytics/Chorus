@@ -77,7 +77,7 @@ export async function claimIdeaToAgentAction(
       return { success: false, error: "Idea not found" };
     }
 
-    const { pin } = await resolveAssignmentTarget(auth, idea, agentUuid, instanceUuid);
+    const pin = await resolveAssignmentTarget(auth, idea, agentUuid, instanceUuid);
     await assignIdea({
       ideaUuid,
       companyUuid: auth.companyUuid,
@@ -113,7 +113,7 @@ export async function claimIdeaToAgentAction(
   }
 }
 
-// Pins the idea to a folder before a wake. Records no `assigned` activity, because that would wake the agent.
+// Pins the idea to a folder before a wake.
 export async function reassignIdeaInstanceNoWakeAction(
   ideaUuid: string,
   agentUuid: string,
