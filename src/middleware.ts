@@ -126,12 +126,14 @@ export async function middleware(request: NextRequest) {
 
   // Legacy ?task={id} link. Anything but a task ID is ignored and opens the board.
   const tasksMatch = pathname.match(/^\/projects\/([^/]+)\/tasks$/);
-  const taskUuid = z.uuid().safeParse(searchParams.get("task"));
-  if (tasksMatch && taskUuid.success) {
-    const url = request.nextUrl.clone();
-    url.pathname = `/projects/${tasksMatch[1]}/tasks/${taskUuid.data}`;
-    url.searchParams.delete("task");
-    return NextResponse.redirect(url, 307);
+  if (tasksMatch) {
+    const taskUuid = z.uuid().safeParse(searchParams.get("task"));
+    if (taskUuid.success) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/projects/${tasksMatch[1]}/tasks/${taskUuid.data}`;
+      url.searchParams.delete("task");
+      return NextResponse.redirect(url, 307);
+    }
   }
 
   // --- OIDC token refresh ---

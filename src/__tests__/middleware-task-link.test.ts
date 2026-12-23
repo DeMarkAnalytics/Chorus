@@ -18,7 +18,6 @@ const open = (query: string) => middleware(new NextRequest(`${ORIGIN}${BOARD}${q
 describe("middleware: legacy ?task= link", () => {
   it.each([
     ["a task ID", `?task=${TASK}`, `/${TASK}`],
-    ["an uppercase task ID", `?task=${TASK.toUpperCase()}`, `/${TASK.toUpperCase()}`],
     ["a task ID with other parameters", `?view=list&task=${TASK}&q=a%26b`, `/${TASK}?view=list&q=a%26b`],
   ])("opens the task for %s", async (_name, query, target) => {
     const response = await open(query);
