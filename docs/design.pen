@@ -224572,6 +224572,4464 @@
       ]
     },
     {
+      "type": "note",
+      "id": "pvfsnote01",
+      "x": 2200,
+      "y": 70940,
+      "name": "NOTE Pixel View window sizes, full size toggle and details panel (task c7d190e5)",
+      "width": 4400,
+      "height": 0,
+      "content": "Pixel View — window fits the screen, full size toggle, details panel (task c7d190e5; src/components/pixel-canvas-widget.tsx, src/components/iso/scene-canvas.tsx, src/lib/iso/scene.ts). Replaces the fixed 896 px window drawn in isowsLI00/isowsDI00; the Flat 2D view, the fallback notice and the settings card in the other isows* frames are unchanged apart from the window around them.\n• Normal size: the window is 90% of the browser width up to 1400 px and at most 90% of its height, centred. pvfsLN00/pvfsDN00 show the window in a 1440 × 900 browser (1296 × 810).\n• Full size (pvfsLF00/pvfsDF00): the 'Full size' button in the header covers the whole browser page (no gap, no border, no rounded corners); the button then reads 'Normal size'. The choice is remembered in this browser (localStorage chorus-pixel-view-size) and the button works when storage is blocked. Switching keeps the scope, the selected agents and the agents' positions. Esc closes the view at both sizes and focus returns to the control that opened it.\n• Scene fit: the iso scene is as large as fits both the width and the height it has, centred, never cropped, and refits on a browser resize or a size switch. At normal size the scene's height does not count the details.\n• Details, normal size (pvfsLND0/pvfsDND0): below the scene, with no close button. The 'Inspect agent' list now has its own row and the details sit full width under it; before, they shared its row. The scene's height does not count the details, so the scene keeps its size when they open. The window grows up to 90% of the browser height, then scrolls just far enough to show them. In the drawn 1440 × 900 browser the window is already at that limit (810 px), so it only scrolls; the frame shows the whole content (942 px). The window reserves its scrollbar's space on both sides.\n• Details, full size (pvfsLFD0/pvfsDFD0): a panel over the right side of the scene, 320 px wide, with a title and a close button that clears the selection and moves focus to the 'Inspect agent' list. Every selected agent is listed in the one panel, which scrolls by itself. The scene does not resize or move. The 'Inspect agent' list moves into the header at full size.\n• Phones (pvfsLP00/pvfsDP00, pvfsLPW0/pvfsDPW0): a browser under 640 px wide or under 500 px tall always shows the view full, with no size button, and does not change the remembered size. Under 640 px wide the panel sits along the bottom (at most 45% of the screen height); at 640 px and wider it is on the right.\n• Scene art: captures of the real canvas from a production build with 20 seeded agents, with the canvas's transparent background, so each serves both themes: images/pixel-workspace-iso-scene-20-agents.png for the desktop frames, and -phone.png and -phone-landscape.png for the phone frames (name tags keep their size on a small scene, so they crowd as shown). The normal size frames reuse the desktop capture scaled down, so their name tags are drawn about 15% smaller than the app shows them. On the desktop frames the selection ring is drawn as a node on top of the image; on the real canvas the agent's feet cover part of the ring.\n• Positions are the element boxes measured in that build, in a browser whose scrollbars take 15 px (Windows, Linux): the normal window keeps that space on both sides, so its content starts 32 px in. With overlay scrollbars (macOS) no space is reserved, so by the CSS it starts 17 px in and the scene is 30 px wider; that case was not measured. Strings: messages/*.json pixelCanvas.fullSize, normalSize, details, closeDetails. Surface colours as in the isows* frames.\n• Not drawn, because only the window around them changed: the Flat 2D view at each size (its cards scroll inside the scene area, and reflow beside an open panel so none sits under it), the fallback notice and the refresh message (both stay as rows above and below the scene at both sizes), several selected agents (more cards in the same row or panel), an empty scope (no 'Inspect agent' list), the phone sizes with no agent selected (the same frames without the panel), and the 1280 × 720, 1920 × 1080 and 2560 × 1440 sizes (same layout; at 1920 and wider the normal window is 1400 px wide, and at 1920 × 1080 it grows from 882 to 972 px when details open)."
+    },
+    {
+      "type": "frame",
+      "id": "pvfsLN00",
+      "name": "Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Light",
+      "x": 2200,
+      "y": 71300,
+      "width": 1296,
+      "height": 810,
+      "layout": "none",
+      "clip": true,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "cornerRadius": 10,
+      "stroke": "#E5E0D8",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000001F",
+        "offset": {
+          "x": 0,
+          "y": 10
+        },
+        "blur": 24
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsL002",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 1248,
+          "y": 25,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL001",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL004",
+          "name": "DialogTitle",
+          "x": 32,
+          "y": 23,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL003",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL007",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 997,
+          "y": 17,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL005",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL006",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL010",
+          "name": "Size button — 'Full size' (Button outline sm; switches size, label says what it will do)",
+          "x": 1132,
+          "y": 17,
+          "width": 100,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 6,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL008",
+              "name": "icon-maximize-2",
+              "width": 16,
+              "height": 16,
+              "icon": "maximize-2",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "text",
+              "id": "pvfsL009",
+              "name": "pixelCanvas.fullSize",
+              "content": "Full size",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL014",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 32,
+          "y": 61,
+          "width": 1232,
+          "height": 688,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsL011",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 21,
+              "y": 14,
+              "width": 1190,
+              "height": 662,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL013",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#FAF8F4CC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsL012",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL017",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 32,
+          "y": 761,
+          "width": 146,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL015",
+              "name": "SelectValue",
+              "content": "Inspect agent",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL016",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsLND0",
+      "name": "Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Light",
+      "x": 2200,
+      "y": 72210,
+      "width": 1296,
+      "height": 942,
+      "layout": "none",
+      "clip": true,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "cornerRadius": 10,
+      "stroke": "#E5E0D8",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000001F",
+        "offset": {
+          "x": 0,
+          "y": 10
+        },
+        "blur": 24
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsL019",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 1248,
+          "y": 25,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL018",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL021",
+          "name": "DialogTitle",
+          "x": 32,
+          "y": 23,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL020",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL024",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 997,
+          "y": 17,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL022",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL023",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL027",
+          "name": "Size button — 'Full size' (Button outline sm; switches size, label says what it will do)",
+          "x": 1132,
+          "y": 17,
+          "width": 100,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 6,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL025",
+              "name": "icon-maximize-2",
+              "width": 16,
+              "height": 16,
+              "icon": "maximize-2",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "text",
+              "id": "pvfsL026",
+              "name": "pixelCanvas.fullSize",
+              "content": "Full size",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL032",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 32,
+          "y": 61,
+          "width": 1232,
+          "height": 688,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsL028",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 21,
+              "y": 14,
+              "width": 1190,
+              "height": 662,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "ellipse",
+              "id": "pvfsL029",
+              "name": "Selection ring under Juno (drawn on the canvas)",
+              "x": 685,
+              "y": 391,
+              "width": 24,
+              "height": 12,
+              "stroke": "#FFD54A",
+              "strokeWidth": 2,
+              "strokeAlignment": "inner"
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL031",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#FAF8F4CC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsL030",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL035",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 32,
+          "y": 761,
+          "width": 80,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL033",
+              "name": "SelectValue",
+              "content": "Juno",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL034",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL046",
+          "name": "Agent activity (section, bg-card border p-3)",
+          "x": 32,
+          "y": 805,
+          "width": 1232,
+          "height": 120,
+          "layout": "vertical",
+          "gap": 4,
+          "padding": 12,
+          "cornerRadius": 6,
+          "fill": "#FFFFFF",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsL040",
+              "name": "Name, state, source",
+              "gap": 8,
+              "alignItems": "center",
+              "height": 22,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsL036",
+                  "name": "Agent name",
+                  "content": "Juno",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL038",
+                  "name": "Badge secondary",
+                  "cornerRadius": 999,
+                  "padding": [
+                    2,
+                    8
+                  ],
+                  "fill": "#F5F2EC",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pvfsL037",
+                      "name": "state.waiting",
+                      "content": "Waiting",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "pvfsL039",
+                  "name": "source.reported",
+                  "content": "Agent-reported",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "pvfsL041",
+              "name": "waitingOn.machine",
+              "content": "Waiting on a machine",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "pvfsL042",
+              "name": "Reported reason",
+              "content": "CI checks are still running.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL045",
+              "name": "Current work",
+              "gap": 4,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsL043",
+                  "name": "relatedWork",
+                  "content": "Current work",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "pvfsL044",
+                  "name": "Link to the idea (closes the view)",
+                  "content": "Wire the CI status check",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "underline": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsLF00",
+      "name": "Dialog - Pixel Workspace full size (1440 × 900 browser) — Light",
+      "x": 2200,
+      "y": 73252,
+      "width": 1440,
+      "height": 900,
+      "layout": "none",
+      "clip": true,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsL048",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 1408,
+          "y": 24,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL047",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL050",
+          "name": "DialogTitle",
+          "x": 16,
+          "y": 22,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL049",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL053",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 976,
+          "y": 16,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL051",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL052",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL056",
+          "name": "Size button — 'Normal size' (Button outline sm; switches size, label says what it will do)",
+          "x": 1266,
+          "y": 16,
+          "width": 126,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 6,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL054",
+              "name": "icon-minimize-2",
+              "width": 16,
+              "height": 16,
+              "icon": "minimize-2",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "text",
+              "id": "pvfsL055",
+              "name": "pixelCanvas.normalSize",
+              "content": "Normal size",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL060",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 16,
+          "y": 60,
+          "width": 1408,
+          "height": 824,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsL057",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 8,
+              "y": 26,
+              "width": 1392,
+              "height": 774,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL059",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#FAF8F4CC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsL058",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL063",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 1112,
+          "y": 16,
+          "width": 146,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL061",
+              "name": "SelectValue",
+              "content": "Inspect agent",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL062",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsLFD0",
+      "name": "Dialog - Pixel Workspace full size, details panel over the scene — Light",
+      "x": 2200,
+      "y": 74252,
+      "width": 1440,
+      "height": 900,
+      "layout": "none",
+      "clip": true,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsL065",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 1408,
+          "y": 24,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL064",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL067",
+          "name": "DialogTitle",
+          "x": 16,
+          "y": 22,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL066",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL070",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 1042,
+          "y": 16,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL068",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL069",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL073",
+          "name": "Size button — 'Normal size' (Button outline sm; switches size, label says what it will do)",
+          "x": 1266,
+          "y": 16,
+          "width": 126,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 6,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL071",
+              "name": "icon-minimize-2",
+              "width": 16,
+              "height": 16,
+              "icon": "minimize-2",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "text",
+              "id": "pvfsL072",
+              "name": "pixelCanvas.normalSize",
+              "content": "Normal size",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL096",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 16,
+          "y": 60,
+          "width": 1408,
+          "height": 824,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsL074",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 8,
+              "y": 26,
+              "width": 1392,
+              "height": 774,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "ellipse",
+              "id": "pvfsL075",
+              "name": "Selection ring under Juno (drawn on the canvas)",
+              "x": 785,
+              "y": 467,
+              "width": 28,
+              "height": 14,
+              "stroke": "#FFD54A",
+              "strokeWidth": 2,
+              "strokeAlignment": "inner"
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL077",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#FAF8F4CC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsL076",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL095",
+              "name": "Details panel — over the right side of the scene (sm:w-80); its list scrolls by itself",
+              "x": 1087,
+              "y": 1,
+              "width": 320,
+              "height": 822,
+              "layout": "none",
+              "clip": true,
+              "fill": "#FAF8F4",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "color": "#0000001F",
+                "offset": {
+                  "x": 0,
+                  "y": 10
+                },
+                "blur": 24
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "pvfsL078",
+                  "name": "Panel border (border-s)",
+                  "x": 0,
+                  "y": 0,
+                  "width": 1,
+                  "height": 822,
+                  "fill": "#E5E0D8"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL080",
+                  "name": "Panel title (h2)",
+                  "x": 13,
+                  "y": 12,
+                  "width": 92,
+                  "height": 20,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pvfsL079",
+                      "name": "pixelCanvas.details",
+                      "content": "Agent details",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL082",
+                  "name": "Close details (Button ghost icon size-7; clears the selection)",
+                  "x": 280,
+                  "y": 8,
+                  "width": 28,
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "pvfsL081",
+                      "name": "icon-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$chorus-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pvfsL083",
+                  "name": "Panel header rule (border-b)",
+                  "x": 1,
+                  "y": 44,
+                  "width": 319,
+                  "height": 1,
+                  "fill": "#E5E0D8"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL094",
+                  "name": "Agent activity (section, bg-card border p-3)",
+                  "x": 13,
+                  "y": 57,
+                  "width": 295,
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": 12,
+                  "cornerRadius": 6,
+                  "fill": "#FFFFFF",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pvfsL088",
+                      "name": "Name, state, source",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "height": 22,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsL084",
+                          "name": "Agent name",
+                          "content": "Juno",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pvfsL086",
+                          "name": "Badge secondary",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "fill": "#F5F2EC",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pvfsL085",
+                              "name": "state.waiting",
+                              "content": "Waiting",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsL087",
+                          "name": "source.reported",
+                          "content": "Agent-reported",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsL089",
+                      "name": "waitingOn.machine",
+                      "content": "Waiting on a machine",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsL090",
+                      "name": "Reported reason",
+                      "content": "CI checks are still running.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pvfsL093",
+                      "name": "Current work",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsL091",
+                          "name": "relatedWork",
+                          "content": "Current work",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsL092",
+                          "name": "Link to the idea (closes the view)",
+                          "content": "Wire the CI status check",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "underline": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL099",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 1177,
+          "y": 16,
+          "width": 80,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL097",
+              "name": "SelectValue",
+              "content": "Juno",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL098",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsLP00",
+      "name": "Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Light",
+      "x": 5280,
+      "y": 71300,
+      "width": 390,
+      "height": 844,
+      "layout": "none",
+      "clip": true,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsL101",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 358,
+          "y": 24,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL100",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL103",
+          "name": "DialogTitle",
+          "x": 16,
+          "y": 16,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL102",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL106",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 16,
+          "y": 44,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL104",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL105",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL128",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 740,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsL107",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 12,
+              "y": 265,
+              "width": 334,
+              "height": 198,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents-phone.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL109",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#FAF8F4CC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsL108",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL127",
+              "name": "Details panel — along the bottom under 640 px wide (max-h 45dvh); its list scrolls by itself",
+              "x": 1,
+              "y": 549,
+              "width": 356,
+              "height": 190,
+              "layout": "none",
+              "clip": true,
+              "fill": "#FAF8F4",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "color": "#0000001F",
+                "offset": {
+                  "x": 0,
+                  "y": 10
+                },
+                "blur": 24
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "pvfsL110",
+                  "name": "Panel border (border-t)",
+                  "x": 0,
+                  "y": 0,
+                  "width": 356,
+                  "height": 1,
+                  "fill": "#E5E0D8"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL112",
+                  "name": "Panel title (h2)",
+                  "x": 12,
+                  "y": 13,
+                  "width": 92,
+                  "height": 20,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pvfsL111",
+                      "name": "pixelCanvas.details",
+                      "content": "Agent details",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL114",
+                  "name": "Close details (Button ghost icon size-7; clears the selection)",
+                  "x": 316,
+                  "y": 9,
+                  "width": 28,
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "pvfsL113",
+                      "name": "icon-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$chorus-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pvfsL115",
+                  "name": "Panel header rule (border-b)",
+                  "x": 0,
+                  "y": 45,
+                  "width": 356,
+                  "height": 1,
+                  "fill": "#E5E0D8"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL126",
+                  "name": "Agent activity (section, bg-card border p-3)",
+                  "x": 12,
+                  "y": 58,
+                  "width": 332,
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": 12,
+                  "cornerRadius": 6,
+                  "fill": "#FFFFFF",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pvfsL120",
+                      "name": "Name, state, source",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "height": 22,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsL116",
+                          "name": "Agent name",
+                          "content": "Juno",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pvfsL118",
+                          "name": "Badge secondary",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "fill": "#F5F2EC",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pvfsL117",
+                              "name": "state.waiting",
+                              "content": "Waiting",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsL119",
+                          "name": "source.reported",
+                          "content": "Agent-reported",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsL121",
+                      "name": "waitingOn.machine",
+                      "content": "Waiting on a machine",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsL122",
+                      "name": "Reported reason",
+                      "content": "CI checks are still running.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pvfsL125",
+                      "name": "Current work",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsL123",
+                          "name": "relatedWork",
+                          "content": "Current work",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsL124",
+                          "name": "Link to the idea (closes the view)",
+                          "content": "Wire the CI status check",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "underline": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL131",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 152,
+          "y": 44,
+          "width": 80,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL129",
+              "name": "SelectValue",
+              "content": "Juno",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL130",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsLPW0",
+      "name": "Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Light",
+      "x": 6360,
+      "y": 71300,
+      "width": 844,
+      "height": 390,
+      "layout": "none",
+      "clip": true,
+      "fill": "#FAF8F4",
+      "theme": {
+        "Mode": "Light"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsL133",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 812,
+          "y": 24,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsL132",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL135",
+          "name": "DialogTitle",
+          "x": 16,
+          "y": 22,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL134",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL138",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 580,
+          "y": 16,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL136",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL137",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL160",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 16,
+          "y": 60,
+          "width": 812,
+          "height": 314,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsL139",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 147,
+              "y": 13,
+              "width": 518,
+              "height": 288,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents-phone-landscape.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL141",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#FAF8F4CC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsL140",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pvfsL159",
+              "name": "Details panel — over the right side of the scene (sm:w-80); its list scrolls by itself",
+              "x": 491,
+              "y": 1,
+              "width": 320,
+              "height": 312,
+              "layout": "none",
+              "clip": true,
+              "fill": "#FAF8F4",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "color": "#0000001F",
+                "offset": {
+                  "x": 0,
+                  "y": 10
+                },
+                "blur": 24
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "pvfsL142",
+                  "name": "Panel border (border-s)",
+                  "x": 0,
+                  "y": 0,
+                  "width": 1,
+                  "height": 312,
+                  "fill": "#E5E0D8"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL144",
+                  "name": "Panel title (h2)",
+                  "x": 13,
+                  "y": 12,
+                  "width": 92,
+                  "height": 20,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pvfsL143",
+                      "name": "pixelCanvas.details",
+                      "content": "Agent details",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL146",
+                  "name": "Close details (Button ghost icon size-7; clears the selection)",
+                  "x": 280,
+                  "y": 8,
+                  "width": 28,
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "pvfsL145",
+                      "name": "icon-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$chorus-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pvfsL147",
+                  "name": "Panel header rule (border-b)",
+                  "x": 1,
+                  "y": 44,
+                  "width": 319,
+                  "height": 1,
+                  "fill": "#E5E0D8"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsL158",
+                  "name": "Agent activity (section, bg-card border p-3)",
+                  "x": 13,
+                  "y": 57,
+                  "width": 295,
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": 12,
+                  "cornerRadius": 6,
+                  "fill": "#FFFFFF",
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pvfsL152",
+                      "name": "Name, state, source",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "height": 22,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsL148",
+                          "name": "Agent name",
+                          "content": "Juno",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pvfsL150",
+                          "name": "Badge secondary",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "fill": "#F5F2EC",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pvfsL149",
+                              "name": "state.waiting",
+                              "content": "Waiting",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsL151",
+                          "name": "source.reported",
+                          "content": "Agent-reported",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsL153",
+                      "name": "waitingOn.machine",
+                      "content": "Waiting on a machine",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsL154",
+                      "name": "Reported reason",
+                      "content": "CI checks are still running.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pvfsL157",
+                      "name": "Current work",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsL155",
+                          "name": "relatedWork",
+                          "content": "Current work",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsL156",
+                          "name": "Link to the idea (closes the view)",
+                          "content": "Wire the CI status check",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "underline": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsL163",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 716,
+          "y": 16,
+          "width": 80,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsL161",
+              "name": "SelectValue",
+              "content": "Juno",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsL162",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsDN00",
+      "name": "Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Dark",
+      "x": 3740,
+      "y": 71300,
+      "width": 1296,
+      "height": 810,
+      "layout": "none",
+      "clip": true,
+      "fill": "#211E1C",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "cornerRadius": 10,
+      "stroke": "#443F3B",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000001F",
+        "offset": {
+          "x": 0,
+          "y": 10
+        },
+        "blur": 24
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsD002",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 1248,
+          "y": 25,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD001",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD004",
+          "name": "DialogTitle",
+          "x": 32,
+          "y": 23,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD003",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD007",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 997,
+          "y": 17,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD005",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD006",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD010",
+          "name": "Size button — 'Full size' (Button outline sm; switches size, label says what it will do)",
+          "x": 1132,
+          "y": 17,
+          "width": 100,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 6,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD008",
+              "name": "icon-maximize-2",
+              "width": 16,
+              "height": 16,
+              "icon": "maximize-2",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "text",
+              "id": "pvfsD009",
+              "name": "pixelCanvas.fullSize",
+              "content": "Full size",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD014",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 32,
+          "y": 61,
+          "width": 1232,
+          "height": 688,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsD011",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 21,
+              "y": 14,
+              "width": 1190,
+              "height": 662,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD013",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#211E1CCC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsD012",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD017",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 32,
+          "y": 761,
+          "width": 146,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD015",
+              "name": "SelectValue",
+              "content": "Inspect agent",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD016",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsDND0",
+      "name": "Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Dark",
+      "x": 3740,
+      "y": 72210,
+      "width": 1296,
+      "height": 942,
+      "layout": "none",
+      "clip": true,
+      "fill": "#211E1C",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "cornerRadius": 10,
+      "stroke": "#443F3B",
+      "strokeWidth": 1,
+      "strokeAlignment": "inner",
+      "effect": {
+        "type": "shadow",
+        "shadowType": "outer",
+        "color": "#0000001F",
+        "offset": {
+          "x": 0,
+          "y": 10
+        },
+        "blur": 24
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsD019",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 1248,
+          "y": 25,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD018",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD021",
+          "name": "DialogTitle",
+          "x": 32,
+          "y": 23,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD020",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD024",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 997,
+          "y": 17,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD022",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD023",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD027",
+          "name": "Size button — 'Full size' (Button outline sm; switches size, label says what it will do)",
+          "x": 1132,
+          "y": 17,
+          "width": 100,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 6,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD025",
+              "name": "icon-maximize-2",
+              "width": 16,
+              "height": 16,
+              "icon": "maximize-2",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "text",
+              "id": "pvfsD026",
+              "name": "pixelCanvas.fullSize",
+              "content": "Full size",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD032",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 32,
+          "y": 61,
+          "width": 1232,
+          "height": 688,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsD028",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 21,
+              "y": 14,
+              "width": 1190,
+              "height": 662,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "ellipse",
+              "id": "pvfsD029",
+              "name": "Selection ring under Juno (drawn on the canvas)",
+              "x": 685,
+              "y": 391,
+              "width": 24,
+              "height": 12,
+              "stroke": "#FFD54A",
+              "strokeWidth": 2,
+              "strokeAlignment": "inner"
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD031",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#211E1CCC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsD030",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD035",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 32,
+          "y": 761,
+          "width": 80,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD033",
+              "name": "SelectValue",
+              "content": "Juno",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD034",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD046",
+          "name": "Agent activity (section, bg-card border p-3)",
+          "x": 32,
+          "y": 805,
+          "width": 1232,
+          "height": 120,
+          "layout": "vertical",
+          "gap": 4,
+          "padding": 12,
+          "cornerRadius": 6,
+          "fill": "#292623",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsD040",
+              "name": "Name, state, source",
+              "gap": 8,
+              "alignItems": "center",
+              "height": 22,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsD036",
+                  "name": "Agent name",
+                  "content": "Juno",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD038",
+                  "name": "Badge secondary",
+                  "cornerRadius": 999,
+                  "padding": [
+                    2,
+                    8
+                  ],
+                  "fill": "#37322F",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pvfsD037",
+                      "name": "state.waiting",
+                      "content": "Waiting",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 12,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "pvfsD039",
+                  "name": "source.reported",
+                  "content": "Agent-reported",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "pvfsD041",
+              "name": "waitingOn.machine",
+              "content": "Waiting on a machine",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "pvfsD042",
+              "name": "Reported reason",
+              "content": "CI checks are still running.",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD045",
+              "name": "Current work",
+              "gap": 4,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsD043",
+                  "name": "relatedWork",
+                  "content": "Current work",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "pvfsD044",
+                  "name": "Link to the idea (closes the view)",
+                  "content": "Wire the CI status check",
+                  "fill": "$chorus-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 14,
+                  "fontWeight": "500",
+                  "underline": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsDF00",
+      "name": "Dialog - Pixel Workspace full size (1440 × 900 browser) — Dark",
+      "x": 3740,
+      "y": 73252,
+      "width": 1440,
+      "height": 900,
+      "layout": "none",
+      "clip": true,
+      "fill": "#211E1C",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsD048",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 1408,
+          "y": 24,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD047",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD050",
+          "name": "DialogTitle",
+          "x": 16,
+          "y": 22,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD049",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD053",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 976,
+          "y": 16,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD051",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD052",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD056",
+          "name": "Size button — 'Normal size' (Button outline sm; switches size, label says what it will do)",
+          "x": 1266,
+          "y": 16,
+          "width": 126,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 6,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD054",
+              "name": "icon-minimize-2",
+              "width": 16,
+              "height": 16,
+              "icon": "minimize-2",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "text",
+              "id": "pvfsD055",
+              "name": "pixelCanvas.normalSize",
+              "content": "Normal size",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD060",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 16,
+          "y": 60,
+          "width": 1408,
+          "height": 824,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsD057",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 8,
+              "y": 26,
+              "width": 1392,
+              "height": 774,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD059",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#211E1CCC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsD058",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD063",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 1112,
+          "y": 16,
+          "width": 146,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD061",
+              "name": "SelectValue",
+              "content": "Inspect agent",
+              "fill": "$chorus-muted-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD062",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsDFD0",
+      "name": "Dialog - Pixel Workspace full size, details panel over the scene — Dark",
+      "x": 3740,
+      "y": 74252,
+      "width": 1440,
+      "height": 900,
+      "layout": "none",
+      "clip": true,
+      "fill": "#211E1C",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsD065",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 1408,
+          "y": 24,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD064",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD067",
+          "name": "DialogTitle",
+          "x": 16,
+          "y": 22,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD066",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD070",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 1042,
+          "y": 16,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD068",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD069",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD073",
+          "name": "Size button — 'Normal size' (Button outline sm; switches size, label says what it will do)",
+          "x": 1266,
+          "y": 16,
+          "width": 126,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 6,
+          "alignItems": "center",
+          "justifyContent": "center",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD071",
+              "name": "icon-minimize-2",
+              "width": 16,
+              "height": 16,
+              "icon": "minimize-2",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            },
+            {
+              "type": "text",
+              "id": "pvfsD072",
+              "name": "pixelCanvas.normalSize",
+              "content": "Normal size",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "500"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD096",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 16,
+          "y": 60,
+          "width": 1408,
+          "height": 824,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsD074",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 8,
+              "y": 26,
+              "width": 1392,
+              "height": 774,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "ellipse",
+              "id": "pvfsD075",
+              "name": "Selection ring under Juno (drawn on the canvas)",
+              "x": 785,
+              "y": 467,
+              "width": 28,
+              "height": 14,
+              "stroke": "#FFD54A",
+              "strokeWidth": 2,
+              "strokeAlignment": "inner"
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD077",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#211E1CCC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsD076",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD095",
+              "name": "Details panel — over the right side of the scene (sm:w-80); its list scrolls by itself",
+              "x": 1087,
+              "y": 1,
+              "width": 320,
+              "height": 822,
+              "layout": "none",
+              "clip": true,
+              "fill": "#211E1C",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "color": "#0000001F",
+                "offset": {
+                  "x": 0,
+                  "y": 10
+                },
+                "blur": 24
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "pvfsD078",
+                  "name": "Panel border (border-s)",
+                  "x": 0,
+                  "y": 0,
+                  "width": 1,
+                  "height": 822,
+                  "fill": "#443F3B"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD080",
+                  "name": "Panel title (h2)",
+                  "x": 13,
+                  "y": 12,
+                  "width": 92,
+                  "height": 20,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pvfsD079",
+                      "name": "pixelCanvas.details",
+                      "content": "Agent details",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD082",
+                  "name": "Close details (Button ghost icon size-7; clears the selection)",
+                  "x": 280,
+                  "y": 8,
+                  "width": 28,
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "pvfsD081",
+                      "name": "icon-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$chorus-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pvfsD083",
+                  "name": "Panel header rule (border-b)",
+                  "x": 1,
+                  "y": 44,
+                  "width": 319,
+                  "height": 1,
+                  "fill": "#443F3B"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD094",
+                  "name": "Agent activity (section, bg-card border p-3)",
+                  "x": 13,
+                  "y": 57,
+                  "width": 295,
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": 12,
+                  "cornerRadius": 6,
+                  "fill": "#292623",
+                  "stroke": "#443F3B",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pvfsD088",
+                      "name": "Name, state, source",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "height": 22,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsD084",
+                          "name": "Agent name",
+                          "content": "Juno",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pvfsD086",
+                          "name": "Badge secondary",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "fill": "#37322F",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pvfsD085",
+                              "name": "state.waiting",
+                              "content": "Waiting",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsD087",
+                          "name": "source.reported",
+                          "content": "Agent-reported",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsD089",
+                      "name": "waitingOn.machine",
+                      "content": "Waiting on a machine",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsD090",
+                      "name": "Reported reason",
+                      "content": "CI checks are still running.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pvfsD093",
+                      "name": "Current work",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsD091",
+                          "name": "relatedWork",
+                          "content": "Current work",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsD092",
+                          "name": "Link to the idea (closes the view)",
+                          "content": "Wire the CI status check",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "underline": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD099",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 1177,
+          "y": 16,
+          "width": 80,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD097",
+              "name": "SelectValue",
+              "content": "Juno",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD098",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsDP00",
+      "name": "Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Dark",
+      "x": 5770,
+      "y": 71300,
+      "width": 390,
+      "height": 844,
+      "layout": "none",
+      "clip": true,
+      "fill": "#211E1C",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsD101",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 358,
+          "y": 24,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD100",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD103",
+          "name": "DialogTitle",
+          "x": 16,
+          "y": 16,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD102",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD106",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 16,
+          "y": 44,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD104",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD105",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD128",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 16,
+          "y": 88,
+          "width": 358,
+          "height": 740,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsD107",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 12,
+              "y": 265,
+              "width": 334,
+              "height": 198,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents-phone.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD109",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#211E1CCC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsD108",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD127",
+              "name": "Details panel — along the bottom under 640 px wide (max-h 45dvh); its list scrolls by itself",
+              "x": 1,
+              "y": 549,
+              "width": 356,
+              "height": 190,
+              "layout": "none",
+              "clip": true,
+              "fill": "#211E1C",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "color": "#0000001F",
+                "offset": {
+                  "x": 0,
+                  "y": 10
+                },
+                "blur": 24
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "pvfsD110",
+                  "name": "Panel border (border-t)",
+                  "x": 0,
+                  "y": 0,
+                  "width": 356,
+                  "height": 1,
+                  "fill": "#443F3B"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD112",
+                  "name": "Panel title (h2)",
+                  "x": 12,
+                  "y": 13,
+                  "width": 92,
+                  "height": 20,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pvfsD111",
+                      "name": "pixelCanvas.details",
+                      "content": "Agent details",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD114",
+                  "name": "Close details (Button ghost icon size-7; clears the selection)",
+                  "x": 316,
+                  "y": 9,
+                  "width": 28,
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "pvfsD113",
+                      "name": "icon-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$chorus-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pvfsD115",
+                  "name": "Panel header rule (border-b)",
+                  "x": 0,
+                  "y": 45,
+                  "width": 356,
+                  "height": 1,
+                  "fill": "#443F3B"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD126",
+                  "name": "Agent activity (section, bg-card border p-3)",
+                  "x": 12,
+                  "y": 58,
+                  "width": 332,
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": 12,
+                  "cornerRadius": 6,
+                  "fill": "#292623",
+                  "stroke": "#443F3B",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pvfsD120",
+                      "name": "Name, state, source",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "height": 22,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsD116",
+                          "name": "Agent name",
+                          "content": "Juno",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pvfsD118",
+                          "name": "Badge secondary",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "fill": "#37322F",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pvfsD117",
+                              "name": "state.waiting",
+                              "content": "Waiting",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsD119",
+                          "name": "source.reported",
+                          "content": "Agent-reported",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsD121",
+                      "name": "waitingOn.machine",
+                      "content": "Waiting on a machine",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsD122",
+                      "name": "Reported reason",
+                      "content": "CI checks are still running.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pvfsD125",
+                      "name": "Current work",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsD123",
+                          "name": "relatedWork",
+                          "content": "Current work",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsD124",
+                          "name": "Link to the idea (closes the view)",
+                          "content": "Wire the CI status check",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "underline": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD131",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 152,
+          "y": 44,
+          "width": 80,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD129",
+              "name": "SelectValue",
+              "content": "Juno",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD130",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "pvfsDPW0",
+      "name": "Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Dark",
+      "x": 6360,
+      "y": 71790,
+      "width": 844,
+      "height": 390,
+      "layout": "none",
+      "clip": true,
+      "fill": "#211E1C",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "children": [
+        {
+          "type": "frame",
+          "id": "pvfsD133",
+          "name": "Close (DialogClose X, moved to top-6 to sit on the header row)",
+          "x": 812,
+          "y": 24,
+          "width": 16,
+          "height": 16,
+          "children": [
+            {
+              "type": "icon",
+              "id": "pvfsD132",
+              "name": "icon-x",
+              "width": 16,
+              "height": 16,
+              "icon": "x",
+              "library": "lucide",
+              "fill": "$chorus-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD135",
+          "name": "DialogTitle",
+          "x": 16,
+          "y": 22,
+          "width": 224,
+          "height": 20,
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD134",
+              "name": "title",
+              "content": "All projects — Workspace",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "600"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD138",
+          "name": "Scope Select (aria-label Workspace scope)",
+          "x": 580,
+          "y": 16,
+          "width": 128,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD136",
+              "name": "SelectValue",
+              "content": "All projects",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD137",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD160",
+          "name": "Scene area (relative, rounded-lg border, overflow-hidden)",
+          "x": 16,
+          "y": 60,
+          "width": 812,
+          "height": 314,
+          "layout": "none",
+          "clip": true,
+          "cornerRadius": 8,
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "frame",
+              "id": "pvfsD139",
+              "name": "SceneCanvas — canvas render of 20 agents, fitted to the width and the height, centred",
+              "x": 147,
+              "y": 13,
+              "width": 518,
+              "height": 288,
+              "fill": {
+                "type": "image",
+                "enabled": true,
+                "url": "images/pixel-workspace-iso-scene-20-agents-phone-landscape.png",
+                "mode": "fill"
+              },
+              "children": []
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD141",
+              "name": "Agent count caption (bg-background/80)",
+              "x": 9,
+              "y": 9,
+              "width": 76,
+              "height": 20,
+              "cornerRadius": 4,
+              "padding": [
+                0,
+                8
+              ],
+              "alignItems": "center",
+              "fill": "#211E1CCC",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "pvfsD140",
+                  "name": "agentCount",
+                  "content": "20 agents",
+                  "fill": "$chorus-muted-foreground",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "pvfsD159",
+              "name": "Details panel — over the right side of the scene (sm:w-80); its list scrolls by itself",
+              "x": 491,
+              "y": 1,
+              "width": 320,
+              "height": 312,
+              "layout": "none",
+              "clip": true,
+              "fill": "#211E1C",
+              "effect": {
+                "type": "shadow",
+                "shadowType": "outer",
+                "color": "#0000001F",
+                "offset": {
+                  "x": 0,
+                  "y": 10
+                },
+                "blur": 24
+              },
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "pvfsD142",
+                  "name": "Panel border (border-s)",
+                  "x": 0,
+                  "y": 0,
+                  "width": 1,
+                  "height": 312,
+                  "fill": "#443F3B"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD144",
+                  "name": "Panel title (h2)",
+                  "x": 13,
+                  "y": 12,
+                  "width": 92,
+                  "height": 20,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pvfsD143",
+                      "name": "pixelCanvas.details",
+                      "content": "Agent details",
+                      "fill": "$chorus-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD146",
+                  "name": "Close details (Button ghost icon size-7; clears the selection)",
+                  "x": 280,
+                  "y": 8,
+                  "width": 28,
+                  "height": 28,
+                  "cornerRadius": 6,
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "pvfsD145",
+                      "name": "icon-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$chorus-foreground"
+                    }
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "id": "pvfsD147",
+                  "name": "Panel header rule (border-b)",
+                  "x": 1,
+                  "y": 44,
+                  "width": 319,
+                  "height": 1,
+                  "fill": "#443F3B"
+                },
+                {
+                  "type": "frame",
+                  "id": "pvfsD158",
+                  "name": "Agent activity (section, bg-card border p-3)",
+                  "x": 13,
+                  "y": 57,
+                  "width": 295,
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 4,
+                  "padding": 12,
+                  "cornerRadius": 6,
+                  "fill": "#292623",
+                  "stroke": "#443F3B",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pvfsD152",
+                      "name": "Name, state, source",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "height": 22,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsD148",
+                          "name": "Agent name",
+                          "content": "Juno",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pvfsD150",
+                          "name": "Badge secondary",
+                          "cornerRadius": 999,
+                          "padding": [
+                            2,
+                            8
+                          ],
+                          "fill": "#37322F",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "pvfsD149",
+                              "name": "state.waiting",
+                              "content": "Waiting",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsD151",
+                          "name": "source.reported",
+                          "content": "Agent-reported",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsD153",
+                      "name": "waitingOn.machine",
+                      "content": "Waiting on a machine",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "pvfsD154",
+                      "name": "Reported reason",
+                      "content": "CI checks are still running.",
+                      "fill": "$chorus-muted-foreground",
+                      "fontFamily": "IBM Plex Sans",
+                      "fontSize": 14,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pvfsD157",
+                      "name": "Current work",
+                      "gap": 4,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pvfsD155",
+                          "name": "relatedWork",
+                          "content": "Current work",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pvfsD156",
+                          "name": "Link to the idea (closes the view)",
+                          "content": "Wire the CI status check",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "500",
+                          "underline": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "pvfsD163",
+          "name": "Inspect agent Select — in the header at full size, under the scene at normal size",
+          "x": 716,
+          "y": 16,
+          "width": 80,
+          "height": 32,
+          "cornerRadius": 6,
+          "padding": [
+            0,
+            12
+          ],
+          "gap": 8,
+          "alignItems": "center",
+          "justifyContent": "space_between",
+          "fill": "#2C2725",
+          "stroke": "#443F3B",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "children": [
+            {
+              "type": "text",
+              "id": "pvfsD161",
+              "name": "SelectValue",
+              "content": "Juno",
+              "fill": "$chorus-foreground",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 14,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "icon",
+              "id": "pvfsD162",
+              "name": "icon-chevron-down",
+              "width": 16,
+              "height": 16,
+              "icon": "chevron-down",
+              "library": "lucide",
+              "fill": "$chorus-muted-foreground"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "type": "frame",
       "id": "agentPageCapLight",
       "name": "Agent detail - Capabilities — Light",

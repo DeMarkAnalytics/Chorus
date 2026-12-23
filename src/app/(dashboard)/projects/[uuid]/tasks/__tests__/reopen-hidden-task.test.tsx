@@ -103,9 +103,9 @@ const found = (task = hidden, projectUuid = "p") =>
   ({ ok: true, status: 200, json: async () => ({ success: true, data: { ...task, project: { uuid: projectUuid, name: "P" } } }) });
 const refused = (status: number) => ({ ok: false, status });
 
-const view = (initialTasks: ReturnType<typeof row>[], initialSelectedTaskUuid?: string) => (
+const view = (initialTasks: ReturnType<typeof row>[]) => (
   <NextIntlClientProvider locale="en" messages={en}>
-    <TaskViewToggle projectUuid="p" initialTasks={initialTasks} initialBoard={emptyBoard} initialScopeKey="" currentUserUuid="u" initialSelectedTaskUuid={initialSelectedTaskUuid} />
+    <TaskViewToggle projectUuid="p" initialTasks={initialTasks} initialBoard={emptyBoard} initialScopeKey="" currentUserUuid="u" />
   </NextIntlClientProvider>
 );
 /** The narrow layout shows the list. Selecting once it has settled keeps the board's own read out of the count. */
@@ -160,14 +160,9 @@ describe("Reopen from the task panel on the board", () => {
 });
 
 describe("a task outside the list's 1,000 rows", () => {
-  it.each([
-    ["its own URL, which search results also use", () => view(firstThousand, "hidden")],
-    ["a ?panel= link", () => {
-      startAt("?panel=hidden");
-      return view(firstThousand);
-    }],
-  ])("opens from %s and can be reopened there", async (_label, page) => {
-    render(page());
+  it("opens from a link and can be reopened there", async () => {
+    startAt("?panel=hidden");
+    render(view(firstThousand));
     await userEvent.click(await reopenButton());
 
     expect(mocks.lookup).toHaveBeenCalledExactlyOnceWith("/api/tasks/hidden", expect.any(Object));

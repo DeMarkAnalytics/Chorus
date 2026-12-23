@@ -24,11 +24,9 @@ import { useSearchParams } from "next/navigation";
  * - switchTab(tab): replaceState updating only ?tab=
  * - Preserves other query params (filters, etc.)
  *
- * `initialSelectedId` seeds the selection when the URL has no `?panel=` (path
- * routes such as /tasks/<id>, and the server prerender). It is dropped once the URL
- * carries a panel param or `closePanel` runs. A `<Suspense>` boundary above this
- * hook is required by Next.js so the rest of the route can still be statically
- * prerendered.
+ * `initialSelectedId` seeds the selection until the URL carries a panel param or
+ * `closePanel` runs. A `<Suspense>` boundary above this hook is required by Next.js
+ * so the rest of the route can still be statically prerendered.
  *
  * Writes use `window.history.replaceState` (not router.replace): per the Next.js
  * App Router docs, this updates `useSearchParams()` reactively WITHOUT a soft
@@ -38,16 +36,8 @@ import { useSearchParams } from "next/navigation";
 export function usePanelUrl(basePath: string, initialSelectedId?: string | null) {
   const searchParams = useSearchParams();
 
-  // The seed covers path routes (/tasks/<id>) and the server prerender, which have
-  // no ?panel=. It holds until the URL carries a panel param or the panel closes,
-  // so a removed ?panel= can never resolve back to it.
+  // Dropped for good, so a removed ?panel= can never resolve back to the seed.
   const [seed, setSeed] = useState<string | null>(initialSelectedId ?? null);
-  const [seedSource, setSeedSource] = useState(initialSelectedId ?? null);
-  if (seedSource !== (initialSelectedId ?? null)) {
-    // A new path route (/tasks/a -> /tasks/b) on a reused instance re-seeds.
-    setSeedSource(initialSelectedId ?? null);
-    setSeed(initialSelectedId ?? null);
-  }
   const panelParam = searchParams.get("panel");
   if (panelParam !== null && seed !== null) setSeed(null);
   const selectedId = panelParam ?? seed;

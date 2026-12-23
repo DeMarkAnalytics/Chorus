@@ -950,14 +950,22 @@ export function startTaskAssignmentRecovery(): void {
   void recoverTaskAssignments();
 }
 
-// Subscribe to activity events
-eventBus.on("activity", (event: ActivityEvent & { _remote?: boolean; durableAssignment?: boolean }) => {
-  // Skip events relayed from other instances via Redis — the originating
-  // instance already created notifications, so processing again would duplicate.
-  if (event._remote) return;
-  // Fire-and-forget — don't block the activity creation flow
-  if (event.durableAssignment) void deliverTaskAssignment(event.uuid, false);
-  else void handleActivity(event);
-});
+const listenerState = globalThis as unknown as { __chorusNotificationListenerStarted?: boolean };
 
-nlLogger.info("Subscribed to activity events");
+/**
+ * Subscribe to "activity" events (called from src/instrumentation.ts). Idempotent across the
+ * copies of this module in a production build, which share one event bus.
+ */
+export function startNotificationListener(): void {
+  if (listenerState.__chorusNotificationListenerStarted) return;
+  listenerState.__chorusNotificationListenerStarted = true;
+  eventBus.on("activity", (event: ActivityEvent & { _remote?: boolean; durableAssignment?: boolean }) => {
+    // Skip events relayed from other instances via Redis — the originating
+    // instance already created notifications, so processing again would duplicate.
+    if (event._remote) return;
+    // Fire-and-forget — don't block the activity creation flow
+    if (event.durableAssignment) void deliverTaskAssignment(event.uuid, false);
+    else void handleActivity(event);
+  });
+  nlLogger.info("Subscribed to activity events");
+}

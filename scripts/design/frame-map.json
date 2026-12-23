@@ -1066,6 +1066,71 @@
       "area": "pixel-view",
       "action": "move"
     },
+    "pvfsnote01": {
+      "name": "NOTE Pixel View window sizes, full size toggle and details panel (task c7d190e5)",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLN00": {
+      "name": "Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLND0": {
+      "name": "Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLF00": {
+      "name": "Dialog - Pixel Workspace full size (1440 × 900 browser) — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLFD0": {
+      "name": "Dialog - Pixel Workspace full size, details panel over the scene — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLP00": {
+      "name": "Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsLPW0": {
+      "name": "Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Light",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDN00": {
+      "name": "Dialog - Pixel Workspace normal size (window in a 1440 × 900 browser) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDND0": {
+      "name": "Dialog - Pixel Workspace normal size, agent details below the scene (content; the window scrolls) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDF00": {
+      "name": "Dialog - Pixel Workspace full size (1440 × 900 browser) — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDFD0": {
+      "name": "Dialog - Pixel Workspace full size, details panel over the scene — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDP00": {
+      "name": "Mobile - Pixel Workspace (390 × 844), details panel along the bottom — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
+    "pvfsDPW0": {
+      "name": "Mobile - Pixel Workspace landscape (844 × 390), details panel on the right — Dark",
+      "area": "pixel-view",
+      "action": "move"
+    },
     "agentPageCapLight": {
       "name": "Agent detail - Capabilities — Light",
       "area": "agents",

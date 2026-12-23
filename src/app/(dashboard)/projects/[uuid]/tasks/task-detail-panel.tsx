@@ -1613,8 +1613,8 @@ export function TaskDetailPanel({
                     taskUuid={task.uuid}
                     taskTitle={task.title}
                     scope={task.acceptanceCriteriaItems ? toAcceptanceScope(task.acceptanceCriteriaItems) : null}
-                    // Same AC-gated server path as the Pending inline verify and the
-                    // task page; a refused gate surfaces in the dialog.
+                    // Same AC-gated server path as the Pending inline verify; a refused
+                    // gate surfaces in the dialog.
                     onConfirm={() => verifyTaskAction(task.uuid)}
                     onSuccess={() => {
                       onClose();

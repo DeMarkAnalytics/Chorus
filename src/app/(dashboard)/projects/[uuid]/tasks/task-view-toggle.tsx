@@ -53,7 +53,6 @@ interface TaskViewToggleProps {
   initialBoard: BoardTasks;
   initialScopeKey?: string;
   currentUserUuid: string;
-  initialSelectedTaskUuid?: string | null;
 }
 
 // Status color configuration (same as kanban-board)
@@ -123,7 +122,7 @@ function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTas
   return found?.uuid === taskUuid && found.project?.uuid === projectUuid ? found : null;
 }
 
-export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
+export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid }: TaskViewToggleProps) {
   const t = useTranslations();
   const canEdit = useCanEditProject();
   const isMobile = useIsMobile();
@@ -137,7 +136,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const openQuestionTasks = useOpenQuestionTargets(projectUuid, "task");
 
   const basePath = `/projects/${projectUuid}/tasks`;
-  const { selectedId: selectedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath, initialSelectedTaskUuid);
+  const { selectedId: selectedTaskUuid, selectedTab, openPanel, closePanel, switchTab } = usePanelUrl(basePath);
 
   const router = useRouter();
   const pathname = usePathname();

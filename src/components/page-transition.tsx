@@ -15,6 +15,9 @@ import { ANIM } from "@/lib/animation";
  * /projects                           → /projects
  * /settings                           → /settings
  *
+ * /tasks/[taskUuid] only redirects, but a link click still passes through it; without
+ * the rule the page would fade in twice.
+ *
  * Note: ideas have no detail route — they open as a Dashboard side panel via
  * ?panel=, so there is no /ideas/[ideaUuid] page to strip here.
  */
