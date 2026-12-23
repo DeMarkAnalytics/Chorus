@@ -80,12 +80,27 @@ describe("TaskDetailPanel — Reopen", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
-  it("keeps the panel open and shows the error when the move is refused", async () => {
+  it("keeps typed edits when a server refresh delivers the same task", async () => {
+    const criteria = () => [{ uuid: "ac", description: "Works", required: true, devStatus: "pending", devEvidence: null, status: "pending", evidence: null, sortOrder: 0 }];
+    const panel = () => (
+      <NextIntlClientProvider locale="en" messages={en}>
+        <TaskDetailPanel task={{ ...task, acceptanceCriteriaItems: criteria() }} projectUuid="project-1" currentUserUuid="user-1" onClose={onClose} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(panel());
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByDisplayValue("Finished work"), " typed");
+    rerender(panel());
+    expect(screen.getByDisplayValue("Finished work typed")).toBeTruthy();
+  });
+
+  it("keeps the panel open, shows the error and refreshes when the move is refused", async () => {
     mocks.move.mockResolvedValue({ success: false, error: "Failed to move task" });
     renderPanel("done");
     await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("Failed to move task"));
     expect(onClose).not.toHaveBeenCalled();
+    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
   it.each(["closed", "open", "assigned", "in_progress", "to_verify"])("offers no Reopen on a %s task", (status) => {

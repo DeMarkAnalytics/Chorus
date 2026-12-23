@@ -461,6 +461,9 @@ export function TaskDetailPanel({
     loadProjectTasks();
   }, [isCreateMode, projectUuid]);
 
+  // Each server render builds a new criteria array, so compare its content:
+  // an unchanged task must not close an open edit form.
+  const criteriaKey = JSON.stringify(task?.acceptanceCriteriaItems ?? []);
   // Reset edit state when task changes
   useEffect(() => {
     if (task) {
@@ -479,7 +482,7 @@ export function TaskDetailPanel({
       setEditIdeaUuid(task.ideaUuid ?? "");
       setEditError(null);
     }
-  }, [task?.ideaUuid, task?.uuid, task?.title, task?.description, task?.priority, task?.isDeploy, task?.storyPoints, task?.acceptanceCriteriaItems]);
+  }, [task?.ideaUuid, task?.uuid, task?.title, task?.description, task?.priority, task?.isDeploy, task?.storyPoints, criteriaKey]);
 
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
 
@@ -495,6 +498,7 @@ export function TaskDetailPanel({
     } else {
       toast.error(result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber }) : result.error);
     }
+    return result.success;
   };
 
   const handleStatusChange = async (newStatus: string) => {
@@ -503,7 +507,9 @@ export function TaskDetailPanel({
 
   // Same server path as dragging the card from Done to To Do.
   const handleReopen = async () => {
-    if (task) await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid, task.status));
+    if (!task) return;
+    const reopened = await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid, task.status));
+    if (!reopened) router.refresh();
   };
 
   // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.

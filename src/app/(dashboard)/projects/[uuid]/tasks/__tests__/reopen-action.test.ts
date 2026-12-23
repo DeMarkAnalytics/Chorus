@@ -35,9 +35,9 @@ describe("moving a finished task to To Do", () => {
     expect(mocks.createActivity).not.toHaveBeenCalled();
   });
 
-  it("guards on the status the panel showed when the task has since been closed", async () => {
-    mocks.status = "closed";
-    await moveTaskToColumnAction("t", "todo", "p", "done");
-    expect(mocks.update).toHaveBeenCalledExactlyOnceWith("t", { status: "open" }, actor, "done");
+  it.each(["closed", "in_progress"])("refuses a Reopen shown as done when the task is now %s", async (status) => {
+    mocks.status = status;
+    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toMatchObject({ success: false, error: expect.stringContaining("changed") });
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });

@@ -38,6 +38,10 @@ export async function moveTaskToColumnAction(
       return { success: false, error: "Task not found" };
     }
 
+    if (expectedStatus !== undefined && task.status !== expectedStatus) {
+      return { success: false, error: "This task has changed. Check its status and try again." };
+    }
+
     // Get the new status from the column
     const newStatus = columnToStatusMap[columnId];
     if (!newStatus) {
@@ -65,7 +69,7 @@ export async function moveTaskToColumnAction(
       }
       await updateTask(taskUuid, { status: "done" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
     } else {
-      await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, expectedStatus ?? task.status);
+      await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
     }
 
     revalidatePath(`/projects/${projectUuid}/tasks`);
