@@ -130,7 +130,9 @@ export const POST = requireAgentPermission("task:admin", async (req, ctx, auth) 
 
 For routes that serve both humans and agents, use `checkAgentPermission(ctx, permission)` inside the handler — it checks agents on every resource and human users on design. A missing grant returns HTTP 403.
 
-`PATCH /api/tasks/:uuid` needs `task:write`. An agent also needs `task:admin` to set a task to `done` or `closed`. For agents and people, `done` is refused until every required acceptance criterion has passed.
+`PATCH /api/tasks/:uuid` needs `task:write`. An agent also needs `task:admin` to set a task to `done` or `closed`. For agents and people, `done` is refused until every required acceptance criterion has passed. An agent must also be the task's assignee to change its status.
+
+`POST /api/proposals/:uuid/revoke` needs `proposal:write`. An agent without `proposal:admin` can only revoke a proposal it created.
 
 ### 4.3 In-handler checks
 
