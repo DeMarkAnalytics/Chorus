@@ -36,6 +36,7 @@ export async function researchIdeaAction(
   if (!auth) return { success: false, errorCode: "unauthorized" };
   if (!["user", "super_admin"].includes(auth.type)) return { success: false, errorCode: "unauthorized" };
   if (
+    !areIds(ideaUuid) ||
     (temporary && !isDirectoryDraft(temporary)) ||
     (selection && (!areIds(selection.agentUuid) || !areOptionalIds(selection.instanceUuid)))
   ) return { success: false, errorCode: "unknown" };

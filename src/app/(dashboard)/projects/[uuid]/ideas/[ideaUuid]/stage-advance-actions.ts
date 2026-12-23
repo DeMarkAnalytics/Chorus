@@ -11,7 +11,7 @@ import { StageAdvanceError } from "@/services/stage-advance.service";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { resolveTemporaryRuntimeCwd } from "@/services/project-agent-cwd.service";
-import { isDirectoryDraft } from "@/lib/action-args";
+import { areIds, isDirectoryDraft } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 
 type TemporaryCwdInput = { agentUuid: string; validationRequestUuid: string };
@@ -70,7 +70,7 @@ export async function startDevelopmentAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, errorCode: "not_human" };
   }
-  if (temporary && !isDirectoryDraft(temporary)) {
+  if (!areIds(ideaUuid) || (temporary && !isDirectoryDraft(temporary))) {
     return { success: false, errorCode: "unknown" };
   }
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
@@ -174,7 +174,7 @@ export async function yoloRequestedAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, errorCode: "not_human" };
   }
-  if (temporary && !isDirectoryDraft(temporary)) {
+  if (!areIds(ideaUuid) || (temporary && !isDirectoryDraft(temporary))) {
     return { success: false, errorCode: "unknown" };
   }
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");

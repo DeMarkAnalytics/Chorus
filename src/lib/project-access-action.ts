@@ -1,8 +1,6 @@
 // src/lib/project-access-action.ts
-// Server-action adapters for the project-access service.
-// Server actions return `{ success: false, error }` instead of throwing, so these
-// helpers translate ProjectNotFoundError / ProjectAccessDeniedError into that
-// shape. An ID that is not a non-empty string gets INVALID_ARGS before any lookup. Usage at the top of an action:
+// Server-action adapters for the project-access service: a refusal is returned, not thrown,
+// and a malformed ID gets INVALID_ARGS before any lookup. Usage at the top of an action:
 //
 //   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
 //   if (denied) return denied;

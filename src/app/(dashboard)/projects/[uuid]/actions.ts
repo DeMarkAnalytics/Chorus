@@ -10,7 +10,7 @@ import {
 } from "@/services/project-agent-cwd.service";
 import { revalidatePath } from "next/cache";
 import logger from "@/lib/logger";
-import { areIds, INVALID_ARGS, isDirectoryDraft } from "@/lib/action-args";
+import { areIds, INVALID_ARGS, isDirectoryDraft, isIdList } from "@/lib/action-args";
 import {
   denyUnlessProjectOperation,
 } from "@/lib/project-access-action";
@@ -40,8 +40,7 @@ function areAgentCwdIds(agentCwds: ProjectAgentCwdMutations): boolean {
   return (
     Array.isArray(agentCwds?.upserts) &&
     agentCwds.upserts.every(isDirectoryDraft) &&
-    Array.isArray(agentCwds.clears) &&
-    agentCwds.clears.every((uuid) => areIds(uuid))
+    isIdList(agentCwds.clears)
   );
 }
 
@@ -61,7 +60,7 @@ export async function updateProjectAction(
   if (!auth) {
     return { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } };
   }
-  if (!areAgentCwdIds(data.agentCwds)) {
+  if (!areIds(projectUuid) || !areAgentCwdIds(data?.agentCwds)) {
     return { success: false, error: { code: "VALIDATION_ERROR", message: INVALID_ARGS.error } };
   }
   const denied = await denyUnlessProjectOperation(auth, projectUuid, "manage_project");

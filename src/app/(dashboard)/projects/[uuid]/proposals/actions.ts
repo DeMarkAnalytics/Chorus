@@ -10,7 +10,7 @@ import {
   type TaskDraftInput,
 } from "@/services/proposal.service";
 import logger from "@/lib/logger";
-import { areIds, INVALID_ARGS } from "@/lib/action-args";
+import { INVALID_ARGS, isIdList } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 
 // Create Proposal
@@ -29,7 +29,7 @@ export async function createProposalAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  if (data.inputUuids && !(Array.isArray(data.inputUuids) && data.inputUuids.every((uuid) => areIds(uuid)))) return INVALID_ARGS;
+  if (data.inputUuids && !isIdList(data.inputUuids)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "editor");
   if (denied) return denied;
   // Inputs are client-supplied: each must be readable by the caller.

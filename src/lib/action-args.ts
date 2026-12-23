@@ -12,6 +12,10 @@ export function areIds(...values: unknown[]): boolean {
   return values.every((v) => typeof v === "string" && v.length > 0);
 }
 
+export function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => areIds(id));
+}
+
 /** Like areIds, but an omitted, null or empty ID is fine: callers read those as "none". */
 export function areOptionalIds(...values: unknown[]): boolean {
   return values.every((v) => v === undefined || v === null || typeof v === "string");

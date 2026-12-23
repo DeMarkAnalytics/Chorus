@@ -52,13 +52,13 @@ const NO_ACTIVITY = { activities: [], total: 0 };
 const NO_DRAFTS = { status: null, documentDrafts: [], taskDrafts: [] };
 const NO_DEPENDENCIES = { dependsOn: [], dependedBy: [] };
 const UNKNOWN = { success: false, errorCode: "unknown" };
-const BAD_CWDS = { success: false, error: { code: "VALIDATION_ERROR", message: INVALID_ARGS.error } };
+const BAD_PROJECT_ARGS = { success: false, error: { code: "VALIDATION_ERROR", message: INVALID_ARGS.error } };
 const cwds = (upserts: unknown, clears: unknown) => ({ agentCwds: { upserts, clears } }) as never;
 
 // The ID the guard receives.
 const guarded: Case[] = [
   ["project delete", (id) => project.deleteProjectAction(id)],
-  ["project update", (id) => project.updateProjectAction(id, cwds([], [])), { success: false, error: { code: "FORBIDDEN", message: INVALID_ARGS.error } }],
+  ["project update", (id) => project.updateProjectAction(id, cwds([], [])), BAD_PROJECT_ARGS],
   ["project rename", (id) => projectMutations.updateProject(id, {})],
   ["project removal", (id) => projectMutations.deleteProject(id)],
   ["idea read", (id) => panels.getIdeaAction(id)],
@@ -80,9 +80,9 @@ const guarded: Case[] = [
   ["idea release", (id) => idea.releaseIdeaAction(id)],
   ["idea activity", (id) => ideaActivity.getIdeaActivitiesAction(id), NO_ACTIVITY],
   ["research eligibility", (id) => research.researchEligibilityAction(id), { eligible: false, reason: "unauthorized" }],
-  ["research", (id) => research.researchIdeaAction(id), { success: false, errorCode: "permission_denied" }],
-  ["start development", (id) => stage.startDevelopmentAction(id), { success: false, errorCode: "unauthorized" }],
-  ["yolo", (id) => stage.yoloRequestedAction(id), { success: false, errorCode: "unauthorized" }],
+  ["research", (id) => research.researchIdeaAction(id), UNKNOWN],
+  ["start development", (id) => stage.startDevelopmentAction(id), UNKNOWN],
+  ["yolo", (id) => stage.yoloRequestedAction(id), UNKNOWN],
   ["proposal list", (id) => proposals.fetchProposalsAction(id)],
   ["proposal create", (id) => proposals.createProposalAction(id, { title: "t", inputType: "idea", inputUuids: ["i"] })],
   ["proposal approve", (id) => proposal.approveProposalAction(id)],
@@ -141,9 +141,9 @@ const secondary: Case[] = [
   ["reference update", (id) => references.updateReferenceAction({ uuid: id })],
   ["reference delete", (id) => references.deleteReferenceAction(id)],
   ["proposal inputs", (id) => proposals.createProposalAction("p", { title: "t", inputType: "idea", inputUuids: ["i", id] })],
-  ["project directory, agent", (id) => project.updateProjectAction("p", cwds([{ agentUuid: id, validationRequestUuid: "v" }], [])), BAD_CWDS],
-  ["project directory, validation", (id) => project.updateProjectAction("p", cwds([{ agentUuid: "a", validationRequestUuid: id }], [])), BAD_CWDS],
-  ["project directory, cleared agent", (id) => project.updateProjectAction("p", cwds([], [id])), BAD_CWDS],
+  ["project directory, agent", (id) => project.updateProjectAction("p", cwds([{ agentUuid: id, validationRequestUuid: "v" }], [])), BAD_PROJECT_ARGS],
+  ["project directory, validation", (id) => project.updateProjectAction("p", cwds([{ agentUuid: "a", validationRequestUuid: id }], [])), BAD_PROJECT_ARGS],
+  ["project directory, cleared agent", (id) => project.updateProjectAction("p", cwds([], [id])), BAD_PROJECT_ARGS],
   ["research directory, agent", (id) => research.researchIdeaAction("i", { agentUuid: id, validationRequestUuid: "v" }), UNKNOWN],
   ["research directory, validation", (id) => research.researchIdeaAction("i", { agentUuid: "a", validationRequestUuid: id }), UNKNOWN],
   ["research selection, agent", (id) => research.researchIdeaAction("i", undefined, { agentUuid: id }), UNKNOWN],
@@ -186,6 +186,22 @@ describe.each(notStrings)("an optional ID that is %s", (_label, value) => {
   it.each(optional)("is refused before any lookup: %s", (_name, act, expected) => expectRefused(act, value, expected));
 });
 
+// The second guard call of an action: the first one is let through.
+describe.each(malformed)("a second guarded ID that is %s", (_label, value) => {
+  it.each([
+    ["idea move", (id: string) => panels.moveIdeaAction("i", id)],
+    ["idea move preview", (id: string) => panels.moveIdeaPreviewAction("i", id)],
+    ["dependency add", (id: string) => dependencies.addTaskDependencyAction("t", id)],
+    ["dependency removal", (id: string) => dependencies.removeTaskDependencyAction("t", id)],
+  ])("is refused: %s", async (_name, act) => {
+    const access = await import("@/services/project-access.service");
+    const first = vi.spyOn(access, "requireEntityAccess").mockResolvedValueOnce({ projectUuid: "p", accessLevel: "editor" });
+    await expectRefused(act, value);
+    expect(first).toHaveBeenCalledOnce();
+    first.mockRestore();
+  });
+});
+
 describe("omitted and well-formed IDs", () => {
   it.each(optional.flatMap(([name, act]) => [undefined, null, "", "x"].map((id) => [name, id, act] as const)))(
     "still reach the lookup: %s = %j",
@@ -206,7 +222,7 @@ describe("omitted and well-formed IDs", () => {
 
   it.each([["no list", undefined], ["a missing entry", { upserts: [null], clears: [] }], ["no cleared list", { upserts: [] }]])(
     "project directories need both lists: %s",
-    (_name, agentCwds) => expectRefused(() => project.updateProjectAction("p", { agentCwds } as never), "p", BAD_CWDS),
+    (_name, agentCwds) => expectRefused(() => project.updateProjectAction("p", { agentCwds } as never), "p", BAD_PROJECT_ARGS),
   );
 
   it("proposal inputs must be a list", () =>
