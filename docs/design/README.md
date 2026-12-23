@@ -99,5 +99,5 @@ as the last release. Nobody edits them, and nothing reads them back into OpenPen
 ```
 
 Whoever adds a document fills in the first three and leaves the last two as `null`. The export sets them to the
-revision it copied and the day it copied it. Every document listed there is also linked from this page, and a test
+revision it copied and the day (UTC) it copied it. Every document listed there is also linked from this page, and a test
 keeps the two in step.

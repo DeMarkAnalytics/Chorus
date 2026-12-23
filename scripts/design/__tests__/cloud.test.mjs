@@ -92,13 +92,39 @@ describe.skipIf(skipWithoutOpenPencil)("upload", () => {
         vi.stubGlobal("fetch", answer);
         return cloud.connect("https://design.example", path).catch((e) => e);
       };
-      const down = await failing(async () => {
-        throw new TypeError("fetch failed", { cause: new Error("connect ECONNREFUSED") });
-      });
+      const rejects = (message, more) => async () => {
+        throw new TypeError("fetch failed", { cause: Object.assign(new Error(message), more) });
+      };
+      const down = await failing(rejects("connect ECONNREFUSED", { code: "ECONNREFUSED" }));
       expect(down.message).toBe("OpenPencil at https://design.example can't be reached");
       expect(down.cause.cause.cause.message).toBe("connect ECONNREFUSED");
       const other = await failing(async () => new Response("Not Found", { status: 404 }));
       expect(other.message).toBe("OpenPencil at https://design.example can't be used");
+    });
+
+    it("says a server can't be reached only when waiting could help", async () => {
+      const path = join(root, "down-token");
+      await writeFile(path, "s3cret", { mode: 0o600 });
+      const problem = async (answer) => {
+        vi.stubGlobal("fetch", answer);
+        const error = await cloud.connect("https://design.example", path).catch((e) => e);
+        return error.message.replace("OpenPencil at https://design.example ", "");
+      };
+      const rejects = (cause) => async () => {
+        throw new TypeError("fetch failed", { cause });
+      };
+      const coded = (message, code) => Object.assign(new Error(message), { code });
+      expect(await problem(rejects(coded("other side closed", "UND_ERR_SOCKET")))).toBe("can't be reached");
+      expect(
+        await problem(async () => {
+          throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+        }),
+      ).toBe("can't be reached");
+      expect(await problem(async () => new Response("Bad Gateway", { status: 502 }))).toBe("can't be reached");
+      // Neither of these gets better by waiting, so the release may not skip the export for them.
+      expect(await problem(rejects(coded("self-signed certificate", "DEPTH_ZERO_SELF_SIGNED_CERT")))).toBe("can't be used");
+      expect(await problem(rejects(coded("getaddrinfo ENOTFOUND design.example", "ENOTFOUND")))).toBe("can't be used");
+      expect(await problem(rejects(new Error("unknown")))).toBe("can't be used");
     });
 
     it("sends the token in the clear only to this machine", async () => {

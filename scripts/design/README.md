@@ -72,12 +72,15 @@ Copies each document listed in `docs/design/documents.json` into that folder as 
 when to run it and whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
 
 - A document whose saved version is the one already copied is skipped.
-- Each new copy is recorded in the list, with its revision and the day, as soon as it is written. A run that stops
-  halfway can be run again.
+- Each new copy is recorded in the list, with its revision and the day (UTC), as soon as it is written. A run that
+  stops halfway can be run again.
 - It ends by printing what to put in the release notes. `--notes` prints only that, without asking the server.
 - `--list <file>` reads another list and writes beside it, for a rehearsal against another server.
+- It says the server "can't be reached" only when nothing answers there or the server answers with an error of its
+  own, which is worth trying again later. An address that doesn't resolve, or a certificate this machine doesn't
+  trust, is "can't be used", with the reason after it.
 
-The token file is as for the upload; read access is enough.
+The token file and `NODE_EXTRA_CA_CERTS` are as for the upload; read access is enough.
 
 ## Archive check
 

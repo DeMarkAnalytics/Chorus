@@ -145,8 +145,8 @@ describe("design export", () => {
     it("can be read, and the README links every document in it and no other", async () => {
       const list = await readList(repo("docs/design/documents.json"));
       const readme = await readFile(repo("docs/design/README.md"), "utf8");
-      const linked = [...readme.matchAll(/\/documents\/([0-9a-f-]{36})/g)].map((match) => match[1]).sort();
-      expect(linked).toEqual(list.documents.map((d) => d.documentId).sort());
+      const linked = new Set([...readme.matchAll(/\/documents\/([0-9a-f-]{36})/g)].map((match) => match[1]));
+      expect([...linked].sort()).toEqual(list.documents.map((d) => d.documentId).sort());
       for (const d of list.documents) expect(readme).toContain(new URL(`/documents/${d.documentId}`, list.server).href);
     });
   });

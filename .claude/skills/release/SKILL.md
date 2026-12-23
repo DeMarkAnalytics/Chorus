@@ -145,16 +145,19 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
   Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6.
 - **If OpenPencil can't be reached:** the export says so and changes nothing. Try again later. If it still fails you
   may release without it: run `node scripts/design/export.mjs --notes`, put the block it prints in the release notes,
-  and add a line saying that the copies were not refreshed in this release. Any other failure, such as a refused token
-  or a missing document, is not a reason to skip: fix it first.
-- **If no document is listed yet:** the export says there is nothing to copy. Carry on.
+  and add a line saying that the copies were not refreshed in this release. Any other failure is not a reason to
+  skip: fix it first. That includes a refused token, a missing document, and a server that "can't be used", which is
+  what the export says when the address doesn't resolve or this machine doesn't trust the server's certificate (for a
+  private certificate authority, set `NODE_EXTRA_CA_CERTS=<ca.pem>`).
+- **If no document is listed yet:** the export says there is nothing to copy. Carry on: there is nothing to commit
+  and nothing to add to the release notes.
 
-**Fork releases (`X.Y.Z-demark.N`).** The fork has no `develop` branch: the version bump is a pull request to
-`demark/main`, and the release is tagged on `demark/main` afterwards. Run the export on the branch of that pull
-request, before its version commit. If other pull requests are merged between the bump and the tag, run the export
-again in a small pull request of its own just before tagging, so the copies are those of the tagged commit. The
-fork's release notes are written by hand, so paste the "Design copies" block into the notes you pass to
-`gh release create`.
+**Fork releases (`X.Y.Z-demark.N`).** Fork releases do not go through `develop`: the version bump is a pull request
+to `demark/main`, and the release is tagged on `demark/main` afterwards. Run the export on the branch of that pull
+request, before its version commit. If the tag comes later than the bump, run the export again just before tagging.
+When it copies anything, merge that in a small pull request of its own first, so the tagged commit holds the designs
+as they are then. The fork's release notes are written by hand, so paste the "Design copies" block into the notes you
+pass to `gh release create`.
 
 ### 5. Commit to develop and open PR to main
 
@@ -270,7 +273,7 @@ gh release view vX.Y.Z
 - [ ] Every `public/skill/*/SKILL.md` `metadata.version` is the same `X.Y.Z`
 - [ ] Hermes `chorus/plugin.yaml`, `chorus-mcp/plugin.json` and every `chorus/skills/*/SKILL.md` `metadata.version` are the same `X.Y.Z`
 - [ ] OpenClaw `package-lock.json` refreshed for `X.Y.Z` (chorus-pi needs no lockfile refresh)
-- [ ] Design export run (Step 4.1), the list and copies in `docs/design` committed, and the "Design copies" block is in the release notes — or the notes say the copies were not refreshed
+- [ ] Design export run (Step 4.1), the list and copies in `docs/design` committed, and the "Design copies" block is in the release notes — or the notes say the copies were not refreshed (nothing to commit or add while no document is listed)
 - [ ] Changes committed and pushed to `develop`
 - [ ] PR from `develop` → `main` created, CI passed, and merged
 - [ ] `gh release create` with tag targeting `main`
