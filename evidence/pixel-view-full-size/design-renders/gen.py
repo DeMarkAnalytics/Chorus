@@ -32,7 +32,7 @@ PAL = {
     "Light": {"bg": "#FAF8F4", "bg80": "#FAF8F4CC", "card": "#FFFFFF", "muted": "#F5F2EC", "border": "#E5E0D8",
               "input": "#E5E0D8", "outline": "#FAF8F4", "select": "#FAF8F4"},
     "Dark": {"bg": "#211E1C", "bg80": "#211E1CCC", "card": "#292623", "muted": "#37322F", "border": "#443F3B",
-             "input": "#443F3B", "outline": "#312D2A", "select": "#2C2725"},
+             "input": "#443F3B", "outline": "#2C2725", "select": "#2C2725"},
 }
 # The scene capture is 1392 x 774 px; the selection ring under Juno sits here in it.
 SCENE_W, RING = 1392, {"x": 777, "y": 441, "w": 28, "h": 14}
@@ -197,15 +197,18 @@ NOTE = (
     "settings card in the other isows* frames are unchanged apart from the window around them.\n"
     "• Normal size: the window is 90% of the browser width up to 1400 px and at most 90% of its height, centred. "
     "pvfsLN00/pvfsDN00 show the window in a 1440 × 900 browser (1296 × 810).\n"
-    "• Full size: the 'Full size' button in the header covers the whole browser page (no gap, no border, no rounded "
-    "corners); the button then reads 'Normal size'. The choice is remembered in this browser (localStorage "
+    "• Full size (pvfsLF00/pvfsDF00): the 'Full size' button in the header covers the whole browser page (no gap, no "
+    "border, no rounded corners); the button then reads 'Normal size'. The choice is remembered in this browser (localStorage "
     "chorus-pixel-view-size) and the button works when storage is blocked. Switching keeps the scope, the selected "
     "agents and the agents' positions. Esc closes the view at both sizes and focus returns to the control that opened it.\n"
     "• Scene fit: the iso scene is as large as fits both the width and the height it has, centred, never cropped, and "
     "refits on a browser resize or a size switch. At normal size the scene's height does not count the details.\n"
-    "• Details, normal size (pvfsLND0/pvfsDND0): below the scene, as before, with no close button. They are not "
-    "counted in the window's height: the frame shows the whole content (942 px); the window stays 810 px, scrolls just "
-    "far enough to show them, and the scene keeps its size. The window reserves its scrollbar's space on both sides.\n"
+    "• Details, normal size (pvfsLND0/pvfsDND0): below the scene, with no close button. The 'Inspect agent' list "
+    "now has its own row and the details sit full width under it; before, they shared its row. The scene's height "
+    "does not count the details, so the scene keeps its size when they open. The window grows up to 90% of the "
+    "browser height, then scrolls just far enough to show them. In the drawn 1440 × 900 browser the window is already "
+    "at that limit (810 px), so it only scrolls; the frame shows the whole content (942 px). The window reserves its "
+    "scrollbar's space on both sides.\n"
     "• Details, full size (pvfsLFD0/pvfsDFD0): a panel over the right side of the scene, 320 px wide, with a title "
     "and a close button that clears the selection and moves focus to the 'Inspect agent' list. Every selected agent "
     "is listed in the one panel, which scrolls by itself. The scene does not resize or move. The 'Inspect agent' "
@@ -216,17 +219,20 @@ NOTE = (
     "• Scene art: captures of the real canvas from a production build with 20 seeded agents, with the canvas's "
     "transparent background, so each serves both themes: images/pixel-workspace-iso-scene-20-agents.png for the "
     "desktop frames, and -phone.png and -phone-landscape.png for the phone frames (name tags keep their size on a "
-    "small scene, so they crowd as shown). On the desktop frames the selection ring is drawn as a node on top of "
+    "small scene, so they crowd as shown). The normal size frames reuse the desktop capture scaled down, so their "
+    "name tags are drawn about 15% smaller than the app shows them. On the desktop frames the selection ring is drawn as a node on top of "
     "the image; on the real canvas the agent's feet cover part of the ring.\n"
     "• Positions are the element boxes measured in that build, in a browser whose scrollbars take 15 px (Windows, "
     "Linux): the normal window keeps that space on both sides, so its content starts 32 px in. With overlay "
-    "scrollbars (macOS) it starts 17 px in and the scene is 30 px wider. Strings: messages/*.json "
+    "scrollbars (macOS) no space is reserved, so by the CSS it starts 17 px in and the scene is 30 px wider; that case "
+    "was not measured. Strings: messages/*.json "
     "pixelCanvas.fullSize, normalSize, details, closeDetails. Surface colours as in the isows* frames.\n"
     "• Not drawn, because only the window around them changed: the Flat 2D view at each size (its cards scroll inside "
     "the scene area, and reflow beside an open panel so none sits under it), the fallback notice and the refresh "
     "message (both stay as rows above and below the scene at both sizes), several selected agents (more cards in the "
-    "same row or panel), an empty scope (no 'Inspect agent' list), and the 1280 × 720, 1920 × 1080 and 2560 × 1440 "
-    "sizes (same layout; at 1920 and wider the normal window is 1400 px wide)."
+    "same row or panel), an empty scope (no 'Inspect agent' list), the phone sizes with no agent selected (the same frames without the "
+    "panel), and the 1280 × 720, 1920 × 1080 and 2560 × 1440 sizes (same layout; at 1920 and wider the normal window "
+    "is 1400 px wide, and at 1920 × 1080 it grows from 882 to 972 px when details open)."
 )
 
 
