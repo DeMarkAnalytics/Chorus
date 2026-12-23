@@ -11,6 +11,8 @@ const ctx = vi.hoisted(() => ({ open: true, setOpen: vi.fn() }));
 const pref = vi.hoisted(() => ({ flat2d: false }));
 const scene = vi.hoisted(() => ({
   mounts: 0,
+  // Keys the stub selects from a layout effect of the next commit that brings it new agents.
+  selectOnNewAgents: null as null | string[],
   props: null as null | {
     agents: Array<{ key: string; home: number; zone: string }>;
     fill?: boolean;
@@ -67,6 +69,11 @@ vi.mock("@/components/iso/scene-canvas", async () => {
       React.useEffect(() => {
         scene.mounts++;
       }, []);
+      React.useLayoutEffect(() => {
+        const keys = scene.selectOnNewAgents;
+        scene.selectOnNewAgents = null;
+        if (keys) props.onAgentsSelect(keys);
+      }, [props.agents]);
       return <div data-testid="pixel-canvas" />;
     },
   };
@@ -110,6 +117,7 @@ beforeEach(() => {
   ctx.setOpen = vi.fn();
   pref.flat2d = false;
   scene.mounts = 0;
+  scene.selectOnNewAgents = null;
   scene.props = null;
   phone.matches = false;
   phone.listeners.clear();
@@ -381,6 +389,24 @@ describe("Pixel View agent details", () => {
       // Selecting again scrolls again.
       select(["r"]);
       expect(scrolled).toHaveLength(2);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("are scrolled to by the render that shows them, when a selection lands before a refresh's effects have run", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this);
+    };
+    try {
+      await mount();
+      // The selection is made inside the refresh's own commit, so that commit's effects run before the details exist.
+      scene.selectOnNewAgents = ["w"];
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(regions()).toHaveLength(1);
+      expect(scrolled).toHaveLength(1);
+      expect(scrolled[0].contains(regions()[0])).toBe(true);
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }

@@ -190,15 +190,16 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // At normal size the details sit under a scene that can fill the window, so a selection would open them out of
   // sight. Scroll the window just far enough to show them; the scene keeps its size.
   const detailsRef = useRef<HTMLDivElement>(null);
-  const revealDetailsRef = useRef(false);
+  const revealDetailsRef = useRef<string[] | null>(null);
   const selectAgents = useCallback((keys: string[]) => {
-    revealDetailsRef.current = keys.length > 0;
+    revealDetailsRef.current = keys.length > 0 ? keys : null;
     setSelectedKeys(keys);
   }, []);
   // Only a selection the person makes scrolls: not a refresh that drops an agent, and not a switch of size.
+  // It waits for the render that shows that selection, since an earlier render's effect can run first.
   useEffect(() => {
-    if (!revealDetailsRef.current) return;
-    revealDetailsRef.current = false;
+    if (revealDetailsRef.current !== selectedKeys) return;
+    revealDetailsRef.current = null;
     if (!full) detailsRef.current?.scrollIntoView?.({ block: "nearest" });
   });
   const closeDetails = () => {
