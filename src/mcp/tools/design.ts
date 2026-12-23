@@ -131,7 +131,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
   });
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.read, "chorus_design_list_assets", collectionToolConfig({
-    description: "List the frames placed on a page or in a section of a linked design file. Pass a frame's externalId to chorus_design_link to link it separately.",
+    description: "List the frames a linked design file offers for linking. Pass a frame's externalId to chorus_design_link to link it separately. A provider may list only top-level frames; another layer it supports is linked by its own address.",
     inputSchema: z.object({
       linkUuid: linkUuidSchema,
       page: collectionPageSchema,

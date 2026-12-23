@@ -44,6 +44,7 @@ const failureMessages = {
   certificate: ["upstream", "Chorus does not trust the OpenPencil server's certificate"],
   // People see one message for these. The code in the log says which step failed.
   network: stepFailed, api_status: stepFailed, wrong_document: stepFailed, download: stepFailed, storage: stepFailed,
+  storage_certificate: stepFailed,
   unreadable_document: stepFailed, tokens_failed: stepFailed, render_failed: stepFailed, unknown: stepFailed,
 } as const satisfies Record<string, readonly [DesignProviderErrorCode, string]>;
 

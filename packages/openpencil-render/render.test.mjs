@@ -154,6 +154,17 @@ test("exports a blank first page when its layers are hidden", async t => {
   assert.ok(reply.files.tokens);
 });
 
+test("exports a blank first page when its only layer is text with no ink", async t => {
+  // The library sizes this page by the text's ink, which is nothing, and not by the text's box.
+  const { input } = await fixture(t, { children: [
+    { type: "text", id: "blank", name: "Blank", content: " ", fill: "#000000", fontFamily: "Inter", fontSize: 16 },
+  ] });
+  const reply = await render({ ...input, want: ["image", "tokens"] });
+  assert.equal(reply.ok, true);
+  assert.deepEqual((await readImage(input, reply)).size, [1, 1]);
+  assert.ok(reply.files.tokens);
+});
+
 test("uses the stored file's HTTP date only when valid", () => {
   assert.equal(savedTime("Wed, 23 Dec 2026 00:11:56 GMT"), "2026-12-23T00:11:56.000Z");
   assert.equal(savedTime("42"), null);
@@ -263,13 +274,27 @@ test("snapshots a component the way it snapshots a frame", async t => {
     twoFrames[0],
     { type: "frame", id: "button", name: "Button component", reusable: true, x: 50, width: 30, height: 25, fill: "#CC5522" },
     { type: "rectangle", id: "shape", name: "Shape", x: 100, width: 10, height: 10, fill: "#000000" },
-  ] });
+  ], prepare: graph => {
+    const set = graph.createNode("COMPONENT_SET", graph.getPages()[0].id, { name: "Button set", x: 200, width: 50, height: 40 });
+    graph.createNode("COMPONENT", set.id, {
+      name: "Variant", x: 10, y: 10, width: 30, height: 20,
+      fills: [{ type: "SOLID", color: { r: 0, g: 1, b: 0, a: 1 }, opacity: 1, visible: true }],
+    });
+  } });
   const component = await render({ ...input, nodeId: ids["Button component"], want: ["image", "tokens", "code"] });
   assert.equal(component.ok, true);
   const image = await readImage(input, component);
   assert.deepEqual(image.size, [60, 50]);
   assert.deepEqual(image.at(30, 25), [0xCC, 0x55, 0x22, 255]);
   assert.match(await readFile(join(input.outDir, component.files.code), "utf8"), /data-name="Button component"/);
+  // A set of variants is drawn whole, and so is one variant inside it.
+  const set = await render({ ...input, nodeId: ids["Button set"], want: ["image", "code"] });
+  assert.equal(set.ok, true);
+  const setImage = await readImage(input, set);
+  assert.deepEqual(setImage.size, [100, 80]);
+  assert.deepEqual(setImage.at(50, 40), [0, 255, 0, 255]);
+  const variant = await render({ ...input, nodeId: ids.Variant, want: ["image"] });
+  assert.deepEqual((await readImage(input, variant)).size, [60, 40]);
   // A layer that is neither a frame nor a component still has no snapshot.
   assert.equal((await render({ ...input, nodeId: ids.Shape, want: ["image"] })).code, "frame_not_found");
 });
@@ -342,12 +367,23 @@ test("names why the OpenPencil server could not be read, without the token", asy
 test("reports an untrusted certificate as its own failure", async t => {
   const certificate = { ok: false, code: "certificate", message: "Chorus does not trust the OpenPencil server's certificate" };
   const request = { baseUrl: "https://127.0.0.1:1", token, documentId, want: "assets" };
-  const refuse = t.mock.method(globalThis, "fetch", async () => {
-    throw new TypeError("fetch failed", { cause: Object.assign(new Error(token), { code: "SELF_SIGNED_CERT_IN_CHAIN" }) });
-  });
+  const reach = fetch;
+  const untrusted = () => new TypeError("fetch failed", { cause: Object.assign(new Error(token), { code: "SELF_SIGNED_CERT_IN_CHAIN" }) });
+  const refuse = t.mock.method(globalThis, "fetch", async () => { throw untrusted(); });
   assert.deepEqual(failureOf(await render(request).catch(error => error)), certificate);
   refuse.mock.mockImplementation(async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error(token), { code: "ECONNRESET" }) }); });
   assert.equal(failureOf(await render(request).catch(error => error)).code, "network");
+
+  // OpenPencil chooses the storage address, so a storage host's certificate gets the general message.
+  const { input } = await fixture(t, { storageUrl: "https://127.0.0.1:1/revision" });
+  refuse.mock.mockImplementation(async (address, init) => {
+    if (String(address).startsWith("https:")) throw untrusted();
+    return reach(address, init);
+  });
+  assert.deepEqual(
+    failureOf(await render({ ...input, want: "assets" }).catch(error => error)),
+    { ok: false, code: "storage_certificate", message: "OpenPencil could not render the saved document" },
+  );
   refuse.mock.restore();
 
   // A real handshake, when this machine can make a throwaway certificate.
@@ -367,6 +403,8 @@ test("reports an untrusted certificate as its own failure", async t => {
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
   const error = await render({ baseUrl: `https://127.0.0.1:${server.address().port}`, token, documentId, want: "assets" }).catch(value => value);
   assert.deepEqual(failureOf(error), certificate);
+  const stored = await fixture(t, { storageUrl: `https://127.0.0.1:${server.address().port}/revision` });
+  assert.equal(failureOf(await render({ ...stored.input, want: "assets" }).catch(value => value)).code, "storage_certificate");
 });
 
 test("omits Tailwind JSX larger than the cap in UTF-8", () => {

@@ -45,13 +45,15 @@ async function stage(name, run) {
   }
 }
 
-// Only a request that got no response is a network failure. An untrusted certificate is its own kind.
-async function send(input, init) {
+// Only a request that got no response is a network failure. An untrusted certificate is its own kind, and
+// the caller names it: OpenPencil chooses the storage address, so a storage host's certificate is told apart
+// in the log only and never in what the person is shown.
+async function send(input, init, untrustedCode) {
   try {
     return await fetch(input, init);
   } catch (error) {
     const untrusted = [...causes(error)].some(cause => typeof cause.code === "string" && certificateCode.test(cause.code));
-    if (error instanceof Object) failedStage.set(error, untrusted ? "certificate" : "network");
+    if (error instanceof Object) failedStage.set(error, untrusted ? untrustedCode : "network");
     throw error;
   }
 }
@@ -105,7 +107,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
       if (url.origin !== apiUrl.origin || !url.pathname.startsWith(apiUrl.pathname + "/")) {
         throw new Error("Unexpected OpenPencil API address");
       }
-      const response = await send(input, { ...init, credentials: "omit", redirect: "error" });
+      const response = await send(input, { ...init, credentials: "omit", redirect: "error" }, "certificate");
       return limitBody(response, CLOUD_API_MAX_BODY_BYTES);
     },
   });
@@ -148,7 +150,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
   try {
     bytes = await stage("storage", () => downloadCloudDocument(download, async (input, init) => {
       // The pinned Cloud storage driver signs GETs in the URL and supplies no request headers.
-      const response = await send(input, { signal: init.signal, credentials: "omit", redirect: "error" });
+      const response = await send(input, { signal: init.signal, credentials: "omit", redirect: "error" }, "storage_certificate");
       if (!response.ok) {
         await response.body?.cancel();
         return response;
@@ -220,19 +222,18 @@ function pageRenderer(graph, selections) {
       await renderer.prepareForExport(graph, pageId, [...nodesByPage.get(pageId)]);
       preparedPages.add(pageId);
     }
-    const bounds = exportBounds(graph, nodeIds);
-    return pngWithinLimit(scale => withTextInkMeasurer(
-      node => renderer.measureTextInk(node),
-      () => {
-        const png = renderNodesToImage(canvasKit, renderer, graph, pageId, nodeIds, {
-          scale, format: "PNG", trimTransparent: target.scope === "page",
-        });
-        if (png || target.scope === "node") return png;
-        // A page can have layers and still have nothing visible to draw.
-        const size = bounds && rasterSize(bounds, scale);
-        return size?.width && size.height ? null : transparentPixel;
-      },
-    ), bounds);
+    // The library sizes an image by the ink of its text, so the same measure is in place here.
+    const measured = run => withTextInkMeasurer(node => renderer.measureTextInk(node), run);
+    const bounds = measured(() => exportBounds(graph, nodeIds));
+    return pngWithinLimit(scale => measured(() => {
+      const png = renderNodesToImage(canvasKit, renderer, graph, pageId, nodeIds, {
+        scale, format: "PNG", trimTransparent: target.scope === "page",
+      });
+      if (png || target.scope === "node") return png;
+      // A page can have layers and still have nothing visible to draw.
+      const size = bounds && rasterSize(bounds, scale);
+      return size?.width && size.height ? null : transparentPixel;
+    }), bounds);
   });
 }
 

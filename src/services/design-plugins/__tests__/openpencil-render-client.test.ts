@@ -128,6 +128,8 @@ describe("OpenPencil renderer process", () => {
     [{ code: "certificate" }, "Chorus does not trust the OpenPencil server's certificate", "warn", { reason: "certificate" }],
     [{ code: "api_status", status: 502 }, "OpenPencil could not render the saved document", "warn", { reason: "api_status", status: 502 }],
     [{ code: "network" }, "OpenPencil could not render the saved document", "warn", { reason: "network" }],
+    // OpenPencil chooses the storage host, so its certificate is named in the log only.
+    [{ code: "storage_certificate" }, "OpenPencil could not render the saved document", "warn", { reason: "storage_certificate" }],
     // A status that is not an HTTP status is dropped, so text from the renderer never reaches the log.
     [{ code: "unknown", status: token }, "OpenPencil could not render the saved document", "warn", { reason: "unknown" }],
     [{ code: "image_unavailable" }, "OpenPencil could not draw an image of this design", "warn", { reason: "image_unavailable" }],
