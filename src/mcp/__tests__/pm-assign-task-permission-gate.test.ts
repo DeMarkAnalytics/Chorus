@@ -257,6 +257,17 @@ describe("chorus_pm_assign_task — optional instance pin", () => {
     expect(activityValue).not.toHaveProperty("instanceUuid");
   });
 
+  it("reads an empty instance as no pin", async () => {
+    registerWith(buildAuth());
+
+    await toolHandlers["chorus_pm_assign_task"]({ taskUuid, agentUuid: targetUuid, instanceUuid: "" });
+
+    const [claim, activity] = mockTaskService.claimTaskWithAssignmentActivity.mock.calls[0];
+    expect(claim).not.toHaveProperty("instanceUuid");
+    expect(activity.value).toMatchObject({ assigneeType: "agent", assigneeUuid: targetUuid });
+    expect(activity.value).not.toHaveProperty("instanceUuid");
+  });
+
   it("checks the instance before any write", async () => {
     registerWith(buildAuth());
     mockRequirePinnableInstance.mockRejectedValueOnce(new Error("Agent instance not found"));
