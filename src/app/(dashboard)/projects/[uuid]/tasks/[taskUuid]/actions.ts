@@ -154,7 +154,7 @@ export async function reassignTaskInstanceNoWakeAction(
       return { success: false, error: "Task is not available for claiming" };
     }
 
-    const pin = await resolveRepin(auth, task, agentUuid, instanceUuid);
+    const pin = await resolveRepin(auth, task, agentUuid, instanceUuid, taskUuid);
     if (!pin) return { success: true };
     await claimTask({
       taskUuid,

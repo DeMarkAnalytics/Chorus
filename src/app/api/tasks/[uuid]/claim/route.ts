@@ -103,7 +103,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
     try {
       // A self-claim is never pinned: the agent runs wherever it already is.
       const pin = isUser(auth) && assigneeType === "agent"
-        ? await resolveAssignmentTarget(auth, task, assigneeUuid, instanceUuid)
+        ? await resolveAssignmentTarget(auth, task, assigneeUuid, instanceUuid, task.uuid)
         : {};
       const updated = await claimTask({
         taskUuid: task.uuid,

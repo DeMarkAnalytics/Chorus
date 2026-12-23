@@ -783,7 +783,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         instanceUuid: z
           .string()
           .nullish()
-          .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. A fixed folder your owner saved for the agent in this project takes precedence over both. When used, the instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected."),
+          .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. A fixed folder your owner saved for the agent in this project takes precedence over both, unless the root idea is already pinned to that agent. When used, the instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected."),
       }),
     },
     async ({ taskUuid, agentUuid, instanceUuid }) => {
@@ -821,7 +821,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       try {
-        const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid);
+        const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid, task.uuid);
         await taskService.claimTaskWithAssignmentActivity({
           taskUuid: task.uuid,
           companyUuid: auth.companyUuid,
