@@ -957,7 +957,7 @@ notification (preference `questionsAnswered`). Partial answers send nothing. Ide
 
 ### chorus_get_group_dashboard
 
-**Description**: Get aggregated dashboard stats for a project group (project count, tasks, completion rate, ideas, proposals, activity stream).
+**Description**: Get aggregated dashboard stats for a project group (project count, tasks, completion rate, ideas, proposals, activity stream). Activity values follow the same access rules as in `chorus_get_activity`.
 
 **Input**:
 | Parameter | Type | Required | Description |
