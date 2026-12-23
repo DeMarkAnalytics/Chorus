@@ -66,6 +66,14 @@ const priorityColors: Record<string, { bg: string; text: string }> = {
   low: { bg: "bg-secondary", text: "text-muted-foreground" },
 };
 
+// Stored criteria are unchecked JSON, so a description can be missing or not text. Those show as blank.
+function toEditableCriteria(draft: TaskDraft | null): AcceptanceCriteriaItemDraft[] {
+  return (draft?.acceptanceCriteriaItems ?? []).map((item) => ({
+    description: typeof item?.description === "string" ? item.description : "",
+    required: item?.required ?? true,
+  }));
+}
+
 interface TaskDraftDetailPanelProps {
   taskDraft: TaskDraft | null; // null = create mode
   allTaskDrafts: TaskDraft[];
@@ -108,9 +116,7 @@ export function TaskDraftDetailPanel({
   const [editStoryPoints, setEditStoryPoints] = useState(
     taskDraft?.storyPoints?.toString() || ""
   );
-  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(
-    taskDraft?.acceptanceCriteriaItems?.map((item) => ({ description: item.description, required: item.required ?? true })) || []
-  );
+  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(() => toEditableCriteria(taskDraft));
   // Pending deps for create mode (stored locally until save)
   const [pendingDeps, setPendingDeps] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -156,9 +162,7 @@ export function TaskDraftDetailPanel({
     setEditDescription(taskDraft.description || "");
     setEditPriority(taskDraft.priority || "medium");
     setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-    setEditCriteriaItems(
-      taskDraft.acceptanceCriteriaItems?.map((item) => ({ description: item.description, required: item.required ?? true })) || []
-    );
+    setEditCriteriaItems(toEditableCriteria(taskDraft));
     setError(null);
     setIsEditing(true);
   };
@@ -174,9 +178,7 @@ export function TaskDraftDetailPanel({
       setEditDescription(taskDraft.description || "");
       setEditPriority(taskDraft.priority || "medium");
       setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-      setEditCriteriaItems(
-        taskDraft.acceptanceCriteriaItems?.map((item) => ({ description: item.description, required: item.required ?? true })) || []
-      );
+      setEditCriteriaItems(toEditableCriteria(taskDraft));
     }
     setError(null);
   };
@@ -552,7 +554,7 @@ export function TaskDraftDetailPanel({
                       {t("acceptanceCriteria.title")}
                     </label>
                     <div className="mt-2 space-y-1.5">
-                      {taskDraft.acceptanceCriteriaItems.map((item, index) => (
+                      {toEditableCriteria(taskDraft).map((item, index) => (
                         <div
                           key={index}
                           className="flex items-center gap-2.5 rounded-lg bg-background p-2.5"
