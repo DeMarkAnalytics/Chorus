@@ -11,6 +11,11 @@ export function areIds(...values: unknown[]): boolean {
   return values.every((v) => typeof v === "string" && v.length > 0);
 }
 
+/** Like areIds, but an omitted, null or empty ID is fine: callers read those as "none". */
+export function areOptionalIds(...values: unknown[]): boolean {
+  return values.every((v) => v === undefined || v === null || typeof v === "string");
+}
+
 export function isBoundedString(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length <= max;
 }

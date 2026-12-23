@@ -12,6 +12,7 @@ import {
 import { createActivity } from "@/services/activity.service";
 import type { InstanceCandidate } from "@/components/agent-presence/instance-picker";
 import logger from "@/lib/logger";
+import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 
 export async function claimIdeaAction(ideaUuid: string) {
@@ -76,6 +77,7 @@ export async function claimIdeaToAgentAction(
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(agentUuid) || !areOptionalIds(instanceUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
@@ -161,6 +163,7 @@ export async function reassignIdeaInstanceNoWakeAction(
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(agentUuid, instanceUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
@@ -203,6 +206,7 @@ export async function claimIdeaToUserAction(ideaUuid: string, userUuid: string) 
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(userUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
 
@@ -296,6 +300,7 @@ export async function getAgentInstancesAction(
   if (!auth || auth.type !== "user") {
     return { instances: [], resolvedTarget: null };
   }
+  if (!areIds(agentUuid)) return { instances: [], resolvedTarget: null };
   if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) {
     return { instances: [], resolvedTarget: null };
   }

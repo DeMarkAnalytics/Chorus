@@ -10,6 +10,7 @@ import {
 } from "@/services/project-agent-cwd.service";
 import { revalidatePath } from "next/cache";
 import logger from "@/lib/logger";
+import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import {
   denyUnlessProjectOperation,
 } from "@/lib/project-access-action";
@@ -35,6 +36,15 @@ export async function deleteProjectAction(projectUuid: string) {
   redirect("/projects");
 }
 
+function areAgentCwdIds(agentCwds: ProjectAgentCwdMutations): boolean {
+  return (
+    Array.isArray(agentCwds?.upserts) &&
+    agentCwds.upserts.every((draft) => !!draft && areIds(draft.agentUuid, draft.validationRequestUuid)) &&
+    Array.isArray(agentCwds.clears) &&
+    areIds(...agentCwds.clears)
+  );
+}
+
 export async function updateProjectAction(
   projectUuid: string,
   data: {
@@ -50,6 +60,9 @@ export async function updateProjectAction(
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } };
+  }
+  if (!areAgentCwdIds(data.agentCwds)) {
+    return { success: false, error: { code: "VALIDATION_ERROR", message: INVALID_ARGS.error } };
   }
   const denied = await denyUnlessProjectOperation(auth, projectUuid, "manage_project");
   if (denied) {

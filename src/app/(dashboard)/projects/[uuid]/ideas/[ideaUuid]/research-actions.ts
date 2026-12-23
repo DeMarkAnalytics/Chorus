@@ -6,6 +6,7 @@ import logger from "@/lib/logger";
 import { getResearchEligibility } from "@/services/research-eligibility.service";
 import { requestResearch, ResearchError, type ResearchErrorCode } from "@/services/research.service";
 import { resolveTemporaryRuntimeCwd } from "@/services/project-agent-cwd.service";
+import { areIds, areOptionalIds } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 
 export async function researchEligibilityAction(ideaUuid: string) {
@@ -34,13 +35,18 @@ export async function researchIdeaAction(
   const auth = await getServerAuthContext();
   if (!auth) return { success: false, errorCode: "unauthorized" };
   if (!["user", "super_admin"].includes(auth.type)) return { success: false, errorCode: "unauthorized" };
+  if (
+    (temporary && !areIds(temporary.agentUuid, temporary.validationRequestUuid)) ||
+    (selection && (!areIds(selection.agentUuid) || !areOptionalIds(selection.instanceUuid)))
+  ) return { success: false, errorCode: "unknown" };
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) {
     return { success: false, errorCode: denied.error.endsWith("not found") ? "idea_not_found" : "permission_denied" };
   }
   try {
     const temporaryCwd = temporary ? await resolveTemporaryRuntimeCwd({
-      companyUuid: auth.companyUuid, userUuid: auth.actorUuid, ...temporary,
+      companyUuid: auth.companyUuid, userUuid: auth.actorUuid,
+      agentUuid: temporary.agentUuid, validationRequestUuid: temporary.validationRequestUuid,
     }) : null;
     const result = await requestResearch({
       companyUuid: auth.companyUuid, actorUuid: auth.actorUuid, actorType: auth.type, ideaUuid, temporaryCwd,

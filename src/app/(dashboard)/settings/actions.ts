@@ -18,6 +18,7 @@ import {
   type SessionResponse,
 } from "@/services/session.service";
 import logger from "@/lib/logger";
+import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import {
   computeEffectivePermissions,
   isValidPermission,
@@ -136,6 +137,7 @@ export async function deleteApiKeyAction(uuid: string): Promise<{
   if (!auth) {
     redirect("/login");
   }
+  if (!areIds(uuid)) return INVALID_ARGS;
 
   try {
     // Verify the API key belongs to the current user
@@ -161,6 +163,7 @@ export async function getAgentSessionsAction(agentUuid: string): Promise<{
   if (!auth) {
     redirect("/login");
   }
+  if (!areIds(agentUuid)) return INVALID_ARGS;
 
   try {
     const sessions = await listAgentSessionsForUI(auth.companyUuid, agentUuid);
@@ -179,6 +182,7 @@ export async function closeSessionAction(sessionUuid: string): Promise<{
   if (!auth) {
     redirect("/login");
   }
+  if (!areIds(sessionUuid)) return INVALID_ARGS;
 
   try {
     await closeSession(auth.companyUuid, sessionUuid);
@@ -197,6 +201,7 @@ export async function reopenSessionAction(sessionUuid: string): Promise<{
   if (!auth) {
     redirect("/login");
   }
+  if (!areIds(sessionUuid)) return INVALID_ARGS;
 
   try {
     await reopenSession(auth.companyUuid, sessionUuid);
@@ -223,6 +228,7 @@ export async function updateAgentAction(input: UpdateAgentInput): Promise<{
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(input.agentUuid)) return INVALID_ARGS;
 
   try {
     if (input.permissions) {

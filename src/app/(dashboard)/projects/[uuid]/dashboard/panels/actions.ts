@@ -158,6 +158,7 @@ export async function getTasksForProposalAction(
   if (!auth) {
     return { success: false as const, error: "Unauthorized" };
   }
+  if (!areIds(proposalUuid)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
   if (denied) return denied;
 
@@ -182,6 +183,7 @@ export async function getTasksForIdeaAction(
   if (!auth) {
     return { success: false as const, error: "Unauthorized" };
   }
+  if (!areIds(ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
   if (denied) return denied;
 
@@ -258,6 +260,7 @@ export async function setIdeaParentAction(ideaUuid: string, parentUuid: string |
   if (!auth) {
     return { success: false as const, error: "Unauthorized" };
   }
+  if (parentUuid !== null && !areIds(parentUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) return denied;
   // A hidden private parent must look exactly like a missing one.

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { markAcceptanceCriteria, reportCriteriaSelfCheck, resetAcceptanceCriterion, getTaskByUuid } from "@/services/task.service";
 import logger from "@/lib/logger";
+import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 
 export async function markCriteriaAction(
@@ -57,6 +58,7 @@ export async function resetCriterionAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, error: "Only users can reset acceptance criteria" };
   }
+  if (!areIds(criterionUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
 
