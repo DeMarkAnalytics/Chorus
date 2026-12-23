@@ -10,7 +10,7 @@ import type { CredentialActor } from "./credential-cleanup";
 import { LINK_SELECT, loadLink, refOfLink, type LinkRow } from "./link-row";
 import { requireDesignPermission } from "./permissions";
 import { getDesignProvider } from "./registry";
-import { callDesignProvider } from "./provider-call";
+import { callDesignProvider, DESIGN_RENDER_INTERACTIVE_TIMEOUT_MS, DESIGN_RENDER_PIN_TIMEOUT_MS } from "./provider-call";
 import { DesignProviderError, type DesignFailure, type DesignProviderErrorCode, type DesignResult, type SnapshotArtifacts } from "./provider";
 
 const log = logger.child({ module: "design-plugins" });
@@ -141,20 +141,16 @@ async function writeErrorRow(link: LinkRow, createdBy: CredentialActor, trigger:
   }
 }
 
-// Takes one snapshot of a link with the first usable credential of `credentialActors`; `createdBy` is only recorded on the row.
-// A provider failure or a rejected artifact is recorded as an error row and returned as a failure.
-async function snapshotLinkRow(
+type Capture = DesignResult<{ artifacts: SnapshotArtifacts }>;
+
+// A provider failure or a rejected artifact is recorded on the link and returned as a failure.
+async function saveCapture(
   link: LinkRow,
-  credentialActors: CredentialActor[],
+  fetched: Capture,
   createdBy: CredentialActor,
   trigger: SnapshotTrigger,
   pinned: boolean,
-  requireCredential = false,
 ): Promise<DesignResult<{ snapshot: DesignSnapshotDto }>> {
-  const fetched = await callDesignProvider({ companyUuid: link.companyUuid, providerId: link.providerId, actors: credentialActors, requireCredential }, async (provider, ctx) => {
-    if (!provider.capabilities.snapshot.length) throw new DesignProviderError("unsupported", "This design provider does not support snapshots");
-    return { artifacts: await provider.snapshot(ctx, refOfLink(link)) };
-  });
   if (!fetched.ok) {
     await writeErrorRow(link, createdBy, trigger, pinned, fetched.code, fetched.message);
     return fetched;
@@ -184,7 +180,14 @@ export async function refreshLink(auth: AuthContext, linkUuid: string, opts: { r
   if (link.proposalUuid && auth.type === "agent" && !(auth as AgentAuthContext).permissions.includes("document:write")) {
     throw new ApiError("FORBIDDEN", "Missing permission: document:write", 403);
   }
-  return snapshotLinkRow(link, [actor], actor, "manual", false, opts.requireCredential);
+  const fetched = await callDesignProvider({
+    companyUuid: link.companyUuid, providerId: link.providerId, actors: [actor], requireCredential: opts.requireCredential,
+    timeoutMs: DESIGN_RENDER_INTERACTIVE_TIMEOUT_MS,
+  }, async (provider, ctx) => {
+    if (!provider.capabilities.snapshot.length) throw new DesignProviderError("unsupported", "This design provider does not support snapshots");
+    return { artifacts: await provider.snapshot(ctx, refOfLink(link)) };
+  });
+  return saveCapture(link, fetched, actor, "manual", false);
 }
 
 // Metadata-only lookup plus the read checks; bytes, tokens and code are loaded only after access is confirmed.
@@ -231,6 +234,45 @@ async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => P
   }));
 }
 
+// Keep the same creator in a batch so the provider only sees the credential each link is entitled to use.
+function pinGroups(links: LinkRow[]): LinkRow[][] {
+  const groups = new Map<string, LinkRow[]>();
+  const work: LinkRow[][] = [];
+  for (const link of links) {
+    const batch = getDesignProvider(link.providerId)?.snapshotBatch;
+    if (!batch) {
+      work.push([link]);
+      continue;
+    }
+    const key = JSON.stringify([link.providerId, link.createdByUuid, batch.groupKey(refOfLink(link))]);
+    const group = groups.get(key);
+    // Keep the number of artifact buffers returned by one renderer bounded.
+    if (group && group.length < PIN_CONCURRENCY) group.push(link);
+    else {
+      const next = [link];
+      groups.set(key, next);
+      work.push(next);
+    }
+  }
+  return work;
+}
+
+async function capturePinGroup(links: LinkRow[]): Promise<Capture[]> {
+  const [link] = links;
+  const actors: CredentialActor[] = [{ actorType: "user", actorUuid: link.createdByUuid }, { actorType: "agent", actorUuid: link.createdByUuid }];
+  const fetched = await callDesignProvider({
+    companyUuid: link.companyUuid, providerId: link.providerId, actors,
+    timeoutMs: DESIGN_RENDER_PIN_TIMEOUT_MS,
+  }, async (provider, ctx) => {
+    const captures = links.length === 1
+      ? [{ ok: true as const, artifacts: await provider.snapshot(ctx, refOfLink(link)) }]
+      : await provider.snapshotBatch!.capture(ctx, links.map(refOfLink));
+    if (captures.length !== links.length) throw new DesignProviderError("upstream", "The design provider returned an incomplete batch");
+    return { captures };
+  });
+  return fetched.ok ? fetched.captures : links.map(() => fetched);
+}
+
 // Pins every link on the proposal with its creator's credential only; `actor` is attribution. Never throws on a
 // provider or row failure.
 export async function pinForProposal(
@@ -255,19 +297,26 @@ export async function pinForProposal(
   const by: CredentialActor = actor ?? { actorType: proposal.createdByType === "user" ? "user" : "agent", actorUuid: proposal.createdByUuid };
   const failures: PinFailure[] = [];
   let removed = 0;
-  await forEachLimited(links, PIN_CONCURRENCY, async (link) => {
-    let failure: DesignFailure | null = null;
+  await forEachLimited(pinGroups(links), PIN_CONCURRENCY, async group => {
+    let captures: Capture[];
     try {
-      // The link row stores no actor type; a uuid belongs to exactly one of them.
-      const creators: CredentialActor[] = [{ actorType: "user", actorUuid: link.createdByUuid }, { actorType: "agent", actorUuid: link.createdByUuid }];
-      const result = await snapshotLinkRow(link, creators, by, trigger, true);
-      if (!result.ok && result.message === LINK_REMOVED) removed++;
-      else if (!result.ok) failure = result;
+      captures = await capturePinGroup(group);
     } catch (err) {
-      log.error({ err, linkUuid: link.uuid }, "Design snapshot could not be saved");
-      failure = { ok: false, code: "upstream", message: "Snapshot could not be saved" };
+      log.error({ err, linkUuid: group[0].uuid }, "Design snapshots could not be captured");
+      captures = group.map(() => ({ ok: false, code: "upstream", message: "Snapshot could not be captured" }));
     }
-    if (failure) failures.push({ linkUuid: link.uuid, title: link.title, code: failure.code, message: failure.message });
+    for (const [index, link] of group.entries()) {
+      let failure: DesignFailure | null = null;
+      try {
+        const result = await saveCapture(link, captures[index], by, trigger, true);
+        if (!result.ok && result.message === LINK_REMOVED) removed++;
+        else if (!result.ok) failure = result;
+      } catch (err) {
+        log.error({ err, linkUuid: link.uuid }, "Design snapshot could not be saved");
+        failure = { ok: false, code: "upstream", message: "Snapshot could not be saved" };
+      }
+      if (failure) failures.push({ linkUuid: link.uuid, title: link.title, code: failure.code, message: failure.message });
+    }
   });
 
   failures.sort((a, b) => links.findIndex((l) => l.uuid === a.linkUuid) - links.findIndex((l) => l.uuid === b.linkUuid));

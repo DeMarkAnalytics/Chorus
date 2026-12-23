@@ -79,6 +79,10 @@ export interface DesignProvider {
   resolve(ctx: ProviderContext, urlOrId: string): Promise<DesignAssetRef>;
   createFile?(ctx: ProviderContext, title: string): Promise<DesignAssetRef>;
   snapshot(ctx: ProviderContext, ref: DesignAssetRef): Promise<SnapshotArtifacts>;
+  snapshotBatch?: {
+    groupKey(ref: DesignAssetRef): string;
+    capture(ctx: ProviderContext, refs: DesignAssetRef[]): Promise<DesignResult<{ artifacts: SnapshotArtifacts }>[]>;
+  };
   editorUrl(ctx: ProviderContext, ref: DesignAssetRef): Promise<string>;
   listAssets?(ctx: ProviderContext, file: DesignAssetRef): Promise<DesignAssetRef[]>;
   // Grants are opaque secrets. A null result means the file has no saved version yet.

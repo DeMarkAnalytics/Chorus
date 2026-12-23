@@ -32,14 +32,14 @@ afterEach(() => {
 });
 
 describe("OpenPencil Cloud 0.18.0", () => {
-  it("registers only on opt-in and advertises no snapshots or frame listing", () => {
+  it("registers only on opt-in and advertises snapshots and frame listing", () => {
     resetDesignProvidersForTests();
     vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", undefined);
     expect(getDesignProvider("openpencil")).toBeUndefined();
     resetDesignProvidersForTests();
     vi.stubEnv("DESIGN_PLUGIN_OPENPENCIL_ENABLED", "true");
-    expect(getDesignProvider("openpencil")).toMatchObject({ displayName: "OpenPencil", capabilities: { snapshot: [], create: true, liveSession: true, embed: true } });
-    expect(provider.listAssets).toBeUndefined();
+    expect(getDesignProvider("openpencil")).toMatchObject({ displayName: "OpenPencil", capabilities: { snapshot: ["image", "tokens", "code"], create: true, liveSession: true, embed: true } });
+    expect(provider.listAssets).toBeTypeOf("function");
   });
 
   it.each([null, [], {}, { workspaceId }, { baseUrl }, { ...config, workspaceId: "bad" },

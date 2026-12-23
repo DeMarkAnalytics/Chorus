@@ -45,6 +45,11 @@ jobs:
       - name: Install the design scripts' own dependencies
         run: npm ci --prefix scripts/design --ignore-scripts
 
+      - name: Test the OpenPencil renderer
+        run: |
+          npm ci --prefix packages/openpencil-render --ignore-scripts
+          node --test packages/openpencil-render/render.test.mjs
+
       - name: Dependency audit (root, high/critical)
         run: |
           node --test scripts/__tests__/audit-root.test.mjs

@@ -1,0 +1,147 @@
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderAssets, renderSnapshot, renderSnapshotBatch } from "../openpencil/render-client";
+
+const token = "renderer-test-secret";
+const doc = { baseUrl: "https://openpencil.invalid", documentId: "5cb35c32-bfe8-4239-829e-29fc7d5340cb", token };
+const target = { nodeId: "1:2", want: ["image", "tokens", "code"] as const };
+const selection = { ...target, want: [...target.want] };
+let temp: string;
+let script: string;
+
+const prelude = `
+import { stdin, stdout } from "node:process";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+const chunks = [];
+for await (const chunk of stdin) chunks.push(chunk);
+const input = JSON.parse(Buffer.concat(chunks).toString());
+`;
+
+async function renderer(source: string) {
+  await writeFile(script, prelude + source);
+}
+
+beforeEach(async () => {
+  temp = await mkdtemp(join(tmpdir(), "openpencil-client-test-"));
+  script = join(temp, "renderer.mjs");
+  vi.stubEnv("OPENPENCIL_RENDER_PATH", script);
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(temp, { recursive: true, force: true });
+});
+
+describe("OpenPencil renderer process", () => {
+  it("reports an absent renderer as unsupported", async () => {
+    await expect(renderSnapshot(doc, selection, new AbortController().signal)).rejects.toMatchObject({ code: "unsupported" });
+  });
+
+  it("passes the bearer token only through stdin and forwards the private CA setting", async () => {
+    const marker = join(temp, "process.json");
+    const certificate = join(temp, "private-ca.pem");
+    vi.stubEnv("NODE_EXTRA_CA_CERTS", certificate);
+    vi.stubEnv("RENDERER_TEST_TOKEN", token);
+    vi.stubEnv("NODE_TLS_REJECT_UNAUTHORIZED", "0");
+    await renderer(`
+      await writeFile(${JSON.stringify(marker)}, JSON.stringify({
+        tokenInStdin: input.token === ${JSON.stringify(token)},
+        tokenInArgv: JSON.stringify(process.argv).includes(input.token),
+        tokenInEnvironment: JSON.stringify(process.env).includes(input.token),
+        extraCa: process.env.NODE_EXTRA_CA_CERTS,
+        tlsDisabled: process.env.NODE_TLS_REJECT_UNAUTHORIZED,
+        heap: process.execArgv,
+      }));
+      console.error(input.token);
+      stdout.write(JSON.stringify({ ok: false, code: "auth", message: input.token }));
+    `);
+    const error = await renderAssets(doc, new AbortController().signal).catch(value => value);
+    expect(error).toMatchObject({ code: "auth", message: "Check the OpenPencil token and document permissions" });
+    expect(String(error)).not.toContain(token);
+    expect(JSON.parse(await readFile(marker, "utf8"))).toEqual({
+      tokenInStdin: true, tokenInArgv: false, tokenInEnvironment: false, extraCa: certificate,
+      heap: ["--max-old-space-size=1536"],
+    });
+  });
+
+  it("redacts invalid output and stderr when the renderer crashes", async () => {
+    await renderer('stdout.write(input.token); console.error(input.token); process.exitCode = 1;');
+    await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
+      code: "upstream", message: "The OpenPencil renderer failed",
+    });
+  });
+
+  it("kills the child and removes its workspace on abort", async () => {
+    const ready = join(temp, "ready.json");
+    await renderer(`
+      await writeFile(join(input.outDir, "partial"), "incomplete");
+      await writeFile(${JSON.stringify(ready)}, JSON.stringify({ pid: process.pid, outDir: input.outDir }));
+      setInterval(() => {}, 1000);
+    `);
+    const abort = new AbortController();
+    const pending = renderSnapshot(doc, selection, abort.signal);
+    try {
+      await vi.waitFor(async () => expect((await stat(ready)).size).toBeGreaterThan(0), { timeout: 10_000 });
+      const { pid, outDir } = JSON.parse(await readFile(ready, "utf8"));
+      abort.abort();
+      await expect(pending).rejects.toMatchObject({ code: "timeout" });
+      expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+      await expect(stat(outDir)).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      abort.abort();
+      await pending.catch(() => undefined);
+    }
+  }, 15_000);
+
+  it("limits concurrent children to two and removes an aborted queued render", async () => {
+    await renderer(`
+      await writeFile(join(${JSON.stringify(temp)}, input.documentId), "started");
+      setInterval(() => {}, 1000);
+    `);
+    const controllers = Array.from({ length: 3 }, () => new AbortController());
+    const pending = controllers.map((controller, i) =>
+      renderAssets({ ...doc, documentId: String(i) }, controller.signal).catch(error => error));
+    try {
+      await vi.waitFor(async () => {
+        await stat(join(temp, "0"));
+        await stat(join(temp, "1"));
+      }, { timeout: 10_000 });
+      controllers[2].abort();
+      expect(await pending[2]).toMatchObject({ code: "timeout" });
+      await expect(stat(join(temp, "2"))).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      controllers.forEach(controller => controller.abort());
+      await Promise.all(pending);
+    }
+  }, 15_000);
+
+  it("returns the same revision for a batch and preserves individual frame errors", async () => {
+    await renderer(`
+      await writeFile(join(input.outDir, "tokens.json"), '{"applied.tokens.json":{"a":1}}');
+      await writeFile(join(input.outDir, "0.png"), "image bytes");
+      stdout.write(JSON.stringify({
+        ok: true, revisionId: input.documentId, savedAt: null,
+        results: [
+          { ok: true, files: { image: "0.png", tokens: "tokens.json" }, warnings: ["code_too_large"] },
+          { ok: false, code: "frame_not_found" },
+          { ok: true, files: { image: "2.png" } },
+        ],
+      }));
+    `);
+    const results = await renderSnapshotBatch(doc, [selection, selection, selection], new AbortController().signal);
+    expect(results).toEqual([
+      {
+        ok: true, artifacts: {
+          source: { revision: doc.documentId, savedAt: null },
+          image: { mime: "image/png", bytes: Buffer.from("image bytes") },
+          tokens: { "applied.tokens.json": { a: 1 } },
+        },
+      },
+      { ok: false, code: "not_found", message: "OpenPencil frame not found in the saved document" },
+      { ok: false, code: "upstream", message: "OpenPencil snapshot artifacts could not be read" },
+    ]);
+  });
+});
