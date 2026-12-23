@@ -11,6 +11,7 @@ import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type StaticItem } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
 import type { PixelFallbackReason } from "@/lib/pixel-view-mode";
+import { cn } from "@/lib/utils";
 
 export interface SceneCanvasProps {
   agents: PlacedAgent[];
@@ -18,6 +19,9 @@ export interface SceneCanvasProps {
   countText: string;
   labels: ZoneLabels;
   collapsed?: boolean;
+  // Take all the height the parent gives (a flex column), with the scene centred in it. Otherwise the box is as tall
+  // as the scene wants at its width, and gives height back when the parent has less.
+  fill?: boolean;
   // Called with every agent under the click, topmost first; never empty.
   onAgentsSelect?: (keys: string[]) => void;
   selectedKeys?: readonly string[];
@@ -43,6 +47,8 @@ interface FrameCache {
   roster: unknown;
   labels: unknown;
   width: number;
+  height: number;
+  pxPerM: number;
   dpr: number;
   atlas: boolean;
   order: (StaticItem | AgentItem)[];
@@ -102,12 +108,14 @@ export function resetSceneAssetsForTests() {
   sharedAssets = undefined;
 }
 
-export function SceneCanvas({ agents, countText, labels, collapsed = false, onAgentsSelect, selectedKeys, onFallback }: SceneCanvasProps) {
+export function SceneCanvas({ agents, countText, labels, collapsed = false, fill = false, onAgentsSelect, selectedKeys, onFallback }: SceneCanvasProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [motion] = useState(() => new IsoMotion());
   const reducedMotion = useReducedMotion();
   const widthRef = useRef(0);
+  // Height of the box the scene may use, or 0 before it is known (then the width alone sizes the scene).
+  const heightRef = useRef(0);
   const dirtyRef = useRef(true);
   // The floor, drawn once per layout, size, DPR and set of loaded sprites.
   const floorRef = useRef<{ key: string; bitmap: HTMLCanvasElement } | null>(null);
@@ -126,8 +134,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   const statics = useMemo(() => buildStatics(layout), [layout]);
   const roster = useMemo(() => new Map(agents.map((a) => [a.key, a])), [agents]);
 
-  const live = useRef({ layout, statics, roster, labels, collapsed, reducedMotion, selected: new Set(selectedKeys ?? []) });
-  live.current = { layout, statics, roster, labels, collapsed, reducedMotion, selected: new Set(selectedKeys ?? []) };
+  const live = useRef({ layout, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) });
+  live.current = { layout, statics, roster, labels, collapsed, fill, reducedMotion, selected: new Set(selectedKeys ?? []) };
   const lastDrawRef = useRef(-Infinity);
   const frameRef = useRef<FrameCache | null>(null);
 
@@ -145,7 +153,30 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     dirtyRef.current = true;
   }, [selectedKeys, labels]);
 
-  const sceneView = useCallback(() => fitScene(live.current.layout.bounds, widthRef.current, live.current.layout.floors), []);
+  const sceneView = useCallback(
+    () => fitScene(live.current.layout.bounds, widthRef.current, live.current.layout.floors, heightRef.current > 0 ? heightRef.current : undefined),
+    [],
+  );
+
+  // Reads the box the scene may draw in. The box's height never comes from the canvas (which is positioned over it):
+  // it is the height the scene wants at this width, less whatever the parent cannot give, or all the parent has when
+  // filling. So a redraw cannot change what is measured here, and the resize observer settles.
+  const measure = useCallback(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const width = Math.floor(wrap.clientWidth);
+    const { layout, fill } = live.current;
+    wrap.style.height = fill ? "" : `${fitScene(layout.bounds, width, layout.floors).height}px`;
+    const height = Math.floor(wrap.clientHeight);
+    if (width !== widthRef.current || height !== heightRef.current) {
+      widthRef.current = width;
+      heightRef.current = height;
+      dirtyRef.current = true;
+    }
+  }, []);
+
+  // A new layout wants a new height, and a switch between filling and not changes the box, both without a resize.
+  useEffect(measure, [measure, layout, fill]);
 
   const draw = useCallback(
     (now: number) => {
@@ -164,7 +195,10 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
         canvas.height = h;
         canvas.style.height = `${view.height}px`;
       }
-      const floorKey = [layout.capacity, view.width, view.height, dpr, spritesVersionRef.current].join("|");
+      // Centred in a taller box, on a whole pixel so the scene stays sharp.
+      const top = `${Math.max(0, Math.floor((heightRef.current - view.height) / 2))}px`;
+      if (canvas.style.top !== top) canvas.style.top = top;
+      const floorKey = [layout.capacity, view.width, view.height, view.camera.pxPerM, dpr, spritesVersionRef.current].join("|");
       if (floorRef.current?.key !== floorKey) {
         const bitmap = document.createElement("canvas");
         bitmap.width = w;
@@ -191,6 +225,8 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
         cache.roster === roster &&
         cache.labels === labels &&
         cache.width === view.width &&
+        cache.height === view.height &&
+        cache.pxPerM === view.camera.pxPerM &&
         cache.dpr === dpr &&
         cache.atlas === atlas;
       const order =
@@ -204,7 +240,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
               }),
             );
       const tags = drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now: reducedMotion ? undefined : now, tags: reuse ? cache?.tags : undefined });
-      if (!reuse) cache = { poses: key, statics, roster, labels, width: view.width, dpr, atlas, order, tags };
+      if (!reuse) cache = { poses: key, statics, roster, labels, width: view.width, height: view.height, pxPerM: view.camera.pxPerM, dpr, atlas, order, tags };
       frameRef.current = cache;
       tagsRef.current = tags;
       // Tinting can fail partway through a frame: agents drawn before it are atlas characters, the rest 2D sprites.
@@ -223,13 +259,6 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       return;
     }
     let stopped = false;
-    const measure = () => {
-      const width = Math.floor(wrap.clientWidth);
-      if (width !== widthRef.current) {
-        widthRef.current = width;
-        dirtyRef.current = true;
-      }
-    };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     observer?.observe(wrap);
@@ -263,7 +292,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     const loop = (now: number) => {
       // A window dragged to another monitor changes the DPR without a resize.
       if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
-      // A new width, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.
+      // A new size, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.
       if (dirtyRef.current) loadProps();
       const { collapsed, reducedMotion, roster } = live.current;
       // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
@@ -294,7 +323,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [draw, motion, sceneView]);
+  }, [draw, measure, motion, sceneView]);
 
   const hits = useCallback(
     (event: MouseEvent<HTMLCanvasElement>) => {
@@ -320,10 +349,10 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
   );
 
   return (
-    <div ref={wrapRef} className="relative w-full">
+    <div ref={wrapRef} className={cn("relative min-h-0 w-full", fill ? "flex-1" : "shrink")}>
       <canvas
         ref={canvasRef}
-        className="block w-full"
+        className="absolute left-0 top-0 block w-full"
         aria-hidden="true"
         data-testid="pixel-canvas"
         onClick={(event) => {

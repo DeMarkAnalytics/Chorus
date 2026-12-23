@@ -109,8 +109,10 @@ export interface SceneView {
  * Camera that fits the layout's floor and the walls above it into `width` CSS px, and the height that leaves.
  * `floors` only shortens the height: an L-shaped room ends above the front corner of its bounds. The camera is the
  * same with or without it.
+ * `maxHeight` also limits the scene to that many CSS px of height: the scale is then the smaller of the width fit and
+ * the height fit, and the scene stays centred across the full `width`. Without it the result depends on the width alone.
  */
-export function fitScene(bounds: GridBounds, width: number, floors?: readonly TileRect[]): SceneView {
+export function fitScene(bounds: GridBounds, width: number, floors?: readonly TileRect[], maxHeight?: number): SceneView {
   const at = (gx: number, gy: number, gz = 0) => gridToScreen(gx, gy, gz);
   const left = at(bounds.minGx, bounds.maxGy).sx;
   const right = at(bounds.maxGx, bounds.minGy).sx;
@@ -119,7 +121,8 @@ export function fitScene(bounds: GridBounds, width: number, floors?: readonly Ti
   const contentW = right - left;
   const contentH = bottom - top;
   const inner = Math.max(1, width - 2 * MARGIN_PX);
-  const scale = Math.min(MAX_SCALE, inner / contentW);
+  const innerH = maxHeight === undefined ? Infinity : Math.max(1, maxHeight - 2 * MARGIN_PX);
+  const scale = Math.min(MAX_SCALE, inner / contentW, innerH / contentH);
   return {
     camera: {
       pxPerM: PX_PER_M * scale,
@@ -127,6 +130,7 @@ export function fitScene(bounds: GridBounds, width: number, floors?: readonly Ti
       originY: MARGIN_PX - top * scale,
     },
     width,
-    height: Math.ceil(contentH * scale + 2 * MARGIN_PX),
+    // Capped at the room given, so rounding in the height fit cannot add a pixel to it.
+    height: Math.ceil(Math.min(contentH * scale, innerH) + 2 * MARGIN_PX),
   };
 }

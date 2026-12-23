@@ -14,7 +14,14 @@ import { SceneErrorBoundary } from "@/components/iso/scene-error-boundary";
 import { PixelFlatScene, type FlatZoneLabels } from "@/components/pixel-flat-scene";
 import { usePixelViewPreference } from "@/contexts/pixel-view-preference-context";
 import { selectPixelViewMode, type PixelFallbackReason } from "@/lib/pixel-view-mode";
-import { X } from "lucide-react";
+import {
+  PIXEL_VIEW_PHONE_QUERY,
+  readPixelViewSize,
+  writePixelViewSize,
+  type PixelViewSize,
+} from "@/lib/pixel-view-size";
+import { cn } from "@/lib/utils";
+import { Maximize2, Minimize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { layoutCapacity } from "@/lib/iso/layout";
 import {
@@ -45,6 +52,76 @@ import { usePixelActivity } from "@/contexts/pixel-activity-context";
 const PIXEL_RECHECK_MS = 30_000;
 const EVENT_REFRESH_MS = 1_000;
 
+const phoneQuery = () => (typeof window === "undefined" ? null : window.matchMedia?.(PIXEL_VIEW_PHONE_QUERY) ?? null);
+
+// True while the browser is phone-size: the view then always fills it, whatever size is remembered.
+function usePhoneWindow(): boolean {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const query = phoneQuery();
+    if (!query) return undefined;
+    const onChange = () => setPhone(query.matches);
+    onChange();
+    query.addEventListener?.("change", onChange);
+    return () => query.removeEventListener?.("change", onChange);
+  }, []);
+  return phone;
+}
+
+// Where focus should go when the view closes: the element that had it on open, then the control that opened the
+// popover or menu that element sat in. The view is opened from inside a popover that closes as the view takes focus,
+// so the opener itself is usually gone by then.
+function focusReturnTargets(active: Element | null): HTMLElement[] {
+  if (!(active instanceof HTMLElement) || active === document.body) return [];
+  const targets = [active];
+  const popup = active.closest("[id][role='dialog'], [id][role='menu']");
+  const owner = popup && [...document.querySelectorAll<HTMLElement>("[aria-controls]")].find((el) => el.getAttribute("aria-controls") === popup.id);
+  if (owner) targets.push(owner);
+  return targets;
+}
+
+type Selected = PlacedAgent & WorkspaceAgent;
+
+// One selected agent's summary. The same markup serves both placements: below the scene, and in the full size panel.
+function AgentDetails({ selected, onNavigate, className }: { selected: Selected; onNavigate: () => void; className?: string }) {
+  const t = useTranslations("pixelCanvas");
+  const activityEntity = selected.entity ?? selected.wait?.entity;
+  const entity = activityEntity ?? selected.relatedEntity;
+  const base = entity?.projectUuid && `/projects/${entity.projectUuid}`;
+  const entityHref = entity && base && (entity.type === "idea"
+    ? `${base}/dashboard?panel=${entity.uuid}`
+    : `${base}/${entity.type}s/${entity.uuid}`);
+  return (
+    <section aria-label={t("agentActivity")} className={cn("rounded-md border bg-card p-3 text-sm", className)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="break-all font-medium">{selected.name}</h3>
+        <Badge variant="secondary">{t(`state.${selected.activity}`)}</Badge>
+        <span className="text-xs text-muted-foreground">{t(`source.${selected.source}`)}</span>
+      </div>
+      <p className="mt-1 wrap-anywhere text-muted-foreground">
+        {selected.wait
+          ? t(selected.wait.kind === "review" ? "waitingForReview" : `waitingOn.${selected.wait.on}`)
+          : selected.reason || t(`reason.${selected.source === "reported" ? "reported" : selected.activity}`)}
+      </p>
+      {selected.wait && selected.reason && (
+        <p className="mt-1 wrap-anywhere text-muted-foreground">{selected.reason}</p>
+      )}
+      {entity && entityHref && (
+        <p className="mt-1 wrap-anywhere">
+          {!activityEntity && <span className="me-1 text-muted-foreground">{t("relatedWork")}</span>}
+          <Link
+            href={entityHref}
+            onClick={onNavigate}
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            {entity.title || t(`entity.${entity.type}`)}
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}
+
 interface PixelCanvasWidgetProps {
   // Scope the view opens on; re-applied every time it opens.
   defaultScope: WorkspaceScope;
@@ -64,7 +141,7 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const scope = useMemo(() => current, [key]);
   const [options, setOptions] = useState<WorkspaceScopeOptions | null>(null);
-  const [placed, setPlaced] = useState<Array<PlacedAgent & WorkspaceAgent>>([]);
+  const [placed, setPlaced] = useState<Selected[]>([]);
   // Every agent the last click landed on, or the one picked in the list.
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const selectedAgents = selectedKeys.flatMap((key) => placed.find((agent) => agent.key === key) ?? []);
@@ -109,6 +186,32 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setFallbackReason((current) => current ?? reason);
   }, []);
   const mode = selectPixelViewMode(flat2d, fallbackReason);
+  // The size last picked in this browser, read after mount so the server and the first client render agree.
+  const [size, setSize] = useState<PixelViewSize>("normal");
+  useEffect(() => setSize(readPixelViewSize()), []);
+  const phone = usePhoneWindow();
+  // Whether the window covers the page. A phone-size browser always does, and leaves the remembered size alone.
+  const full = phone || size === "full";
+  const toggleSize = useCallback(() => {
+    setSize((current) => {
+      const next = current === "full" ? "normal" : "full";
+      writePixelViewSize(next);
+      return next;
+    });
+  }, []);
+  const inspectRef = useRef<HTMLButtonElement>(null);
+  // At normal size the details sit under a scene that can fill the window, so a first selection would open them out
+  // of sight. Scroll the window just far enough to show them; the scene keeps its size.
+  const detailsRef = useRef<HTMLDivElement>(null);
+  const selection = selectedAgents.map((agent) => agent.key).join("|");
+  useEffect(() => {
+    if (!full && selection) detailsRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [full, selection]);
+  const closeDetails = useCallback(() => {
+    setSelectedKeys([]);
+    // The close button leaves with the panel; hand focus to the control that can open it again.
+    inspectRef.current?.focus();
+  }, []);
   const total = placed.length + overflowCount;
   const countText =
     overflowCount > 0
@@ -234,135 +337,174 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     : name ?? t(scope.kind === "group" ? "scopeGroupFallback" : "scopeProjectFallback");
   const projectOptions = useMemo(() => (options ? allProjects(options) : []), [options]);
 
+  // The shared dialog has no trigger of its own here, so on close it would leave focus on the page body.
+  const returnFocusRef = useRef<HTMLElement[]>([]);
+  // A link in the details closes the view and navigates; focus then belongs to the new page.
+  const closeView = () => {
+    returnFocusRef.current = [];
+    setOpen(false);
+  };
+  const inspect = placed.length > 0 && (
+    <Select value={selectedKeys[0] ?? ""} onValueChange={(next) => setSelectedKeys([next])}>
+      <SelectTrigger ref={inspectRef} aria-label={t("inspectAgent")} className="max-w-full" size="sm">
+        <SelectValue placeholder={t("inspectAgent")} />
+      </SelectTrigger>
+      <SelectContent>
+        {placed.map((agent) => <SelectItem key={agent.key} value={agent.key}>{agent.name}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+  const panelOpen = full && selectedAgents.length > 0;
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="sm:max-w-4xl max-h-[90dvh] overflow-y-auto p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pe-8">
-          <DialogTitle className="text-sm">
-            {title} — {t("title")}
-          </DialogTitle>
-          <Select value={key} onValueChange={(next) => setPicked(scopeFromKey(next))}>
-            <SelectTrigger aria-label={t("scope")} className="max-w-full" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("scopeAll")}</SelectItem>
-              {key !== "all" && !name && (
-                <SelectItem value={key}>{title}</SelectItem>
-              )}
-              {options && options.groups.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel>{t("scopeGroups")}</SelectLabel>
-                  {options.groups.map((g) => (
-                    <SelectItem key={g.uuid} value={scopeKey({ kind: "group", groupUuid: g.uuid })}>{g.name}</SelectItem>
-                  ))}
-                </SelectGroup>
-              )}
-              {projectOptions.length > 0 && (
-                <SelectGroup>
-                  <SelectLabel>{t("scopeProjects")}</SelectLabel>
-                  {projectOptions.map((p) => (
-                    <SelectItem key={p.uuid} value={scopeKey({ kind: "project", projectUuid: p.uuid })}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              )}
-            </SelectContent>
-          </Select>
-        </div>
-        <DialogDescription className="sr-only">
-          {t("title")}
-        </DialogDescription>
-        {fallbackReason && !noticeDismissed && (
-          <div role="status" className="flex items-start gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground">
-            <p className="flex-1">
-              {t(`fallback.${fallbackReason}`)} <span className="text-muted-foreground">{t("fallback.settingKept")}</span>
-            </p>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-6 shrink-0"
-              aria-label={t("fallback.dismiss")}
-              onClick={() => setNoticeDismissed(true)}
-            >
-              <X className="size-4" />
-            </Button>
-          </div>
+      <DialogContent
+        data-size={full ? "full" : "normal"}
+        onOpenAutoFocus={() => {
+          returnFocusRef.current = focusReturnTargets(document.activeElement);
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusRef.current.find((el) => el.isConnected);
+          returnFocusRef.current = [];
+          if (!target) return;
+          event.preventDefault();
+          target.focus();
+        }}
+        className={cn(
+          // The shared close button sits a little high beside this header's controls; centre it on their row.
+          "flex flex-col gap-3 p-4 [&>[data-slot=dialog-close]]:top-6",
+          full
+            // Every size, position and edge style of the shared dialog is overridden, so the window meets the page's edges.
+            ? "inset-0 max-w-none translate-x-0 translate-y-0 overflow-hidden rounded-none border-0 sm:max-w-none"
+            // The gutter is kept on both sides so the scrollbar that comes with tall details does not narrow the scene.
+            : "max-h-[90dvh] w-[90vw] max-w-[1400px] overflow-y-auto [scrollbar-gutter:stable_both-edges] sm:max-w-[1400px]",
         )}
-        <div className="overflow-hidden rounded-lg border border-border">
-          {mode === "flat" ? (
-            <PixelFlatScene
-              agents={placed}
-              countText={countText}
-              labels={flatLabels}
-              emptyText={t("zoneEmpty")}
-              onAgentsSelect={setSelectedKeys}
-              selectedKeys={selectedKeys}
-            />
-          ) : (
-            <SceneErrorBoundary onError={(error) => fallBack("render", error)}>
-              <SceneCanvas
-                agents={placed}
-                countText={countText}
-                labels={labels}
-                collapsed={!open}
-                onAgentsSelect={setSelectedKeys}
-                selectedKeys={selectedKeys}
-                onFallback={fallBack}
-              />
-            </SceneErrorBoundary>
+      >
+        {/* Header, scene and controls. At normal size this block is never taller than the window, and only the scene
+            gives up height; the details come after it, so opening them scrolls the window instead of resizing the scene. */}
+        <div className={cn("flex min-h-0 flex-col gap-3", full ? "flex-1" : "max-h-[calc(90dvh-2rem-2px)] shrink-0")}>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pe-8">
+            <DialogTitle className="text-sm">
+              {title} — {t("title")}
+            </DialogTitle>
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              <Select value={key} onValueChange={(next) => setPicked(scopeFromKey(next))}>
+                <SelectTrigger aria-label={t("scope")} className="max-w-full" size="sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("scopeAll")}</SelectItem>
+                  {key !== "all" && !name && (
+                    <SelectItem value={key}>{title}</SelectItem>
+                  )}
+                  {options && options.groups.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>{t("scopeGroups")}</SelectLabel>
+                      {options.groups.map((g) => (
+                        <SelectItem key={g.uuid} value={scopeKey({ kind: "group", groupUuid: g.uuid })}>{g.name}</SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                  {projectOptions.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel>{t("scopeProjects")}</SelectLabel>
+                      {projectOptions.map((p) => (
+                        <SelectItem key={p.uuid} value={scopeKey({ kind: "project", projectUuid: p.uuid })}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                </SelectContent>
+              </Select>
+              {/* Full size has no row under the scene, so the agent list moves up here. */}
+              {full && inspect}
+              {!phone && (
+                <Button type="button" variant="outline" size="sm" onClick={toggleSize}>
+                  {full ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+                  {t(full ? "normalSize" : "fullSize")}
+                </Button>
+              )}
+            </div>
+          </div>
+          <DialogDescription className="sr-only">
+            {t("title")}
+          </DialogDescription>
+          {fallbackReason && !noticeDismissed && (
+            <div role="status" className="flex shrink-0 items-start gap-2 rounded-md border border-border bg-muted px-3 py-2 text-sm text-foreground">
+              <p className="flex-1">
+                {t(`fallback.${fallbackReason}`)} <span className="text-muted-foreground">{t("fallback.settingKept")}</span>
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-6 shrink-0"
+                aria-label={t("fallback.dismiss")}
+                onClick={() => setNoticeDismissed(true)}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
           )}
+          <div
+            data-testid="pixel-scene-area"
+            className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-lg border border-border", full && "flex-1")}
+          >
+            {mode === "flat" ? (
+              // Cards taller than the space scroll here. Beside an open panel they reflow, so none sits under it.
+              <div className={cn("min-h-0 overflow-y-auto", full && "flex-1", panelOpen && "max-sm:pb-[45dvh] sm:pe-80")}>
+                <PixelFlatScene
+                  agents={placed}
+                  countText={countText}
+                  labels={flatLabels}
+                  emptyText={t("zoneEmpty")}
+                  onAgentsSelect={setSelectedKeys}
+                  selectedKeys={selectedKeys}
+                />
+              </div>
+            ) : (
+              <SceneErrorBoundary onError={(error) => fallBack("render", error)}>
+                <SceneCanvas
+                  agents={placed}
+                  countText={countText}
+                  labels={labels}
+                  collapsed={!open}
+                  fill={full}
+                  onAgentsSelect={setSelectedKeys}
+                  selectedKeys={selectedKeys}
+                  onFallback={fallBack}
+                />
+              </SceneErrorBoundary>
+            )}
+            {panelOpen && (
+              // Over the scene, not beside it: the scene keeps its size. On the right, or along the bottom of a narrow window.
+              <aside
+                aria-label={t("details")}
+                className="absolute inset-x-0 bottom-0 z-10 flex max-h-[45dvh] flex-col border-t border-border bg-background shadow-lg sm:inset-y-0 sm:start-auto sm:end-0 sm:max-h-none sm:w-80 sm:border-s sm:border-t-0"
+              >
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
+                  <h2 className="text-sm font-medium">{t("details")}</h2>
+                  <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={t("closeDetails")} onClick={closeDetails}>
+                    <X className="size-4" />
+                  </Button>
+                </div>
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+                  {selectedAgents.map((selected) => (
+                    <AgentDetails key={selected.key} selected={selected} onNavigate={closeView} className="shrink-0" />
+                  ))}
+                </div>
+              </aside>
+            )}
+          </div>
+          {refreshFailed && <p role="status" className="shrink-0 text-sm text-muted-foreground">{t("refreshFailed")}</p>}
+          {!full && inspect && <div className="flex shrink-0">{inspect}</div>}
         </div>
-        {refreshFailed && <p role="status" className="text-sm text-muted-foreground">{t("refreshFailed")}</p>}
-        {placed.length > 0 && (
-          <div className="flex flex-wrap items-start gap-3">
-            <Select value={selectedKeys[0] ?? ""} onValueChange={(next) => setSelectedKeys([next])}>
-              <SelectTrigger aria-label={t("inspectAgent")} className="max-w-full" size="sm">
-                <SelectValue placeholder={t("inspectAgent")} />
-              </SelectTrigger>
-              <SelectContent>
-                {placed.map((agent) => <SelectItem key={agent.key} value={agent.key}>{agent.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {selectedAgents.map((selected) => {
-              const activityEntity = selected.entity ?? selected.wait?.entity;
-              const entity = activityEntity ?? selected.relatedEntity;
-              const base = entity?.projectUuid && `/projects/${entity.projectUuid}`;
-              const entityHref = entity && base && (entity.type === "idea"
-                ? `${base}/dashboard?panel=${entity.uuid}`
-                : `${base}/${entity.type}s/${entity.uuid}`);
-              return (
-                <section key={selected.key} aria-label={t("agentActivity")} className="min-w-52 flex-1 rounded-md border bg-card p-3 text-sm">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="break-all font-medium">{selected.name}</h3>
-                    <Badge variant="secondary">{t(`state.${selected.activity}`)}</Badge>
-                    <span className="text-xs text-muted-foreground">{t(`source.${selected.source}`)}</span>
-                  </div>
-                  <p className="mt-1 wrap-anywhere text-muted-foreground">
-                    {selected.wait
-                      ? t(selected.wait.kind === "review" ? "waitingForReview" : `waitingOn.${selected.wait.on}`)
-                      : selected.reason || t(`reason.${selected.source === "reported" ? "reported" : selected.activity}`)}
-                  </p>
-                  {selected.wait && selected.reason && (
-                    <p className="mt-1 wrap-anywhere text-muted-foreground">{selected.reason}</p>
-                  )}
-                  {entity && entityHref && (
-                    <p className="mt-1 wrap-anywhere">
-                      {!activityEntity && <span className="me-1 text-muted-foreground">{t("relatedWork")}</span>}
-                      <Link
-                        href={entityHref}
-                        onClick={() => setOpen(false)}
-                        className="font-medium text-foreground underline underline-offset-4"
-                      >
-                        {entity.title || t(`entity.${entity.type}`)}
-                      </Link>
-                    </p>
-                  )}
-                </section>
-              );
-            })}
+        {!full && selectedAgents.length > 0 && (
+          <div ref={detailsRef} className="flex shrink-0 scroll-mb-4 flex-wrap items-start gap-3">
+            {selectedAgents.map((selected) => (
+              <AgentDetails key={selected.key} selected={selected} onNavigate={closeView} className="min-w-52 flex-1" />
+            ))}
           </div>
         )}
       </DialogContent>

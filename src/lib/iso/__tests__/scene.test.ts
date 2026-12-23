@@ -242,6 +242,73 @@ describe("fitScene", () => {
     expect(fitScene(layout.bounds, 900, [])).toEqual(boxed);
   });
 
+  it("is limited by the width when the height given is more than the scene needs", () => {
+    const wide = fitScene(bounds, 900);
+    for (const maxHeight of [wide.height, wide.height + 1, 5000]) {
+      expect(fitScene(bounds, 900, undefined, maxHeight)).toEqual(wide);
+    }
+  });
+
+  it("is limited by the height when the width would make the scene taller, and keeps it centred and whole", () => {
+    const wide = fitScene(bounds, 1900);
+    const maxHeight = 600;
+    expect(wide.height).toBeGreaterThan(maxHeight);
+    const view = fitScene(bounds, 1900, undefined, maxHeight);
+    expect(view.width).toBe(1900);
+    expect(view.height).toBe(maxHeight);
+    expect(view.camera.pxPerM).toBeLessThan(wide.camera.pxPerM);
+    // The scale is the height fit: the head room above the back corner and the front corner sit one margin inside.
+    expect(gridToScreen(bounds.minGx, bounds.minGy, 2.5, view.camera).sy).toBeCloseTo(12);
+    expect(gridToScreen(bounds.maxGx, bounds.maxGy, 0, view.camera).sy).toBeCloseTo(maxHeight - 12);
+    // Centred: the left and right corners of the floor are the same distance from the canvas edges.
+    const left = gridToScreen(bounds.minGx, bounds.maxGy, 0, view.camera).sx;
+    const right = gridToScreen(bounds.maxGx, bounds.minGy, 0, view.camera).sx;
+    expect(left).toBeGreaterThan(12);
+    expect(left).toBeCloseTo(1900 - right);
+  });
+
+  it("never returns a height above the limit, whatever the rounding, and never scales past the art's native size", () => {
+    for (let maxHeight = 200; maxHeight <= 1400; maxHeight += 7) {
+      for (const width of [640, 1152, 1400, 2560]) {
+        const view = fitScene(bounds, width, undefined, maxHeight);
+        expect(view.height).toBeLessThanOrEqual(maxHeight);
+        expect(view.camera.pxPerM).toBeLessThanOrEqual(180);
+      }
+    }
+    expect(fitScene(bounds, 100_000, undefined, 100_000).camera.pxPerM).toBe(180);
+  });
+
+  it("gives the same result as before when no maximum height is given", () => {
+    for (const n of [0, 1, 12, 20, 61, 200]) {
+      const layout = buildLayout(n);
+      for (const width of [0, 320, 862, 1400, 2560]) {
+        for (const floors of [undefined, layout.floors]) {
+          // The fit as it was before the height limit: the scale comes from the width alone.
+          const at = (gx: number, gy: number, gz = 0) => gridToScreen(gx, gy, gz);
+          const b = layout.bounds;
+          const left = at(b.minGx, b.maxGy).sx;
+          const top = at(b.minGx, b.minGy, 2.5).sy;
+          const bottom = floors?.length ? Math.max(...floors.map((f) => at(f.tx + f.w, f.ty + f.d).sy)) : at(b.maxGx, b.maxGy).sy;
+          const contentW = at(b.maxGx, b.minGy).sx - left;
+          const inner = Math.max(1, width - 24);
+          const scale = Math.min(1, inner / contentW);
+          expect(fitScene(b, width, floors)).toEqual({
+            camera: { pxPerM: 180 * scale, originX: 12 + (inner - contentW * scale) / 2 - left * scale, originY: 12 - top * scale },
+            width,
+            height: Math.ceil((bottom - top) * scale + 24),
+          });
+          expect(fitScene(b, width, floors, undefined)).toEqual(fitScene(b, width, floors));
+        }
+      }
+    }
+  });
+
+  it("copes with a maximum height smaller than the margins", () => {
+    const view = fitScene(bounds, 900, undefined, 10);
+    expect(view.camera.pxPerM).toBeGreaterThan(0);
+    expect(Number.isFinite(view.height)).toBe(true);
+  });
+
   it("copes with a zero-width container", () => {
     const view = fitScene(bounds, 0);
     expect(Number.isFinite(view.height)).toBe(true);
