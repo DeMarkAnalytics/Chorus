@@ -105,7 +105,11 @@ export interface LoadedCriterion {
   devMarkedAt: string | null;
 }
 
-/** What an edit form loaded. A change to one of these is saved only while the task still stores the loaded value. */
+/**
+ * What an edit form loaded. A change to one of these is saved only while the task still stores the loaded value.
+ * This keeps a form from overwriting a change it has not seen. It is not an access check: a caller that leaves a
+ * value out is not compared.
+ */
 export interface LoadedTask {
   title?: string;
   description?: string | null;
@@ -1082,6 +1086,10 @@ async function applyTaskUpdate(
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
   }
+  // New criteria have no marks, and a task is done only with its required criteria passed.
+  if (criteria && data.status === "done") {
+    throw new ApiError("BAD_REQUEST", "Acceptance criteria can't be replaced in the call that marks a task done.", 400);
+  }
   // Without a lock, the criteria limits are checked before anything is read.
   if (criteria) assertReplacementLimits(criteria);
 
@@ -1518,15 +1526,16 @@ function assertReplacementLimits(items: AcceptanceCriteriaItemInput[]): Normaliz
 async function areLoadedCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, taskUuid: string, loaded: unknown): Promise<boolean> {
   const stored = await db.acceptanceCriterion.findMany({
     where: { taskUuid },
-    orderBy: { sortOrder: "asc" },
     select: { uuid: true, status: true, devStatus: true, markedAt: true, devMarkedAt: true },
   });
   // The form is a client, so its copy can have any shape.
   if (!Array.isArray(loaded) || loaded.length !== stored.length) return false;
-  return stored.every((row, index) => {
-    const seen: Partial<LoadedCriterion> | null = loaded[index];
-    return seen != null && typeof seen === "object"
-      && seen.uuid === row.uuid && seen.status === row.status && seen.devStatus === row.devStatus
+  // Matched by UUID: criteria with the same sortOrder have no fixed order, and a replacement gives every criterion a new UUID.
+  const seenByUuid = new Map<unknown, Partial<LoadedCriterion>>();
+  for (const seen of loaded) if (seen != null && typeof seen === "object") seenByUuid.set(seen.uuid, seen);
+  return stored.every((row) => {
+    const seen = seenByUuid.get(row.uuid);
+    return seen !== undefined && seen.status === row.status && seen.devStatus === row.devStatus
       && (seen.markedAt ?? null) === (row.markedAt?.toISOString() ?? null)
       && (seen.devMarkedAt ?? null) === (row.devMarkedAt?.toISOString() ?? null);
   });

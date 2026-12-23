@@ -401,7 +401,13 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // request.
   useRealtimeEntityTypeEvent("idea", reloadGraph);
   useRealtimeEntityTypeEvent("proposal", reloadGraph);
-  useRealtimeEntityTypeEvent("task", reloadGraph);
+  // The open task panel gets its task from this host, so a change to a task reloads that one too.
+  // Without it, the panel's edit form would start from the task as it was before the last save.
+  const reloadTasks = useCallback(() => {
+    void reloadGraph();
+    setTaskReloadKey((key) => key + 1);
+  }, [reloadGraph]);
+  useRealtimeEntityTypeEvent("task", reloadTasks);
   useRealtimeEntityTypeEvent("document", reloadGraph);
 
   const toggleType = useCallback((type: NodeType) => {
