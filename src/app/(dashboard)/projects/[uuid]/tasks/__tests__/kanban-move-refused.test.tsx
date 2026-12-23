@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   refetch: null as null | (() => Promise<void>),
   toastError: vi.fn(),
   detail: vi.fn(),
+  refuseReopen: undefined as undefined | (() => void),
   onDragEnd: null as null | ((r: DropResult) => Promise<void>),
 }));
 
@@ -48,8 +49,9 @@ vi.mock("../actions", () => ({
 }));
 vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: mocks.fetchWorkerCounts }));
 vi.mock("../task-detail-panel", () => ({
-  TaskDetailPanel: ({ task }: { task: { title: string } }) => {
+  TaskDetailPanel: ({ task, onReopenRefused }: { task: { title: string }; onReopenRefused?: () => void }) => {
     mocks.detail(task);
+    mocks.refuseReopen = onReopenRefused;
     return <aside>{task.title}</aside>;
   },
 }));
@@ -333,6 +335,26 @@ describe("KanbanBoard — scoped Done window", () => {
     await act(async () => { finishLookup({ ok: true, json: async () => ({ data: detail }) }); });
     expect(panel.getByText(detail.title)).toBeTruthy();
     expect(mocks.detail.mock.lastCall?.[0].acceptanceCriteriaItems).toBe(boardTask.acceptanceCriteriaItems);
+  });
+
+  it("shows the current status after a refused reopen without a task event", async () => {
+    const done = { ...task, status: "done" };
+    render(<KanbanBoard
+      projectUuid="p"
+      initialBoard={{ tasks: [done], hiddenDoneCount: 0, doneVisibleDays: 7 }}
+      selectedTaskUuid={done.uuid}
+      currentUserUuid="u"
+      openQuestionTasks={new Set()}
+      onTaskSelect={vi.fn()}
+      onPanelClose={vi.fn()}
+    />);
+    expect(mocks.detail.mock.lastCall?.[0].status).toBe("done");
+
+    mocks.fetchBoard.mockResolvedValue({
+      success: true, data: { tasks: [{ ...done, status: "closed" }], hiddenDoneCount: 0, doneVisibleDays: 7 },
+    });
+    await act(async () => { mocks.refuseReopen?.(); });
+    expect(mocks.detail.mock.lastCall?.[0].status).toBe("closed");
   });
 
   it("hides the previous scope during a failed filter change", async () => {

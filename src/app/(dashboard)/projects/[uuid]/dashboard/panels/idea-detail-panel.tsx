@@ -219,6 +219,7 @@ function IdeaDetailPanelContent({
   const [loadedTaskSource, setLoadedTaskSource] = useState<ProposalData[] | null>(null);
   const proposalRequestRef = useRef(0);
   const taskRequestRef = useRef(0);
+  const selectedTaskRequestRef = useRef(0);
 
   // Tab state
   const [activeTab, setActiveTab] = useState<TabId>("overview");
@@ -515,12 +516,13 @@ function IdeaDetailPanelContent({
 
   // Fetch task when selected from any tab view
   const fetchSelectedTask = useCallback(() => {
+    const request = ++selectedTaskRequestRef.current;
     if (!selectedTaskUuid) {
       setSelectedTask(null);
       return;
     }
     getTaskAction(selectedTaskUuid).then((result) => {
-      if (result.success) setSelectedTask(result.data);
+      if (result.success && request === selectedTaskRequestRef.current) setSelectedTask(result.data);
     }).catch((e) => clientLogger.error("Failed to load task details:", e));
   }, [selectedTaskUuid]);
 
