@@ -54,10 +54,12 @@ interface ApiKey {
 
 type EditPreset = PresetKey | "custom";
 
-// A stored agent is treated as preset-mode only when its roles match a single
-// preset AND it has no extra custom permissions layered on top. Any extras
-// (possible via PATCH /api/agents or a future UI) force Custom mode so the
-// edit modal preserves them instead of silently zeroing them out on save.
+function agentLabel(key: ApiKey): string {
+  return key.name || `${key.keyPrefix}...`;
+}
+
+// Custom unless the agent has one preset role with exactly its default stored
+// permissions, so saving in the edit modal keeps any others.
 function deriveEditPreset(
   roles: string[],
   customPermissions: string[],
@@ -81,7 +83,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [keyToDelete, setKeyToDelete] = useState<string | null>(null);
+  const [keyToDelete, setKeyToDelete] = useState<ApiKey | null>(null);
 
   // Session state
   const [expandedSessions, setExpandedSessions] = useState<Record<string, boolean>>({});
@@ -115,26 +117,26 @@ export default function SettingsPage() {
     }
   };
 
-  const openDeleteConfirm = (uuid: string) => {
-    setKeyToDelete(uuid);
+  const openDeleteConfirm = (key: ApiKey) => {
+    setKeyToDelete(key);
     setDeleteConfirmOpen(true);
   };
 
-  const handleDeleteKey = async () => {
+  const handleDeleteAgent = async () => {
     if (!keyToDelete) return;
 
     try {
-      const result = await deleteApiKeyAction(keyToDelete);
+      const result = await deleteApiKeyAction(keyToDelete.uuid);
       if (result.success) {
-        setApiKeys(apiKeys.filter((k) => k.uuid !== keyToDelete));
+        // The action deletes the key's agent, so its other keys are gone too.
+        setApiKeys((prev) => prev.filter((k) => k.agentUuid !== keyToDelete.agentUuid));
       } else {
-        clientLogger.error("Failed to delete API key:", result.error);
+        clientLogger.error("Failed to delete agent:", result.error);
       }
     } catch (error) {
-      clientLogger.error("Failed to delete API key:", error);
+      clientLogger.error("Failed to delete agent:", error);
     } finally {
       setDeleteConfirmOpen(false);
-      setKeyToDelete(null);
     }
   };
 
@@ -257,6 +259,8 @@ export default function SettingsPage() {
       setSaving(false);
     }
   };
+
+  const deleteName = keyToDelete ? agentLabel(keyToDelete) : "";
 
   if (loading) {
     return (
@@ -418,7 +422,7 @@ export default function SettingsPage() {
                     )}
                     <div>
                       <div className="text-sm font-medium text-foreground">
-                        {key.name || key.keyPrefix + "..."}
+                        {agentLabel(key)}
                       </div>
                       <div className="text-xs text-muted-foreground">
                         {key.keyPrefix}... · {t("settings.created")}{" "}
@@ -438,10 +442,10 @@ export default function SettingsPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => openDeleteConfirm(key.uuid)}
+                      onClick={() => openDeleteConfirm(key)}
                       className="text-destructive hover:text-destructive"
                     >
-                      {t("common.delete")}
+                      {t("settings.deleteAgent")}
                     </Button>
                   </div>
                 </div>
@@ -635,18 +639,18 @@ export default function SettingsPage() {
       <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("settings.confirmDeleteTitle")}</AlertDialogTitle>
+            <AlertDialogTitle>{t("settings.confirmDeleteTitle", { name: deleteName })}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("settings.confirmDeleteDesc")}
+              {t("settings.confirmDeleteDesc", { name: deleteName })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDeleteKey}
+              onClick={handleDeleteAgent}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {t("common.delete")}
+              {t("settings.deleteAgent")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
