@@ -29,6 +29,7 @@ export interface ActivityCreateParams {
   actorType: string;
   actorUuid: string;
   action: string;
+  /** Keys that hold an instance, host or folder must match `RUN_TARGET_KEY` in assignee-access.service. */
   value?: unknown;
   sessionUuid?: string;
   sessionName?: string;
