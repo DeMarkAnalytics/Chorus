@@ -1,0 +1,38 @@
+after REFETCH large {"fetchesPerEdit":[1,1,1,1,1,1,1],"rows":[1352],"bytes":989606,"medianMs":188,"hidden":"298"}
+after large list view tabs ["All 1000","To Do 333","In Progress 234","To Verify 165","Done 268"]
+before REFETCH large {"fetchesPerEdit":[1,1,1,1,1,1,1],"rows":[1000],"bytes":717490,"medianMs":105,"hidden":null}
+before large list view tabs ["All 1000","To Do 333","In Progress 234","To Verify 165","Done 268"]
+after board headers ["To Do 100 100h","In Progress 30 30h","To Verify 20 20h","Done 80 720 older hidden 80h"]
+after list view tabs ["All 950","To Do 100","In Progress 30","To Verify 20","Done 800"] hidden tasks listed 720 of 720
+after other user: rename #1 (200), finish #131 (200)
+after refetch []
+after CONTROL no filter change -> list {"rows":950,"tabs":["All 950","To Do 100","In Progress 30","To Verify 20","Done 800"],"renamed":"Q-0001","finished":"To Verify","fresh":false}
+after other user: rename #1 (200), finish #132 (200)
+after board has the finished card in Done true
+after filter on board, url filtered true row fetches [{"id":"60a8849fad","args":"[\"448cc474-4b20-46c9-98ee-3a2da9e5c2e8\",{\"proposalUuids\":[\"abdcf4e8-5e73-f286-125e-1b9365faa539\"],\"ideaUuid\":null}]","rows":6,"bytes":4164,"ms":18,"hidden":"2","days":"7","at":1797994864898}]
+after FILTER on board -> list {"rows":8,"tabs":["All 8","To Do 2","In Progress 1","To Verify 2","Done 3"],"renamed":"Q-0001 renamed1","finished":"To Verify","fresh":false}
+after   same, 4s later {"rows":8,"tabs":["All 8","To Do 2","In Progress 1","To Verify 2","Done 3"],"renamed":"Q-0001 renamed1","finished":"To Verify","fresh":false}
+after   after reload {"rows":8,"tabs":["All 8","To Do 2","In Progress 1","To Verify 1","Done 4"],"renamed":"Q-0001 renamed2","finished":"Done","fresh":true}
+before board headers ["To Do 100 100h","In Progress 30 30h","To Verify 20 20h","Done 800 800h"]
+before list view tabs ["All 950","To Do 100","In Progress 30","To Verify 20","Done 800"] hidden tasks listed 720 of 720
+before other user: rename #1 (200), finish #131 (200)
+before refetch [{"id":"4061fcfb34","args":"[\"4fe8d84c-34ca-4cbe-b20a-9c701cb77364\"]","rows":950,"bytes":583117,"ms":46,"hidden":null,"days":null,"at":1797994858127}]
+before CONTROL no filter change -> list {"rows":950,"tabs":["All 950","To Do 100","In Progress 30","To Verify 20","Done 800"],"renamed":"R-0001","finished":"To Verify","fresh":false}
+before other user: rename #1 (200), finish #132 (200)
+before board has the finished card in Done true
+before filter on board, url filtered true row fetches [{"id":"4061fcfb34","args":"[\"4fe8d84c-34ca-4cbe-b20a-9c701cb77364\"]","rows":950,"bytes":583112,"ms":39,"hidden":null,"days":null,"at":1797994865979}]
+before FILTER on board -> list {"rows":8,"tabs":["All 8","To Do 2","In Progress 1","To Verify 1","Done 4"],"renamed":"R-0001 renamed2","finished":"Done","fresh":true}
+before   same, 4s later {"rows":8,"tabs":["All 8","To Do 2","In Progress 1","To Verify 1","Done 4"],"renamed":"R-0001 renamed2","finished":"Done","fresh":true}
+before   after reload {"rows":8,"tabs":["All 8","To Do 2","In Progress 1","To Verify 1","Done 4"],"renamed":"R-0001 renamed2","finished":"Done","fresh":true}
+after REFETCH typical {"fetchesPerEdit":[1,1,1,1,1,1,1],"rows":[230],"bytes":143113,"medianMs":54,"hidden":"720"}
+after other user: rename #1 (200), finish #133 (200)
+after repeat: FILTER on board -> list {"rows":8,"tabs":["All 8","To Do 2","In Progress 1","To Verify 1","Done 4"],"renamed":"Q-0001 renamed2","finished":"To Verify","fresh":false}
+after   then filter changed in the list {"rows":950,"tabs":["All 950","To Do 100","In Progress 30","To Verify 17","Done 803"],"renamed":"Q-0001 renamed3","finished":"Done","fresh":true}
+after other user: rename #1 (200), finish #134 (200)
+before REFETCH typical {"fetchesPerEdit":[1,1,1,1,1,1,1],"rows":[950],"bytes":583115,"medianMs":90,"hidden":null}
+before other user: rename #1 (200), finish #133 (200)
+before repeat: FILTER on board -> list {"rows":8,"tabs":["All 8","To Do 2","In Progress 1","To Verify 0","Done 5"],"renamed":"R-0001 renamed3","finished":"Done","fresh":true}
+before   then filter changed in the list {"rows":950,"tabs":["All 950","To Do 100","In Progress 30","To Verify 17","Done 803"],"renamed":"R-0001 renamed3","finished":"Done","fresh":true}
+before other user: rename #1 (200), finish #134 (200)
+after own drag: db to_verify | list shows [ 'Q-0101 zz0101zz 1h Medium To Verify' ]
+before own drag: db to_verify | list shows [ 'R-0101 zz0101zz 1h Medium To Verify' ]

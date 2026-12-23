@@ -1,0 +1,16 @@
+import * as L from './t3b52c-lib.mjs'; import fs from 'fs'; const S=L.sleep; const [,,port,which,key]=process.argv; const pid=Object.fromEntries(fs.readFileSync('/tmp/t3b52c-ids2','utf8').trim().split(' ').map(s=>s.split('=')))[key];
+const uid=n=>L.sql(`select md5('${key}-${n}')::uuid::text`); const log=(...a)=>console.log(which,...a); const b=await L.launch();
+const list=page=>page.evaluate(()=>[...document.querySelectorAll('h4')].map(h=>({t:h.textContent,s:[...h.closest('.cursor-pointer').querySelectorAll('[data-slot=badge]')].map(x=>x.textContent).pop()})));
+const tabs=page=>page.evaluate(()=>[...document.querySelectorAll('button')].map(x=>x.innerText.replace(/\s+/g,' ').trim()).filter(t=>/^(All|To ?Do|In Progress|To Verify|Done).* \d+$|^All.*\d+$/i.test(t)));
+const url=`http://localhost:${port}/projects/${pid}/tasks`; const prop=L.sql(`select md5('${key}-prop')::uuid::text`);
+const pick=async page=>{ await page.getByRole('combobox').first().click(); await page.getByRole('option',{name:/Typical proposal/}).click(); await page.keyboard.press('Escape'); await S(2500); };
+const patch=(n,body)=>L.api(port,'PATCH',`/api/tasks/${uid(n)}`,body); let run=0;
+const others=async()=>{ run++; const a=await patch(1,{title:`${key}-0001 renamed${run}`}); const c=await patch(130+run,{status:'done'}); log(`other user: rename #1 (${a.status}), finish #${130+run} (${c.status})`); await S(2000); };
+const verdict=async(page,label)=>{ const l=await list(page); const r=l.find(x=>x.t.startsWith(`${key}-0001`)), f=l.find(x=>x.t===`${key}-0${130+run}`); log(label,JSON.stringify({rows:l.length,tabs:await tabs(page),renamed:r?.t,finished:f?.s,fresh:!!r?.t.endsWith('renamed'+run)&&f?.s==='Done'})); };
+try{
+ run=2; const med=a=>a.sort((x,y)=>x-y)[a.length>>1];
+ // refetch cost, typical project: 7 single edits
+ { const {page,ctx,actions}=await L.open(b,port,{width:1280}); await page.goto(url); await L.waitBoard(page); await S(1200); const got=[]; for(let i=0;i<7;i++){ actions.length=0; await patch(3,{title:`${key}-0003 e${i}`}); await S(900); got.push(actions.filter(a=>a.rows)); } log('REFETCH typical',JSON.stringify({fetchesPerEdit:got.map(g=>g.length),rows:[...new Set(got.flat().map(g=>g.rows))],bytes:med(got.flat().map(g=>g.bytes)),medianMs:med(got.flat().map(g=>g.ms)),hidden:got.flat()[0]?.hidden})); await ctx.close(); }
+ { const {page,ctx}=await L.open(b,port,{width:1280}); await page.goto(url); await L.waitBoard(page); await S(800); await others(); await pick(page); await page.setViewportSize({width:700,height:900}); await S(1500); await verdict(page,'repeat: FILTER on board -> list'); await page.getByRole('combobox').first().click(); await page.getByRole('option',{name:/Typical proposal/}).click(); await page.keyboard.press('Escape'); await S(2000); await verdict(page,'  then filter changed in the list'); await ctx.close(); }
+ { const {page,ctx}=await L.open(b,port,{width:1280}); await page.goto(url); await L.waitBoard(page); await S(800); await others(); await page.getByRole('button',{name:'DAG'}).click(); await S(500); await page.setViewportSize({width:700,height:900}); await S(1000); await ctx.close(); }
+}catch(e){log('FAILED',e.stack)} finally{await b.close()}

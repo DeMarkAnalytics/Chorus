@@ -1,0 +1,53 @@
+
+## window 7 (+0.1s)
+{"label":"window 7","days":7,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":250,"db":250,"sameIds":true},"done":{"ui":102,"db":102,"sameIds":true}},"header":"Done 102 298 older hidden 255h","hiddenUi":298,"hiddenDb":298,"ok":true}
+Done order newest first = true
+
+## hidden tasks elsewhere (+2.2s)
+MCP list done returned 300 db 300 same true
+MCP list closed returned 100 db 100 same true
+search 2101 on board false REST search true MCP search true
+search 2200 on board false REST search true MCP search true
+search 2300 on board false REST search true MCP search true
+search 2301 on board false REST search true MCP search true
+search 2390 on board false REST search true MCP search true
+
+## refetch cost, one task edit (+3.2s)
+[]
+
+## settings modal (+6.3s)
+modal 7 -> 30 db now 30
+open board before reload: Done 102 298 older hidden 255h
+{"label":"window 30 after reload","days":30,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":250,"db":250,"sameIds":true},"done":{"ui":242,"db":242,"sameIds":true}},"header":"Done 242 158 older hidden 605h","hiddenUi":158,"hiddenDb":158,"ok":true}
+modal 30 -> 0 db now 0
+{"label":"window 0 after reload","days":0,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":250,"db":250,"sameIds":true},"done":{"ui":400,"db":400,"sameIds":true}},"header":"Done 400 1000h","hiddenUi":0,"hiddenDb":0,"ok":true}
+
+## scope filter + tab kept at window 0 (+11.0s)
+{"label":"proposal 3, window 0","days":0,"cols":{"todo":{"ui":3,"db":3,"sameIds":true},"in_progress":{"ui":0,"db":0,"sameIds":true},"to_verify":{"ui":0,"db":0,"sameIds":true},"done":{"ui":6,"db":6,"sameIds":true}},"header":"Done 6 15h","hiddenUi":0,"hiddenDb":0,"ok":true}
+modal 0 -> 7 db now 7
+{"label":"back to 7 after reload","days":7,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":250,"db":250,"sameIds":true},"done":{"ui":102,"db":102,"sameIds":true}},"header":"Done 102 298 older hidden 255h","hiddenUi":298,"hiddenDb":298,"ok":true}
+{"label":"scope proposal 1","days":7,"cols":{"todo":{"ui":300,"db":300,"sameIds":true},"in_progress":{"ui":0,"db":0,"sameIds":true},"to_verify":{"ui":0,"db":0,"sameIds":true},"done":{"ui":100,"db":100,"sameIds":true}},"header":"Done 100 250h","hiddenUi":0,"hiddenDb":0,"ok":true}
+{"label":"scope idea","days":7,"cols":{"todo":{"ui":0,"db":0,"sameIds":true},"in_progress":{"ui":0,"db":0,"sameIds":true},"to_verify":{"ui":60,"db":60,"sameIds":true},"done":{"ui":0,"db":0,"sameIds":true}},"header":"Done 0 10 older hidden","hiddenUi":10,"hiddenDb":10,"ok":true}
+
+## finish via REST, MCP (+15.4s)
+PATCH to_verify 400
+PATCH done 400
+{"label":"after REST finish, no reload","days":7,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":250,"db":250,"sameIds":true},"done":{"ui":102,"db":102,"sameIds":true}},"header":"Done 102 298 older hidden 255h","hiddenUi":298,"hiddenDb":298,"ok":true}
+finished card is first in Done false
+MCP verify {"err":false,"v":{"uuid":"de0700cf-2682-cba2-7444-92ab9140fbda","status":"done"}}
+{"label":"after MCP verify, no reload","days":7,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":249,"db":249,"sameIds":true},"done":{"ui":103,"db":103,"sameIds":true}},"header":"Done 103 298 older hidden 256h","hiddenUi":298,"hiddenDb":298,"ok":true}
+verified card first true
+
+## reopen a hidden task (+21.4s)
+hidden now true
+REST done -> open 400 {"success":false,"error":{"code":"INVALID_STATUS_TRANSITION","message":"Invalid status transition from done to open"}}
+REST done -> in_progress 400 {"success":false,"error":{"code":"INVALID_STATUS_TRANSITION","message":"Invalid status transition from done to in_progress"}}
+REST done -> to_verify 400 {"success":false,"error":{"code":"INVALID_STATUS_TRANSITION","message":"Invalid status transition from done to to_verify"}}
+MCP admin_reopen {"err":true,"v":"Can only reopen Tasks in to_verify status, current status: done"}
+MCP update_task {"err":true,"v":"Only the assignee can update task status"}
+FAILED locator.scrollIntoViewIfNeeded: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('[data-rfd-draggable-id="939fc50d-1e58-e4cb-c331-1feb9bd7bc11"]')
+
+    at drag (/tmp/t3b52c-main.mjs:27:97)
+    at /tmp/t3b52c-main.mjs:28:74

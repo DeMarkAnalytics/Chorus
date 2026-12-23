@@ -1,0 +1,16 @@
+
+## reopen hidden tasks (+0.9s)
+2301 hidden on window-7 board true db done|91 days ago
+modal 7 -> 0 db now 0
+modal 0 -> 7 db now 7
+dragged to To Do; db status|completedAt open|
+other open board shows it in To Do without a reload true
+{"label":"after reopening 2301, no reload","days":7,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":249,"db":249,"sameIds":true},"done":{"ui":104,"db":104,"sameIds":true}},"header":"Done 104 297 older hidden 258h","hiddenUi":297,"hiddenDb":297,"ok":true}
+2300 hidden on window-7 board true db closed|90 days ago
+modal 7 -> 0 db now 0
+modal 0 -> 7 db now 7
+dragged to To Do; db status|completedAt open|
+other open board shows it in To Do without a reload true
+{"label":"after reopening 2300, no reload","days":7,"cols":{"todo":{"ui":651,"db":651,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":249,"db":249,"sameIds":true},"done":{"ui":104,"db":104,"sameIds":true}},"header":"Done 104 296 older hidden 258h","hiddenUi":296,"hiddenDb":296,"ok":true}
+{"label":"after reopen, reload","days":7,"cols":{"todo":{"ui":651,"db":651,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":249,"db":249,"sameIds":true},"done":{"ui":104,"db":104,"sameIds":true}},"header":"Done 104 296 older hidden 258h","hiddenUi":296,"hiddenDb":296,"ok":true}
+old build Done header Done 268 667h

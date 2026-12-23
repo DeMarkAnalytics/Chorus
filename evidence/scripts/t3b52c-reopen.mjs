@@ -1,0 +1,19 @@
+import * as L from './t3b52c-lib.mjs'; const {P,K}=L.ids; const S=L.sleep; const log=(...a)=>console.log(...a);
+let rpc=0; const mcp=async(name,args)=>{ const r=await fetch('http://localhost:3131/api/mcp',{method:'POST',headers:{authorization:'Bearer '+K,'content-type':'application/json',accept:'application/json, text/event-stream',...(mcp.sid?{'mcp-session-id':mcp.sid}:{})},body:JSON.stringify(name==='init'?{jsonrpc:'2.0',id:++rpc,method:'initialize',params:{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'t3',version:'1'}}}:{jsonrpc:'2.0',id:++rpc,method:'tools/call',params:{name,arguments:args}})}); mcp.sid??=r.headers.get('mcp-session-id'); const t=await r.text(); const j=JSON.parse(t.startsWith('{')?t:t.split('\n').find(l=>l.startsWith('data:')).slice(5)); if(name==='init') return j; const c=j.result?.content?.[0]?.text??JSON.stringify(j); let v; try{v=JSON.parse(c)}catch{v=c} return {err:!!j.result?.isError,v}; };
+const b=await L.launch(); const T0=Date.now(); const step=s=>log(`\n## ${s} (+${((Date.now()-T0)/1000).toFixed(1)}s)`);
+try{
+await mcp('init'); const p3='bbbbbbbb-0000-4000-8000-000000000003', sc3=`"proposalUuid"='${p3}'`;
+const A=await L.open(b,3131); const url=`${A.base}/projects/${P}/tasks`;
+const D=await L.open(b,3131);
+const setWin=async(v,shot)=>{ await D.page.goto(`${D.base}/projects/${P}/dashboard`); await D.page.getByRole('button',{name:'Settings',exact:true}).last().click(); const i=D.page.locator('#doneVisibleDays'); await i.waitFor(); await D.page.waitForFunction(()=>document.querySelector('#doneVisibleDays')?.value!==''); const was=await i.inputValue(); await i.fill(String(v)); if(shot) await S(700); if(shot) await D.page.screenshot({path:L.OUT+shot+'.png'}); await D.page.getByRole('button',{name:'Save Changes'}).click(); for(let k=0;k<40&&L.sql(`select "doneVisibleDays" from "Project" where uuid='${P}'`)!==String(v);k++) await S(100); log('modal',was,'->',v,'db now',L.sql(`select "doneVisibleDays" from "Project" where uuid='${P}'`)); };
+const drag=async(page,u,col)=>{ const c=page.locator(`[data-rfd-draggable-id="${u}"]`); await c.scrollIntoViewIfNeeded(); const f=await c.boundingBox(); const t=await page.locator(`[data-rfd-droppable-id="${col}"]`).boundingBox(); const x=f.x+40,y=f.y+30; await page.mouse.move(x,y); await page.mouse.down(); await page.mouse.move(x-8,y-8,{steps:4}); await page.mouse.move(t.x+100,t.y+60,{steps:15}); await S(300); await page.mouse.up(); await S(2500); };
+
+await A.page.goto(url); await L.waitBoard(A.page);
+step('reopen hidden tasks');
+for (const [n,shot] of [[2301,true],[2300,false]]) { const old=L.uid(n); log(n,'hidden on window-7 board',!(await L.board(A.page)).done.cards.includes(old),'db',L.sql(`select status,now()::date-"completedAt"::date||' days ago' from "Task" where uuid='${old}'`));
+ await setWin(0,shot?'03-settings-window':null); const Z=await L.open(b,3131,{width:1800,height:2000}); await Z.page.goto(`${url}?proposalUuids=${p3}`); await L.waitBoard(Z.page); await setWin(7);
+ if(shot) await Z.page.screenshot({path:L.OUT+'07-before-reopen-drag.png'}); await drag(Z.page,old,'todo'); log('dragged to To Do; db status|completedAt',L.sql(`select status,"completedAt" from "Task" where uuid='${old}'`)); if(shot) await Z.page.screenshot({path:L.OUT+'07b-after-reopen-drag.png'}); await Z.ctx.close();
+ log('other open board shows it in To Do without a reload',(await L.board(A.page)).todo.cards.includes(old)); await L.check(A.page,`after reopening ${n}, no reload`,7); }
+await A.page.reload(); await L.waitBoard(A.page); await L.check(A.page,'after reopen, reload',7); await L.doneShot(A.page,'08-done-after-reopen');
+const Bf=await L.open(b,3132); await Bf.page.goto(url.replace('3131','3132')); await L.waitBoard(Bf.page); log('old build Done header',(await L.board(Bf.page)).done.header); await L.doneShot(Bf.page,'00-done-before-change');
+}catch(e){console.log('FAILED',e.stack)} finally{await b.close()}

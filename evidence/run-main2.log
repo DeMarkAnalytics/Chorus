@@ -1,0 +1,26 @@
+
+## reopen a hidden task (+0.9s)
+old task hidden on the open window-7 board true db done|91 days ago
+MCP update_task by its assignee {"err":true,"v":"Invalid status transition: done -> in_progress"}
+modal 7 -> 0 db now 0
+{"label":"proposal 3, window 0","days":0,"cols":{"todo":{"ui":3,"db":3,"sameIds":true},"in_progress":{"ui":0,"db":0,"sameIds":true},"to_verify":{"ui":0,"db":0,"sameIds":true},"done":{"ui":6,"db":6,"sameIds":true}},"header":"Done 6 15h","hiddenUi":0,"hiddenDb":0,"ok":true}
+modal 0 -> 7 db now 7
+board with window 7 still hides it true
+dragged to To Do; db done|2026-09-23 23:59:21.434
+other open board shows it in To Do without a reload false
+{"label":"after reopen, no reload","days":7,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":249,"db":249,"sameIds":true},"done":{"ui":103,"db":103,"sameIds":true}},"header":"Done 103 298 older hidden 256h","hiddenUi":298,"hiddenDb":298,"ok":true}
+{"label":"after reopen, reload","days":7,"cols":{"todo":{"ui":650,"db":650,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":249,"db":249,"sameIds":true},"done":{"ui":103,"db":103,"sameIds":true}},"header":"Done 103 298 older hidden 256h","hiddenUi":298,"hiddenDb":298,"ok":true}
+
+## finish via REST (+10.2s)
+PATCH in_progress 200
+PATCH to_verify 200
+PATCH done 200
+{"label":"after REST finish, no reload","days":7,"cols":{"todo":{"ui":649,"db":649,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":249,"db":249,"sameIds":true},"done":{"ui":104,"db":104,"sameIds":true}},"header":"Done 104 298 older hidden 258h","hiddenUi":298,"hiddenDb":298,"ok":true}
+finished card is first in Done true
+
+## finish by dragging (+12.8s)
+drag to in_progress db in_progress|f
+drag to to_verify db to_verify|f
+drag to done db done|t
+{"label":"after drag to Done (proposal 3)","days":7,"cols":{"todo":{"ui":1,"db":1,"sameIds":true},"in_progress":{"ui":0,"db":0,"sameIds":true},"to_verify":{"ui":0,"db":0,"sameIds":true},"done":{"ui":3,"db":3,"sameIds":true}},"header":"Done 3 5 older hidden 9h","hiddenUi":5,"hiddenDb":5,"ok":true}
+{"label":"other board after drag to Done","days":7,"cols":{"todo":{"ui":648,"db":648,"sameIds":true},"in_progress":{"ui":350,"db":350,"sameIds":true},"to_verify":{"ui":249,"db":249,"sameIds":true},"done":{"ui":105,"db":105,"sameIds":true}},"header":"Done 105 298 older hidden 261h","hiddenUi":298,"hiddenDb":298,"ok":true}
