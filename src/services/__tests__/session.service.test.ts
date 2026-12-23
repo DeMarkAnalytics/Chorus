@@ -197,7 +197,7 @@ describe("closeSession", () => {
     mockPrisma.agentSession.update.mockResolvedValue(closedSession);
     mockPrisma.$queryRaw.mockResolvedValue([{ status: "active", lastActiveAt: closedSession.lastActiveAt }]);
 
-    const result = await closeSession(companyUuid, sessionUuid);
+    const result = await closeSession(companyUuid, sessionUuid, {});
 
     expect(result.status).toBe("closed");
     expect(mockPrisma.sessionTaskCheckin.updateMany).toHaveBeenCalledWith(
@@ -208,7 +208,7 @@ describe("closeSession", () => {
     expect(eventBus.emitChange).toHaveBeenCalledWith(
       expect.objectContaining({ entityUuid: taskUuid, action: "updated" })
     );
-    expect(mockPrisma.agentSession.update.mock.calls[0][0].where).toEqual({ uuid: sessionUuid, status: "active" });
+    expect(mockPrisma.agentSession.update.mock.calls[0][0].where).toEqual({ uuid: sessionUuid, status: "active", agent: {} });
     expect(mockPrisma.agentSessionInterval.updateMany).toHaveBeenCalledWith({
       where: { sessionUuid, endedAt: null },
       data: { endedAt: closedSession.lastActiveAt },
@@ -223,7 +223,7 @@ describe("closeSession", () => {
     mockPrisma.sessionTaskCheckin.updateMany.mockResolvedValue({ count: 0 });
     mockPrisma.agentSession.update.mockResolvedValue(makeSession({ status: "closed", lastActiveAt: now }));
 
-    await closeSession(companyUuid, sessionUuid);
+    await closeSession(companyUuid, sessionUuid, {});
 
     expect(mockPrisma.agentSessionInterval.updateMany).toHaveBeenCalledWith({
       where: { sessionUuid, endedAt: null },
@@ -240,7 +240,7 @@ describe("closeSession", () => {
     mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
     mockPrisma.sessionTaskCheckin.updateMany.mockResolvedValue({ count: 0 });
 
-    const result = await closeSession(companyUuid, sessionUuid);
+    const result = await closeSession(companyUuid, sessionUuid, {});
 
     expect(result.status).toBe("closed");
     expect(mockPrisma.agentSession.update).not.toHaveBeenCalled();
@@ -256,17 +256,17 @@ describe("closeSession", () => {
     mockPrisma.agentSession.update.mockResolvedValue(makeSession({ status: "closed", lastActiveAt: now }));
     mockPrisma.$transaction.mockClear();
 
-    await closeSession(companyUuid, sessionUuid);
+    await closeSession(companyUuid, sessionUuid, {});
 
     expect(mockPrisma.$queryRaw.mock.calls[0][0].join("")).toMatch(/FOR UPDATE/);
     const txStart = mockPrisma.$queryRaw.mock.invocationCallOrder[0];
     expect(mockPrisma.sessionTaskCheckin.updateMany.mock.invocationCallOrder[0]).toBeGreaterThan(txStart);
-    expect(mockPrisma.agentSession.update.mock.calls[0][0].where).toEqual({ uuid: sessionUuid, status: "active" });
+    expect(mockPrisma.agentSession.update.mock.calls[0][0].where).toEqual({ uuid: sessionUuid, status: "active", agent: {} });
   });
 
   it("should throw when session not found", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(null);
-    await expect(closeSession(companyUuid, "missing")).rejects.toThrow("Session not found");
+    await expect(closeSession(companyUuid, "missing", {})).rejects.toThrow("Session not found");
   });
 });
 
@@ -278,7 +278,7 @@ describe("reopenSession", () => {
     mockPrisma.agentSession.update.mockResolvedValue(reopened);
     mockPrisma.agentSession.findUniqueOrThrow.mockResolvedValue(reopened);
 
-    const result = await reopenSession(companyUuid, sessionUuid);
+    const result = await reopenSession(companyUuid, sessionUuid, {});
     expect(result.status).toBe("active");
     expect(mockPrisma.agentSession.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -292,20 +292,20 @@ describe("reopenSession", () => {
 
   it("should throw when session not found", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(null);
-    await expect(reopenSession(companyUuid, "missing")).rejects.toThrow("Session not found");
+    await expect(reopenSession(companyUuid, "missing", {})).rejects.toThrow("Session not found");
   });
 
   it("should throw when session is not closed", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession({ status: "active" }));
-    await expect(reopenSession(companyUuid, sessionUuid)).rejects.toThrow("Only closed sessions can be reopened");
+    await expect(reopenSession(companyUuid, sessionUuid, {})).rejects.toThrow("Only closed sessions can be reopened");
   });
 
   it("guards the reopen on status='closed' so a lost race opens no second interval", async () => {
     mockPrisma.agentSession.findFirst.mockResolvedValue(makeSession({ status: "closed" }));
     mockPrisma.agentSession.update.mockRejectedValue(Object.assign(new Error("Record not found"), { code: "P2025" }));
 
-    await expect(reopenSession(companyUuid, sessionUuid)).rejects.toThrow("Only closed sessions can be reopened");
-    expect(mockPrisma.agentSession.update.mock.calls[0][0].where).toEqual({ uuid: sessionUuid, status: "closed" });
+    await expect(reopenSession(companyUuid, sessionUuid, {})).rejects.toThrow("Only closed sessions can be reopened");
+    expect(mockPrisma.agentSession.update.mock.calls[0][0].where).toEqual({ uuid: sessionUuid, status: "closed", agent: {} });
     expect(mockPrisma.agentSessionInterval.create).not.toHaveBeenCalled();
   });
 });
@@ -1066,7 +1066,7 @@ describe("heartbeat side-effect (lastActiveAt refresh on session-touching tools)
     );
     mockPrisma.$queryRaw.mockResolvedValue([{ status: "active", lastActiveAt: old }]);
 
-    await closeSession(companyUuid, sessionUuid);
+    await closeSession(companyUuid, sessionUuid, {});
     expectHeartbeatCall(old);
   });
 
@@ -1079,7 +1079,7 @@ describe("heartbeat side-effect (lastActiveAt refresh on session-touching tools)
       makeSession({ status: "active", lastActiveAt: new Date(), taskCheckins: [] }),
     );
 
-    await reopenSession(companyUuid, sessionUuid);
+    await reopenSession(companyUuid, sessionUuid, {});
 
     // Exactly one update call, carrying BOTH status and lastActiveAt — protects
     // against concurrent closeSession seeing a half-applied state.
@@ -1169,7 +1169,7 @@ describe("closeSession task-status preservation", () => {
     );
     mockPrisma.$queryRaw.mockResolvedValue([{ status: "active", lastActiveAt: now }]);
 
-    const result = await closeSession(companyUuid, sessionUuid);
+    const result = await closeSession(companyUuid, sessionUuid, {});
 
     expect(result.status).toBe("closed");
     // Checkin is checked out:

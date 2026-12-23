@@ -62,9 +62,9 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     vi.setSystemTime(at(0));
     const session = await sessions.createSession({ companyUuid, agentUuid, name: "worker" });
     vi.setSystemTime(at(1 * H));
-    await sessions.closeSession(companyUuid, session.uuid);
+    await sessions.closeSession(companyUuid, session.uuid, {});
     vi.setSystemTime(at(3 * H));
-    await sessions.reopenSession(companyUuid, session.uuid);
+    await sessions.reopenSession(companyUuid, session.uuid, {});
 
     // Mid-second-stretch: 1h closed stretch + 15m of the open one.
     vi.setSystemTime(at(3.25 * H));
@@ -73,7 +73,7 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     expect(open.agents[0].activeSessions.map((s) => s.sessionUuid)).toEqual([session.uuid]);
 
     vi.setSystemTime(at(3.5 * H));
-    await sessions.closeSession(companyUuid, session.uuid);
+    await sessions.closeSession(companyUuid, session.uuid, {});
 
     const rows = await prisma.agentSessionInterval.findMany({
       where: { sessionUuid: session.uuid },
@@ -99,11 +99,11 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
   it("lets only one of two concurrent reopens open an interval", async () => {
     vi.useRealTimers();
     const session = await sessions.createSession({ companyUuid, agentUuid, name: "racer" });
-    await sessions.closeSession(companyUuid, session.uuid);
+    await sessions.closeSession(companyUuid, session.uuid, {});
 
     const results = await Promise.allSettled([
-      sessions.reopenSession(companyUuid, session.uuid),
-      sessions.reopenSession(companyUuid, session.uuid),
+      sessions.reopenSession(companyUuid, session.uuid, {}),
+      sessions.reopenSession(companyUuid, session.uuid, {}),
     ]);
 
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
@@ -115,10 +115,10 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
   it("treats a repeated close as a no-op", async () => {
     vi.useRealTimers();
     const session = await sessions.createSession({ companyUuid, agentUuid, name: "twice" });
-    const first = await sessions.closeSession(companyUuid, session.uuid);
+    const first = await sessions.closeSession(companyUuid, session.uuid, {});
     const intervals = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
 
-    const second = await sessions.closeSession(companyUuid, session.uuid);
+    const second = await sessions.closeSession(companyUuid, session.uuid, {});
 
     expect(second.lastActiveAt).toBe(first.lastActiveAt);
     expect(await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } })).toEqual(intervals);
@@ -129,7 +129,7 @@ describe.skipIf(!url)("agent dashboard busy time through the real session write 
     vi.setSystemTime(at(10 * H));
     const session = await sessions.createSession({ companyUuid, agentUuid, name: "idle" });
     vi.setSystemTime(at(20 * H));
-    await sessions.closeSession(companyUuid, session.uuid);
+    await sessions.closeSession(companyUuid, session.uuid, {});
 
     const [row] = await prisma.agentSessionInterval.findMany({ where: { sessionUuid: session.uuid } });
     expect(row.endedAt).toEqual(at(11 * H));

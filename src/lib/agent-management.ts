@@ -10,14 +10,16 @@ type AgentFilter = {
   OR?: { ownerUuid: string | null }[];
 };
 
+const agentsOf = (auth: UserAuthContext) => ({ companyUuid: auth.companyUuid, builtInKind: null });
+const owned = (auth: UserAuthContext): AgentFilter => ({ ...agentsOf(auth), ownerUuid: auth.actorUuid });
+const ownedOrOwnerless = (auth: UserAuthContext): AgentFilter =>
+  ({ ...agentsOf(auth), OR: [{ ownerUuid: auth.actorUuid }, { ownerUuid: null }] });
+
 /** Agents the user may read in full, edit or delete, and whose keys and sessions they may manage. */
 export function manageableAgents(auth: UserAuthContext): AgentFilter {
-  const agents = { companyUuid: auth.companyUuid, builtInKind: null };
-  if (auth.workspaceAdmin === true) return agents;
+  if (auth.workspaceAdmin === true) return agentsOf(auth);
   // Only local accounts can be workspace admins; without them, the allow-list covers agents without an owner.
-  return auth.localAuthEnabled === false && isAgentDashboardAdmin(auth)
-    ? { ...agents, OR: [{ ownerUuid: auth.actorUuid }, { ownerUuid: null }] }
-    : { ...agents, ownerUuid: auth.actorUuid };
+  return auth.localAuthEnabled === false && isAgentDashboardAdmin(auth) ? ownedOrOwnerless(auth) : owned(auth);
 }
 
 /**
@@ -25,8 +27,5 @@ export function manageableAgents(auth: UserAuthContext): AgentFilter {
  * a workspace admin may for an agent without one.
  */
 export function keyIssuableAgents(auth: UserAuthContext): AgentFilter {
-  const agents = { companyUuid: auth.companyUuid, builtInKind: null };
-  return auth.workspaceAdmin === true
-    ? { ...agents, OR: [{ ownerUuid: auth.actorUuid }, { ownerUuid: null }] }
-    : { ...agents, ownerUuid: auth.actorUuid };
+  return auth.workspaceAdmin === true ? ownedOrOwnerless(auth) : owned(auth);
 }

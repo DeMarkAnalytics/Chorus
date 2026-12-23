@@ -8,10 +8,9 @@ import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { isValidPermission, reassignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
+import { isValidPermission, computeEffectivePermissions } from "@/lib/authz/permissions";
 import { manageableAgents } from "@/lib/agent-management";
-import { deleteAgent } from "@/services/agent.service";
-import { publishAccountAccessChanged } from "@/lib/account-access-events";
+import { deleteAgent, updateAgent } from "@/services/agent.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -91,14 +90,6 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
 
     const { uuid } = await context.params;
 
-    const agent = await prisma.agent.findFirst({
-      where: { uuid, ...manageableAgents(auth) },
-    });
-
-    if (!agent) {
-      return errors.notFound("Agent");
-    }
-
     const body = await parseBody<{
       name?: string;
       roles?: string[];
@@ -148,10 +139,6 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       updateData.permissions = body.permissions;
     }
 
-    if (updateData.roles !== undefined) {
-      updateData.permissions = reassignedPermissions(updateData.roles, body.permissions, agent.permissions);
-    }
-
     if (body.persona !== undefined) {
       updateData.persona = body.persona?.trim() || null;
     }
@@ -160,31 +147,12 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       updateData.systemPrompt = body.systemPrompt?.trim() || null;
     }
 
-    const updated = await prisma.agent.update({
-      where: {
-        uuid: agent.uuid,
-        ...manageableAgents(auth),
-        ...(body.roles !== undefined && body.permissions === undefined && {
-          permissions: { equals: agent.permissions },
-        }),
-      },
-      data: updateData,
-      select: {
-        uuid: true,
-        name: true,
-        roles: true,
-        permissions: true,
-        persona: true,
-        systemPrompt: true,
-        ownerUuid: true,
-        lastActiveAt: true,
-        createdAt: true,
-      },
-    });
+    const updated = await updateAgent(auth, uuid, updateData);
 
-    if (updateData.roles !== undefined || updateData.permissions !== undefined) {
-      publishAccountAccessChanged({ companyUuid: auth.companyUuid, agentUuid: agent.uuid });
+    if (!updated) {
+      return errors.notFound("Agent");
     }
+
     return success({
       uuid: updated.uuid,
       name: updated.name,

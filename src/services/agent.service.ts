@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { generateApiKey } from "@/lib/api-key";
 import { assignedPermissions, reassignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import type { Permission } from "@/lib/authz/types";
+import type { Prisma } from "@/generated/prisma/client";
 import type { UserAuthContext } from "@/types/auth";
 import { keyIssuableAgents, manageableAgents } from "@/lib/agent-management";
 import { releaseAgentAssignments } from "@/services/agent-assignment-release.service";
@@ -182,10 +183,8 @@ export async function syncApiKeyNames(auth: UserAuthContext, agentUuid: string, 
   });
 }
 
-// Delete Agent. In one transaction, releases the agent's
-// unfinished assignments (tasks/ideas assigned to the agent or any of its
-// AgentInstances) and then deletes the agent, cascading its API keys and
-// instances. Returns null when the user may not manage the agent.
+// Releases the agent's unfinished assignments, then deletes it with its keys and instances, in one
+// transaction. Returns null when the user may not manage the agent.
 export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
   const { companyUuid, actorUuid } = auth;
   const result = await prisma.$transaction(async (tx) => {
@@ -215,13 +214,9 @@ export async function deleteAgent(auth: UserAuthContext, agentUuid: string) {
   return result.deleted;
 }
 
-// List API Keys
-export async function listApiKeys(companyUuid: string, skip: number, take: number, ownerUuid?: string) {
-  const where = {
-    companyUuid,
-    revokedAt: null,
-    ...(ownerUuid && { agent: { ownerUuid } }),
-  };
+// List API keys of the matching agents
+export async function listApiKeys(companyUuid: string, skip: number, take: number, agent: Prisma.AgentWhereInput) {
+  const where = { companyUuid, revokedAt: null, agent };
 
   const [apiKeys, total] = await Promise.all([
     prisma.apiKey.findMany({

@@ -151,8 +151,8 @@ export async function createSession(params: SessionCreateParams): Promise<Sessio
 // Get Session details (including active checkins). Audit-trail read — does
 // NOT apply the staleness filter; refreshes lastActiveAt as a side effect on
 // non-closed rows so the returned timestamp reflects the touch.
-// `agent` limits the lookup to sessions of matching agents; here and below, callers acting for a
-// user pass manageableAgents(auth), and MCP tools compare the session's agent themselves.
+// `agent` limits this and the functions below to sessions of matching agents. Callers acting for a user
+// pass manageableAgents(auth); MCP tools omit it here to tell another agent's session from an unknown one.
 export async function getSession(
   companyUuid: string,
   sessionUuid: string,
@@ -251,7 +251,7 @@ export async function listAgentSessionsForUI(
 export async function closeSession(
   companyUuid: string,
   sessionUuid: string,
-  agent?: Prisma.AgentWhereInput
+  agent: Prisma.AgentWhereInput
 ): Promise<SessionResponse> {
   const session = await prisma.agentSession.findFirst({
     where: { uuid: sessionUuid, companyUuid, agent },
@@ -517,7 +517,7 @@ export async function getReportedActivitiesForAgents(
 export async function reopenSession(
   companyUuid: string,
   sessionUuid: string,
-  agent?: Prisma.AgentWhereInput
+  agent: Prisma.AgentWhereInput
 ): Promise<SessionResponse> {
   const session = await prisma.agentSession.findFirst({
     where: { uuid: sessionUuid, companyUuid, agent },
