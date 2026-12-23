@@ -4,23 +4,17 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, deleteTask, checkAcceptanceCriteriaGate, replaceAcceptanceCriteria } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
-import {
-  listConnectionsForAgent,
-  mayReadConnections,
-  requirePinnableInstance,
-} from "@/services/daemon-connection.service";
-import {
-  resolveProjectAgentCwdTarget,
-  type ResolvedProjectAgentCwdTarget,
-} from "@/services/project-agent-cwd.service";
+import { requirePinnableInstance } from "@/services/daemon-connection.service";
+import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import { createActivity } from "@/services/activity.service";
 import { listIdeas } from "@/services/idea.service";
 import type { AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
-import type { InstanceCandidate } from "@/components/agent-presence/instance-picker";
+import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
 import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
 export async function claimTaskAction(taskUuid: string) {
@@ -109,11 +103,10 @@ export async function claimTaskToAgentAction(
       projectUuid: task.projectUuid,
       agentUuid,
     });
-    const resolvedInstanceUuid =
-      target.source === "project_fixed"
-        ? target.agentInstanceUuid
-        : instanceUuid;
-    if (instanceUuid && target.source !== "project_fixed") {
+    let resolvedInstanceUuid = instanceUuid;
+    if (target.source === "project_fixed") {
+      resolvedInstanceUuid = target.agentInstanceUuid;
+    } else if (instanceUuid) {
       await requirePinnableInstance(auth, agentUuid, instanceUuid);
     }
 
@@ -124,8 +117,7 @@ export async function claimTaskToAgentAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      // Thread the durable AgentInstance pin. claimTask validates it belongs to
-      // the company and promotes the row to assigneeType="agent_instance"; with
+      // Thread the durable AgentInstance pin. claimTask promotes the row to assigneeType="agent_instance"; with
       // no instanceUuid the assignment stays a plain agent (also the path that
       // reverts a prior instance pin back to the plain agent on re-assignment).
       instanceUuid: resolvedInstanceUuid ?? undefined,
@@ -177,10 +169,8 @@ export async function claimTaskToAgentAction(
 // DELIBERATELY omits the `createActivity({action:"assigned"})` call — that
 // activity is what triggers the wake today. The result is a durably-pinned task
 // that has NOT been woken; the caller (the pin-then-wake button flow) fires the
-// wake as a separate step. `instanceUuid` MUST be one of the agent's own
-// AgentInstance uuids; claimTask validates it belongs to the company and throws
-// otherwise, which we surface as a clean error result without mutating the
-// assignee.
+// wake as a separate step. `requirePinnableInstance` checks `instanceUuid` before
+// any write.
 export async function reassignTaskInstanceNoWakeAction(
   taskUuid: string,
   agentUuid: string,
@@ -204,9 +194,6 @@ export async function reassignTaskInstanceNoWakeAction(
       return { success: false, error: "Task is not available for claiming" };
     }
 
-    // Promote to agent_instance via the non-waking service primitive. A foreign
-    // or missing instance is rejected here and inside claimTask (resolveTaskAssigneeFields
-    // throws) BEFORE any assignee write, so the assignee is left unchanged.
     await requirePinnableInstance(auth, agentUuid, instanceUuid);
     await claimTask({
       taskUuid,
@@ -619,53 +606,10 @@ export async function getDeveloperAgentsAction() {
   }
 }
 
-// The agent's instances (online and offline) for the assign dialog's folder picker. `canPin` is
-// false, with nothing about where the agent runs, unless the user may manage the agent.
-export async function getAgentInstancesAction(
-  agentUuid: string,
-  projectUuid?: string,
-): Promise<{
-  canPin: boolean;
-  instances: InstanceCandidate[];
-  resolvedTarget: ResolvedProjectAgentCwdTarget | null;
-}> {
+// The agent's instances for the assign dialog's folder picker.
+export async function getAgentInstancesAction(agentUuid: string, projectUuid?: string): Promise<AgentInstances> {
   const auth = await getServerAuthContext();
-  if (!auth || auth.type !== "user") {
-    return { canPin: false, instances: [], resolvedTarget: null };
-  }
-  if (!areIds(agentUuid)) return { canPin: false, instances: [], resolvedTarget: null };
-  if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) {
-    return { canPin: false, instances: [], resolvedTarget: null };
-  }
-
-  try {
-    if (!(await mayReadConnections(auth, agentUuid))) {
-      return { canPin: false, instances: [], resolvedTarget: null };
-    }
-    const [connections, resolvedTarget] = await Promise.all([
-      listConnectionsForAgent(auth.companyUuid, agentUuid),
-      projectUuid
-        ? resolveProjectAgentCwdTarget({
-            companyUuid: auth.companyUuid,
-            actorUserUuid: auth.actorUuid,
-            projectUuid,
-            agentUuid,
-          })
-        : null,
-    ]);
-    return {
-      canPin: true,
-      instances: connections.map((c) => ({
-        connectionUuid: c.uuid,
-        agentInstanceUuid: c.agentInstanceUuid,
-        host: c.host,
-        cwd: c.cwd,
-        effectiveStatus: c.effectiveStatus,
-      })),
-      resolvedTarget,
-    };
-  } catch (error) {
-    logger.error({ err: error }, "Failed to get agent instances");
-    return { canPin: false, instances: [], resolvedTarget: null };
-  }
+  if (!auth || auth.type !== "user" || !areIds(agentUuid)) return NO_AGENT_INSTANCES;
+  if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) return NO_AGENT_INSTANCES;
+  return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid);
 }

@@ -965,10 +965,6 @@ export async function searchMentionables(params: SearchMentionablesParams): Prom
     agentOwnerUuid = ownerUuid;
   }
 
-  // An agent without an owner is not limited to its own agents below, so it gets no
-  // connections or pinned folders.
-  const mayShowPlaces = actorType !== "agent" || !!ownerUuid;
-
   // If query is empty, return only user's own agents (ordered by createdAt DESC)
   // Design decision: We surface recently created agents first for quick access.
   // Human users are not shown in the empty-query case to keep the UX focused on AI agents.
@@ -1011,10 +1007,10 @@ export async function searchMentionables(params: SearchMentionablesParams): Prom
     const sliced = results.slice(0, Math.min(DEFAULT_EMPTY_QUERY_LIMIT, effectiveLimit));
     // Attach per-instance candidates AFTER the slice so we only query connections
     // for the agents actually returned (cwd-addressable instances, T3).
-    if (withInstances && mayShowPlaces) await enrichAgentInstances(companyUuid, sliced);
+    if (withInstances) await enrichAgentInstances(companyUuid, sliced);
     // Annotate root-idea assignment context AFTER the slice too (pin-cwd-before-wake,
     // Part 2a) — the resolve is bounded (single root-idea resolve, no per-candidate query).
-    if (hasEntityContext && mayShowPlaces) {
+    if (hasEntityContext) {
       await enrichIdeaContext(companyUuid, sliced, entityType!, entityUuid!);
       await enrichProjectFixedCwds({
         companyUuid,
@@ -1116,19 +1112,21 @@ export async function searchMentionables(params: SearchMentionablesParams): Prom
   await enrichAgentLiveness(companyUuid, results);
   results.sort(compareMentionables);
   const sliced = results.slice(0, effectiveLimit);
+  // An agent without an owner searches every agent, but may see where only it runs.
+  const withPlaces = actorType === "agent" && !ownerUuid ? sliced.filter((r) => r.uuid === actorUuid) : sliced;
   // Attach per-instance candidates AFTER the slice so we only query connections
   // for the agents actually returned (cwd-addressable instances, T3).
-  if (withInstances && mayShowPlaces) await enrichAgentInstances(companyUuid, sliced);
+  if (withInstances) await enrichAgentInstances(companyUuid, withPlaces);
   // Annotate root-idea assignment context AFTER the slice too (pin-cwd-before-wake,
   // Part 2a) — the resolve is bounded (single root-idea resolve, no per-candidate query).
-  if (hasEntityContext && mayShowPlaces) {
-    await enrichIdeaContext(companyUuid, sliced, entityType!, entityUuid!);
+  if (hasEntityContext) {
+    await enrichIdeaContext(companyUuid, withPlaces, entityType!, entityUuid!);
     await enrichProjectFixedCwds({
       companyUuid,
       actorType,
       actorUuid,
       ownerUuid,
-      results: sliced,
+      results: withPlaces,
       entityType: entityType!,
       entityUuid: entityUuid!,
       projectUuid: entityProjectUuid,
