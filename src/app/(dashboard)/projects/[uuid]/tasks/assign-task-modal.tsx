@@ -30,7 +30,7 @@ import {
   formatHost,
 } from "@/lib/daemon-instance-format";
 import { FixedCwdAnchor } from "@/components/agent-presence/fixed-cwd-anchor";
-import type { ResolvedProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import type { AgentInstances } from "@/lib/agent-instances";
 import {
   claimTaskAction,
   claimTaskToAgentAction,
@@ -101,8 +101,9 @@ export function AssignTaskModal({
   const [isLoadingInstances, setIsLoadingInstances] = useState(false);
   // False for an agent the user may not manage: no picker, a plain assignment.
   const [canPin, setCanPin] = useState(true);
-  const [resolvedTarget, setResolvedTarget] =
-    useState<ResolvedProjectAgentCwdTarget | null>(null);
+  // The folder the server will use, shown read-only instead of the picker.
+  const [folder, setFolder] =
+    useState<Pick<AgentInstances, "resolvedTarget" | "followedIdea"> | null>(null);
   const [pinnedConnectionUuid, setPinnedConnectionUuid] = useState<string | null>(
     null,
   );
@@ -130,20 +131,21 @@ export function AssignTaskModal({
     if (selectedOption !== "agent" || !selectedAgentUuid) {
       setInstances([]);
       setPinnedConnectionUuid(null);
-      setResolvedTarget(null);
+      setFolder(null);
       return;
     }
     let cancelled = false;
     setIsLoadingInstances(true);
     setPinnedConnectionUuid(null);
     setCanPin(true);
-    getAgentInstancesAction(selectedAgentUuid, projectUuid)
+    getAgentInstancesAction(selectedAgentUuid, projectUuid, task.uuid)
       .then((res) => {
         if (cancelled) return;
         // Online-only: an offline instance is not a wake target, so it never
         // appears in the picker. A fully-offline agent yields [] → no picker.
         setInstances(filterOnlineInstances(res.instances));
-        setResolvedTarget(res.resolvedTarget);
+        const locked = res.followedIdea || res.resolvedTarget?.source === "project_fixed";
+        setFolder(locked ? res : null);
         setCanPin(res.canPin);
       })
       .finally(() => {
@@ -152,7 +154,7 @@ export function AssignTaskModal({
     return () => {
       cancelled = true;
     };
-  }, [projectUuid, selectedOption, selectedAgentUuid]);
+  }, [projectUuid, task.uuid, selectedOption, selectedAgentUuid]);
 
   // The instance the owner pinned, resolved from the controlled connectionUuid.
   const pinnedInstance =
@@ -372,8 +374,8 @@ export function AssignTaskModal({
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                             {t("assignInstance.loadingInstances")}
                           </div>
-                        ) : resolvedTarget?.source === "project_fixed" ? (
-                          <FixedCwdAnchor target={resolvedTarget} />
+                        ) : folder?.resolvedTarget ? (
+                          <FixedCwdAnchor target={folder.resolvedTarget} followedIdea={folder.followedIdea} />
                         ) : instances.length === 0 ? (
                           <p className="rounded-lg bg-background p-2.5 text-[11px] leading-relaxed text-muted-foreground">
                             {t("assignInstance.noInstances")}
@@ -388,7 +390,7 @@ export function AssignTaskModal({
                             ariaLabel={t("assignInstance.workingDirectory")}
                           />
                         )}
-                        {resolvedTarget?.source !== "project_fixed" && (
+                        {!folder && (
                           <div className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#9A8C7E]">
                             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
                             <span>{t("assignInstance.pinNote")}</span>

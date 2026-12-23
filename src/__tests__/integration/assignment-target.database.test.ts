@@ -246,18 +246,19 @@ describe.each([
 });
 
 describe("a task whose idea is already pinned to the agent, with a fixed folder saved later", () => {
-  const { "task route": route, "task tool": mcpTool, "task action": dialog } = assignments;
+  const { "task route": route, "task tool": mcpTool, "task action": action } = assignments;
+  const ways: [string, Way, () => AuthContext][] = [["action", action, () => owner], ["route", route, () => owner], ["tool", mcpTool, () => sibling]];
+  const ideas = (): [Pin, Pin?][] => [[pinnedTo(other)], [inFolder(other)], [pinnedTo(other), unassigned], [unassigned, pinnedTo(other)]];
   const taskOf = async (idea: Pin, before = unassigned, parent?: Pin) => {
     const parentUuid = parent && (await create("idea", parent));
     return create("task", before, { ideaUuid: await create("idea", idea, { parentUuid }) });
   };
   beforeEach(() => fixFolder());
 
-  it.each([["route", route, () => owner], ["tool", mcpTool, () => sibling]])(
+  it.each(ways)(
     "keeps the idea's folder through the %s, unless the caller sends an instance", async (_name, way, caller) => {
       state.auth = caller();
-      const ideas: [Pin, Pin?][] = [[pinnedTo(other)], [inFolder(other)], [pinnedTo(other), unassigned], [unassigned, pinnedTo(other)]];
-      for (const [idea, parent] of ideas) {
+      for (const [idea, parent] of ideas()) {
         for (const [instance, pin] of [[undefined, plain()], [chosen, pinnedTo(chosen)]] as const) {
           const uuid = await taskOf(idea, unassigned, parent);
           await way.run(uuid, runner.actorUuid, instance);
@@ -268,7 +269,7 @@ describe("a task whose idea is already pinned to the agent, with a fixed folder 
     },
   );
 
-  it.each([["route", route, () => owner], ["tool", mcpTool, () => sibling]])(
+  it.each(ways)(
     "uses the fixed folder through the %s when the idea is not pinned to that agent", async (_name, way, caller) => {
       state.auth = caller();
       for (const idea of [plain(), pinnedTo(siblings)]) {
@@ -288,11 +289,66 @@ describe("a task whose idea is already pinned to the agent, with a fixed folder 
     }
   });
 
-  it("goes to the fixed folder that the task dialog shows", async () => {
-    state.auth = owner;
-    const uuid = await taskOf(pinnedTo(other));
-    await dialog.run(uuid, runner.actorUuid);
-    expect(await stored("task", uuid)).toEqual(await fixedPin());
+  describe("in the assign dialog", () => {
+    const shown = (taskUuid: string) => taskActions.getAgentInstancesAction(runner.actorUuid, projectUuid, taskUuid);
+    const showsFixedFolder = async (taskUuid: string) => {
+      const answer = await shown(taskUuid);
+      expect(answer).toMatchObject({ canPin: true, resolvedTarget: { source: "project_fixed", ...FIXED } });
+      expect(answer).not.toHaveProperty("followedIdea");
+    };
+    beforeEach(() => { state.auth = owner; });
+
+    it("shows the folder of the pinned idea and links to it", async () => {
+      for (const [idea, parent] of ideas()) {
+        const uuid = await taskOf(idea, unassigned, parent);
+        const pinned = await db.idea.findFirstOrThrow({ where: { projectUuid, assigneeUuid: other }, orderBy: { id: "desc" } });
+        expect(await shown(uuid)).toMatchObject({
+          canPin: true,
+          resolvedTarget: idea.runtimeCwd ? { host: "old-host", cwd: "/old/folder" } : { host: "host", cwd: "/other" },
+          followedIdea: { link: { uuid: pinned.uuid, title: "work", projectUuid } },
+        });
+      }
+    });
+
+    it("shows the root idea's folder when the task's own idea is pinned to another one", async () => {
+      const uuid = await taskOf(pinnedTo(chosen), unassigned, pinnedTo(other));
+      expect(await shown(uuid)).toMatchObject({ resolvedTarget: { host: "host", cwd: "/other" } });
+    });
+
+    it("shows the fixed folder without an idea that is pinned to that agent", async () => {
+      await showsFixedFolder(await create("task"));
+      for (const idea of [unassigned, plain(), pinnedTo(siblings)]) await showsFixedFolder(await taskOf(idea));
+    });
+
+    it("leaves the choice to the user when no fixed folder is saved", async () => {
+      await db.projectAgentCwdPreference.deleteMany({ where: { projectUuid } });
+      const answer = await shown(await taskOf(pinnedTo(other)));
+      expect(answer).toMatchObject({ canPin: true, resolvedTarget: { source: "unconfigured", cwd: null } });
+      expect(answer).not.toHaveProperty("followedIdea");
+    });
+
+    it("shows nothing to a user who may not manage the agent", async () => {
+      await fixFolder(member);
+      state.auth = member;
+      expect(await shown(await taskOf(pinnedTo(other)))).toEqual({ canPin: false, instances: [], resolvedTarget: null });
+    });
+
+    it("says nothing about an idea in a project the user can't open, or a task there", async () => {
+      const hidden = await db.project.create({
+        data: { companyUuid, name: "hidden project", visibility: "private", createdByUuid: member.actorUuid },
+      });
+      const secret = await db.idea.create({
+        data: { companyUuid, projectUuid: hidden.uuid, title: "secret idea", createdByUuid: member.actorUuid, ...pinnedTo(other), status: "elaborating" },
+      });
+      const answer = await shown(await create("task", unassigned, { ideaUuid: secret.uuid }));
+      expect(answer).toMatchObject({ canPin: true, resolvedTarget: { cwd: "/other" }, followedIdea: { link: null } });
+      for (const detail of [secret.uuid, secret.title, hidden.uuid]) expect(JSON.stringify(answer)).not.toContain(detail);
+
+      const task = await db.task.create({
+        data: { companyUuid, projectUuid: hidden.uuid, title: "secret task", createdByUuid: member.actorUuid, ideaUuid: secret.uuid },
+      });
+      expect(await shown(task.uuid)).toEqual({ canPin: false, instances: [], resolvedTarget: null });
+    });
   });
 });
 

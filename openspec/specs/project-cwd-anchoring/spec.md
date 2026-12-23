@@ -60,10 +60,11 @@ stage-advance, Yolo, wake, and continuation entry points inherit that immutable 
 through the shared resolution chain. They MUST NOT reopen an instance/cwd picker or re-read
 a mutable project preference to replace the established anchor.
 
-For a Task whose own Idea or root Idea is anchored to the same Agent, the REST claim route,
-`chorus_pm_assign_task` and the non-waking re-pin action SHALL NOT apply the fixed cwd. An instance
-that is sent there remains an override for that Task. The task assign dialog shows the fixed cwd
-and SHALL persist what it shows.
+For a Task whose own Idea or root Idea is anchored to the same Agent, the task assign dialog, the REST
+claim route, `chorus_pm_assign_task` and the non-waking re-pin action SHALL NOT apply the fixed cwd. An
+instance that is sent there remains an override for that Task. When a fixed cwd is saved, the dialog
+SHALL show that Idea's folder read-only instead of the fixed cwd or a picker; the root Idea's folder
+wins when both Ideas are anchored to the Agent. Without a saved fixed cwd the dialog keeps its picker.
 
 #### Scenario: Start Development inherits the root anchor
 - **WHEN** Start Development is invoked for an Idea anchored to a fixed host and cwd
@@ -75,9 +76,16 @@ and SHALL persist what it shows.
 
 #### Scenario: A Task of an anchored Idea is assigned after the preference changed
 - **GIVEN** an Idea anchored to an Agent in one folder, and a fixed cwd for that Agent saved later for another folder
-- **WHEN** a Task of that Idea is assigned to that Agent through the REST claim route or `chorus_pm_assign_task` without an instance id
+- **WHEN** a Task of that Idea is assigned to that Agent through the task assign dialog, the REST claim route or `chorus_pm_assign_task` without an instance id
 - **THEN** the Task MUST be stored without a pin of its own
 - **AND** its wake MUST inherit the host and cwd of a root Idea, or follow the online session of an Idea below the root
+
+#### Scenario: The task assign dialog shows the anchored Idea's folder
+- **GIVEN** a Task whose own Idea or root Idea is anchored to the selected Agent, and a saved fixed cwd for that Agent
+- **WHEN** a user who may manage the Agent selects it in the task assign dialog
+- **THEN** the dialog MUST show the Idea's host, cwd and state, and say that they come from the Idea
+- **AND** it MUST name and link the Idea only when the user can open the Idea's project
+- **AND** a user who may not manage the Agent MUST see no folder
 
 #### Scenario: Preference changes after anchoring
 - **WHEN** a user replaces or clears the project preference after an Idea was anchored
@@ -126,8 +134,8 @@ project preference changes.
 Every project workflow surface that would otherwise ask for an Agent instance or cwd SHALL
 hide that picker when a fixed target exists. Assignment and stage-entry surfaces other
 than the Proposal header MUST display a read-only anchor summary and a route to manage the
-preference in Project Settings. The Proposal header MUST suppress its redundant read-only
-anchor card while retaining fixed-target execution behavior.
+preference in Project Settings, except where the task assign dialog shows an anchored Idea's
+folder. The Proposal header MUST suppress its redundant read-only anchor card while retaining fixed-target execution behavior.
 
 #### Scenario: Fixed target is ready
 - **WHEN** a fixed Agent target is available on an assignment or stage-entry surface other than the Proposal header
