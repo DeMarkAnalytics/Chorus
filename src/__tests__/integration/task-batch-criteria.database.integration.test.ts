@@ -11,8 +11,14 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.au
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { markCriteriaAction, selfCheckCriteriaAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/criteria-actions";
-import { createTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
-import { MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
+import { createTaskAction, updateTaskFieldsAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import {
+  MAX_CRITERIA_PER_CREATE,
+  MAX_CRITERIA_PER_WRITE,
+  MAX_CRITERION_DESCRIPTION_LENGTH,
+  MAX_CRITERION_EVIDENCE_LENGTH,
+  MAX_TASKS_PER_CREATE,
+} from "@/lib/acceptance-criteria";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
@@ -42,7 +48,7 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
   });
   afterAll(async () => {
     const where = { companyUuid: world.companyUuid };
-    for (const table of ["referenceArtifact", "activity", "task", "projectMember", "project", "designPluginConfig", "agent", "user"] as const) {
+    for (const table of ["referenceArtifact", "activity", "task", "proposal", "idea", "projectMember", "project", "designPluginConfig", "agent", "user"] as const) {
       await (db[table] as typeof db.task).deleteMany({ where });
     }
     await db.company.deleteMany({ where: { uuid: world.companyUuid } });
@@ -149,6 +155,128 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
     expect(await savedTasks()).toEqual([]);
   });
 
+  describe("size limits when tasks are created", () => {
+    const longest = "d".repeat(MAX_CRITERION_DESCRIPTION_LENGTH);
+    const criteria = (count: number, description = "works") => Array.from({ length: count }, () => ({ description }));
+    const tasks = (...criteriaCounts: number[]) => criteriaCounts.map((count, index) => ({ title: `Task ${index}`, acceptanceCriteriaItems: criteria(count) }));
+    const create = (list: { title: string; acceptanceCriteriaItems: { description: string }[] }[]) =>
+      tools.call("chorus_create_tasks", { projectUuid: world.projectUuid, tasks: list });
+    const ones = (count: number) => Array.from({ length: count }, () => 1);
+
+    it.each([
+      ["without a proposal", async () => undefined],
+      ["linked to a proposal", async () => world.newProposal([await world.newIdea()], { status: "approved" })],
+    ])("saves a call that is at every limit at once, %s", async (_label, newProposal) => {
+      // 50 tasks and 500 criteria: two tasks with 200 each, and every description at its longest.
+      const counts = [MAX_CRITERIA_PER_WRITE, MAX_CRITERIA_PER_WRITE, 53, ...ones(MAX_TASKS_PER_CREATE - 3)];
+      expect(counts.reduce((total, count) => total + count, 0)).toBe(MAX_CRITERIA_PER_CREATE);
+      const proposalUuid = await newProposal();
+
+      const { isError } = await tools.call("chorus_create_tasks", {
+        projectUuid: world.projectUuid, ...(proposalUuid && { proposalUuid }),
+        // The spaces around a description are not part of its length.
+        tasks: counts.map((count, index) => ({ title: `Task ${index}`, acceptanceCriteriaItems: criteria(count, ` ${longest}\n`) })),
+      });
+
+      expect(isError).toBe(false);
+      const saved = await db.task.findMany({ where: { companyUuid: world.companyUuid }, select: { _count: { select: { acceptanceCriteriaItems: true } } } });
+      expect(saved.map((task) => task._count.acceptanceCriteriaItems).sort((a, b) => b - a)).toEqual(counts);
+      const [{ shortest }] = await db.$queryRaw<{ shortest: number }[]>`SELECT min(length(c."description"))::int AS shortest
+        FROM "AcceptanceCriterion" c JOIN "Task" t ON t."uuid" = c."taskUuid" WHERE t."companyUuid" = ${world.companyUuid}`;
+      expect(shortest).toBe(MAX_CRITERION_DESCRIPTION_LENGTH);
+    }, 30_000);
+
+    it.each([
+      ["one task more than the limit", () => tasks(...ones(MAX_TASKS_PER_CREATE + 1)), /too_big/],
+      ["a task with one criterion more than the limit", () => tasks(MAX_CRITERIA_PER_WRITE + 1), /too_big/],
+      ["one criterion more than the limit for the call", () => tasks(MAX_CRITERIA_PER_WRITE, MAX_CRITERIA_PER_WRITE, 101), "Create at most 500 acceptance criteria in one call."],
+      ["a description one character over the limit", () => [{ title: "Task", acceptanceCriteriaItems: criteria(1, `${longest}d`) }], /too_big/],
+    ])("refuses a call with %s and saves none of it", async (_label, list, refusal) => {
+      await expect(create(list())).rejects.toThrow(refusal);
+      expect(await savedTasks()).toEqual([]);
+    });
+
+    it("the New task form saves a task with 200 criteria of the longest description, and refuses one over either limit", async () => {
+      const form = (items: { description: string }[]) => createTaskAction({ projectUuid: world.projectUuid, title: "From the form", acceptanceCriteriaItems: items });
+
+      expect(await form(criteria(MAX_CRITERIA_PER_WRITE + 1))).toEqual({ success: false, error: "A task can be created with at most 200 acceptance criteria." });
+      expect(await form(criteria(1, `${longest}d`))).toEqual({ success: false, error: "An acceptance criterion's description can be at most 10000 characters." });
+      expect(await savedTasks()).toEqual([]);
+
+      expect(await form(criteria(MAX_CRITERIA_PER_WRITE, longest))).toMatchObject({ success: true });
+      const [saved] = await savedTasks();
+      expect(saved.acceptanceCriteriaItems).toHaveLength(MAX_CRITERIA_PER_WRITE);
+      expect(saved.acceptanceCriteriaItems.every((item) => item.description === longest)).toBe(true);
+    }, 30_000);
+  });
+
+  describe("description length when a task's criteria are replaced", () => {
+    const longest = "d".repeat(MAX_CRITERION_DESCRIPTION_LENGTH);
+    const stored = "s".repeat(MAX_CRITERION_DESCRIPTION_LENGTH * 2);
+    let task: string;
+
+    beforeEach(async () => {
+      // The longer description was saved before the limit existed.
+      const created = await db.task.create({
+        data: {
+          companyUuid: world.companyUuid, projectUuid: world.projectUuid, title: "Before", createdByUuid: world.person.actorUuid,
+          acceptanceCriteriaItems: { create: [{ description: stored, sortOrder: 0 }, { description: "short", sortOrder: 1 }] },
+        },
+      });
+      task = created.uuid;
+    });
+
+    const saved = async () => {
+      const row = await db.task.findUniqueOrThrow({
+        where: { uuid: task },
+        select: { title: true, acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" }, select: { description: true } } },
+      });
+      return { title: row.title, descriptions: row.acceptanceCriteriaItems.map((item) => item.description) };
+    };
+    const writers: [string, (items: { description: string }[]) => Promise<{ refused: boolean; message: string | undefined }>][] = [
+      ["chorus_update_task", async (items) => {
+        const { isError, text } = await tools.call("chorus_update_task", { taskUuid: task, title: "After", acceptanceCriteriaItems: items });
+        return { refused: isError, message: isError ? text : undefined };
+      }],
+      ["the task form", async (items) => {
+        const result = await updateTaskFieldsAction({ taskUuid: task, projectUuid: world.projectUuid, title: "After", acceptanceCriteriaItems: items });
+        return { refused: !result.success, message: "error" in result ? result.error : undefined };
+      }],
+    ];
+
+    it.each(writers)("%s saves a description at the limit", async (_label, write) => {
+      expect(await write([{ description: longest }])).toEqual({ refused: false, message: undefined });
+      expect(await saved()).toEqual({ title: "After", descriptions: [longest] });
+    });
+
+    it.each(writers)("%s refuses a new description over the limit and changes nothing", async (_label, write) => {
+      const refusal = { refused: true, message: "An acceptance criterion's description can be at most 10000 characters." };
+
+      expect(await write([{ description: `${longest}d` }])).toEqual(refusal);
+      // The stored description with one character added is a new description.
+      expect(await write([{ description: `${stored}s` }, { description: "short" }])).toEqual(refusal);
+      // The task stores it once, so a second copy is new as well.
+      expect(await write([{ description: stored }, { description: stored }])).toEqual(refusal);
+
+      expect(await saved()).toEqual({ title: "Before", descriptions: [stored, "short"] });
+    });
+
+    it("the task form saves no field when the set has no description or one criterion too many", async () => {
+      const [, form] = writers[1];
+
+      expect(await form([{ description: "  " }])).toEqual({ refused: true, message: "At least one acceptance criterion with a non-empty description is required." });
+      expect(await form(Array.from({ length: MAX_CRITERIA_PER_WRITE + 1 }, () => ({ description: "works" }))))
+        .toEqual({ refused: true, message: "Send at most 200 acceptance criteria in one call." });
+
+      expect(await saved()).toEqual({ title: "Before", descriptions: [stored, "short"] });
+    });
+
+    it.each(writers)("%s saves a longer description that is already stored and is sent back unchanged", async (_label, write) => {
+      expect(await write([{ description: "new first" }, { description: stored }])).toEqual({ refused: false, message: undefined });
+      expect(await saved()).toEqual({ title: "After", descriptions: ["new first", stored] });
+    });
+  });
+
   describe("criteria evidence", () => {
     const atLimit = "e".repeat(MAX_CRITERION_EVIDENCE_LENGTH);
     const tooLong = `${atLimit}e`;
@@ -200,7 +328,7 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
       expect(await stored()).toEqual({ devStatus: "pending", devEvidence: null, status: "pending", evidence: null });
     }, 5_000);
 
-    // The panel's actions pass their arguments on as they arrive, so a value that is not text must be refused as well.
+    // The service checks types as well as length.
     it.each([
       ["a self-check", (evidence: string) => selfCheckCriteriaAction(task, [{ uuid: criterion, devStatus: "passed", devEvidence: evidence }])],
       ["a mark", (evidence: string) => markCriteriaAction(task, [{ uuid: criterion, status: "passed", evidence }])],

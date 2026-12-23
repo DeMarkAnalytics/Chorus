@@ -27,8 +27,20 @@ export interface NormalizedAcceptanceCriteriaItem {
 export const ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE =
   "At least one acceptance criterion with a non-empty description is required.";
 
-/** Most criteria one call may mark or replace; it bounds how long the call holds its locks. */
+/**
+ * Most criteria `createTaskBatch` gives one task, and most that one call may mark or replace;
+ * it bounds how long the call holds its locks.
+ */
 export const MAX_CRITERIA_PER_WRITE = 200;
+
+/** Most tasks one create call may hold. A create call saves its tasks and criteria in one transaction. */
+export const MAX_TASKS_PER_CREATE = 50;
+
+/** Most criteria one create call may hold, over all its tasks. */
+export const MAX_CRITERIA_PER_CREATE = 500;
+
+/** Longest description `createTaskBatch` or a replacement may give a criterion. A replacement may send back a longer one the task already stores. */
+export const MAX_CRITERION_DESCRIPTION_LENGTH = 10_000;
 
 /** Longest evidence one criterion may be given in a self-check or a mark. Evidence stored before the limit is left as it is. */
 export const MAX_CRITERION_EVIDENCE_LENGTH = 10_000;

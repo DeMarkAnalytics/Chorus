@@ -1046,13 +1046,15 @@ Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and d
 
 > **Acceptance criteria are required.** Every task must include `acceptanceCriteriaItems` with at least one item whose `description` is non-blank. If any task in the batch fails this check, the entire call is rejected and **no** task is created (all-or-nothing). The tasks and their criteria are saved in one transaction, so a task is never saved without its criteria.
 
+> **Limits.** One call takes at most 50 tasks and 500 acceptance criteria in total. One task takes at most 200 criteria, and one criterion description at most 10,000 characters. A call over a limit is rejected and no task is created. The tool counts the items of a task as they are sent, blank ones included; the total counts the criteria that have a description, and a description is measured without the spaces around it. Proposal task drafts and proposal approval are not limited this way.
+
 **Input**:
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | projectUuid | string | Yes | Project UUID |
 | proposalUuid | string | No | Associated Proposal UUID (omit for Quick Task mode) |
 | ideaUuid | string | No | Quick Task mode only: link every task in the batch to this Idea. The Idea must be in the same project and must not be a theme (`isContainer`). Rejected when combined with `proposalUuid`; an invalid link rejects the whole call (no task is created). |
-| tasks | array | Yes | Task list |
+| tasks | array | Yes | Task list (at most 50 tasks) |
 
 **tasks array item fields**:
 | Field | Type | Required | Description |
@@ -1987,7 +1989,7 @@ Three distinct edit modes can be combined in a single call:
 | storyPoints | number | No | New effort estimate (agent hours) |
 | isDeploy | boolean | No | Set or clear the deployment flag. Omit to leave it unchanged. |
 | ideaUuid | string \| null | No | Quick Tasks only: link the task to an Idea (same project, not a theme), change the link, or pass `null` to clear it. Omit to leave unchanged. Rejected on proposal tasks. |
-| acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). At most 200 items. |
+| acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). At most 200 items; a `description` at most 10,000 characters, except a longer one the task already has, sent back unchanged (as often as the task has it). The criteria are checked before any other field of the call is saved. |
 | addDependsOn | string[] | No | Task UUIDs to add as dependencies (incremental) |
 | removeDependsOn | string[] | No | Task UUIDs to remove from dependencies (incremental) |
 | status | enum | No | New status: in_progress, to_verify (assignee only) |

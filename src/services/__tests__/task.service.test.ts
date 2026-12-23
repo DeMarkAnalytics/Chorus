@@ -119,6 +119,7 @@ import {
   listTasks,
   getTask,
   createTask,
+  createTaskBatch,
   claimTask,
   releaseTask,
   deleteTask,
@@ -129,6 +130,7 @@ import {
   listAcceptanceCriteriaStatus,
   createAcceptanceCriteria,
   replaceAcceptanceCriteria,
+  assertReplacementCriteria,
   AssigneeAccessError,
   assertValidTaskIdeaLink,
   getUnblockedTasks,
@@ -1143,6 +1145,118 @@ describe("replaceAcceptanceCriteria", () => {
   });
 });
 
+// ---------- size limits when tasks are created ----------
+
+describe("createTaskBatch size limits", () => {
+  const task = (criteria: number, description = "works") => ({
+    companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, title: "Task", createdByUuid: "u1",
+    acceptanceCriteriaItems: Array.from({ length: criteria }, () => ({ description })),
+  });
+
+  it.each([
+    ["51 tasks", Array.from({ length: 51 }, () => task(1)), "Create at most 50 tasks in one call."],
+    ["a task with 201 criteria", [task(201)], "A task can be created with at most 200 acceptance criteria."],
+    ["501 criteria in total", [task(200), task(200), task(101)], "Create at most 500 acceptance criteria in one call."],
+    ["a description of 10,001 characters", [task(2), task(1, "d".repeat(10_001))], "An acceptance criterion's description can be at most 10000 characters."],
+  ])("refuses %s before the transaction opens", async (_label, inputs, message) => {
+    await expect(createTaskBatch(inputs)).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message });
+
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockPrisma.task.create).not.toHaveBeenCalled();
+  });
+
+  it("does not count rows with a blank description", async () => {
+    const blank = { description: "  " };
+    const inputs = [{ ...task(200), acceptanceCriteriaItems: [...task(200).acceptanceCriteriaItems, blank] }];
+    mockPrisma.$transaction.mockResolvedValueOnce([]);
+
+    await expect(createTaskBatch(inputs)).resolves.toEqual([]);
+  });
+});
+
+// ---------- description length when criteria are replaced ----------
+
+describe("replaceAcceptanceCriteria description length", () => {
+  const stored = "s".repeat(20_000);
+  const storedRead = { where: { taskUuid: TASK_UUID, task: { companyUuid: COMPANY_UUID } }, select: { description: true } };
+
+  it("saves a description of 10,000 characters without reading the stored ones first", async () => {
+    mockPrisma.task.findFirst.mockResolvedValue(rawTask());
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([]);
+
+    await replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ description: "d".repeat(10_000) }]);
+
+    expect(mockPrisma.acceptanceCriterion.findMany).not.toHaveBeenCalledWith(storedRead);
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a new description", "d".repeat(10_001)],
+    ["a stored description that was changed", `${stored}s`],
+  ])("refuses %s over 10,000 characters before it locks anything", async (_label, description) => {
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([{ description: stored }]);
+
+    await expect(replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ description: "short" }, { description }]))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message: "An acceptance criterion's description can be at most 10000 characters." });
+
+    expect(mockPrisma.acceptanceCriterion.findMany).toHaveBeenCalledWith(storedRead);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("allows a stored longer description as often as the task stores it", async () => {
+    const twice = [{ description: stored }, { description: stored }];
+    mockPrisma.task.findFirst.mockResolvedValue(rawTask());
+
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValueOnce([{ description: stored }]);
+    await expect(replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, twice)).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([{ description: stored }, { description: stored }]);
+    await replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, twice);
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  // Callers that save other fields in the same request run this check first.
+  it.each([
+    ["a set without a description", [{ description: "  " }], "At least one acceptance criterion with a non-empty description is required."],
+    ["201 criteria", Array.from({ length: 201 }, () => ({ description: "works" })), "Send at most 200 acceptance criteria in one call."],
+  ])("the up-front check refuses %s without a read", async (_label, items, message) => {
+    await expect(assertReplacementCriteria(COMPANY_UUID, TASK_UUID, items)).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message });
+    expect(mockPrisma.acceptanceCriterion.findMany).not.toHaveBeenCalled();
+  });
+
+  it("the up-front check returns the normalized set", async () => {
+    expect(await assertReplacementCriteria(COMPANY_UUID, TASK_UUID, [{ description: " works " }, { description: " " }]))
+      .toEqual([{ description: "works", required: true }]);
+  });
+
+  it("refuses more than 200 criteria before it reads or locks anything", async () => {
+    const items = Array.from({ length: 201 }, () => ({ description: "works" }));
+
+    await expect(replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, items))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message: "Send at most 200 acceptance criteria in one call." });
+
+    expect(mockPrisma.acceptanceCriterion.findMany).not.toHaveBeenCalled();
+    expect(mockPrisma.task.findFirst).not.toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("saves a longer description that the task already stores, also when it is stored with spaces around it", async () => {
+    mockPrisma.task.findFirst.mockResolvedValue(rawTask());
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([{ description: ` ${stored} ` }]);
+
+    await replaceAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ description: stored }, { description: "new" }]);
+
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({ description: stored, sortOrder: 0 }),
+        expect.objectContaining({ description: "new", sortOrder: 1 }),
+      ],
+    });
+  });
+});
+
 // ---------- criteria evidence length ----------
 
 describe("criteria evidence length", () => {
@@ -1159,7 +1273,7 @@ describe("criteria evidence length", () => {
     expect(mockPrisma.acceptanceCriterion.update).not.toHaveBeenCalled();
   });
 
-  // Server actions pass their arguments on unparsed, so the service checks the types too.
+  // The service checks types as well as length.
   it.each([
     ["evidence that is not text", { status: "passed", evidence: { set: "short" } }, { devStatus: "passed", devEvidence: { set: "short" } }],
     ["a result other than passed or failed", { status: "p".repeat(50) }, { devStatus: { set: "passed" } }],

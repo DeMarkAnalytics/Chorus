@@ -54,7 +54,10 @@ import { getAgentPlanLimitsForCaller } from "@/services/plan-limit.service";
 import { ApiError } from "@/lib/api-handler";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
+  MAX_CRITERIA_PER_CREATE,
   MAX_CRITERIA_PER_WRITE,
+  MAX_CRITERION_DESCRIPTION_LENGTH,
+  MAX_TASKS_PER_CREATE,
   hasNonEmptyAcceptanceCriteria,
 } from "@/lib/acceptance-criteria";
 
@@ -1393,9 +1396,9 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           isDeploy: z.boolean().optional().describe("Mark the task as a deployment"),
           isDesign: z.boolean().optional().describe("Mark the task as the design work of its proposal, so working on it does not start development of the idea. Requires proposalUuid; cannot be changed later."),
           acceptanceCriteriaItems: zArray(z.object({
-            description: z.string().describe("Criterion description"),
+            description: z.string().trim().max(MAX_CRITERION_DESCRIPTION_LENGTH).describe(`Criterion description (at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters)`),
             required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
-          })).optional().describe("Structured acceptance criteria items — REQUIRED: at least one item with a non-blank description per task"),
+          }), MAX_CRITERIA_PER_WRITE).optional().describe(`Structured acceptance criteria items — REQUIRED: at least one item with a non-blank description per task, at most ${MAX_CRITERIA_PER_WRITE} per task`),
           draftUuid: z.string().optional().describe("Temporary UUID for intra-batch dependsOnDraftUuids references"),
           dependsOnDraftUuids: zArray(z.string()).optional().describe("Dependent draftUuid list within this batch"),
           dependsOnTaskUuids: zArray(z.string()).optional().describe("Dependent existing Task UUID list"),
@@ -1403,7 +1406,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           // A per-task ideaUuid would otherwise be stripped silently by zod, leaving
           // the task unlinked. Reject it and point to the top-level field instead.
           ideaUuid: z.never({ error: PER_TASK_IDEA_UUID_ERROR }).optional().describe("Not supported per task — set the top-level ideaUuid to link the whole batch to an Idea"),
-        })).describe("Task list"),
+        }), MAX_TASKS_PER_CREATE).describe(`Task list (at most ${MAX_TASKS_PER_CREATE} tasks and ${MAX_CRITERIA_PER_CREATE} acceptance criteria in total)`),
       }),
     },
     async ({ projectUuid, proposalUuid, ideaUuid, tasks }) => {
@@ -1574,7 +1577,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         storyPoints: z.number().optional().describe("New effort estimate (agent hours)"),
         isDeploy: z.boolean().optional().describe("Mark or unmark the task as a deployment"),
         acceptanceCriteriaItems: zArray(z.object({
-          description: z.string().describe("Criterion description"),
+          description: z.string().describe(`Criterion description (at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters, unless it repeats a longer description the task already has)`),
           required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
         }), MAX_CRITERIA_PER_WRITE).optional().describe("Replace the task's acceptance criteria with this non-empty set. Omit to leave AC unchanged; cannot be used to clear AC (empty/all-blank is rejected). Replacing discards any prior dev/admin verification marks on the old criteria."),
         addDependsOn: zArray(z.string()).optional().describe("Task UUIDs to add as dependencies (incremental)"),
@@ -1596,6 +1599,14 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           content: [{ type: "text", text: ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE }],
           isError: true,
         };
+      }
+      if (acceptanceCriteriaItems !== undefined) {
+        try {
+          await taskService.assertReplacementCriteria(auth.companyUuid, task.uuid, acceptanceCriteriaItems);
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          return { content: [{ type: "text", text: error.message }], isError: true };
+        }
       }
 
       // Status update requires assignee check. The shared helper also passes an

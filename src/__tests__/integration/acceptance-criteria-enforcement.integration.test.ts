@@ -72,6 +72,7 @@ const mockTaskService = vi.hoisted(() => ({
   removeTaskDependency: vi.fn(),
   createTasksFromProposal: vi.fn(),
   replaceAcceptanceCriteria: vi.fn(),
+  assertReplacementCriteria: vi.fn(),
 }));
 
 const mockProjectService = vi.hoisted(() => ({
