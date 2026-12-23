@@ -475,6 +475,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
               idPrefix={`${formId}-builder`}
               preset={view.mode === "custom" ? "custom" : view.preset}
               model={view.model}
+              selectsDisabled={saving || !builderUsable}
               onChange={updateFromBuilder}
             />
           </fieldset>

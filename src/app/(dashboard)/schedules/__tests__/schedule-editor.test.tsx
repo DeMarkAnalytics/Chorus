@@ -246,6 +246,33 @@ describe("ScheduleEditor tabs", () => {
     expect(scroller.scrollTop).toBe(0);
   });
 
+  it("moves between tabs with the arrow keys", async () => {
+    const { dialog } = renderEditor(existing);
+    tab(dialog, "overview").focus();
+    for (const [key, name] of [["ArrowRight", "calendar"], ["ArrowRight", "cron"], ["ArrowLeft", "calendar"]] as const) {
+      fireEvent.keyDown(document.activeElement!, { key });
+      await waitFor(() => expect(tab(dialog, name)).toHaveFocus());
+      expect(tab(dialog, name)).toHaveAttribute("aria-selected", "true");
+    }
+  });
+
+  it("keeps one-time jobs on a single page, with no message for an empty time zone", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+        <ScheduleEditor open onOpenChange={vi.fn()} onCloseAutoFocus={vi.fn()} schedule={null} projects={[project]}
+          atJob={{ job: null, save: vi.fn() }} />
+      </NextIntlClientProvider>,
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByRole("tab")).not.toBeInTheDocument();
+    const zone = dialog.getByLabelText(e.timezone);
+    fireEvent.change(zone, { target: { value: "" } });
+    expect(zone).toHaveAttribute("aria-invalid", "false");
+    expect(dialog.queryByText(e.validation.timezone)).not.toBeInTheDocument();
+    fireEvent.change(zone, { target: { value: "Mars/Olympus" } });
+    expect(dialog.getByText(e.validation.timezone)).toBeVisible();
+  });
+
   it("opens the tab of a field the browser refuses and focuses it", async () => {
     const { dialog, onSave } = renderEditor(existing);
     const points = dialog.getByLabelText(e.storyPoints);
@@ -464,6 +491,21 @@ describe("ScheduleEditor typed cron", () => {
     expect(chip(dialog, "hour", "07")).toBeEnabled();
     expect(chip(dialog, "hour", "07")).toHaveAttribute("aria-pressed", "true");
     expect(dialog.queryByText(e.builderPaused)).not.toBeInTheDocument();
+  });
+
+  // Radix opens a Select on pointerdown, which browsers still send inside a disabled fieldset.
+  it("does not open a Custom dropdown with the mouse while the text is half typed", () => {
+    HTMLElement.prototype.hasPointerCapture ??= () => false;
+    const { dialog } = renderEditor({ ...existing, cron: "0 9 */2 * *" });
+    openTab(dialog, "cron");
+    const mode = builder(dialog).getByRole("combobox", { name: b.fields.hour });
+    const press = () => fireEvent.pointerDown(mode, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    typeCron(dialog, "0 9 */2 *");
+    press();
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    typeCron(dialog, "0 9 */2 * *");
+    press();
+    expect(screen.getAllByRole("option")).toHaveLength(3);
   });
 
   it("keeps the message while a stored 0 9 L * * is edited, until the builder can show the text", () => {

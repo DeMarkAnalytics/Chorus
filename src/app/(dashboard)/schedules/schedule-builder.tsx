@@ -266,10 +266,12 @@ function MinuteGrid({ values, mode, onChange }: {
 interface ScheduleBuilderProps {
   idPrefix: string;
   model: CronModel;
+  /** For the dropdowns only: a disabled fieldset does not stop Radix opening them with the mouse. */
+  selectsDisabled?: boolean;
   onChange: (model: CronModel) => void;
 }
 
-export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderProps) {
+export function ScheduleBuilder({ idPrefix, model, selectsDisabled, onChange }: ScheduleBuilderProps) {
   const t = useTranslations("schedules.builder");
   function setKind(name: CronFieldName, kind: FieldKind) {
     const current = model[name];
@@ -289,7 +291,7 @@ export function ScheduleBuilder({ idPrefix, model, onChange }: ScheduleBuilderPr
           <div key={name} className={`space-y-1.5 ${FIELD_WIDTH[name]}`}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <Label htmlFor={modeId} className={cn("shrink-0 text-xs", !isTimeField(name) && "w-24")}>{t(`fields.${name}`)}</Label>
-              <Select value={field.kind} onValueChange={(value: FieldKind) => setKind(name, value)}>
+              <Select value={field.kind} disabled={selectsDisabled} onValueChange={(value: FieldKind) => setKind(name, value)}>
                 <SelectTrigger id={modeId} className="px-2 text-xs data-[size=sm]:h-7" size="sm">
                   <SelectValue />
                 </SelectTrigger>
@@ -333,10 +335,11 @@ interface PresetScheduleBuilderProps {
   idPrefix: string;
   preset: SchedulePreset;
   model: CronModel;
+  selectsDisabled?: boolean;
   onChange: (next: { preset: SchedulePreset; model: CronModel }) => void;
 }
 
-export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: PresetScheduleBuilderProps) {
+export function PresetScheduleBuilder({ idPrefix, preset, model, selectsDisabled, onChange }: PresetScheduleBuilderProps) {
   const t = useTranslations("schedules.builder");
   const stepField = preset === "hour" ? "minute" : "hour";
 
@@ -354,7 +357,8 @@ export function PresetScheduleBuilder({ idPrefix, preset, model, onChange }: Pre
         ))}
       </ToggleGroup>
       {preset === "custom" ? (
-        <ScheduleBuilder idPrefix={idPrefix} model={model} onChange={(model) => onChange({ preset, model })} />
+        <ScheduleBuilder idPrefix={idPrefix} model={model} selectsDisabled={selectsDisabled}
+          onChange={(model) => onChange({ preset, model })} />
       ) : <div className={FIELDS_ROW}>{FIELDS.map((name) => {
         // switchPreset leaves exactly the hidden fields unrestricted.
         const field = model[name];
