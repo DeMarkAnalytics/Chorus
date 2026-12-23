@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createServer as createTlsServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { cloudChecksum } from "@open-pencil/cloud/client";
-import { oversizedRaster } from "@open-pencil/core/io/formats/raster";
+import { cloudChecksum, splitCloudDocument } from "@open-pencil/cloud/client";
+import { oversizedRaster, withHeadlessExport } from "@open-pencil/core/io/formats/raster";
 import { BUILTIN_IO_FORMATS, IORegistry } from "@open-pencil/core/io";
-import { codeWithinLimit, pngWithinLimit, render, savedTime } from "./render.mjs";
+import { parseFigFile } from "@open-pencil/core/io/formats/fig";
+import { codeWithinLimit, failureOf, pngWithinLimit, render, savedTime } from "./render.mjs";
 
 const MiB = 1024 * 1024;
 const token = "test-token";
@@ -16,20 +19,34 @@ const revisionId = "90b4cc19-099b-4cc9-881f-ff277f953426";
 const workspaceId = "8460f899-6a34-4319-b2ce-21fd38dbfe4b";
 const updatedAt = "2025-01-01T00:00:00Z";
 
-async function fixture(t, { saved = true, storedBytes, storageUrl, hidden = false, failRevision = false } = {}) {
+const twoFrames = [
+  { type: "frame", id: "first", name: "First frame", width: 40, height: 30, fill: "#2255CC" },
+  { type: "frame", id: "second", name: "Second frame", x: 50, width: 30, height: 25, fill: "#CC5522" },
+];
+// A 2 by 2 opaque green PNG.
+const greenImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR42mNkOMHwn4GBgYGJAQoAGqgByyNdKTYAAAAASUVORK5CYII=";
+
+async function fixture(t, {
+  saved = true, storedBytes, storageUrl, hidden = false, failRevision = false, children = twoFrames, prepare, lastModified, apiStatus, corrupt = false,
+} = {}) {
   const io = new IORegistry(BUILTIN_IO_FORMATS);
   const { graph } = await io.readDocument({
     name: "fixture.pen",
-    data: Buffer.from(JSON.stringify({ version: "2.8", children: [
-      { type: "frame", id: "first", name: "First frame", width: 40, height: 30, fill: "#2255CC" },
-      { type: "frame", id: "second", name: "Second frame", x: 50, width: 30, height: 25, fill: "#CC5522" },
-    ] })),
+    data: Buffer.from(JSON.stringify({ version: "2.8", children })),
   });
   if (hidden) {
     for (const id of graph.getPages()[0].childIds) graph.updateNode(id, { visible: false });
   }
-  const { data } = await io.writeDocument("fig", graph, { renderThumbnail: false });
+  prepare?.(graph);
+  const written = await io.writeDocument("fig", graph, { renderThumbnail: false });
+  // Cloud stores a revision's images apart from the file and the renderer puts them back.
+  const { lean, images: stored } = await splitCloudDocument(written.data);
+  const data = corrupt ? Buffer.from("not an OpenPencil file") : lean;
   const checksum = await cloudChecksum(data);
+  const storedImages = await Promise.all(stored.map(async image => ({ ...image, checksum: await cloudChecksum(image.bytes) })));
+  // The layer IDs of the saved file, by layer name.
+  const saved_ = await parseFigFile(written.data.slice().buffer);
+  const ids = Object.fromEntries([...saved_.getAllNodes()].map(node => [node.name, node.id]));
   const requests = [];
   let markImageStarted;
   let markImageClosed;
@@ -46,11 +63,18 @@ async function fixture(t, { saved = true, storedBytes, storageUrl, hidden = fals
       return;
     }
     if (req.url === "/revision") {
+      if (lastModified) res.setHeader("last-modified", lastModified);
       if (!failRevision) return res.end(data);
       void imageStarted.then(() => { res.statusCode = 502; res.end(); });
       return;
     }
+    const storedImage = storedImages.find(image => req.url === `/images/${image.name}`);
+    if (storedImage) return res.end(storedImage.bytes);
     res.setHeader("content-type", "application/json");
+    if (apiStatus) {
+      res.statusCode = apiStatus;
+      return res.end(JSON.stringify({ error: { code: "internal", message: `refused ${req.headers.authorization}` } }));
+    }
     if (req.url === `/api/documents/${documentId}/summary`) return res.end(JSON.stringify({ document }));
     if (!saved) {
       res.statusCode = 404;
@@ -59,7 +83,10 @@ async function fixture(t, { saved = true, storedBytes, storageUrl, hidden = fals
     const images = failRevision ? [{
       name: "image.png", checksum, byteSize: 100,
       download: { url: baseUrl + "/image", method: "GET", headers: {}, expiresAt: updatedAt },
-    }] : [];
+    }] : storedImages.map(image => ({
+      name: image.name, checksum: image.checksum, byteSize: image.bytes.byteLength,
+      download: { url: `${baseUrl}/images/${image.name}`, method: "GET", headers: {}, expiresAt: updatedAt },
+    }));
     return res.end(JSON.stringify({ document: {
       document, revisionId, checksum, byteSize: storedBytes ?? data.byteLength, contentType: "application/octet-stream", images,
       download: { url: storageUrl ?? baseUrl + "/revision", method: "GET", headers: {}, expiresAt: updatedAt },
@@ -73,8 +100,24 @@ async function fixture(t, { saved = true, storedBytes, storageUrl, hidden = fals
     await new Promise(resolve => server.close(resolve));
     await rm(outDir, { force: true, recursive: true });
   });
-  return { input: { baseUrl, token, documentId, outDir }, requests, imageClosed };
+  return { input: { baseUrl, token, documentId, outDir }, requests, imageClosed, ids };
 }
+
+// One pixel of a PNG as [red, green, blue, alpha].
+function pixelAt(png, x, y) {
+  return withHeadlessExport(async (_, canvasKit) => {
+    const image = canvasKit.MakeImageFromEncoded(png);
+    try {
+      return [...image.readPixels(x, y, {
+        alphaType: canvasKit.AlphaType.Unpremul, colorType: canvasKit.ColorType.RGBA_8888, colorSpace: canvasKit.ColorSpace.SRGB, width: 1, height: 1,
+      })];
+    } finally {
+      image.delete();
+    }
+  });
+}
+
+const size = png => [png.readUInt32BE(16), png.readUInt32BE(20)];
 
 test("batches a saved frame and a deleted frame and leaves a missing Last-Modified unknown", async t => {
   const { input, requests } = await fixture(t);
@@ -126,22 +169,199 @@ test("uses the stored file's HTTP date only when valid", () => {
 
 test("retries an oversized PNG at 1x", async () => {
   const scales = [];
-  const png = await pngWithinLimit(async scale => {
+  const image = await pngWithinLimit(async scale => {
     scales.push(scale);
     return Buffer.alloc(scale === 2 ? 5 * MiB + 1 : 32);
   });
   assert.deepEqual(scales, [2, 1]);
-  assert.equal(png.byteLength, 32);
+  assert.equal(image.png.byteLength, 32);
+  assert.equal(image.reduced, undefined);
 });
 
 test("retries at 1x if Core refuses 2x raster dimensions", async () => {
   const smallerPng = Buffer.alloc(32);
-  assert.equal(await pngWithinLimit(async scale => {
+  assert.deepEqual(await pngWithinLimit(async scale => {
     const dimensions = oversizedRaster(4100 * scale, 4100 * scale);
     if (dimensions) throw new RangeError(dimensions);
     return smallerPng;
-  }), smallerPng);
+  }), { png: smallerPng });
   await assert.rejects(pngWithinLimit(async () => { throw new RangeError("unexpected"); }), /unexpected/);
+});
+
+test("draws a design over a 1x limit at the largest reduced size that fits, and says which limit", async () => {
+  // The first page of docs/design.pen.
+  const [width, height] = [14_428, 77_600];
+  const scales = [];
+  const overPixels = await pngWithinLimit(async scale => {
+    scales.push(scale);
+    const dimensions = oversizedRaster(Math.ceil(width * scale), Math.ceil(height * scale));
+    if (dimensions) throw new RangeError(dimensions);
+    return Buffer.alloc(32);
+  }, width * height);
+  assert.equal(scales.length, 3);
+  assert.ok(Math.abs(width * scales[2] * height * scales[2] - 4096 * 4096) < 1);
+  assert.equal(overPixels.reduced, "image_reduced_pixel_limit");
+
+  // A PNG over 5 MiB at 1x and at the first reduced size.
+  const sizes = [];
+  const overBytes = await pngWithinLimit(async scale => {
+    sizes.push(Math.round(5000 * scale));
+    return Buffer.alloc(scale < 0.5 ? 32 : 5 * MiB + 1);
+  }, 5000 * 5000);
+  assert.deepEqual(sizes, [10_000, 5000, 4096, 2048]);
+  assert.equal(overBytes.reduced, "image_reduced_byte_limit");
+
+  assert.equal(await pngWithinLimit(async () => Buffer.alloc(5 * MiB + 1), 5000 * 5000), null);
+});
+
+test("stores a whole-file snapshot of a page over the pixel limit with its tokens and a reduced image", async t => {
+  // 9000 by 9000 pixels at 1x, over the library's 8192 by 8192.
+  const { input } = await fixture(t, { children: [
+    twoFrames[0], { type: "frame", id: "far", name: "Far frame", x: 8970, y: 8970, width: 30, height: 30, fill: "#CC5522" },
+  ] });
+  const reply = await render({ ...input, want: ["image", "tokens"] });
+  assert.equal(reply.ok, true);
+  assert.deepEqual(reply.warnings, ["image_reduced_pixel_limit"]);
+  assert.equal(reply.files.tokens, "tokens.json");
+  assert.ok(JSON.parse(await readFile(join(input.outDir, reply.files.tokens), "utf8")));
+  const png = await readFile(join(input.outDir, reply.files.image));
+  assert.deepEqual(size(png), [4096, 4096]);
+  // The first frame is still in the top left corner, and the far one in the bottom right.
+  assert.deepEqual(await pixelAt(png, 4, 4), [0x22, 0x55, 0xCC, 255]);
+  assert.deepEqual(await pixelAt(png, 4090, 4090), [0xCC, 0x55, 0x22, 255]);
+  assert.equal((await pixelAt(png, 2048, 2048))[3], 0);
+});
+
+test("lists only frames placed on a page or in a section", async t => {
+  const { input } = await fixture(t, {
+    children: [
+      { type: "frame", id: "screen", name: "Screen", width: 40, height: 30, children: [
+        { type: "frame", id: "row", name: "Nested row", width: 20, height: 10, children: [
+          { type: "frame", id: "cell", name: "Nested cell", width: 5, height: 5 },
+        ] },
+      ] },
+      { type: "frame", id: "button", name: "Button component", reusable: true, x: 50, width: 30, height: 25 },
+      { type: "frame", id: "grouped", name: "Screen in a section", x: 100, width: 30, height: 25, children: [
+        { type: "frame", id: "inner", name: "Nested in a sectioned frame", width: 5, height: 5 },
+      ] },
+      { type: "rectangle", id: "shape", name: "Shape", x: 150, width: 10, height: 10 },
+    ],
+    prepare(graph) {
+      const page = graph.getPages()[0];
+      const byName = name => [...graph.getAllNodes()].find(node => node.name === name).id;
+      const outer = graph.createNode("SECTION", page.id, { name: "Outer section", x: 90, width: 200, height: 100 });
+      const section = graph.createNode("SECTION", outer.id, { name: "Section", width: 100, height: 100 });
+      graph.reparentNode(byName("Screen in a section"), section.id);
+    },
+  });
+  const assets = await render({ ...input, want: "assets" });
+  assert.equal(assets.ok, true);
+  assert.deepEqual(assets.assets.map(frame => frame.title), ["Screen", "Screen in a section"]);
+});
+
+test("snapshots a component the way it snapshots a frame", async t => {
+  const { input, ids } = await fixture(t, { children: [
+    twoFrames[0],
+    { type: "frame", id: "button", name: "Button component", reusable: true, x: 50, width: 30, height: 25, fill: "#CC5522" },
+    { type: "rectangle", id: "shape", name: "Shape", x: 100, width: 10, height: 10, fill: "#000000" },
+  ] });
+  const component = await render({ ...input, nodeId: ids["Button component"], want: ["image", "tokens", "code"] });
+  assert.equal(component.ok, true);
+  const png = await readFile(join(input.outDir, component.files.image));
+  assert.deepEqual(size(png), [60, 50]);
+  assert.deepEqual(await pixelAt(png, 30, 25), [0xCC, 0x55, 0x22, 255]);
+  assert.match(await readFile(join(input.outDir, component.files.code), "utf8"), /data-name="Button component"/);
+  // A layer that is neither a frame nor a component still has no snapshot.
+  assert.equal((await render({ ...input, nodeId: ids.Shape, want: ["image"] })).code, "frame_not_found");
+});
+
+test("returns the stored file's Last-Modified time as the save time", async t => {
+  const { input } = await fixture(t, { lastModified: "Wed, 23 Dec 2026 00:11:56 GMT" });
+  const reply = await render({ ...input, want: ["tokens"] });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.savedAt, "2026-12-23T00:11:56.000Z");
+  const batch = await render({ ...input, want: ["tokens"], targets: [{ want: ["tokens"] }] });
+  assert.equal(batch.savedAt, "2026-12-23T00:11:56.000Z");
+});
+
+test("puts a separately stored image back before drawing", async t => {
+  const { input, ids, requests } = await fixture(t, { children: [
+    { type: "frame", id: "photo", name: "Photo", width: 40, height: 30, fill: { type: "image", url: greenImage, mode: "stretch" } },
+  ] });
+  const reply = await render({ ...input, nodeId: ids.Photo, want: ["image"] });
+  assert.equal(reply.ok, true);
+  const stored = requests.filter(([url]) => url.startsWith("/images/"));
+  assert.equal(stored.length, 1);
+  // Storage addresses are signed. The token goes only to the API.
+  assert.deepEqual(requests.filter(([, authorization]) => authorization).map(([url]) => url), [`/api/documents/${documentId}`]);
+  const png = await readFile(join(input.outDir, reply.files.image));
+  assert.deepEqual(size(png), [80, 60]);
+  assert.deepEqual(await pixelAt(png, 40, 30), [0, 200, 0, 255]);
+});
+
+test("draws two frames of one page from one download, each with its own image and code", async t => {
+  const { input, ids, requests } = await fixture(t);
+  const want = ["image", "tokens", "code"];
+  const reply = await render({ ...input, want, targets: [
+    { nodeId: ids["First frame"], want }, { nodeId: ids["Second frame"], want },
+  ] });
+  assert.deepEqual(reply.results.map(item => item.ok), [true, true]);
+  assert.deepEqual(requests.map(([url]) => url), [`/api/documents/${documentId}`, "/revision"]);
+  const [first, second] = await Promise.all(reply.results.map(item => readFile(join(input.outDir, item.files.image))));
+  assert.deepEqual(size(first), [80, 60]);
+  assert.deepEqual(size(second), [60, 50]);
+  assert.deepEqual(await pixelAt(first, 40, 30), [0x22, 0x55, 0xCC, 255]);
+  assert.deepEqual(await pixelAt(second, 30, 25), [0xCC, 0x55, 0x22, 255]);
+  const [firstCode, secondCode] = await Promise.all(reply.results.map(item => readFile(join(input.outDir, item.files.code), "utf8")));
+  assert.match(firstCode, /data-name="First frame"/);
+  assert.match(secondCode, /data-name="Second frame"/);
+  assert.deepEqual(reply.results.map(item => item.files.tokens), ["tokens.json", "tokens.json"]);
+});
+
+test("names why the OpenPencil server could not be read, without the token", async t => {
+  const { input } = await fixture(t, { apiStatus: 500 });
+  const refused = failureOf(await render({ ...input, want: "assets" }).catch(error => error));
+  assert.deepEqual(refused, { ok: false, code: "upstream", message: "OpenPencil could not render the saved document", reason: "api_status", status: 500 });
+
+  const closed = createServer();
+  await new Promise(resolve => closed.listen(0, "127.0.0.1", resolve));
+  const { port } = closed.address();
+  await new Promise(resolve => closed.close(resolve));
+  const unreachable = failureOf(await render({ ...input, baseUrl: `http://127.0.0.1:${port}`, want: "assets" }).catch(error => error));
+  assert.equal(unreachable.reason, "network");
+
+  const unreadable = await fixture(t, { corrupt: true });
+  const corrupt = failureOf(await render({ ...unreadable.input, want: "assets" }).catch(error => error));
+  assert.equal(corrupt.reason, "unreadable_document");
+
+  assert.equal(failureOf(new Error(token)).reason, "unknown");
+  assert.doesNotMatch(JSON.stringify([refused, unreachable, corrupt, failureOf(new Error(token))]), new RegExp(token));
+});
+
+test("reports an untrusted certificate as its own failure", async t => {
+  const wrapped = new TypeError("fetch failed", { cause: Object.assign(new Error(token), { code: "SELF_SIGNED_CERT_IN_CHAIN" }) });
+  const certificate = { ok: false, code: "certificate", message: "Chorus does not trust the OpenPencil server's certificate" };
+  assert.deepEqual(failureOf(wrapped), certificate);
+  assert.deepEqual(failureOf(Object.assign(new Error(token), { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" })), certificate);
+  assert.equal(failureOf(Object.assign(new Error(token), { code: "ECONNRESET" })).reason, "network");
+
+  // A real handshake, when this machine can make a throwaway certificate.
+  const dir = await mkdtemp(join(tmpdir(), "openpencil-render-tls-"));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  try {
+    execFileSync("openssl", [
+      "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+      "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem"),
+    ], { stdio: "ignore" });
+  } catch {
+    t.diagnostic("openssl is not available, so the handshake was not exercised");
+    return;
+  }
+  const server = createTlsServer({ key: await readFile(join(dir, "key.pem")), cert: await readFile(join(dir, "cert.pem")) }, (_, res) => res.end("{}"));
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+  const error = await render({ baseUrl: `https://127.0.0.1:${server.address().port}`, token, documentId, want: "assets" }).catch(value => value);
+  assert.deepEqual(failureOf(error), certificate);
 });
 
 test("omits Tailwind JSX larger than the cap in UTF-8", () => {
@@ -173,6 +393,8 @@ test("checks the operator's storage origin restriction before downloading object
 
 test("aborts a sibling image download when the revision object fails", { timeout: 5_000 }, async t => {
   const { input, imageClosed } = await fixture(t, { failRevision: true });
-  await assert.rejects(render({ ...input, want: "assets" }), /HTTP 502/);
+  const error = await render({ ...input, want: "assets" }).catch(value => value);
+  assert.match(error.message, /HTTP 502/);
+  assert.equal(failureOf(error).reason, "storage");
   await imageClosed;
 });

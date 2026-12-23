@@ -10,9 +10,19 @@ const log = logger.child({ module: "openpencil-render" });
 const MiB = 1024 * 1024;
 const memoryMiB = 1536;
 const maxConcurrent = process.env.OPENPENCIL_RENDER_CONCURRENCY === "1" ? 1 : 2;
-const timeout = () => new DesignProviderError("timeout", "OpenPencil timed out");
-const unavailable = () => new DesignProviderError("unsupported", "The OpenPencil renderer is not installed");
-const failed = () => new DesignProviderError("upstream", "The OpenPencil renderer failed");
+
+// Why the renderer process itself failed. Only these words, an exit code and a signal name are ever logged:
+// the renderer's output and error text can contain the token.
+type ProcessFailure =
+  | "timeout" | "not_installed" | "workspace_failed" | "spawn_failed" | "memory_limit" | "output_limit"
+  | "killed" | "crashed" | "invalid_output" | "invalid_artifacts";
+
+function processFailure(reason: ProcessFailure, detail: { exitCode?: number | null; signal?: NodeJS.Signals | null } = {}) {
+  log.warn({ reason, ...detail }, "OpenPencil renderer failed");
+  if (reason === "timeout") return new DesignProviderError("timeout", "OpenPencil timed out");
+  if (reason === "not_installed") return new DesignProviderError("unsupported", "The OpenPencil renderer is not installed");
+  return new DesignProviderError("upstream", "The OpenPencil renderer failed");
+}
 
 const failureMessages = {
   auth: ["auth", "Check the OpenPencil token and document permissions"],
@@ -20,16 +30,25 @@ const failureMessages = {
   never_saved: ["not_found", "This document has no saved version yet"],
   frame_not_found: ["not_found", "OpenPencil frame not found in the saved document"],
   no_page: ["not_found", "OpenPencil document has no page"],
-  image_unavailable: ["upstream", "OpenPencil image could not be rendered within the 5 MiB limit"],
+  image_unavailable: ["upstream", "OpenPencil could not draw an image of this design"],
   tokens_too_large: ["upstream", "OpenPencil design tokens exceed the 1 MiB limit"],
   document_too_large: ["upstream", "The OpenPencil revision and its images exceed the renderer's 384 MiB download limit"],
   untrusted_storage: ["upstream", "OpenPencil returned a storage address outside the allowed origins or transport"],
   insecure_endpoint: ["unsupported", "OpenPencil rendering requires HTTPS or a literal loopback IP"],
+  certificate: ["upstream", "Chorus does not trust the OpenPencil server's certificate"],
   upstream: ["upstream", "OpenPencil could not render the saved document"],
 } as const satisfies Record<string, readonly [DesignProviderErrorCode, string]>;
 
+// A design that is missing or was never saved is an answer, not a fault.
+const expectedFailures: ReadonlySet<string> = new Set(["not_found", "never_saved", "frame_not_found", "no_page"]);
+
 const failureSchema = z.object({
   ok: z.literal(false), code: z.enum(Object.keys(failureMessages) as (keyof typeof failureMessages)[]),
+  // What went wrong inside an `upstream` failure. An unknown word is dropped, not logged.
+  reason: z.enum([
+    "network", "api_status", "wrong_document", "download", "storage", "unreadable_document", "tokens_failed", "render_failed", "unknown",
+  ]).optional().catch(undefined),
+  status: z.number().int().min(100).max(599).optional().catch(undefined),
 });
 const fileSchema = z.object({
   image: z.string().optional(), tokens: z.literal("tokens.json").optional(), code: z.string().optional(),
@@ -37,7 +56,7 @@ const fileSchema = z.object({
 const snapshotSchema = z.object({
   ok: z.literal(true),
   files: fileSchema,
-  warnings: z.array(z.enum(["code_too_large", "font_substitutions"])).optional(),
+  warnings: z.array(z.enum(["code_too_large", "font_substitutions", "image_reduced_pixel_limit", "image_reduced_byte_limit"])).optional(),
 });
 const sourceSchema = z.object({ revisionId: z.uuid(), savedAt: z.iso.datetime().nullable() });
 const assetSchema = z.object({ nodeId: z.string().max(128).regex(/^\d+:\d+$/), title: z.string().max(240) });
@@ -64,7 +83,7 @@ const state = globalThis as typeof globalThis & { chorusOpenPencilPool?: Pool };
 const pool = state.chorusOpenPencilPool ??= { active: 0, queue: [] };
 
 async function acquireSlot(signal: AbortSignal): Promise<() => void> {
-  if (signal.aborted) throw timeout();
+  if (signal.aborted) throw processFailure("timeout");
   if (pool.active >= maxConcurrent) {
     await new Promise<void>((resolve, reject) => {
       const start = () => {
@@ -73,7 +92,7 @@ async function acquireSlot(signal: AbortSignal): Promise<() => void> {
       };
       const abort = () => {
         pool.queue.splice(pool.queue.indexOf(start), 1);
-        reject(timeout());
+        reject(processFailure("timeout"));
       };
       pool.queue.push(start);
       signal.addEventListener("abort", abort, { once: true });
@@ -89,7 +108,7 @@ async function acquireSlot(signal: AbortSignal): Promise<() => void> {
 }
 
 function invoke(path: string, request: Request, outDir: string, signal: AbortSignal): Promise<unknown> {
-  if (signal.aborted) throw timeout();
+  if (signal.aborted) throw processFailure("timeout");
   return new Promise((resolve, reject) => {
     const extraCa = process.env.NODE_EXTRA_CA_CERTS;
     const child = spawn(process.execPath, [`--max-old-space-size=${memoryMiB}`, path], {
@@ -101,8 +120,7 @@ function invoke(path: string, request: Request, outDir: string, signal: AbortSig
       },
       stdio: ["pipe", "pipe", "ignore"],
     });
-    let crashed = false;
-    let exceededLimit = false;
+    let stopped: ProcessFailure | undefined;
     let size = 0;
     const chunks: Buffer[] = [];
     const kill = () => child.kill("SIGKILL");
@@ -117,7 +135,7 @@ function invoke(path: string, request: Request, outDir: string, signal: AbortSig
         const status = await readFile(`/proc/${child.pid}/status`, "utf8");
         const rssKiB = Number(/^VmRSS:\s+(\d+)/m.exec(status)?.[1]);
         if (rssKiB > memoryMiB * 1024 && child.exitCode === null && child.signalCode === null) {
-          exceededLimit = true;
+          stopped ??= "memory_limit";
           kill();
         }
       } catch {
@@ -128,36 +146,42 @@ function invoke(path: string, request: Request, outDir: string, signal: AbortSig
     }, 100) : undefined;
     watchdog?.unref();
 
-    child.once("error", () => { crashed = true; });
+    let spawned = true;
+    let brokenPipe = false;
+    child.once("error", () => { spawned = false; });
     child.stdout.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > 4 * MiB) {
-        exceededLimit = true;
+        stopped ??= "output_limit";
         kill();
       } else {
         chunks.push(chunk);
       }
     });
-    child.once("close", code => {
+    child.once("close", (exitCode, signalName) => {
       clearInterval(watchdog);
       signal.removeEventListener("abort", kill);
-      if (signal.aborted) return reject(timeout());
-      if (code !== 0 || crashed || exceededLimit) return reject(failed());
+      if (signal.aborted) return reject(processFailure("timeout"));
+      if (!spawned) return reject(processFailure("spawn_failed"));
+      if (stopped) return reject(processFailure(stopped));
+      // A kill that Chorus did not send is usually the kernel's memory killer.
+      if (signalName) return reject(processFailure(signalName === "SIGKILL" ? "killed" : "crashed", { signal: signalName }));
+      if (exitCode !== 0 || brokenPipe) return reject(processFailure("crashed", { exitCode }));
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       } catch {
-        reject(failed());
+        reject(processFailure("invalid_output"));
       }
     });
     // A renderer dying before reading the request closes the pipe. The exit handler reports it.
-    child.stdin.on("error", () => { crashed = true; });
+    child.stdin.on("error", () => { brokenPipe = true; });
     child.stdin.end(JSON.stringify({ ...request, outDir }));
   });
 }
 
 async function startRender(request: Request, signal: AbortSignal) {
   const configuredPath = process.env.OPENPENCIL_RENDER_PATH;
-  if (!configuredPath) throw unavailable();
+  if (!configuredPath) throw processFailure("not_installed");
   const path = absolutePath(configuredPath);
   const release = await acquireSlot(signal);
   let outDir: string | undefined;
@@ -179,7 +203,7 @@ async function startRender(request: Request, signal: AbortSignal) {
       const entry = await open(path, "r");
       await entry.close();
     } catch {
-      throw unavailable();
+      throw processFailure("not_installed");
     }
     outDir = await mkdtemp(join(tmpdir(), "chorus-openpencil-"));
     const data = await invoke(path, request, outDir, signal);
@@ -187,7 +211,7 @@ async function startRender(request: Request, signal: AbortSignal) {
   } catch (error) {
     await dispose();
     if (error instanceof DesignProviderError) throw error;
-    throw failed();
+    throw processFailure("workspace_failed");
   }
 }
 
@@ -199,7 +223,7 @@ async function withRender<T>(
     return await read(workspace.data, workspace.outDir);
   } catch (error) {
     if (error instanceof DesignProviderError) throw error;
-    throw failed();
+    throw processFailure("invalid_artifacts");
   } finally {
     await workspace.dispose();
   }
@@ -207,7 +231,18 @@ async function withRender<T>(
 
 function failureOf(reply: z.infer<typeof failureSchema>): DesignFailure {
   const [code, message] = failureMessages[reply.code];
+  const reason = reply.code === "upstream" && reply.reason ? reply.reason : reply.code;
+  const detail = { reason, ...(reply.status !== undefined && { status: reply.status }) };
+  if (expectedFailures.has(reply.code)) log.info(detail, "OpenPencil had nothing to render");
+  else log.warn(detail, "OpenPencil render failed");
   return { ok: false, code, message };
+}
+
+// The renderer's reply is checked before use. A reply of the wrong shape is never logged or returned.
+function parseReply<T>(schema: z.ZodType<T>, data: unknown): T {
+  const reply = schema.safeParse(data);
+  if (!reply.success) throw processFailure("invalid_output");
+  return reply.data;
 }
 
 function requireSuccess<T extends { ok: true }>(reply: T | z.infer<typeof failureSchema>): T {
@@ -220,7 +255,7 @@ async function readArtifact(dir: string, file: string, max: number) {
   const handle = await open(join(dir, file), "r");
   try {
     const { size } = await handle.stat();
-    if (size > max) throw failed();
+    if (size > max) throw processFailure("invalid_artifacts");
     return await handle.readFile();
   } finally {
     await handle.close();
@@ -232,7 +267,7 @@ async function readSnapshot(
   loadTokens: () => Promise<unknown>,
 ): Promise<SnapshotArtifacts> {
   const { files, warnings } = reply;
-  if (files.image && files.image !== `${index}.png` || files.code && files.code !== `${index}.jsx`) throw failed();
+  if (files.image && files.image !== `${index}.png` || files.code && files.code !== `${index}.jsx`) throw processFailure("invalid_artifacts");
   const artifacts: SnapshotArtifacts = {
     source: { revision: source.revisionId, savedAt: source.savedAt === null ? null : new Date(source.savedAt) },
   };
@@ -241,6 +276,8 @@ async function readSnapshot(
   if (files.code) artifacts.code = { lang: "jsx", text: (await readArtifact(dir, files.code, MiB)).toString("utf8") };
   if (warnings?.includes("code_too_large")) log.info("OpenPencil Tailwind JSX exceeded 1 MiB and was omitted");
   if (warnings?.includes("font_substitutions")) log.info("OpenPencil substituted fonts while rendering a snapshot");
+  if (warnings?.includes("image_reduced_pixel_limit")) log.info("OpenPencil design exceeded the 8192 × 8192 pixel render limit, so its image was stored at a reduced size");
+  if (warnings?.includes("image_reduced_byte_limit")) log.info("OpenPencil image exceeded 5 MiB at full size and was stored at a reduced size");
   return artifacts;
 }
 
@@ -250,7 +287,7 @@ async function readTokens(dir: string) {
 
 export function renderSnapshot(doc: RenderDocument, target: Target, signal: AbortSignal) {
   return withRender({ ...doc, ...target }, signal, async (data, outDir) => {
-    const reply = requireSuccess(singleSchema.parse(data));
+    const reply = requireSuccess(parseReply(singleSchema, data));
     return readSnapshot(reply, outDir, 0, reply, () => readTokens(outDir));
   });
 }
@@ -258,8 +295,8 @@ export function renderSnapshot(doc: RenderDocument, target: Target, signal: Abor
 export async function renderSnapshotBatch(doc: RenderDocument, targets: Target[], signal: AbortSignal): Promise<SnapshotBatch> {
   const { data, outDir, dispose } = await startRender({ ...doc, targets, want: ["image", "tokens", "code"] }, signal);
   try {
-    const reply = requireSuccess(batchSchema.parse(data));
-    if (reply.results.length !== targets.length) throw failed();
+    const reply = requireSuccess(parseReply(batchSchema, data));
+    if (reply.results.length !== targets.length) throw processFailure("invalid_output");
     let tokens: Promise<unknown> | undefined;
     return {
       async read(index) {
@@ -268,7 +305,8 @@ export async function renderSnapshotBatch(doc: RenderDocument, targets: Target[]
         try {
           const artifacts = await readSnapshot(result, outDir, index, reply, () => tokens ??= readTokens(outDir));
           return { ok: true, artifacts };
-        } catch {
+        } catch (error) {
+          if (!(error instanceof DesignProviderError)) processFailure("invalid_artifacts");
           return { ok: false, code: "upstream", message: "OpenPencil snapshot artifacts could not be read" };
         }
       },
@@ -277,10 +315,10 @@ export async function renderSnapshotBatch(doc: RenderDocument, targets: Target[]
   } catch (error) {
     await dispose();
     if (error instanceof DesignProviderError) throw error;
-    throw failed();
+    throw processFailure("invalid_artifacts");
   }
 }
 
 export function renderAssets(doc: RenderDocument, signal: AbortSignal) {
-  return withRender({ ...doc, want: "assets" }, signal, data => requireSuccess(assetsSchema.parse(data)).assets);
+  return withRender({ ...doc, want: "assets" }, signal, data => requireSuccess(parseReply(assetsSchema, data)).assets);
 }

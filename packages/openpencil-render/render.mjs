@@ -17,19 +17,51 @@ const transparentPixel = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=",
   "base64",
 );
+// A page or frame too large to store at 1x is drawn to fit these pixel counts instead.
+const reducedPixels = [4096 * 4096, 2048 * 2048, 1024 * 1024];
 const frameId = /^\d+:\d+$/;
+// A component is drawn and exported the way a frame is.
+const snapshotTypes = new Set(["FRAME", "COMPONENT", "COMPONENT_SET"]);
 const failure = (code, message) => ({ ok: false, code, message });
 const notSaved = () => failure("never_saved", "This document has no saved version yet");
-const upstream = () => failure("upstream", "OpenPencil could not render the saved document");
+// Chorus logs `reason`, so it is always a fixed word and never text from an error.
+const upstream = reason => ({ ...failure("upstream", "OpenPencil could not render the saved document"), reason });
 
-function cloudFailure(error) {
+// Node's X.509 verification codes, and its codes for a connection that could not be made or kept.
+const certificateCode = /CERT|CRL|^UNABLE_TO_|^HOSTNAME_MISMATCH$|^INVALID_(?:CA|PURPOSE)$|^PATH_LENGTH_EXCEEDED$/;
+const networkCode = /^(?:E[A-Z]+|EAI_[A-Z]+|UND_ERR_[A-Z_]+)$/;
+const failedStage = new WeakMap();
+
+// Records which step an error came from without changing the error.
+async function stage(name, run) {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Object && !failedStage.has(error)) failedStage.set(error, name);
+    throw error;
+  }
+}
+
+function transportReason(error) {
+  for (let cause = error, depth = 0; cause instanceof Object && depth < 8; cause = cause.cause, depth++) {
+    if (typeof cause.code !== "string") continue;
+    if (certificateCode.test(cause.code)) return "certificate";
+    if (networkCode.test(cause.code)) return "network";
+  }
+  return undefined;
+}
+
+export function failureOf(error) {
   if (error instanceof CloudAPIError) {
     if (error.status === 401 || error.status === 403) {
       return failure("auth", "Check the OpenPencil token and document permissions");
     }
     if (error.status === 404) return failure("not_found", "OpenPencil resource not found");
+    return { ...upstream("api_status"), ...(Number.isInteger(error.status) && { status: error.status }) };
   }
-  return upstream();
+  const reason = transportReason(error) ?? failedStage.get(error) ?? "unknown";
+  if (reason === "certificate") return failure("certificate", "Chorus does not trust the OpenPencil server's certificate");
+  return upstream(reason);
 }
 
 export function savedTime(header) {
@@ -81,7 +113,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
     if (summary.currentRevisionId === null) return notSaved();
     throw error;
   }
-  if (download.document.id !== documentId) return upstream();
+  if (download.document.id !== documentId) return upstream("wrong_document");
 
   const byteTotal = download.images.reduce((total, image) => total + image.byteSize, download.byteSize);
   if (byteTotal > maxStoredBytes) {
@@ -108,7 +140,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
   const objectAbort = new AbortController();
   let bytes;
   try {
-    bytes = await downloadCloudDocument(download, async (input, init) => {
+    bytes = await stage("storage", () => downloadCloudDocument(download, async (input, init) => {
       // The pinned Cloud storage driver signs GETs in the URL and supplies no request headers.
       const response = await fetch(input, { signal: init.signal, credentials: "omit", redirect: "error" });
       if (!response.ok) {
@@ -117,7 +149,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
       }
       if (input === download.download.url) savedAt = savedTime(response.headers.get("last-modified"));
       return limitBody(response, expectedBytes.get(input) ?? 0);
-    }, { signal: objectAbort.signal });
+    }, { signal: objectAbort.signal }));
   } catch (error) {
     objectAbort.abort();
     throw error;
@@ -125,15 +157,20 @@ async function downloadRevision({ baseUrl, token, documentId }) {
   return { ok: true, bytes, revisionId: download.revisionId, savedAt };
 }
 
-export async function pngWithinLimit(render) {
-  for (const scale of [2, 1]) {
+// `area` is the design's size in square pixels at 1x. `reduced` says which limit the 1x image was over.
+export async function pngWithinLimit(render, area = 0) {
+  const scales = [2, 1, ...reducedPixels.map(pixels => Math.sqrt(pixels / area)).filter(scale => scale < 1)];
+  let reduced;
+  for (const scale of scales) {
     try {
       const png = await render(scale);
-      if (png && png.byteLength <= 5 * MiB) return png;
+      if (png && png.byteLength <= 5 * MiB) return { png, ...(scale < 1 && reduced && { reduced }) };
+      if (png && scale === 1) reduced = "image_reduced_byte_limit";
     } catch (error) {
       if (!(error instanceof RangeError) || !error.message.startsWith(`An image can hold at most ${MAX_RASTER_PIXELS} pixels;`)) {
         throw error;
       }
+      if (scale === 1) reduced = "image_reduced_pixel_limit";
     }
   }
   return null;
@@ -149,7 +186,7 @@ function renderTarget(graph, pages, nodeId) {
     return page && { target: { scope: "page", pageId: page.id }, pageId: page.id, nodeIds: page.childIds };
   }
   const node = graph.getNode(nodeId);
-  if (node?.type !== "FRAME") return undefined;
+  if (!snapshotTypes.has(node?.type)) return undefined;
   const page = graph.closest(nodeId, layer => layer.type === "CANVAS");
   if (!pages.some(candidate => candidate.id === page?.id)) return undefined;
   return { target: { scope: "node", nodeId }, pageId: page.id, nodeIds: [nodeId] };
@@ -172,6 +209,8 @@ function pageRenderer(graph, selections) {
       await renderer.prepareForExport(graph, pageId, [...nodesByPage.get(pageId)]);
       preparedPages.add(pageId);
     }
+    const bounds = exportBounds(graph, nodeIds);
+    const area = bounds ? (bounds.maxX - bounds.minX) * (bounds.maxY - bounds.minY) : 0;
     return pngWithinLimit(scale => withTextInkMeasurer(
       node => renderer.measureTextInk(node),
       () => {
@@ -180,11 +219,10 @@ function pageRenderer(graph, selections) {
         });
         if (png || target.scope === "node") return png;
         // A page can have layers and still have nothing visible to draw.
-        const bounds = exportBounds(graph, nodeIds);
         const size = bounds && rasterSize(bounds, scale);
         return size?.width && size.height ? null : transparentPixel;
       },
-    ));
+    ), area);
   });
 }
 
@@ -197,10 +235,11 @@ async function renderOne(graph, selection, { nodeId, want }, index, outDir, toke
   const files = {};
   const warnings = [];
   if (want.includes("image")) {
-    const png = nodeIds.length ? await imageFor(selection) : transparentPixel;
-    if (!png) return failure("image_unavailable", "OpenPencil image could not be rendered within the 5 MiB limit");
+    const image = nodeIds.length ? await imageFor(selection) : { png: transparentPixel };
+    if (!image) return failure("image_unavailable", "OpenPencil could not draw an image of this design");
+    if (image.reduced) warnings.push(image.reduced);
     files.image = `${index}.png`;
-    await writeFile(join(outDir, files.image), png);
+    await writeFile(join(outDir, files.image), image.png);
     if (!documentFontStatus(graph, nodeIds).faithful) warnings.push("font_substitutions");
   }
   if (want.includes("tokens")) files.tokens = tokens;
@@ -216,27 +255,29 @@ async function renderOne(graph, selection, { nodeId, want }, index, outDir, toke
   return { ok: true, files, warnings };
 }
 
+// Lists the frames placed on a page or in a section. A frame inside another frame is part of that design.
 function listFrames(graph, pages) {
   const assets = [];
   const pending = pages.toReversed();
   while (pending.length) {
     const node = pending.pop();
-    if (node.type === "FRAME" && frameId.test(node.id)) {
-      assets.push({ nodeId: node.id, title: node.name.slice(0, 240) || node.id });
+    if (node.type === "FRAME") {
+      if (frameId.test(node.id)) assets.push({ nodeId: node.id, title: node.name.slice(0, 240) || node.id });
+      continue;
     }
     for (const childId of node.childIds.toReversed()) {
       const child = graph.getNode(childId);
-      if (child) pending.push(child);
+      if (child?.type === "FRAME" || child?.type === "SECTION") pending.push(child);
     }
   }
   return { ok: true, assets };
 }
 
 export async function render(input) {
-  const { bytes, revisionId, savedAt, ...status } = await downloadRevision(input);
+  const { bytes, revisionId, savedAt, ...status } = await stage("download", () => downloadRevision(input));
   if (!status.ok) return status;
 
-  const graph = await parseFigFile(bytes.buffer);
+  const graph = await stage("unreadable_document", () => parseFigFile(bytes.buffer));
   const pages = graph.getPages();
   if (input.want === "assets") return listFrames(graph, pages);
 
@@ -244,7 +285,8 @@ export async function render(input) {
   const requests = input.targets ?? [{ nodeId: input.nodeId, want: input.want }];
   let tokens;
   if (requests.some(({ want }) => want.includes("tokens"))) {
-    const json = JSON.stringify(Object.fromEntries(exportDesignTokens(graph).files.map(file => [file.path, file.content])));
+    const files = await stage("tokens_failed", () => exportDesignTokens(graph).files);
+    const json = JSON.stringify(Object.fromEntries(files.map(file => [file.path, file.content])));
     if (Buffer.byteLength(json) > MiB) return failure("tokens_too_large", "OpenPencil design tokens exceed the 1 MiB limit");
     tokens = "tokens.json";
     await writeFile(join(input.outDir, tokens), json);
@@ -257,7 +299,7 @@ export async function render(input) {
     try {
       results.push(await renderOne(graph, selections[index], request, index, input.outDir, tokens, imageFor));
     } catch {
-      results.push(upstream());
+      results.push(upstream("render_failed"));
     }
   }
   if (input.targets) return { ok: true, revisionId, savedAt, results };
@@ -271,6 +313,6 @@ if (import.meta.main) {
     for await (const chunk of stdin) chunks.push(chunk);
     stdout.write(JSON.stringify(await render(JSON.parse(Buffer.concat(chunks).toString("utf8")))));
   } catch (error) {
-    stdout.write(JSON.stringify(cloudFailure(error)));
+    stdout.write(JSON.stringify(failureOf(error)));
   }
 }
