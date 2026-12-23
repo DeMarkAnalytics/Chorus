@@ -351,6 +351,22 @@ describe("project-Agent fixed cwd resolution", () => {
     );
   });
 
+  it.each([
+    ["resolved", undefined], ["resolved", "another-agent"], ["temporary", undefined], ["temporary", "another-agent"],
+  ])("drops a %s folder whose agent is %s and selects as usual", async (kind, storedAgent) => {
+    mockListConnectionsForAgent.mockResolvedValue([
+      onlineConn({ uuid: "first", host: "host-b", cwd: "/first" }),
+      onlineConn({ uuid: "stored-anchor", host: "host-a", cwd: "/startup" }),
+    ]);
+
+    const result = await createTurnAndResolveTarget(ctx(kind === "resolved"
+      ? { resolvedCwdAgentUuid: storedAgent, resolvedCwdSource: "project_fixed", resolvedCwdHost: "host-a", resolvedRuntimeCwd: "/stored" }
+      : { temporaryAgentUuid: storedAgent, temporaryHost: "host-a", temporaryRuntimeCwd: "/stored" }));
+
+    expect(result.targetConnectionUuid).toBe("first");
+    expect(result.runtimeCwd).toBe("/first");
+  });
+
   it("uses the fixed host/runtime cwd ahead of an inline mention pin", async () => {
     mockListConnectionsForAgent.mockResolvedValue([
       onlineConn({ uuid: "fixed-anchor", host: "fixed-host", cwd: "/startup" }),
