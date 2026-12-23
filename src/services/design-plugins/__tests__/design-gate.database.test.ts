@@ -26,7 +26,9 @@ import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { getProposal, rejectProposal, submitProposal, validateProposal } from "@/services/proposal.service";
-import { moveIdea } from "../../idea.service";
+import { createTranslator } from "next-intl";
+import { deleteIdea, moveIdea } from "../../idea.service";
+import { designCanBeWaived } from "../design-gate.service";
 import { linkDesign, unlinkDesign } from "../link.service";
 import { listDesignerCandidates } from "../project-design.service";
 import { refreshLink } from "../snapshot.service";
@@ -34,7 +36,7 @@ import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World
 import { fakeProvider, resetWorld } from "./design-test-kit";
 
 const FRAME = "https://fake-design.example/frame/f1/edit";
-const DESIGN_ISSUES = ["E-UI-MARK", "E-DESIGN-MISSING", "E-DESIGN-CAPTURE", "I-DESIGN-WAIVED"];
+const DESIGN_ISSUES = ["E-UI-MARK", "E-DESIGN-MISSING", "E-DESIGN-IDEA-DELETED", "E-DESIGN-CAPTURE", "I-DESIGN-WAIVED"];
 
 describe("design submit check, waiver, project setting and UI mark", () => {
   let db: PrismaClient;
@@ -94,6 +96,24 @@ describe("design submit check, waiver, project setting and UI mark", () => {
       fakeProvider().setFailureMode("auth");
       expect(await refreshLink(w.person, frame)).toMatchObject({ ok: false });
       await refused(proposal, "E-DESIGN-CAPTURE");
+    });
+
+    it("names the UI idea that has no frame and counts the others, and names who waived", async () => {
+      const issue = async (proposalUuid: string, id: string) =>
+        (await validateProposal(w.companyUuid, proposalUuid)).issues.find((found) => found.id === id);
+      const one = await w.newProposal([await w.newIdea({ title: "Export", includesUi: true }), await w.newIdea({ includesUi: false })]);
+      expect(await issue(one, "E-DESIGN-MISSING")).toMatchObject({ field: "Export", params: { ideas: "one", more: "0" } });
+
+      const ideas = [await w.newIdea({ title: "Export", includesUi: true }), await w.newIdea({ includesUi: true }), await w.newIdea({ includesUi: true })];
+      const many = await w.newProposal(ideas);
+      expect(await issue(many, "E-DESIGN-MISSING")).toMatchObject({ params: { ideas: "many", more: "2" } });
+
+      as(w.person);
+      await callRoute(waive, { uuid: one }, { reason: "Copy change" });
+      const { name } = await db.user.findUniqueOrThrow({ where: { uuid: w.person.actorUuid } });
+      expect(await issue(one, "I-DESIGN-WAIVED")).toMatchObject({ params: { named: "yes", name } });
+      await db.user.update({ where: { uuid: w.person.actorUuid }, data: { name: null } });
+      expect(await issue(one, "I-DESIGN-WAIVED")).toMatchObject({ params: { named: "no", name: "" } });
     });
 
     it("names every frame that has no image, and only those", async () => {
@@ -267,12 +287,72 @@ describe("design submit check, waiver, project setting and UI mark", () => {
 
       // The other reasons name no idea, so they are still given.
       await db.proposal.update({ where: { uuid: proposal }, data: { inputUuids: [idea, await w.newIdea({ includesUi: true })] } });
-      const { "E-DESIGN-MISSING": missing } = (await import("../../../../messages/en.json")).default.proposalValidation;
+      const t = createTranslator({ locale: "en", messages: (await import("../../../../messages/en.json")).default, namespace: "proposalValidation" });
+      const missing = t("E-DESIGN-MISSING", { ideas: "hidden", more: "0", title: "" });
+      expect(missing).toMatch(/^This proposal includes UI, but no design frame is linked\./);
       as(w.outsider);
       expect(await approveProposalAction(proposal)).toEqual({ success: false, error: missing, designCheckFailed: true });
       as(w.outsider);
       const { body } = await callRoute(approveRoute, { uuid: proposal }, {});
       expect(body.error.details.issues.map((issue: { id: string }) => issue.id)).toEqual(["E-DESIGN-MISSING"]);
+      expect(body.error.details.issues[0]).not.toHaveProperty("field");
+      expect(body.error.details.issues[0].params).toEqual({ ideas: "hidden", more: "0" });
+    });
+
+    describe("an input idea that was deleted", () => {
+      const pendingWithDeletedIdea = async (over: { includesUi?: boolean } = { includesUi: false }) => {
+        const idea = await w.newIdea(over);
+        const proposal = await w.newProposal([idea], { status: "pending" });
+        await deleteIdea(idea);
+        return proposal;
+      };
+
+      it("refuses approval with its own message, in all four languages", async () => {
+        const proposal = await pendingWithDeletedIdea();
+        await refusedEverywhere(proposal, "E-DESIGN-IDEA-DELETED");
+        const shown = new Set<string>();
+        for (const locale of ["en", "zh", "ja", "ko"]) {
+          state.locale = locale;
+          const { default: { proposalValidation: text } } = await import(`../../../../messages/${locale}.json`);
+          expect(await approveAsPerson(proposal)).toEqual({ success: false, error: text["E-DESIGN-IDEA-DELETED"], designCheckFailed: true });
+          shown.add(text["E-DESIGN-IDEA-DELETED"]);
+        }
+        state.locale = "en";
+        expect(shown.size).toBe(4);
+        expect([...shown][0]).toMatch(/input idea was deleted/);
+      });
+
+      it("approves with a captured frame", async () => {
+        const proposal = await pendingWithDeletedIdea();
+        await refreshLink(w.person, await link(proposal, FRAME));
+        await approved(proposal);
+      });
+
+      it("approves with a waiver, which a person can give on the draft", async () => {
+        const idea = await w.newIdea({ includesUi: false });
+        const proposal = await w.newProposal([idea]);
+        const gate = { ...await db.proposal.findUniqueOrThrow({ where: { uuid: proposal } }) };
+        expect(await designCanBeWaived(gate)).toBe(false);
+        await deleteIdea(idea);
+        expect(await designCanBeWaived(gate)).toBe(true);
+        expect(await designIssues(proposal)).toEqual([{ id: "E-DESIGN-IDEA-DELETED", level: "error", field: undefined }]);
+        await expect(submit(proposal)).rejects.toThrow(/input idea of this proposal was deleted/);
+
+        as(w.person);
+        expect((await callRoute(waive, { uuid: proposal }, { reason: "The idea was a duplicate" })).status).toBe(200);
+        expect((await designIssues(proposal)).map((issue) => issue.id)).toEqual(["I-DESIGN-WAIVED"]);
+        await accepted(proposal);
+        await approved(proposal);
+      });
+
+      it("changes nothing while the setting is off", async () => {
+        await db.project.update({ where: { uuid: w.projectUuid }, data: { requireDesign: false } });
+        const proposal = await pendingWithDeletedIdea({ includesUi: true });
+        const gate = await db.proposal.findUniqueOrThrow({ where: { uuid: proposal } });
+        expect(await designCanBeWaived(gate)).toBe(false);
+        expect(await designIssues(proposal)).toEqual([]);
+        await approved(proposal);
+      });
     });
 
     it("approves captured frames, a waived design and an idea marked No", async () => {

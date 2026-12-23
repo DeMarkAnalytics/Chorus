@@ -1172,10 +1172,11 @@
     "E-DEP-CYCLE": "작업 초안에 순환 의존성이 있습니다: {cycle}",
     "W-IMPL": "구현 작업으로 표시된 작업이 없습니다. 제출 전에 기존 작업이 구현을 포함하는지 확인하세요.",
     "I-KIND": "종류(kind)가 지정된 작업이 없어 구현 작업의 포함 여부를 확인할 수 없습니다. 각 작업의 kind를 implementation, verification, docs 또는 other로 설정하세요.",
-    "E-UI-MARK": "아이디어 \"{title}\"에 UI 포함 여부가 표시되지 않았습니다",
-    "E-DESIGN-MISSING": "이 제안에는 UI가 포함되지만 연결된 디자인 프레임이 없습니다",
-    "E-DESIGN-CAPTURE": "디자인 프레임 \"{title}\"에 캡처된 이미지가 없습니다",
-    "I-DESIGN-WAIVED": "이 제안에는 디자인이 필요하지 않다고 결정되었습니다"
+    "E-UI-MARK": "아이디어 \"{title}\"에 UI 포함 여부가 설정되지 않았습니다. 아이디어에서 \"UI 포함\"을 설정하세요.",
+    "E-DESIGN-MISSING": "{ideas, select, one {아이디어 \"{title}\"에 UI가 포함되지만} many {아이디어 \"{title}\" 외 {more}개에 UI가 포함되지만} other {이 제안에 UI가 포함되지만}} 연결된 디자인 프레임이 없습니다. \"디자인\"에서 프레임, 페이지 또는 컴포넌트를 연결하세요. 파일 전체 링크는 인정되지 않습니다.",
+    "E-DESIGN-CAPTURE": "프레임 \"{title}\"에 아직 캡처된 이미지가 없습니다. \"디자인\"에서 새로 고침하세요.",
+    "E-DESIGN-IDEA-DELETED": "입력 아이디어가 삭제되어 UI 포함 여부를 알 수 없습니다. \"디자인\"에서 프레임, 페이지 또는 컴포넌트를 연결하거나, 제안이 초안 상태일 때 \"디자인 불필요\"를 선택하세요.",
+    "I-DESIGN-WAIVED": "{named, select, yes {{name}님이} other {사람이}} 이 제안에는 디자인이 필요 없다고 확인했습니다."
   },
   "documents": {
     "title": "문서",

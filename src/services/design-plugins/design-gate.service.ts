@@ -9,7 +9,7 @@ import type { AuthContext } from "@/types/auth";
 // A `file` link captures only its first page, so it does not count as a drawn screen.
 const FRAME_KINDS = ["frame", "page", "component"];
 
-type GateDb = Pick<ExtendedTransactionClient, "project" | "idea" | "designLink">;
+type GateDb = Pick<ExtendedTransactionClient, "project" | "idea" | "designLink" | "user">;
 
 interface GateProposal {
   uuid: string;
@@ -18,7 +18,10 @@ interface GateProposal {
   inputType: string;
   inputUuids: unknown;
   designWaivedAt: Date | null;
+  designWaivedByUuid?: string | null;
 }
+
+const HIDDEN_IDEA_PARAMS = { ideas: "hidden", more: "0" };
 
 /** An approval refused by the design check. `issues` holds only the errors. */
 export class DesignGateError extends ApiError {
@@ -47,25 +50,62 @@ export async function readableRefusal(auth: AuthContext, proposalUuid: string, r
     await requireProposalInputsAccess(auth, proposalUuid);
     return refusal;
   } catch (denied) {
-    const issues = refusal.issues.filter((issue) => issue.id !== "E-UI-MARK");
+    const issues = refusal.issues.filter((issue) => issue.id !== "E-UI-MARK").map((issue) => (
+      issue.id === "E-DESIGN-MISSING" ? { ...missingDesignIssue(), params: HIDDEN_IDEA_PARAMS } : issue
+    ));
     return issues.length ? new DesignGateError(issues) : denied;
   }
 }
 
-/** Design issues for submission and approval. Reads the database only, never the design provider. */
-export async function designGateIssues(proposal: GateProposal, db: GateDb = prisma): Promise<ValidationIssue[]> {
-  if (proposal.inputType !== "idea") return [];
+const MISSING_DESIGN_MESSAGE = "This proposal includes UI but has no linked design frame. Link and capture its frames, or ask a person to waive the design";
+
+function missingDesignIssue(): ValidationIssue {
+  return { id: "E-DESIGN-MISSING", level: "error", message: MISSING_DESIGN_MESSAGE };
+}
+
+interface GateInputs {
+  /** Input ideas that still exist. */
+  ideas: { title: string; includesUi: boolean | null }[];
+  /** An input idea was deleted. Nobody can tell any more whether it included UI, so it counts as one that does. */
+  ideaDeleted: boolean;
+}
+
+/** Null when the check does not apply: the proposal is not made from ideas, or the project does not require a design. */
+async function loadGateInputs(proposal: GateProposal, db: GateDb): Promise<GateInputs | null> {
+  if (proposal.inputType !== "idea") return null;
   const { companyUuid } = proposal;
   const project = await db.project.findFirst({
     where: { uuid: proposal.projectUuid, companyUuid },
     select: { requireDesign: true },
   });
-  if (!project?.requireDesign) return [];
+  if (!project?.requireDesign) return null;
 
+  const inputUuids = [...new Set(Array.isArray(proposal.inputUuids)
+    ? proposal.inputUuids.filter((uuid): uuid is string => typeof uuid === "string")
+    : [])];
   const ideas = await db.idea.findMany({
-    where: { uuid: { in: (proposal.inputUuids as string[]) ?? [] }, companyUuid },
+    where: { uuid: { in: inputUuids }, companyUuid },
     select: { title: true, includesUi: true },
   });
+  return { ideas, ideaDeleted: ideas.length < inputUuids.length };
+}
+
+/**
+ * Whether a person can say "No design needed" on this proposal: the project requires a design and an input idea
+ * includes UI or was deleted. The proposal's status and the caller's rights are the caller's to check.
+ */
+export async function designCanBeWaived(proposal: GateProposal, db: GateDb = prisma): Promise<boolean> {
+  const inputs = await loadGateInputs(proposal, db);
+  return !!inputs && (inputs.ideaDeleted || inputs.ideas.some((idea) => idea.includesUi));
+}
+
+/** Design issues for submission and approval. Reads the database only, never the design provider. */
+export async function designGateIssues(proposal: GateProposal, db: GateDb = prisma): Promise<ValidationIssue[]> {
+  const inputs = await loadGateInputs(proposal, db);
+  if (!inputs) return [];
+  const { companyUuid } = proposal;
+  const { ideas, ideaDeleted } = inputs;
+
   const issues: ValidationIssue[] = ideas.filter((idea) => idea.includesUi === null).map((idea) => ({
     id: "E-UI-MARK",
     level: "error",
@@ -74,10 +114,19 @@ export async function designGateIssues(proposal: GateProposal, db: GateDb = pris
   }));
 
   if (proposal.designWaivedAt) {
-    issues.push({ id: "I-DESIGN-WAIVED", level: "info", message: "A person decided that this proposal needs no design" });
+    const waivedBy = proposal.designWaivedByUuid
+      ? await db.user.findFirst({ where: { uuid: proposal.designWaivedByUuid, companyUuid }, select: { name: true } })
+      : null;
+    issues.push({
+      id: "I-DESIGN-WAIVED",
+      level: "info",
+      message: "A person decided that this proposal needs no design",
+      params: waivedBy?.name ? { named: "yes", name: waivedBy.name } : { named: "no", name: "" },
+    });
     return issues;
   }
-  if (!ideas.some((idea) => idea.includesUi)) return issues;
+  const uiIdeas = ideas.filter((idea) => idea.includesUi);
+  if (!uiIdeas.length && !ideaDeleted) return issues;
 
   const frames = await db.designLink.findMany({
     where: { companyUuid, proposalUuid: proposal.uuid, kind: { in: FRAME_KINDS } },
@@ -90,11 +139,20 @@ export async function designGateIssues(proposal: GateProposal, db: GateDb = pris
     },
   });
   if (!frames.length) {
-    issues.push({
-      id: "E-DESIGN-MISSING",
-      level: "error",
-      message: "This proposal includes UI but has no linked design frame. Link and capture its frames, or ask a person to waive the design",
-    });
+    if (uiIdeas.length) {
+      issues.push({
+        ...missingDesignIssue(),
+        field: uiIdeas[0].title,
+        params: { ideas: uiIdeas.length > 1 ? "many" : "one", more: String(uiIdeas.length - 1) },
+      });
+    }
+    if (ideaDeleted) {
+      issues.push({
+        id: "E-DESIGN-IDEA-DELETED",
+        level: "error",
+        message: "An input idea of this proposal was deleted, so nobody can tell whether it included UI. Link and capture a design frame, or ask a person to waive the design",
+      });
+    }
   }
   for (const frame of frames.filter((f) => !f.snapshots.length)) {
     const name = frame.title ?? frame.externalId;

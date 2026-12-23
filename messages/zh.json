@@ -1172,10 +1172,11 @@
     "E-DEP-CYCLE": "任务草稿存在循环依赖：{cycle}",
     "W-IMPL": "没有任务标记为实现工作。提交前请确认已有任务涵盖实现工作。",
     "I-KIND": "尚无任务声明 kind，无法检查实现工作的覆盖情况。请将每个任务的 kind 设为 implementation、verification、docs 或 other。",
-    "E-UI-MARK": "想法“{title}”尚未标记是否包含 UI",
-    "E-DESIGN-MISSING": "此提案包含 UI，但没有关联的设计画框",
-    "E-DESIGN-CAPTURE": "设计画框“{title}”没有已捕获的图片",
-    "I-DESIGN-WAIVED": "已有人确认此提案不需要设计"
+    "E-UI-MARK": "想法“{title}”尚未说明是否包含 UI。请在该想法上设置“包含 UI”。",
+    "E-DESIGN-MISSING": "{ideas, select, one {想法“{title}”包含 UI} many {想法“{title}”和另外 {more} 个想法包含 UI} other {此提案包含 UI}}，但没有关联设计画框。请在“设计稿”中关联画框、页面或组件。仅关联整个文件不算。",
+    "E-DESIGN-CAPTURE": "画框“{title}”还没有已捕获的图片。请在“设计稿”中刷新。",
+    "E-DESIGN-IDEA-DELETED": "有一个输入想法已被删除，无法得知它是否包含 UI。请在“设计稿”中关联画框、页面或组件，或在提案为草稿时选择“不需要设计”。",
+    "I-DESIGN-WAIVED": "{named, select, yes {{name}} other {有人}}已确认此提案不需要设计。"
   },
   "documents": {
     "title": "文档",
