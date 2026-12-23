@@ -14,7 +14,7 @@ import { ApiError } from "@/lib/api-handler";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
-import { EditConflictError, isLoadedText } from "@/services/edit-conflict-error";
+import { EditConflictError, assertLoaded } from "@/services/edit-conflict-error";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
@@ -1049,7 +1049,7 @@ export async function forceUpdateTask(
   actorContext: TaskActorContext,
   readStatus: string,
 ): Promise<TaskResponse> {
-  return applyTaskUpdate(uuid, data, actorContext, readStatus, true, {});
+  return applyTaskUpdate(uuid, data, actorContext, readStatus, true);
 }
 
 type TaskActorContext = {
@@ -1072,7 +1072,7 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
-  { criteria, loaded }: TaskEdit,
+  { criteria, loaded }: TaskEdit = {},
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
@@ -1106,7 +1106,6 @@ async function applyTaskUpdate(
         ideaUuid: data.ideaUuid,
       }, tx);
     }
-    if (criteria && !anchor) throw new Error("Task not found");
     let previous: { projectUuid: string; status: string } | undefined;
     let current: Awaited<ReturnType<typeof tx.task.findUnique>> = null;
     if (locks && anchor) {
@@ -1116,17 +1115,15 @@ async function applyTaskUpdate(
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
         WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
       current = await tx.task.findUnique({ where: { uuid } });
-      if (criteria && !current) throw new Error("Task not found");
       const moved = (data.status || criteria) && readStatus && current?.status !== readStatus;
       if (current && (current.projectUuid !== anchor.projectUuid || moved)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
     }
+    if (criteria && !current) throw new Error("Task not found");
     if (current && loaded) {
-      if (data.title !== undefined && loaded.title !== undefined && current.title !== loaded.title) throw new EditConflictError("Task");
-      if (data.description !== undefined && loaded.description !== undefined && !isLoadedText(current.description, loaded.description)) {
-        throw new EditConflictError("Task");
-      }
+      assertLoaded("Task", data.title, loaded.title, current.title);
+      assertLoaded("Task", data.description, loaded.description, current.description);
     }
     // Mentions are compared with the text that this save replaces.
     if (current) oldDescription = current.description;

@@ -6,7 +6,6 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { PrismaClient } from "../../generated/prisma/client";
@@ -34,7 +33,7 @@ import { buildMentionMarker } from "@/lib/mention-format";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
-import { mcpTools } from "@/services/design-plugins/__tests__/design-database-kit";
+import { callRoute, mcpTools } from "@/services/design-plugins/__tests__/design-database-kit";
 import { getTask, markAcceptanceCriteria, reportCriteriaSelfCheck, replaceAcceptanceCriteria } from "@/services/task.service";
 
 const url = process.env.RESEARCH_DATABASE_URL;
@@ -52,8 +51,6 @@ describe.skipIf(!url)("saving an edit form — real PostgreSQL", () => {
   let second: string;
 
   const mention = (uuid: string) => buildMentionMarker("Bot", "agent", uuid);
-  const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
-  const request = (body: unknown) => new NextRequest("http://localhost/api", { method: "PATCH", body: JSON.stringify(body) });
   const tools = () => mcpTools((server) => {
     for (const register of [registerPublicTools, registerPmTools, registerDeveloperTools]) register(server, agent);
   });
@@ -173,7 +170,7 @@ describe.skipIf(!url)("saving an edit form — real PostgreSQL", () => {
     it("is saved as before through the API and the edit tool, which load no version", async () => {
       const idea = await newIdea("Old", { createdByUuid: agent.actorUuid });
 
-      expect((await patchIdea(request({ content: "From the API" }), params({ uuid: idea }))).status).toBe(200);
+      expect((await callRoute(patchIdea, { uuid: idea }, { content: "From the API" }, "PATCH")).status).toBe(200);
       expect((await stored(idea)).content).toBe("From the API");
 
       expect(await tools().call("chorus_edit_idea", { ideaUuid: idea, content: "From the tool" })).toMatchObject({ isError: false });
@@ -393,7 +390,7 @@ describe.skipIf(!url)("saving an edit form — real PostgreSQL", () => {
     it("is saved as before through the API, the update tool and a form call, which load no version", async () => {
       const task = await newTask();
 
-      expect((await patchTask(request({ description: "From the API" }), params({ uuid: task }))).status).toBe(200);
+      expect((await callRoute(patchTask, { uuid: task }, { description: "From the API" }, "PATCH")).status).toBe(200);
       expect((await stored(task)).description).toBe("From the API");
 
       expect(await tools().call("chorus_update_task", { taskUuid: task, description: "From the tool" })).toMatchObject({ isError: false });

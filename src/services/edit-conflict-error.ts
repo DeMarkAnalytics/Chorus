@@ -8,7 +8,10 @@ export class EditConflictError extends ApiError {
   }
 }
 
-/** The stored text is the text a form loaded. No text is stored as null or as an empty string. */
-export function isLoadedText(stored: string | null, loaded: unknown): boolean {
-  return (stored ?? "") === (loaded ?? "");
+/**
+ * Refuses to replace a value that is no longer the value the form loaded. A caller that sends no loaded
+ * value is not checked. No text is stored as null or as an empty string.
+ */
+export function assertLoaded(entity: "Idea" | "Task", sent: unknown, loaded: unknown, stored: string | null): void {
+  if (sent !== undefined && loaded !== undefined && (stored ?? "") !== (loaded ?? "")) throw new EditConflictError(entity);
 }

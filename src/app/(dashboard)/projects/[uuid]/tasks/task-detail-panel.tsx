@@ -642,12 +642,13 @@ export function TaskDetailPanel({
       const nextIdeaUuid = editIdeaUuid || null;
       const ideaChanged = canLinkIdea && nextIdeaUuid !== (loaded.ideaUuid ?? null);
       const title = editTitle.trim();
+      const titleChanged = title !== loaded.title;
       const description = changedText(loaded.description, editDescription);
 
       const result = await updateTaskFieldsAction({
         taskUuid: loaded.uuid,
         projectUuid,
-        ...(title !== loaded.title ? { title } : {}),
+        ...(titleChanged ? { title } : {}),
         ...(description !== undefined ? { description } : {}),
         ...(editPriority !== loaded.priority ? { priority: editPriority } : {}),
         ...(storyPointsValue !== (loaded.storyPoints ?? null) ? { storyPoints: storyPointsValue } : {}),
@@ -661,17 +662,27 @@ export function TaskDetailPanel({
               })),
             }
           : {}),
-        loaded: {
-          title: loaded.title,
-          description: loaded.description ?? null,
-          criteria: loadedCriteria.map((item) => ({
-            uuid: item.uuid,
-            status: item.status,
-            devStatus: item.devStatus,
-            markedAt: item.markedAt ?? null,
-            devMarkedAt: item.devMarkedAt ?? null,
-          })),
-        },
+        // The server compares a loaded value only with a change to it.
+        ...(titleChanged || description !== undefined || acChanged
+          ? {
+              loaded: {
+                ...(titleChanged ? { title: loaded.title } : {}),
+                // A missing text is sent as null, so that it is still compared.
+                ...(description !== undefined ? { description: loaded.description ?? null } : {}),
+                ...(acChanged
+                  ? {
+                      criteria: loadedCriteria.map((item) => ({
+                        uuid: item.uuid,
+                        status: item.status,
+                        devStatus: item.devStatus,
+                        markedAt: item.markedAt ?? null,
+                        devMarkedAt: item.devMarkedAt ?? null,
+                      })),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
       });
 
       setIsSaving(false);

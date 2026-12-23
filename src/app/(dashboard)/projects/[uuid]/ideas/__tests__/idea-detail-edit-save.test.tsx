@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 //
 // UI tests for what the /ideas route IdeaDetailPanel edit form saves. It sends only the fields the user
-// changed, together with the values the form loaded, and it keeps the typed text when the server
+// changed, each with the value the form loaded for it, and it keeps the typed text when the server
 // refuses the save.
 
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../../../../../../messages/en.json";
 
 const { refreshMock, getTasksForIdeaActionMock } = vi.hoisted(() => ({
   refreshMock: vi.fn(),
@@ -73,34 +75,6 @@ vi.mock("@/app/(dashboard)/projects/[uuid]/dashboard/panels/actions", () => ({
   getTasksForIdeaAction: (...args: unknown[]) => getTasksForIdeaActionMock(...args),
 }));
 
-vi.mock("next-intl", async () => {
-  const en = (await import("../../../../../../../messages/en.json")).default as Record<string, unknown>;
-  function resolveKey(ns: string, key: string): string {
-    const path = ns ? `${ns}.${key}`.split(".") : key.split(".");
-    let node: unknown = en;
-    for (const p of path) {
-      if (node && typeof node === "object" && p in (node as Record<string, unknown>)) {
-        node = (node as Record<string, unknown>)[p];
-      } else {
-        return `${ns ? ns + "." : ""}${key}`;
-      }
-    }
-    return typeof node === "string" ? node : `${ns ? ns + "." : ""}${key}`;
-  }
-  const tCache = new Map<string, (key: string, values?: Record<string, unknown>) => string>();
-  return {
-    useTranslations: (ns?: string) => {
-      const k = ns ?? "";
-      let fn = tCache.get(k);
-      if (!fn) {
-        fn = (key) => resolveKey(k, key);
-        tCache.set(k, fn);
-      }
-      return fn;
-    },
-  };
-});
-
 import { IdeaDetailPanel } from "../idea-detail-panel";
 
 const IDEA_UUID = "00000000-0000-4000-8000-000000000111";
@@ -120,38 +94,16 @@ function idea(over: Record<string, unknown> = {}) {
   };
 }
 
-function elaborationResponse(roundStatus: string) {
-  return {
-    success: true as const,
-    data: {
-      ideaUuid: IDEA_UUID,
-      depth: "standard",
-      status: "pending_answers",
-      rounds: [
-        {
-          uuid: "round-1",
-          roundNumber: 1,
-          status: roundStatus,
-          isAppended: false,
-          createdBy: { type: "agent", uuid: "agent-1" },
-          validatedAt: null,
-          questions: [],
-          createdAt: "2026-06-20T00:00:00.000Z",
-        },
-      ],
-      summary: { totalQuestions: 1, answeredQuestions: 1, validatedRounds: 0, pendingRound: null },
-    },
-  };
-}
-
 const panel = (over: Record<string, unknown> = {}) => (
-  <IdeaDetailPanel
-    idea={idea(over) as never}
-    projectUuid={PROJECT_UUID}
-    currentUserUuid={USER_UUID}
-    isUsedInProposal={false}
-    onClose={vi.fn()}
-  />
+  <NextIntlClientProvider locale="en" messages={en}>
+    <IdeaDetailPanel
+      idea={idea(over) as never}
+      projectUuid={PROJECT_UUID}
+      currentUserUuid={USER_UUID}
+      isUsedInProposal={false}
+      onClose={vi.fn()}
+    />
+  </NextIntlClientProvider>
 );
 const LOADED = { title: "My Idea", content: "body" };
 
@@ -169,22 +121,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   getIdeaActivitiesActionMock.mockResolvedValue({ activities: [] });
   getTasksForIdeaActionMock.mockResolvedValue({ success: true, data: [] });
-  getElaborationActionMock.mockResolvedValue(elaborationResponse("answered"));
-  verifyElaborationActionMock.mockResolvedValue({ success: true, data: {} });
-  // Verify Elaborate now runs through pin-then-wake, which fetches
-  // GET /api/ideas/:uuid/wake-preview. Default to the `direct` outcome so verify
-  // wakes with no picker/reassign (the branch logic is unit-tested separately),
-  // and jsdom's fetch doesn't log an "Invalid URL" error for the relative path.
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        success: true,
-        data: { outcome: "direct", assigneeAgentUuid: null, onlineInstances: [] },
-      }),
-    })),
-  );
+  getElaborationActionMock.mockResolvedValue({ success: true, data: null });
+  // The panel asks for the wake target with a relative URL, which fetch can't parse outside a browser.
+  vi.stubGlobal("fetch", vi.fn(async () => ({
+    ok: true,
+    json: async () => ({ success: true, data: { outcome: "direct", assigneeAgentUuid: null, onlineInstances: [] } }),
+  })));
 });
 
 describe("/ideas IdeaDetailPanel — saving the edit form", { timeout: 20_000 }, () => {
@@ -202,7 +144,7 @@ describe("/ideas IdeaDetailPanel — saving the edit form", { timeout: 20_000 },
     await save();
 
     await waitFor(() => expect(updateIdeaActionMock).toHaveBeenCalledWith({
-      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, title: "My better idea", loaded: LOADED,
+      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, title: "My better idea", loaded: { title: LOADED.title },
     }));
   });
 
@@ -211,24 +153,30 @@ describe("/ideas IdeaDetailPanel — saving the edit form", { timeout: 20_000 },
     await first.user.type(first.text, " and more");
     await first.save();
     await waitFor(() => expect(updateIdeaActionMock).toHaveBeenCalledWith({
-      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, content: "body and more", loaded: LOADED,
+      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, content: "body and more", loaded: { content: LOADED.content },
     }));
 
     first.view.unmount();
     const second = await edit({ content: null });
     await second.user.type(second.text, "  ");
     await second.save();
-    // Whitespace around the text is not a change.
+    // Whitespace around the text is not a change, and nothing loaded is sent without one.
+    await waitFor(() => expect(updateIdeaActionMock).toHaveBeenLastCalledWith({ ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID }));
+    // The form stays closed after a save. A first text is sent with no text as loaded.
+    second.view.unmount();
+    const filled = await edit({ content: null });
+    await filled.user.type(filled.text, "First text");
+    await filled.save();
     await waitFor(() => expect(updateIdeaActionMock).toHaveBeenLastCalledWith({
-      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, loaded: { title: "My Idea", content: null },
+      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, content: "First text", loaded: { content: null },
     }));
 
-    second.view.unmount();
+    filled.view.unmount();
     const third = await edit();
     await third.user.clear(third.text);
     await third.save();
     await waitFor(() => expect(updateIdeaActionMock).toHaveBeenLastCalledWith({
-      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, content: null, loaded: LOADED,
+      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, content: null, loaded: { content: LOADED.content },
     }));
   });
 
@@ -261,7 +209,7 @@ describe("/ideas IdeaDetailPanel — saving the edit form", { timeout: 20_000 },
     await save();
     // The save names what this form loaded, so the server can refuse it.
     await waitFor(() => expect(updateIdeaActionMock).toHaveBeenCalledWith({
-      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, content: "body mine", loaded: LOADED,
+      ideaUuid: IDEA_UUID, projectUuid: PROJECT_UUID, content: "body mine", loaded: { content: LOADED.content },
     }));
   });
 

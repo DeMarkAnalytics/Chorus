@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
-// Task detail panel — what the edit form saves. It sends only the fields the user changed, together
-// with the values the form loaded, and it keeps the typed text when the server refuses the save.
+// Task detail panel — what the edit form saves. It sends only the fields the user changed, each
+// with the value the form loaded for it, and it keeps the typed text when the server refuses the save.
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -67,7 +67,7 @@ const task = {
   ],
   assignee: null,
 };
-/** What the form of `task` sends as loaded. */
+/** What the form of `task` sends as loaded, each value only with a change to it. */
 const loaded = {
   title: "Fix login",
   description: "Loaded text\n",
@@ -111,7 +111,7 @@ describe("TaskDetailPanel — saving the edit form", { timeout: 20_000 }, () => 
     await save(user);
 
     await waitFor(() => expect(mocks.updateFields).toHaveBeenCalledTimes(1));
-    expect(mocks.updateFields).toHaveBeenCalledWith({ taskUuid: "task-1", projectUuid: "project-1", title: "Fix sign-in", loaded });
+    expect(mocks.updateFields).toHaveBeenCalledWith({ taskUuid: "task-1", projectUuid: "project-1", title: "Fix sign-in", loaded: { title: loaded.title } });
   });
 
   it("sends the text and the criteria when the user changed them, and nothing else", async () => {
@@ -124,16 +124,16 @@ describe("TaskDetailPanel — saving the edit form", { timeout: 20_000 }, () => 
     expect(mocks.updateFields).toHaveBeenCalledWith({
       taskUuid: "task-1", projectUuid: "project-1", description: "Loaded text\nMore",
       acceptanceCriteriaItems: [{ description: "builds", required: true }, { description: "works on a phone", required: true }],
-      loaded,
+      loaded: { description: loaded.description, criteria: loaded.criteria },
     });
   });
 
-  it("sends no field when the user changed nothing, whitespace around the text aside", async () => {
+  it("sends no field and no loaded value when the user changed nothing, whitespace around the text aside", async () => {
     const { user } = await edit();
     await user.type(description(), "  ");
     await save(user);
 
-    await waitFor(() => expect(mocks.updateFields).toHaveBeenCalledWith({ taskUuid: "task-1", projectUuid: "project-1", loaded }));
+    await waitFor(() => expect(mocks.updateFields).toHaveBeenCalledWith({ taskUuid: "task-1", projectUuid: "project-1" }));
   });
 
   it("sends a cleared text as no text, and loads no text as null", async () => {
@@ -147,7 +147,7 @@ describe("TaskDetailPanel — saving the edit form", { timeout: 20_000 }, () => 
     await empty.user.type(description(), "First text");
     await save(empty.user);
     await waitFor(() => expect(mocks.updateFields).toHaveBeenLastCalledWith(expect.objectContaining({
-      taskUuid: "task-2", description: "First text", loaded: { ...loaded, description: null },
+      taskUuid: "task-2", description: "First text", loaded: { description: null },
     })));
   });
 
@@ -176,7 +176,7 @@ describe("TaskDetailPanel — saving the edit form", { timeout: 20_000 }, () => 
     await save(user);
     // The save names what this form loaded, so the server can refuse it.
     await waitFor(() => expect(mocks.updateFields).toHaveBeenCalledWith({
-      taskUuid: "task-1", projectUuid: "project-1", description: "Loaded text\nMine", loaded,
+      taskUuid: "task-1", projectUuid: "project-1", description: "Loaded text\nMine", loaded: { description: loaded.description },
     }));
   });
 
