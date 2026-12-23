@@ -25,7 +25,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
     // Project access (404 when not visible, 403 below required level)
     await requireProjectAccess(auth, projectUuid, "viewer");
 
-    const dag = await getProjectTaskDependencies(auth.companyUuid, projectUuid);
+    const dag = await getProjectTaskDependencies(auth.companyUuid, projectUuid, auth);
     return success(dag);
   }
 );

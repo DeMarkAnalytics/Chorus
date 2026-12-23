@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { eventBus } from "@/lib/event-bus";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
 import { lockResearchProject } from "@/services/research-eligibility.service";
+import { hideStoredBlockers } from "@/services/task-link-access.service";
+import type { AuthContext } from "@/types/auth";
 
 export type TargetType = "idea" | "task" | "proposal" | "document" | "project";
 
@@ -16,6 +18,7 @@ export interface ActivityListParams {
   take: number;
   targetType?: TargetType;
   targetUuid?: string;
+  viewer: AuthContext;
 }
 
 export interface ActivityCreateParams {
@@ -55,6 +58,7 @@ export async function listActivities({
   take,
   targetType,
   targetUuid,
+  viewer,
 }: ActivityListParams) {
   const where = {
     projectUuid,
@@ -85,7 +89,7 @@ export async function listActivities({
     prisma.activity.count({ where }),
   ]);
 
-  return { activities, total };
+  return { activities: await hideStoredBlockers(viewer, activities), total };
 }
 
 // List activities query (with actor name resolution)

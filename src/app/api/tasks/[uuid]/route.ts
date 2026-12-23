@@ -31,7 +31,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
 
     const { uuid } = await context.params;
     await requireEntityAccess(auth, "task", uuid, "viewer");
-    const task = await getTask(auth.companyUuid, uuid);
+    const task = await getTask(auth.companyUuid, uuid, auth);
 
     if (!task) {
       return errors.notFound("Task");
@@ -149,7 +149,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
 
       // Dependency check when moving to in_progress
       if (body.status === "in_progress") {
-        const depResult = await checkDependenciesResolved(auth.companyUuid, task.uuid);
+        const depResult = await checkDependenciesResolved(auth.companyUuid, task.uuid, auth);
         if (!depResult.resolved) {
           // force is only accepted from user or super_admin
           if (body.force && (auth.type === "user" || auth.type === "super_admin")) {

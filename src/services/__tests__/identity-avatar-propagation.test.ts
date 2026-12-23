@@ -100,7 +100,9 @@ describe("authorized identity avatar propagation", () => {
       actorType: actor.type, actorUuid: actor.uuid, createdAt: timestamp,
     })));
     database.activity.count.mockResolvedValue(actors.length);
-    const result = await listActivitiesWithActorNames({ companyUuid, projectUuid: "authorized-project", skip: 0, take: 20 });
+    const result = await listActivitiesWithActorNames({
+      companyUuid, projectUuid: "authorized-project", skip: 0, take: 20, viewer: { type: "user", companyUuid, actorUuid: "viewer" },
+    });
     expect(result.activities[0]).toMatchObject({ actorType: "user", actorUuid: "shared", actorAvatarSeed: seed });
     expect(result.activities[1]).not.toHaveProperty("actorAvatarSeed");
     expect(result.activities[2].actorAvatarSeed).toBeNull();

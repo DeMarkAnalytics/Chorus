@@ -15,6 +15,9 @@ import { canActorAccessProject, type ProjectAccessClient } from "@/services/proj
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
+import { resolveLinkVisibility } from "@/services/task-link-access.service";
+import { HIDDEN_TASK_LINK, type HiddenTaskLink } from "@/lib/task-links";
+import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
@@ -34,6 +37,7 @@ export interface TaskListParams {
   priority?: string;
   proposalUuids?: string[];
   ideaUuid?: string;  // Filter to Quick Tasks directly linked to this Idea
+  viewer: AuthContext;  // Decides which linked tasks are shown
 }
 
 export interface TaskCreateParams {
@@ -89,6 +93,11 @@ export interface TaskDependencyInfo {
   title: string;
   status: string;
 }
+
+export type TaskLink = TaskDependencyInfo | HiddenTaskLink;
+
+// `from` depends on `to`
+export type TaskGraphEdge = { from: string; to: string } | ({ from: string } & HiddenTaskLink);
 
 // API response format
 export interface AcceptanceCriterionResponse {
@@ -147,8 +156,8 @@ export interface TaskResponse {
   ideaUuid: string | null;  // Direct Idea link (Quick Tasks); null for proposal tasks / unlinked
   project?: { uuid: string; name: string };
   createdBy: { type: string; uuid: string; name: string; avatarSeed?: string | null } | null;
-  dependsOn: TaskDependencyInfo[];
-  dependedBy: TaskDependencyInfo[];
+  dependsOn: TaskLink[];
+  dependedBy: TaskLink[];
   commentCount: number;
   createdAt: string;
   updatedAt: string;
@@ -373,10 +382,37 @@ function normalizeAssignmentProvenance(
   return { assignedByType, assignedByUuid };
 }
 
+type RawLinkedTask = { uuid: string; title: string; status: string; projectUuid: string };
+type RawTaskLinks = {
+  projectUuid?: string;
+  dependsOn?: Array<{ dependsOn: RawLinkedTask }>;
+  dependedBy?: Array<{ task: RawLinkedTask }>;
+};
+
+// Formats both directions of a task's links. A null viewer sees only links inside the task's own project.
+async function linkFormatter(viewer: AuthContext | null, tasks: RawTaskLinks[]) {
+  const linked = (task: RawTaskLinks) => ({
+    dependsOn: (task.dependsOn ?? []).map((d) => d.dependsOn),
+    dependedBy: (task.dependedBy ?? []).map((d) => d.task),
+  });
+  const canSee = await resolveLinkVisibility(viewer, tasks.flatMap((task) => {
+    const { dependsOn, dependedBy } = linked(task);
+    return [...dependsOn, ...dependedBy].map((link) => ({ ownProjectUuid: task.projectUuid, linkedProjectUuid: link.projectUuid }));
+  }));
+  return (task: RawTaskLinks): { dependsOn: TaskLink[]; dependedBy: TaskLink[] } => {
+    const format = (link: RawLinkedTask): TaskLink => canSee(task.projectUuid, link.projectUuid)
+      ? { uuid: link.uuid, title: link.title, status: link.status }
+      : HIDDEN_TASK_LINK;
+    const { dependsOn, dependedBy } = linked(task);
+    return { dependsOn: dependsOn.map(format), dependedBy: dependedBy.map(format) };
+  };
+}
+
 // Format a single Task into API response format
 async function formatTaskResponse(
   task: {
     companyUuid: string;
+    projectUuid?: string;
     uuid: string;
     title: string;
     description: string | null;
@@ -397,13 +433,14 @@ async function formatTaskResponse(
     createdAt: Date;
     updatedAt: Date;
     project?: { uuid: string; name: string };
-    dependsOn?: Array<{ dependsOn: { uuid: string; title: string; status: string } }>;
-    dependedBy?: Array<{ task: { uuid: string; title: string; status: string } }>;
+    dependsOn?: Array<{ dependsOn: RawLinkedTask }>;
+    dependedBy?: Array<{ task: RawLinkedTask }>;
     acceptanceCriteriaItems?: Array<{ uuid: string; description: string; required: boolean; devStatus: string; devEvidence: string | null; devMarkedByType: string | null; devMarkedBy: string | null; devMarkedAt: Date | null; status: string; evidence: string | null; markedByType: string | null; markedBy: string | null; markedAt: Date | null; sortOrder: number }>;
   },
   commentCount: number = 0,
+  viewer: AuthContext | null = null,
 ): Promise<TaskResponse> {
-  const [assignee, createdBy] = await Promise.all([
+  const [assignee, createdBy, linksOf] = await Promise.all([
     formatAssigneeComplete(
       task.assigneeType,
       task.assigneeUuid,
@@ -413,19 +450,10 @@ async function formatTaskResponse(
       task.companyUuid,
     ),
     formatCreatedBy(task.createdByUuid, undefined, task.companyUuid),
+    linkFormatter(viewer, [task]),
   ]);
 
-  const dependsOn: TaskDependencyInfo[] = (task.dependsOn || []).map((d) => ({
-    uuid: d.dependsOn.uuid,
-    title: d.dependsOn.title,
-    status: d.dependsOn.status,
-  }));
-
-  const dependedBy: TaskDependencyInfo[] = (task.dependedBy || []).map((d) => ({
-    uuid: d.task.uuid,
-    title: d.task.title,
-    status: d.task.status,
-  }));
+  const { dependsOn, dependedBy } = linksOf(task);
 
   const criteriaItems = (task.acceptanceCriteriaItems || []).map(formatCriterionResponse);
   const { status: acceptanceStatus, summary: acceptanceSummary } = computeAcceptanceStatus(
@@ -461,6 +489,7 @@ async function formatTaskResponse(
 // Batch format multiple tasks with bounded queries instead of per-task lookups.
 type RawTaskForBatch = {
   companyUuid: string;
+  projectUuid?: string;
   uuid: string;
   title: string;
   description: string | null;
@@ -481,14 +510,15 @@ type RawTaskForBatch = {
   createdAt: Date;
   updatedAt: Date;
   project?: { uuid: string; name: string };
-  dependsOn?: Array<{ dependsOn: { uuid: string; title: string; status: string } }>;
-  dependedBy?: Array<{ task: { uuid: string; title: string; status: string } }>;
+  dependsOn?: Array<{ dependsOn: RawLinkedTask }>;
+  dependedBy?: Array<{ task: RawLinkedTask }>;
   acceptanceCriteriaItems?: Array<{ uuid: string; description: string; required: boolean; devStatus: string; devEvidence: string | null; devMarkedByType: string | null; devMarkedBy: string | null; devMarkedAt: Date | null; status: string; evidence: string | null; markedByType: string | null; markedBy: string | null; markedAt: Date | null; sortOrder: number }>;
 };
 
 async function formatTaskResponsesBatch(
   tasks: RawTaskForBatch[],
   commentCounts: Record<string, number>,
+  viewer: AuthContext | null = null,
 ): Promise<TaskResponse[]> {
   if (tasks.length === 0) return [];
 
@@ -510,7 +540,7 @@ async function formatTaskResponsesBatch(
   }
 
   // Batch queries instead of N * (3-5) individual queries
-  const [actorNames, createdByMap, instanceInfoMap, assignedByActors] = await Promise.all([
+  const [actorNames, createdByMap, instanceInfoMap, assignedByActors, linksOf] = await Promise.all([
     batchResolveActorIdentities(tasks[0].companyUuid, actors),
     batchFormatCreatedBy(createdByUuids, tasks[0].companyUuid),
     batchGetAssigneeInstanceInfo(instanceUuids),
@@ -521,6 +551,7 @@ async function formatTaskResponsesBatch(
         assignedByUuid: task.assignedByUuid,
       })),
     ),
+    linkFormatter(viewer, tasks),
   ]);
 
   // Build responses synchronously from lookup maps
@@ -545,17 +576,7 @@ async function formatTaskResponsesBatch(
 
     const createdBy = createdByMap.get(task.createdByUuid) ?? null;
 
-    const dependsOn: TaskDependencyInfo[] = (task.dependsOn || []).map((d) => ({
-      uuid: d.dependsOn.uuid,
-      title: d.dependsOn.title,
-      status: d.dependsOn.status,
-    }));
-
-    const dependedBy: TaskDependencyInfo[] = (task.dependedBy || []).map((d) => ({
-      uuid: d.task.uuid,
-      title: d.task.title,
-      status: d.task.status,
-    }));
+    const { dependsOn, dependedBy } = linksOf(task);
 
     const criteriaItems = (task.acceptanceCriteriaItems || []).map(formatCriterionResponse);
     const { status: acceptanceStatus, summary: acceptanceSummary } = computeAcceptanceStatus(
@@ -594,12 +615,12 @@ async function formatTaskResponsesBatch(
 const dependencyInclude = {
   dependsOn: {
     select: {
-      dependsOn: { select: { uuid: true, title: true, status: true } },
+      dependsOn: { select: { uuid: true, title: true, status: true, projectUuid: true } },
     },
   },
   dependedBy: {
     select: {
-      task: { select: { uuid: true, title: true, status: true } },
+      task: { select: { uuid: true, title: true, status: true, projectUuid: true } },
     },
   },
   acceptanceCriteriaItems: {
@@ -609,6 +630,7 @@ const dependencyInclude = {
 
 const taskListSelect = {
   uuid: true,
+  projectUuid: true,
   title: true,
   description: true,
   status: true,
@@ -643,6 +665,7 @@ export async function listTasks({
   priority,
   proposalUuids,
   ideaUuid,
+  viewer,
 }: TaskListParams): Promise<{ tasks: TaskResponse[]; total: number }> {
   const where = {
     projectUuid,
@@ -672,7 +695,7 @@ export async function listTasks({
   );
 
   // Batch format: 2 queries total instead of N * (3-4)
-  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);
+  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts, viewer);
   return { tasks, total };
 }
 
@@ -688,10 +711,12 @@ export async function listBoardTasks({
   companyUuid,
   projectUuid,
   scope,
+  viewer,
 }: {
   companyUuid: string;
   projectUuid: string;
   scope: BoardScope;
+  viewer: AuthContext;
 }): Promise<BoardTasks> {
   const projectWhere = { companyUuid, projectUuid };
   const where = scope ? {
@@ -741,14 +766,15 @@ export async function listBoardTasks({
   }, { isolationLevel: "RepeatableRead", maxWait: 10_000, timeout: 15_000 });
 
   const commentCounts = await batchCommentCounts(companyUuid, "task", rawTasks.map((task) => task.uuid));
-  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);
+  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts, viewer);
   return { tasks, hiddenDoneCount, doneVisibleDays };
 }
 
 // Get Task details
 export async function getTask(
   companyUuid: string,
-  uuid: string
+  uuid: string,
+  viewer: AuthContext,
 ): Promise<TaskResponse | null> {
   const task = await prisma.task.findFirst({
     where: { uuid, companyUuid },
@@ -764,7 +790,7 @@ export async function getTask(
     where: { companyUuid, targetType: "task", targetUuid: uuid },
   });
 
-  return formatTaskResponse(task, commentCount);
+  return formatTaskResponse(task, commentCount, viewer);
 }
 
 // Get raw Task data by UUID (internal use, for permission checks etc.)
@@ -1752,8 +1778,9 @@ export async function removeTaskDependency(
 // Get task dependencies
 export async function getTaskDependencies(
   companyUuid: string,
-  taskUuid: string
-): Promise<{ dependsOn: TaskDependencyInfo[]; dependedBy: TaskDependencyInfo[] }> {
+  taskUuid: string,
+  viewer: AuthContext,
+): Promise<{ dependsOn: TaskLink[]; dependedBy: TaskLink[] }> {
   const task = await prisma.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
     include: dependencyInclude,
@@ -1761,18 +1788,7 @@ export async function getTaskDependencies(
 
   if (!task) throw new Error("Task not found");
 
-  return {
-    dependsOn: task.dependsOn.map((d) => ({
-      uuid: d.dependsOn.uuid,
-      title: d.dependsOn.title,
-      status: d.dependsOn.status,
-    })),
-    dependedBy: task.dependedBy.map((d) => ({
-      uuid: d.task.uuid,
-      title: d.task.title,
-      status: d.task.status,
-    })),
-  };
+  return (await linkFormatter(viewer, [task]))(task);
 }
 
 // Get unblocked tasks (all dependencies are resolved)
@@ -1782,9 +1798,11 @@ export async function getUnblockedTasks({
   proposalUuids,
   skip,
   take,
+  viewer,
 }: {
   companyUuid: string;
   projectUuid: string;
+  viewer: AuthContext;
   proposalUuids?: string[];
   skip?: number;
   take?: number;
@@ -1814,6 +1832,7 @@ export async function getUnblockedTasks({
       orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
       select: {
         uuid: true,
+        projectUuid: true,
         title: true,
         description: true,
         status: true,
@@ -1846,7 +1865,7 @@ export async function getUnblockedTasks({
   );
 
   // Batch format: 2 queries total instead of N * (3-4)
-  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts);
+  const tasks = await formatTaskResponsesBatch(rawTasks, commentCounts, viewer);
   return { tasks, total };
 }
 
@@ -1860,17 +1879,21 @@ export interface BlockerInfo {
 }
 
 // Check if all dependencies of a task are resolved (done or closed)
+// A blocker the viewer cannot access still blocks, without its details.
 export async function checkDependenciesResolved(
   companyUuid: string,
-  taskUuid: string
-): Promise<{ resolved: boolean; blockers: BlockerInfo[] }> {
+  taskUuid: string,
+  viewer: AuthContext,
+): Promise<{ resolved: boolean; blockers: (BlockerInfo | HiddenTaskLink)[] }> {
   const dependent = await prisma.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
     select: {
+      projectUuid: true,
       dependsOn: {
         select: {
           dependsOn: {
             select: {
+              projectUuid: true,
               uuid: true,
               title: true,
               status: true,
@@ -1897,8 +1920,13 @@ export async function checkDependenciesResolved(
     return { resolved: true, blockers: [] };
   }
 
-  // Get assignee names and session checkins for unresolved deps
-  const unresolvedUuids = unresolvedDeps.map((d) => d.dependsOn.uuid);
+  const canSee = await resolveLinkVisibility(viewer, unresolvedDeps.map((d) => ({
+    ownProjectUuid: dependent.projectUuid, linkedProjectUuid: d.dependsOn.projectUuid,
+  })));
+  const visibleDeps = unresolvedDeps.filter((d) => canSee(dependent.projectUuid, d.dependsOn.projectUuid));
+
+  // Get assignee names and session checkins for the unresolved deps the viewer can see
+  const unresolvedUuids = visibleDeps.map((d) => d.dependsOn.uuid);
 
   const [checkins, actorNames] = await Promise.all([
     prisma.sessionTaskCheckin.findMany({
@@ -1914,7 +1942,7 @@ export async function checkDependenciesResolved(
       },
     }),
     batchResolveActorIdentities(companyUuid,
-      unresolvedDeps
+      visibleDeps
         .filter((d) => d.dependsOn.assigneeType && d.dependsOn.assigneeUuid)
         .map((d) => ({ type: d.dependsOn.assigneeType!, uuid: d.dependsOn.assigneeUuid! }))
     ),
@@ -1926,8 +1954,9 @@ export async function checkDependenciesResolved(
     checkinMap.set(c.taskUuid, { sessionUuid: c.sessionUuid, sessionName: c.session.name });
   }
 
-  const blockers: BlockerInfo[] = unresolvedDeps.map((d) => {
+  const blockers = unresolvedDeps.map((d): BlockerInfo | HiddenTaskLink => {
     const task = d.dependsOn;
+    if (!canSee(dependent.projectUuid, task.projectUuid)) return HIDDEN_TASK_LINK;
     let assignee: BlockerInfo["assignee"] = null;
     if (task.assigneeType && task.assigneeUuid) {
       const identity = actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`);
@@ -1951,10 +1980,11 @@ export async function checkDependenciesResolved(
 // Get all task dependencies within a project (for DAG visualization)
 export async function getProjectTaskDependencies(
   companyUuid: string,
-  projectUuid: string
+  projectUuid: string,
+  viewer: AuthContext,
 ): Promise<{
   nodes: Array<{ uuid: string; title: string; status: string; priority: string; proposalUuid: string | null }>;
-  edges: Array<{ from: string; to: string }>;
+  edges: TaskGraphEdge[];
 }> {
   const [tasks, dependencies] = await Promise.all([
     prisma.task.findMany({
@@ -1965,9 +1995,12 @@ export async function getProjectTaskDependencies(
       where: {
         task: { companyUuid, projectUuid },
       },
-      select: { taskUuid: true, dependsOnUuid: true },
+      select: { taskUuid: true, dependsOnUuid: true, dependsOn: { select: { projectUuid: true } } },
     }),
   ]);
+  const canSee = await resolveLinkVisibility(viewer, dependencies.map((d) => ({
+    ownProjectUuid: projectUuid, linkedProjectUuid: d.dependsOn.projectUuid,
+  })));
 
   return {
     nodes: tasks.map((t) => ({
@@ -1977,9 +2010,8 @@ export async function getProjectTaskDependencies(
       priority: t.priority,
       proposalUuid: t.proposalUuid ?? null,
     })),
-    edges: dependencies.map((d) => ({
-      from: d.taskUuid,
-      to: d.dependsOnUuid,
-    })),
+    edges: dependencies.map((d): TaskGraphEdge => canSee(projectUuid, d.dependsOn.projectUuid)
+      ? { from: d.taskUuid, to: d.dependsOnUuid }
+      : { from: d.taskUuid, ...HIDDEN_TASK_LINK }),
   };
 }

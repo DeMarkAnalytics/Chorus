@@ -988,6 +988,7 @@
     "forceMove": "強制的に移動",
     "forceMoveConfirm": "この課題を進行中に移動してもよろしいですか？依存関係がまだ完了していません。",
     "blockerList": "ブロックしている課題",
+    "hiddenLinkedTask": "アクセス権のないプロジェクトの課題",
     "blockedTooltip": "未解決の依存関係 {count} 件によりブロック中",
     "blockedBy": "ブロック元：{tasks}",
     "noActiveSession": "アクティブなセッションはありません",

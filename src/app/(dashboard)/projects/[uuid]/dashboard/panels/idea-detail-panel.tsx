@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, useId } from "react"
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import { useTranslations } from "next-intl";
+import type { TaskLink } from "@/services/task.service";
 import { useRouter } from "@/hooks/use-progress-router";
 import { toast } from "sonner";
 import { X, Loader2, GitFork, CornerLeftUp, CornerDownRight, Link as LinkIcon } from "lucide-react";
@@ -102,8 +103,8 @@ interface TaskForPanel {
     // owning agent uuid (used by the Start Development presence gate).
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
-  dependsOn?: { uuid: string; title: string; status: string }[];
-  dependedBy?: { uuid: string; title: string; status: string }[];
+  dependsOn?: TaskLink[];
+  dependedBy?: TaskLink[];
 }
 
 import {

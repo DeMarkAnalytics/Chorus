@@ -988,6 +988,7 @@
     "forceMove": "强制移动",
     "forceMoveConfirm": "确定要将此任务移动到进行中吗？其前置依赖尚未完成。",
     "blockerList": "阻塞任务",
+    "hiddenLinkedTask": "你无权访问的项目中的任务",
     "blockedTooltip": "被 {count} 个未完成的依赖阻塞",
     "blockedBy": "阻塞于：{tasks}",
     "noActiveSession": "无活跃会话",

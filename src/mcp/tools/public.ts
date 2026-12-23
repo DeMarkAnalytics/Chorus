@@ -25,6 +25,7 @@ import { getProjectAccess } from "@/services/project-access.service";
 import * as ideaService from "@/services/idea.service";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
+import { isHiddenTaskLink } from "@/lib/task-links";
 import * as proposalService from "@/services/proposal.service";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import { REFERENCE_TYPES } from "@/services/reference-artifact.service";
@@ -418,7 +419,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       }),
     },
     async ({ taskUuid }) => {
-      const task = await taskService.getTask(auth.companyUuid, taskUuid);
+      const task = await taskService.getTask(auth.companyUuid, taskUuid, auth);
       if (!task) {
         return { content: [{ type: "text", text: "Task not found" }], isError: true };
       }
@@ -464,6 +465,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       const skip = (page - 1) * pageSize;
       const { tasks, total } = await taskService.listTasks({
         companyUuid: auth.companyUuid,
+        viewer: auth,
         projectUuid,
         skip,
         take: pageSize,
@@ -510,6 +512,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       const skip = (page - 1) * pageSize;
       const { activities, total } = await activityService.listActivities({
         companyUuid: auth.companyUuid,
+        viewer: auth,
         projectUuid,
         skip,
         take: pageSize,
@@ -842,6 +845,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
 
       const { tasks, total } = await taskService.getUnblockedTasks({
         companyUuid: auth.companyUuid,
+        viewer: auth,
         projectUuid,
         proposalUuids,
         skip: (page - 1) * pageSize,
@@ -1621,9 +1625,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         }
 
         if (status === "in_progress") {
-          const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid);
+          const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid, auth);
           if (!depCheck.resolved) {
             const blockerLines = depCheck.blockers.map((b, i) => {
+              if (isHiddenTaskLink(b)) return `${i + 1}. A task in a project you can't access`;
               const assigneeStr = b.assignee
                 ? `${b.assignee.name} [${b.assignee.type}]`
                 : "none";

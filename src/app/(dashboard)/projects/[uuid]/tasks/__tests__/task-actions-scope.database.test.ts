@@ -11,6 +11,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
 import { checkAcceptanceCriteriaGate, checkDependenciesResolved } from "@/services/task.service";
+import type { AuthContext } from "@/types/auth";
 import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../actions";
 
 let db: PrismaClient;
@@ -28,7 +29,8 @@ async function createCompany(name: string) {
   const submitted = await task(`${name} submitted`, "to_verify");
   await db.taskDependency.create({ data: { taskUuid: blocked, dependsOnUuid: blocker } });
   await db.acceptanceCriterion.create({ data: { taskUuid: submitted, description: `${name} criterion` } });
-  return { companyUuid, projectUuid, blocker, blocked, submitted, auth: { type: "user", companyUuid, actorUuid: userUuid } };
+  const auth: AuthContext = { type: "user", companyUuid, actorUuid: userUuid };
+  return { companyUuid, projectUuid, blocker, blocked, submitted, auth };
 }
 
 let own: Awaited<ReturnType<typeof createCompany>>;
@@ -69,9 +71,9 @@ describe("task moves with two companies", () => {
   });
 
   it("refuses another company's task in the dependency and criteria checks", async () => {
-    expect(await checkDependenciesResolved(own.companyUuid, other.blocked)).toEqual({ resolved: false, blockers: [] });
+    expect(await checkDependenciesResolved(own.companyUuid, other.blocked, own.auth)).toEqual({ resolved: false, blockers: [] });
     expect(await checkAcceptanceCriteriaGate(own.companyUuid, other.submitted)).toEqual({ allowed: false, reason: "Task not found" });
-    expect((await checkDependenciesResolved(other.companyUuid, other.blocked)).blockers).toHaveLength(1);
+    expect((await checkDependenciesResolved(other.companyUuid, other.blocked, other.auth)).blockers).toHaveLength(1);
     expect((await checkAcceptanceCriteriaGate(other.companyUuid, other.submitted)).allowed).toBe(false);
   });
 });

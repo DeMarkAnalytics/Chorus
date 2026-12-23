@@ -64,7 +64,7 @@ export async function moveTaskToColumnAction(
 
     // Dependency check when moving to in_progress
     if (newStatus === "in_progress") {
-      const depResult = await checkDependenciesResolved(auth.companyUuid, taskUuid);
+      const depResult = await checkDependenciesResolved(auth.companyUuid, taskUuid, auth);
       if (!depResult.resolved) {
         return { success: false, error: "Dependencies not resolved", blocked: true, blockers: depResult.blockers };
       }
@@ -161,6 +161,7 @@ export async function fetchTasksAction(projectUuid: string) {
       projectUuid,
       skip: 0,
       take: 1000,
+      viewer: auth,
     });
     return { success: true as const, data: tasks };
   } catch (error) {
@@ -185,7 +186,7 @@ export async function fetchBoardTasksAction(projectUuid: string, scope: BoardSco
   if (denied) return denied;
 
   try {
-    const data = await listBoardTasks({ companyUuid: auth.companyUuid, projectUuid, scope: parsedScope.data });
+    const data = await listBoardTasks({ companyUuid: auth.companyUuid, projectUuid, scope: parsedScope.data, viewer: auth });
     return { success: true as const, data };
   } catch (error) {
     logger.error({ err: error }, "Failed to fetch board tasks");
@@ -203,7 +204,7 @@ export async function getProjectDependenciesAction(projectUuid: string) {
   }
 
   try {
-    return await getProjectTaskDependencies(auth.companyUuid, projectUuid);
+    return await getProjectTaskDependencies(auth.companyUuid, projectUuid, auth);
   } catch (error) {
     logger.error({ err: error }, "Failed to get project dependencies");
     return { nodes: [], edges: [] };

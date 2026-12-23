@@ -227,7 +227,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
 
       // Check dependencies unless force is true
       if (force !== true) {
-        const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid);
+        const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid, auth);
         if (!depCheck.resolved) {
           return {
             content: [{

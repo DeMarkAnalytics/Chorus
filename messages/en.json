@@ -988,6 +988,7 @@
     "forceMove": "Force Move",
     "forceMoveConfirm": "Are you sure you want to move this task to In Progress? Its dependencies have not been completed yet.",
     "blockerList": "Blocking Tasks",
+    "hiddenLinkedTask": "A task in a project you can't access",
     "blockedTooltip": "Blocked by {count} unresolved {count, plural, one {dependency} other {dependencies}}",
     "blockedBy": "Blocked by: {tasks}",
     "noActiveSession": "No active session",

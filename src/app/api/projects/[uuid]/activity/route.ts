@@ -9,6 +9,7 @@ import { paginated, errors } from "@/lib/api-response";
 import { getAuthContext, checkAgentPermission } from "@/lib/auth";
 import { requireProjectAccess } from "@/services/project-access.service";
 import { batchResolveActorIdentities } from "@/lib/uuid-resolver";
+import { hideStoredBlockers } from "@/services/task-link-access.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -33,7 +34,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       companyUuid: auth.companyUuid,
     };
 
-    const [activities, total] = await Promise.all([
+    const [storedActivities, total] = await Promise.all([
       prisma.activity.findMany({
         where,
         skip,
@@ -53,6 +54,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       prisma.activity.count({ where }),
     ]);
 
+    const activities = await hideStoredBlockers(auth, storedActivities);
     const identities = await batchResolveActorIdentities(auth.companyUuid, activities
       .filter(activity => activity.actorType === "user")
       .map(activity => ({ type: activity.actorType, uuid: activity.actorUuid })));

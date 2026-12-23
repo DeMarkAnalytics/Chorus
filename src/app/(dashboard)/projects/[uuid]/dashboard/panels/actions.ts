@@ -45,7 +45,7 @@ export async function getTaskAction(taskUuid: string) {
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "viewer");
   if (denied) return denied;
 
-  const task = await getTask(auth.companyUuid, taskUuid);
+  const task = await getTask(auth.companyUuid, taskUuid, auth);
   if (!task) {
     return { success: false as const, error: "Not found" };
   }
@@ -168,6 +168,7 @@ export async function getTasksForProposalAction(
     proposalUuids: [proposalUuid],
     skip: 0,
     take: 100,
+    viewer: auth,
   });
 
   return { success: true as const, data: tasks };
@@ -193,6 +194,7 @@ export async function getTasksForIdeaAction(
     ideaUuid,
     skip: 0,
     take: 100,
+    viewer: auth,
   });
 
   return { success: true as const, data: tasks };
