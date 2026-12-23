@@ -845,7 +845,7 @@ async function prepareActivityNotifications(
     projectName,
     action: notificationType,
     message,
-    ...(notificationType === "approval_requested" ? { approvalRequestUuid: approvalRequestUuidOf(value) } : {}),
+    approvalRequestUuid: approvalRequestUuidOf(value),
     actorType: event.actorType,
     actorUuid: event.actorUuid,
     actorName,

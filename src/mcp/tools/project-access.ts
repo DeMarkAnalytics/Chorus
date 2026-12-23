@@ -65,8 +65,6 @@ const ENTITY_FIELDS = {
   commentUuid: "comment",
 } as const;
 
-const APPROVAL_TOOLS = new Set(["chorus_request_approval", "chorus_get_approval_requests", "chorus_withdraw_approval_request"]);
-
 function isEntityType(value: unknown): value is AccessEntityType {
   return typeof value === "string" &&
     ["project", "idea", "task", "proposal", "document", "comment", "schedule"].includes(value);
@@ -104,7 +102,7 @@ export async function authorizeToolProjectAccess(
   let storedTarget: { targetType: string; targetUuid: string } | null = null;
   const questionAction = TOOL_TARGET_ACTIONS[toolName];
   if (questionAction) {
-    const label = APPROVAL_TOOLS.has(toolName) ? "approval request" : "question round";
+    const label = typeof params.requestUuid === "string" ? "approval request" : "question round";
     if (typeof params.requestUuid === "string") {
       storedTarget = await prisma.approvalRequest.findFirst({
         where: { companyUuid: auth.companyUuid, uuid: params.requestUuid },

@@ -1065,10 +1065,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
   const questionActor = { type: "agent", uuid: auth.actorUuid };
   const questionResult = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
   // Coded service errors come back as {error: {code, message}} so callers can branch on the code.
-  const questionError = (action: string, error: unknown) => ({
+  const codedError = (action: string, error: unknown) => ({
     content: [{
       type: "text" as const,
-      text: error instanceof questionRoundService.QuestionRoundError
+      text: error instanceof questionRoundService.QuestionRoundError || error instanceof approvalRequestService.ApprovalRequestError
         ? JSON.stringify({ error: { code: error.code, message: error.message } })
         : `Failed to ${action}: ${error instanceof Error ? error.message : "Unknown error"}`,
     }],
@@ -1103,7 +1103,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           actor: questionActor,
         }));
       } catch (error) {
-        return questionError("ask questions", error);
+        return codedError("ask questions", error);
       }
     }
   );
@@ -1132,7 +1132,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         });
         return questionResult(round);
       } catch (error) {
-        return questionError("answer questions", error);
+        return codedError("answer questions", error);
       }
     }
   );
@@ -1152,7 +1152,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         const state = await questionRoundService.getQuestionState({ companyUuid: auth.companyUuid, targetType, targetUuid });
         return questionResult({ targetType, targetUuid, ...state });
       } catch (error) {
-        return questionError("get questions", error);
+        return codedError("get questions", error);
       }
     }
   );
@@ -1170,7 +1170,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       try {
         return questionResult(await questionRoundService.resolveRound({ companyUuid: auth.companyUuid, roundUuid, actor: questionActor }));
       } catch (error) {
-        return questionError("resolve question round", error);
+        return codedError("resolve question round", error);
       }
     }
   );
@@ -1193,22 +1193,12 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           actorIsIdeaAdmin: auth.permissions.includes("idea:admin"),
         }));
       } catch (error) {
-        return questionError("withdraw question round", error);
+        return codedError("withdraw question round", error);
       }
     }
   );
 
   // ===== Approval Request Tools (no tool answers a request: people answer in the UI) =====
-
-  const approvalError = (action: string, error: unknown) => ({
-    content: [{
-      type: "text" as const,
-      text: error instanceof approvalRequestService.ApprovalRequestError
-        ? JSON.stringify({ error: { code: error.code, message: error.message } })
-        : `Failed to ${action}: ${error instanceof Error ? error.message : "Unknown error"}`,
-    }],
-    isError: true,
-  });
 
   // chorus_request_approval - Ask a person for one decision
   server.registerTool(
@@ -1241,7 +1231,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       try {
         return questionResult(await approvalRequestService.createRequest({ ...params, companyUuid: auth.companyUuid, actor: questionActor }));
       } catch (error) {
-        return approvalError("request approval", error);
+        return codedError("request approval", error);
       }
     }
   );
@@ -1260,11 +1250,14 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     }),
     async ({ targetType, targetUuid, page, pageSize }) => {
       try {
-        const requests = await approvalRequestService.listForTarget({ companyUuid: auth.companyUuid, targetType, targetUuid });
-        const rows = requests.slice((page - 1) * pageSize, page * pageSize);
-        return { content: [{ type: "text", text: serializeAuthoritativePage("requests", rows, requests.length, page, pageSize) }] };
+        const target = { companyUuid: auth.companyUuid, targetType, targetUuid };
+        const [requests, total] = await Promise.all([
+          approvalRequestService.listForTarget({ ...target, skip: (page - 1) * pageSize, take: pageSize }),
+          approvalRequestService.countForTarget(target),
+        ]);
+        return { content: [{ type: "text", text: serializeAuthoritativePage("requests", requests, total, page, pageSize) }] };
       } catch (error) {
-        return approvalError("get approval requests", error);
+        return codedError("get approval requests", error);
       }
     }
   );
@@ -1282,7 +1275,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       try {
         return questionResult(await approvalRequestService.withdrawRequest({ companyUuid: auth.companyUuid, actor: questionActor, requestUuid }));
       } catch (error) {
-        return approvalError("withdraw approval request", error);
+        return codedError("withdraw approval request", error);
       }
     }
   );

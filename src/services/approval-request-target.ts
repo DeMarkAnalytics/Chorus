@@ -19,6 +19,17 @@ type TargetClient = Pick<typeof prisma, "idea" | "proposal" | "task" | "document
 
 export const approvalTargetKey = (ref: ApprovalTargetRef) => `${ref.targetType}:${ref.targetUuid}`;
 
+/** The given requests that are open on an item that can still be answered. */
+export async function answerableRequestUuids(companyUuid: string, uuids: string[]): Promise<Set<string>> {
+  if (uuids.length === 0) return new Set();
+  const open = await prisma.approvalRequest.findMany({
+    where: { companyUuid, uuid: { in: uuids }, status: "open" },
+    select: { uuid: true, targetType: true, targetUuid: true },
+  });
+  const targets = await loadApprovalTargets(companyUuid, open);
+  return new Set(open.filter((r) => targets.get(approvalTargetKey(r))?.unavailable === null).map((r) => r.uuid));
+}
+
 /** Batched: at most one query per target type. A deleted item is missing from the result. */
 export async function loadApprovalTargets(
   companyUuid: string,

@@ -18,6 +18,7 @@ import {
   type ApprovalRequestView,
   type ApprovalTargetType,
 } from "@/types/approval-request";
+import { addressesUser } from "@/types/question-round";
 import { createActivityInTx } from "./activity.service";
 import {
   approvalTargetKey,
@@ -26,7 +27,7 @@ import {
   type ApprovalTargetRef,
 } from "./approval-request-target";
 import { isWorkspaceAdmin } from "./design-plugins/permissions";
-import { createNotificationInCommit, type AssignmentDeliveryState } from "./notification.service";
+import { createNotificationInCommit, type CommitNotification } from "./notification.service";
 import { canActorAccessProject, getProjectAccess } from "./project-access.service";
 
 const requestLogger = logger.child({ module: "approval-request" });
@@ -144,11 +145,10 @@ async function resolveAddressees(
   const active = new Set((await prisma.user.findMany({
     where: { companyUuid, uuid: { in: uuids }, status: "active", deletedAt: null }, select: { uuid: true },
   })).map((u) => u.uuid));
-  for (const uuid of uuids) {
-    if (!active.has(uuid) || !await canActorAccessProject(companyUuid, { type: "user", uuid }, projectUuid, "viewer")) {
-      throw invalid(`Addressee '${uuid}' is not an active person with access to this project`);
-    }
-  }
+  const allowed = await Promise.all(uuids.map(async (uuid) =>
+    active.has(uuid) && canActorAccessProject(companyUuid, { type: "user", uuid }, projectUuid, "viewer")));
+  const refused = uuids.find((_, i) => !allowed[i]);
+  if (refused) throw invalid(`Addressee '${refused}' is not an active person with access to this project`);
   return uuids.map((uuid) => ({ type: "user", uuid }));
 }
 
@@ -162,7 +162,7 @@ function requireAvailable(target: ApprovalTarget | undefined, targetType: string
 }
 
 async function loadTarget(companyUuid: string, ref: ApprovalTargetRef, db?: ExtendedTransactionClient) {
-  return (await loadApprovalTargets(companyUuid, [ref], ...(db ? [db] as const : []))).get(approvalTargetKey(ref));
+  return (await loadApprovalTargets(companyUuid, [ref], db)).get(approvalTargetKey(ref));
 }
 
 // ===== Views =====
@@ -208,8 +208,8 @@ async function toViews(companyUuid: string, requests: ApprovalRequest[]): Promis
   });
 }
 
-async function viewOf(companyUuid: string, uuid: string): Promise<ApprovalRequestView> {
-  const [view] = await toViews(companyUuid, [await findRequest(companyUuid, uuid)]);
+async function viewOf(request: ApprovalRequest): Promise<ApprovalRequestView> {
+  const [view] = await toViews(request.companyUuid, [request]);
   return view;
 }
 
@@ -219,13 +219,23 @@ async function findRequest(companyUuid: string, uuid: string): Promise<ApprovalR
   return request;
 }
 
-/** Every request on an item, newest first. */
-export async function listForTarget({ companyUuid, targetType, targetUuid }: {
-  companyUuid: string; targetType: ApprovalTargetType; targetUuid: string;
-}): Promise<ApprovalRequestView[]> {
+interface TargetFilter {
+  companyUuid: string;
+  targetType: ApprovalTargetType;
+  targetUuid: string;
+}
+
+/** The requests on an item, newest first: all of them, or one page. */
+export async function listForTarget(
+  { companyUuid, targetType, targetUuid, skip, take }: TargetFilter & { skip?: number; take?: number },
+): Promise<ApprovalRequestView[]> {
   return toViews(companyUuid, await prisma.approvalRequest.findMany({
-    where: { companyUuid, targetType, targetUuid }, orderBy: { id: "desc" },
+    where: { companyUuid, targetType, targetUuid }, orderBy: { id: "desc" }, skip, take,
   }));
+}
+
+export async function countForTarget({ companyUuid, targetType, targetUuid }: TargetFilter): Promise<number> {
+  return prisma.approvalRequest.count({ where: { companyUuid, targetType, targetUuid } });
 }
 
 // ===== Transitions =====
@@ -274,10 +284,7 @@ export async function createRequest(
     }
     const created = await tx.approvalRequest.create({
       data: {
-        ...fields, companyUuid, targetType, targetUuid, createdByUuid: actor.uuid,
-        options: fields.options.map((o) => ({ ...o })),
-        links: fields.links.map((l) => ({ ...l })),
-        addressees: addressees.map((a) => ({ ...a })),
+        ...fields, companyUuid, targetType, targetUuid, createdByUuid: actor.uuid, addressees,
       },
     });
     const activity = await recordActivity(tx, created, projectUuid, "approval_requested", actor);
@@ -287,8 +294,7 @@ export async function createRequest(
     publish();
     emitTargetChange(request, projectUuid, actor.uuid);
   }
-  const [view] = await toViews(companyUuid, [request]);
-  return { request: view, existing: !publish };
+  return { request: await viewOf(request), existing: !publish };
 }
 
 /** The item, if this caller can see its project. */
@@ -297,14 +303,15 @@ async function visibleTarget(auth: AuthContext, ref: ApprovalTargetRef): Promise
   return target && (await getProjectAccess(auth, target.projectUuid)).project ? target : null;
 }
 
+const isAnswerer = (auth: AuthContext, addressees: unknown) => addressesUser(addressees, auth.actorUuid) || isWorkspaceAdmin(auth);
+
 /** People only: an addressee or a workspace admin, who can also see the project. */
 export async function canAnswer(
   auth: AuthContext,
   request: ApprovalTargetRef & { companyUuid: string; addressees: unknown },
 ): Promise<boolean> {
   if (auth.type !== "user" || auth.companyUuid !== request.companyUuid) return false;
-  const addressed = rows<ApprovalAddressee>(request.addressees).some((a) => a.type === "user" && a.uuid === auth.actorUuid);
-  return (addressed || isWorkspaceAdmin(auth)) && (await visibleTarget(auth, request)) !== null;
+  return isAnswerer(auth, request.addressees) && (await visibleTarget(auth, request)) !== null;
 }
 
 // FOR SHARE: a close, delete or deployment change waits until the answer commits.
@@ -336,7 +343,7 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
   const request = await findRequest(companyUuid, requestUuid);
   const target = await visibleTarget(auth, request);
   if (!target) throw new ApprovalRequestError("NOT_FOUND", "Approval request not found");
-  if (!await canAnswer(auth, request)) {
+  if (!isAnswerer(auth, request.addressees)) {
     throw new ApprovalRequestError("NOT_ALLOWED", "Only an addressee or a workspace admin can answer this request");
   }
   if (request.status !== "open") throw alreadyClosed();
@@ -352,26 +359,24 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
   ]);
   const actorName = names.get(`user:${actor.uuid}`)?.name ?? "Unknown";
 
-  let publishActivity: (() => void) | undefined;
-  const commit = async <T>(
-    write: (tx: ExtendedTransactionClient, state: AssignmentDeliveryState) => Promise<T | null>,
-  ): Promise<T | null> => {
+  let saved: { request: ApprovalRequest; publish: () => void } | undefined;
+  const commit: CommitNotification = async (write) => {
     // Every query in here must use `tx`: PGlite has one connection and would hang.
-    const { stored, publish } = await prisma.$transaction(async (tx) => {
+    const { stored, ...committed } = await prisma.$transaction(async (tx) => {
       await LOCK_TARGET[request.targetType as ApprovalTargetType](tx, request.targetUuid);
       requireAvailable(await loadTarget(companyUuid, request, tx), request.targetType);
       await lockOpenRequest(tx, requestUuid);
-      await tx.approvalRequest.update({
+      const answered = await tx.approvalRequest.update({
         where: { uuid: requestUuid },
         data: {
           status: "answered", selectedOptionId: option.id, note: answerNote,
           answeredByUuid: actor.uuid, answeredAt: new Date(),
         },
       });
-      const activity = await recordActivity(tx, request, target.projectUuid, "approval_answered", actor);
-      return { stored: await write(tx, { notificationUuid: null, mayWake: true }), publish: activity.publish };
+      const { publish } = await recordActivity(tx, request, target.projectUuid, "approval_answered", actor);
+      return { stored: await write(tx), request: answered, publish };
     });
-    publishActivity = publish;
+    saved = committed;
     return stored;
   };
 
@@ -392,15 +397,16 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
         "This answer does not approve a deploy.",
       ].join("\n"),
       actorType: "user", actorUuid: actor.uuid, actorName,
-    }, commit, false);
+    }, commit);
   } catch (error) {
     // Delivery can also fail after the commit; the answer is saved by then.
-    if (!publishActivity) throw error;
+    if (!saved) throw error;
     requestLogger.error({ err: error, requestUuid }, "Approval answer saved, but its live delivery failed");
   }
-  publishActivity?.();
+  if (!saved) throw new Error("The approval answer was not committed");
+  saved.publish();
   emitTargetChange(request, target.projectUuid, actor.uuid);
-  return viewOf(companyUuid, requestUuid);
+  return viewOf(saved.request);
 }
 
 /** The asking agent takes back its open request. */
@@ -413,12 +419,13 @@ export async function withdrawRequest({ companyUuid, actor, requestUuid }: {
   }
   const target = await loadTarget(companyUuid, request);
   if (!target) throw new ApprovalRequestError("NOT_FOUND", "Approval request not found");
-  const publish = await prisma.$transaction(async (tx) => {
+  const { withdrawn, publish } = await prisma.$transaction(async (tx) => {
     await lockOpenRequest(tx, requestUuid);
-    await tx.approvalRequest.update({ where: { uuid: requestUuid }, data: { status: "withdrawn", withdrawnAt: new Date() } });
-    return (await recordActivity(tx, request, target.projectUuid, "approval_withdrawn", actor)).publish;
+    const row = await tx.approvalRequest.update({ where: { uuid: requestUuid }, data: { status: "withdrawn", withdrawnAt: new Date() } });
+    const activity = await recordActivity(tx, request, target.projectUuid, "approval_withdrawn", actor);
+    return { withdrawn: row, publish: activity.publish };
   });
   publish();
   emitTargetChange(request, target.projectUuid, actor.uuid);
-  return viewOf(companyUuid, requestUuid);
+  return viewOf(withdrawn);
 }

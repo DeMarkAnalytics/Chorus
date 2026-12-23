@@ -10,7 +10,7 @@ import type { Notification, Prisma } from "@/generated/prisma/client";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import { createTurnAndResolveTarget } from "@/services/notification-turn";
 import { createWakeContext } from "@/services/daemon-wake-context";
-import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
+import { answerableRequestUuids } from "@/services/approval-request-target";
 import {
   publishTranscriptEvent,
   resolveDirectIdeaUuid,
@@ -579,10 +579,12 @@ export async function create(
   return notification;
 }
 
-type AssignmentNotification = { notification: Notification; created: boolean };
+type StoredNotification = { notification: Notification; created: boolean };
 export type AssignmentDeliveryState = { notificationUuid: string | null; mayWake: boolean };
-type CommitAssignmentDelivery = <T extends AssignmentNotification>(
-  write: (db: ExtendedTransactionClient, state: AssignmentDeliveryState) => Promise<T | null>,
+const NEW_DELIVERY: AssignmentDeliveryState = { notificationUuid: null, mayWake: true };
+/** Runs `write` in the caller's transaction. Without a `state`, the notification is new and may wake. */
+export type CommitNotification = <T extends StoredNotification>(
+  write: (db: ExtendedTransactionClient, state?: AssignmentDeliveryState) => Promise<T | null>,
   defer?: boolean,
 ) => Promise<T | null>;
 
@@ -592,13 +594,13 @@ type CommitAssignmentDelivery = <T extends AssignmentNotification>(
  */
 export async function createNotificationInCommit(
   params: NotificationCreateParams,
-  commit: CommitAssignmentDelivery,
-  recovering: boolean,
+  commit: CommitNotification,
+  recovering = false,
 ): Promise<void> {
-  const delivery: { storedNotification: AssignmentNotification | null; attemptedWake: boolean } = {
+  const delivery: { storedNotification: StoredNotification | null; attemptedWake: boolean } = {
     storedNotification: null, attemptedWake: false,
   };
-  const writeNotification = async (db: ExtendedTransactionClient, { notificationUuid }: AssignmentDeliveryState) => {
+  const writeNotification = async (db: ExtendedTransactionClient, { notificationUuid } = NEW_DELIVERY) => {
     const recipient = { type: params.recipientType, uuid: params.recipientUuid };
     if (!await canActorAccessProject(params.companyUuid, recipient, params.projectUuid, "viewer", db)) return null;
     const existing = notificationUuid
@@ -611,12 +613,12 @@ export async function createNotificationInCommit(
 
   const wake = await createTurnAndResolveTarget(params, async (writeWake) => {
     delivery.attemptedWake = true;
-    const stored = await commit(async (db, state) => {
+    const stored = await commit(async (db, state = NEW_DELIVERY) => {
       const result = await writeNotification(db, state);
       if (!result) return null;
       if (!state.mayWake) return { ...result, wake: null };
       const wakeContext = createWakeContext(result.notification);
-      if (!wakeContext) throw new Error("Missing context for assignment wake");
+      if (!wakeContext) throw new Error("Missing context for notification wake");
       return { ...result, wake: await writeWake(db, wakeContext) };
     });
     if (!stored) return null;
@@ -826,18 +828,9 @@ export async function resolveStillPending(
     waits.push({ uuid: n.uuid, source, entityUuid: n.entityUuid });
   }
   const result = new Map<string, boolean>();
-  if (approvalWaits.length > 0) {
-    const open = await prisma.approvalRequest.findMany({
-      where: { companyUuid, uuid: { in: approvalWaits.map((w) => w.requestUuid) }, status: "open" },
-      select: { uuid: true, targetType: true, targetUuid: true },
-    });
-    const targets = await loadApprovalTargets(companyUuid, open);
-    const answerable = new Set(open.filter((r) => targets.get(approvalTargetKey(r))?.unavailable === null).map((r) => r.uuid));
-    for (const wait of approvalWaits) result.set(wait.uuid, answerable.has(wait.requestUuid));
-  }
-  if (waits.length === 0 && questionWaits.length === 0) return result;
+  if (waits.length === 0 && questionWaits.length === 0 && approvalWaits.length === 0) return result;
 
-  const [proposals, tasks, rounds, openQuestionRounds] = await Promise.all([
+  const [proposals, tasks, rounds, openQuestionRounds, answerable] = await Promise.all([
     wanted.proposal.size
       ? prisma.proposal.findMany({
           where: { companyUuid, uuid: { in: [...wanted.proposal] }, status: "pending" },
@@ -869,7 +862,9 @@ export async function resolveStillPending(
           select: { targetUuid: true, createdAt: true },
         })
       : Promise.resolve([] as Array<{ targetUuid: string; createdAt: Date }>),
+    answerableRequestUuids(companyUuid, approvalWaits.map((w) => w.requestUuid)),
   ]);
+  for (const wait of approvalWaits) result.set(wait.uuid, answerable.has(wait.requestUuid));
 
   const latestRound = new Map<string, { roundNumber: number; status: string }>();
   for (const round of rounds) {

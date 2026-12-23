@@ -42,6 +42,7 @@ import { isEffectivelyOnline } from "@/services/daemon-connection.service";
 import { loadIdeaTaskContexts } from "@/services/idea-task-context.service";
 import { computeIdeaDerivedStatus } from "@/services/idea.service";
 import { approvalTargetKey, loadApprovalTargets } from "@/services/approval-request-target";
+import { addressesUser } from "@/types/question-round";
 import type { ApprovalLink, ApprovalOption, ApprovalRequestView, ApprovalTargetType } from "@/types/approval-request";
 
 // ===== Module Contract (D3) =====
@@ -181,12 +182,6 @@ const APPROVAL_TARGET_HREF: Record<ApprovalTargetType, (projectUuid: string, uui
 const QUESTION_ITEM_TARGETS = ["task", "proposal", "document"] as const;
 type QuestionItemTarget = (typeof QUESTION_ITEM_TARGETS)[number];
 
-/** True when a round's stored addressees name this user. */
-function addressesUser(addressees: unknown, userUuid: string): boolean {
-  return Array.isArray(addressees) && addressees.some(
-    (a) => !!a && typeof a === "object" && (a as { type?: unknown }).type === "user" && (a as { uuid?: unknown }).uuid === userUuid,
-  );
-}
 const AGENT_HREF = "/settings";
 
 function stringArray(value: unknown): string[] {

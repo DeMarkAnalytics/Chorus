@@ -25,21 +25,21 @@ export const APPROVAL_LIMITS = {
 
 export type ApprovalRequestStatus = "open" | "answered" | "withdrawn";
 
-export interface ApprovalOption {
+export type ApprovalOption = {
   id: string;
   label: string;
   description?: string;
-}
+};
 
-export interface ApprovalLink {
+export type ApprovalLink = {
   label: string;
   url: string;
-}
+};
 
-export interface ApprovalAddressee {
+export type ApprovalAddressee = {
   type: "user";
   uuid: string;
-}
+};
 
 export interface ApprovalRequestView {
   uuid: string;
