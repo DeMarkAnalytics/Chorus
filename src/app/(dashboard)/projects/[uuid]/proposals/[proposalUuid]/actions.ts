@@ -203,25 +203,10 @@ export async function revokeProposalAction(proposalUuid: string, reviewNote?: st
       return { success: false, error: "Proposal is not approved" };
     }
 
-    const result = await revokeProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote);
+    const { projectUuid } = await revokeProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote, auth);
 
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
-      targetType: "proposal",
-      targetUuid: proposalUuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "revoked",
-      value: {
-        reviewNote,
-        closedTaskCount: result.closedTasks.length,
-        deletedDocumentCount: result.deletedDocuments.length,
-      },
-    });
-
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
+    revalidatePath(`/projects/${projectUuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${projectUuid}/proposals`);
 
     return { success: true };
   } catch (error) {

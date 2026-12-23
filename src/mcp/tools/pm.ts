@@ -1337,23 +1337,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         proposal.uuid,
         auth.companyUuid,
         auth.actorUuid,
-        reviewNote
+        reviewNote,
+        auth,
       );
-
-      await activityService.createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: proposal.projectUuid,
-        targetType: "proposal",
-        targetUuid: proposalUuid,
-        actorType: "agent",
-        actorUuid: auth.actorUuid,
-        action: "revoked",
-        value: {
-          reviewNote,
-          closedTaskCount: result.closedTasks.length,
-          deletedDocumentCount: result.deletedDocuments.length,
-        },
-      });
 
       return {
         content: [{ type: "text", text: JSON.stringify({

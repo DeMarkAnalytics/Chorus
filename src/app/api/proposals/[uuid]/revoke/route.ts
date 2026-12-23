@@ -8,7 +8,6 @@ import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission } from "@/lib/auth";
 import { getProposalByUuid, revokeProposal } from "@/services/proposal.service";
 import { requireEntityAccess } from "@/services/project-access.service";
-import { createActivity } from "@/services/activity.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -46,28 +45,14 @@ export const POST = withErrorHandler<{ uuid: string }>(
       reviewNote?: string;
     }>(request);
 
-    const result = await revokeProposal(
+    const { proposalUuid, closedTasks, deletedDocuments } = await revokeProposal(
       proposal.uuid,
       auth.companyUuid,
       auth.actorUuid,
-      body.reviewNote
+      body.reviewNote,
+      auth,
     );
 
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
-      targetType: "proposal",
-      targetUuid: proposal.uuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "revoked",
-      value: {
-        reviewNote: body.reviewNote,
-        closedTaskCount: result.closedTasks.length,
-        deletedDocumentCount: result.deletedDocuments.length,
-      },
-    });
-
-    return success(result);
+    return success({ proposalUuid, closedTasks, deletedDocuments });
   }
 );

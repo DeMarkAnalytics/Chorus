@@ -6,7 +6,7 @@
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { isIdeaTeamProductDelegate, type IdeaTeamActor } from "./idea-team.service";
-import { createActivity } from "./activity.service";
+import { createActivity, createActivityInTx } from "./activity.service";
 import { assertDesignGate, designGateIssues, validationFailureMessage } from "./design-plugins/design-gate.service";
 import { pinForProposalInBackground } from "./design-plugins/snapshot.service";
 import { Prisma } from "@/generated/prisma/client";
@@ -939,6 +939,7 @@ export interface ApprovalResult extends ProposalResponse {
 
 export interface RevokeResult {
   proposalUuid: string;
+  projectUuid: string;
   closedTasks: { uuid: string; title: string }[];
   deletedDocuments: { uuid: string; title: string }[];
 }
@@ -1127,7 +1128,8 @@ export async function revokeProposal(
   proposalUuid: string,
   companyUuid: string,
   revokedByUuid: string,
-  reviewNote?: string
+  reviewNote?: string,
+  actor?: AuthContext,
 ): Promise<RevokeResult> {
   // 1. Validate proposal exists, belongs to company, status === 'approved'
   const proposal = await prisma.proposal.findFirst({
@@ -1142,23 +1144,7 @@ export async function revokeProposal(
     throw new Error("Only approved proposals can be revoked");
   }
 
-  // 2. Find all materialized Tasks and Documents before the transaction
-  const [tasksToClose, docsToDelete] = await Promise.all([
-    prisma.task.findMany({
-      where: { proposalUuid: proposal.uuid, status: { not: "closed" } },
-      select: { uuid: true, title: true },
-    }),
-    prisma.document.findMany({
-      where: { proposalUuid: proposal.uuid },
-      select: { uuid: true, title: true },
-    }),
-  ]);
-
-  const closedTasks = tasksToClose.map((t) => ({ uuid: t.uuid, title: t.title }));
-  const deletedDocuments = docsToDelete.map((d) => ({ uuid: d.uuid, title: d.title }));
-
-  // 3. Execute all cleanup within a transaction
-  const updatedProposal = await prisma.$transaction(async (tx) => {
+  const { projectUuid, closedTasks, deletedDocuments, activity } = await prisma.$transaction(async (tx) => {
     // Like move and approval, lock the proposal before touching its tasks or documents.
     const updated = await tx.proposal.update({
       where: { uuid: proposalUuid, companyUuid, status: "approved" },
@@ -1173,15 +1159,21 @@ export async function revokeProposal(
       throw new ApiError("CONFLICT", "Proposal is no longer approved. Refresh and try again.", 409);
     });
 
-    const taskUuids = closedTasks.map((t) => t.uuid);
-    // Re-read inside the transaction so a document created after the pre-read is cleaned up with its links.
-    const docUuids = (await tx.document.findMany({ where: { proposalUuid: proposal.uuid }, select: { uuid: true } })).map((d) => d.uuid);
+    if (actor) await requireProjectAccess(actor, updated.projectUuid, "editor", tx);
+
+    // Read the cleanup set after locking the proposal. Lock tasks before reading
+    // their status so tasks concurrently reopened are closed and reported too.
+    const lockedTasks = await tx.$queryRaw<{ uuid: string; title: string; status: string }[]>`SELECT "uuid", "title", "status"
+      FROM "Task" WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposalUuid}
+      ORDER BY "uuid" FOR UPDATE`;
+    const closedTasks = lockedTasks.filter((task) => task.status !== "closed").map(({ uuid, title }) => ({ uuid, title }));
+    const taskUuids = closedTasks.map((task) => task.uuid);
+
+    const scope = { companyUuid, proposalUuid };
+    const deletedDocuments = await tx.document.findMany({ where: scope, select: { uuid: true, title: true } });
+    const docUuids = deletedDocuments.map((document) => document.uuid);
 
     if (taskUuids.length > 0) {
-      // Keep the two status groups stable even if the proposal moved to another project.
-      await tx.$queryRaw`SELECT "uuid" FROM "Task"
-        WHERE "companyUuid" = ${companyUuid} AND "proposalUuid" = ${proposal.uuid}
-        ORDER BY "uuid" FOR UPDATE`;
       await tx.sessionTaskCheckin.deleteMany({
         where: { taskUuid: { in: taskUuids } },
       });
@@ -1195,13 +1187,13 @@ export async function revokeProposal(
         },
       });
 
-      const scope = { companyUuid, proposalUuid: proposal.uuid };
+      const lockedTaskScope = { ...scope, uuid: { in: taskUuids } };
       await tx.task.updateMany({
-        where: { ...scope, status: { in: FINISHED_TASK_STATUSES } },
+        where: { ...lockedTaskScope, status: { in: FINISHED_TASK_STATUSES } },
         data: { status: "closed" },
       });
       await tx.task.updateMany({
-        where: { ...scope, status: { notIn: FINISHED_TASK_STATUSES } },
+        where: { ...lockedTaskScope, status: { notIn: FINISHED_TASK_STATUSES } },
         data: { status: "closed", completedAt: new Date() },
       });
     }
@@ -1212,18 +1204,31 @@ export async function revokeProposal(
       });
 
       await tx.document.deleteMany({
-        where: { proposalUuid: proposal.uuid, uuid: { in: docUuids } },
+        where: { ...scope, uuid: { in: docUuids } },
       });
       // Links go after their documents so the delete waits out an in-flight link insert.
-      await tx.designLink.deleteMany({ where: { companyUuid: proposal.companyUuid, documentUuid: { in: docUuids } } });
+      await tx.designLink.deleteMany({ where: { companyUuid, documentUuid: { in: docUuids } } });
     }
 
-    return updated;
+    // Record the activity before releasing the proposal so a later move carries it too.
+    const activity = actor && await createActivityInTx(tx, {
+      companyUuid,
+      projectUuid: updated.projectUuid,
+      targetType: "proposal",
+      targetUuid: proposalUuid,
+      actorType: actor.type,
+      actorUuid: revokedByUuid,
+      action: "revoked",
+      value: { reviewNote, closedTaskCount: closedTasks.length, deletedDocumentCount: deletedDocuments.length },
+    });
+
+    return { projectUuid: updated.projectUuid, closedTasks, deletedDocuments, activity };
   }, { timeout: 15000 });
 
-  eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  eventBus.emitChange({ companyUuid, projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  activity?.publish();
 
-  return { proposalUuid, closedTasks, deletedDocuments };
+  return { proposalUuid, projectUuid, closedTasks, deletedDocuments };
 }
 
 // Reject Proposal (reject -> draft, can be re-edited)

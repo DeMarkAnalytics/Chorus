@@ -272,7 +272,7 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
       return result;
     } } } });
     const [revoked, moved] = await whileWaiting(taskLocked.promise, resume.resolve,
-      revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid), move);
+      revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid, undefined, w.person), move);
     expect(revoked).toMatchObject({ value: { closedTasks: [{ title: "Build" }], deletedDocuments: [{ title: "PRD" }] } });
     expect(moved).toMatchObject({ value: { moved: { proposals: 1, documents: 0, tasks: 1 } } });
     expect(await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } })).toMatchObject({
@@ -280,6 +280,37 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
     });
     expect(await db.task.findMany({ where: { proposalUuid } })).toMatchObject([{ status: "closed", projectUuid: targetProjectUuid }]);
     expect(await db.document.count({ where: { proposalUuid } })).toBe(0);
+    expect(await db.activity.findMany({ where: { targetUuid: proposalUuid, action: "revoked" } })).toMatchObject([
+      { projectUuid: targetProjectUuid, actorUuid: w.person.actorUuid },
+    ]);
+  });
+
+  it("cleans up a task and document committed while revocation waits for the proposal", async () => {
+    const w = await createWorld(db);
+    companies.push(w.companyUuid);
+    const proposalUuid = await w.newProposal([], { status: "approved" });
+    let revoking: ReturnType<typeof revokeProposal> | undefined;
+    const { taskUuid, documentUuid } = await db.$transaction(async (tx) => {
+      const { task } = await createTaskInTx(tx as never, {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, proposalUuid,
+        title: "Late design task", isDesign: true, createdByUuid: w.person.actorUuid,
+      });
+      const document = await tx.document.create({ data: {
+        companyUuid: w.companyUuid, projectUuid: w.projectUuid, proposalUuid,
+        title: "Late design document", type: "prd", createdByUuid: w.person.actorUuid,
+      } });
+      revoking = revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid);
+      await vi.waitFor(async () => expect(await waitingOnLock()).toBe(1), { timeout: 2_000 });
+      return { taskUuid: task.uuid, documentUuid: document.uuid };
+    }, { timeout: 15_000 });
+    expect(await revoking).toMatchObject({
+      closedTasks: [{ uuid: taskUuid, title: "Late design task" }],
+      deletedDocuments: [{ uuid: documentUuid, title: "Late design document" }],
+    });
+    expect(await db.task.findUniqueOrThrow({ where: { uuid: taskUuid } })).toMatchObject({
+      status: "closed", completedAt: expect.any(Date),
+    });
+    expect(await db.document.findUnique({ where: { uuid: documentUuid } })).toBeNull();
   });
 
   it.each([["ordinary", { isDesign: false }], ["design", { status: "pending" }]])("still lets a person reopen a closed %s task", async (kind, change) => {
