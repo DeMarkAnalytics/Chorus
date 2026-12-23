@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 
 // ===== Mock Setup =====
 // CRITICAL: All mock state must live inside the hoisted scope
@@ -69,7 +69,7 @@ vi.mock("@/services/project-access.service", async (importOriginal) => {
 });
 
 // Import the module and the handler
-import { handleActivity } from "@/services/notification-listener";
+import { handleActivity, startNotificationListener } from "@/services/notification-listener";
 
 // ===== Test Helpers =====
 
@@ -140,16 +140,6 @@ describe("notification-listener", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
-  });
-
-  describe("module initialization", () => {
-    it.skip("should subscribe to activity events on import", () => {
-      // Note: Testing side effects (eventBus.on registration) is challenging with vitest mocking.
-      // The module DOES register the handler (verified by console.log in output),
-      // but the mock isn't intercepting it due to module loading order.
-      // Instead, we test the exported handleActivity function directly.
-      expect(mockEventBus.on).toHaveBeenCalledWith("activity", expect.any(Function));
-    });
   });
 
   describe("resolveNotificationType (via handleActivity)", () => {
@@ -719,6 +709,8 @@ describe("notification-listener", () => {
   });
 
   describe("_remote flag (Redis relay deduplication)", () => {
+    beforeAll(() => startNotificationListener());
+
     it("should call handleActivity for local events (no _remote flag)", async () => {
       const event = makeEvent({ action: "assigned", targetType: "task" });
       mockState.activityHandler!(event);

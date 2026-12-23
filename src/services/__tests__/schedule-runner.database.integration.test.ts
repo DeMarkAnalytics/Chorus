@@ -29,6 +29,7 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
     schedules = await import("../schedule.service");
     scheduler = await import("../scheduler");
     listener = await import("../notification-listener");
+    listener.startNotificationListener();
 
     companyUuid = (await db.company.create({ data: { name: "Schedule runner" } })).uuid;
     assigneeUuid = (await db.agent.create({
@@ -355,8 +356,9 @@ describe.skipIf(!databaseUrl)("schedule runner on PostgreSQL", () => {
       await db.taskAssignmentDelivery.update({ where: { activityUuid }, data: { nextAttemptAt: new Date(0) } });
       const { eventBus } = await import("@/lib/event-bus");
       const recovered = listener.recoverTaskAssignments();
-      eventBus.emit("activity", { uuid: activityUuid, durableAssignment: true });
-      eventBus.emit("activity", { uuid: activityUuid, durableAssignment: true });
+      // emit() returns false when no handler is registered, and then nothing races the recovery.
+      expect(eventBus.emit("activity", { uuid: activityUuid, durableAssignment: true })).toBe(true);
+      expect(eventBus.emit("activity", { uuid: activityUuid, durableAssignment: true })).toBe(true);
       await recovered;
       const notification = await assignedNotification(taskUuid);
       expect(await db.notification.findMany({ where, include: { wakeTurn: true } })).toMatchObject([{

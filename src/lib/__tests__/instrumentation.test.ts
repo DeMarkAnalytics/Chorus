@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const warnOnInsecureNextAuthSecret = vi.fn();
 const listenerLoaded = vi.fn();
 const startScheduler = vi.fn();
+const startNotificationListener = vi.fn();
 const startTaskAssignmentRecovery = vi.fn();
 const startPendingDigestScheduler = vi.fn();
 const startExternalCommsConfigSync = vi.fn().mockResolvedValue(undefined);
@@ -19,7 +20,7 @@ vi.mock("@/lib/secret-check", () => ({
 
 vi.mock("@/services/notification-listener", () => {
   listenerLoaded();
-  return { startTaskAssignmentRecovery };
+  return { startNotificationListener, startTaskAssignmentRecovery };
 });
 
 vi.mock("@/services/scheduler", () => ({ startScheduler }));
@@ -57,11 +58,11 @@ describe("instrumentation.register", () => {
     }
   });
 
-  it("warns about insecure secret and loads the listener before starting the Node.js scheduler", async () => {
+  it("warns about insecure secret and starts the listener before recovery and the Node.js scheduler", async () => {
     process.env.NEXT_RUNTIME = "nodejs";
     const order: string[] = [];
     warnOnInsecureNextAuthSecret.mockImplementation(() => order.push("warn"));
-    listenerLoaded.mockImplementation(() => order.push("listener"));
+    startNotificationListener.mockImplementation(() => order.push("listener"));
     startTaskAssignmentRecovery.mockImplementation(() => order.push("assignment recovery"));
     startScheduler.mockImplementation(() => order.push("scheduler"));
     startPendingDigestScheduler.mockImplementation(() => order.push("digest"));
@@ -70,7 +71,7 @@ describe("instrumentation.register", () => {
     await register();
 
     expect(warnOnInsecureNextAuthSecret).toHaveBeenCalledTimes(1);
-    expect(listenerLoaded).toHaveBeenCalledTimes(1);
+    expect(startNotificationListener).toHaveBeenCalledTimes(1);
     expect(startScheduler).toHaveBeenCalledTimes(1);
     expect(startPendingDigestScheduler).toHaveBeenCalledTimes(1);
     expect(order).toEqual(["warn", "listener", "assignment recovery", "scheduler", "digest"]);
@@ -109,6 +110,7 @@ describe("instrumentation.register", () => {
 
     expect(warnOnInsecureNextAuthSecret).not.toHaveBeenCalled();
     expect(listenerLoaded).not.toHaveBeenCalled();
+    expect(startNotificationListener).not.toHaveBeenCalled();
     expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
     expect(startScheduler).not.toHaveBeenCalled();
     expect(startPendingDigestScheduler).not.toHaveBeenCalled();
@@ -122,6 +124,7 @@ describe("instrumentation.register", () => {
 
     expect(warnOnInsecureNextAuthSecret).not.toHaveBeenCalled();
     expect(listenerLoaded).not.toHaveBeenCalled();
+    expect(startNotificationListener).not.toHaveBeenCalled();
     expect(startTaskAssignmentRecovery).not.toHaveBeenCalled();
     expect(startScheduler).not.toHaveBeenCalled();
     expect(startPendingDigestScheduler).not.toHaveBeenCalled();
