@@ -18,6 +18,16 @@ const columnToStatusMap: Record<string, string> = {
   done: "done",
 };
 
+// Server action arguments are untyped at runtime.
+const uuidSchema = z.guid();
+const moveTaskSchema = z.object({
+  taskUuid: uuidSchema,
+  columnId: z.string(),
+  projectUuid: uuidSchema,
+  expectedStatus: z.string().optional(),
+});
+const forceMoveTaskSchema = z.object({ taskUuid: uuidSchema, status: z.string() });
+
 export async function moveTaskToColumnAction(
   taskUuid: string,
   columnId: string,
@@ -29,13 +39,16 @@ export async function moveTaskToColumnAction(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!moveTaskSchema.safeParse({ taskUuid, columnId, projectUuid, expectedStatus }).success) {
+    return { success: false, error: "Invalid input" };
+  }
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
 
   try {
-    // Verify task exists and belongs to this company
+    // Verify task exists and belongs to this company and project
     const task = await getTaskByUuid(auth.companyUuid, taskUuid);
-    if (!task) {
+    if (!task || task.projectUuid !== projectUuid) {
       return { success: false, error: "Task not found" };
     }
 
@@ -51,7 +64,7 @@ export async function moveTaskToColumnAction(
 
     // Dependency check when moving to in_progress
     if (newStatus === "in_progress") {
-      const depResult = await checkDependenciesResolved(taskUuid);
+      const depResult = await checkDependenciesResolved(auth.companyUuid, taskUuid);
       if (!depResult.resolved) {
         return { success: false, error: "Dependencies not resolved", blocked: true, blockers: depResult.blockers };
       }
@@ -64,7 +77,7 @@ export async function moveTaskToColumnAction(
       await updateTask(taskUuid, { status: "to_verify" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
     } else if (newStatus === "done" && task.status === "to_verify") {
       // If task is in to_verify and dragged to done, verify it
-      const gate = await checkAcceptanceCriteriaGate(taskUuid);
+      const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, taskUuid);
       if (!gate.allowed) {
         return { success: false, error: gate.reason || "Not all required acceptance criteria are passed", gateBlocked: true, unresolvedCriteria: gate.unresolvedCriteria || [] };
       }
@@ -96,6 +109,9 @@ export async function forceMoveTaskToColumnAction(
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
+  }
+  if (!forceMoveTaskSchema.safeParse({ taskUuid, status }).success) {
+    return { success: false, error: "Invalid input" };
   }
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
@@ -134,6 +150,9 @@ export async function fetchTasksAction(projectUuid: string) {
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false as const, error: "Unauthorized" };
+  }
+  if (!uuidSchema.safeParse(projectUuid).success) {
+    return { success: false as const, error: "Invalid input" };
   }
   const denied = await denyUnlessProjectAccess(auth, projectUuid, "viewer");
   if (denied) return denied;
@@ -181,7 +200,7 @@ export async function getProjectDependenciesAction(projectUuid: string) {
   if (!auth) {
     return { nodes: [], edges: [] };
   }
-  if (await denyUnlessProjectAccess(auth, projectUuid, "viewer")) {
+  if (!uuidSchema.safeParse(projectUuid).success || await denyUnlessProjectAccess(auth, projectUuid, "viewer")) {
     return { nodes: [], edges: [] };
   }
 

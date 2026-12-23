@@ -1515,10 +1515,11 @@ export async function listAcceptanceCriteriaStatus(
 }
 
 export async function checkAcceptanceCriteriaGate(
+  companyUuid: string,
   taskUuid: string,
 ): Promise<{ allowed: boolean; reason?: string; summary?: AcceptanceSummary; unresolvedCriteria?: AcceptanceCriterionResponse[] }> {
   const rows = await prisma.acceptanceCriterion.findMany({
-    where: { taskUuid },
+    where: { taskUuid, task: { companyUuid } },
     orderBy: { sortOrder: "asc" },
   });
 
@@ -1866,14 +1867,14 @@ export interface BlockerInfo {
 
 // Check if all dependencies of a task are resolved (done or closed)
 export async function checkDependenciesResolved(
+  companyUuid: string,
   taskUuid: string
 ): Promise<{ resolved: boolean; blockers: BlockerInfo[] }> {
   const deps = await prisma.taskDependency.findMany({
-    where: { taskUuid },
+    where: { taskUuid, task: { companyUuid } },
     select: {
       dependsOn: {
         select: {
-          companyUuid: true,
           uuid: true,
           title: true,
           status: true,
@@ -1904,6 +1905,7 @@ export async function checkDependenciesResolved(
       where: {
         taskUuid: { in: unresolvedUuids },
         checkoutAt: null,
+        session: { companyUuid },
       },
       select: {
         taskUuid: true,
@@ -1911,7 +1913,7 @@ export async function checkDependenciesResolved(
         session: { select: { name: true } },
       },
     }),
-    batchResolveActorIdentities(unresolvedDeps[0].dependsOn.companyUuid,
+    batchResolveActorIdentities(companyUuid,
       unresolvedDeps
         .filter((d) => d.dependsOn.assigneeType && d.dependsOn.assigneeUuid)
         .map((d) => ({ type: d.dependsOn.assigneeType!, uuid: d.dependsOn.assigneeUuid! }))

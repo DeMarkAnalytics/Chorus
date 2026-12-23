@@ -72,7 +72,7 @@ describe("inline verify keeps the AC gate", () => {
     mockGate.mockResolvedValue({ allowed: false, reason: "Not all required acceptance criteria are passed. Required: 2, Passed: 1" });
     const r = await verifyTaskFromPending("t1", V1);
     expect(r).toEqual({ success: false, error: "Not all required acceptance criteria are passed. Required: 2, Passed: 1" });
-    expect(mockGate).toHaveBeenCalledWith("t1");
+    expect(mockGate).toHaveBeenCalledWith("c1", "t1");
     expect(mockUpdateTask).not.toHaveBeenCalled();
   });
 

@@ -173,6 +173,8 @@ import { createReferenceAction, deleteReferenceAction } from "../[uuid]/referenc
 import { updateProject, deleteProject } from "@/actions/project";
 
 // ===== Fixture data =====
+const T_PRIV = "11111111-1111-4111-8111-111111111111";
+const T_PUB = "22222222-2222-4222-8222-222222222222";
 const C = "company-1";
 const as = (userUuid: string) => {
   authState.current = { type: "user", companyUuid: C, actorUuid: userUuid };
@@ -192,19 +194,19 @@ beforeEach(() => {
   ];
   db.entities = {
     task: [
-      { uuid: "t-priv", companyUuid: C, projectUuid: "priv" },
-      { uuid: "t-pub", companyUuid: C, projectUuid: "pub" },
+      { uuid: T_PRIV, companyUuid: C, projectUuid: "priv" },
+      { uuid: T_PUB, companyUuid: C, projectUuid: "pub" },
     ],
     idea: [{ uuid: "i-priv", companyUuid: C, projectUuid: "priv" }],
     proposal: [{ uuid: "p-priv", companyUuid: C, projectUuid: "priv" }],
     document: [{ uuid: "d-priv", companyUuid: C, projectUuid: "priv" }],
   };
-  db.comments = [{ uuid: "c-priv", companyUuid: C, targetType: "task", targetUuid: "t-priv" }];
+  db.comments = [{ uuid: "c-priv", companyUuid: C, targetType: "task", targetUuid: T_PRIV }];
 
   svc.getTaskByUuid.mockImplementation(async (_c: string, uuid: string) => ({
     uuid,
     status: "open",
-    projectUuid: uuid === "t-pub" ? "pub" : "priv",
+    projectUuid: uuid === T_PUB ? "pub" : "priv",
   }));
   svc.updateTask.mockResolvedValue({});
   svc.updateIdea.mockResolvedValue({ uuid: "i-priv" });
@@ -218,7 +220,7 @@ beforeEach(() => {
   svc.resolveProjectUuid.mockResolvedValue("priv");
   svc.resolveAgentOwners.mockImplementation(async (rows: unknown[]) => rows);
   svc.createReference.mockResolvedValue({ uuid: "r-new" });
-  svc.getReference.mockResolvedValue({ uuid: "r-priv", targetType: "task", targetUuid: "t-priv" });
+  svc.getReference.mockResolvedValue({ uuid: "r-priv", targetType: "task", targetUuid: T_PRIV });
   svc.deleteReference.mockResolvedValue(undefined);
   svc.updateProject.mockResolvedValue({ uuid: "priv" });
   svc.deleteProject.mockResolvedValue(true);
@@ -235,7 +237,7 @@ interface Case {
 const cases: Case[] = [
   {
     entity: "task (forceMoveTaskToColumnAction)",
-    run: () => forceMoveTaskToColumnAction("t-priv", "done"),
+    run: () => forceMoveTaskToColumnAction(T_PRIV, "done"),
     mutation: svc.updateTask,
     notFound: "Task not found",
   },
@@ -265,7 +267,7 @@ const cases: Case[] = [
   },
   {
     entity: "comment create (createCommentAction)",
-    run: () => createCommentAction("task", "t-priv", "hello"),
+    run: () => createCommentAction("task", T_PRIV, "hello"),
     mutation: svc.createComment,
     notFound: "Task not found",
   },
@@ -280,7 +282,7 @@ const cases: Case[] = [
     run: () =>
       createReferenceAction({
         targetType: "task",
-        targetUuid: "t-priv",
+        targetUuid: T_PRIV,
         type: "docs",
         url: "https://example.com",
         title: "Ref",
@@ -361,12 +363,12 @@ describe("project settings (manage_project)", () => {
 describe("public projects keep today's behaviour", () => {
   it("a non-member can still mutate a task in a public project", async () => {
     as("u-outsider");
-    const result = await forceMoveTaskToColumnAction("t-pub", "done");
+    const result = await forceMoveTaskToColumnAction(T_PUB, "done");
     expect(result).toEqual({ success: true });
     // The transition now carries the actor so the activity feed attributes it to
     // the signed-in user instead of falling back to "Unknown".
     expect(svc.updateTask).toHaveBeenCalledWith(
-      "t-pub",
+      T_PUB,
       { status: "done" },
       { actorType: "user", actorUuid: "u-outsider" },
       "open",
