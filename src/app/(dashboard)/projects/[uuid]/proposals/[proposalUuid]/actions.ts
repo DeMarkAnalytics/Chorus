@@ -23,7 +23,6 @@ import {
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProposalInputsAccess } from "@/lib/project-access-action";
-import { documentDraftFields, taskDraftFields } from "@/lib/proposal-draft-fields";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
 
@@ -279,7 +278,7 @@ export async function addDocumentDraftAction(
       return { success: false, error: "Proposal not found" };
     }
 
-    const updated = await addDocumentDraft(proposalUuid, auth.companyUuid, documentDraftFields(draft));
+    const updated = await addDocumentDraft(proposalUuid, auth.companyUuid, { ...draft, uuid: undefined });
 
     revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
 
@@ -315,7 +314,7 @@ export async function addTaskDraftAction(
       return { success: false, error: "Proposal not found" };
     }
 
-    const updated = await addTaskDraft(proposalUuid, auth.companyUuid, taskDraftFields(draft));
+    const updated = await addTaskDraft(proposalUuid, auth.companyUuid, { ...draft, uuid: undefined });
 
     revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
 
