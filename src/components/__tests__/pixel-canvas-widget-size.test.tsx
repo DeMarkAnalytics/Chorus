@@ -344,6 +344,25 @@ describe("Pixel View agent details", () => {
     }
   });
 
+  it("are scrolled into view when the agent is picked in the list or in the flat view", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this);
+    };
+    try {
+      pref.flat2d = true;
+      await mount();
+      fireEvent.click(document.querySelector('[data-option="w"]')!);
+      expect(regions().map((r) => within(r).getByRole("heading").textContent)).toEqual(["Agent W"]);
+      expect(scrolled).toHaveLength(1);
+      fireEvent.click(within(screen.getByTestId("pixel-flat-scene")).getByRole("button", { name: "Agent Q" }));
+      expect(regions().map((r) => within(r).getByRole("heading").textContent)).toEqual(["Agent Q"]);
+      expect(scrolled).toHaveLength(2);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("are not scrolled to when a refresh drops one of the selected agents", async () => {
     const scrolled: Element[] = [];
     Element.prototype.scrollIntoView = function () {
