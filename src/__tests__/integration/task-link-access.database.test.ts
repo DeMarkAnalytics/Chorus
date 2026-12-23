@@ -22,6 +22,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { createMcpServer } from "@/mcp/server";
+import { visibleLinkProjects } from "@/services/task-link-access.service";
 import { getGroupDashboard } from "@/services/project-group.service";
 import { createTask, getUnblockedTasks } from "@/services/task.service";
 import * as board from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
@@ -269,6 +270,12 @@ describe("the exact answers", () => {
     for (const secret of secrets()) expect(JSON.stringify(response)).not.toContain(secret);
     expect((await storedMove(outsider)).blockers).toEqual([HIDDEN, localBlocker()]);
     expect((await storedMove(insider)).blockers).toEqual([blocker(), localBlocker()]);
+  });
+
+  it("hides every other project when there is no viewer", async () => {
+    const other = (await db.project.create({ data: { companyUuid, name: "public", createdByUuid: insider.actorUuid } })).uuid;
+    expect([...await visibleLinkProjects(null, [open], [open, other])]).toEqual([open]);
+    expect([...await visibleLinkProjects(outsider, [open], [open, other])]).toEqual([open, other]);
   });
 
   it("leaves a new task without links as it was", async () => {
