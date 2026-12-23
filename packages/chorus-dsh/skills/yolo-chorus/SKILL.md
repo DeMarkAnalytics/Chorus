@@ -166,17 +166,17 @@ chorus_claim_idea({ ideaUuid: "<idea-uuid>" })
 
 Read `requireDesign` and `designerAgent` from `chorus_get_project`. **When `requireDesign` is false, skip this step: yolo is unchanged.** When it is true:
 
-1. **Mark the idea**: `chorus_edit_idea({ ideaUuid: "<idea-uuid>", includesUi: true })`, or `false` when it changes no screen. Decide from the prompt. When you cannot tell, ask a person and stop.
-2. **For an idea that includes UI, follow the same design steps as the idea and proposal skills**, in this order:
+1. **Mark the idea**: `chorus_edit_idea({ ideaUuid: "<idea-uuid>", includesUi: true })`, or `false` when it changes no screen. Decide from the prompt. When you cannot tell, ask a person and stop. To ask a person, post a comment (`chorus_add_comment`) that @mentions the person who asked for the run, then end the turn.
+2. **For an idea that includes UI, follow the same design steps as the idea and proposal skills** (they hold the detail and the design task template), in this order:
    1. Pick the direction in self-elaboration (Step 1.3), but do not resolve the elaboration yet.
    2. Create the draft proposal with its locator line (the start of Step 1.4). Its `description` cannot be changed later.
-   3. Create the design task on that proposal (`chorus_create_tasks` with `proposalUuid` and `isDesign: true`, never `ideaUuid`), assign it to `designerAgent`, and end the turn.
-   4. When the designer has submitted the design task, check it against the brief. Do not verify it.
-   5. Add the documents, the design table (in the tech design), the task drafts and the copy task to the same proposal. Never create a second proposal.
+   3. Create the design task on that proposal (`chorus_create_tasks` with `proposalUuid` and `isDesign: true`, never `ideaUuid`). Its description lists the direction and every new or changed screen with the states it needs. Assign it to `designerAgent` with `chorus_pm_assign_task`, and end the turn.
+   4. When the designer has submitted the design task, check the report against that list. If a screen or state is missing, comment on the task, @mention the designer, and end the turn again. Do not verify it.
+   5. Add the documents, the design table (screen, state and frame, in the tech design), the task drafts and the copy task (a normal task draft for the designer: copy the approved frames into the official design) to the same proposal. Never create a second proposal.
    6. Resolve the elaboration, validate, and submit.
-3. **No designer, or you think no design is needed:** ask a person in a comment that @mentions the idea's owner, and stop. Never draw the design yourself, never choose a designer, and never mark a UI idea `false` to get past the check.
-4. **Stop for a person's approval.** In a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design. After the proposal reviewer's PASS (Phase 2), do **not** call `chorus_admin_approve_proposal`. Post one comment on the proposal that @mentions the idea's owner and asks for approval of the plan and the design, then end the turn. Continue with Phase 3 once a person has approved it.
-5. **After approval**, verify the design task, then run Phase 3 as usual. The copy task is a normal task for the designer.
+3. **No designer, or you think no design is needed:** ask a person, and stop. Never draw the design yourself, never choose a designer, and never mark a UI idea `false` to get past the check.
+4. **Stop for a person's approval.** In a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design. After the proposal reviewer's PASS (Phase 2), do **not** call `chorus_admin_approve_proposal`. Post one comment on the proposal that @mentions the person who asked for the run and asks for approval of the plan and the design, then end the turn. Continue with Phase 3 once a person has approved it.
+5. **After approval**, verify the design task as in Phase 4, then run Phase 3 as usual. The copy task is a normal task: assign it to the designer.
 
 #### Step 1.3: Self-Elaboration
 

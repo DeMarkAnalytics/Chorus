@@ -215,7 +215,7 @@ This applies when `chorus_get_project` returns `requireDesign: true` and an inpu
 
 1. **Reuse the draft proposal** that holds the design task. Add the PRD, the tech design and the task drafts to it (Steps 2 to 4). Never create a second proposal for the idea.
 2. **Wait for the designer.** Write the documents while the designer works, but do not submit until the designer has submitted the design task (`to_verify`).
-3. **Check the design against the brief.** Read the designer's work report (`chorus_get_task`, `chorus_get_comments`) and the frames (`chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })`). Every screen and state in the design task must have a frame with a captured image, or be listed as left out with a reason you accept. If something is missing or wrong, comment on the design task, @mention the designer, and wait. Do not verify the design task. Nobody has to verify it before the proposal is approved, so the person approves the design once, together with the plan.
+3. **Check the design against the brief.** Read the designer's work report (`chorus_get_task`, `chorus_get_comments`) and the frames (`chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })`). Every screen and state in the design task must have a frame with a captured image, or be listed as left out with a reason you accept. For these proposals the linked frames are required, not optional. If something is missing or wrong, comment on the design task, @mention the designer, and end the turn until they answer. The designer fixes the frames and captures them again; the task stays submitted. Do not verify the design task. Nobody has to verify it before the proposal is approved, so the person approves the design once, together with the plan.
 4. **Put the design table in the tech design**, under a `## Design` heading: the address of the draft design file, then one row per screen and state.
 
    | Screen | State | Frame | Notes |
@@ -231,9 +231,9 @@ This applies when `chorus_get_project` returns `requireDesign: true` and an inpu
    - `I-DESIGN-WAIVED`: a person decided that this proposal needs no design. `chorus_get_proposal` returns it as `designWaiver`.
 
    The same check runs again when the proposal is approved.
-7. **After approval** the design task can be verified, and the copy task becomes a real task for the designer.
+7. **After approval** the design task is verified like any other task (the review skill), and the copy task becomes a real task: assign it to the designer with `chorus_pm_assign_task`.
 
-**You cannot waive a design.** Only a person can, on the proposal page. When you think a UI proposal needs no design, or the project has no designer, ask a person in a comment and wait. Do not submit without the design, and do not mark the idea as not including UI to get past the check.
+**You cannot waive a design.** Only a person can, on the proposal page. When you think a UI proposal needs no design, or the project has no designer, ask a person in a comment and wait: post a comment (`chorus_add_comment`) that @mentions your owner, then end the turn. Do not submit without the design, and do not mark the idea as not including UI to get past the check.
 
 ### Linking designs during proposal generation (optional)
 

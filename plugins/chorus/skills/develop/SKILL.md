@@ -167,7 +167,7 @@ A design task (`isDesign: true` on `chorus_get_task`) asks you to draw the scree
    |---|---|---|
    | <screen> | <state> | <frame name> |
 
-7. **Self-check and submit** (Steps 7 and 8). The task then waits in `to_verify`: it is verified only after the proposal is approved. Change requests arrive as comments in the meantime. Update the frames, take new snapshots and report again.
+7. **Self-check and submit** (Steps 7 and 8), then tell the requester in a comment on the task that @mentions them. The task then waits in `to_verify`: it is verified only after the proposal is approved. Change requests arrive as comments in the meantime. Update the frames, take new snapshots, and say what changed in a comment that @mentions the requester.
 8. **After approval**, a separate task asks you to copy the approved frames into the official design. Compare the draft with the current official screen first, and ask a person if that screen has changed since you started the draft.
 
 #### Building from an approved design

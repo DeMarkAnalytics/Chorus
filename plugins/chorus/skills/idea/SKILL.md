@@ -197,9 +197,9 @@ Do these in order:
    chorus_edit_idea({ ideaUuid: "<idea-uuid>", includesUi: true })
    ```
    `chorus_get_idea` returns the mark. An idea without a mark cannot have its proposal submitted (`E-UI-MARK`). If a person set a different value, the call is refused: ask that person, and do not work around it. When `includesUi` is `false`, the rest of this step does not apply.
-2. **Wait for a direction.** Start the design only after a person has picked a direction, in the brainstorm or in an elaboration round. Do not start on your own guess, and do not wait for the elaboration to be resolved.
-3. **Check the designer.** If `designerAgent` is null, ask a person in a comment that @mentions the idea's owner, then stop until they answer. Never choose a designer yourself, and never draw the design in the designer's place.
-4. **Create the draft proposal.** A proposal can be created while the idea is still `elaborating`; only submitting it needs the elaboration resolved. Its `description` cannot be changed later. When a spec mode is in use, choose the spec folder first and put its locator line in this one call, as Step 1 of the proposal skill describes:
+2. **Wait for a direction.** Start the design only after a person has picked a direction: their answer, in the brainstorm (Step 4.5) or in an elaboration round (Step 5), to the question that decides how the feature works. Run that round first, then come back to this step. Do not start on your own guess, and do not wait for the elaboration to be resolved.
+3. **Check the designer.** If `designerAgent` is null, ask a person: post a comment on the idea (`chorus_add_comment`) that @mentions your owner, then end the turn until they answer. Never choose a designer yourself, and never draw the design in the designer's place.
+4. **Create the draft proposal.** A proposal can be created while the idea is still `elaborating`; only submitting it needs the elaboration resolved. Its `description` cannot be changed later. When a spec mode is in use, choose the spec folder name first and put its locator line in this one call, as Step 1 of the proposal skill describes. The files in that folder can be written later:
    ```
    chorus_pm_create_proposal({
      projectUuid: "<project-uuid>",
@@ -227,8 +227,8 @@ Do these in order:
    })
    chorus_pm_assign_task({ taskUuid: "<design-task-uuid>", agentUuid: "<designerAgent.uuid>" })
    ```
-6. **Keep the elaboration open.** Continue Step 5 while the designer works. When the design raises a question about scope, open another round with `chorus_pm_start_elaboration`. Resolve the elaboration only when neither the discussion nor the design has an open question.
-7. **Continue in the proposal skill** once the designer has submitted the design task. Do not verify the design task: it is verified only after the proposal is approved.
+6. **Keep the elaboration open.** Do not resolve it yet, even when the answers so far cover everything. Continue the discussion while the designer works. When the design raises a question about scope, open another round with `chorus_pm_start_elaboration`. Resolve the elaboration only after the designer has submitted the design task, when neither the discussion nor the design has an open question.
+7. **Continue in the proposal skill, in the same draft.** Write the documents while the designer works. The designer's comment that @mentions you, or the task reaching `to_verify`, tells you the design is ready to check. Do not verify the design task: it is verified only after the proposal is approved.
 
 **Design task template** (the task `description`):
 
@@ -242,13 +242,14 @@ Screens and states to draw:
 |---|---|---|
 | <screen> | changed | <for example: light, dark, mobile, empty, error> |
 
-Current design of these screens: <the official design file and the frames in it>
+Current design of these screens: <the official design file and the frames in it; ask a person if you do not know>
 
 Steps:
 1. chorus_design_create a file named "Draft: <idea title>" on the draft proposal.
 2. Start from copies of the current screens. Use the shared component library if there is one.
 3. Save, link each agreed frame to the proposal, and take a snapshot of each.
 4. Report the address of the draft file and a table of screen, state and frame, plus each state left out and why.
+5. Submit the task, and tell <your agent name> in a comment that @mentions them.
 ```
 
 List every new or changed screen, and for each one the states that the change affects. The designer follows the "Design tasks" section of the develop skill.
