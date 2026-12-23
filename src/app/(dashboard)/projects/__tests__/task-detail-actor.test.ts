@@ -85,7 +85,7 @@ describe("task detail actor propagation", () => {
     expect((await verifyTaskAction("task")).success).toBe(false);
     expect(mocks.updateTask).not.toHaveBeenCalled();
     mocks.getTask.mockResolvedValue({ status: "to_verify" });
-    mocks.updateTask.mockRejectedValue(new UnmetCriteriaError("Unverified criteria"));
+    mocks.updateTask.mockRejectedValue(new UnmetCriteriaError("Unverified criteria", []));
     expect(await verifyTaskAction("task")).toEqual({ success: false, error: "Unverified criteria" });
   });
 

@@ -16,7 +16,7 @@ import { approveProposal, closeProposal, deleteProposal, rejectProposal, revokeP
 import { moveIdea } from "@/services/idea.service";
 import { createDocument } from "@/services/document.service";
 import { createProposalTaskBatch, createTask, createTaskInTx } from "@/services/task.service";
-import { createWorld, mcpTools, type World } from "./design-database-kit";
+import { countLockWaits, createWorld, mcpTools, overlapOnLock, type World } from "./design-database-kit";
 
 const url = process.env.RESEARCH_DATABASE_URL;
 // Per process, so lock waits of a parallel run are not counted.
@@ -45,8 +45,7 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
 
   afterEach(() => { state.db = db; });
 
-  const waitingOnLock = async () =>
-    (await db.$queryRaw<unknown[]>`SELECT pid FROM pg_stat_activity WHERE application_name = ${APP} AND wait_event_type = 'Lock'`).length;
+  const waitingOnLock = () => countLockWaits(db, APP);
 
   const endProposal = (action: string, w: World, proposalUuid: string): Promise<unknown> => {
     if (action === "close") return closeProposal(proposalUuid, w.person.actorUuid, "no");
@@ -154,24 +153,8 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
     expect(await db.task.count({ where: { proposalUuid } })).toBe(0);
   });
 
-  // Pause after a real write and let the other operation reach its database lock.
-  async function whileWaiting<T, U>(
-    paused: Promise<void>,
-    resume: () => void,
-    first: Promise<T>,
-    startSecond: () => Promise<U>,
-  ) {
-    const firstResult = first.then((value) => ({ value }), (error: unknown) => ({ error }));
-    let secondResult: Promise<{ value: U } | { error: unknown }>;
-    try {
-      await Promise.race([paused, firstResult.then(() => { throw new Error("First operation did not reach its pause"); })]);
-      secondResult = startSecond().then((value) => ({ value }), (error: unknown) => ({ error }));
-      await vi.waitFor(async () => expect(await waitingOnLock()).toBe(1), { timeout: 2_000 });
-    } finally {
-      resume();
-    }
-    return Promise.all([firstResult, secondResult]);
-  }
+  const whileWaiting = <T, U>(paused: Promise<void>, resume: () => void, first: Promise<T>, startSecond: () => Promise<U>) =>
+    overlapOnLock(waitingOnLock, paused, resume, first, startSecond);
 
   const pendingIdeaProposal = async () => {
     const w = await createWorld(db);

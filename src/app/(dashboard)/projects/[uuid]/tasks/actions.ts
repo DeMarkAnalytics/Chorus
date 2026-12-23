@@ -72,17 +72,9 @@ export async function moveTaskToColumnAction(
       }
     }
 
-    // Don't allow moving to done directly for non-verified tasks
-    // Done column should only be reached through verify action
-    if (newStatus === "done" && task.status !== "to_verify") {
-      // When dragging to done column, set to_verify instead
-      await updateTask(taskUuid, { status: "to_verify" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
-    } else if (newStatus === "done" && task.status === "to_verify") {
-      // If task is in to_verify and dragged to done, verify it
-      await updateTask(taskUuid, { status: "done" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
-    } else {
-      await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
-    }
+    // Done is only reached by verifying, so any other card dropped there is submitted instead.
+    const status = newStatus === "done" && task.status !== "to_verify" ? "to_verify" : newStatus;
+    await updateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
 
     revalidatePath(`/projects/${projectUuid}/tasks`);
     return { success: true };

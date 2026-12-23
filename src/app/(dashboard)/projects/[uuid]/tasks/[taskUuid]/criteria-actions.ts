@@ -8,6 +8,14 @@ import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 import { ApiError } from "@/lib/api-handler";
 
+function refuseCriteriaWrite(error: unknown, message: string) {
+  if (error instanceof ApiError && error.code === "CONFLICT") {
+    return { success: false, error: message, reason: "statusChanged" as const };
+  }
+  logger.error({ err: error }, message);
+  return { success: false, error: message };
+}
+
 export async function markCriteriaAction(
   taskUuid: string,
   criteria: Array<{ uuid: string; status: "passed" | "failed"; evidence?: string }>,
@@ -42,11 +50,7 @@ export async function markCriteriaAction(
 
     return { success: true, data: result };
   } catch (error) {
-    if (error instanceof ApiError && error.code === "CONFLICT") {
-      return { success: false, error: "Failed to mark acceptance criteria", reason: "statusChanged" as const };
-    }
-    logger.error({ err: error }, "Failed to mark acceptance criteria");
-    return { success: false, error: "Failed to mark acceptance criteria" };
+    return refuseCriteriaWrite(error, "Failed to mark acceptance criteria");
   }
 }
 
@@ -79,11 +83,7 @@ export async function resetCriterionAction(
 
     return { success: true };
   } catch (error) {
-    if (error instanceof ApiError && error.code === "CONFLICT") {
-      return { success: false, error: "Failed to reset acceptance criterion", reason: "statusChanged" as const };
-    }
-    logger.error({ err: error }, "Failed to reset acceptance criterion");
-    return { success: false, error: "Failed to reset acceptance criterion" };
+    return refuseCriteriaWrite(error, "Failed to reset acceptance criterion");
   }
 }
 
