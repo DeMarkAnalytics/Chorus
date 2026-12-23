@@ -6,7 +6,7 @@ import { CLOUD_API_MAX_BODY_BYTES, sendsTokenSafely } from "@open-pencil/cloud/c
 import { tailwindJSXFormat } from "@open-pencil/core/io";
 import { exportDesignTokens } from "@open-pencil/core/io/formats/design-tokens";
 import { parseFigFile } from "@open-pencil/core/io/formats/fig";
-import { exportBounds, MAX_RASTER_PIXELS, rasterSize, renderNodesToImage, withHeadlessExport } from "@open-pencil/core/io/formats/raster";
+import { exportBounds, MAX_RASTER_PIXELS, oversizedRaster, rasterSize, renderNodesToImage, withHeadlessExport } from "@open-pencil/core/io/formats/raster";
 import { documentFontStatus, withTextInkMeasurer } from "@open-pencil/core/text";
 import { installFonts } from "./fonts.mjs";
 
@@ -17,22 +17,25 @@ const transparentPixel = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=",
   "base64",
 );
-// A page or frame too large to store at 1x is drawn to fit these pixel counts instead.
+// A page or frame too large to store at 1x is drawn to fit these pixel counts instead. The largest is a
+// quarter of the library's limit, which leaves memory for a document that is itself large.
 const reducedPixels = [4096 * 4096, 2048 * 2048, 1024 * 1024];
 const frameId = /^\d+:\d+$/;
 // A component is drawn and exported the way a frame is.
 const snapshotTypes = new Set(["FRAME", "COMPONENT", "COMPONENT_SET"]);
 const failure = (code, message) => ({ ok: false, code, message });
 const notSaved = () => failure("never_saved", "This document has no saved version yet");
-// Chorus logs `reason`, so it is always a fixed word and never text from an error.
-const upstream = reason => ({ ...failure("upstream", "OpenPencil could not render the saved document"), reason });
+// Chorus logs the code of a failure, so each is a fixed word and never text from an error.
+const upstream = code => failure(code, "OpenPencil could not render the saved document");
 
-// Node's X.509 verification codes, and its codes for a connection that could not be made or kept.
+// Node's X.509 verification codes.
 const certificateCode = /CERT|CRL|^UNABLE_TO_|^HOSTNAME_MISMATCH$|^INVALID_(?:CA|PURPOSE)$|^PATH_LENGTH_EXCEEDED$/;
-const networkCode = /^(?:E[A-Z]+|EAI_[A-Z]+|UND_ERR_[A-Z_]+)$/;
+const causes = function* (error) {
+  for (let cause = error, depth = 0; cause instanceof Object && depth < 8; cause = cause.cause, depth++) yield cause;
+};
 const failedStage = new WeakMap();
 
-// Records which step an error came from without changing the error.
+// Records which step an error came from without changing the error. The innermost step wins.
 async function stage(name, run) {
   try {
     return await run();
@@ -42,13 +45,15 @@ async function stage(name, run) {
   }
 }
 
-function transportReason(error) {
-  for (let cause = error, depth = 0; cause instanceof Object && depth < 8; cause = cause.cause, depth++) {
-    if (typeof cause.code !== "string") continue;
-    if (certificateCode.test(cause.code)) return "certificate";
-    if (networkCode.test(cause.code)) return "network";
+// Only a request that got no response is a network failure. An untrusted certificate is its own kind.
+async function send(input, init) {
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    const untrusted = [...causes(error)].some(cause => typeof cause.code === "string" && certificateCode.test(cause.code));
+    if (error instanceof Object) failedStage.set(error, untrusted ? "certificate" : "network");
+    throw error;
   }
-  return undefined;
 }
 
 export function failureOf(error) {
@@ -57,11 +62,12 @@ export function failureOf(error) {
       return failure("auth", "Check the OpenPencil token and document permissions");
     }
     if (error.status === 404) return failure("not_found", "OpenPencil resource not found");
-    return { ...upstream("api_status"), ...(Number.isInteger(error.status) && { status: error.status }) };
+    return { ...upstream("api_status"), status: error.status };
   }
-  const reason = transportReason(error) ?? failedStage.get(error) ?? "unknown";
-  if (reason === "certificate") return failure("certificate", "Chorus does not trust the OpenPencil server's certificate");
-  return upstream(reason);
+  // A library can wrap the error a step recorded.
+  const code = [...causes(error)].map(cause => failedStage.get(cause)).findLast(Boolean) ?? "unknown";
+  if (code === "certificate") return failure("certificate", "Chorus does not trust the OpenPencil server's certificate");
+  return upstream(code);
 }
 
 export function savedTime(header) {
@@ -99,7 +105,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
       if (url.origin !== apiUrl.origin || !url.pathname.startsWith(apiUrl.pathname + "/")) {
         throw new Error("Unexpected OpenPencil API address");
       }
-      const response = await fetch(input, { ...init, credentials: "omit", redirect: "error" });
+      const response = await send(input, { ...init, credentials: "omit", redirect: "error" });
       return limitBody(response, CLOUD_API_MAX_BODY_BYTES);
     },
   });
@@ -142,7 +148,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
   try {
     bytes = await stage("storage", () => downloadCloudDocument(download, async (input, init) => {
       // The pinned Cloud storage driver signs GETs in the URL and supplies no request headers.
-      const response = await fetch(input, { signal: init.signal, credentials: "omit", redirect: "error" });
+      const response = await send(input, { signal: init.signal, credentials: "omit", redirect: "error" });
       if (!response.ok) {
         await response.body?.cancel();
         return response;
@@ -157,16 +163,21 @@ async function downloadRevision({ baseUrl, token, documentId }) {
   return { ok: true, bytes, revisionId: download.revisionId, savedAt };
 }
 
-// `area` is the design's size in square pixels at 1x. `reduced` says which limit the 1x image was over.
-export async function pngWithinLimit(render, area = 0) {
+// `bounds` is what the design covers at 1x. `reduced` says which limit the 1x image was over.
+export async function pngWithinLimit(render, bounds) {
+  const sizeAt = scale => bounds ? rasterSize(bounds, scale) : { width: 0, height: 0 };
+  const fits = scale => !oversizedRaster(sizeAt(scale).width, sizeAt(scale).height);
+  const area = sizeAt(1).width * sizeAt(1).height;
   const scales = [2, 1, ...reducedPixels.map(pixels => Math.sqrt(pixels / area)).filter(scale => scale < 1)];
-  let reduced;
-  for (const scale of scales) {
+  let reduced = fits(1) ? undefined : "image_reduced_pixel_limit";
+  // The size is known before drawing, so a scale the library would refuse is never tried.
+  for (const scale of scales.filter(fits)) {
     try {
       const png = await render(scale);
-      if (png && png.byteLength <= 5 * MiB) return { png, ...(scale < 1 && reduced && { reduced }) };
+      if (png && png.byteLength <= 5 * MiB) return { png, ...(reduced && { reduced }) };
       if (png && scale === 1) reduced = "image_reduced_byte_limit";
     } catch (error) {
+      // The library measures again when it draws. Treat its refusal like a size that does not fit.
       if (!(error instanceof RangeError) || !error.message.startsWith(`An image can hold at most ${MAX_RASTER_PIXELS} pixels;`)) {
         throw error;
       }
@@ -210,7 +221,6 @@ function pageRenderer(graph, selections) {
       preparedPages.add(pageId);
     }
     const bounds = exportBounds(graph, nodeIds);
-    const area = bounds ? (bounds.maxX - bounds.minX) * (bounds.maxY - bounds.minY) : 0;
     return pngWithinLimit(scale => withTextInkMeasurer(
       node => renderer.measureTextInk(node),
       () => {
@@ -222,7 +232,7 @@ function pageRenderer(graph, selections) {
         const size = bounds && rasterSize(bounds, scale);
         return size?.width && size.height ? null : transparentPixel;
       },
-    ), area);
+    ), bounds);
   });
 }
 

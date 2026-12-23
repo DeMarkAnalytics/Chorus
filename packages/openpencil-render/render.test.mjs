@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { cloudChecksum, splitCloudDocument } from "@open-pencil/cloud/client";
-import { oversizedRaster, withHeadlessExport } from "@open-pencil/core/io/formats/raster";
+import { createCanvasKitRasterCodec, oversizedRaster, withHeadlessExport } from "@open-pencil/core/io/formats/raster";
 import { BUILTIN_IO_FORMATS, IORegistry } from "@open-pencil/core/io";
 import { parseFigFile } from "@open-pencil/core/io/formats/fig";
 import { codeWithinLimit, failureOf, pngWithinLimit, render, savedTime } from "./render.mjs";
@@ -103,21 +103,14 @@ async function fixture(t, {
   return { input: { baseUrl, token, documentId, outDir }, requests, imageClosed, ids };
 }
 
-// One pixel of a PNG as [red, green, blue, alpha].
-function pixelAt(png, x, y) {
-  return withHeadlessExport(async (_, canvasKit) => {
-    const image = canvasKit.MakeImageFromEncoded(png);
-    try {
-      return [...image.readPixels(x, y, {
-        alphaType: canvasKit.AlphaType.Unpremul, colorType: canvasKit.ColorType.RGBA_8888, colorSpace: canvasKit.ColorSpace.SRGB, width: 1, height: 1,
-      })];
-    } finally {
-      image.delete();
-    }
-  });
+// A stored PNG, decoded once: its size, and any pixel as [red, green, blue, alpha].
+async function readImage(input, reply) {
+  const png = await readFile(join(input.outDir, reply.files.image));
+  const { width, height, data } = await withHeadlessExport(async (_, canvasKit) => createCanvasKitRasterCodec(canvasKit).decode(png));
+  return { size: [width, height], at: (x, y) => [...data.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)] };
 }
 
-const size = png => [png.readUInt32BE(16), png.readUInt32BE(20)];
+const box = (width, height) => ({ minX: 0, minY: 0, maxX: width, maxY: height });
 
 test("batches a saved frame and a deleted frame and leaves a missing Last-Modified unknown", async t => {
   const { input, requests } = await fixture(t);
@@ -189,29 +182,35 @@ test("retries at 1x if Core refuses 2x raster dimensions", async () => {
 });
 
 test("draws a design over a 1x limit at the largest reduced size that fits, and says which limit", async () => {
-  // The first page of docs/design.pen.
+  // The first page of docs/design.pen. Its 2x and 1x sizes are over the pixel limit, so neither is tried.
   const [width, height] = [14_428, 77_600];
   const scales = [];
   const overPixels = await pngWithinLimit(async scale => {
     scales.push(scale);
-    const dimensions = oversizedRaster(Math.ceil(width * scale), Math.ceil(height * scale));
-    if (dimensions) throw new RangeError(dimensions);
     return Buffer.alloc(32);
-  }, width * height);
-  assert.equal(scales.length, 3);
-  assert.ok(Math.abs(width * scales[2] * height * scales[2] - 4096 * 4096) < 1);
+  }, box(width, height));
+  assert.equal(scales.length, 1);
+  assert.ok(Math.abs(width * scales[0] * height * scales[0] - 4096 * 4096) < 1);
   assert.equal(overPixels.reduced, "image_reduced_pixel_limit");
+
+  // Over the pixel limit at 2x only: 1x is the first size tried, and nothing is reduced.
+  const tried = [];
+  assert.deepEqual(await pngWithinLimit(async scale => {
+    tried.push(scale);
+    return Buffer.alloc(32);
+  }, box(5000, 5000)), { png: Buffer.alloc(32) });
+  assert.deepEqual(tried, [1]);
 
   // A PNG over 5 MiB at 1x and at the first reduced size.
   const sizes = [];
   const overBytes = await pngWithinLimit(async scale => {
-    sizes.push(Math.round(5000 * scale));
-    return Buffer.alloc(scale < 0.5 ? 32 : 5 * MiB + 1);
-  }, 5000 * 5000);
-  assert.deepEqual(sizes, [10_000, 5000, 4096, 2048]);
+    sizes.push(Math.round(4000 * scale));
+    return Buffer.alloc(scale < 0.6 ? 32 : 5 * MiB + 1);
+  }, box(4000, 6000));
+  assert.deepEqual(sizes, [4000, 3344, 1672]);
   assert.equal(overBytes.reduced, "image_reduced_byte_limit");
 
-  assert.equal(await pngWithinLimit(async () => Buffer.alloc(5 * MiB + 1), 5000 * 5000), null);
+  assert.equal(await pngWithinLimit(async () => Buffer.alloc(5 * MiB + 1), box(4000, 6000)), null);
 });
 
 test("stores a whole-file snapshot of a page over the pixel limit with its tokens and a reduced image", async t => {
@@ -224,12 +223,12 @@ test("stores a whole-file snapshot of a page over the pixel limit with its token
   assert.deepEqual(reply.warnings, ["image_reduced_pixel_limit"]);
   assert.equal(reply.files.tokens, "tokens.json");
   assert.ok(JSON.parse(await readFile(join(input.outDir, reply.files.tokens), "utf8")));
-  const png = await readFile(join(input.outDir, reply.files.image));
-  assert.deepEqual(size(png), [4096, 4096]);
+  const image = await readImage(input, reply);
+  assert.deepEqual(image.size, [4096, 4096]);
   // The first frame is still in the top left corner, and the far one in the bottom right.
-  assert.deepEqual(await pixelAt(png, 4, 4), [0x22, 0x55, 0xCC, 255]);
-  assert.deepEqual(await pixelAt(png, 4090, 4090), [0xCC, 0x55, 0x22, 255]);
-  assert.equal((await pixelAt(png, 2048, 2048))[3], 0);
+  assert.deepEqual(image.at(4, 4), [0x22, 0x55, 0xCC, 255]);
+  assert.deepEqual(image.at(4090, 4090), [0xCC, 0x55, 0x22, 255]);
+  assert.equal(image.at(2048, 2048)[3], 0);
 });
 
 test("lists only frames placed on a page or in a section", async t => {
@@ -267,9 +266,9 @@ test("snapshots a component the way it snapshots a frame", async t => {
   ] });
   const component = await render({ ...input, nodeId: ids["Button component"], want: ["image", "tokens", "code"] });
   assert.equal(component.ok, true);
-  const png = await readFile(join(input.outDir, component.files.image));
-  assert.deepEqual(size(png), [60, 50]);
-  assert.deepEqual(await pixelAt(png, 30, 25), [0xCC, 0x55, 0x22, 255]);
+  const image = await readImage(input, component);
+  assert.deepEqual(image.size, [60, 50]);
+  assert.deepEqual(image.at(30, 25), [0xCC, 0x55, 0x22, 255]);
   assert.match(await readFile(join(input.outDir, component.files.code), "utf8"), /data-name="Button component"/);
   // A layer that is neither a frame nor a component still has no snapshot.
   assert.equal((await render({ ...input, nodeId: ids.Shape, want: ["image"] })).code, "frame_not_found");
@@ -294,9 +293,9 @@ test("puts a separately stored image back before drawing", async t => {
   assert.equal(stored.length, 1);
   // Storage addresses are signed. The token goes only to the API.
   assert.deepEqual(requests.filter(([, authorization]) => authorization).map(([url]) => url), [`/api/documents/${documentId}`]);
-  const png = await readFile(join(input.outDir, reply.files.image));
-  assert.deepEqual(size(png), [80, 60]);
-  assert.deepEqual(await pixelAt(png, 40, 30), [0, 200, 0, 255]);
+  const image = await readImage(input, reply);
+  assert.deepEqual(image.size, [80, 60]);
+  assert.deepEqual(image.at(40, 30), [0, 200, 0, 255]);
 });
 
 test("draws two frames of one page from one download, each with its own image and code", async t => {
@@ -307,11 +306,11 @@ test("draws two frames of one page from one download, each with its own image an
   ] });
   assert.deepEqual(reply.results.map(item => item.ok), [true, true]);
   assert.deepEqual(requests.map(([url]) => url), [`/api/documents/${documentId}`, "/revision"]);
-  const [first, second] = await Promise.all(reply.results.map(item => readFile(join(input.outDir, item.files.image))));
-  assert.deepEqual(size(first), [80, 60]);
-  assert.deepEqual(size(second), [60, 50]);
-  assert.deepEqual(await pixelAt(first, 40, 30), [0x22, 0x55, 0xCC, 255]);
-  assert.deepEqual(await pixelAt(second, 30, 25), [0xCC, 0x55, 0x22, 255]);
+  const [first, second] = await Promise.all(reply.results.map(item => readImage(input, item)));
+  assert.deepEqual(first.size, [80, 60]);
+  assert.deepEqual(second.size, [60, 50]);
+  assert.deepEqual(first.at(40, 30), [0x22, 0x55, 0xCC, 255]);
+  assert.deepEqual(second.at(30, 25), [0xCC, 0x55, 0x22, 255]);
   const [firstCode, secondCode] = await Promise.all(reply.results.map(item => readFile(join(input.outDir, item.files.code), "utf8")));
   assert.match(firstCode, /data-name="First frame"/);
   assert.match(secondCode, /data-name="Second frame"/);
@@ -321,36 +320,42 @@ test("draws two frames of one page from one download, each with its own image an
 test("names why the OpenPencil server could not be read, without the token", async t => {
   const { input } = await fixture(t, { apiStatus: 500 });
   const refused = failureOf(await render({ ...input, want: "assets" }).catch(error => error));
-  assert.deepEqual(refused, { ok: false, code: "upstream", message: "OpenPencil could not render the saved document", reason: "api_status", status: 500 });
+  assert.deepEqual(refused, { ok: false, code: "api_status", message: "OpenPencil could not render the saved document", status: 500 });
 
   const closed = createServer();
   await new Promise(resolve => closed.listen(0, "127.0.0.1", resolve));
   const { port } = closed.address();
   await new Promise(resolve => closed.close(resolve));
   const unreachable = failureOf(await render({ ...input, baseUrl: `http://127.0.0.1:${port}`, want: "assets" }).catch(error => error));
-  assert.equal(unreachable.reason, "network");
+  assert.equal(unreachable.code, "network");
 
   const unreadable = await fixture(t, { corrupt: true });
   const corrupt = failureOf(await render({ ...unreadable.input, want: "assets" }).catch(error => error));
-  assert.equal(corrupt.reason, "unreadable_document");
+  assert.equal(corrupt.code, "unreadable_document");
 
-  assert.equal(failureOf(new Error(token)).reason, "unknown");
-  assert.doesNotMatch(JSON.stringify([refused, unreachable, corrupt, failureOf(new Error(token))]), new RegExp(token));
+  // An error code that looks like a network one counts only when a request raised it.
+  const elsewhere = failureOf(Object.assign(new Error(token), { code: "ENOSPC" }));
+  assert.equal(elsewhere.code, "unknown");
+  assert.doesNotMatch(JSON.stringify([refused, unreachable, corrupt, elsewhere]), new RegExp(token));
 });
 
 test("reports an untrusted certificate as its own failure", async t => {
-  const wrapped = new TypeError("fetch failed", { cause: Object.assign(new Error(token), { code: "SELF_SIGNED_CERT_IN_CHAIN" }) });
   const certificate = { ok: false, code: "certificate", message: "Chorus does not trust the OpenPencil server's certificate" };
-  assert.deepEqual(failureOf(wrapped), certificate);
-  assert.deepEqual(failureOf(Object.assign(new Error(token), { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" })), certificate);
-  assert.equal(failureOf(Object.assign(new Error(token), { code: "ECONNRESET" })).reason, "network");
+  const request = { baseUrl: "https://127.0.0.1:1", token, documentId, want: "assets" };
+  const refuse = t.mock.method(globalThis, "fetch", async () => {
+    throw new TypeError("fetch failed", { cause: Object.assign(new Error(token), { code: "SELF_SIGNED_CERT_IN_CHAIN" }) });
+  });
+  assert.deepEqual(failureOf(await render(request).catch(error => error)), certificate);
+  refuse.mock.mockImplementation(async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error(token), { code: "ECONNRESET" }) }); });
+  assert.equal(failureOf(await render(request).catch(error => error)).code, "network");
+  refuse.mock.restore();
 
   // A real handshake, when this machine can make a throwaway certificate.
   const dir = await mkdtemp(join(tmpdir(), "openpencil-render-tls-"));
   t.after(() => rm(dir, { force: true, recursive: true }));
   try {
     execFileSync("openssl", [
-      "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+      "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
       "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem"),
     ], { stdio: "ignore" });
   } catch {
@@ -395,6 +400,6 @@ test("aborts a sibling image download when the revision object fails", { timeout
   const { input, imageClosed } = await fixture(t, { failRevision: true });
   const error = await render({ ...input, want: "assets" }).catch(value => value);
   assert.match(error.message, /HTTP 502/);
-  assert.equal(failureOf(error).reason, "storage");
+  assert.equal(failureOf(error).code, "storage");
   await imageClosed;
 });

@@ -107,6 +107,7 @@ describe("OpenPencil renderer process", () => {
     ["another fatal signal", `process.kill(process.pid, "SIGTERM"); ${stayAlive}`, { reason: "crashed", signal: "SIGTERM" }],
     ["output that is not JSON", "stdout.write(input.token);", { reason: "invalid_output" }],
     ["a reply of the wrong shape", "stdout.write(JSON.stringify({ ok: true, assets: [{ nodeId: input.token, title: input.token }] }));", { reason: "invalid_output" }],
+    ["a failure code outside the fixed set", "stdout.write(JSON.stringify({ ok: false, code: input.token }));", { reason: "invalid_output" }],
     ["more than 4 MiB of output", `stdout.write(input.token.repeat(300_000)); ${stayAlive}`, { reason: "output_limit" }],
   ])("logs %s as a fixed reason", async (_, source, detail) => {
     await renderer(source);
@@ -125,10 +126,10 @@ describe("OpenPencil renderer process", () => {
 
   it.each([
     [{ code: "certificate" }, "Chorus does not trust the OpenPencil server's certificate", "warn", { reason: "certificate" }],
-    [{ code: "upstream", reason: "api_status", status: 502 }, "OpenPencil could not render the saved document", "warn", { reason: "api_status", status: 502 }],
-    [{ code: "upstream", reason: "network" }, "OpenPencil could not render the saved document", "warn", { reason: "network" }],
-    // A reason or status outside the fixed set is dropped, so text from the renderer never reaches the log.
-    [{ code: "upstream", reason: token, status: token }, "OpenPencil could not render the saved document", "warn", { reason: "upstream" }],
+    [{ code: "api_status", status: 502 }, "OpenPencil could not render the saved document", "warn", { reason: "api_status", status: 502 }],
+    [{ code: "network" }, "OpenPencil could not render the saved document", "warn", { reason: "network" }],
+    // A status that is not an HTTP status is dropped, so text from the renderer never reaches the log.
+    [{ code: "unknown", status: token }, "OpenPencil could not render the saved document", "warn", { reason: "unknown" }],
     [{ code: "image_unavailable" }, "OpenPencil could not draw an image of this design", "warn", { reason: "image_unavailable" }],
     [{ code: "never_saved" }, "This document has no saved version yet", "info", { reason: "never_saved" }],
   ] as const)("logs the renderer's own failure %j", async (reply, message, level, detail) => {
