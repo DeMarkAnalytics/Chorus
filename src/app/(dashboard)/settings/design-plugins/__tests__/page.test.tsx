@@ -61,6 +61,7 @@ describe("design plugins settings page", () => {
     expect(screen.queryByRole("heading", { name: "My design tokens" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("MCP URL override (optional)")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Disable/ })).not.toBeInTheDocument();
+    expect(authFetch.mock.calls.map(([url]) => url)).toEqual(["/api/design/providers"]);
   });
 
   it("renders the connection hint with the mcpUrl override and copyable lines, without any token", async () => {
@@ -125,6 +126,16 @@ describe("design plugins settings page", () => {
     await user.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(writes().at(-1)![0]).toBe("/api/design/config/fake"));
     expect(JSON.parse(writes().at(-1)![1].body)).toEqual({ config: { mcpUrl: MCP } });
+  });
+
+  it("shows the needs-admin message and keeps the row when a revoke is refused", async () => {
+    const user = setup();
+    mount();
+    const revoke = await screen.findByRole("button", { name: "Revoke Builder" });
+    authFetch.mockImplementationOnce(async () => new Response(JSON.stringify({ success: false, error: { code: "FORBIDDEN" } }), { status: 403 }));
+    await user.click(revoke);
+    expect(await screen.findByRole("alert")).toHaveTextContent("needs a workspace admin");
+    expect(screen.getByText("Builder")).toBeInTheDocument();
   });
 
   it("rejects invalid JSON locally and renders in Chinese", async () => {

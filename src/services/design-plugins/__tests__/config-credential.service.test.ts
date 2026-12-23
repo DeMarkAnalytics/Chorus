@@ -170,18 +170,64 @@ describe("credential.service", () => {
     expect(memoryPrisma.designCredential.all()).toEqual([]);
   });
 
-  it("lets only a design admin revoke another actor's token", async () => {
-    await enable();
-    await setOwnCredential(credentialAdmin, "fake", { token: TOKEN, scope: "read" });
-    const other = { actorType: "user" as const, actorUuid: "user-1" };
-    for (const auth of [{ ...agent, permissions: [] }, projectAdmin]) {
-      await expect(revokeCredential(auth, "fake", other)).rejects.toMatchObject(forbidden);
+  describe("other people's tokens", () => {
+    const owner: UserAuthContext = { ...regular, actorUuid: "owner-1" };
+    const tokenOf = (actorType: "user" | "agent", actorUuid: string) => ({ actorType, actorUuid });
+    const stored = () => memoryPrisma.designCredential.all().map((r) => `${r.companyUuid}:${r.actorType}:${r.actorUuid}`);
+    const refusal = (run: Promise<unknown>) => run.then(() => "allowed", (e) => ({ status: e.status, code: e.code, message: e.message }));
+
+    beforeEach(async () => {
+      await enable();
+      memoryPrisma.agent.seed({ uuid: "agent-1", companyUuid: company, name: "A", ownerUuid: "owner-1" });
+      memoryPrisma.agent.seed({ uuid: "agent-2", companyUuid: company, name: "B", ownerUuid: "user-1" });
+      memoryPrisma.agent.seed({ uuid: "agent-3", companyUuid: company, name: "C", ownerUuid: null });
+      for (const actor of [tokenOf("user", "user-1"), tokenOf("agent", "agent-1"), tokenOf("agent", "agent-2"), tokenOf("agent", "agent-3")]) {
+        memoryPrisma.designCredential.seed({ companyUuid: company, providerId: "fake", ...actor, secret: "v1:x", scope: "read", expiresAt: null });
+      }
+      memoryPrisma.designCredential.seed({ companyUuid: "company-2", providerId: "fake", ...tokenOf("agent", "agent-1"), secret: "v1:x", scope: "read", expiresAt: null });
+    });
+
+    it.each<[string, AuthContext]>([
+      ["an agent with design:admin", { ...agent, ownerUuid: "owner-1" } as AgentAuthContext],
+      ["an agent without it", { ...agent, permissions: [] } as AgentAuthContext],
+      ["a user who is not a workspace admin", projectAdmin],
+      ["an agent owner", owner],
+      ["an allow-listed user without local accounts", { ...projectAdmin, localAuthEnabled: false } as UserAuthContext],
+    ])("refuses %s, with one answer for any target, and deletes nothing", async (_name, auth) => {
+      vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", "padmin-1");
+      const before = stored();
       await expect(listProviderCredentials(auth, "fake")).rejects.toMatchObject(forbidden);
-    }
-    expect(memoryPrisma.designCredential.all()).toHaveLength(1);
-    expect(await listProviderCredentials(admin, "fake")).toMatchObject([{ actorType: "user", actorUuid: "user-1", scope: "read" }]);
-    await revokeCredential(admin, "fake", other);
-    expect(memoryPrisma.designCredential.all()).toEqual([]);
+      const answers = [];
+      for (const target of [
+        tokenOf("user", "user-1"), tokenOf("agent", "agent-2"), tokenOf("agent", "agent-3"),
+        tokenOf("user", "no-token"), tokenOf("agent", "no-such-agent"), tokenOf("user", "agent-1"),
+      ]) answers.push(await refusal(revokeCredential(auth, "fake", target)));
+      expect(answers[0]).toMatchObject({ status: 403, code: "FORBIDDEN" });
+      expect(new Set(answers.map(dump)).size).toBe(1);
+      expect(stored()).toEqual(before);
+    });
+
+    it("lets a workspace admin list and revoke every token in the company, and only there", async () => {
+      const listed = await listProviderCredentials(admin, "fake");
+      expect(listed.map((c) => c.actorUuid).sort()).toEqual(["agent-1", "agent-2", "agent-3", "user-1"]);
+      for (const { actorType, actorUuid } of listed) await revokeCredential(admin, "fake", { actorType, actorUuid });
+      expect(stored()).toEqual(["company-2:agent:agent-1"]);
+    });
+
+    it("lets a user revoke the token of an agent they own, linked or not", async () => {
+      const before = stored();
+      for (let i = 0; i < 2; i++) {
+        expect(await revokeCredential(owner, "fake", tokenOf("agent", "agent-1"))).toMatchObject({ linked: false });
+      }
+      expect(stored()).toEqual(before.filter((row) => row !== `${company}:agent:agent-1`));
+    });
+
+    it("treats a caller who names themselves as revoking their own token", async () => {
+      await revokeCredential(agent, "fake", tokenOf("agent", "agent-1"));
+      expect(stored()).not.toContain(`${company}:agent:agent-1`);
+      await expect(revokeCredential(regular, "fake", tokenOf("user", "user-1"))).rejects.toMatchObject(forbidden);
+      expect(stored()).toContain(`${company}:user:user-1`);
+    });
   });
 
   it("rejects bad input and disabled or unknown providers without storing", async () => {
