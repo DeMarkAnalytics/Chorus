@@ -20,7 +20,9 @@ const mocks = vi.hoisted(() => ({
   criteria: vi.fn(),
 }));
 
-vi.mock("@/lib/prisma", () => ({ prisma: { acceptanceCriterion: { findMany: mocks.criteria } } }));
+vi.mock("@/lib/prisma", () => ({
+  prisma: { task: { findFirst: async () => ({ acceptanceCriteriaItems: await mocks.criteria() }) } },
+}));
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: mocks.auth }));
 vi.mock("@/lib/project-access-action", () => ({
   denyUnlessEntityAccess: mocks.access,

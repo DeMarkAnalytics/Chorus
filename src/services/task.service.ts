@@ -1518,10 +1518,12 @@ export async function checkAcceptanceCriteriaGate(
   companyUuid: string,
   taskUuid: string,
 ): Promise<{ allowed: boolean; reason?: string; summary?: AcceptanceSummary; unresolvedCriteria?: AcceptanceCriterionResponse[] }> {
-  const rows = await prisma.acceptanceCriterion.findMany({
-    where: { taskUuid, task: { companyUuid } },
-    orderBy: { sortOrder: "asc" },
+  const task = await prisma.task.findFirst({
+    where: { uuid: taskUuid, companyUuid },
+    select: { acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" } } },
   });
+  if (!task) return { allowed: false, reason: "Task not found" };
+  const rows = task.acceptanceCriteriaItems;
 
   // No criteria rows = backward compat, allow transition
   if (rows.length === 0) {
@@ -1870,20 +1872,26 @@ export async function checkDependenciesResolved(
   companyUuid: string,
   taskUuid: string
 ): Promise<{ resolved: boolean; blockers: BlockerInfo[] }> {
-  const deps = await prisma.taskDependency.findMany({
-    where: { taskUuid, task: { companyUuid } },
+  const dependent = await prisma.task.findFirst({
+    where: { uuid: taskUuid, companyUuid },
     select: {
       dependsOn: {
         select: {
-          uuid: true,
-          title: true,
-          status: true,
-          assigneeType: true,
-          assigneeUuid: true,
+          dependsOn: {
+            select: {
+              uuid: true,
+              title: true,
+              status: true,
+              assigneeType: true,
+              assigneeUuid: true,
+            },
+          },
         },
       },
     },
   });
+  if (!dependent) return { resolved: false, blockers: [] };
+  const deps = dependent.dependsOn;
 
   if (deps.length === 0) {
     return { resolved: true, blockers: [] };
