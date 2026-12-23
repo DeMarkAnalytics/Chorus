@@ -147,8 +147,8 @@ git add 'docs/design/*.fig'    # leave this line out while no document is listed
   may release without it: run `node scripts/design/export.mjs --notes`, put the block it prints in the release notes,
   and add a line saying that the copies were not refreshed in this release. Any other failure is not a reason to
   skip: fix it first. That includes a refused token, a missing document, and a server that "can't be used", which is
-  what the export says when the address doesn't resolve or this machine doesn't trust the server's certificate (for a
-  private certificate authority, set `NODE_EXTRA_CA_CERTS=<ca.pem>`).
+  what the export says when the host name doesn't exist or this machine doesn't trust the server's certificate (for
+  a private certificate authority, set `NODE_EXTRA_CA_CERTS=<ca.pem>`).
 - **If no document is listed yet:** the export says there is nothing to copy. Carry on: there is nothing to commit
   and nothing to add to the release notes.
 

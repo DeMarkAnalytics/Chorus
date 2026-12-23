@@ -10,6 +10,7 @@ import {
 } from "@open-pencil/cloud/client";
 
 import { decodeRevision, KIT_LIBRARY } from "./kit.mjs";
+import { causes } from "./report.mjs";
 
 /** The token in a file that only its owner can read. Never put the token itself in a message. */
 export async function readToken(path) {
@@ -36,14 +37,14 @@ const NO_ANSWER = new Set([
 /**
  * Whether discovery failed because the server is down, which is the one failure worth trying again later.
  * The client calls every failed request "unreachable", so that also covers a certificate this machine
- * doesn't trust and a host name that doesn't exist. Waiting fixes neither.
+ * doesn't trust and a host name that doesn't exist. Waiting fixes neither. A name lookup that failed for
+ * now (EAI_AGAIN) is worth trying again.
  */
 function isDown(error) {
   if (error.reason !== "unreachable") return false;
   // An answer with a 5xx status: the client gives that error no cause.
   if (!error.cause) return true;
-  for (let e = error.cause; e; e = e.cause) if (NO_ANSWER.has(e.code) || e.name === "TimeoutError") return true;
-  return false;
+  return [...causes(error.cause)].some((e) => NO_ANSWER.has(e.code) || e.name === "TimeoutError");
 }
 
 export async function connect(server, tokenFile) {
