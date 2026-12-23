@@ -57,8 +57,10 @@ const after = { ...before, title: "New title", status: "done" };
 const board = (task: typeof before) => ({ tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 }) as never;
 
 const originalReplaceState = window.history.replaceState;
+// Server props keep their identity until the next server render.
+const serverTasks = new Map([before, after].map((task) => [task, [task]]));
 const view = (task: typeof before) => (
-  <TaskViewToggle projectUuid="p" initialTasks={[task]} initialBoard={board(task)} initialScopeKey="" currentUserUuid="u" />
+  <TaskViewToggle projectUuid="p" initialTasks={serverTasks.get(task)!} initialBoard={board(task)} initialScopeKey="" currentUserUuid="u" />
 );
 
 beforeEach(() => {
@@ -119,6 +121,21 @@ describe("list view after a board filter change", () => {
     expect(window.location.search).toBe("");
     await narrow(rerender);
     expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("asks again when opening a task drops the pending refresh, until new tasks arrive", async () => {
+    const { rerender } = render(view(before));
+    await toggleProposal();
+    await narrow(rerender);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+
+    await userEvent.click(screen.getByText("Old title"));
+    expect(window.location.search).toContain("panel=t1");
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+
+    await act(async () => { rerender(view(after)); });
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?proposalUuids=prop-1"); });
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
   });
 
   it("does not refresh when no board filter changed", async () => {

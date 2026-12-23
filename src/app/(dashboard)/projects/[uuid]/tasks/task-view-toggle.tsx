@@ -148,19 +148,19 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
     }
   }, [router, pathname, searchParams, view]);
 
-  // Board filters skip the server render that feeds the other views, so
-  // refresh it when leaving the board.
+  // Board filters skip the server render that feeds the other views, so refresh
+  // it off the board. Next drops a pending refresh on history.replaceState
+  // (opening a task), so ask again on URL changes until new tasks arrive.
   const lastScopeKey = useRef(scopeKey);
-  const serverTasksStale = useRef(false);
+  const staleTasks = useRef<Task[] | null>(null);
   useEffect(() => {
     if (view === "kanban") {
-      if (lastScopeKey.current !== scopeKey) serverTasksStale.current = true;
-    } else if (serverTasksStale.current) {
-      serverTasksStale.current = false;
+      if (lastScopeKey.current !== scopeKey) staleTasks.current = initialTasks;
+    } else if (staleTasks.current === initialTasks) {
       router.refresh();
     }
     lastScopeKey.current = scopeKey;
-  }, [view, scopeKey, router]);
+  }, [view, scopeKey, initialTasks, pathname, searchParams, router]);
 
   // Switch to list view on mobile after hydration
   useEffect(() => {
