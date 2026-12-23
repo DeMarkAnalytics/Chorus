@@ -4,13 +4,11 @@
 
 import { ROLE_PRESETS } from "@/lib/authz/presets";
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
 import { isValidPermission, computeEffectivePermissions } from "@/lib/authz/permissions";
-import { manageableAgents } from "@/lib/agent-management";
-import { deleteAgent, updateAgent } from "@/services/agent.service";
+import { deleteAgent, getAgent, updateAgent } from "@/services/agent.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -29,22 +27,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
 
     const { uuid } = await context.params;
 
-    const agent = await prisma.agent.findFirst({
-      where: { uuid, ...manageableAgents(auth) },
-      include: {
-        apiKeys: {
-          where: { revokedAt: null },
-          select: {
-            uuid: true,
-            keyPrefix: true,
-            name: true,
-            lastUsed: true,
-            expiresAt: true,
-            createdAt: true,
-          },
-        },
-      },
-    });
+    const agent = await getAgent(auth, uuid);
 
     if (!agent) {
       return errors.notFound("Agent");

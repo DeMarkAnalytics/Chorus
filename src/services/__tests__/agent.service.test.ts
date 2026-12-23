@@ -159,7 +159,7 @@ describe("getAgent", () => {
     });
     mockPrisma.agent.findFirst.mockResolvedValue(agent);
 
-    const result = await getAgent(companyUuid, agentUuid);
+    const result = await getAgent(auth, agentUuid);
 
     expect(result).not.toBeNull();
     expect(result!.uuid).toBe(agentUuid);
@@ -169,17 +169,18 @@ describe("getAgent", () => {
   it("should return null when agent not found", async () => {
     mockPrisma.agent.findFirst.mockResolvedValue(null);
 
-    const result = await getAgent(companyUuid, "nonexistent");
+    const result = await getAgent(auth, "nonexistent");
     expect(result).toBeNull();
   });
 
   it("should filter out revoked API keys", async () => {
     mockPrisma.agent.findFirst.mockResolvedValue(makeAgent());
 
-    await getAgent(companyUuid, agentUuid);
+    await getAgent(auth, agentUuid);
 
     expect(mockPrisma.agent.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: { uuid: agentUuid, ...managed },
         include: expect.objectContaining({
           apiKeys: expect.objectContaining({
             where: { revokedAt: null },

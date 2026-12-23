@@ -151,8 +151,8 @@ export async function createSession(params: SessionCreateParams): Promise<Sessio
 // Get Session details (including active checkins). Audit-trail read — does
 // NOT apply the staleness filter; refreshes lastActiveAt as a side effect on
 // non-closed rows so the returned timestamp reflects the touch.
-// `agent` limits this and the functions below to sessions of matching agents. Callers acting for a user
-// pass manageableAgents(auth); MCP tools omit it here to tell another agent's session from an unknown one.
+// `agent` limits a lookup, close or reopen to sessions of matching agents. Callers acting for a user pass
+// manageableAgents(auth); MCP tools omit it on lookups to tell another agent's session from an unknown one.
 export async function getSession(
   companyUuid: string,
   sessionUuid: string,
