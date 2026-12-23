@@ -101,7 +101,7 @@ export function AssignTaskModal({
   const [isLoadingInstances, setIsLoadingInstances] = useState(false);
   // False for an agent the user may not manage: no picker, a plain assignment.
   const [canPin, setCanPin] = useState(true);
-  // The folder the server will use, shown read-only instead of the picker.
+  // The fixed folder or the idea's folder, shown read-only instead of the picker.
   const [folder, setFolder] =
     useState<Pick<AgentInstances, "resolvedTarget" | "followedIdea"> | null>(null);
   const [pinnedConnectionUuid, setPinnedConnectionUuid] = useState<string | null>(
@@ -138,6 +138,7 @@ export function AssignTaskModal({
     setIsLoadingInstances(true);
     setPinnedConnectionUuid(null);
     setCanPin(true);
+    setFolder(null);
     getAgentInstancesAction(selectedAgentUuid, projectUuid, task.uuid)
       .then((res) => {
         if (cancelled) return;

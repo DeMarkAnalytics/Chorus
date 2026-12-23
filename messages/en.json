@@ -791,6 +791,7 @@
     "title": "Fixed working directory",
     "ideaTitle": "Working directory of the task's idea",
     "ideaNote": "The task's idea is already pinned to this directory for this agent. The task follows its idea, not the project's fixed directory.",
+    "ideaSessionNote": "The task's idea is already pinned to this directory for this agent. The task continues in the idea's session. If that session isn't online, the project's fixed directory is used.",
     "host": "Host",
     "cwd": "Directory",
     "status": "Status",

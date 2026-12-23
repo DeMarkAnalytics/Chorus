@@ -305,14 +305,17 @@ describe("a task whose idea is already pinned to the agent, with a fixed folder 
         expect(await shown(uuid)).toMatchObject({
           canPin: true,
           resolvedTarget: idea.runtimeCwd ? { host: "old-host", cwd: "/old/folder" } : { host: "host", cwd: "/other" },
-          followedIdea: { link: { uuid: pinned.uuid, title: "work", projectUuid } },
+          followedIdea: { isRoot: !parent || !!parent.assigneeUuid, link: { uuid: pinned.uuid, title: "work", projectUuid } },
         });
       }
     });
 
     it("shows the root idea's folder when the task's own idea is pinned to another one", async () => {
       const uuid = await taskOf(pinnedTo(chosen), unassigned, pinnedTo(other));
-      expect(await shown(uuid)).toMatchObject({ resolvedTarget: { host: "host", cwd: "/other" } });
+      const root = await db.idea.findFirstOrThrow({ where: { projectUuid, assigneeUuid: other } });
+      expect(await shown(uuid)).toMatchObject({
+        resolvedTarget: { host: "host", cwd: "/other" }, followedIdea: { isRoot: true, link: { uuid: root.uuid } },
+      });
     });
 
     it("shows the fixed folder without an idea that is pinned to that agent", async () => {
@@ -341,7 +344,7 @@ describe("a task whose idea is already pinned to the agent, with a fixed folder 
         data: { companyUuid, projectUuid: hidden.uuid, title: "secret idea", createdByUuid: member.actorUuid, ...pinnedTo(other), status: "elaborating" },
       });
       const answer = await shown(await create("task", unassigned, { ideaUuid: secret.uuid }));
-      expect(answer).toMatchObject({ canPin: true, resolvedTarget: { cwd: "/other" }, followedIdea: { link: null } });
+      expect(answer).toMatchObject({ canPin: true, resolvedTarget: { cwd: "/other" }, followedIdea: { isRoot: true, link: null } });
       for (const detail of [secret.uuid, secret.title, hidden.uuid]) expect(JSON.stringify(answer)).not.toContain(detail);
 
       const task = await db.task.create({
