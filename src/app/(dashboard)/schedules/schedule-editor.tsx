@@ -128,8 +128,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   const previewTimezone = timezone.trim();
   const cronIssue = useMemo(() => cronError(previewCron), [previewCron]);
   const neverRuns = cronIssue !== null && previewCron.length <= MAX_CRON_LENGTH && isValidCron(previewCron);
-  // One-time jobs show no message for an empty time zone.
-  const timezoneValid = (oneTime && !previewTimezone) || isValidTimezone(previewTimezone);
+  const timezoneValid = isValidTimezone(previewTimezone);
   const cadenceValid = cronIssue === null && timezoneValid;
   const summary = useMemo(
     () => (cronIssue === null ? cronSummary(previewCron, locale) ?? t("customSummary") : null),
@@ -140,7 +139,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   const previewKey = JSON.stringify(
     { [/^\d{4}-\d{2}-\d{2}[T ]/.test(timeText) ? "local" : "when"]: timeText, timezone: previewTimezone }
   );
-  const valid = oneTime ? Boolean(timeText && previewTimezone && timezoneValid) : cadenceValid;
+  const valid = oneTime ? Boolean(timeText && timezoneValid) : cadenceValid;
   // Returning to the same relative phrase must wait for a fresh server resolution.
   if (oneTime && previewResult && previewResult.key !== previewKey) setPreviewResult(null);
   const preview = previewResult?.key === previewKey ? previewResult : null;
@@ -157,8 +156,8 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     return () => window.clearTimeout(timer);
   }, [resolved]);
   const previewReady = oneTime ? resolved && expired !== resolved : cronPreview.status === "ready";
-  const canSave = previewReady && !saving && projectUuid && eligibleAssignee && name.trim() &&
-    valid && title.trim() && hasNonEmptyAcceptanceCriteria(criteria);
+  const missingField = !name.trim() || !projectUuid || !title.trim() || !hasNonEmptyAcceptanceCriteria(criteria);
+  const canSave = previewReady && !saving && valid && eligibleAssignee && !missingField;
 
   useEffect(() => {
     if (!projectUuid) return;
@@ -285,15 +284,16 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   const zoneRefused = cronPreview.rejected && (cronPreview.error as ScheduleRequestError).reason === "timezone";
   const cronIssueText = locale === "en" ? cronIssue : t(neverRuns ? "validation.noFutureRuns" : "validation.cron");
   const cronMessage = cronIssue !== null ? cronIssueText : zoneRefused ? null : refusal;
-  const timezoneError = !timezoneValid ? t("validation.timezone") : zoneRefused ? refusal : null;
+  // One-time jobs show no message for an empty time zone.
+  const showZoneIssue = !timezoneValid && (!oneTime || previewTimezone !== "");
+  const timezoneError = showZoneIssue ? t("validation.timezone") : zoneRefused ? refusal : null;
   const problem: ScheduleProblem | null =
     cronIssue !== null ? "cron" : !timezoneValid ? "timezone" : cronPreview.rejected ? "refused" : null;
   // The builder's own text can fail too (February 30), and then the pickers are the way out.
   const builderUsable = cronIssue === null || (view.mode !== "text" && serializeCronModel(view.model) === previewCron);
   const points = Number(storyPoints);
   const needsAttention: Record<EditorTab, boolean> = {
-    overview: !name.trim() || !projectUuid || Boolean(options && !eligibleAssignee) || !title.trim() ||
-      !hasNonEmptyAcceptanceCriteria(criteria) || points < 0 || points > 1000,
+    overview: missingField || Boolean(options && !eligibleAssignee) || points < 0 || points > 1000,
     calendar: cronPreview.status === "error" && !cronPreview.rejected,
     cron: problem !== null,
   };
@@ -398,7 +398,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
   );
 
   const templateFields = (
-    <>
+    <fieldset disabled={saving} className="space-y-4 border-t pt-4">
       <legend className="pr-2 text-sm font-semibold">{t("template")}</legend>
       <div className="grid gap-2">
         <Label htmlFor={`${formId}-title`}>{t("title")}</Label>
@@ -452,7 +452,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
         <legend className="pb-2 text-sm font-medium">{t("criteria")}</legend>
         <AcceptanceCriteriaEditor items={criteria} onChange={setCriteria} disabled={saving} />
       </fieldset>
-    </>
+    </fieldset>
   );
 
   const saveErrorMessage = saveError && (
@@ -509,7 +509,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
     overview: (
       <>
         <div className="space-y-4">{identityFields}</div>
-        <fieldset className="space-y-4 border-t pt-4">{templateFields}</fieldset>
+        {templateFields}
         <div className="border-t pt-4">{switches}</div>
       </>
     ),
@@ -561,7 +561,7 @@ function EditorForm({ onOpenChange, onCloseAutoFocus, schedule: recurring, proje
         </div>
         {switches}
       </fieldset>
-      <fieldset disabled={saving} className="space-y-4 border-t pt-4">{templateFields}</fieldset>
+      {templateFields}
     </form>
   );
 

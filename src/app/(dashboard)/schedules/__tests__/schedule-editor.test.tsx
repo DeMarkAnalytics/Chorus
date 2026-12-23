@@ -90,7 +90,8 @@ function builder(dialog: Scope) {
   return within(dialog.getByRole("group", { name: b.label }));
 }
 
-type Tab = "overview" | "calendar" | "cron";
+const TABS = ["overview", "calendar", "cron"] as const;
+type Tab = (typeof TABS)[number];
 
 function tab(dialog: Scope, name: Tab, text = e) {
   return dialog.getByRole("tab", { name: new RegExp(`^${text.tabs[name]}`) });
@@ -115,7 +116,7 @@ function builderType(dialog: Scope, preset: keyof typeof b.presets) {
 
 /** The tabs a reader can tell are blocking Save: an icon plus screen-reader text. */
 function markedTabs(dialog: Scope) {
-  return (["overview", "calendar", "cron"] as const).filter((name) => {
+  return TABS.filter((name) => {
     const marked = tab(dialog, name).textContent?.includes(e.tabs.needsAttention);
     expect(Boolean(tab(dialog, name).querySelector("svg"))).toBe(Boolean(marked));
     return marked;
@@ -163,9 +164,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function saved(dialog: Scope, onSave: ReturnType<typeof renderEditor>["onSave"], label = en.common.create) {
+async function clickSave(dialog: Scope, label = en.common.create) {
   await waitFor(() => expect(save(dialog, label)).toBeEnabled(), SETTLE);
   fireEvent.click(save(dialog, label));
+}
+
+async function saved(dialog: Scope, onSave: ReturnType<typeof renderEditor>["onSave"], label = en.common.create) {
+  await clickSave(dialog, label);
   await waitFor(() => expect(onSave).toHaveBeenCalledOnce(), SETTLE);
   return onSave.mock.calls[0][0];
 }
@@ -246,8 +251,7 @@ describe("ScheduleEditor tabs", () => {
     const points = dialog.getByLabelText(e.storyPoints);
     fireEvent.change(points, { target: { value: "5000" } });
     openTab(dialog, "calendar");
-    await waitFor(() => expect(save(dialog, en.common.save)).toBeEnabled(), SETTLE);
-    fireEvent.click(save(dialog, en.common.save));
+    await clickSave(dialog, en.common.save);
     expect(tab(dialog, "overview")).toHaveAttribute("aria-selected", "true");
     expect(points).toBeVisible();
     expect(points).toHaveFocus();
@@ -260,18 +264,16 @@ describe("ScheduleEditor tabs", () => {
     fireEvent.change(points, { target: { value: "-1" } });
     openTab(dialog, "cron");
     fireEvent.change(dialog.getByLabelText(b.stepLabel.minute), { target: { value: "1" } });
-    await waitFor(() => expect(save(dialog, en.common.save)).toBeEnabled(), SETTLE);
-    fireEvent.click(save(dialog, en.common.save));
+    await clickSave(dialog, en.common.save);
     expect(points).toHaveFocus();
   }, SLOW_TEST);
 
   it("shows a save error from every tab", async () => {
     const { dialog, onSave } = renderEditor(existing);
     onSave.mockRejectedValue(new Error("offline"));
-    await waitFor(() => expect(save(dialog, en.common.save)).toBeEnabled(), SETTLE);
-    fireEvent.click(save(dialog, en.common.save));
+    await clickSave(dialog, en.common.save);
     expect(await dialog.findByText(e.saveError)).toBeVisible();
-    for (const name of ["calendar", "cron", "overview"] as const) {
+    for (const name of TABS) {
       openTab(dialog, name);
       expect(dialog.getByText(e.saveError)).toBeVisible();
     }
@@ -325,7 +327,7 @@ describe("ScheduleEditor tab marks", () => {
     const { dialog } = renderEditor(existing);
     fireEvent.change(dialog.getByLabelText(label), { target: { value } });
     expect(markedTabs(dialog)).toEqual(["cron"]);
-    for (const name of ["overview", "calendar", "cron"] as const) {
+    for (const name of TABS) {
       openTab(dialog, name);
       expect(dialog.getByText(e.summaryProblem[problem])).toBeVisible();
       expect(dialog.queryByText(/Every weekday at 9:00 AM/)).not.toBeInTheDocument();
@@ -500,7 +502,7 @@ describe("ScheduleEditor summary and preview", () => {
     const { dialog } = renderEditor(existing);
     openTab(dialog, "cron");
     fireEvent.click(chip(dialog, "dayOfWeek", "Sat"));
-    for (const name of ["overview", "calendar", "cron"] as const) {
+    for (const name of TABS) {
       openTab(dialog, name);
       const line = dialog.getByText(describeCron("0 9 * * 1-6")!);
       expect(line).toBeVisible();
