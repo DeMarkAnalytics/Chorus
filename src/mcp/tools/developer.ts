@@ -15,6 +15,7 @@ import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
+import { MAX_CRITERIA_PER_WRITE } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 
@@ -232,7 +233,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           devStatus: z.enum(["passed", "failed"]).describe("Self-check result"),
           devEvidence: z.string().optional().describe("Optional evidence/notes"),
-        })).describe("Criteria self-check results"),
+        }), MAX_CRITERIA_PER_WRITE).describe("Criteria self-check results"),
       }),
     },
     async ({ taskUuid, criteria }) => {

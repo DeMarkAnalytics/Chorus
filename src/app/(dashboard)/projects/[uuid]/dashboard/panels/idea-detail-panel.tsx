@@ -1187,7 +1187,7 @@ function IdeaDetailPanelContent({
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           mode={isWideScreen ? "sidebyside" : "overlay"}
-          onReopenRefused={() => setTaskReloadKey((key) => key + 1)}
+          onStatusRefused={() => setTaskReloadKey((key) => key + 1)}
           onClose={() => {
             setSelectedTaskUuid(null);
             setSelectedTask(null);

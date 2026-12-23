@@ -49,9 +49,9 @@ vi.mock("../actions", () => ({
 }));
 vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: mocks.fetchWorkerCounts }));
 vi.mock("../task-detail-panel", () => ({
-  TaskDetailPanel: ({ task, onReopenRefused }: { task: { title: string }; onReopenRefused?: () => void }) => {
+  TaskDetailPanel: ({ task, onStatusRefused }: { task: { title: string }; onStatusRefused?: () => void }) => {
     mocks.detail(task);
-    mocks.refuseReopen = onReopenRefused;
+    mocks.refuseReopen = onStatusRefused;
     return <aside>{task.title}</aside>;
   },
 }));

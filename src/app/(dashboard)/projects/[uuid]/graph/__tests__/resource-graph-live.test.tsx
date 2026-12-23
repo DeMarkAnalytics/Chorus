@@ -80,8 +80,8 @@ vi.mock(
 vi.mock(
   "@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel",
   () => ({
-    TaskDetailPanel: ({ task, onReopenRefused }: { task: { status: string }; onReopenRefused?: () => void }) => (
-      <button type="button" data-testid="refuse-reopen" onClick={onReopenRefused}>{task.status}</button>
+    TaskDetailPanel: ({ task, onStatusRefused }: { task: { status: string }; onStatusRefused?: () => void }) => (
+      <button type="button" data-testid="refuse-reopen" onClick={onStatusRefused}>{task.status}</button>
     ),
   }),
 );

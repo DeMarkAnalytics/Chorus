@@ -149,8 +149,8 @@ interface TaskDetailPanelProps {
   onClose: () => void;
   onCreated?: () => void;
   onDependencyChange?: () => void;
-  /** Called when a reopen is refused, so a host that fetched `task` itself can reload it. */
-  onReopenRefused?: () => void;
+  /** Called when an action is refused over the task's status, so a host that fetched `task` itself can reload it. */
+  onStatusRefused?: () => void;
   onBack?: () => void;
   /** The `?tab=` value from the host's panel URL, when the host owns one. */
   urlTab?: string | null;
@@ -276,7 +276,7 @@ export function TaskDetailPanel({
   onClose,
   onCreated,
   onDependencyChange,
-  onReopenRefused,
+  onStatusRefused,
   onBack,
   urlTab,
   onTabChange,
@@ -514,7 +514,7 @@ export function TaskDetailPanel({
     const reopened = await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid, task.status));
     if (reopened) return;
     router.refresh();
-    onReopenRefused?.();
+    onStatusRefused?.();
   };
 
   // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.
@@ -1297,8 +1297,11 @@ export function TaskDetailPanel({
                         };
 
                         const finishCriterionWrite = (result: { success: boolean; reason?: "statusChanged" }) => {
-                          if (result.reason) toast.error(t(`tasks.${result.reason}`));
                           if (result.success || result.reason) router.refresh();
+                          if (result.reason) {
+                            toast.error(t(`tasks.${result.reason}`));
+                            onStatusRefused?.();
+                          }
                         };
                         const handleMarkCriterion = async (criterionUuid: string, newStatus: "passed" | "failed") => {
                           finishCriterionWrite(await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }], task.status));

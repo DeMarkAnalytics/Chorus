@@ -75,10 +75,11 @@ const toVerifyTask = {
 };
 
 const onClose = vi.fn();
+const onStatusRefused = vi.fn();
 function renderPanel(task: typeof toVerifyTask) {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <TaskDetailPanel task={task} projectUuid="project-1" currentUserUuid="user-1" onClose={onClose} />
+      <TaskDetailPanel task={task} projectUuid="project-1" currentUserUuid="user-1" onClose={onClose} onStatusRefused={onStatusRefused} />
     </NextIntlClientProvider>,
   );
 }
@@ -168,5 +169,6 @@ describe("TaskDetailPanel — a criterion change refused because the task moved"
     expect(action.mock.calls[0].at(-1)).toBe("to_verify");
     expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
     expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(onStatusRefused).toHaveBeenCalledOnce();
   });
 });
