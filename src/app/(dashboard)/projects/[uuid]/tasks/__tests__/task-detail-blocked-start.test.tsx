@@ -96,6 +96,15 @@ describe("TaskDetailPanel — start with unresolved dependencies", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
+  it("says so when the forced move fails, and stays open", async () => {
+    mocks.force.mockResolvedValue({ success: false, error: "Task changed" });
+    await startWork();
+    await userEvent.click(await screen.findByRole("button", { name: en.tasks.forceMove }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.common.genericError));
+    expect(screen.getByRole("dialog", { name: en.tasks.dependencyBlocked })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("starts an unblocked task without a dialog", async () => {
     mocks.updateStatus.mockResolvedValue({ success: true });
     await startWork();

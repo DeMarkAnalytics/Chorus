@@ -35,6 +35,7 @@ export async function batchResolveActorIdentities(
   companyUuid: string,
   actors: Array<{ type: string; uuid: string }>,
   includeBuiltInKind = false,
+  db: Pick<typeof prisma, "user" | "agent" | "agentInstance"> = prisma,
 ): Promise<Map<string, ActorIdentity>> {
   const identities = new Map<string, ActorIdentity>();
   const uuids = (type: string) => [...new Set(actors.filter(actor => actor.type === type).map(actor => actor.uuid))];
@@ -42,15 +43,15 @@ export async function batchResolveActorIdentities(
   const agentUuids = uuids("agent");
   const instanceUuids = uuids("agent_instance");
   const [users, agents, instances] = await Promise.all([
-    userUuids.length ? prisma.user.findMany({
+    userUuids.length ? db.user.findMany({
       where: { companyUuid, uuid: { in: userUuids } },
       select: { uuid: true, name: true, email: true, avatarSeed: true },
     }) : [],
-    agentUuids.length ? prisma.agent.findMany({
+    agentUuids.length ? db.agent.findMany({
       where: { companyUuid, uuid: { in: agentUuids } },
       select: { uuid: true, name: true, ...(includeBuiltInKind ? { builtInKind: true } : {}) },
     }) : [],
-    instanceUuids.length ? prisma.agentInstance.findMany({
+    instanceUuids.length ? db.agentInstance.findMany({
       where: { companyUuid, uuid: { in: instanceUuids } },
       select: { uuid: true, agent: { select: { name: true } } },
     }) : [],
