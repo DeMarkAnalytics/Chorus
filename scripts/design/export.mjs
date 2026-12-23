@@ -26,6 +26,8 @@ async function main() {
   const { connect } = await import("./lib/cloud.mjs");
   const { downloadCloudDocument } = await import("@open-pencil/cloud/client");
   const { writeFileAtomic } = await import("@open-pencil/core/node/fs");
+  // Before the token is sent anywhere: the address comes from a file a branch can change.
+  console.log(`Copying from ${list.server}`);
   const cloud = await connect(list.server, values["token-file"]);
   const results = await exportDocuments(cloud, list, folder, {
     download: (saved) => downloadCloudDocument(saved, fetch),

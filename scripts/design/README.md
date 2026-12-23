@@ -5,7 +5,7 @@ After the move, `export.mjs` copies the OpenPencil documents back into the repo 
 These scripts have their own dependencies, so nothing here reaches the app:
 
 ```sh
-npm ci --prefix scripts/design
+npm ci --prefix scripts/design --ignore-scripts
 ```
 
 ## Convert

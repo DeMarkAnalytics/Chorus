@@ -29,7 +29,7 @@ export async function connect(server, tokenFile) {
     throw new Error(`OpenPencil at ${server} ${problem}`, { cause: error });
   });
   if (new URL(apiURL).origin !== new URL(server).origin)
-    throw new Error(`${server} says its API is at ${apiURL}. Pass that address to --server if you trust it with the token`);
+    throw new Error(`${server} says its API is at ${apiURL}. Use that address as the server if you trust it with the token`);
   return createCloudAPIClient(apiURL, { accessToken });
 }
 

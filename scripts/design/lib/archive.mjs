@@ -19,7 +19,8 @@ follow "Upstream merges" in docs/design/README.md, which updates it in that same
 /** Throws, with what to do about it, unless the archived design file is byte for byte the recorded one. */
 export async function checkArchive({ pen = docs("design.pen"), record = docs("design.pen.sha256") } = {}) {
   // The line `sha256sum design.pen` prints, so `sha256sum -c` reads it too.
-  const recorded = /^([0-9a-f]{64}) [ *]design\.pen\n$/.exec(await readFile(record, "utf8"))?.[1];
+  const line = await readFile(record, "utf8").catch(() => "");
+  const recorded = /^([0-9a-f]{64}) [ *]design\.pen\n$/.exec(line)?.[1];
   if (!recorded) throw new Error(explain(`${shown(record)} must hold one line, as "sha256sum design.pen" prints it.`));
   const bytes = await readFile(pen).catch(() => null);
   if (!bytes) throw new Error(explain(`${shown(pen)} is missing.`));

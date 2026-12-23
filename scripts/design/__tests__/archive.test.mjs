@@ -48,5 +48,6 @@ describe("design.pen archive", () => {
     const empty = join(root, "empty.sha256");
     await writeFile(empty, "to be set\n");
     await expect(checkArchive({ pen, record: empty })).rejects.toThrow(/must hold one line/);
+    await expect(checkArchive({ pen, record: join(root, "none.sha256") })).rejects.toThrow(/none\.sha256 must hold one line/);
   });
 });
