@@ -1085,6 +1085,16 @@
       "name": "Agent detail - Session limits — Dark",
       "area": "agents",
       "action": "move"
+    },
+    "reopenDoneLight": {
+      "name": "Task Detail Panel — footer of a done task with Reopen — Light",
+      "area": "tasks",
+      "action": "move"
+    },
+    "reopenDoneDark": {
+      "name": "Task Detail Panel — footer of a done task with Reopen — Dark",
+      "area": "tasks",
+      "action": "move"
     }
   }
 }

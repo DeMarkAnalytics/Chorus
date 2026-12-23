@@ -226518,6 +226518,228 @@
           "gap": 16
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "reopenDoneLight",
+      "x": 0,
+      "y": 78000,
+      "name": "Task Detail Panel — footer of a done task with Reopen — Light",
+      "theme": {
+        "Mode": "Light"
+      },
+      "width": 480,
+      "fill": "#FFFFFF",
+      "stroke": "#E5E0D8",
+      "strokeWidth": {
+        "left": 1
+      },
+      "strokeAlignment": "inner",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "reopenDoneLightFooter",
+          "name": "Panel Footer",
+          "width": "fill_container",
+          "stroke": "#F5F2EC",
+          "strokeWidth": {
+            "top": 1
+          },
+          "strokeAlignment": "inner",
+          "gap": 12,
+          "padding": [
+            16,
+            24
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "reopenDoneLightText",
+              "name": "taskCompleted",
+              "fill": "#9A9A9A",
+              "content": "Task completed",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "width": "fill_container",
+              "textAlign": "center",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "reopenDoneLightBtn",
+              "name": "reopenBtn (outline; done only, never closed)",
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 6,
+              "gap": 8,
+              "padding": [
+                9,
+                16
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "reopenDoneLightIcon",
+                  "name": "rotate-ccw",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "rotate-ccw",
+                  "fill": "#2C2C2C"
+                },
+                {
+                  "type": "text",
+                  "id": "reopenDoneLightLabel",
+                  "name": "reopenText",
+                  "fill": "#2C2C2C",
+                  "content": "Reopen",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "reopenDoneLightDel",
+              "name": "deleteBtn",
+              "stroke": "#E5E0D8",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 6,
+              "padding": 10,
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "reopenDoneLightTrash",
+                  "name": "trash-2",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "trash-2",
+                  "fill": "#D32F2F"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "reopenDoneDark",
+      "x": 600,
+      "y": 78000,
+      "name": "Task Detail Panel — footer of a done task with Reopen — Dark",
+      "theme": {
+        "Mode": "Dark"
+      },
+      "width": 480,
+      "fill": "#29231F",
+      "stroke": "#40392F",
+      "strokeWidth": {
+        "left": 1
+      },
+      "strokeAlignment": "inner",
+      "layout": "vertical",
+      "children": [
+        {
+          "type": "frame",
+          "id": "reopenDoneDarkFooter",
+          "name": "Panel Footer",
+          "width": "fill_container",
+          "stroke": "#332E29",
+          "strokeWidth": {
+            "top": 1
+          },
+          "strokeAlignment": "inner",
+          "gap": 12,
+          "padding": [
+            16,
+            24
+          ],
+          "alignItems": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "reopenDoneDarkText",
+              "name": "taskCompleted",
+              "fill": "#9A9A9A",
+              "content": "Task completed",
+              "fontFamily": "IBM Plex Sans",
+              "fontSize": 13,
+              "fontWeight": "500",
+              "width": "fill_container",
+              "textAlign": "center",
+              "textGrowth": "fixed-width"
+            },
+            {
+              "type": "frame",
+              "id": "reopenDoneDarkBtn",
+              "name": "reopenBtn (outline; done only, never closed)",
+              "stroke": "#40392F",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 6,
+              "gap": 8,
+              "padding": [
+                9,
+                16
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "reopenDoneDarkIcon",
+                  "name": "rotate-ccw",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "rotate-ccw",
+                  "fill": "#EDE6DC"
+                },
+                {
+                  "type": "text",
+                  "id": "reopenDoneDarkLabel",
+                  "name": "reopenText",
+                  "fill": "#EDE6DC",
+                  "content": "Reopen",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 13,
+                  "fontWeight": "500"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "reopenDoneDarkDel",
+              "name": "deleteBtn",
+              "stroke": "#40392F",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "cornerRadius": 6,
+              "padding": 10,
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "reopenDoneDarkTrash",
+                  "name": "trash-2",
+                  "width": 16,
+                  "height": 16,
+                  "library": "lucide",
+                  "icon": "trash-2",
+                  "fill": "#F08078"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {

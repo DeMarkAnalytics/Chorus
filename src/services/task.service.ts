@@ -3,7 +3,7 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { prisma, TransactionClient } from "@/lib/prisma";
-import { completionPatch, FINISHED_TASK_STATUSES } from "./task-completion";
+import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from "./task-completion";
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
@@ -154,15 +154,7 @@ export interface TaskResponse {
   updatedAt: string;
 }
 
-// Task status transition rules (ARCHITECTURE.md §7.2)
-export const TASK_STATUS_TRANSITIONS: Record<string, string[]> = {
-  open: ["assigned", "closed"],
-  assigned: ["open", "in_progress", "closed"],
-  in_progress: ["to_verify", "closed"],
-  to_verify: ["done", "in_progress", "closed"],
-  done: ["closed"],
-  closed: [],
-};
+export { TASK_STATUS_TRANSITIONS };
 
 // Validate whether a status transition is valid
 export function isValidTaskStatusTransition(from: string, to: string): boolean {

@@ -948,6 +948,7 @@
     "submitForReview": "검토 요청",
     "markAsVerified": "검증 완료로 표시",
     "taskCompleted": "작업 완료됨",
+    "reopen": "다시 열기",
     "noActionsAvailable": "사용 가능한 작업이 없습니다",
     "onlySelectedAgentCanWork": "선택한 에이전트만 이 작업을 처리할 수 있습니다",
     "selectAgent": "에이전트 선택",

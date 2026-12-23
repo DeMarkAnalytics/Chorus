@@ -4,7 +4,7 @@ import { useState, useEffect, useLayoutEffect, useId, useCallback } from "react"
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { X, Pencil, CheckCircle, Play, Eye, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb } from "lucide-react";
+import { X, Pencil, CheckCircle, Play, Eye, Send, FileText, Loader2, Check, Trash2, GitBranch, Plus, ArrowLeft, ArrowRight, Activity as ActivityIcon, CircleCheck, Timer, CircleX, AlertTriangle, Lightbulb, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DeploymentBadge } from "@/components/deployment-badge";
 import { Card } from "@/components/ui/card";
@@ -38,6 +38,8 @@ import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/assignee-section";
 import { isAssignedToActor } from "@/lib/assignee-identity";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
+import { moveTaskToColumnAction } from "./actions";
+import { canReopenTask } from "@/services/task-completion";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
 import { ReferencesSection } from "@/components/references-section";
@@ -379,6 +381,7 @@ export function TaskDetailPanel({
   const canStart = isAssignedToMe && task?.status === "assigned";
   const canMarkToVerify = isAssignedToMe && task?.status === "in_progress";
   const canMarkDone = task?.status === "to_verify";
+  const canReopen = task !== null && canReopenTask(task.status);
 
   // Load comments, activities, and source
   useEffect(() => {
@@ -480,10 +483,11 @@ export function TaskDetailPanel({
 
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
 
-  const handleStatusChange = async (newStatus: string) => {
-    if (!task) return;
+  const runStatusAction = async (
+    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number }>
+  ) => {
     setIsLoading(true);
-    const result = await updateTaskStatusAction(task.uuid, newStatus);
+    const result = await action();
     setIsLoading(false);
     if (result.success) {
       onClose();
@@ -491,6 +495,15 @@ export function TaskDetailPanel({
     } else {
       toast.error("openRoundNumber" in result && result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber }) : result.error);
     }
+  };
+
+  const handleStatusChange = async (newStatus: string) => {
+    if (task) await runStatusAction(() => updateTaskStatusAction(task.uuid, newStatus));
+  };
+
+  // Same server path as dragging the card from Done to To Do.
+  const handleReopen = async () => {
+    if (task) await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid));
   };
 
   // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.
@@ -1563,9 +1576,20 @@ export function TaskDetailPanel({
                   />
                 )}
                 {(task.status === "done" || task.status === "closed") && (
-                  <div className="text-sm text-[#9A9A9A] text-center w-full">
+                  <div className="flex-1 text-sm text-[#9A9A9A] text-center">
                     {t("tasks.taskCompleted")}
                   </div>
+                )}
+                {canReopen && (
+                  <Button
+                    variant="outline"
+                    className="border-border"
+                    onClick={handleReopen}
+                    disabled={isLoading}
+                  >
+                    <RotateCcw className="mr-2 h-4 w-4" />
+                    {t("tasks.reopen")}
+                  </Button>
                 )}
                 <div className="ml-auto">
                   <AlertDialog>
