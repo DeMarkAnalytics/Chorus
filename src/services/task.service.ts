@@ -1522,7 +1522,7 @@ function assertReplacementLimits(items: AcceptanceCriteriaItemInput[]): Normaliz
   return normalized;
 }
 
-/** Whether the task still stores the criteria, in this order and with these marks, that an edit form loaded. Call it under the task lock. */
+/** Whether the task still stores the criteria, with these marks, that an edit form loaded. Call it under the task lock. */
 async function areLoadedCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, taskUuid: string, loaded: unknown): Promise<boolean> {
   const stored = await db.acceptanceCriterion.findMany({
     where: { taskUuid },
