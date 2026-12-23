@@ -302,10 +302,15 @@ describe("fitScene", () => {
     }
   });
 
-  it("copes with a maximum height smaller than the margins", () => {
-    const view = fitScene(bounds, 900, undefined, 10);
-    expect(view.camera.pxPerM).toBeGreaterThan(0);
-    expect(Number.isFinite(view.height)).toBe(true);
+  it("keeps to a maximum height that has no room for the margins", () => {
+    // The two margins alone are 24 px. The view is still no taller than the limit, and a limit under 1 px counts as 1.
+    for (const [maxHeight, limit] of [[0, 1], [0.4, 1], [1, 1], [10, 10], [23, 23], [24, 24], [25, 25], [25.9, 25]]) {
+      const view = fitScene(bounds, 900, undefined, maxHeight);
+      expect(view.height, `maxHeight ${maxHeight}`).toBeGreaterThanOrEqual(1);
+      expect(view.height, `maxHeight ${maxHeight}`).toBeLessThanOrEqual(limit);
+      expect(view.camera.pxPerM, `maxHeight ${maxHeight}`).toBeGreaterThan(0);
+      expect(Number.isFinite(view.camera.originX) && Number.isFinite(view.camera.originY)).toBe(true);
+    }
   });
 
   it("copes with a zero-width container", () => {

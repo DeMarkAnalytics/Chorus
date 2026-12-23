@@ -50,7 +50,7 @@ The full size window draws a much larger canvas, so on 2026-12-23 the same metho
 - **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero).
 - **Host:** 32 cores. The 1-minute load average stayed between 2.1 and 7.3 during the run.
 - **Scene:** 20 agents, 10 seconds per phase. In the idle phase the agents play their activity loops, and the scene draws about 10.5 times a second. In the walking phase agents change zones every 3.5 seconds, and the scene draws on every frame.
-- **Sizes:** the 862 px scene is the normal size window in a 1031 × 900 browser. Before this change, every desktop had this scene size. Full size is measured in a 1920 × 1080 browser.
+- **Sizes:** the 862 px scene is the normal size window in a 1031 × 900 browser. It stands for the size every desktop had before this change, when the window was fixed and its canvas measured 860 × 484 (the run above). Full size is measured in a 1920 × 1080 browser.
 - **Control:** the projects page, with no scene, held 60 FPS in all four control runs.
 
 Each cell lists round 1, then round 2. The last column is the time spent in `requestAnimationFrame` callbacks per frame, which includes the scene's draw.
