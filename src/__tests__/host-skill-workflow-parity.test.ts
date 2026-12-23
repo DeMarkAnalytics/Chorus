@@ -157,6 +157,7 @@ const designProposalRules = [
   /E-UI-MARK/,
   /E-DESIGN-MISSING/,
   /E-DESIGN-CAPTURE/,
+  /E-DESIGN-IDEA-DELETED/,
   /I-DESIGN-WAIVED/,
   /You cannot waive a design/,
   /ask a person in a comment and wait/,
@@ -381,7 +382,7 @@ describe("host skill workflow parity", () => {
     for (const tool of named) expect(tools, tool).toContain(`"${tool}"`);
 
     const gate = readDocument("src/services/design-plugins/design-gate.service.ts");
-    for (const issue of ["E-UI-MARK", "E-DESIGN-MISSING", "E-DESIGN-CAPTURE", "I-DESIGN-WAIVED", "DESIGN_CHECK_FAILED"]) expect(gate, issue).toContain(issue);
+    for (const issue of ["E-UI-MARK", "E-DESIGN-MISSING", "E-DESIGN-CAPTURE", "E-DESIGN-IDEA-DELETED", "I-DESIGN-WAIVED", "DESIGN_CHECK_FAILED"]) expect(gate, issue).toContain(issue);
     expect(tools).toMatch(/includesUi: z\.boolean\(\)/);
     expect(tools).toMatch(/isDesign: z\.boolean\(\)/);
     const settings = readDocument("src/services/design-plugins/project-design.service.ts");

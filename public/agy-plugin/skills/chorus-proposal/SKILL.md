@@ -230,6 +230,7 @@ This applies when `chorus_get_project` returns `requireDesign: true` and an inpu
    - `E-UI-MARK`: an input idea has no mark. Set `includesUi` on the idea.
    - `E-DESIGN-MISSING`: no frame is linked to the proposal. A link to a whole file does not count.
    - `E-DESIGN-CAPTURE`: a linked frame has no captured image. Ask the designer to take a snapshot of it.
+   - `E-DESIGN-IDEA-DELETED`: an input idea was deleted, so nobody can tell whether it included UI. Link a frame and have it captured, or ask a person to waive the design.
    - `I-DESIGN-WAIVED`: a person decided that this proposal needs no design. `chorus_get_proposal` returns it as `designWaiver`.
 
    The same check runs again when the proposal is approved.
