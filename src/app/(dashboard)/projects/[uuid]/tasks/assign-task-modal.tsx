@@ -99,6 +99,8 @@ export function AssignTaskModal({
   // just assigns plainly, inheriting the root idea's instance via wake lineage).
   const [instances, setInstances] = useState<InstanceCandidate[]>([]);
   const [isLoadingInstances, setIsLoadingInstances] = useState(false);
+  // False for an agent the user may not manage: no picker, a plain assignment.
+  const [canPin, setCanPin] = useState(true);
   const [resolvedTarget, setResolvedTarget] =
     useState<ResolvedProjectAgentCwdTarget | null>(null);
   const [pinnedConnectionUuid, setPinnedConnectionUuid] = useState<string | null>(
@@ -134,6 +136,7 @@ export function AssignTaskModal({
     let cancelled = false;
     setIsLoadingInstances(true);
     setPinnedConnectionUuid(null);
+    setCanPin(true);
     getAgentInstancesAction(selectedAgentUuid, projectUuid)
       .then((res) => {
         if (cancelled) return;
@@ -141,6 +144,7 @@ export function AssignTaskModal({
         // appears in the picker. A fully-offline agent yields [] → no picker.
         setInstances(filterOnlineInstances(res.instances));
         setResolvedTarget(res.resolvedTarget);
+        setCanPin(res.canPin);
       })
       .finally(() => {
         if (!cancelled) setIsLoadingInstances(false);
@@ -358,7 +362,7 @@ export function AssignTaskModal({
                         it is filtered out and never shown. A fully-offline agent
                         yields no instances → no picker; the task is assigned
                         plainly with no pin (a plain notification, no wake). */}
-                    {selectedAgentUuid && (
+                    {selectedAgentUuid && canPin && (
                       <div className="space-y-2">
                         <span className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
                           {t("assignInstance.workingDirectory")}

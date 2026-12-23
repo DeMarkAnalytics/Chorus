@@ -647,6 +647,7 @@ describe("GET /api/events (session activity SSE)", () => {
       ...publishedActivity,
       agentUuid: "other-user-agent",
       agentOwnerUuid: "other-user",
+      originConnectionUuid: "conn-other",
     });
     handler(publishedActivity);
     await flush();
@@ -654,6 +655,9 @@ describe("GET /api/events (session activity SSE)", () => {
     const body = chunks.slice(before).join("");
     expect(body).toContain('"agentUuid":"other-user-agent"');
     expect(body).toContain('"canOpen":false');
+    expect(body).toContain('"originConnectionUuid":null');
+    expect(body).not.toContain("conn-other");
+    expect(body).toContain('"originConnectionUuid":"conn-a"');
     expect(body).toContain(`"agentUuid":"${actorUuid}"`);
     expect(body).toContain('"canOpen":true');
     expect(body).not.toContain("agentOwnerUuid");

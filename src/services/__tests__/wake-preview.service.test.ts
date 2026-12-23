@@ -36,8 +36,10 @@ vi.mock("@/lib/uuid-resolver", () => ({
 }));
 
 const mockListConnectionsForAgent = vi.hoisted(() => vi.fn());
+const mockMayReadConnections = vi.hoisted(() => vi.fn());
 vi.mock("@/services/daemon-connection.service", () => ({
   listConnectionsForAgent: mockListConnectionsForAgent,
+  mayReadConnections: mockMayReadConnections,
 }));
 
 // notification-turn: the preview no longer consults the session-origin (owner choice B —
@@ -53,11 +55,14 @@ vi.mock("@/services/notification-turn", () => ({
 
 import { previewIdeaWakeTarget } from "@/services/wake-preview.service";
 import type { ConnectionView } from "@/services/daemon-connection.service";
+import type { UserAuthContext } from "@/types/auth";
 
 // ===== Helpers =====
 const companyUuid = "company-0000-0000-0000-000000000001";
 const ideaUuid = "idea-0000-0000-0000-000000000001";
 const agentUuid = "agent-0000-0000-0000-000000000001";
+
+const auth: UserAuthContext = { type: "user", companyUuid, actorUuid: "user-1" };
 
 let connSeq = 0;
 
@@ -114,6 +119,7 @@ beforeEach(() => {
   });
   mockResolveAssigneeAgentUuid.mockResolvedValue(agentUuid);
   mockListConnectionsForAgent.mockResolvedValue([]);
+  mockMayReadConnections.mockResolvedValue(true);
   mockPreferenceFindFirst.mockResolvedValue(null);
   mockAgentInstanceUpsert.mockResolvedValue({ uuid: "fixed-instance" });
   mockAgentInstanceFindFirst.mockResolvedValue(null);
@@ -124,7 +130,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
     const conns = [makeConnection(), makeConnection()];
     mockListConnectionsForAgent.mockResolvedValue(conns);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview).not.toBeNull();
     expect(preview!.outcome).toBe("pick");
@@ -142,7 +148,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
     const conns = [makeConnection(), makeConnection()];
     mockListConnectionsForAgent.mockResolvedValue(conns);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview!.outcome).toBe("pick");
     expect(preview!.onlineInstances).toHaveLength(2);
@@ -152,7 +158,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
   it("auto_pin: bare agent with exactly one online connection", async () => {
     mockListConnectionsForAgent.mockResolvedValue([makeConnection()]);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview!.outcome).toBe("auto_pin");
     expect(preview!.onlineInstances).toHaveLength(1);
@@ -168,7 +174,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
     mockPreferenceFindFirst.mockResolvedValue({ uuid: "preference-1" });
     mockListConnectionsForAgent.mockResolvedValue([makeConnection(), makeConnection()]);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid, "user-1");
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview!.outcome).toBe("direct");
     expect(mockPreferenceFindFirst).toHaveBeenCalledWith({
@@ -198,7 +204,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
       makeConnection(),
     ]);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview!.outcome).toBe("direct");
     expect(preview!.assigneeAgentUuid).toBe(agentUuid);
@@ -220,11 +226,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
       cwd: "/discovered/fixed",
     });
 
-    const preview = await previewIdeaWakeTarget(
-      companyUuid,
-      ideaUuid,
-      "user-1",
-    );
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview).toMatchObject({
       outcome: "direct",
@@ -253,11 +255,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
       cwd: "/ordinary",
     });
 
-    const preview = await previewIdeaWakeTarget(
-      companyUuid,
-      ideaUuid,
-      "user-1",
-    );
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview?.resolvedTarget).toMatchObject({
       source: "registered_instance",
@@ -275,7 +273,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
       makeConnection({ effectiveStatus: "offline", status: "offline" }),
     ]);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview!.outcome).toBe("direct");
     expect(preview!.onlineInstances).toHaveLength(0);
@@ -289,7 +287,7 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
     });
     mockResolveAssigneeAgentUuid.mockResolvedValue(null);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview!.outcome).toBe("direct");
     expect(preview!.assigneeAgentUuid).toBeNull();
@@ -301,6 +299,19 @@ describe("previewIdeaWakeTarget — outcome classification", () => {
 });
 
 describe("previewIdeaWakeTarget — candidate shape & scoping", () => {
+  it.each([1, 2])("is direct and lists nothing for an agent the caller may not manage (%i online)", async (online) => {
+    mockMayReadConnections.mockResolvedValue(false);
+    mockListConnectionsForAgent.mockResolvedValue(Array.from({ length: online }, () => makeConnection()));
+
+    expect(await previewIdeaWakeTarget(auth, ideaUuid)).toEqual({
+      outcome: "direct",
+      assigneeAgentUuid: agentUuid,
+      onlineInstances: [],
+    });
+    expect(mockMayReadConnections).toHaveBeenCalledWith(auth, agentUuid);
+    expectNoSideEffects();
+  });
+
   it("onlineInstances carry the durable agentInstanceUuid (so a later pin can persist it)", async () => {
     mockListConnectionsForAgent.mockResolvedValue([
       makeConnection({
@@ -319,7 +330,7 @@ describe("previewIdeaWakeTarget — candidate shape & scoping", () => {
       }),
     ]);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview!.onlineInstances).toEqual([
       {
@@ -346,7 +357,7 @@ describe("previewIdeaWakeTarget — candidate shape & scoping", () => {
       makeConnection({ uuid: "on-2", effectiveStatus: "online" }),
     ]);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     // Two online → pick (owner choice B); offline one is excluded.
     expect(preview!.outcome).toBe("pick");
@@ -359,7 +370,7 @@ describe("previewIdeaWakeTarget — candidate shape & scoping", () => {
   it("returns null (→ route 404) when the idea is not in this company", async () => {
     mockIdeaFindFirst.mockResolvedValue(null);
 
-    const preview = await previewIdeaWakeTarget(companyUuid, ideaUuid);
+    const preview = await previewIdeaWakeTarget(auth, ideaUuid);
 
     expect(preview).toBeNull();
     // Company-scoped lookup: the miss came from the scoped where clause.

@@ -9,6 +9,7 @@ import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getTaskByUuid, claimTask } from "@/services/task.service";
+import { requirePinnableInstance } from "@/services/daemon-connection.service";
 import { AlreadyClaimedError } from "@/lib/errors";
 import { requireEntityAccess } from "@/services/project-access.service";
 
@@ -112,6 +113,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       // the task as assigneeType="agent_instance"/assigneeUuid=<instance uuid>;
       // when null it is byte-identical to a plain-agent assignment. Pass it only
       // when set so an un-pinned claim's args are unchanged from before.
+      if (instanceUuid != null) await requirePinnableInstance(auth, assigneeUuid, instanceUuid);
       const updated = await claimTask({
         taskUuid: task.uuid,
         companyUuid: auth.companyUuid,

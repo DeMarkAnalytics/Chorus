@@ -9,7 +9,7 @@ The system SHALL provide a read-only, company-scoped endpoint that reports, for 
 
 - **`pick`** — the Idea's assignee is a bare agent (`assigneeType = "agent"`, not `"agent_instance"`) and that agent has **two or more** effectively-online daemon connections. The client SHALL prompt with the online instance list and persist the choice. This outcome SHALL NOT be suppressed by the Idea already having an online session-origin connection — a bare agent with two or more online connections ALWAYS prompts, so a conversational-entry / already-elaborated Idea (which always has a session-origin before the wake button is clicked) is still durably pinned to the chosen cwd rather than silently re-waking its existing session.
 - **`auto_pin`** — the assignee is a bare agent with **exactly one** effectively-online connection. The client SHALL persist that single instance as the assignee (no prompt) before waking, so the Idea becomes durably pinned to the cwd it will actually run in.
-- **`direct`** — every other case: the Idea is already `agent_instance`-pinned; OR the agent has no online connection; OR the Idea has no agent assignee. The client SHALL wake directly with no prompt and no reassign.
+- **`direct`** — every other case: the Idea is already `agent_instance`-pinned; OR the agent has no online connection; OR the Idea has no agent assignee; OR the caller may not manage the assignee agent (the preview then returns no instances and no resolved target). The client SHALL wake directly with no prompt and no reassign.
 
 The preview SHALL return the agent's currently-online `(host, cwd)` candidate instances, each carrying its durable `AgentInstance` reference so a subsequent pin can persist it, plus the resolved assignee agent uuid. The preview SHALL NOT wake the agent, mutate the assignee, or emit any activity. "Effectively online" SHALL reuse the daemon-connection registry's existing status+staleness rule rather than defining a new threshold.
 
@@ -45,6 +45,12 @@ The preview SHALL return the agent's currently-online `(host, cwd)` candidate in
 
 - **WHEN** the wake-target preview is requested for any Idea
 - **THEN** no daemon wake, no assignee change, and no activity MUST result from the request
+
+#### Scenario: Another user's agent yields direct without instances
+
+- **GIVEN** an Idea assigned to an agent the caller may not manage
+- **WHEN** the caller requests the wake-target preview
+- **THEN** the preview MUST report outcome `direct` with no instances and no resolved target
 
 ### Requirement: The system SHALL provide a non-waking instance-reassign action
 

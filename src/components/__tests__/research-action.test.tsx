@@ -66,7 +66,7 @@ beforeEach(() => {
   HTMLElement.prototype.setPointerCapture = vi.fn();
   HTMLElement.prototype.releasePointerCapture = vi.fn();
   mocks.agents.mockResolvedValue({ agents: [{ uuid: "agent", name: "Research agent" }], users: [] });
-  mocks.instances.mockResolvedValue({ instances: [{
+  mocks.instances.mockResolvedValue({ canPin: true, instances: [{
     connectionUuid: "connection", agentInstanceUuid: "instance", host: "host", cwd: "/project", effectiveStatus: "online",
   }], resolvedTarget: null });
   mocks.eligibility.mockResolvedValue({ eligible: true });

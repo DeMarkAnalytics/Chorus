@@ -21,7 +21,7 @@ beforeEach(() => {
   Element.prototype.setPointerCapture = vi.fn();
   Element.prototype.releasePointerCapture = vi.fn();
   loadAgents.mockResolvedValue({ agents: [{ uuid: "agent-one", name: "Builder", roles: ["developer_agent"], ownerUuid: "user-one" }, { uuid: "agent-two", name: "Tester", roles: ["developer_agent"], ownerUuid: "user-one" }], users: [] });
-  loadInstances.mockResolvedValue({ instances: [] });
+  loadInstances.mockResolvedValue({ canPin: true, instances: [], resolvedTarget: null });
   assign.mockResolvedValue({ success: true });
 });
 afterEach(cleanup);
@@ -42,4 +42,26 @@ it("uses the shared agent selector and submits the chosen agent without changing
   await waitFor(() => expect(assign).toHaveBeenCalledWith("task-one", "agent-two", undefined));
   expect(onClose).toHaveBeenCalledOnce();
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+const place = {
+  connectionUuid: "connection-one", agentInstanceUuid: "instance-one", host: "laptop", cwd: "/work/chorus", effectiveStatus: "online",
+};
+it.each([
+  ["shows the folder picker for an agent the user may manage", { canPin: true, instances: [place], resolvedTarget: null }, true],
+  ["assigns another user's agent without a folder picker", { canPin: false, instances: [], resolvedTarget: null }, false],
+])("%s", async (_name, answer, picker) => {
+  const user = userEvent.setup();
+  loadInstances.mockResolvedValue(answer);
+  render(<NextIntlClientProvider locale="en" messages={en}><AssignTaskModal task={{ uuid: "task-one", title: "Build feature", description: null, status: "open", assignee: null }} projectUuid="project-one" currentUserUuid="user-one" onClose={vi.fn()} /></NextIntlClientProvider>);
+  await user.click(await screen.findByText(en.assign.orAssignToAgent));
+  screen.getByRole("combobox", { name: en.tasks.selectAgent }).focus();
+  await user.keyboard("{Enter}");
+  await user.click(await screen.findByRole("option", { name: "Tester" }));
+  await waitFor(() => expect(screen.queryByText(en.assignInstance.loadingInstances)).toBeNull());
+  expect(screen.queryAllByText(en.assignInstance.workingDirectory).length > 0).toBe(picker);
+  expect(screen.queryByText(en.assignInstance.noInstances)).toBeNull();
+  if (picker) return;
+  await user.click(screen.getByRole("button", { name: "Assign" }));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("task-one", "agent-two", undefined));
 });

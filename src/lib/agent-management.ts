@@ -1,16 +1,16 @@
-// Who may manage an agent, its API keys and its sessions, as Prisma filters on the agent.
+// Who may manage an agent, its API keys, its sessions and its connections, as Prisma filters on the agent.
 
 import { isAgentDashboardAdmin } from "@/lib/agent-dashboard-access";
-import type { UserAuthContext } from "@/types/auth";
+import type { AuthContext, UserAuthContext } from "@/types/auth";
 
 type AgentFilter = {
   companyUuid: string;
   builtInKind: null;
   ownerUuid?: string;
-  OR?: { ownerUuid: string | null }[];
+  OR?: ({ ownerUuid: string | null } | { uuid: string })[];
 };
 
-const agentsOf = (auth: UserAuthContext) => ({ companyUuid: auth.companyUuid, builtInKind: null });
+const agentsOf = (auth: AuthContext) => ({ companyUuid: auth.companyUuid, builtInKind: null });
 const owned = (auth: UserAuthContext): AgentFilter => ({ ...agentsOf(auth), ownerUuid: auth.actorUuid });
 const ownedOrOwnerless = (auth: UserAuthContext): AgentFilter =>
   ({ ...agentsOf(auth), OR: [{ ownerUuid: auth.actorUuid }, { ownerUuid: null }] });
@@ -28,4 +28,17 @@ export function manageableAgents(auth: UserAuthContext): AgentFilter {
  */
 export function keyIssuableAgents(auth: UserAuthContext): AgentFilter {
   return auth.workspaceAdmin === true ? ownedOrOwnerless(auth) : owned(auth);
+}
+
+/**
+ * Agents whose connections (IDs, hosts, folders) the caller may see, and whose instances they may
+ * pin work to: a user's manageable agents; for an agent, itself and agents with the same owner.
+ */
+export function connectionReadableAgents(auth: AuthContext): AgentFilter {
+  if (auth.type === "user") return manageableAgents(auth as UserAuthContext);
+  if (auth.type === "super_admin") return agentsOf(auth);
+  return {
+    ...agentsOf(auth),
+    OR: [{ uuid: auth.actorUuid }, ...(auth.ownerUuid ? [{ ownerUuid: auth.ownerUuid }] : [])],
+  };
 }

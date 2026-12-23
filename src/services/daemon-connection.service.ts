@@ -13,6 +13,8 @@
 //     list must mean genuinely zero rows, not a hidden error.
 
 import { prisma } from "@/lib/prisma";
+import { connectionReadableAgents } from "@/lib/agent-management";
+import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 
 // ===== Constants =====
@@ -876,6 +878,27 @@ export async function listConnectionsForAgent(
 // returning a default — null/[] must mean "genuinely absent", never "the DB threw".
 // They are the lookups the wake path (notification-turn) and the InstancePicker UI
 // build on: a durable instance pointer that survives reconnects.
+
+/** Whether the caller may see the agent's connections and pin work to its instances. */
+export async function mayReadConnections(auth: AuthContext, agentUuid: string): Promise<boolean> {
+  return (await prisma.agent.count({ where: { uuid: agentUuid, ...connectionReadableAgents(auth) } })) > 0;
+}
+
+/**
+ * Check an instance ID sent by a client: it must be one of `agentUuid`'s instances, and the caller
+ * must be allowed to pin to it. A refusal looks the same as an unknown instance.
+ */
+export async function requirePinnableInstance(
+  auth: AuthContext,
+  agentUuid: string,
+  instanceUuid: string,
+): Promise<void> {
+  const instance = await prisma.agentInstance.findFirst({
+    where: { uuid: instanceUuid, companyUuid: auth.companyUuid, agentUuid, agent: connectionReadableAgents(auth) },
+    select: { uuid: true },
+  });
+  if (!instance) throw new Error("Agent instance not found");
+}
 
 /**
  * Resolve the durable `AgentInstance` uuid for an identity tuple
