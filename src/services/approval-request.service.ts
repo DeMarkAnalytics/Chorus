@@ -1,5 +1,6 @@
 // Approval requests: an agent asks a person for one decision on an item; the answer wakes the agent.
 
+import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
@@ -152,6 +153,16 @@ async function resolveAddressees(
   return uuids.map((uuid) => ({ type: "user", uuid }));
 }
 
+/** Loads the item again under a lock. It must still be in the project the caller was checked against. */
+async function lockTarget(tx: ExtendedTransactionClient, companyUuid: string, ref: ApprovalTargetRef, projectUuid: string) {
+  await LOCK_TARGET[ref.targetType as ApprovalTargetType](tx, ref.targetUuid);
+  const target = await loadTarget(companyUuid, ref, tx);
+  if (target && target.projectUuid !== projectUuid) {
+    throw new ApiError("CONFLICT", "This item was moved to another project. Try again.", 409);
+  }
+  return target;
+}
+
 function requireAvailable(target: ApprovalTarget | undefined, targetType: string): asserts target is ApprovalTarget {
   if (!target || target.unavailable === "closed") {
     throw new ApprovalRequestError("TARGET_CLOSED", `This ${targetType} is closed or no longer exists`);
@@ -169,6 +180,36 @@ async function loadTarget(companyUuid: string, ref: ApprovalTargetRef, db?: Exte
 
 const rows = <T>(value: unknown) => (Array.isArray(value) ? value as T[] : []);
 
+type ActorNames = Awaited<ReturnType<typeof batchResolveActorIdentities>>;
+
+function toView(r: ApprovalRequest, target: ApprovalTarget | undefined, names: ActorNames): ApprovalRequestView {
+  return {
+    uuid: r.uuid,
+    companyUuid: r.companyUuid,
+    targetType: r.targetType as ApprovalTargetType,
+    targetUuid: r.targetUuid,
+    question: r.question,
+    details: r.details,
+    options: rows<ApprovalOption>(r.options),
+    recommendedOptionId: r.recommendedOptionId,
+    links: rows<ApprovalLink>(r.links),
+    reference: r.reference,
+    addressees: rows<ApprovalAddressee>(r.addressees),
+    status: r.status as ApprovalRequestStatus,
+    createdByUuid: r.createdByUuid,
+    createdByName: names.get(`agent:${r.createdByUuid}`)?.name ?? null,
+    selectedOptionId: r.selectedOptionId,
+    note: r.note,
+    answeredByUuid: r.answeredByUuid,
+    answeredByName: r.answeredByUuid ? names.get(`user:${r.answeredByUuid}`)?.name ?? null : null,
+    answeredAt: r.answeredAt?.toISOString() ?? null,
+    withdrawnAt: r.withdrawnAt?.toISOString() ?? null,
+    createdAt: r.createdAt.toISOString(),
+    updatedAt: r.updatedAt.toISOString(),
+    unavailable: !target || target.unavailable !== null,
+  };
+}
+
 async function toViews(companyUuid: string, requests: ApprovalRequest[]): Promise<ApprovalRequestView[]> {
   if (requests.length === 0) return [];
   const [targets, names] = await Promise.all([
@@ -178,39 +219,7 @@ async function toViews(companyUuid: string, requests: ApprovalRequest[]): Promis
       ...(r.answeredByUuid ? [{ type: "user", uuid: r.answeredByUuid }] : []),
     ])),
   ]);
-  return requests.map((r) => {
-    const target = targets.get(approvalTargetKey(r));
-    return {
-      uuid: r.uuid,
-      companyUuid: r.companyUuid,
-      targetType: r.targetType as ApprovalTargetType,
-      targetUuid: r.targetUuid,
-      question: r.question,
-      details: r.details,
-      options: rows<ApprovalOption>(r.options),
-      recommendedOptionId: r.recommendedOptionId,
-      links: rows<ApprovalLink>(r.links),
-      reference: r.reference,
-      addressees: rows<ApprovalAddressee>(r.addressees),
-      status: r.status as ApprovalRequestStatus,
-      createdByUuid: r.createdByUuid,
-      createdByName: names.get(`agent:${r.createdByUuid}`)?.name ?? null,
-      selectedOptionId: r.selectedOptionId,
-      note: r.note,
-      answeredByUuid: r.answeredByUuid,
-      answeredByName: r.answeredByUuid ? names.get(`user:${r.answeredByUuid}`)?.name ?? null : null,
-      answeredAt: r.answeredAt?.toISOString() ?? null,
-      withdrawnAt: r.withdrawnAt?.toISOString() ?? null,
-      createdAt: r.createdAt.toISOString(),
-      updatedAt: r.updatedAt.toISOString(),
-      unavailable: !target || target.unavailable !== null,
-    };
-  });
-}
-
-async function viewOf(request: ApprovalRequest): Promise<ApprovalRequestView> {
-  const [view] = await toViews(request.companyUuid, [request]);
-  return view;
+  return requests.map((r) => toView(r, targets.get(approvalTargetKey(r)), names));
 }
 
 async function findRequest(companyUuid: string, uuid: string): Promise<ApprovalRequest> {
@@ -253,11 +262,19 @@ function recordActivity(
   });
 }
 
-function emitTargetChange(request: ApprovalRequest, projectUuid: string, actorUuid: string) {
-  eventBus.emitChange({
+/** Live updates after the commit. The change is saved, so a failure here is logged and not reported. */
+function announce(request: ApprovalRequest, projectUuid: string, actorUuid: string, publishActivity: () => void) {
+  const emitChange = () => eventBus.emitChange({
     companyUuid: request.companyUuid, projectUuid, entityType: request.targetType as ApprovalTargetType,
     entityUuid: request.targetUuid, action: "updated", actorUuid,
   });
+  for (const step of [publishActivity, emitChange]) {
+    try {
+      step();
+    } catch (error) {
+      requestLogger.error({ err: error, requestUuid: request.uuid }, "Approval request saved, but a live update failed");
+    }
+  }
 }
 
 /** Raises a request, or returns the agent's open one with the same question on the same item. */
@@ -270,12 +287,14 @@ export async function createRequest(
   const target = await loadTarget(companyUuid, params);
   requireAvailable(target, targetType);
   const { projectUuid } = target;
-  const addressees = await resolveAddressees(params, projectUuid);
+  const [addressees, names] = await Promise.all([
+    resolveAddressees(params, projectUuid), batchResolveActorIdentities(companyUuid, [actor]),
+  ]);
 
   const { request, publish } = await prisma.$transaction(async (tx) => {
     // Serializes creates on one item, so the duplicate check and the limit hold.
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${`approval-request:${targetType}:${targetUuid}`}, 0))`;
-    requireAvailable(await loadTarget(companyUuid, params, tx), targetType);
+    requireAvailable(await lockTarget(tx, companyUuid, params, projectUuid), targetType);
     const open = await tx.approvalRequest.findMany({ where: { companyUuid, targetType, targetUuid, status: "open" } });
     const duplicate = open.find((r) => r.createdByUuid === actor.uuid && r.question === fields.question);
     if (duplicate) return { request: duplicate, publish: null };
@@ -290,11 +309,8 @@ export async function createRequest(
     const activity = await recordActivity(tx, created, projectUuid, "approval_requested", actor);
     return { request: created, publish: activity.publish };
   });
-  if (publish) {
-    publish();
-    emitTargetChange(request, projectUuid, actor.uuid);
-  }
-  return { request: await viewOf(request), existing: !publish };
+  if (publish) announce(request, projectUuid, actor.uuid, publish);
+  return { request: toView(request, target, names), existing: !publish };
 }
 
 /** The item, if this caller can see its project. */
@@ -321,6 +337,8 @@ const LOCK_TARGET: Record<ApprovalTargetType, (tx: ExtendedTransactionClient, uu
   task: (tx, uuid) => tx.$queryRaw`SELECT 1 AS locked FROM "Task" WHERE "uuid" = ${uuid} FOR SHARE`,
   document: (tx, uuid) => tx.$queryRaw`SELECT 1 AS locked FROM "Document" WHERE "uuid" = ${uuid} FOR SHARE`,
 };
+
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 const alreadyClosed = () => new ApprovalRequestError("ALREADY_CLOSED", "This request was already answered or withdrawn");
 
@@ -354,17 +372,18 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
 
   const actor = { type: "user", uuid: auth.actorUuid };
   const [names, project] = await Promise.all([
-    batchResolveActorIdentities(companyUuid, [actor]),
+    batchResolveActorIdentities(companyUuid, [actor, { type: "agent", uuid: request.createdByUuid }]),
     prisma.project.findFirst({ where: { companyUuid, uuid: target.projectUuid }, select: { name: true } }),
   ]);
-  const actorName = names.get(`user:${actor.uuid}`)?.name ?? "Unknown";
+  // Other people's text goes on one line, so it cannot add its own "Answer:" line to the message.
+  const actorName = oneLine(names.get(`user:${actor.uuid}`)?.name ?? "Unknown");
+  const title = oneLine(target.title);
 
   let saved: { request: ApprovalRequest; publish: () => void } | undefined;
   const commit: CommitNotification = async (write) => {
     // Every query in here must use `tx`: PGlite has one connection and would hang.
     const { stored, ...committed } = await prisma.$transaction(async (tx) => {
-      await LOCK_TARGET[request.targetType as ApprovalTargetType](tx, request.targetUuid);
-      requireAvailable(await loadTarget(companyUuid, request, tx), request.targetType);
+      requireAvailable(await lockTarget(tx, companyUuid, request, target.projectUuid), request.targetType);
       await lockOpenRequest(tx, requestUuid);
       const answered = await tx.approvalRequest.update({
         where: { uuid: requestUuid },
@@ -384,17 +403,18 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
     await createNotificationInCommit({
       companyUuid, projectUuid: target.projectUuid, projectName: project?.name ?? "",
       recipientType: "agent", recipientUuid: request.createdByUuid,
-      entityType: request.targetType, entityUuid: request.targetUuid, entityTitle: target.title,
+      entityType: request.targetType, entityUuid: request.targetUuid, entityTitle: title,
       // Every installed daemon already wakes on `mentioned` and shows its message.
       action: "mentioned",
+      resumeOwnSession: true,
       message: [
-        `${actorName} answered your approval request on ${request.targetType} "${target.title}".`,
+        `${actorName} answered your approval request on ${request.targetType} "${title}".`,
         `Question: ${request.question}`,
         `Answer: ${option.label} (answer ID: ${option.id})`,
-        ...(answerNote ? [`Note: ${answerNote}`] : []),
         `Request UUID: ${request.uuid}`,
         ...(request.reference ? [`Reference: ${request.reference}`] : []),
         "This answer does not approve a deploy.",
+        ...(answerNote ? [`Note: ${answerNote}`] : []),
       ].join("\n"),
       actorType: "user", actorUuid: actor.uuid, actorName,
     }, commit);
@@ -404,9 +424,8 @@ export async function answerRequest({ auth, requestUuid, optionId, note }: {
     requestLogger.error({ err: error, requestUuid }, "Approval answer saved, but its live delivery failed");
   }
   if (!saved) throw new Error("The approval answer was not committed");
-  saved.publish();
-  emitTargetChange(request, target.projectUuid, actor.uuid);
-  return viewOf(saved.request);
+  announce(saved.request, target.projectUuid, actor.uuid, saved.publish);
+  return toView(saved.request, target, names);
 }
 
 /** The asking agent takes back its open request. */
@@ -419,13 +438,16 @@ export async function withdrawRequest({ companyUuid, actor, requestUuid }: {
   }
   const target = await loadTarget(companyUuid, request);
   if (!target) throw new ApprovalRequestError("NOT_FOUND", "Approval request not found");
+  const names = await batchResolveActorIdentities(companyUuid, [actor]);
   const { withdrawn, publish } = await prisma.$transaction(async (tx) => {
+    if (!await lockTarget(tx, companyUuid, request, target.projectUuid)) {
+      throw new ApprovalRequestError("NOT_FOUND", "Approval request not found");
+    }
     await lockOpenRequest(tx, requestUuid);
     const row = await tx.approvalRequest.update({ where: { uuid: requestUuid }, data: { status: "withdrawn", withdrawnAt: new Date() } });
     const activity = await recordActivity(tx, request, target.projectUuid, "approval_withdrawn", actor);
     return { withdrawn: row, publish: activity.publish };
   });
-  publish();
-  emitTargetChange(request, target.projectUuid, actor.uuid);
-  return viewOf(withdrawn);
+  announce(withdrawn, target.projectUuid, actor.uuid, publish);
+  return toView(withdrawn, target, names);
 }

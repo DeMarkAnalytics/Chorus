@@ -68,6 +68,8 @@ export interface NotificationCreateParams {
   pinnedCwd?: string | null;
   temporaryHost?: string | null;
   temporaryRuntimeCwd?: string | null;
+  /** See WakeNotificationContext.resumeOwnSession. */
+  resumeOwnSession?: boolean;
   resolvedCwdSource?: string | null;
   resolvedCwdHost?: string | null;
   resolvedRuntimeCwd?: string | null;

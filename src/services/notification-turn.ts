@@ -314,6 +314,8 @@ export interface WakeNotificationContext {
   // `pinnedCwd` null = unknown-path instance.
   pinnedHost?: string | null;
   pinnedCwd?: string | null;
+  /** Wake a `mentioned` recipient where it already works on this item: its assignment pin, else its session's origin. */
+  resumeOwnSession?: boolean;
   temporaryHost?: string | null;
   temporaryRuntimeCwd?: string | null;
   resolvedCwdSource?: string | null;
@@ -458,7 +460,7 @@ async function resolvePinnedTarget(
   }
 
   // (1) Mention pin — HARD. A human typed an exact place; offline stays notify-only.
-  if (trigger === "mentioned") {
+  if (trigger === "mentioned" && !ctx.resumeOwnSession) {
     return makePinnedTarget(ctx.pinnedHost, ctx.pinnedCwd, false);
   }
 
@@ -929,12 +931,11 @@ export async function createTurnAndResolveTarget(
       RESIDUAL_CWD_UPGRADE_TRIGGERS.has(trigger) &&
       selection.kind === "online_first"
     ) {
-      const ideaTarget = await resolveIdeaSessionOriginTarget(
-        ctx.companyUuid,
-        ctx.recipientUuid,
-        directIdeaUuid,
-        connections,
-      );
+      const originOf = (sessionId: string | null) =>
+        resolveIdeaSessionOriginTarget(ctx.companyUuid, ctx.recipientUuid, sessionId, connections);
+      const ownTarget = ctx.resumeOwnSession
+        ? await originOf(await resolveWakeSessionAnchor(ctx, directIdeaUuid)) : null;
+      const ideaTarget = ownTarget ?? await originOf(directIdeaUuid);
       if (ideaTarget) {
         selection = { kind: "directed", connection: ideaTarget };
       }
@@ -1097,7 +1098,13 @@ export async function createTurnAndResolveTarget(
           select: { originConnectionUuid: true, runtimeCwd: true },
         }) : null;
     const inheritedCwd = ideaSession?.originConnectionUuid === origin.uuid ? ideaSession.runtimeCwd : null;
-    const directedRuntimeCwd = inheritedCwd ?? (directed ? runtimeCwd ?? origin.cwd ?? null : runtimeCwd);
+    const existing = directed ? await prisma.daemonSession.findFirst({
+      where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId },
+      select: { uuid: true, originConnectionUuid: true, runtimeCwd: true },
+    }) : null;
+    // A session resumed on its own origin keeps its directory, which can differ from the connection's.
+    const resumedCwd = ctx.resumeOwnSession && !pin && existing?.originConnectionUuid === origin.uuid ? existing.runtimeCwd : null;
+    const directedRuntimeCwd = resumedCwd ?? inheritedCwd ?? (directed ? runtimeCwd ?? origin.cwd ?? null : runtimeCwd);
     let title: string | undefined;
     if (anchor.kind === "task" || anchor.kind === "review") {
       const where = { companyUuid: ctx.companyUuid, uuid: anchor.entityUuid };
@@ -1135,11 +1142,6 @@ export async function createTurnAndResolveTarget(
     // Purpose-based business key; Idea origin selection above stays Idea-keyed.
     // Keep the originating entity key when there is no idea ancestor. Delivery
     // resolves this key to its current project; null lineage is not an access exemption.
-    const existing = directed ? await prisma.daemonSession.findFirst({
-      where: { companyUuid: ctx.companyUuid, agentUuid: ctx.recipientUuid, sessionId },
-      select: { uuid: true, originConnectionUuid: true },
-    }) : null;
-
     if (!await canReceive()) return { ...empty, suppressWake: true };
 
     const writeWake = async (
