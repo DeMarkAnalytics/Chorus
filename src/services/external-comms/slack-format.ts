@@ -108,7 +108,7 @@ function splitBoldAroundCode(markdown: string): string {
   const mixed = find(parser.parse(markdown), "strong").filter(node => node.children.some(child => child.type === "inlineCode"));
   return replaceNodes(markdown, mixed, (node: Strong) => node.children.map(child => {
     const source = markdown.slice(child.position!.start.offset, child.position!.end.offset);
-    return child.type === "inlineCode" ? source : source.replace(/\S(?:[\s\S]*\S)?/, "**$&**");
+    return child.type === "inlineCode" || !/[\p{L}\p{N}]/u.test(source) ? source : source.replace(/\S(?:[\s\S]*\S)?/, "**$&**");
   }).join(""));
 }
 

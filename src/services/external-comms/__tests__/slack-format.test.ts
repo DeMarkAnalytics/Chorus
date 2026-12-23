@@ -63,11 +63,22 @@ describe("tables Slack can't show", () => {
 describe("slackText", () => {
   it.each([
     ["in the middle", "**Confirm the 19 `design.pen` items** now", "*Confirm the 19* `design.pen` *items* now"],
-    ["at the end", "**Change `a`:** done", "*Change* `a`*:* done"],
+    ["at the end", "**Change `a`:** done", "*Change* `a`: done"],
     ["alone", "**`a`** done", "`a` done"],
     ["next to other bold", "**x** and **y `z`**", "*x* and *y* `z`"],
   ])("ends bold text before inline code: %s", (_case, markdown, expected) => {
     expect(slackText(markdown)).toBe(expected);
+  });
+
+  // Same structure as the comment that showed both problems: a long table and bold text with code in it.
+  it("formats a post with a table and bold text around code", () => {
+    const post = "@[Ana](user:u1) **Please confirm the 2 items below.**\n\n## Stay behind (2)\n\n" +
+      "| ID | Name | Why |\n|---|---|---|\n| `aB1` | Card - List | Replaced by `cD2`. **Not** used. |\n| `eF3` | Card - Old | Same. |\n\n" +
+      "**The one I'm least sure about is `gH4`.** Say so. **Not on `main` yet**";
+    expect(slackText(post)).toBe("@Ana *Please confirm the 2 items below.*\n\n*Stay behind (2)*\n\n" +
+      "| ID | Name | Why |\n|---|---|---|\n| `aB1` | Card - List | Replaced by `cD2`. *Not* used. |\n| `eF3` | Card - Old | Same. |\n\n" +
+      "*The one I'm least sure about is* `gH4`. Say so. *Not on* `main` *yet*");
+    expect(linkLargeTables(post)).toEqual({ markdown: post, changes: [] });
   });
 
   it("keeps Slack's own mentions and links only for the posting tools", () => {
