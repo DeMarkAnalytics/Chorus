@@ -5,7 +5,7 @@
  * pnpm exec vitest run src/__tests__/integration/agent-management-access.database.integration.test.ts
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
@@ -32,6 +32,8 @@ import * as keyRoute from "@/app/api/api-keys/[uuid]/route";
 import * as sessionRoute from "@/app/api/sessions/[uuid]/route";
 import * as settings from "@/app/(dashboard)/settings/actions";
 import { registerSessionTools } from "@/mcp/tools/session";
+import { manageableAgents } from "@/lib/agent-management";
+import { closeSession, reopenSession } from "@/services/session.service";
 
 const url = process.env.RESEARCH_DATABASE_URL;
 
@@ -74,13 +76,14 @@ describe.skipIf(!url)("agent management access — real PostgreSQL", () => {
   let db: PrismaClient;
   let pool: pg.Pool;
   let companyUuid: string;
-  let users: Record<"owner" | "member" | "admin" | "foreignAdmin" | "sso", UserAuthContext>;
+  let users: Record<"owner" | "member" | "admin" | "foreignAdmin" | "sso" | "ssoListed" | "localListed" | "unknownListed", UserAuthContext>;
   let owned: Ids;
   let ownerless: Ids;
+  let builtIn: Ids;
 
-  async function seedAgent(ownerUuid: string | null): Promise<Ids> {
+  async function seedAgent(ownerUuid: string | null, builtInKind: string | null = null): Promise<Ids> {
     const agent = (await db.agent.create({
-      data: { companyUuid, name: "Agent", ownerUuid, roles: ["developer_agent"], systemPrompt: "private prompt" },
+      data: { companyUuid, name: "Agent", ownerUuid, builtInKind, roles: ["developer_agent"], systemPrompt: "private prompt" },
     })).uuid;
     const key = (await db.apiKey.create({ data: { companyUuid, agentUuid: agent, keyHash: randomUUID(), keyPrefix: "cho_test" } })).uuid;
     const session = async (status: string) => (await db.agentSession.create({ data: { companyUuid, agentUuid: agent, name: status, status } })).uuid;
@@ -123,11 +126,18 @@ describe.skipIf(!url)("agent management access — real PostgreSQL", () => {
       member: await user(companyUuid, {}),
       admin: await user(companyUuid, { workspaceAdmin: true }),
       foreignAdmin: await user(foreign, { workspaceAdmin: true }),
-      sso: await user(companyUuid, { localAuthEnabled: undefined, workspaceAdmin: undefined }),
+      sso: await user(companyUuid, { localAuthEnabled: false }),
+      ssoListed: await user(companyUuid, { localAuthEnabled: false }),
+      localListed: await user(companyUuid, {}),
+      unknownListed: await user(companyUuid, { localAuthEnabled: undefined }),
     };
+    const listed = [users.ssoListed, users.localListed, users.unknownListed];
+    vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", listed.map((auth) => auth.actorUuid).join(","));
     owned = await seedAgent(users.owner.actorUuid);
     ownerless = await seedAgent(null);
+    builtIn = await seedAgent(null, "external");
   });
+  afterEach(() => { vi.unstubAllEnvs(); });
 
   describe.each(paths)("%s", (...path) => {
     const [name, run] = path;
@@ -155,15 +165,30 @@ describe.skipIf(!url)("agent management access — real PostgreSQL", () => {
       state.auth = users.admin;
       expect(await run(ownerless)).toMatchObject({ ok: true });
     });
-    it("without local accounts, still refuses another user's agent", async () => {
-      state.auth = users.sso;
+    it("without local accounts, lets an allow-listed user manage an agent without an owner", async () => {
+      state.auth = users.ssoListed;
       await expectRefused(path, owned);
-      expect(await run(ownerless)).toMatchObject({ ok: true });
+      if (name === CREATE_KEY) await expectRefused(path, ownerless);
+      else expect(await run(ownerless)).toMatchObject({ ok: true });
+    });
+    it.each(["sso", "localListed", "unknownListed"] as const)("gives %s nothing extra", async (caller) => {
+      state.auth = users[caller];
+      await expectRefused(path, owned);
+      await expectRefused(path, ownerless);
+    });
+    it("without local accounts and with the list unset, refuses an agent without an owner", async () => {
+      vi.stubEnv("CHORUS_AGENT_DASHBOARD_ADMINS", undefined);
+      state.auth = users.ssoListed;
+      await expectRefused(path, ownerless);
+    });
+    it.each(["admin", "ssoListed", "member"] as const)("keeps the built-in agent off limits to %s", async (caller) => {
+      state.auth = users[caller];
+      await expectRefused(path, builtIn);
     });
   });
 
   // Deletion holds a lock on the agent instead, so its check cannot go stale.
-  const writes = paths.filter(([name]) => /create|revoke|edit|close|reopen/.test(name));
+  const writes = paths.filter(([name]) => /create|revoke|edit|read session|close|reopen/.test(name));
   it.each(writes)("%s writes nothing when the owner changes after the check", async (_name, run) => {
     state.auth = users.owner;
     const newOwner = users.member.actorUuid;
@@ -196,7 +221,17 @@ describe.skipIf(!url)("agent management access — real PostgreSQL", () => {
     expect(await list(users.owner)).toEqual([owned.key]);
     expect(await list(users.member)).toEqual([]);
     expect(await list(users.admin)).toEqual([owned.key, ownerless.key].sort());
+    expect(await list(users.ssoListed)).toEqual([ownerless.key]);
+    expect(await list(users.sso)).toEqual([]);
     expect(await list(users.foreignAdmin)).toEqual([]);
+  });
+
+  it("checks the caller's agents inside the shared session services too", async () => {
+    const agents = manageableAgents(users.member);
+    const before = await rows();
+    await expect(closeSession(companyUuid, owned.closed, agents)).rejects.toThrow("Session not found");
+    await expect(reopenSession(companyUuid, owned.closed, agents)).rejects.toThrow("Session not found");
+    expect(await rows()).toEqual(before);
   });
 
   it("creates a key that belongs to the owner's agent", async () => {
@@ -212,7 +247,7 @@ describe.skipIf(!url)("agent management access — real PostgreSQL", () => {
     state.auth = users.owner;
     const { answer } = await rest(keysRoute.POST(request("POST", { agentUuid: { not: "" } }), params({})));
     expect(answer).toMatchObject({ status: 422 });
-    expect(await db.apiKey.count({ where: { companyUuid } })).toBe(2);
+    expect(await db.apiKey.count({ where: { companyUuid } })).toBe(3);
   });
 
   it("keeps the company-wide agent list for every member, without system prompts", async () => {
