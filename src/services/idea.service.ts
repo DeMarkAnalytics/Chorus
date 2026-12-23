@@ -1072,7 +1072,8 @@ async function processNewIdeaMentions(
   actorUuid: string,
   auth?: AuthContext,
 ): Promise<void> {
-  const oldMentions = oldContent ? mentionService.parseMentions(oldContent) : [];
+  // Every old mention counts, also those past the delivery limit.
+  const oldMentions = oldContent ? mentionService.parseMentions(oldContent, Infinity) : [];
   const newMentions = mentionService.parseMentions(newContent);
 
   const oldKeys = new Set(oldMentions.map((m) => `${m.type}:${m.uuid}`));
@@ -1085,6 +1086,7 @@ async function processNewIdeaMentions(
     sourceType: "idea",
     sourceUuid: ideaUuid,
     content: newContent,
+    excludeMentions: oldMentions,
     actorType,
     actorUuid,
     projectUuid,

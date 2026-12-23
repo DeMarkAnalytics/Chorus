@@ -3,9 +3,22 @@ import {
   encodePinSuffix,
   decodePinSuffix,
   buildMentionMarker,
+  escapeMentions,
 } from "../mention-format";
 
 const UUID = "abcdef12-3456-7890-abcd-ef1234567890";
+
+describe("text inside a mention", () => {
+  it("cannot end the display name early", () => {
+    expect(buildMentionMarker("a](b)\n@[c", "agent", UUID)).toBe(`@[a (b) @[c](agent:${UUID})`);
+    expect(buildMentionMarker("Bot (QA)", "agent", UUID)).toBe(`@[Bot (QA)](agent:${UUID})`);
+  });
+
+  it("escapes markup in quoted text and leaves other text alone", () => {
+    expect(escapeMentions(`Fix @[A](agent:${UUID})`)).toBe(`Fix @\u200b[A](agent:${UUID})`);
+    expect(escapeMentions("mail a@b.c [x](y)")).toBe("mail a@b.c [x](y)");
+  });
+});
 
 describe("encodePinSuffix", () => {
   it("returns '' when nothing is pinned (un-pinned mention is unchanged)", () => {

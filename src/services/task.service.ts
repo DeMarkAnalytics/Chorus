@@ -1593,7 +1593,8 @@ async function processNewMentions(
   actorUuid: string,
   auth?: AuthContext,
 ): Promise<void> {
-  const oldMentions = oldContent ? mentionService.parseMentions(oldContent) : [];
+  // Every old mention counts, also those past the delivery limit.
+  const oldMentions = oldContent ? mentionService.parseMentions(oldContent, Infinity) : [];
   const newMentions = mentionService.parseMentions(newContent);
 
   // Find only truly new mentions (not in old set)
