@@ -66,7 +66,7 @@ The system SHALL provide a server action that promotes an Idea's (or Task's) ass
 #### Scenario: A fixed folder is saved while the picker is open
 
 - **GIVEN** a user who saved a fixed folder for an agent after the picker opened
-- **AND** the work is an Idea, or a Task whose root Idea is not pinned to that agent
+- **AND** the work is an Idea, or a Task whose own Idea and root Idea are not pinned to that agent
 - **WHEN** the non-waking instance-reassign action is invoked with another instance of that agent
 - **THEN** work without a pin MUST be pinned to the fixed folder
 - **AND** work that is already pinned to that agent MUST keep its pin
