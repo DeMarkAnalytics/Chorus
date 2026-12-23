@@ -101,6 +101,7 @@ describe("download proof", () => {
       expect(difference([frame], [{ ...frame, [key]: "changed" }])).toBeTruthy();
     }
     expect(difference([], [frame])).toContain("unexpected");
+    expect(difference([frame], [{ ...frame, maskType: "ALPHA" }])).toBe("maskType of layer " + frame.id);
     expect(difference([frame], [frame], "8:9")).toContain("8:9");
     expect(difference([frame], [frame], frame.id)).toBeNull();
   });
@@ -231,6 +232,10 @@ describe("download proof", () => {
     expect(difference(live, saved("white", "srgb", []))).toBe("missing layer image aa");
     // The other way round, this tab hasn't downloaded someone else's image.
     expect(difference(live, saved("white", "srgb", ["aa", "bb"]))).toBeNull();
+    // Removing or replacing an image changes the layer that shows it.
+    const shown = (...hashes) => file([{ ...frame, fills: hashes.map(imageHash => ({ type: "IMAGE", imageHash })) }], [], [], { images: ["aa", "bb"] });
+    expect(difference(shown(), shown("aa"))).toBe("fills of layer 3:5");
+    expect(difference(shown("bb"), shown("aa"))).toBe("fills of layer 3:5");
   });
 
   it("matches the hidden page of variables and styles, which each export gives a new ID", () => {

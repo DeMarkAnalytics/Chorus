@@ -215,7 +215,7 @@ export function difference(live, saved, expect) {
   for (const layer of live) {
     const found = byId.get(layer.id);
     if (!found) return "missing layer " + layer.id;
-    for (const key of Object.keys(layer)) {
+    for (const key of Object.keys({ ...layer, ...found })) {
       if (!matches(layer, found, key)) return key + " of layer " + layer.id;
     }
     byId.delete(layer.id);
