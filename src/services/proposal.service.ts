@@ -52,6 +52,11 @@ function pickTaskDraftFields<T extends Partial<TaskDraftInput>>(input: T) {
   return fields;
 }
 
+// Stored criteria are unchecked JSON, and the criteria helpers throw on a description that is not a string.
+function criteriaWithText(draft: TaskDraft) {
+  return draft.acceptanceCriteriaItems?.filter((item) => typeof item?.description === "string");
+}
+
 // Only strings: other values can differ here and be equal once they are stored as JSON.
 function draftUuid(uuid: unknown): string {
   if (!uuid) return randomUUID();
@@ -71,8 +76,7 @@ export function ensureDocumentDraftUuid(draft: DocumentDraftInput): DocumentDraf
 export function ensureTaskDraftUuid(draft: TaskDraftInput): TaskDraft {
   return {
     ...pickTaskDraftFields(draft),
-    // The API route doesn't check the criteria, so one can arrive without a description.
-    acceptanceCriteriaItems: draft.acceptanceCriteriaItems?.map(({ description, required }) => ({ description: description ?? "", required })),
+    acceptanceCriteriaItems: draft.acceptanceCriteriaItems?.map(({ description, required }) => ({ description, required })),
     uuid: draftUuid(draft.uuid),
   };
 }
@@ -461,7 +465,7 @@ export async function validateProposal(
 
   // E-AC: Every task draft must have a structured acceptance criterion with text
   for (const draft of taskDrafts) {
-    if (!hasNonEmptyAcceptanceCriteria(draft.acceptanceCriteriaItems)) {
+    if (!hasNonEmptyAcceptanceCriteria(criteriaWithText(draft))) {
       issues.push({
         id: "E-AC",
         level: "error",
@@ -1056,7 +1060,7 @@ export async function approveProposal(
       // at least one non-blank criterion (shared helper = single source of truth).
       for (const draft of taskDrafts) {
         if (draft.acceptanceCriteriaItems && draft.acceptanceCriteriaItems.length > 0
-          && !hasNonEmptyAcceptanceCriteria(draft.acceptanceCriteriaItems)) {
+          && !hasNonEmptyAcceptanceCriteria(criteriaWithText(draft))) {
           throw new Error(
             `Task draft "${draft.title}": acceptanceCriteriaItems has no non-empty description`
           );
@@ -1112,7 +1116,7 @@ export async function approveProposal(
       for (const draft of taskDrafts) {
         const taskUuid = draftToTaskUuidMap.get(draft.uuid);
         if (!taskUuid) continue;
-        const normalized = normalizeAcceptanceCriteria(draft.acceptanceCriteriaItems);
+        const normalized = normalizeAcceptanceCriteria(criteriaWithText(draft));
         normalized.forEach((item, i) => {
           allAC.push({ taskUuid, description: item.description, required: item.required, sortOrder: i });
         });
