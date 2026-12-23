@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createOpenPencilProvider } from "../providers/openpencil";
 import { type ProviderContext, toDesignResult } from "../provider";
@@ -192,5 +195,123 @@ describe("OpenPencil Cloud 0.18.0", () => {
     await expect(provider.createFile!({ ...ctx, credentialScope: "read" }, name)).rejects.toMatchObject({ code: "auth" });
     await expect(provider.closeEmbed!(ctx, file, "../bad#secret")).rejects.toMatchObject({ code: "not_found" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The provider's snapshot and frame-list code, run against a stand-in renderer process that records
+// each request and answers in the real renderer's format.
+describe("OpenPencil snapshots and frame lists", () => {
+  const revisionId = "90b4cc19-099b-4cc9-881f-ff277f953426";
+  const savedAt = "2026-12-23T00:11:56.000Z";
+  const source = { revision: revisionId, savedAt: new Date(savedAt) };
+  const tokens = { "applied.tokens.json": { color: { $value: "#2255CC" } } };
+  let temp: string;
+  const requests = async () => JSON.parse(await readFile(join(temp, "requests.json"), "utf8"));
+
+  beforeEach(async () => {
+    temp = await mkdtemp(join(tmpdir(), "openpencil-provider-test-"));
+    const script = join(temp, "renderer.mjs");
+    await writeFile(script, `
+      import { stdin, stdout } from "node:process";
+      import { readFile, writeFile } from "node:fs/promises";
+      import { join } from "node:path";
+      const chunks = [];
+      for await (const chunk of stdin) chunks.push(chunk);
+      const { outDir, ...input } = JSON.parse(Buffer.concat(chunks).toString());
+      const log = ${JSON.stringify(join(temp, "requests.json"))};
+      const seen = JSON.parse(await readFile(log, "utf8").catch(() => "[]"));
+      await writeFile(log, JSON.stringify([...seen, input]));
+      const source = { revisionId: ${JSON.stringify(revisionId)}, savedAt: ${JSON.stringify(savedAt)} };
+      async function draw({ nodeId, want }, index) {
+        if (nodeId === "99:99") return { ok: false, code: "frame_not_found" };
+        const files = {};
+        if (want.includes("image")) await writeFile(join(outDir, files.image = index + ".png"), "image of " + (nodeId ?? "page"));
+        if (want.includes("code")) await writeFile(join(outDir, files.code = index + ".jsx"), "<div data-name=\\"" + nodeId + "\\" />");
+        if (want.includes("tokens")) await writeFile(join(outDir, files.tokens = "tokens.json"), ${JSON.stringify(JSON.stringify(tokens))});
+        return { ok: true, files, warnings: [] };
+      }
+      if (input.want === "assets") {
+        stdout.write(JSON.stringify({ ok: true, assets: [{ nodeId: "12:3", title: "Home" }, { nodeId: "12:9", title: "" }] }));
+      } else if (input.targets) {
+        stdout.write(JSON.stringify({ ok: true, ...source, results: await Promise.all(input.targets.map(draw)) }));
+      } else {
+        stdout.write(JSON.stringify({ ...await draw(input, 0), ...source }));
+      }
+    `);
+    vi.stubEnv("OPENPENCIL_RENDER_PATH", script);
+  });
+  afterEach(() => rm(temp, { recursive: true, force: true }));
+
+  const document = { baseUrl, token: ctx.credential, documentId: id };
+
+  it("snapshots a whole file as its first page's image and the tokens, without code", async () => {
+    expect(await provider.snapshot(ctx, file)).toEqual({
+      source, image: { mime: "image/png", bytes: Buffer.from("image of page") }, tokens,
+    });
+    expect(await requests()).toEqual([{ ...document, want: ["image", "tokens"] }]);
+  });
+
+  it("links a frame or component address and snapshots it with image, tokens and code", async () => {
+    answer(records.saved);
+    const linked = await provider.resolve(ctx, editor + "#node=12:3");
+    expect(await provider.snapshot(ctx, linked)).toEqual({
+      source, image: { mime: "image/png", bytes: Buffer.from("image of 12:3") }, tokens,
+      code: { lang: "jsx", text: '<div data-name="12:3" />' },
+    });
+    expect(await requests()).toEqual([{ ...document, nodeId: "12:3", want: ["image", "tokens", "code"] }]);
+  });
+
+  it("refuses to snapshot without a token or from another server, before starting the renderer", async () => {
+    await expect(provider.snapshot({ ...ctx, credential: undefined }, file)).rejects.toMatchObject({ code: "auth" });
+    await expect(provider.snapshot(ctx, { ...frame, url: editor.replace("pencil.", "other.") + "#node=12:3" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(provider.snapshot(ctx, { ...frame, externalId: id + "/bad" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(requests()).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("pins a file and its frames from one renderer run and keeps a missing frame's own failure", async () => {
+    const batch = provider.snapshotBatch!;
+    const missing = { ...frame, externalId: id + "/99:99" };
+    const other = { ...file, externalId: workspaceId };
+    expect(batch.groupKey(file)).toBe(batch.groupKey(frame));
+    expect(batch.groupKey({ ...frame, url: editor + "#node=12:3" })).toBe(batch.groupKey({ ...file, url: editor }));
+    expect(batch.groupKey(other)).not.toBe(batch.groupKey(file));
+    expect(batch.groupKey({ ...file, url: editor.replace("pencil.", "other.") })).not.toBe(batch.groupKey({ ...file, url: editor }));
+
+    const capture = await batch.capture(ctx, [file, frame, missing]);
+    try {
+      expect(await capture.read(0)).toEqual({
+        ok: true, artifacts: { source, image: { mime: "image/png", bytes: Buffer.from("image of page") }, tokens },
+      });
+      expect(await capture.read(1)).toEqual({
+        ok: true, artifacts: {
+          source, image: { mime: "image/png", bytes: Buffer.from("image of 12:3") }, tokens,
+          code: { lang: "jsx", text: '<div data-name="12:3" />' },
+        },
+      });
+      expect(await capture.read(2)).toEqual({ ok: false, code: "not_found", message: "OpenPencil frame not found in the saved document" });
+    } finally {
+      await capture.dispose();
+    }
+    expect(await requests()).toEqual([{
+      ...document, want: ["image", "tokens", "code"],
+      targets: [
+        { want: ["image", "tokens"] },
+        { nodeId: "12:3", want: ["image", "tokens", "code"] },
+        { nodeId: "99:99", want: ["image", "tokens", "code"] },
+      ],
+    }]);
+    await expect(batch.capture(ctx, [file, other])).rejects.toMatchObject({ code: "not_found" });
+    expect(await requests()).toHaveLength(1);
+  });
+
+  it("lists a file's frames as linkable frame addresses", async () => {
+    expect(await provider.listAssets!(ctx, file)).toEqual([
+      { providerId: "openpencil", kind: "frame", externalId: id + "/12:3", url: editor + "#node=12:3", title: "Home" },
+      { providerId: "openpencil", kind: "frame", externalId: id + "/12:9", url: editor + "#node=12:9", title: "" },
+    ]);
+    expect(await requests()).toEqual([{ ...document, want: "assets" }]);
+    await expect(provider.listAssets!(ctx, frame)).rejects.toMatchObject({ code: "not_found" });
+    await expect(provider.listAssets!({ ...ctx, credential: undefined }, file)).rejects.toMatchObject({ code: "auth" });
+    expect(await requests()).toHaveLength(1);
   });
 });
