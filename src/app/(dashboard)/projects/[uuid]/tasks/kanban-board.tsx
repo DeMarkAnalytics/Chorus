@@ -34,7 +34,9 @@ import { TaskDetailPanel } from "./task-detail-panel";
 import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
-import type { BoardScope, BoardTasks, TaskResponse } from "@/services/task.service";
+import type { BlockerInfo, BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
+import { isHiddenTaskLink, visibleTaskLinks, type HiddenTaskLink } from "@/lib/task-links";
+import { HiddenTaskLine } from "./hidden-task-line";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
 import { readProjectTask } from "./read-project-task";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
@@ -59,18 +61,10 @@ interface Task {
     // Present only when type === "agent_instance": the pinned (host, cwd) place.
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
-  dependsOn?: { uuid: string; title: string; status: string }[];
+  dependsOn?: TaskLink[];
   acceptanceCriteriaItems?: TaskResponse["acceptanceCriteriaItems"];
   acceptanceStatus?: string;
   acceptanceSummary?: { total: number; required: number; passed: number; failed: number; pending: number; requiredPassed: number; requiredFailed: number; requiredPending: number };
-}
-
-interface BlockerInfo {
-  uuid: string;
-  title: string;
-  status: string;
-  assignee: { type: string; uuid: string; name: string } | null;
-  sessionCheckin: { sessionUuid: string; sessionName: string } | null;
 }
 
 interface KanbanBoardProps {
@@ -126,16 +120,9 @@ const columnConfigs = [
   { id: "done", labelKey: "done", statuses: ["done", "closed"] },
 ];
 
-function isTaskBlocked(task: Task): boolean {
-  if (!task.dependsOn || task.dependsOn.length === 0) return false;
-  return task.dependsOn.some(
-    (dep) => dep.status !== "done" && dep.status !== "closed"
-  );
-}
-
-function getUnresolvedDeps(task: Task): { uuid: string; title: string; status: string }[] {
-  if (!task.dependsOn) return [];
-  return task.dependsOn.filter(
+// A hidden link has no status, so it never marks the card. Moving the task still reports it.
+function getUnresolvedDeps(task: Task): TaskDependencyInfo[] {
+  return visibleTaskLinks(task.dependsOn ?? []).filter(
     (dep) => dep.status !== "done" && dep.status !== "closed"
   );
 }
@@ -160,7 +147,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     ? workerSnapshot.counts : {};
   const [forceDialogOpen, setForceDialogOpen] = useState(false);
   const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
-  const [forceDialogBlockers, setForceDialogBlockers] = useState<BlockerInfo[]>([]);
+  const [forceDialogBlockers, setForceDialogBlockers] = useState<(BlockerInfo | HiddenTaskLink)[]>([]);
   const [gateDialogOpen, setGateDialogOpen] = useState(false);
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
   const [forceMoving, setForceMoving] = useState(false);
@@ -364,7 +351,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         if (!canShowMoveDialog) return;
         // Show force move dialog
         setForceDialogTask(task);
-        setForceDialogBlockers(result2.blockers as BlockerInfo[]);
+        setForceDialogBlockers(result2.blockers as (BlockerInfo | HiddenTaskLink)[]);
         setForceDialogOpen(true);
         return;
       }
@@ -480,8 +467,8 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                       </div>
                     ) : (
                       columnTasks.map((task, index) => {
-                        const blocked = isTaskBlocked(task);
-                        const unresolvedDeps = blocked ? getUnresolvedDeps(task) : [];
+                        const unresolvedDeps = getUnresolvedDeps(task);
+                        const blocked = unresolvedDeps.length > 0;
                         const blockerNames = unresolvedDeps.map((d) => d.title).join(", ");
 
                         return (
@@ -688,7 +675,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
             {t("tasks.blockerList")}
           </p>
           <div className="space-y-2">
-            {forceDialogBlockers.map((blocker) => (
+            {forceDialogBlockers.map((blocker, index) => isHiddenTaskLink(blocker) ? (
+              <div key={`hidden-${index}`} className="rounded-lg border border-border bg-card p-3">
+                <HiddenTaskLine />
+              </div>
+            ) : (
               <div
                 key={blocker.uuid}
                 className="flex items-center justify-between rounded-lg border border-border bg-card p-3"

@@ -104,6 +104,7 @@ export default async function ActivityPage({ params }: PageProps) {
     projectUuid,
     skip: 0,
     take: 100,
+    viewer: auth,
   });
 
   // Get Actor information

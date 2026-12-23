@@ -6,6 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
 import * as taskService from "@/services/task.service";
+import { visibleTaskLinks } from "@/lib/task-links";
 import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
 import * as sessionService from "@/services/session.service";
@@ -57,7 +58,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         });
 
         // Fetch full task details with dependencies
-        const fullTask = await taskService.getTask(auth.companyUuid, task.uuid);
+        const fullTask = await taskService.getTask(auth.companyUuid, task.uuid, auth);
 
         // Build compact response with only essential fields
         const compact: Record<string, unknown> = {
@@ -75,7 +76,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         // Build blocking hints
         const hints: string[] = [];
         if (fullTask?.dependsOn?.length) {
-          const unresolved = fullTask.dependsOn.filter(
+          const unresolved = visibleTaskLinks(fullTask.dependsOn).filter(
             (d) => d.status !== "done" && d.status !== "closed"
           );
           if (unresolved.length > 0) {
@@ -84,7 +85,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
           }
         }
         if (fullTask?.dependedBy?.length) {
-          const waiting = fullTask.dependedBy.filter(
+          const waiting = visibleTaskLinks(fullTask.dependedBy).filter(
             (d) => d.status !== "done" && d.status !== "closed"
           );
           if (waiting.length > 0) {

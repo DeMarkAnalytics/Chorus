@@ -124,6 +124,17 @@ For an actor with level `none`, a private project and all of its ideas, proposal
 - **WHEN** a project group contains two public projects and one private project the caller is not a member of
 - **THEN** the group shows a project count of 2 and its dashboard aggregates only the two public projects
 
+### Requirement: Links between tasks in different projects
+A task's dependencies MAY point at a task in another project, for example after an Idea move. Wherever linked tasks are returned (`dependsOn`, `dependedBy`, blockers, the dependency graph and the blockers stored with a forced status change), a linked task in a project the viewer cannot access SHALL be the placeholder `{ "hidden": true }` with no other task data. The dependency itself SHALL keep its effect. Viewers who can access both projects SHALL get the full link.
+
+#### Scenario: Hidden blocker
+- **WHEN** an editor moves a task to in progress and its only unresolved dependency is in a project they cannot access
+- **THEN** the move is refused with one placeholder blocker, and the UI shows a neutral line for it
+
+#### Scenario: Viewer with access to both projects
+- **WHEN** a viewer who can access both projects reads the task
+- **THEN** each link has its UUID, title and status, and no placeholder appears
+
 ### Requirement: Realtime and notification isolation
 SSE `change` and `presence` events for a private project SHALL be delivered only to subscribers with at least `viewer` access, and a subscriber's accessible set SHALL be refreshed when project access changes. Notifications about entities in a private project SHALL NOT be created for recipients without access.
 

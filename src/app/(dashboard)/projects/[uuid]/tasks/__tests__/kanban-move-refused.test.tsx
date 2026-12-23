@@ -56,6 +56,8 @@ vi.mock("../task-detail-panel", () => ({
   },
 }));
 
+import { HIDDEN_TASK_LINK } from "@/lib/task-links";
+import type { TaskLink } from "@/services/task.service";
 import { KanbanBoard } from "../kanban-board";
 
 const task = {
@@ -92,6 +94,31 @@ describe("KanbanBoard — refused move", () => {
     mocks.move.mockResolvedValue({ success: false, error: "OPEN_QUESTION_ROUND: raw", openRoundNumber: 2 });
     await drag("to_verify");
     expect(mocks.toastError).toHaveBeenCalledWith("questions.submitBlocked");
+  });
+
+  it("opens the blocked dialog with a neutral line for a blocker the viewer cannot access", async () => {
+    const blocker = { uuid: "b1", title: "Visible blocker", status: "open", assignee: null, sessionCheckin: null };
+    mocks.move.mockResolvedValue({
+      success: false, error: "Dependencies not resolved", blocked: true, blockers: [HIDDEN_TASK_LINK, blocker, HIDDEN_TASK_LINK],
+    });
+    await drag("todo");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getAllByText("tasks.hiddenLinkedTask")).toHaveLength(2);
+    expect(dialog.getByText("Visible blocker")).toBeTruthy();
+    expect(dialog.getAllByText(/^status\./)).toHaveLength(1);
+    expect(dialog.getByText("tasks.forceMove")).toBeTruthy();
+  });
+
+  it("does not mark a card as blocked by a link without a status", async () => {
+    mocks.move.mockResolvedValue({ success: true });
+    const linked = (dependsOn: TaskLink[]) => (
+      <KanbanBoard projectUuid="p" initialBoard={{ tasks: [{ ...task, dependsOn }], hiddenDoneCount: 0, doneVisibleDays: 7 }} currentUserUuid="u" openQuestionTasks={new Set()} onTaskSelect={vi.fn()} onPanelClose={vi.fn()} />
+    );
+    render(linked([HIDDEN_TASK_LINK]));
+    expect(screen.queryByText("tasks.blockedBy")).toBeNull();
+    cleanup();
+    render(linked([HIDDEN_TASK_LINK, { uuid: "b1", title: "Visible blocker", status: "open" }]));
+    expect(screen.getByText("tasks.blockedBy")).toBeTruthy();
   });
 
   it("keeps the gate dialog for a criteria refusal, without a toast", async () => {

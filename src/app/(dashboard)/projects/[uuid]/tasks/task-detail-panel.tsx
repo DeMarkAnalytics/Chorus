@@ -39,6 +39,9 @@ import { AssigneeSection } from "@/app/(dashboard)/projects/[uuid]/dashboard/pan
 import { isAssignedToActor } from "@/lib/assignee-identity";
 import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskFieldsAction, deleteTaskAction, getTaskIdeaOptionsAction } from "./[taskUuid]/actions";
 import { moveTaskToColumnAction } from "./actions";
+import { HiddenTaskLine } from "./hidden-task-line";
+import { isHiddenTaskLink, visibleTaskLinks } from "@/lib/task-links";
+import type { TaskLink } from "@/services/task.service";
 import { canReopenTask } from "@/services/task-completion";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
@@ -140,8 +143,8 @@ interface Task {
     // owning agent uuid (for rendering the instance and the ownership check).
     instance?: { agentUuid: string; host: string; cwd: string | null };
   } | null;
-  dependsOn?: DependencyTask[];
-  dependedBy?: DependencyTask[];
+  dependsOn?: TaskLink[];
+  dependedBy?: TaskLink[];
 }
 
 interface TaskDetailPanelProps {
@@ -318,8 +321,8 @@ export function TaskDetailPanel({
   const [showAssignModal, setShowAssignModal] = useState(false);
 
   // Dependency state
-  const [dependsOn, setDependsOn] = useState<DependencyTask[]>([]);
-  const [dependedBy, setDependedBy] = useState<DependencyTask[]>([]);
+  const [dependsOn, setDependsOn] = useState<TaskLink[]>([]);
+  const [dependedBy, setDependedBy] = useState<TaskLink[]>([]);
   const [isLoadingDeps, setIsLoadingDeps] = useState(false);
   const [allProjectTasks, setAllProjectTasks] = useState<DependencyTask[]>([]);
   const [depError, setDepError] = useState<string | null>(null);
@@ -706,7 +709,7 @@ export function TaskDetailPanel({
     setDepError(null);
     const result = await removeTaskDependencyAction(task.uuid, dependsOnUuid);
     if (result.success) {
-      setDependsOn(prev => prev.filter(d => d.uuid !== dependsOnUuid));
+      setDependsOn(prev => prev.filter(d => isHiddenTaskLink(d) || d.uuid !== dependsOnUuid));
       onDependencyChange?.();
     } else {
       setDepError(result.error || t("tasks.failedToRemoveDep"));
@@ -719,7 +722,7 @@ export function TaskDetailPanel({
     // Reverse: the other task depends on us, so remove from the other task's perspective
     const result = await removeTaskDependencyAction(taskUuid, task.uuid);
     if (result.success) {
-      setDependedBy(prev => prev.filter(d => d.uuid !== taskUuid));
+      setDependedBy(prev => prev.filter(d => isHiddenTaskLink(d) || d.uuid !== taskUuid));
       onDependencyChange?.();
     } else {
       setDepError(result.error || t("tasks.failedToRemoveDep"));
@@ -728,7 +731,7 @@ export function TaskDetailPanel({
 
   // Available tasks for dependency dropdown (filter out self and already-dependent tasks)
   const availableDepsForAdd = allProjectTasks.filter(
-    t => t.uuid !== task?.uuid && !dependsOn.some(d => d.uuid === t.uuid)
+    t => t.uuid !== task?.uuid && !visibleTaskLinks(dependsOn).some(d => d.uuid === t.uuid)
   );
 
   // Available tasks for create mode dependency picker
@@ -1183,7 +1186,11 @@ export function TaskDetailPanel({
                                   </span>
                                 </div>
                                 <div className="space-y-1.5">
-                                  {dependsOn.map((dep) => (
+                                  {dependsOn.map((dep, index) => isHiddenTaskLink(dep) ? (
+                                    <div key={`hidden-${index}`} className="rounded-lg bg-background p-3">
+                                      <HiddenTaskLine />
+                                    </div>
+                                  ) : (
                                     <div
                                       key={dep.uuid}
                                       className="group flex items-center justify-between rounded-lg bg-background p-3"
@@ -1223,7 +1230,11 @@ export function TaskDetailPanel({
                                   </span>
                                 </div>
                                 <div className="space-y-1.5">
-                                  {dependedBy.map((dep) => (
+                                  {dependedBy.map((dep, index) => isHiddenTaskLink(dep) ? (
+                                    <div key={`hidden-${index}`} className="rounded-lg bg-background p-3">
+                                      <HiddenTaskLine />
+                                    </div>
+                                  ) : (
                                     <div
                                       key={dep.uuid}
                                       className="group flex items-center justify-between rounded-lg bg-background p-3"

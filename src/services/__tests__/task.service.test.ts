@@ -138,6 +138,7 @@ import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
 // ===== Helpers =====
 
 const COMPANY_UUID = authContexts.user.companyUuid;
+const viewer = authContexts.user;
 const PROJECT_UUID = "00000000-0000-0000-0000-000000000010";
 const TASK_UUID = "00000000-0000-0000-0000-000000000099";
 
@@ -185,6 +186,7 @@ describe("listTasks", () => {
     );
 
     const result = await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -202,6 +204,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -218,6 +221,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -234,6 +238,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -254,6 +259,7 @@ describe("listTasks", () => {
     mockUuidResolver.batchFormatCreatedBy.mockResolvedValue(new Map());
 
     const result = await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -273,6 +279,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -289,6 +296,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -304,6 +312,7 @@ describe("listTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       skip: 0,
@@ -324,7 +333,7 @@ describe("getTask", () => {
     mockPrisma.task.findFirst.mockResolvedValue(task);
     mockPrisma.comment.count.mockResolvedValue(2);
 
-    const result = await getTask(COMPANY_UUID, TASK_UUID);
+    const result = await getTask(COMPANY_UUID, TASK_UUID, viewer);
 
     expect(result).not.toBeNull();
     expect(result!.uuid).toBe(TASK_UUID);
@@ -337,14 +346,14 @@ describe("getTask", () => {
   it("returns null when task not found", async () => {
     mockPrisma.task.findFirst.mockResolvedValue(null);
 
-    const result = await getTask(COMPANY_UUID, "nonexistent");
+    const result = await getTask(COMPANY_UUID, "nonexistent", viewer);
     expect(result).toBeNull();
   });
 
   it("scopes query by companyUuid", async () => {
     mockPrisma.task.findFirst.mockResolvedValue(null);
 
-    await getTask(COMPANY_UUID, TASK_UUID);
+    await getTask(COMPANY_UUID, TASK_UUID, viewer);
 
     expect(mockPrisma.task.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -356,10 +365,10 @@ describe("getTask", () => {
   it("formats dependency info from nested relations", async () => {
     const task = rawTaskWithRelations({
       dependsOn: [
-        { dependsOn: { uuid: "dep1", title: "Dep Task", status: "done" } },
+        { dependsOn: { uuid: "dep1", title: "Dep Task", status: "done", projectUuid: PROJECT_UUID } },
       ],
       dependedBy: [
-        { task: { uuid: "rev1", title: "Reverse Dep", status: "open" } },
+        { task: { uuid: "rev1", title: "Reverse Dep", status: "open", projectUuid: PROJECT_UUID } },
       ],
     });
     // Remove the overrides from the top-level so they only appear in the relation fields
@@ -369,17 +378,17 @@ describe("getTask", () => {
       ...rawTask(),
       project: { uuid: PROJECT_UUID, name: "Test Project" },
       dependsOn: [
-        { dependsOn: { uuid: "dep1", title: "Dep Task", status: "done" } },
+        { dependsOn: { uuid: "dep1", title: "Dep Task", status: "done", projectUuid: PROJECT_UUID } },
       ],
       dependedBy: [
-        { task: { uuid: "rev1", title: "Reverse Dep", status: "open" } },
+        { task: { uuid: "rev1", title: "Reverse Dep", status: "open", projectUuid: PROJECT_UUID } },
       ],
       acceptanceCriteriaItems: [],
     };
     mockPrisma.task.findFirst.mockResolvedValue(taskWithDeps);
     mockPrisma.comment.count.mockResolvedValue(0);
 
-    const result = await getTask(COMPANY_UUID, TASK_UUID);
+    const result = await getTask(COMPANY_UUID, TASK_UUID, viewer);
 
     expect(result!.dependsOn).toEqual([
       { uuid: "dep1", title: "Dep Task", status: "done" },
@@ -406,7 +415,7 @@ describe("getTask", () => {
     mockPrisma.task.findFirst.mockResolvedValue(task);
     mockPrisma.comment.count.mockResolvedValue(0);
 
-    const result = await getTask(COMPANY_UUID, TASK_UUID);
+    const result = await getTask(COMPANY_UUID, TASK_UUID, viewer);
 
     expect(result!.acceptanceCriteriaItems).toHaveLength(1);
     expect(result!.acceptanceCriteriaItems[0].status).toBe("passed");
@@ -1532,10 +1541,10 @@ describe("getTaskDependencies", () => {
     const task = {
       ...rawTask({ uuid: "t1" }),
       dependsOn: [
-        { dependsOn: { uuid: "dep1", title: "Dep 1", status: "done" } },
+        { dependsOn: { uuid: "dep1", title: "Dep 1", status: "done", projectUuid: PROJECT_UUID } },
       ],
       dependedBy: [
-        { task: { uuid: "rev1", title: "Rev 1", status: "open" } },
+        { task: { uuid: "rev1", title: "Rev 1", status: "open", projectUuid: PROJECT_UUID } },
       ],
       acceptanceCriteriaItems: [],
     };
@@ -1544,12 +1553,13 @@ describe("getTaskDependencies", () => {
     const result = await (await import("@/services/task.service")).getTaskDependencies(
       COMPANY_UUID,
       "t1",
+      viewer,
     );
 
     expect(result.dependsOn).toHaveLength(1);
-    expect(result.dependsOn[0].uuid).toBe("dep1");
+    expect(result.dependsOn[0]).toMatchObject({ uuid: "dep1" });
     expect(result.dependedBy).toHaveLength(1);
-    expect(result.dependedBy[0].uuid).toBe("rev1");
+    expect(result.dependedBy[0]).toMatchObject({ uuid: "rev1" });
   });
 
   it("should throw when task not found", async () => {
@@ -1559,6 +1569,7 @@ describe("getTaskDependencies", () => {
       (await import("@/services/task.service")).getTaskDependencies(
         COMPANY_UUID,
         "nonexistent",
+        viewer
       ),
     ).rejects.toThrow("Task not found");
   });
@@ -1578,6 +1589,7 @@ describe("getUnblockedTasks", () => {
     );
 
     const result = await (await import("@/services/task.service")).getUnblockedTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
     });
@@ -1591,6 +1603,7 @@ describe("getUnblockedTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
     });
@@ -1604,6 +1617,7 @@ describe("getUnblockedTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
       proposalUuids: ["prop-1", "prop-2"],
@@ -1618,6 +1632,7 @@ describe("getUnblockedTasks", () => {
     mockPrisma.task.count.mockResolvedValue(0);
 
     await (await import("@/services/task.service")).getUnblockedTasks({
+      viewer,
       companyUuid: COMPANY_UUID,
       projectUuid: PROJECT_UUID,
     });
@@ -1636,6 +1651,7 @@ describe("checkDependenciesResolved", () => {
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
       COMPANY_UUID,
       TASK_UUID,
+      viewer,
     );
 
     expect(result.resolved).toBe(true);
@@ -1651,6 +1667,7 @@ describe("checkDependenciesResolved", () => {
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
       COMPANY_UUID,
       TASK_UUID,
+      viewer,
     );
 
     expect(result.resolved).toBe(true);
@@ -1667,16 +1684,12 @@ describe("checkDependenciesResolved", () => {
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
       COMPANY_UUID,
       TASK_UUID,
+      viewer,
     );
 
     expect(result.resolved).toBe(false);
     expect(result.blockers).toHaveLength(1);
-    expect(result.blockers[0].uuid).toBe("d1");
-    expect(result.blockers[0].assignee).toEqual({
-      type: "agent",
-      uuid: "a1",
-      name: "Agent 1",
-    });
+    expect(result.blockers[0]).toMatchObject({ uuid: "d1", assignee: { type: "agent", uuid: "a1", name: "Agent 1" } });
   });
 
   it("should include session checkin info in blockers", async () => {
@@ -1691,12 +1704,10 @@ describe("checkDependenciesResolved", () => {
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
       COMPANY_UUID,
       TASK_UUID,
+      viewer,
     );
 
-    expect(result.blockers[0].sessionCheckin).toEqual({
-      sessionUuid: "s1",
-      sessionName: "worker-1",
-    });
+    expect(result.blockers[0]).toMatchObject({ sessionCheckin: { sessionUuid: "s1", sessionName: "worker-1" } });
     expect(mockPrisma.sessionTaskCheckin.findMany.mock.lastCall![0].where).toMatchObject({ session: { companyUuid: COMPANY_UUID } });
   });
 });
@@ -1710,12 +1721,13 @@ describe("getProjectTaskDependencies", () => {
       { uuid: "t2", title: "Task 2", status: "done", priority: "medium", proposalUuid: "p1" },
     ]);
     mockPrisma.taskDependency.findMany.mockResolvedValue([
-      { taskUuid: "t2", dependsOnUuid: "t1" },
+      { taskUuid: "t2", dependsOnUuid: "t1", dependsOn: { projectUuid: PROJECT_UUID } },
     ]);
 
     const result = await (await import("@/services/task.service")).getProjectTaskDependencies(
       COMPANY_UUID,
       PROJECT_UUID,
+      viewer,
     );
 
     expect(result.nodes).toHaveLength(2);
@@ -1732,6 +1744,7 @@ describe("getProjectTaskDependencies", () => {
     const result = await (await import("@/services/task.service")).getProjectTaskDependencies(
       COMPANY_UUID,
       PROJECT_UUID,
+      viewer,
     );
 
     expect(result.nodes).toEqual([]);
@@ -2271,6 +2284,7 @@ describe("TaskResponse / listTasks — ideaUuid", () => {
     mockPrisma.task.count.mockResolvedValue(1);
 
     const { tasks } = await listTasks({
+      viewer,
       companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, skip: 0, take: 20, ideaUuid: "idea-1",
     });
 
@@ -2284,21 +2298,21 @@ describe("TaskResponse / listTasks — ideaUuid", () => {
   it("listTasks without the filter does not constrain ideaUuid", async () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.task.count.mockResolvedValue(0);
-    await listTasks({ companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, skip: 0, take: 20 });
+    await listTasks({ viewer, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, skip: 0, take: 20 });
     expect(mockPrisma.task.findMany.mock.calls[0][0].where).not.toHaveProperty("ideaUuid");
   });
 
   it("getTask (single response) exposes ideaUuid", async () => {
     mockPrisma.task.findFirst.mockResolvedValue(rawTaskWithRelations({ ideaUuid: "idea-1" }));
     mockPrisma.comment.count.mockResolvedValue(0);
-    const task = await getTask(COMPANY_UUID, TASK_UUID);
+    const task = await getTask(COMPANY_UUID, TASK_UUID, viewer);
     expect(task?.ideaUuid).toBe("idea-1");
   });
 
   it("getUnblockedTasks selects ideaUuid", async () => {
     mockPrisma.task.findMany.mockResolvedValue([]);
     mockPrisma.task.count.mockResolvedValue(0);
-    await getUnblockedTasks({ companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID });
+    await getUnblockedTasks({ viewer, companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID });
     expect(mockPrisma.task.findMany.mock.calls[0][0].select.ideaUuid).toBe(true);
   });
 });
