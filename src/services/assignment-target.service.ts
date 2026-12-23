@@ -32,15 +32,18 @@ async function isPinnedToAgent(auth: AuthContext, work: Pick<AssignableWork, "as
     && (await resolveAssigneeAgentUuid(auth.companyUuid, work.assigneeType, work.assigneeUuid)) === agentUuid;
 }
 
-type Idea = NonNullable<Awaited<ReturnType<typeof getIdeaByUuid>>>;
+interface PinnedIdea {
+  idea: NonNullable<Awaited<ReturnType<typeof getIdeaByUuid>>>;
+  /** A task's wake takes the root idea's pin. It follows its own idea below the root only through an online session. */
+  isRoot: boolean;
+}
 
-/** The idea that the task's wakes follow for the agent: its root idea or its own idea, if that is pinned to the agent. */
-async function findPinnedIdea(auth: AuthContext, taskUuid: string, agentUuid: string): Promise<Idea | null> {
+/** The idea that the task follows for the agent: its root idea, else its own idea, if that is pinned to the agent. */
+async function findPinnedIdea(auth: AuthContext, taskUuid: string, agentUuid: string): Promise<PinnedIdea | null> {
   const { directIdeaUuid, rootIdeaUuid } = await resolveRootIdea(auth.companyUuid, "task", taskUuid);
-  // The root idea first: a task's wake takes its pin, and follows the task's own idea only through its session.
   for (const ideaUuid of new Set([rootIdeaUuid, directIdeaUuid])) {
     const idea = ideaUuid ? await getIdeaByUuid(auth.companyUuid, ideaUuid) : null;
-    if (idea && (await isPinnedToAgent(auth, idea, agentUuid))) return idea;
+    if (idea && (await isPinnedToAgent(auth, idea, agentUuid))) return { idea, isRoot: ideaUuid === rootIdeaUuid };
   }
   return null;
 }
@@ -54,7 +57,7 @@ export async function resolveProjectFolder(
   projectUuid: string,
   agentUuid: string,
   followingTaskUuid?: string,
-): Promise<{ target: ResolvedProjectAgentCwdTarget | null; pinnedIdea: Idea | null }> {
+): Promise<{ target: ResolvedProjectAgentCwdTarget | null; pinnedIdea: PinnedIdea | null }> {
   const actorUserUuid = membershipPrincipal(auth);
   if (!actorUserUuid) return { target: null, pinnedIdea: null };
   const target = await resolveProjectAgentCwdTarget({ companyUuid: auth.companyUuid, actorUserUuid, projectUuid, agentUuid });

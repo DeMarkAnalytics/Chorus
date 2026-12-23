@@ -566,7 +566,7 @@ export async function getDeveloperAgentsAction() {
   }
 }
 
-// The agent's instances for the assign dialog's folder picker, and the folder that assigning `taskUuid` uses.
+// The agent's instances for the assign dialog's folder picker, and the folder it shows for `taskUuid`.
 export async function getAgentInstancesAction(agentUuid: string, projectUuid?: string, taskUuid?: string): Promise<AgentInstances> {
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user" || !areIds(agentUuid) || !areOptionalIds(taskUuid)) return NO_AGENT_INSTANCES;

@@ -79,11 +79,13 @@ wins when both Ideas are anchored to the Agent. Without a saved fixed cwd the di
 - **WHEN** a Task of that Idea is assigned to that Agent through the task assign dialog, the REST claim route or `chorus_pm_assign_task` without an instance id
 - **THEN** the Task MUST be stored without a pin of its own
 - **AND** its wake MUST inherit the host and cwd of a root Idea, or follow the online session of an Idea below the root
+- **AND** without such a session, a wake that follows an Idea below the root MUST use the fixed cwd of the Agent's owner
 
 #### Scenario: The task assign dialog shows the anchored Idea's folder
 - **GIVEN** a Task whose own Idea or root Idea is anchored to the selected Agent, and a saved fixed cwd for that Agent
 - **WHEN** a user who may manage the Agent selects it in the task assign dialog
 - **THEN** the dialog MUST show the Idea's host, cwd and state, and say that they come from the Idea
+- **AND** for an Idea below the root it MUST say that the fixed cwd is used when the Idea has no online session
 - **AND** it MUST name and link the Idea only when the user can open the Idea's project
 - **AND** a user who may not manage the Agent MUST see no folder
 
@@ -135,11 +137,12 @@ Every project workflow surface that would otherwise ask for an Agent instance or
 hide that picker when a fixed target exists. Assignment and stage-entry surfaces other
 than the Proposal header MUST display a read-only anchor summary and a route to manage the
 preference in Project Settings, except where the task assign dialog shows an anchored Idea's
-folder. The Proposal header MUST suppress its redundant read-only anchor card while retaining fixed-target execution behavior.
+folder. The Proposal header MUST suppress its redundant read-only anchor card while retaining
+fixed-target execution behavior.
 
 #### Scenario: Fixed target is ready
 - **WHEN** a fixed Agent target is available on an assignment or stage-entry surface other than the Proposal header
-- **THEN** the surface MUST display the resolved host and cwd
+- **THEN** the surface MUST display the resolved host and cwd, or the anchored Idea's in the task assign dialog
 - **AND** no selectable instance or temporary-directory control may be rendered
 
 #### Scenario: Proposal header has a fixed target
@@ -149,7 +152,7 @@ folder. The Proposal header MUST suppress its redundant read-only anchor card wh
 
 #### Scenario: Multiple Agents have fixed targets
 - **WHEN** a project has independent fixed cwd preferences for Agent A and Agent B
-- **THEN** selecting either Agent outside the Proposal header MUST display only that Agent's anchor
+- **THEN** selecting either Agent outside the Proposal header MUST display only that Agent's anchor, or the anchored Idea's folder in the task assign dialog
 - **AND** changing one preference MUST NOT alter the other Agent's UI or resolution
 
 ### Requirement: Autonomous wakes resolve the agent-owner's fixed project cwd

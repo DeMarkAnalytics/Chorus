@@ -74,8 +74,8 @@ it.each([
 const target = { actorUserUuid: "user-one", agentUuid: "agent-two", host: "laptop", cwd: "/work/idea", availability: "ready", promptPolicy: "none", connectionUuid: null, agentInstanceUuid: "instance-two" };
 const texts = en.fixedCwdAnchor;
 it.each([
-  ["the idea's folder with a link", { source: "registered_instance" }, { link: { uuid: "idea-one", title: "Pinned idea", projectUuid: "project-two" } }, texts.ideaTitle, "/projects/project-two/dashboard?panel=idea-one"],
-  ["the idea's folder without a link when the user can't open the idea", { source: "registered_instance" }, { link: null }, texts.ideaTitle, null],
+  ["the idea's folder with a link", { source: "registered_instance" }, { isRoot: true, link: { uuid: "idea-one", title: "Pinned idea", projectUuid: "project-two" } }, texts.ideaTitle, "/projects/project-two/dashboard?panel=idea-one"],
+  ["the idea's folder without a link when the user can't open the idea", { source: "registered_instance" }, { isRoot: true, link: null }, texts.ideaTitle, null],
   ["the project's fixed folder", { source: "project_fixed" }, undefined, texts.title, "/projects/project-one/dashboard?settings=agent-cwds"],
 ])("shows %s instead of the picker, and sends no instance", async (_name, source, followedIdea, title, href) => {
   const user = userEvent.setup();

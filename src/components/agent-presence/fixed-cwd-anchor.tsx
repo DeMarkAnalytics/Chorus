@@ -32,11 +32,11 @@ export function FixedCwdAnchor({ target, followedIdea }: FixedCwdAnchorProps) {
         {title}
       </div>
       {followedIdea && (
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{t("ideaNote")}</p>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">{t(followedIdea.isRoot ? "ideaNote" : "ideaSessionNote")}</p>
       )}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px]">
         <dt className="text-muted-foreground">{t("host")}</dt>
-        <dd className="truncate font-mono text-foreground">{target.host ?? t("unknown")}</dd>
+        <dd className="truncate font-mono text-foreground">{target.host || t("unknown")}</dd>
         <dt className="text-muted-foreground">{t("cwd")}</dt>
         <dd className="break-all font-mono text-foreground">{target.cwd ?? t("unknown")}</dd>
         <dt className="text-muted-foreground">{t("status")}</dt>

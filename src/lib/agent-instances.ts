@@ -6,8 +6,11 @@ import { getProjectAccess } from "@/services/project-access.service";
 import { resolveProjectAgentCwdTarget, type ResolvedProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import type { UserAuthContext } from "@/types/auth";
 
-/** The pinned idea that a task follows. `link` is null when the user can't open the idea. */
+/** The pinned idea that a task follows. */
 export interface FollowedIdea {
+  /** False for an idea below the root: the task follows its session, and uses the fixed folder without one. */
+  isRoot: boolean;
+  /** Null when the user can't open the idea. */
   link: { uuid: string; title: string; projectUuid: string } | null;
 }
 
@@ -31,8 +34,8 @@ async function ideaLink(
 
 /**
  * An agent's instances for the assign dialogs; `canPin` is false when the user may not manage the
- * agent. With `taskUuid`, the target is the one an assignment of that task gets. The caller checks
- * access to the project and the task first.
+ * agent. With `taskUuid`, the target is the folder to show for that task. The caller checks access to
+ * the project and the task first.
  */
 export async function getAgentInstances(
   auth: UserAuthContext,
@@ -46,7 +49,8 @@ export async function getAgentInstances(
       listConnectionsForAgent(auth.companyUuid, agentUuid),
       projectUuid ? resolveProjectFolder(auth, projectUuid, agentUuid, taskUuid) : null,
     ]);
-    const idea = folder?.pinnedIdea;
+    const pinned = folder?.pinnedIdea;
+    const idea = pinned?.idea;
     const ideaTarget = idea && await resolveProjectAgentCwdTarget({
       companyUuid: auth.companyUuid,
       actorUserUuid: auth.actorUuid,
@@ -66,7 +70,7 @@ export async function getAgentInstances(
         effectiveStatus: c.effectiveStatus,
       })),
       resolvedTarget: ideaTarget ?? folder?.target ?? null,
-      ...(idea ? { followedIdea: { link: await ideaLink(auth, idea) } } : {}),
+      ...(pinned ? { followedIdea: { isRoot: pinned.isRoot, link: await ideaLink(auth, pinned.idea) } } : {}),
     };
   } catch (error) {
     logger.error({ err: error }, "Failed to get agent instances");
