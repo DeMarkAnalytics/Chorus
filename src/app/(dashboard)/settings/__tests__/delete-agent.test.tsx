@@ -61,7 +61,7 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 describe("deleting an agent from settings", () => {
   it.each([
     ["en", "Delete Agent", "all its API keys", "unfinished tasks and ideas will be released", "cannot be undone"],
-    ["ja", "エージェントを削除", "すべての API キー", "未完了の課題と着想は解放され", "取り消せません"],
+    ["ja", "エージェントを削除", "すべての API キー", "未完了の課題と着想は担当が解除され", "取り消せません"],
     ["ko", "에이전트 삭제", "모든 API 키", "완료되지 않은 작업과 아이디어는 해제되어", "되돌릴 수 없습니다"],
     ["zh", "删除智能体", "所有 API 密钥", "未完成的任务和想法将被释放", "无法撤销"],
   ] as const)("names the agent and says what is deleted and released in %s", async (locale, button, keys, released, final) => {
