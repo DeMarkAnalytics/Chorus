@@ -37,13 +37,12 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
     setForceMoving(true);
     try {
       const result = await forceMoveTaskToColumnAction(blocked.taskUuid, "in_progress");
-      if (result.success) {
-        onClose();
-        onForced();
-      } else {
-        toast.error(t("common.genericError"));
-        clientLogger.error("Failed to force move task:", result.error);
-      }
+      if (!result.success) throw new Error(result.error);
+      onClose();
+      onForced();
+    } catch (error) {
+      toast.error(t("common.genericError"));
+      clientLogger.error("Failed to force move task:", error);
     } finally {
       setForceMoving(false);
     }
@@ -64,7 +63,7 @@ export function DependencyBlockedDialog({ blocked, onClose, onForced }: {
 
         <BlockerList blockers={blocked?.blockers ?? []} />
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             {t("common.cancel")}
           </Button>

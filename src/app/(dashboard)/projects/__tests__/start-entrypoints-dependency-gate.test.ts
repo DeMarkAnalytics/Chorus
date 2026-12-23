@@ -1,6 +1,6 @@
 // Every call that can set a task to in_progress checks its dependencies.
 // Runs the real actions, route, tools and services on an in-memory database.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "../../../../generated/prisma/client";
 
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
@@ -17,6 +17,7 @@ import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
+import { eventBus } from "@/lib/event-bus";
 import * as activityService from "@/services/activity.service";
 import { forceUpdateTask, updateTask } from "@/services/task.service";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
@@ -148,7 +149,7 @@ it("a refusal keeps blockers out of what the logger prints", async () => {
   expect(JSON.stringify(error)).not.toContain("dependency");
 });
 
-const forced: Record<string, { from: string; start: (uuid: string) => Promise<unknown>; started: unknown }> = {
+const forced: Record<string, { from: string; by?: "agent"; start: (uuid: string) => Promise<unknown>; started: unknown }> = {
   "board forced move": {
     from: "assigned", start: (uuid) => forceMoveTaskToColumnAction(uuid, "in_progress"), started: { success: true },
   },
@@ -156,11 +157,15 @@ const forced: Record<string, { from: string; start: (uuid: string) => Promise<un
     from: "assigned", start: (uuid) => patch(uuid, { status: "in_progress", force: true }), started: { status: 200 },
   },
   "MCP forced reopen": {
-    from: "to_verify", start: (taskUuid) => tool("chorus_admin_reopen_task", { taskUuid, force: true }), started: { isError: false },
+    from: "to_verify", by: "agent", start: (taskUuid) => tool("chorus_admin_reopen_task", { taskUuid, force: true }), started: { isError: false },
   },
 };
 
-describe.each(Object.entries(forced))("%s", (_name, { from, start, started }) => {
+describe.each(Object.entries(forced))("%s", (_name, { from, by, start, started }) => {
+  const published = vi.fn();
+  beforeEach(() => { published.mockClear(); eventBus.on("activity", published); });
+  afterEach(() => { eventBus.off("activity", published); });
+  const forceEvents = () => published.mock.calls.filter(([event]) => event.action === "force_status_change");
   const forcedChanges = async (uuid: string) => (await activities(uuid))
     .filter((activity) => activity.action === "force_status_change")
     .map((activity) => JSON.parse(activity.value as string));
@@ -175,6 +180,9 @@ describe.each(Object.entries(forced))("%s", (_name, { from, start, started }) =>
       expect.objectContaining({ title: "open dependency", projectUuid: world.projectUuid }),
       expect.objectContaining({ title: "assigned dependency", projectUuid: world.projectUuid }),
     ] }]);
+    const actor = by === "agent" ? { actorType: "agent", actorUuid: admin.actorUuid } : { actorType: "user", actorUuid: world.person.actorUuid };
+    expect((await activities(uuid)).find((activity) => activity.action === "force_status_change")).toMatchObject(actor);
+    expect(forceEvents()).toEqual([[expect.objectContaining({ targetUuid: uuid, ...actor })]]);
   });
 
   it("starts a task that nothing blocks", async () => {
@@ -194,6 +202,7 @@ describe.each(Object.entries(forced))("%s", (_name, { from, start, started }) =>
     expect(answer).not.toMatchObject(started as object);
     expect(await stored(uuid)).toEqual(before);
     expect(await activities(uuid)).toEqual([]);
+    expect(forceEvents()).toEqual([]);
   });
 });
 

@@ -96,8 +96,11 @@ describe("TaskDetailPanel — start with unresolved dependencies", () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
-  it("says so when the forced move fails, and stays open", async () => {
-    mocks.force.mockResolvedValue({ success: false, error: "Task changed" });
+  it.each([
+    ["is refused", () => Promise.resolve({ success: false, error: "Task changed" })],
+    ["can't reach the server", () => Promise.reject(new Error("Failed to fetch"))],
+  ])("says so when the forced move %s, and stays open", async (_label, answer) => {
+    mocks.force.mockImplementation(answer);
     await startWork();
     await userEvent.click(await screen.findByRole("button", { name: en.tasks.forceMove }));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.common.genericError));
