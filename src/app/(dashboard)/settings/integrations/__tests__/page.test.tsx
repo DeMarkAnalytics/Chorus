@@ -128,6 +128,98 @@ describe("integrations settings page", () => {
     expect(save()).toBeDisabled();
   });
 
+  it("stages the removal of a stored token until Save, and Keep token or Discard cancels it", async () => {
+    const user = setup(slackView({ secrets: { botToken: "xoxb-stored" } }));
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Remove Bot token" }));
+    const staged = screen.getByLabelText("Bot token — will be removed");
+    expect(staged).toHaveValue("Will be removed when you save");
+    expect(staged).toHaveAccessibleDescription("The stored token is deleted when you save. Keep token or Discard cancels.");
+    expect(row("botToken").getByText("stored")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Replace Bot token" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep Bot token" })).toHaveFocus();
+    expect(save()).toBeEnabled();
+    expect(writes()).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Keep Bot token" }));
+    expect((screen.getByLabelText("Bot token") as HTMLInputElement).value).toContain("Token is set — never shown");
+    expect(screen.getByRole("button", { name: "Remove Bot token" })).toHaveFocus();
+    expect(save()).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Remove Bot token" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.getByRole("button", { name: "Replace Bot token" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove Bot token" })).not.toHaveFocus();
+    expect(save()).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Remove Bot token" }));
+    await user.click(save());
+    await waitFor(() => expect(writes()).toEqual([{ botToken: null }]));
+    await waitFor(() => expect(screen.getByLabelText("Bot token")).toHaveValue("Not set"));
+    expect(screen.queryByRole("button", { name: "Remove Bot token" })).not.toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("xoxb-stored");
+  });
+
+  it("offers Remove only for a stored token", async () => {
+    const user = setup(slackView({ secrets: { botToken: "xoxb-stored", appToken: "xapp-shadowed" }, env: { SLACK_APP_TOKEN: "xapp-env" } }));
+    mount();
+    expect(await screen.findByRole("button", { name: "Remove Bot token" })).toBeInTheDocument();
+    // Set by the environment: the API refuses any change, even with a stored value underneath.
+    expect(row("appToken").queryByRole("button")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Replace Bot token" }));
+    expect(screen.queryByRole("button", { name: "Remove Bot token" })).not.toBeInTheDocument();
+    cleanup();
+
+    setup(slackView());
+    mount();
+    await screen.findByRole("button", { name: "Set Bot token" });
+    expect(screen.queryByRole("button", { name: /^Remove / })).not.toBeInTheDocument();
+  });
+
+  it("shows the API's refusal beside a token removed while Slack is enabled, and keeps it staged", async () => {
+    const enabled = { values: { enabled: true, adminUserId: "U0ADMIN" }, secrets: { botToken: "xoxb-stored", appToken: "xapp-stored" } };
+    const user = setup(slackView(enabled));
+    put = ({ fields }) => fields.enabled === false ? ok(slackView({ secrets: { appToken: "xapp-stored" } })) : fail(422, "VALIDATION_ERROR", "invalidConfig", { botToken: "slack.required" });
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Remove Bot token" }));
+    await user.click(save());
+    expect(await row("botToken").findByText("Required while Slack is enabled")).toBeInTheDocument();
+    const staged = screen.getByLabelText("Bot token — will be removed");
+    expect(staged).toHaveAttribute("aria-invalid", "true");
+    expect(staged).toHaveAccessibleDescription(/Required while Slack is enabled/);
+    expect(screen.getByRole("alert")).toHaveTextContent("Not saved — 1 field is invalid");
+
+    // Nothing was stored, so keeping the token just returns to the stored state.
+    await user.click(screen.getByRole("button", { name: "Keep Bot token" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect((screen.getByLabelText("Bot token") as HTMLInputElement).value).toContain("Token is set — never shown");
+
+    await user.click(screen.getByRole("button", { name: "Remove Bot token" }));
+    await user.click(screen.getByRole("switch", { name: "Enabled" }));
+    await user.click(save());
+    await waitFor(() => expect(writes()).toEqual([{ botToken: null }, { enabled: false, botToken: null }]));
+    await waitFor(() => expect(screen.getByLabelText("Bot token")).toHaveValue("Not set"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("lets a stored token be removed, but not replaced, while CHORUS_SECRETS_KEY is missing", async () => {
+    const user = setup(slackView({ secretsWritable: false, secrets: { botToken: "xoxb-stored" } }));
+    put = () => ok(slackView({ secretsWritable: false }));
+    mount();
+    const token = await screen.findByLabelText("Bot token");
+    expect(token).toBeDisabled();
+    expect(token).toHaveAccessibleDescription("Cannot be replaced until CHORUS_SECRETS_KEY is configured. It can still be removed.");
+    expect(screen.getByRole("button", { name: "Replace Bot token" })).toBeDisabled();
+    expect(screen.getByLabelText("App-level token")).toHaveAccessibleDescription("Disabled until CHORUS_SECRETS_KEY is configured.");
+    expect(screen.queryByRole("button", { name: "Remove App-level token" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove Bot token" }));
+    expect(screen.getByLabelText("Bot token — will be removed")).toHaveAccessibleDescription(/A new token cannot be stored until CHORUS_SECRETS_KEY is configured/);
+    await user.click(save());
+    await waitFor(() => expect(writes()).toEqual([{ botToken: null }]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Set Bot token" })).toBeDisabled());
+  });
+
   it("disables token fields and names CHORUS_SECRETS_KEY when secrets cannot be stored", async () => {
     setup(slackView({ secretsWritable: false }));
     mount();

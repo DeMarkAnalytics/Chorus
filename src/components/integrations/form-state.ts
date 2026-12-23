@@ -3,7 +3,8 @@ import type { FieldView } from "@/services/external-comms/config/schema";
 
 export interface MapRow { id: number; key: string; value: string }
 // Secrets are absent until the admin opens the replace input; every other field has a draft.
-export type Draft = boolean | string | MapRow[];
+// null is a stored secret staged for removal.
+export type Draft = boolean | string | MapRow[] | null;
 export type Drafts = Record<string, Draft>;
 export type LocalError =
   | { code: "duration" | "number" | "mapIncomplete" | "secretEmpty" }
@@ -58,7 +59,9 @@ export function buildPatch(fields: FieldView[], drafts: Drafts): { patch: Record
   for (const field of fields) {
     const draft = drafts[field.key];
     if (field.readOnly || draft === undefined) continue;
-    if (field.type === "bool") {
+    if (draft === null) {
+      patch[field.key] = null;
+    } else if (field.type === "bool") {
       if (draft !== (field.value === true)) patch[field.key] = draft;
     } else if (field.type === "map") {
       const result = readMap(draft as MapRow[]);
