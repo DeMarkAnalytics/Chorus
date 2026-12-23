@@ -47,7 +47,6 @@ interface FrameCache {
   roster: unknown;
   labels: unknown;
   width: number;
-  height: number;
   pxPerM: number;
   dpr: number;
   atlas: boolean;
@@ -158,9 +157,9 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
     [],
   );
 
-  // Reads the box the scene may draw in. The box's height never comes from the canvas (which is positioned over it):
-  // it is the height the scene wants at this width, less whatever the parent cannot give, or all the parent has when
-  // filling. So a redraw cannot change what is measured here, and the resize observer settles.
+  // Sizes and reads the box the scene may draw in. The box's height never comes from the canvas (which is positioned
+  // over it): it is the height the scene wants at this width, less whatever the parent cannot give, or all the parent
+  // has when filling. So a redraw cannot change what is measured here.
   const measure = useCallback(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
@@ -225,7 +224,6 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
         cache.roster === roster &&
         cache.labels === labels &&
         cache.width === view.width &&
-        cache.height === view.height &&
         cache.pxPerM === view.camera.pxPerM &&
         cache.dpr === dpr &&
         cache.atlas === atlas;
@@ -240,7 +238,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
               }),
             );
       const tags = drawItems({ ctx, layout, labels, view, dpr, assets, order, selected, now: reducedMotion ? undefined : now, tags: reuse ? cache?.tags : undefined });
-      if (!reuse) cache = { poses: key, statics, roster, labels, width: view.width, height: view.height, pxPerM: view.camera.pxPerM, dpr, atlas, order, tags };
+      if (!reuse) cache = { poses: key, statics, roster, labels, width: view.width, pxPerM: view.camera.pxPerM, dpr, atlas, order, tags };
       frameRef.current = cache;
       tagsRef.current = tags;
       // Tinting can fail partway through a frame: agents drawn before it are atlas characters, the rest 2D sprites.
@@ -259,8 +257,12 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
       return;
     }
     let stopped = false;
-    measure();
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    // The observer only asks for a measure, which the next frame makes. Measuring sets the box's height, and an
+    // observer that resizes the box it watches makes the browser report a "ResizeObserver loop" error.
+    let resized = false;
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => {
+      resized = true;
+    });
     observer?.observe(wrap);
     const shared = getAssets();
     // All or flat: one prop frame that fails, at the first scale or a later one, hands the view to the parent.
@@ -290,6 +292,10 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, fill
     loadProps();
     let frame = 0;
     const loop = (now: number) => {
+      if (resized) {
+        resized = false;
+        measure();
+      }
       // A window dragged to another monitor changes the DPR without a resize.
       if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
       // A new size, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.

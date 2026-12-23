@@ -211,6 +211,21 @@ describe("SceneCanvas height fit", () => {
     expect(onAgentsSelect).not.toHaveBeenCalled();
   });
 
+  it("does not resize the box inside the resize observer's callback: the next frame does", () => {
+    render(<SceneCanvas countText="" labels={labels} agents={roster} />);
+    tick();
+    const before = wrapper().style.height;
+    // A narrower box wants a shorter scene. Setting that height in the callback would resize the element being
+    // observed, which browsers report as a "ResizeObserver loop" error.
+    box.width = 600;
+    resize();
+    expect(wrapper().style.height).toBe(before);
+    tick();
+    expect(wrapper().style.height).toBe(`${fit().height}px`);
+    expect(wrapper().style.height).not.toBe(before);
+    expect(canvas().width).toBe(600);
+  });
+
   it("settles after one resize: measuring again without a change does not redraw", () => {
     box.height = 300;
     render(<SceneCanvas countText="" labels={labels} agents={roster} fill />);

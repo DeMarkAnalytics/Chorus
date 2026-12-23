@@ -297,7 +297,6 @@ describe("fitScene", () => {
             width,
             height: Math.ceil((bottom - top) * scale + 24),
           });
-          expect(fitScene(b, width, floors, undefined)).toEqual(fitScene(b, width, floors));
         }
       }
     }

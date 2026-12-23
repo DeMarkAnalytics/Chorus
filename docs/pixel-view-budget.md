@@ -46,7 +46,7 @@ The ranges include run A, whose values are recorded in `RESULTS.md`. Its raw fil
 
 The full size window draws a much larger canvas, so on 2026-12-23 the same method was run at both sizes in one session. **This is a software-rendering comparison. It does not show that the hardware target is met.** The hardware check above is still pending.
 
-- **Build:** a local production build of the full size change, based on `demark/main` at `05d4e58d`.
+- **Build:** a local production build of the full size change, based on `demark/main` at `05d4e58d`. The run was made before the change's review fixes, which do not change what a frame draws.
 - **Browser:** headless Chrome 156 with ANGLE on Vulkan 1.3.0 (SwiftShader Device, Subzero).
 - **Host:** 32 cores. The 1-minute load average stayed between 2.1 and 7.3 during the run.
 - **Scene:** 20 agents, 10 seconds per phase. In the idle phase the agents play their activity loops, and the scene draws about 10.5 times a second. In the walking phase agents change zones every 3.5 seconds, and the scene draws on every frame.
@@ -68,4 +68,4 @@ What the comparison shows:
 - **DPR 2:** full size fell to about 51 FPS idle and about 30 FPS walking. Its canvas has 7.6 million pixels, and one draw took longer than a 16.7 ms frame. The 862 px scene stayed at 60 FPS.
 - **Against the earlier table:** these rates are much higher because the host load was 2–7 here and 69–124 there. Compare rows only within one table.
 
-See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/2159f8a0a59e188129848d9d94c767937052578c/evidence/pixel-view-full-size), which has the harness scripts and the raw results.
+See the [run evidence](https://github.com/DeMarkAnalytics/Chorus/tree/33ce22b71604c5654f7f04ac62c7339bc569ce60/evidence/pixel-view-full-size), which has the harness scripts and the raw results.

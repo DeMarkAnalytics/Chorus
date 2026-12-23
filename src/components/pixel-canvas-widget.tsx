@@ -14,12 +14,8 @@ import { SceneErrorBoundary } from "@/components/iso/scene-error-boundary";
 import { PixelFlatScene, type FlatZoneLabels } from "@/components/pixel-flat-scene";
 import { usePixelViewPreference } from "@/contexts/pixel-view-preference-context";
 import { selectPixelViewMode, type PixelFallbackReason } from "@/lib/pixel-view-mode";
-import {
-  PIXEL_VIEW_PHONE_QUERY,
-  readPixelViewSize,
-  writePixelViewSize,
-  type PixelViewSize,
-} from "@/lib/pixel-view-size";
+import { useStoredChoice } from "@/hooks/use-stored-choice";
+import { PIXEL_VIEW_PHONE_QUERY, PIXEL_VIEW_SIZE_KEY, PIXEL_VIEW_SIZES } from "@/lib/pixel-view-size";
 import { cn } from "@/lib/utils";
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -52,13 +48,11 @@ import { usePixelActivity } from "@/contexts/pixel-activity-context";
 const PIXEL_RECHECK_MS = 30_000;
 const EVENT_REFRESH_MS = 1_000;
 
-const phoneQuery = () => (typeof window === "undefined" ? null : window.matchMedia?.(PIXEL_VIEW_PHONE_QUERY) ?? null);
-
 // True while the browser is phone-size: the view then always fills it, whatever size is remembered.
 function usePhoneWindow(): boolean {
   const [phone, setPhone] = useState(false);
   useEffect(() => {
-    const query = phoneQuery();
+    const query = window.matchMedia?.(PIXEL_VIEW_PHONE_QUERY);
     if (!query) return undefined;
     const onChange = () => setPhone(query.matches);
     onChange();
@@ -186,19 +180,12 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
     setFallbackReason((current) => current ?? reason);
   }, []);
   const mode = selectPixelViewMode(flat2d, fallbackReason);
-  // The size last picked in this browser, read after mount so the server and the first client render agree.
-  const [size, setSize] = useState<PixelViewSize>("normal");
-  useEffect(() => setSize(readPixelViewSize()), []);
+  // The size last picked in this browser. Normal until it is read after mount, and when storage is blocked.
+  const [size, setSize] = useStoredChoice(PIXEL_VIEW_SIZE_KEY, PIXEL_VIEW_SIZES, "normal");
   const phone = usePhoneWindow();
   // Whether the window covers the page. A phone-size browser always does, and leaves the remembered size alone.
   const full = phone || size === "full";
-  const toggleSize = useCallback(() => {
-    setSize((current) => {
-      const next = current === "full" ? "normal" : "full";
-      writePixelViewSize(next);
-      return next;
-    });
-  }, []);
+  const toggleSize = () => setSize(size === "full" ? "normal" : "full");
   const inspectRef = useRef<HTMLButtonElement>(null);
   // At normal size the details sit under a scene that can fill the window, so a first selection would open them out
   // of sight. Scroll the window just far enough to show them; the scene keeps its size.
@@ -207,11 +194,11 @@ export function PixelCanvasWidget({ defaultScope }: PixelCanvasWidgetProps) {
   useEffect(() => {
     if (!full && selection) detailsRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [full, selection]);
-  const closeDetails = useCallback(() => {
+  const closeDetails = () => {
     setSelectedKeys([]);
     // The close button leaves with the panel; hand focus to the control that can open it again.
     inspectRef.current?.focus();
-  }, []);
+  };
   const total = placed.length + overflowCount;
   const countText =
     overflowCount > 0
