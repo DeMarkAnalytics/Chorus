@@ -423,7 +423,7 @@ chorus_pm_assign_task({ taskUuid: "<task-uuid>", agentUuid: "<developer-agent-uu
 
 - Task must be `open` or `assigned`
 - Target agent must have `task: ["write"]` permission
-- Pass `instanceUuid` to pin the task to a specific online instance (assigns as `agent_instance`); omit it for a plain `agent` assignment that inherits the root idea's pinned instance at wake time
+- Pass `instanceUuid` to pin the task to a specific online instance (assigns as `agent_instance`; only for yourself or an agent with your owner); omit it for a plain `agent` assignment that inherits the root idea's pinned instance at wake time
 
 ---
 

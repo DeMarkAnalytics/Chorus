@@ -47,7 +47,7 @@ export const MAX_CRITERION_EVIDENCE_LENGTH = 10_000;
 
 /** A draft's stored criteria for display and editing. They are unchecked JSON: one without text becomes blank. */
 export function storedDraftCriteria(items: AcceptanceCriteriaItemInput[] | undefined | null): NormalizedAcceptanceCriteriaItem[] {
-  return (items ?? []).map((item) => ({
+  return (Array.isArray(items) ? items : []).map((item) => ({
     description: typeof item?.description === "string" ? item.description : "",
     required: item?.required ?? true,
   }));

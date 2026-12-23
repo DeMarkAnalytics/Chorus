@@ -15,6 +15,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { POST } from "@/app/api/projects/[uuid]/proposals/route";
 import { callRoute, createWorld, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import { addDocumentDraft, addTaskDraft, approveProposal, submitProposal, validateProposal, type DocumentDraft, type TaskDraft } from "@/services/proposal.service";
+import { ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE } from "@/lib/acceptance-criteria";
 import { createProposalAction } from "../[uuid]/proposals/actions";
 import {
   addDocumentDraftAction, addTaskDraftAction, approveProposalAction, submitProposalAction, updateDocumentDraftAction, updateTaskDraftAction,
@@ -149,17 +150,41 @@ describe("creating a proposal with drafts", () => {
   });
 });
 
-describe("task draft lists of the wrong shape", () => {
-  it.each([
+describe("drafts of the wrong shape", () => {
+  const lists = [
     ["a criterion that is null", { acceptanceCriteriaItems: [null] }],
+    ["a criterion that is a list", { acceptanceCriteriaItems: [[]] }],
+    ["a criterion whose required is not a boolean", { acceptanceCriteriaItems: [{ description: "works", required: "no" }] }],
     ["criteria that are not a list", { acceptanceCriteriaItems: "works" }],
     ["dependencies that are not a list", { dependsOnDraftUuids: "abc" }],
     ["a dependency that is not a string", { dependsOnDraftUuids: [5] }],
-  ])("refuses %s", async (_kind, over) => {
+  ] as [string, object][];
+  const task = (over: object) => ({ title: "One", acceptanceCriteriaItems: criteria("one"), ...over });
+
+  it.each<[string, object]>([
+    ...lists.map(([kind, over]): [string, object] => [kind, { taskDrafts: [task(over)] }]),
+    ["a task draft that is null", { taskDrafts: [null] }],
+    ["task drafts that are not a list", { taskDrafts: "abc" }],
+    ["a document draft that is null", { documentDrafts: [null] }],
+    ["document drafts that are not a list", { documentDrafts: {} }],
+  ])("refuses %s in a new proposal", async (_kind, over) => {
     const count = await db.proposal.count();
-    const body = proposal({ taskDrafts: [{ title: "One", acceptanceCriteriaItems: criteria("one"), ...over }] });
-    expect(await callRoute(POST, { uuid: world.projectUuid }, body)).toMatchObject({ status: 422, body: { success: false } });
+    expect(await callRoute(POST, { uuid: world.projectUuid }, proposal(over))).toMatchObject({ status: 422, body: { success: false } });
     expect(await db.proposal.count()).toBe(count);
+  });
+
+  it.each(lists)("refuses %s when a draft is added or updated", async (_kind, over) => {
+    const before = await drafts();
+    const error = expect.stringMatching(/must be an array of/);
+    expect(await addTaskDraftAction(proposalUuid, task(over) as never)).toEqual({ success: false, error });
+    expect(await updateTaskDraftAction(proposalUuid, "t1", over as never)).toEqual({ success: false, error });
+    expect(await drafts()).toEqual(before);
+  });
+
+  it.each([["no description", [{}]], ["a numeric description", [{ description: 5 }]]])("asks for a criterion when the only one has %s", async (_kind, items) => {
+    const refusal = { success: false, error: ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE };
+    expect(await addTaskDraftAction(proposalUuid, task({ acceptanceCriteriaItems: items }) as never)).toEqual(refusal);
+    expect(await updateTaskDraftAction(proposalUuid, "t1", { acceptanceCriteriaItems: items } as never)).toEqual(refusal);
   });
 });
 

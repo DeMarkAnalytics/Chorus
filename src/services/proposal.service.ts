@@ -45,24 +45,27 @@ function pickFields<T extends object>(input: T, fields: Record<string, true>) {
   return Object.fromEntries(Object.entries(input).filter(([key]) => Object.hasOwn(fields, key))) as Omit<T, "uuid">;
 }
 
-// REST passes drafts on unparsed.
+const isRecord = (item: unknown): item is Record<string, unknown> => typeof item === "object" && item !== null && !Array.isArray(item);
+const isCriterion = (item: unknown) => isRecord(item) && (item.required == null || typeof item.required === "boolean");
+
+// REST and the server actions pass drafts on unparsed.
 function assertDraftList(field: string, value: unknown, isItem: (item: unknown) => boolean, items: string) {
   if (value === undefined || value === null || (Array.isArray(value) && value.every(isItem))) return;
-  throw new ApiError("VALIDATION_ERROR", `Task draft ${field} must be an array of ${items}`, 422);
+  throw new ApiError("VALIDATION_ERROR", `${field} must be an array of ${items}`, 422);
 }
 
 // The known fields of a task draft. A repeated dependency is kept once, because approval stores each pair only once.
 function pickTaskDraftFields<T extends Partial<TaskDraftInput>>(input: T) {
-  assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, (item) => typeof item === "object" && item !== null, "objects");
+  assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, isCriterion, "objects with a description and an optional boolean required");
   assertDraftList("dependsOnDraftUuids", input.dependsOnDraftUuids, (item) => typeof item === "string", "strings");
   const fields = pickFields(input, TASK_DRAFT_FIELDS);
   if (input.dependsOnDraftUuids) return { ...fields, dependsOnDraftUuids: [...new Set(input.dependsOnDraftUuids)] };
   return fields;
 }
 
-// Stored criteria are unchecked JSON, and the criteria helpers throw on a description that is not a string.
-function criteriaWithText(draft: TaskDraft) {
-  return draft.acceptanceCriteriaItems?.filter((item) => typeof item?.description === "string");
+// Criteria can be unchecked JSON, and the criteria helpers throw on a description that is not a string.
+function criteriaWithText({ acceptanceCriteriaItems: items }: Pick<TaskDraft, "acceptanceCriteriaItems">) {
+  return Array.isArray(items) ? items.filter((item) => typeof item?.description === "string") : [];
 }
 
 // Only strings: other values can differ here and be equal once they are stored as JSON.
@@ -890,6 +893,8 @@ export async function createProposal(
   }
 
   // Ensure all drafts have UUIDs (frontend may still pass drafts at creation time)
+  assertDraftList("documentDrafts", params.documentDrafts, isRecord, "objects");
+  assertDraftList("taskDrafts", params.taskDrafts, isRecord, "objects");
   const documentDraftsWithUuids = params.documentDrafts?.map(ensureDocumentDraftUuid);
   const taskDraftsWithUuids = params.taskDrafts?.map(ensureTaskDraftUuid);
   assertUniqueDraftUuids(documentDraftsWithUuids);
@@ -1520,15 +1525,13 @@ export async function addTaskDraft(
     async (tx, proposal) => {
       // Acceptance criteria are mandatory on creation: a task draft must carry at
       // least one criterion with a non-blank description.
-      if (!hasNonEmptyAcceptanceCriteria(draft.acceptanceCriteriaItems)) {
+      const newDraft = ensureTaskDraftUuid(draft);
+      newDraft.acceptanceCriteriaItems = normalizeAcceptanceCriteria(criteriaWithText(newDraft));
+      if (newDraft.acceptanceCriteriaItems.length === 0) {
         throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
       }
 
       const existingDrafts = (proposal.taskDrafts as unknown as TaskDraft[]) || [];
-      const newDraft = ensureTaskDraftUuid({
-        ...draft,
-        acceptanceCriteriaItems: normalizeAcceptanceCriteria(draft.acceptanceCriteriaItems),
-      });
       const updatedDrafts = [...existingDrafts, newDraft];
       assertUniqueDraftUuids(updatedDrafts);
       const updated = await tx.proposal.update({
@@ -1607,10 +1610,10 @@ export async function updateTaskDraft(
       // cannot be used to clear AC. If the caller omitted it, existing AC are kept.
       const appliedUpdates = pickTaskDraftFields(updates);
       if ("acceptanceCriteriaItems" in updates) {
-        if (!hasNonEmptyAcceptanceCriteria(updates.acceptanceCriteriaItems)) {
+        appliedUpdates.acceptanceCriteriaItems = normalizeAcceptanceCriteria(criteriaWithText(updates));
+        if (appliedUpdates.acceptanceCriteriaItems.length === 0) {
           throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
         }
-        appliedUpdates.acceptanceCriteriaItems = normalizeAcceptanceCriteria(updates.acceptanceCriteriaItems);
       }
 
       existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...appliedUpdates };
