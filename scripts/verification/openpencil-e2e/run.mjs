@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { openTab, privateDir } from "../../../cli/design-tab/browser.mjs";
 import { openPencil } from "../../../cli/design-tab/openpencil.mjs";
-import { accounts, compose, http, ok, readState, remove, start, until, workDir } from "./stack.mjs";
+import sharp from "sharp";
+import { accounts, caFile, compose, http, ok, readState, remove, start, until, workDir } from "./stack.mjs";
 
 const cli = fileURLToPath(new URL("../../../chorus.mjs", import.meta.url));
 const icon = readFileSync(new URL("../../../public/chorus-icon.png", import.meta.url)).toString("base64");
@@ -26,10 +27,10 @@ function check(label, condition, detail = "") {
 // Every response an agent receives from Chorus, for the secret scan at the end.
 const agentResponses = [];
 
-async function rpc(url, token, method, params, headers = {}) {
+async function rpc(url, token, method, params) {
   const response = await http(url, {
     method: "POST", body: { jsonrpc: "2.0", id: 1, method, params },
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json, text/event-stream", ...headers },
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json, text/event-stream" },
   });
   const text = response.bytes.toString("utf8");
   const data = text.match(/^data: (.*)$/m)?.[1] ?? text;
@@ -85,7 +86,7 @@ function designTab(...args) {
     let output = "";
     child.stdout.on("data", chunk => { output += chunk; });
     child.stderr.on("data", chunk => { output += chunk; });
-    child.on("close", code => done({ code, output: output.trim(), began, seconds: (Date.now() - began) / 1000 }));
+    child.on("close", code => done({ code, output: output.trim(), began, detail: `${output.trim()} ${((Date.now() - began) / 1000).toFixed(1)} s` }));
   });
 }
 
@@ -94,10 +95,20 @@ async function personBrowser(state, url) {
   const { person } = state.cloudUsers;
   let page;
   const tab = await openTab({
-    url, runtime: privateDir(join(workDir, "chrome")), caFile: state.caFile, email: person.email, passwordFile: person.passwordFile,
+    url, runtime: privateDir(join(workDir, "chrome")), caFile, email: person.email, passwordFile: person.passwordFile,
   }, async (opened, options) => {
     page = opened;
     await page.setViewportSize({ width: 1440, height: 900 });
+    // OpenPencil lets the tab with the lowest random room ID save for everyone. Make it this one,
+    // so the agent's save always has to wait for someone else's tab.
+    await page.addInitScript(() => {
+      const random = crypto.getRandomValues.bind(crypto);
+      crypto.getRandomValues = array => {
+        random(array);
+        if (array instanceof Uint32Array && array.length === 1) array[0] >>>= 12;
+        return array;
+      };
+    });
     return openPencil(page, options);
   }, () => {});
   const context = page.context();
@@ -107,15 +118,23 @@ async function personBrowser(state, url) {
   return { page, context, close: tab.close };
 }
 
-// Decodes a PNG in the browser and returns the colour of one point, given as fractions of its size.
-function pixel(page, png, x = 0.5, y = 0.03) {
-  return page.evaluate(async ([data, fx, fy]) => {
-    const image = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob());
-    const surface = new OffscreenCanvas(image.width, image.height).getContext("2d");
-    surface.drawImage(image, 0, 0);
-    const point = surface.getImageData(Math.floor(image.width * fx), Math.floor(image.height * fy), 1, 1).data;
-    return "#" + [...point].slice(0, 3).map(part => part.toString(16).padStart(2, "0")).join("").toUpperCase();
-  }, [png.toString("base64"), x, y]);
+const rgb = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
+
+// The card's colour, from a point in its top padding.
+async function shade(png) {
+  const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const at = (Math.floor(info.height * 0.03) * info.width + Math.floor(info.width / 2)) * 3;
+  return "#" + data.subarray(at, at + 3).toString("hex").toUpperCase();
+}
+
+// Whether a screenshot has a visible area of one colour.
+async function shows(png, hex) {
+  const data = await sharp(png).removeAlpha().raw().toBuffer(), wanted = rgb(hex);
+  let count = 0;
+  for (let i = 0; i < data.length; i += 3) {
+    if (wanted.reduce((sum, part, at) => sum + Math.abs(data[i + at] - part), 0) < 12) count++;
+  }
+  return count > 50;
 }
 
 async function sideBySide(context, file, images) {
@@ -136,8 +155,8 @@ async function runChecks() {
   const designer = chorusAgent(state, chorusUsers.designer);
   const planner = chorusAgent(state, chorusUsers.planner);
   const builder = chorusAgent(state, chorusUsers.builder);
-  const asPerson = (method, path, body, headers = {}) =>
-    http(chorus + path, { method, body, headers: { Cookie: chorusUsers.person.cookie, ...headers } });
+  const asPerson = (method, path, body) =>
+    http(chorus + path, { method, body, headers: { Cookie: chorusUsers.person.cookie } });
   const tokenPath = "/api/design/credentials/openpencil";
   const tokenBody = account => ({ token: account.token, scope: "write", expectedBaseUrl: cloud });
   const setPermissions = permissions => asPerson("PATCH", `/api/agents/${chorusUsers.designer.uuid}`, { permissions });
@@ -149,7 +168,7 @@ async function runChecks() {
       projectUuid: chorusUsers.project, type: "prd", title: `Source for ${title}`, content: "Input for the end-to-end check.",
     });
     const { uuid } = await planner.must("chorus_pm_create_proposal", {
-      projectUuid: chorusUsers.project, title, inputType: "document", inputUuids: [source.uuid ?? source.documentUuid],
+      projectUuid: chorusUsers.project, title, inputType: "document", inputUuids: [source.uuid],
     });
     await planner.must("chorus_pm_add_document_draft", {
       proposalUuid: uuid, type: "tech_design", title: "Design", content: "The linked frames hold the agreed design. ".repeat(4),
@@ -160,6 +179,7 @@ async function runChecks() {
     });
     return uuid;
   };
+  const linkFor = (rows, frame) => rows.find(link => link.externalId.endsWith(frame.id));
   const links = async proposalUuid => (await builder.must("chorus_design_list_links", { proposalUuid })).links;
   const pinned = (proposalUuid, trigger, count) => until(`${trigger} pins`, async () => {
     const rows = await links(proposalUuid);
@@ -190,11 +210,11 @@ async function runChecks() {
   });
   const documentId = file.externalId, url = `${cloud}/documents/${documentId}`;
   const tabArgs = ["start", "--url", url, "--email", cloudUsers.designer.email,
-    "--password-file", cloudUsers.designer.passwordFile, "--ca-file", state.caFile];
+    "--password-file", cloudUsers.designer.passwordFile, "--ca-file", caFile];
   let person;
   try {
     const opened = await designTab(...tabArgs);
-    if (!check("design-tab start", opened.code === 0, `${opened.output} ${opened.seconds.toFixed(1)} s`)) throw new Error("No agent tab");
+    if (!check("design-tab start", opened.code === 0, opened.detail)) throw new Error("No agent tab");
     const draw = canvas(state, cloudUsers.designer, documentId);
 
     // A component instance, an image fill, auto-sized text and a variable.
@@ -209,7 +229,10 @@ async function runChecks() {
     const button = await draw("render", { x: 0, y: 320, jsx: `<Frame name="Button" w="hug" h="hug" flex="row" p={12} rounded={8} bg="#111827">
       <Text size={14} color="#FFFFFF">Continue</Text></Frame>` });
     const component = (await draw("convert_to_components", { ids: [button.id] })).converted[0].id;
+    const texts = async () => (await draw("find_nodes", { type: "TEXT" })).nodes.map(node => node.id);
+    const mainTexts = await texts();
     const instance = await draw("create_instance", { component_id: component });
+    const instanceText = (await texts()).find(id => !mainTexts.includes(id));
     await draw("reparent_node", { id: instance.id, parent_id: confirm.id });
     const layer = async name => (await draw("find_nodes", { name })).nodes.find(node => node.name === name).id;
     const heading = await layer("Heading");
@@ -243,11 +266,12 @@ async function runChecks() {
     await sleep(500);
     await person.page.screenshot({ path: join(out, "1-both-accounts-editing.png") });
 
+    const personSaves = await person.page.evaluate(() => window.openPencil.getStore().state.autosaveEnabled);
+    check("the person's tab saves for the document", personSaves);
     const richSave = await designTab("save", "--url", url, "--expect", drawn.id);
     check("save verifies image fill, component and auto-sized text, with the person's edit", richSave.code === 0,
-      `${richSave.output} ${richSave.seconds.toFixed(1)} s`);
-    // One open tab saves for everyone. That save may have waited a minute for the person's tab, so
-    // the person leaves the document and later saves are the agent's own.
+      richSave.detail);
+    // The person leaves, so later saves are the agent's own and don't wait.
     await person.page.goto("about:blank");
 
     // One frame linked by the agent and one by the person through the picker.
@@ -264,50 +288,37 @@ async function runChecks() {
     await picker.waitFor({ state: "detached" });
     const linked = await links(mainProposal);
     check("one frame linked by the agent and one through the picker",
-      linked.some(link => link.externalId.endsWith(card.id) && link.createdByUuid === chorusUsers.designer.uuid) &&
-      linked.some(link => link.externalId.endsWith(confirm.id) && link.createdByUuid !== chorusUsers.designer.uuid));
+      linkFor(linked, card)?.createdByUuid === chorusUsers.designer.uuid &&
+      ![undefined, chorusUsers.designer.uuid].includes(linkFor(linked, confirm)?.createdByUuid));
 
     // Live preview: share it once, then change the design and watch the frame.
     await fileCard.getByRole("button", { name: "Share a view-only link for 90 days" }).click();
     const preview = fileCard.locator("iframe");
     await preview.scrollIntoViewIfNeeded();
     const shareSecret = new URL(await preview.getAttribute("src")).hash.slice(1);
-    const colors = async () => review.evaluate(async ([data, wanted]) => {
-      const image = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob());
-      const surface = new OffscreenCanvas(image.width, image.height).getContext("2d");
-      surface.drawImage(image, 0, 0);
-      const { data: points } = surface.getImageData(0, 0, image.width, image.height);
-      return wanted.map(hex => {
-        const [r, g, b] = [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
-        let count = 0;
-        for (let i = 0; i < points.length; i += 4) {
-          if (Math.abs(points[i] - r) + Math.abs(points[i + 1] - g) + Math.abs(points[i + 2] - b) < 12) count++;
-        }
-        return count;
-      });
-    }, [(await preview.screenshot()).toString("base64"), [BLUE, ORANGE]]);
-    await until("the live preview", async () => (await colors())[0] > 50, 45, 1000);
+    const previewShows = async color => shows(await preview.screenshot(), color);
+    await until("the live preview", () => previewShows(BLUE), 45, 1000);
     await fileCard.screenshot({ path: join(out, "3-live-preview-before.png") });
     await recolor(ORANGE, "Seen live");
-    const live = await until("the edit in the live preview", async () => (await colors())[1] > 50, 20);
+    const live = await until("the edit in the live preview", () => previewShows(ORANGE), 20);
     await fileCard.screenshot({ path: join(out, "4-live-preview-after-edit.png") });
     check("the Chorus preview follows an unsaved edit", live);
 
     // The last edit, a save, and a submit by a different agent straight away.
-    const earlier = await designer.must("chorus_design_snapshot", { linkUuid: linked.find(link => link.externalId.endsWith(card.id)).uuid });
+    const earlier = await designer.must("chorus_design_snapshot", { linkUuid: linkFor(linked, card).uuid });
     const earlierImage = await imageOf(earlier.snapshot);
     await recolor(GREEN, "Final version");
     const liveImage = await draw("export_image", { ids: [card.id], scale: 2 });
     const save = await designTab("save", "--url", url, "--expect", card.id);
     const saveEnded = Date.now();
-    check("save before submit", save.code === 0, `${save.output} ${save.seconds.toFixed(1)} s`);
+    check("save before submit", save.code === 0, save.detail);
     check("the designer role can't submit", (await designer.mcp("chorus_pm_submit_proposal", { proposalUuid: mainProposal })).failed);
     await planner.must("chorus_pm_submit_proposal", { proposalUuid: mainProposal });
     const submitted = await pinned(mainProposal, "proposal_submit", 3);
-    const cardLink = submitted.find(link => link.externalId.endsWith(card.id));
+    const cardLink = linkFor(submitted, card);
     const pin = cardLink.pinnedSnapshot;
     const pinnedImage = await imageOf(pin);
-    const shades = await Promise.all([earlierImage, liveImage, pinnedImage].map(png => pixel(person.page, png)));
+    const shades = await Promise.all([earlierImage, liveImage, pinnedImage].map(shade));
     check("the submitted pin has the last edit", shades[2] === GREEN && shades[1] === GREEN && shades[0] !== GREEN, shades.join(" → "));
     await sideBySide(person.context, "5-last-edit-and-pin.png", [
       ["Snapshot before the last edit", earlierImage], ["Agent's canvas after the last edit", liveImage], ["Pinned at submit", pinnedImage]]);
@@ -331,7 +342,7 @@ async function runChecks() {
     const artifact = (await builder.rest("GET", `/api/design/snapshots/${approved.uuid}`)).json.data.snapshot;
     const approvedImage = await imageOf(approved);
     check("the build agent reads the pinned image, tokens and code",
-      await pixel(person.page, approvedImage) === GREEN && JSON.stringify(artifact.tokens).includes("Accent") && artifact.code.includes("Final version"),
+      await shade(approvedImage) === GREEN && JSON.stringify(artifact.tokens).includes("Accent") && artifact.code.includes("Final version"),
       `${approvedImage.length} byte PNG, ${JSON.stringify(artifact.tokens).length} byte tokens, ${artifact.code.length} characters of code`);
     writeFileSync(join(out, "approved-frame.jsx"), artifact.code);
     writeFileSync(join(out, "approved-tokens.json"), JSON.stringify(artifact.tokens, null, 2));
@@ -362,14 +373,14 @@ async function runChecks() {
     await planner.must("chorus_pm_submit_proposal", { proposalUuid: unsavedProposal });
     const [stale] = await pinned(unsavedProposal, "proposal_submit", 1);
     const staleImage = await imageOf(stale.pinnedSnapshot);
-    const [liveShade, staleShade] = await Promise.all([unsavedImage, staleImage].map(png => pixel(person.page, png)));
+    const [liveShade, staleShade] = await Promise.all([unsavedImage, staleImage].map(shade));
     check("a pin taken before the save has the earlier design and time",
       liveShade === ORANGE && staleShade === GREEN && stale.pinnedSnapshot.sourceSavedAt === savedAt,
       `canvas ${liveShade}, pin ${staleShade}, saved ${stale.pinnedSnapshot.sourceSavedAt}`);
     await sideBySide(person.context, "7-unsaved-edit-and-pin.png", [
       ["Agent's canvas, not saved", unsavedImage], [`Pinned at submit, saved ${savedAt}`, staleImage]]);
-    const finalSave = await designTab("save", "--url", url);
-    check("save after the early pin", finalSave.code === 0, `${finalSave.output} ${finalSave.seconds.toFixed(1)} s`);
+    const finalSave = await designTab("save", "--url", url, "--expect", instanceText);
+    check("save after the early pin finds a layer inside a component instance", finalSave.code === 0, finalSave.detail);
 
     // Stop OpenPencil, then submit and approve.
     await designer.must("chorus_design_link", { providerId: "openpencil", urlOrId: frame, proposalUuid: offlineProposal });
@@ -414,13 +425,13 @@ async function runChecks() {
 // Node reads extra certificate authorities only at startup, and `up` creates this one.
 function restart(action) {
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), action], {
-    stdio: "inherit", env: { ...process.env, NODE_EXTRA_CA_CERTS: join(workDir, "ca.pem") },
+    stdio: "inherit", env: { ...process.env, NODE_EXTRA_CA_CERTS: caFile },
   });
   return new Promise(done => child.on("close", code => { process.exitCode = code ?? 1; done(); }));
 }
 
 const action = process.argv[2];
-const trusted = process.env.NODE_EXTRA_CA_CERTS === join(workDir, "ca.pem");
+const trusted = process.env.NODE_EXTRA_CA_CERTS === caFile;
 if (action === "up") {
   await start();
   await restart("accounts");

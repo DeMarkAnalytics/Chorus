@@ -11,11 +11,13 @@ import bcrypt from "bcryptjs";
 
 const exec = promisify(execFile);
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const renderer = JSON.parse(readFileSync(join(repo, "packages/openpencil-render/package.json"), "utf8"));
 const composeFile = fileURLToPath(new URL("compose.yml", import.meta.url));
 
 export const project = process.env.E2E_PROJECT || "chorus-openpencil-e2e";
 // Only these files hold secrets. `down` deletes the directory.
 export const workDir = join(process.env.HOME, ".cache", project);
+export const caFile = join(workDir, "ca.pem");
 const stateFile = join(workDir, "state.json");
 export const readState = () => JSON.parse(readFileSync(stateFile, "utf8"));
 const secretFile = (name, text) => {
@@ -47,7 +49,7 @@ export async function http(url, { method = "GET", body, headers = {}, ...rest } 
   let json;
   try { json = JSON.parse(bytes.toString("utf8")); } catch { /* Not JSON. */ }
   const cookie = response.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
-  return { status: response.status, headers: response.headers, bytes, json, cookie };
+  return { status: response.status, bytes, json, cookie };
 }
 
 export async function ok(url, options) {
@@ -87,7 +89,7 @@ export async function start() {
   const rootPassword = randomBytes(18).toString("hex");
   const env = {
     E2E_PROJECT: project, E2E_HOST: host, CHORUS_IMAGE: image,
-    OPENPENCIL_VERSION: process.env.OPENPENCIL_VERSION ?? "0.18.0",
+    OPENPENCIL_VERSION: process.env.OPENPENCIL_VERSION ?? renderer.dependencies["@open-pencil/core"],
     E2E_CLOUD_PORT: String(port), E2E_STORAGE_PORT: String(port + 1),
     E2E_CHORUS_PORT: String(port + 2), E2E_MAIL_PORT: String(port + 3),
     E2E_SECRET: randomBytes(32).toString("hex"), E2E_CREDENTIALS_KEY: randomBytes(32).toString("base64"),
@@ -95,7 +97,7 @@ export async function start() {
     ...await certificates(host),
   };
   const state = {
-    env, rootPassword, caFile: join(workDir, "ca.pem"),
+    env, rootPassword,
     cloud: `https://${host}:${port}`, chorus: `http://${host}:${port + 2}`, mail: `http://${host}:${port + 3}`,
   };
   secretFile("state.json", JSON.stringify(state));
@@ -118,7 +120,7 @@ async function cloudAccount({ cloud, mail }, key, name) {
   const token = await ok(cloud + "/api/account/tokens/create", {
     method: "POST", headers, body: { name: "e2e", expiresInDays: 1, access: "write" },
   });
-  return { email, name, headers, passwordFile: secretFile(`${key}.password`, password), token: token.json.token };
+  return { email, headers, passwordFile: secretFile(`${key}.password`, password), token: token.json.token };
 }
 
 // Two OpenPencil accounts in one shared workspace.
@@ -154,7 +156,7 @@ async function chorusAccounts({ chorus, rootPassword }) {
   const agent = async (name, roles, permissions = []) => {
     const { uuid } = (await post("/api/agents", { name, roles, permissions }, cookie)).json.data;
     const { key } = (await post("/api/api-keys", { agentUuid: uuid }, cookie)).json.data;
-    return { name, uuid, key, roles };
+    return { name, uuid, key };
   };
   const [designer, planner, builder, project] = await Promise.all([
     agent("Designer", ["designer_agent"]),

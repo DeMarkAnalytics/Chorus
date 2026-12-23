@@ -19,7 +19,7 @@ From the repository root, after `pnpm install`:
 
 ```sh
 node scripts/verification/openpencil-e2e/run.mjs up      # start, create accounts
-node scripts/verification/openpencil-e2e/run.mjs check   # 1 to 2 minutes, can be repeated
+node scripts/verification/openpencil-e2e/run.mjs check   # about 2 minutes, can be repeated
 node scripts/verification/openpencil-e2e/run.mjs down    # remove containers, data and secrets
 ```
 
@@ -28,15 +28,15 @@ node scripts/verification/openpencil-e2e/run.mjs down    # remove containers, da
 
 | Variable | Default | Use |
 |---|---|---|
-| `OPENPENCIL_VERSION` | `0.18.0` | Server version to test. Set it for `up`. |
+| `OPENPENCIL_VERSION` | the renderer's version | Server version to test. Set it for `up`. |
 | `CHORUS_IMAGE` | built from this checkout | Reuse an image instead of building one. |
 | `E2E_HOST` | `127.0.0.1` | Address the containers publish on. Use the Docker bridge address when Docker runs outside your machine. |
 | `E2E_PORT` | `18840` | First of four consecutive ports. |
 | `E2E_PROJECT` | `chorus-openpencil-e2e` | Container prefix, and the directory in `~/.cache` that holds the secrets. |
 | `E2E_OUT` | `openpencil-e2e-results` | Where results go. |
 
-To test an OpenPencil upgrade, update `@open-pencil/core` in `packages/openpencil-render` and in
-`~/.chorus/design-tab` to the same version first, then run `up` with `OPENPENCIL_VERSION` set.
+To test an OpenPencil upgrade, first update `@open-pencil/core` to the same version in
+`packages/openpencil-render` and `~/.chorus/design-tab`. `up` then starts that server version.
 
 ## What it checks
 
@@ -59,6 +59,6 @@ and 6 side by side.
 
 ## Known limits
 
-- One open tab saves for everyone in a document. When that is the person's tab, the first save waits
-  for it, which takes about a minute.
+- One open tab saves for everyone in a document. The check makes that the person's tab for the first
+  save, so that save waits about a minute for it.
 - The design is small. It doesn't cover large pages or long frame lists.
