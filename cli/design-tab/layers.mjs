@@ -6,11 +6,14 @@ export const image = hash => ({ id: "image " + hash, type: "IMAGE" });
 // Everything a parsed .fig file stores, as one flat list: layers, variables, collections and images.
 export function layers(graph) {
   const nodes = new Map([...graph.getAllNodes()].map(node => [node.id, node]));
-  const names = new Map();
-  // Each export makes up IDs for the layers inside an instance and for the hidden page that holds
-  // variables and styles. Name the layers by position, and that page by what it is.
+  const names = new Map(), hidden = [];
+  // Each export makes up IDs for the layers inside an instance and for hidden pages, such as the
+  // one that holds variables and styles. Name the layers by position, and those pages by name.
   function visit(node, name, inInstance) {
-    if (node.type === "CANVAS" && node.internalOnly) name = "hidden page";
+    if (node.type === "CANVAS" && node.internalOnly) {
+      name = "hidden page " + node.name + " " + hidden.filter(page => page === node.name).length;
+      hidden.push(node.name);
+    }
     names.set(node.id, name);
     inInstance ||= node.type === "INSTANCE";
     node.childIds?.forEach((id, i) => {
@@ -81,7 +84,7 @@ export function layerName(id) {
   return name;
 }
 
-// The .fig file this tab would save now, in base64. Runs in the page.
+// The .fig file this tab would save now, in base64, or null if OpenPencil can't write it. Runs in the page.
 export async function exportFile(documentId) {
   const store = window.openPencil.getStore();
   if (store.getStorageBinding()?.documentId !== documentId) throw Error();
@@ -94,6 +97,6 @@ export async function exportFile(documentId) {
       // Returning would mark the tab's edits as saved, and the room would believe it.
       throw done;
     });
-  } catch (error) { if (error !== done) throw error; }
+  } catch (error) { if (error !== done) return null; }
   return btoa(text);
 }

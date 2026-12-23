@@ -239,13 +239,18 @@ describe("download proof", () => {
   });
 
   it("matches the hidden page of variables and styles, which each export gives a new ID", () => {
-    const saved = (id, size) => file([
-      { id: "0:0", childIds: ["0:1", id] }, { id: "0:1", type: "CANVAS", parentId: "0:0", childIds: [] },
-      { id, type: "CANVAS", internalOnly: true, parentId: "0:0", childIds: ["7:1"] },
+    const saved = (id, size, library = "Library") => file([
+      { id: "0:0", childIds: ["0:1", "0:9", id] }, { id: "0:1", type: "CANVAS", parentId: "0:0", childIds: [] },
+      { id: "0:9", type: "CANVAS", name: library, internalOnly: true, parentId: "0:0", childIds: [] },
+      { id, type: "CANVAS", name: "Styles", internalOnly: true, parentId: "0:0", childIds: ["7:1"] },
       { ...frame, id: "7:1", type: "TEXT", parentId: id, fontSize: size },
     ]);
     expect(difference(saved("0:2", 12), saved("0:4", 12))).toBeNull();
     expect(difference(saved("0:2", 12), saved("0:4", 14))).toBe("fontSize of layer 7:1");
+    expect(difference(saved("0:2", 12), saved("0:4", 12, "Other"))).toBe("childIds of layer 0:0");
+    // Two tabs can each add the same page.
+    expect(difference(saved("0:2", 12, "Styles"), saved("0:4", 12, "Styles"))).toBeNull();
+    expect(difference(saved("0:2", 12, "Styles"), saved("0:4", 14, "Styles"))).toBe("fontSize of layer 7:1");
   });
 
   it("matches component properties that each export numbers again", () => {
@@ -282,7 +287,7 @@ describe("download proof", () => {
       expect([returned, loaded]).toEqual([false, ["0:1"]]);
       await expect(exportFile("other")).rejects.toThrow();
       store.saveFigFileCopy = async () => { throw Error("export failed"); };
-      await expect(exportFile("doc")).rejects.toThrow("export failed");
+      expect(await exportFile("doc")).toBeNull();
     } finally { vi.unstubAllGlobals(); }
   });
 
