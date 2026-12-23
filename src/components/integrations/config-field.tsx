@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowRight, CircleAlert, KeyRound, Lock, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -99,20 +99,26 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
 }) {
   const t = useTranslations();
   const label = t(field.labelKey);
-  // Remove and Keep token replace each other, so focus follows to the one that appears.
-  const [kept, setKept] = useState(false);
+  // Remove and Keep token replace each other, so focus follows: Keep token takes it when it appears and hands it back once.
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const handBack = useRef(false);
+  useEffect(() => {
+    if (!handBack.current || draft === null) return;
+    handBack.current = false;
+    removeButton.current?.focus();
+  }, [draft]);
   if (draft === null) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        {/* Wide enough for the whole sentence, so on a phone Keep token wraps below instead of cutting it. */}
-        <div className="relative min-w-64 flex-1">
+        {/* The basis makes Keep token wrap below on a phone instead of squeezing the sentence; the input can still shrink. */}
+        <div className="relative min-w-0 grow basis-64">
           <Trash2 className={cn("absolute left-3 top-1/2 size-[13px] -translate-y-1/2", WARN)} aria-hidden="true" />
           <Input id={id} readOnly aria-invalid={invalid} aria-describedby={describedBy} value={t("integrations.tokenRemoveOnSave")}
             className={cn(INPUT, WARN, "border-amber-200 bg-amber-50 pl-8 font-medium dark:border-[#5A4216] dark:bg-[#2E2310] dark:aria-invalid:border-destructive")} />
         </div>
         {/* Keyed so it mounts fresh instead of reusing the Replace button, which would skip autoFocus. */}
         <Button key="keep" type="button" variant="ghost" autoFocus className="text-[13px] text-muted-foreground" disabled={disabled}
-          aria-label={t("integrations.keepNamed", { label })} onClick={() => { setKept(true); onChange(undefined); }}>{t("integrations.keepToken")}</Button>
+          aria-label={t("integrations.keepNamed", { label })} onClick={() => { handBack.current = true; onChange(undefined); }}>{t("integrations.keepToken")}</Button>
       </div>
     );
   }
@@ -127,7 +133,7 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative min-w-48 flex-1">
+      <div className="relative min-w-0 grow basis-48">
         <Input id={id} readOnly disabled={!writable} aria-invalid={invalid} aria-describedby={describedBy}
           className={cn(INPUT, "text-muted-foreground", field.isSet && "sm:pr-40", !writable && `${LOCKED} disabled:opacity-60`)}
           value={field.isSet ? `••••••••••••  ${t("integrations.tokenSet")}` : t("integrations.tokenNotSet")} />
@@ -143,8 +149,8 @@ function SecretEditor({ field, id, draft, writable, disabled, invalid, described
       </Button>
       {/* Clearing needs no CHORUS_SECRETS_KEY, so this stays enabled when Replace is not. */}
       {field.source === "stored" && (
-        <Button type="button" variant="ghost" autoFocus={kept} className={REMOVE} disabled={disabled}
-          aria-label={t("integrations.removeNamed", { label })} onClick={() => { setKept(false); onChange(null); }}>
+        <Button ref={removeButton} type="button" variant="ghost" className={REMOVE} disabled={disabled}
+          aria-label={t("integrations.removeNamed", { label })} onClick={() => onChange(null)}>
           <Trash2 className="size-3.5" aria-hidden="true" />{t("integrations.remove")}
         </Button>
       )}

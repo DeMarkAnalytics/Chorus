@@ -41,7 +41,7 @@ function slackView({ values = {}, secrets = {}, env = {}, ...rest }: { values?: 
   };
 }
 
-let put: (body: { fields: Record<string, unknown> }) => Response;
+let put: (body: { fields: Record<string, unknown> }) => Response | Promise<Response>;
 function setup(view: unknown = slackView(), over: Record<string, () => Response> = {}) {
   authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (init?.method === "PUT") return put(JSON.parse(init.body as string));
@@ -131,7 +131,9 @@ describe("integrations settings page", () => {
   it("stages the removal of a stored token until Save, and Keep token or Discard cancels it", async () => {
     const user = setup(slackView({ secrets: { botToken: "xoxb-stored" } }));
     mount();
-    await user.click(await screen.findByRole("button", { name: "Remove Bot token" }));
+    const remove = await screen.findByRole("button", { name: "Remove Bot token" });
+    expect(document.body).toHaveFocus();
+    await user.click(remove);
     const staged = screen.getByLabelText("Bot token — will be removed");
     expect(staged).toHaveValue("Will be removed when you save");
     expect(staged).toHaveAccessibleDescription("The stored token is deleted when you save. Keep token or Discard cancels.");
@@ -156,8 +158,37 @@ describe("integrations settings page", () => {
     await user.click(save());
     await waitFor(() => expect(writes()).toEqual([{ botToken: null }]));
     await waitFor(() => expect(screen.getByLabelText("Bot token")).toHaveValue("Not set"));
+    expect(row("botToken").getByText("default")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove Bot token" })).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain("xoxb-stored");
+  });
+
+  it("hands focus back to Remove only once, and locks the staged field while saving", async () => {
+    const stored = { secrets: { botToken: "xoxb-stored" } };
+    const user = setup(slackView(stored));
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Remove Bot token" }));
+    await user.click(screen.getByRole("button", { name: "Keep Bot token" }));
+    expect(screen.getByRole("button", { name: "Remove Bot token" })).toHaveFocus();
+    // Later re-mounts of Remove must not pull focus onto it again.
+    await user.click(screen.getByRole("button", { name: "Replace Bot token" }));
+    await user.click(row("botToken").getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Remove Bot token" })).not.toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Replace Bot token" }));
+    await user.type(screen.getByLabelText("Bot token — replacing"), "xoxb-new");
+    put = () => ok(slackView(stored));
+    await user.click(save());
+    await waitFor(() => expect(writes()).toEqual([{ botToken: "xoxb-new" }]));
+    expect(await screen.findByRole("button", { name: "Remove Bot token" })).not.toHaveFocus();
+
+    let answer!: (response: Response) => void;
+    put = () => new Promise<Response>(resolve => { answer = resolve; });
+    await user.click(screen.getByRole("button", { name: "Remove Bot token" }));
+    await user.click(save());
+    expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Keep Bot token" })).toBeDisabled();
+    await act(async () => { answer(ok(slackView())); });
+    await waitFor(() => expect(screen.getByLabelText("Bot token")).toHaveValue("Not set"));
   });
 
   it("offers Remove only for a stored token", async () => {

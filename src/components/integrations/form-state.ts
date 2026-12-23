@@ -60,7 +60,7 @@ export function buildPatch(fields: FieldView[], drafts: Drafts): { patch: Record
     const draft = drafts[field.key];
     if (field.readOnly || draft === undefined) continue;
     if (draft === null) {
-      patch[field.key] = null;
+      if (field.type === "secret") patch[field.key] = null;
     } else if (field.type === "bool") {
       if (draft !== (field.value === true)) patch[field.key] = draft;
     } else if (field.type === "map") {
