@@ -1547,6 +1547,10 @@ describe("approveProposal", () => {
 // ====================================================================
 
 describe("rejectProposal", () => {
+  beforeEach(() => {
+    mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma));
+  });
+
   it("should transition proposal to draft status with review note", async () => {
     const updated = dbProposal({
       status: "draft",

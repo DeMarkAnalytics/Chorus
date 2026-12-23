@@ -1232,28 +1232,13 @@ export async function revokeProposal(
 }
 
 // Reject Proposal (reject -> draft, can be re-edited)
-// Preserve reviewedByUuid/reviewedAt/reviewNote as revision reference
 export async function rejectProposal(
   proposalUuid: string,
   reviewedByUuid: string,
-  reviewNote: string
-): Promise<ProposalResponse> {
-  const proposal = await prisma.proposal.update({
-    where: { uuid: proposalUuid, status: "pending" },
-    data: {
-      status: "draft",
-      reviewedByUuid,
-      reviewNote,
-      reviewedAt: new Date(),
-    },
-    include: {
-      project: { select: { uuid: true, name: true } },
-    },
-  }).catch(pendingProposalConflict);
-
-  eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "updated" });
-
-  return formatProposalResponse(proposal);
+  reviewNote: string,
+  actor?: AuthContext,
+) {
+  return endPendingProposal(proposalUuid, reviewedByUuid, reviewNote, "draft", actor, "rejected_to_draft");
 }
 
 // Closes the proposal's unfinished design tasks and returns their uuids. All other tasks are left alone.
@@ -1280,28 +1265,49 @@ function emitTasksUpdated(companyUuid: string, projectUuid: string, taskUuids: s
 export async function closeProposal(
   proposalUuid: string,
   closedByUuid: string,
-  reviewNote: string
-): Promise<ProposalResponse> {
-  const { proposal, closedTasks } = await prisma.$transaction(async (tx) => {
+  reviewNote: string,
+  actor?: AuthContext,
+  recordActivity = false,
+) {
+  return endPendingProposal(proposalUuid, closedByUuid, reviewNote, "closed", actor, recordActivity ? "closed" : undefined);
+}
+
+async function endPendingProposal(
+  proposalUuid: string,
+  reviewedByUuid: string,
+  reviewNote: string,
+  status: "closed" | "draft",
+  actor?: AuthContext,
+  activityAction?: "closed" | "rejected_to_draft",
+) {
+  const { proposal, closedTasks, activity } = await prisma.$transaction(async (tx) => {
     const proposal = await tx.proposal.update({
-      where: { uuid: proposalUuid, status: "pending" },
-      data: {
-        status: "closed",
-        reviewedByUuid: closedByUuid,
-        reviewNote,
-        reviewedAt: new Date(),
-      },
-      include: {
-        project: { select: { uuid: true, name: true } },
-      },
+      where: { uuid: proposalUuid, status: "pending", ...(actor && { companyUuid: actor.companyUuid }) },
+      data: { status, reviewedByUuid, reviewNote, reviewedAt: new Date() },
+      include: { project: { select: { uuid: true, name: true } } },
     }).catch(pendingProposalConflict);
-    return { proposal, closedTasks: await closeDesignTasksInTx(tx, proposal.companyUuid, proposalUuid) };
+
+    if (actor) await requireProjectAccess(actor, proposal.projectUuid, "editor", tx);
+    const closedTasks = status === "closed" ? await closeDesignTasksInTx(tx, proposal.companyUuid, proposalUuid) : [];
+    const activity = actor && activityAction && await createActivityInTx(tx, {
+      companyUuid: proposal.companyUuid,
+      projectUuid: proposal.projectUuid,
+      targetType: "proposal",
+      targetUuid: proposalUuid,
+      actorType: actor.type,
+      actorUuid: reviewedByUuid,
+      action: activityAction,
+      value: reviewNote ? { reviewNote } : undefined,
+    });
+
+    return { proposal, closedTasks, activity };
   });
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "updated" });
   emitTasksUpdated(proposal.companyUuid, proposal.projectUuid, closedTasks);
+  if (activity) activity.publish();
 
-  return formatProposalResponse(proposal);
+  return { ...await formatProposalResponse(proposal), project: proposal.project };
 }
 
 // Delete Proposal (only draft or closed)

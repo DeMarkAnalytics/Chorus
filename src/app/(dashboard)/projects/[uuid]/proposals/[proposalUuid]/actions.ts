@@ -132,21 +132,10 @@ export async function rejectProposalAction(proposalUuid: string, reviewNote?: st
       return { success: false, error: "Proposal is not pending review" };
     }
 
-    await rejectProposal(proposalUuid, auth.actorUuid, reviewNote || "");
+    const updated = await rejectProposal(proposalUuid, auth.actorUuid, reviewNote || "", auth);
 
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
-      targetType: "proposal",
-      targetUuid: proposalUuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "rejected_to_draft",
-      value: reviewNote ? { reviewNote } : undefined,
-    });
-
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals`);
 
     return { success: true };
   } catch (error) {
@@ -173,10 +162,10 @@ export async function closeProposalAction(proposalUuid: string, reviewNote: stri
       return { success: false, error: "Proposal is not pending review" };
     }
 
-    await closeProposal(proposalUuid, auth.actorUuid, reviewNote);
+    const updated = await closeProposal(proposalUuid, auth.actorUuid, reviewNote, auth);
 
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals`);
 
     return { success: true };
   } catch (error) {

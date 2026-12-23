@@ -4,6 +4,7 @@
 
 import { prisma, TransactionClient } from "@/lib/prisma";
 import { completionPatch, FINISHED_TASK_STATUSES } from "./task-completion";
+import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
@@ -46,6 +47,7 @@ export interface TaskCreateParams {
   isDesign?: boolean;  // Design task of a proposal; cannot change after creation
   acceptanceCriteria?: string | null;  // acceptance criteria
   proposalUuid?: string | null;
+  expectedProposalStatus?: string;
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks only; see assertValidTaskIdeaLink)
   createdByUuid: string;
 }
@@ -831,17 +833,17 @@ export async function assertValidTaskIdeaLink(
 // Call publish after the enclosing transaction commits.
 export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "$queryRaw">, params: TaskCreateParams) {
   assertValidDesignTaskLink(params);
-  if (params.isDesign) {
-    // Locked so a concurrent close or delete either closes this task or is seen here.
-    const [proposal] = await db.$queryRaw<{ status: string }[]>`SELECT "status" FROM "Proposal" WHERE "uuid" = ${params.proposalUuid} AND "companyUuid" = ${params.companyUuid} AND "projectUuid" = ${params.projectUuid} FOR UPDATE`;
-    if (!proposal) throw new ApiError("NOT_FOUND", "Proposal not found", 404);
-    if (proposal.status === "closed") throw new ApiError("BAD_REQUEST", DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE, 400);
-  }
   await assertValidTaskIdeaLink(params.companyUuid, {
     projectUuid: params.projectUuid,
     proposalUuid: params.proposalUuid,
     ideaUuid: params.ideaUuid,
   }, db);
+  if (params.proposalUuid) {
+    const proposal = await lockProposalForLinkedWrite(db, { ...params, proposalUuid: params.proposalUuid });
+    if (params.isDesign && proposal.status === "closed") {
+      throw new ApiError("BAD_REQUEST", DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE, 400);
+    }
+  }
   const task = await db.task.create({
     data: {
       companyUuid: params.companyUuid,
@@ -894,11 +896,28 @@ export async function createTaskInTx(db: Pick<typeof prisma, "task" | "idea" | "
 }
 
 export async function createTask(params: TaskCreateParams): Promise<TaskResponse> {
-  const { task, publish } = params.isDesign
+  const { task, publish } = params.proposalUuid
     ? await prisma.$transaction((tx) => createTaskInTx(tx, params))
     : await createTaskInTx(prisma, params);
   publish();
   return formatTaskResponse(task);
+}
+
+// Keep a proposal's batch and its required criteria together across moves and revocation.
+export async function createProposalTaskBatch(
+  inputs: (TaskCreateParams & { proposalUuid: string; acceptanceCriteriaItems: AcceptanceCriteriaItemInput[] })[],
+) {
+  const created = await prisma.$transaction(async (tx) => {
+    const batch: Awaited<ReturnType<typeof createTaskInTx>>[] = [];
+    for (const input of inputs) {
+      const row = await createTaskInTx(tx, input);
+      await createAcceptanceCriteria(row.task.uuid, input.acceptanceCriteriaItems, tx);
+      batch.push(row);
+    }
+    return batch;
+  });
+  for (const row of created) row.publish();
+  return created.map(({ task }) => ({ uuid: task.uuid, title: task.title }));
 }
 
 /**

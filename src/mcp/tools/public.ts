@@ -1421,11 +1421,13 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         }
       }
 
+      let expectedProposalStatus: string | undefined;
       if (proposalUuid) {
         const proposal = await proposalService.getProposalByUuid(auth.companyUuid, proposalUuid);
         if (!proposal || (hasDesignTask && proposal.projectUuid !== projectUuid)) {
           return { content: [{ type: "text", text: "Proposal not found" }], isError: true };
         }
+        expectedProposalStatus = proposal.status;
         if (hasDesignTask && proposal.status === "closed") {
           return { content: [{ type: "text", text: taskService.DESIGN_TASK_CLOSED_PROPOSAL_MESSAGE }], isError: true };
         }
@@ -1442,23 +1444,27 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         }
       }
 
-      const createdTasks = await Promise.all(
-        tasks.map(task =>
-          taskService.createTask({
-            companyUuid: auth.companyUuid,
-            projectUuid,
-            title: task.title,
-            description: task.description || null,
-            priority: task.priority,
-            storyPoints: task.storyPoints ?? null,
-            ...(task.isDeploy !== undefined && { isDeploy: task.isDeploy }),
-            ...(task.isDesign !== undefined && { isDesign: task.isDesign }),
-            proposalUuid: proposalUuid || null,
-            ideaUuid: ideaUuid || null,
-            createdByUuid: auth.actorUuid,
-          })
-        )
-      );
+      const taskInputs = tasks.map(task => ({
+        companyUuid: auth.companyUuid,
+        projectUuid,
+        title: task.title,
+        description: task.description || null,
+        priority: task.priority,
+        storyPoints: task.storyPoints ?? null,
+        ...(task.isDeploy !== undefined && { isDeploy: task.isDeploy }),
+        ...(task.isDesign !== undefined && { isDesign: task.isDesign }),
+        proposalUuid: proposalUuid || null,
+        ...(expectedProposalStatus !== undefined && { expectedProposalStatus }),
+        ideaUuid: ideaUuid || null,
+        createdByUuid: auth.actorUuid,
+      }));
+      const createdTasks = proposalUuid
+        ? await taskService.createProposalTaskBatch(taskInputs.map((params, i) => ({
+          ...params,
+          proposalUuid,
+          acceptanceCriteriaItems: normalizeAcceptanceCriteria(tasks[i].acceptanceCriteriaItems),
+        })))
+        : await Promise.all(taskInputs.map(params => taskService.createTask(params)));
 
       const draftToTaskUuidMap: Record<string, string> = {};
       for (let i = 0; i < tasks.length; i++) {
@@ -1498,12 +1504,12 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           }
         }
 
-        // AC presence was pre-validated above; normalize and persist via the service layer.
-        const acItems = normalizeAcceptanceCriteria(task.acceptanceCriteriaItems);
-        try {
-          await taskService.createAcceptanceCriteria(realUuid, acItems);
-        } catch (error) {
-          warnings.push(`Task "${task.title}": failed to create acceptance criteria: ${error instanceof Error ? error.message : "unknown error"}`);
+        if (!proposalUuid) {
+          try {
+            await taskService.createAcceptanceCriteria(realUuid, normalizeAcceptanceCriteria(task.acceptanceCriteriaItems));
+          } catch (error) {
+            warnings.push(`Task "${task.title}": failed to create acceptance criteria: ${error instanceof Error ? error.message : "unknown error"}`);
+          }
         }
 
         // Inline references (Thread C): attach AFTER the task row exists so

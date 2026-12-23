@@ -143,22 +143,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only close pending Proposals, current status: ${proposal.status}` }], isError: true };
       }
 
-      const updated = await proposalService.closeProposal(
-        proposalUuid,
-        auth.actorUuid,
-        reviewNote
-      );
-
-      await activityService.createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: proposal.projectUuid,
-        targetType: "proposal",
-        targetUuid: proposalUuid,
-        actorType: "agent",
-        actorUuid: auth.actorUuid,
-        action: "closed",
-        value: { reviewNote },
-      });
+      const updated = await proposalService.closeProposal(proposalUuid, auth.actorUuid, reviewNote, auth, true);
 
       return {
         content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status }) }],

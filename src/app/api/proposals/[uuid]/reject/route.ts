@@ -8,7 +8,6 @@ import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser, isAgent, hasPermission } from "@/lib/auth";
 import { getProposalByUuid, rejectProposal } from "@/services/proposal.service";
 import { requireEntityAccess } from "@/services/project-access.service";
-import { createActivity } from "@/services/activity.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -53,22 +52,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
       });
     }
 
-    const updated = await rejectProposal(
-      proposal.uuid,
-      auth.actorUuid,
-      body.reviewNote.trim()
-    );
-
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
-      targetType: "proposal",
-      targetUuid: proposal.uuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "rejected_to_draft",
-      value: { reviewNote: body.reviewNote.trim() },
-    });
+    const updated = await rejectProposal(proposal.uuid, auth.actorUuid, body.reviewNote.trim(), auth);
 
     return success(updated);
   }

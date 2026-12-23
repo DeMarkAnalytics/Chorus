@@ -14,7 +14,8 @@ import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { approveProposal, closeProposal, deleteProposal, rejectProposal, revokeProposal } from "@/services/proposal.service";
 import { moveIdea } from "@/services/idea.service";
-import { createTaskInTx } from "@/services/task.service";
+import { createDocument } from "@/services/document.service";
+import { createProposalTaskBatch, createTask, createTaskInTx } from "@/services/task.service";
 import { createWorld, mcpTools, type World } from "./design-database-kit";
 
 const url = process.env.RESEARCH_DATABASE_URL;
@@ -284,6 +285,66 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
       { projectUuid: targetProjectUuid, actorUuid: w.person.actorUuid },
     ]);
   });
+
+  it.each(["task", "report"])("refuses a %s waiting on a revocation", async (kind) => {
+    const w = await createWorld(db);
+    companies.push(w.companyUuid);
+    const proposalUuid = await w.newProposal([], { status: "approved" });
+    const linked = {
+      companyUuid: w.companyUuid, projectUuid: w.projectUuid, proposalUuid,
+      createdByUuid: w.person.actorUuid, expectedProposalStatus: "approved",
+    };
+    const revoked = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    state.db = db.$extends({ query: { proposal: { update: async ({ args, query }) => {
+      const result = await query(args);
+      revoked.resolve();
+      await resume.promise;
+      return result;
+    } } } });
+    const [, creation] = await whileWaiting(revoked.promise, resume.resolve,
+      revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid),
+      async () => kind === "task"
+        ? createTask({ ...linked, title: "Build" })
+        : createDocument({ ...linked, title: "Summary", type: "report" }));
+    expect(creation).toMatchObject({ error: { status: 409 } });
+    expect(await db.task.count({ where: { proposalUuid } })).toBe(0);
+    expect(await db.document.count({ where: { proposalUuid } })).toBe(0);
+  });
+
+  it("rolls back the linked task batch if a later task cannot be created", async () => {
+    const { w, ideaUuid, proposalUuid } = await pendingIdeaProposal();
+    const linked = {
+      companyUuid: w.companyUuid, projectUuid: w.projectUuid, proposalUuid,
+      createdByUuid: w.person.actorUuid, expectedProposalStatus: "pending",
+      acceptanceCriteriaItems: [{ description: "Task is complete" }],
+    };
+    await expect(createProposalTaskBatch([
+      { ...linked, title: "Valid task" },
+      { ...linked, title: "Invalid link", ideaUuid },
+    ])).rejects.toMatchObject({ status: 400 });
+    expect(await db.task.count({ where: { proposalUuid } })).toBe(0);
+  });
+
+  it.each([[rejectProposal, "draft", "rejected_to_draft"], [closeProposal, "closed", "closed"]] as const)(
+    "records a %s review in the locked destination project", async (end, status, action) => {
+      const { w, proposalUuid, move, targetProjectUuid } = await pendingIdeaProposal();
+      const movedProposal = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      state.db = db.$extends({ query: { proposal: { updateMany: async ({ args, query }) => {
+        const result = await query(args);
+        movedProposal.resolve();
+        await resume.promise;
+        return result;
+      } } } });
+      const [, ended] = await whileWaiting(movedProposal.promise, resume.resolve, move(),
+        () => end(proposalUuid, w.person.actorUuid, "review", w.person, true));
+      expect(ended).toMatchObject({ value: { status, project: { uuid: targetProjectUuid } } });
+      expect(await db.activity.findMany({ where: { targetUuid: proposalUuid, action } })).toMatchObject([
+        { projectUuid: targetProjectUuid, actorUuid: w.person.actorUuid },
+      ]);
+    },
+  );
 
   it("cleans up a task and document committed while revocation waits for the proposal", async () => {
     const w = await createWorld(db);
