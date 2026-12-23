@@ -16,7 +16,6 @@ const repo = (path) => fileURLToPath(new URL(`../../../${path}`, import.meta.url
 const run = promisify(execFile);
 const id = (n) => `00000000-0000-4000-8000-00000000000${n}`;
 const entry = (n, title, more) => ({
-  area: title.toLowerCase(),
   title,
   documentId: id(n),
   file: `${title.toLowerCase()}.fig`,
@@ -38,12 +37,11 @@ describe("design export", () => {
     listPath = join(folder, "documents.json");
   });
 
-  /** A server holding `revisions`, a revision ID per document ID. Counts what it is asked for. */
+  /** A server holding `revisions`, a revision ID per document ID. Records what is downloaded from it. */
   const server = (revisions) => {
-    const asked = { documents: [], downloads: [] };
+    const asked = { downloads: [] };
     const cloud = {
       getDocument: async (documentId) => {
-        asked.documents.push(documentId);
         if (!revisions[documentId]) throw new Error("Document not found");
         return { revisionId: revisions[documentId], document: { id: documentId } };
       },
@@ -56,7 +54,7 @@ describe("design export", () => {
   };
   const exportTo = async (list, { cloud, download }, today = "2027-01-05") => {
     await writeList(listPath, list);
-    return exportDocuments(cloud, list, folder, { download, today, onCopied: () => writeList(listPath, list) });
+    return exportDocuments(cloud, list, folder, { download, write: writeFile, today, onCopied: () => writeList(listPath, list) });
   };
 
   it("writes a .fig for each listed document and records its revision and date", async () => {
@@ -163,8 +161,7 @@ describe("design export", () => {
       await writeFile(token, "s3cret", { mode: 0o600 });
       const { code, output } = await command("--token-file", token);
       expect(code).toBe(1);
-      expect(output).toContain(`OpenPencil at ${address} can't be reached: `);
-      expect(output).toContain("No copy was changed.");
+      expect(output).toMatch(new RegExp(`^OpenPencil at ${address} can't be reached: .+\\nNo copy was changed\\.\\n$`));
       expect(output).not.toContain("s3cret");
       expect(await readList(listPath)).toEqual(list);
     });

@@ -85,6 +85,22 @@ describe.skipIf(skipWithoutOpenPencil)("upload", () => {
       return cloud.connect("https://design.example", path);
     };
 
+    it("tells a server that can't be reached from one that is not OpenPencil", async () => {
+      const path = join(root, "reach-token");
+      await writeFile(path, "s3cret", { mode: 0o600 });
+      const failing = async (answer) => {
+        vi.stubGlobal("fetch", answer);
+        return cloud.connect("https://design.example", path).catch((e) => e);
+      };
+      const down = await failing(async () => {
+        throw new TypeError("fetch failed", { cause: new Error("connect ECONNREFUSED") });
+      });
+      expect(down.message).toBe("OpenPencil at https://design.example can't be reached");
+      expect(down.cause.cause.cause.message).toBe("connect ECONNREFUSED");
+      const other = await failing(async () => new Response("Not Found", { status: 404 }));
+      expect(other.message).toBe("OpenPencil at https://design.example can't be used");
+    });
+
     it("refuses a server that names another host, which would get the token", async () => {
       await expect(connectTo("https://other.example/api")).rejects.toThrow(/API is at https:\/\/other\.example/);
       await expect(connectTo("https://design.example/api")).resolves.toBeDefined();

@@ -40,7 +40,7 @@ describe("design.pen archive", () => {
     expect(error.message).toMatch(/lives in OpenPencil now, and only a designer\s+agent edits it/);
     expect(error.message).toContain("docs/design/README.md says where the documents are and how to ask");
     expect(error.message).toMatch(/one case only: a merge from upstream Chorus changed design\.pen/);
-    expect(error.message).toContain("sha256sum design.pen > design.pen.sha256");
+    expect(error.message).toContain('follow "Upstream merges" in docs/design/README.md');
   });
 
   it("fails when the file or a readable record is missing", async () => {

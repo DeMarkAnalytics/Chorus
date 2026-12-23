@@ -223,8 +223,8 @@ The design of the Chorus UI lives in OpenPencil: one document per area, plus a s
 
 - **Only agents with the designer role edit designs.** If you build UI, you never edit a design, in OpenPencil or in `docs/design.pen`.
 - **BillW approves the design before the UI is built.** A UI change that is part of an idea gets a design task for the designer on its draft proposal. BillW approves the proposal together with the frames captured on it, and the UI is built from those approved images. The idea, proposal and develop skills hold the steps.
-- **A small correction outside a proposal** (a wrong label, color or spacing on a screen that exists) is a task for a designer agent, who changes the document, saves a named version in OpenPencil and links it in the task. Build it once BillW has verified that task.
-- **`docs/design.pen` is a read-only archive** of the old Pencil design. A test fails when it changes.
+- **A small correction outside a proposal** (a wrong label, color or spacing on a screen that exists) is a task for a designer agent. Build it once BillW has verified that task.
+- **`docs/design.pen` is a read-only archive** of the old Pencil design (pitfall 7).
 
 ## Common Pitfalls
 

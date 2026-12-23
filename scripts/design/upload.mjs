@@ -4,8 +4,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { connect, planUpload, reasons, uploadAll } from "./lib/cloud.mjs";
+import { connect, planUpload, uploadAll } from "./lib/cloud.mjs";
 import { KIT_AREA } from "./lib/pen.mjs";
+import { reasons } from "./lib/report.mjs";
 
 async function main() {
   const { values } = parseArgs({

@@ -130,8 +130,8 @@ node scripts/design/export.mjs --token-file <your-token-file>
   use a designer's token, another agent's, or the credentials Chorus itself uses to reach OpenPencil. The token never
   goes into the command line, a commit, a comment or the release notes. If you have no account that can open the
   design documents, ask a designer agent to run this step on the release branch and push the result.
-- **What it does:** writes `docs/design/<area>.fig` for each document in `docs/design/documents.json` whose saved
-  version is newer than the copy, skips the others, and records each new copy in `documents.json`.
+- **What it does:** copies each document in `docs/design/documents.json` whose design changed since its last copy to
+  `docs/design/<area>.fig`, and records the copy in `documents.json`. `scripts/design/README.md` has the details.
 - **Commit:** include `docs/design` in the version commit (Step 5).
 - **Release notes:** the export ends by printing a "Design copies" block that says when each copy was last updated.
   Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6.

@@ -21,17 +21,12 @@ export async function readToken(path) {
   return token;
 }
 
-/** The client reports that a connection failed, and only the cause says why, such as an unknown certificate. */
-export function reasons(error) {
-  const messages = [];
-  for (let e = error; e instanceof Error; e = e.cause) messages.push(e.message);
-  return [...new Set(messages.filter(Boolean))].join(": ");
-}
-
 export async function connect(server, tokenFile) {
   const accessToken = await readToken(tokenFile);
   const { apiURL } = await discoverCloud(server).catch((error) => {
-    throw new Error(`OpenPencil at ${server} can't be reached: ${reasons(error)}`);
+    // Only this reason is worth trying again later: the others are a wrong address or a version that doesn't fit.
+    const problem = error.reason === "unreachable" ? "can't be reached" : "can't be used";
+    throw new Error(`OpenPencil at ${server} ${problem}`, { cause: error });
   });
   if (new URL(apiURL).origin !== new URL(server).origin)
     throw new Error(`${server} says its API is at ${apiURL}. Pass that address to --server if you trust it with the token`);

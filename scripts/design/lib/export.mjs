@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -33,24 +33,24 @@ export async function readList(path) {
   return list;
 }
 
-export const writeList = (path, list) => writeFile(path, `${JSON.stringify(list, null, 2)}\n`);
+export const writeList = (path, list, write = writeFile) => write(path, `${JSON.stringify(list, null, 2)}\n`);
 
 /**
  * Copies every listed document whose saved version is not the one already copied. `download` turns what
- * the server says about a document into the bytes of its .fig. `onCopied` runs after each new copy, so
- * a run that stops halfway has recorded what it wrote.
+ * the server says about a document into the bytes of its .fig, and `write` puts them in a file. `onCopied`
+ * runs after each new copy, so a run that stops halfway has recorded what it wrote.
  */
-export async function exportDocuments(cloud, list, folder, { download, today, onCopied }) {
+export async function exportDocuments(cloud, list, folder, { download, write, onCopied, today = new Date().toISOString().slice(0, 10) }) {
   const results = [];
   for (const entry of list.documents) {
     const path = join(folder, entry.file);
-    const copied = await copy(cloud, entry, path, download).catch((error) => {
+    const copied = await copy(cloud, entry, path, { download, write }).catch((error) => {
       throw new Error(`${entry.title} was not copied`, { cause: error });
     });
     if (copied) {
       entry.revisionId = copied;
       entry.copiedAt = today;
-      await onCopied(entry);
+      await onCopied();
     }
     results.push({ title: entry.title, file: entry.file, copied: Boolean(copied) });
   }
@@ -58,23 +58,17 @@ export async function exportDocuments(cloud, list, folder, { download, today, on
 }
 
 /** The revision now in `path`, or null when the copy there already holds the saved version. */
-async function copy(cloud, entry, path, download) {
+async function copy(cloud, entry, path, { download, write }) {
   const saved = await cloud.getDocument(entry.documentId);
   if (saved.revisionId === entry.revisionId && existsSync(path)) return null;
-  const bytes = await download(saved);
-  // Not straight onto the old copy: a write that stops halfway would leave neither.
-  await writeFile(`${path}.part`, bytes);
-  await rename(`${path}.part`, path);
+  await write(path, await download(saved));
   return saved.revisionId;
 }
 
 /** What the release notes say about the copies. */
 export function releaseNotes(list, folder) {
-  if (list.documents.length === 0) return "";
   const lines = list.documents.map((d) =>
     d.copiedAt ? `- ${d.title} (\`${d.file}\`): last updated ${d.copiedAt}` : `- ${d.title}: no copy yet`,
   );
   return `### Design copies\n\nBackups of the OpenPencil design documents, in \`${folder}/\`.\n\n${lines.join("\n")}\n`;
 }
-
-export const today = () => new Date().toISOString().slice(0, 10);

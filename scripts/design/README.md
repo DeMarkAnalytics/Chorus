@@ -68,19 +68,16 @@ changed there since**.
 node scripts/design/export.mjs --token-file <file>
 ```
 
-Copies each document listed in `docs/design/documents.json` into `docs/design/` as a `.fig` file, as the release steps
-ask (`.claude/skills/release/SKILL.md`). A document whose saved version is the one already copied is skipped. After each
-copy it records the revision and the day in `documents.json`, so a run that stops halfway can be run again. It ends by
-printing what to put in the release notes; `--notes` prints only that, without asking the server.
+Copies each document listed in `docs/design/documents.json` into that folder as a `.fig` file. The release steps say
+when to run it and whose token to use (`.claude/skills/release/SKILL.md`, step 4.1).
 
-The token is a personal access token with read access, in a private file as for the upload. If OpenPencil can't be
-reached, the export says so, changes nothing and exits with an error.
+- A document whose saved version is the one already copied is skipped.
+- Each new copy is recorded in the list, with its revision and the day, as soon as it is written. A run that stops
+  halfway can be run again.
+- It ends by printing what to put in the release notes. `--notes` prints only that, without asking the server.
+- `--list <file>` reads another list and writes beside it, for a rehearsal against another server.
 
-| Option | Default | |
-|---|---|---|
-| `--list` | `docs/design/documents.json` | The documents to copy. |
-| `--out` | the folder of the list | Where the `.fig` files go. |
-| `--server` | `server` in the list | Another OpenPencil server, for a rehearsal. |
+The token file is as for the upload; read access is enough.
 
 ## Archive check
 
