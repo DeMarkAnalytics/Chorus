@@ -1,32 +1,26 @@
 // src/app/(dashboard)/projects/[uuid]/tasks/tasks-page-content.tsx
-// Server Component — shared by both /tasks and /tasks/[taskUuid] pages
+// Server Component — task page header and views
 
 import { getTranslations } from "next-intl/server";
 import { Clock } from "lucide-react";
 import { listBoardTasks, listTasks } from "@/services/task.service";
-import { requireProjectPageAccess, requireEntityInProject } from "../access-guard";
+import { requireProjectPageAccess } from "../access-guard";
 import { TaskViewToggle } from "./task-view-toggle";
 import { buildTaskScopeQuery, parseTaskScopeFilter, toBoardScope } from "./task-scope-filter";
 
 interface TasksPageContentProps {
   projectUuid: string;
   searchParams: Record<string, string | string[] | undefined>;
-  initialSelectedTaskUuid?: string;
 }
 
 export async function TasksPageContent({
   projectUuid,
   searchParams,
-  initialSelectedTaskUuid,
 }: TasksPageContentProps) {
   const t = await getTranslations();
 
   // Access gate: unauthenticated → /login, no project access → 404
   const { auth } = await requireProjectPageAccess(projectUuid);
-  // A deep-linked task must belong to this project and be visible to the caller
-  if (initialSelectedTaskUuid) {
-    await requireEntityInProject(auth, "task", initialSelectedTaskUuid, projectUuid);
-  }
 
   const scope = toBoardScope(parseTaskScopeFilter({
     get(name) {
@@ -71,7 +65,6 @@ export async function TasksPageContent({
         initialBoard={initialBoard}
         initialScopeKey={buildTaskScopeQuery(scope?.proposalUuids ?? [], scope?.ideaUuid)}
         currentUserUuid={auth.actorUuid}
-        initialSelectedTaskUuid={initialSelectedTaskUuid}
       />
     </div>
   );
