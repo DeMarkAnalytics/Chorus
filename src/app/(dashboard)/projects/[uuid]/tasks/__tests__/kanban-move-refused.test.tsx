@@ -225,7 +225,7 @@ describe("KanbanBoard — scoped Done window", () => {
       .mockReturnValueOnce(new Promise((resolve) => { finishMount = resolve; }))
       .mockResolvedValueOnce({ success: false });
     mocks.fetchWorkerCounts.mockReturnValueOnce(new Promise((resolve) => { finishBadges = resolve; }));
-    render(<KanbanBoard
+    render(<React.StrictMode><KanbanBoard
       projectUuid="p"
       initialBoard={{ tasks: [task], hiddenDoneCount: 2, doneVisibleDays: 7 }}
       refreshOnMount
@@ -233,8 +233,9 @@ describe("KanbanBoard — scoped Done window", () => {
       openQuestionTasks={new Set()}
       onTaskSelect={vi.fn()}
       onPanelClose={vi.fn()}
-    />);
+    /></React.StrictMode>);
     expect(mocks.fetchBoard).toHaveBeenCalledOnce();
+    expect(mocks.fetchWorkerCounts).toHaveBeenCalledOnce();
     expect(mocks.fetchWorkerCounts).toHaveBeenCalledWith("p", [task.uuid]);
     expect(mocks.fetchWorkerCounts.mock.invocationCallOrder[0]).toBeLessThan(mocks.fetchBoard.mock.invocationCallOrder[0]);
     await act(async () => { await mocks.refetch?.(); });
@@ -243,6 +244,30 @@ describe("KanbanBoard — scoped Done window", () => {
     await act(async () => { finishMount({ success: false }); });
     expect(screen.getByText(task.title)).toBeTruthy();
     expect(screen.getByText("2 older hidden")).toBeTruthy();
+    expect(screen.getByText("sessions.workerCount")).toBeTruthy();
+  });
+
+  it("retains an overlapping card's badge when a new scope's badge read fails", async () => {
+    const overlapping = { ...task, proposalUuid: "new" };
+    const props = {
+      projectUuid: "p",
+      initialBoard: { tasks: [overlapping], hiddenDoneCount: 0, doneVisibleDays: 7 },
+      currentUserUuid: "u",
+      openQuestionTasks: new Set<string>(),
+      onTaskSelect: vi.fn(),
+      onPanelClose: vi.fn(),
+    };
+    mocks.fetchWorkerCounts
+      .mockResolvedValueOnce({ success: true, data: { [task.uuid]: 1 } })
+      .mockResolvedValueOnce({ success: false });
+    mocks.fetchBoard.mockResolvedValue({ success: true, data: props.initialBoard });
+    const { rerender } = render(<KanbanBoard {...props} />);
+    expect(await screen.findByText("sessions.workerCount")).toBeTruthy();
+
+    await act(async () => {
+      rerender(<KanbanBoard {...props} scope={{ proposalUuids: ["new"], ideaUuid: null }} />);
+    });
+    expect(mocks.fetchWorkerCounts).toHaveBeenCalledTimes(2);
     expect(screen.getByText("sessions.workerCount")).toBeTruthy();
   });
 
@@ -328,7 +353,34 @@ describe("KanbanBoard — scoped Done window", () => {
     expect(screen.getByRole("complementary")).toBe(panel);
   });
 
-  it("does not open a move dialog for a refusal from the previous scope", async () => {
+  it("does not restore an older list copy when the last known task is outside the new scope", async () => {
+    const recent = { ...task, title: "Fresh title", proposalUuid: "old" };
+    const props = {
+      projectUuid: "p",
+      initialBoard: { tasks: [recent], hiddenDoneCount: 0, doneVisibleDays: 7 },
+      currentUserUuid: "u",
+      openQuestionTasks: new Set<string>(),
+      selectedTaskUuid: recent.uuid,
+      selectedListTask: { ...recent, title: "Stale title", proposalUuid: "new" },
+      onTaskSelect: vi.fn(),
+      onPanelClose: vi.fn(),
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+    mocks.fetchBoard.mockResolvedValue({ success: false });
+    const { rerender } = render(<KanbanBoard {...props} />);
+    expect(screen.getByRole("complementary").textContent).toBe(recent.title);
+
+    await act(async () => {
+      rerender(<KanbanBoard {...props} scope={{ proposalUuids: ["new"], ideaUuid: null }} />);
+    });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(screen.queryByText("Stale title")).toBeNull();
+  });
+
+  it.each([
+    { refusal: { gateBlocked: true, unresolvedCriteria: [] }, toast: undefined },
+    { refusal: { error: "An open question blocks the move", openRoundNumber: 2 }, toast: "questions.submitBlocked" },
+  ])("handles a late refusal after the filter changes: $refusal", async ({ refusal, toast }) => {
     const props = {
       projectUuid: "p",
       initialBoard: { tasks: [task], hiddenDoneCount: 0, doneVisibleDays: 7 },
@@ -351,10 +403,15 @@ describe("KanbanBoard — scoped Done window", () => {
     });
     await act(async () => { rerender(<KanbanBoard {...props} scope={{ proposalUuids: ["new"], ideaUuid: null }} />); });
     await act(async () => {
-      finishMove({ success: false, gateBlocked: true, unresolvedCriteria: [] });
+      finishMove({ success: false, ...refusal });
       await moveCompletion;
     });
     expect(screen.queryByRole("dialog")).toBeNull();
+    if (toast) {
+      expect(mocks.toastError).toHaveBeenCalledWith(toast);
+    } else {
+      expect(mocks.toastError).not.toHaveBeenCalled();
+    }
   });
 
 });
