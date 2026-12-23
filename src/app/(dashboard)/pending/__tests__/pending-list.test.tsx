@@ -298,6 +298,23 @@ describe("PendingList (en)", () => {
     fireEvent.click(within(dialog).getByTestId("pending-dialog-confirm"));
     await waitFor(() => expect(actions.reopenTaskFromPending).toHaveBeenCalledWith("t1", taskItem.version, "Fix lint"));
   });
+
+  it("lists the blockers of a refused reopen and keeps the note", async () => {
+    actions.getTaskAcceptanceScopeAction.mockResolvedValue({ success: true, data: { total: 0, passed: 0, requiredUnmet: 0 } });
+    actions.reopenTaskFromPending.mockResolvedValue({
+      success: false, error: "Dependencies not resolved",
+      blockers: [{ hidden: true }, { uuid: "b1", title: "Visible blocker", status: "open", assignee: null, sessionCheckin: null }],
+    });
+    renderList([taskItem]);
+    fireEvent.click(screen.getByTestId("pending-action-reopen_task"));
+    const dialog = await screen.findByTestId("pending-action-dialog");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Fix lint" } });
+    fireEvent.click(within(dialog).getByTestId("pending-dialog-confirm"));
+    expect(await within(dialog).findByRole("alert")).toHaveProperty("textContent", en.tasks.dependencyBlocked);
+    expect(within(dialog).getByText("Visible blocker")).toBeTruthy();
+    expect(within(dialog).getByText(en.tasks.hiddenLinkedTask)).toBeTruthy();
+    expect(within(dialog).getByRole("textbox")).toHaveProperty("value", "Fix lint");
+  });
 });
 
 describe("filterPendingItems", () => {

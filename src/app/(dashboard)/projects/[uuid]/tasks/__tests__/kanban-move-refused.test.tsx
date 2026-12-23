@@ -7,6 +7,7 @@ import type { DropResult } from "@hello-pangea/dnd";
 
 const mocks = vi.hoisted(() => ({
   move: vi.fn(),
+  force: vi.fn(),
   fetchBoard: vi.fn(),
   fetchWorkerCounts: vi.fn<() => Promise<{ success: boolean; data?: Record<string, number> }>>(async () => ({ success: false })),
   refetch: null as null | (() => Promise<void>),
@@ -44,7 +45,7 @@ vi.mock("@/components/ui/presence-indicator", () => ({
 vi.mock("@/contexts/project-access-context", () => ({ useCanEditProject: () => true }));
 vi.mock("../actions", () => ({
   moveTaskToColumnAction: mocks.move,
-  forceMoveTaskToColumnAction: vi.fn(),
+  forceMoveTaskToColumnAction: mocks.force,
   fetchBoardTasksAction: mocks.fetchBoard,
 }));
 vi.mock("../session-actions", () => ({ getBoardWorkerCountsAction: mocks.fetchWorkerCounts }));
@@ -107,6 +108,17 @@ describe("KanbanBoard — refused move", () => {
     expect(dialog.getByText("Visible blocker")).toBeTruthy();
     expect(dialog.getAllByText(/^status\./)).toHaveLength(1);
     expect(dialog.getByText("tasks.forceMove")).toBeTruthy();
+  });
+
+  it("forces the blocked move and refetches the board", async () => {
+    mocks.move.mockResolvedValue({ success: false, error: "Dependencies not resolved", blocked: true, blockers: [HIDDEN_TASK_LINK] });
+    mocks.force.mockResolvedValue({ success: true });
+    mocks.fetchBoard.mockResolvedValue({ success: true, data: { tasks: [], hiddenDoneCount: 0, doneVisibleDays: 7 } });
+    await drag("todo");
+    await act(async () => { screen.getByText("tasks.forceMove").click(); });
+    expect(mocks.force).toHaveBeenCalledExactlyOnceWith("t1", "in_progress");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.fetchBoard).toHaveBeenCalled();
   });
 
   it("does not mark a card as blocked by a link without a status", async () => {

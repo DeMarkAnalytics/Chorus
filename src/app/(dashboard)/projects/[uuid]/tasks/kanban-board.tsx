@@ -10,7 +10,7 @@ import {
   DropResult,
 } from "@hello-pangea/dnd";
 import { PresenceIndicator } from "@/components/ui/presence-indicator";
-import { Lock, TriangleAlert, Monitor } from "lucide-react";
+import { Lock, TriangleAlert } from "lucide-react";
 import { AssigneeInstanceLine } from "@/components/agent-presence";
 import { AgentAvatar } from "@/components/ui/agent-avatar";
 import { UserIdentityAvatar as UserAvatar } from "@/components/user-identity-avatar";
@@ -28,15 +28,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { moveTaskToColumnAction, forceMoveTaskToColumnAction, fetchBoardTasksAction } from "./actions";
+import { moveTaskToColumnAction, fetchBoardTasksAction } from "./actions";
 import { clientLogger } from "@/lib/logger-client";
 import { TaskDetailPanel } from "./task-detail-panel";
 import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
-import type { BlockerInfo, BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
-import { isHiddenTaskLink, visibleUnresolvedLinks, type HiddenTaskLink } from "@/lib/task-links";
-import { HiddenTaskLine } from "./hidden-task-line";
+import type { BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
+import { visibleUnresolvedLinks } from "@/lib/task-links";
+import { DependencyBlockedDialog, type BlockedStart } from "./dependency-blocked-dialog";
+import { taskStatusI18nKeys } from "./blocker-list";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
 import { readProjectTask } from "./read-project-task";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
@@ -94,24 +95,6 @@ const statusColors: Record<string, string> = {
   closed: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-[#9A9A9A]",
 };
 
-// Status to i18n key mapping
-const statusI18nKeys: Record<string, string> = {
-  open: "open",
-  assigned: "assigned",
-  in_progress: "inProgress",
-  to_verify: "toVerify",
-  done: "done",
-  closed: "closed",
-};
-
-// Blocker status badge colors
-const blockerStatusColors: Record<string, string> = {
-  in_progress: "bg-[#FFF3E0] dark:bg-[#3a2a12] text-[#E65100] dark:text-[#F0A050]",
-  assigned: "bg-[#E8F5E9] dark:bg-[#14281a] text-[#2E7D32] dark:text-[#5FD07E]",
-  open: "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground",
-  to_verify: "bg-[#E3F2FD] dark:bg-[#13253a] text-[#1565C0] dark:text-[#5AA9F0]",
-};
-
 // Kanban column configuration
 const columnConfigs = [
   { id: "todo", labelKey: "todo", statuses: ["open", "assigned"] },
@@ -143,12 +126,9 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
   }>();
   const workerCounts = workerSnapshot?.projectUuid === projectUuid
     ? workerSnapshot.counts : {};
-  const [forceDialogOpen, setForceDialogOpen] = useState(false);
-  const [forceDialogTask, setForceDialogTask] = useState<Task | null>(null);
-  const [forceDialogBlockers, setForceDialogBlockers] = useState<(BlockerInfo | HiddenTaskLink)[]>([]);
+  const [blockedMove, setBlockedMove] = useState<BlockedStart | null>(null);
   const [gateDialogOpen, setGateDialogOpen] = useState(false);
   const [gateDialogCriteria, setGateDialogCriteria] = useState<Array<{ uuid: string; description: string; required: boolean; status: string; evidence: string | null }>>([]);
-  const [forceMoving, setForceMoving] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
   // Discard superseded responses when a task event or scope change starts a newer read.
@@ -210,7 +190,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }
     if (currentRefetch.current !== refetchTasks) {
       currentRefetch.current = refetchTasks;
-      setForceDialogOpen(false);
+      setBlockedMove(null);
       setGateDialogOpen(false);
       refetchTasks();
     }
@@ -347,10 +327,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       // Check if blocked by dependencies
       if ("blocked" in result2 && result2.blocked && "blockers" in result2) {
         if (!canShowMoveDialog) return;
-        // Show force move dialog
-        setForceDialogTask(task);
-        setForceDialogBlockers(result2.blockers);
-        setForceDialogOpen(true);
+        setBlockedMove({ taskUuid, blockers: result2.blockers });
         return;
       }
 
@@ -367,33 +344,6 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       // Refetch tasks to get the latest data (local update, no full-page refresh)
       currentRefetch.current?.();
     }
-  };
-
-  const handleForceMove = async () => {
-    if (!forceDialogTask) return;
-    setForceMoving(true);
-    try {
-      const result = await forceMoveTaskToColumnAction(
-        forceDialogTask.uuid,
-        "in_progress"
-      );
-      if (result.success) {
-        setForceDialogOpen(false);
-        setForceDialogTask(null);
-        setForceDialogBlockers([]);
-        currentRefetch.current?.();
-      } else {
-        clientLogger.error("Failed to force move task:", result.error);
-      }
-    } finally {
-      setForceMoving(false);
-    }
-  };
-
-  const handleForceMoveCancel = () => {
-    setForceDialogOpen(false);
-    setForceDialogTask(null);
-    setForceDialogBlockers([]);
   };
 
   const scopeLoadFailed = failedScopeKey === scopeKey;
@@ -516,7 +466,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
                                       statusColors[task.status] || ""
                                     }
                                   >
-                                    {t(`status.${statusI18nKeys[task.status] || task.status}`)}
+                                    {t(`status.${taskStatusI18nKeys[task.status] || task.status}`)}
                                   </Badge>
                                   <div className="flex items-center gap-1.5">
                                     {task.storyPoints && (
@@ -655,80 +605,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
       />
     )}
 
-    {/* Force Move Dialog */}
-    <Dialog open={loadedScopeKey === scopeKey && forceDialogOpen} onOpenChange={(open) => { if (!open) handleForceMoveCancel(); }}>
-      <DialogContent className="max-w-md rounded-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <TriangleAlert className="h-5 w-5 text-[#E65100] dark:text-[#F0A050]" />
-            {t("tasks.dependencyBlocked")}
-          </DialogTitle>
-          <DialogDescription>
-            {t("tasks.dependencyBlockedDescription")}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="rounded-lg bg-background p-3">
-          <p className="mb-2 text-xs font-medium text-muted-foreground">
-            {t("tasks.blockerList")}
-          </p>
-          <div className="space-y-2">
-            {forceDialogBlockers.map((blocker, index) => isHiddenTaskLink(blocker) ? (
-              <HiddenTaskLine key={`hidden-${index}`} className="border border-border bg-card" />
-            ) : (
-              <div
-                key={blocker.uuid}
-                className="flex items-center justify-between rounded-lg border border-border bg-card p-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {blocker.title}
-                  </p>
-                  <div className="mt-1 flex items-center gap-2">
-                    {blocker.assignee && (
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        {isAgentAssignee(blocker.assignee) && (
-                          <AgentAvatar
-                            name={blocker.assignee.name}
-                            size={16}
-                            className="shrink-0 rounded-full"
-                          />
-                        )}
-                        {blocker.assignee.name}
-                      </span>
-                    )}
-                    {blocker.sessionCheckin && (
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Monitor className="h-3 w-3" />
-                        {blocker.sessionCheckin.sessionName}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <Badge
-                  className={`shrink-0 ${blockerStatusColors[blocker.status] || "bg-[#F5F5F5] dark:bg-[#1e1e20] text-muted-foreground"}`}
-                >
-                  {t(`status.${statusI18nKeys[blocker.status] || blocker.status}`)}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={handleForceMoveCancel}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            className="bg-[#E65100] hover:bg-[#BF4400] text-white"
-            onClick={handleForceMove}
-            disabled={forceMoving}
-          >
-            {forceMoving ? t("common.processing") : t("tasks.forceMove")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <DependencyBlockedDialog
+      blocked={loadedScopeKey === scopeKey ? blockedMove : null}
+      onClose={() => setBlockedMove(null)}
+      onForced={() => { currentRefetch.current?.(); }}
+    />
 
     {/* Acceptance Criteria Gate Dialog */}
     <Dialog open={loadedScopeKey === scopeKey && gateDialogOpen} onOpenChange={setGateDialogOpen}>
