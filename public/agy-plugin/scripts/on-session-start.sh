@@ -100,6 +100,7 @@ When you finish and send your summary, you MUST end it with:
 Next steps for main agent:
 1. REVIEW — spawn the chorus-task-reviewer subagent (invoke_subagent TypeName \"chorus-task-reviewer\"), then read its VERDICT comment
 2. ACT ON VERDICT: PASS/PASS WITH NOTES → mark AC passed + verify task. FAIL → reopen task and fix BLOCKERs.
+   For a design task (isDesign) whose proposal is not approved yet, do NOT verify after a PASS: check the design against the task, then wait for the proposal's approval.
 3. If you do not have the task:admin permission, stop and ask the user to review and verify this task
 \`\`\`
 This ensures the main agent knows to run review and verification.

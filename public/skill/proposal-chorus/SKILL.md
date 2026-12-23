@@ -209,6 +209,8 @@ This applies when `chorus_get_project` returns `requireDesign: true` and an inpu
    | <screen> | <state> | <frame name> | |
    | <screen> | <state> | not drawn | <why it was left out> |
 
+   If the app has only one theme, say so under the table.
+
 5. **Add the copy task.** It is a normal task draft (`chorus_pm_add_task_draft` with `kind: "other"`, not a design task) for the designer: after approval, copy the approved frames from the draft file into the official design. Its description tells the designer to compare the draft with the current official screen first, and to ask a person when that screen has changed since the draft was started. Build tasks do not depend on it, because they follow the approved images.
 6. **Validate and submit** (Step 5). The design check adds these issues:
    - `E-UI-MARK`: an input idea has no mark. Set `includesUi` on the idea.

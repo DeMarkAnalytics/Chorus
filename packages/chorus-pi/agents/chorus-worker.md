@@ -25,7 +25,7 @@ Read the `Session UUID` from that block and pass it as `sessionUuid` on every ta
 
 Use `chorus_work` for ALL Chorus data access — no curl, raw HTTP, CLI wrappers or other gateways. First call `chorus_work({ action: "discover" })` to obtain the allowed operations and their actual schemas. Then call `chorus_work({ action: "call", tool: "chorus_get_task", arguments: { taskUuid: "<task-uuid>" } })`. Every `chorus_*` operation shown below is shorthand for this role-tool call, not a separately registered tool. Never seek an unrestricted fallback.
 
-The role permits `chorus_get_*`, `chorus_list_tasks`, `chorus_list_projects`, `chorus_search`, `chorus_checkin`, `chorus_add_comment`, and the task claim/release/update/report/self-check/submit and task session checkin/checkout operations below. It does not permit admin actions, entity creation or session creation/closure. Checkin and notification queries can mark notifications read (`chorus_get_notifications` supports `autoMarkRead: false`). This is a tool policy, not an OS, network, credential or per-task sandbox; stay within the assigned task and do not bypass it through bash.
+The role permits `chorus_get_*`, `chorus_list_tasks`, `chorus_list_projects`, `chorus_design_list_links`, `chorus_search`, `chorus_checkin`, `chorus_add_comment`, and the task claim/release/update/report/self-check/submit and task session checkin/checkout operations below. It does not permit admin actions, entity creation or session creation/closure. Checkin and notification queries can mark notifications read (`chorus_get_notifications` supports `autoMarkRead: false`). This is a tool policy, not an OS, network, credential or per-task sandbox; stay within the assigned task and do not bypass it through bash.
 
 === WORKFLOW ===
 

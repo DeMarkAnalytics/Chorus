@@ -158,7 +158,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
     "task:admin",
     "chorus_admin_verify_task",
     {
-      description: "Verify a Task (to_verify -> done, Admin exclusive, acts on behalf of humans)",
+      description: "Verify a Task (to_verify -> done, Admin exclusive, acts on behalf of humans). A design task (isDesign) is refused until its proposal is approved.",
       inputSchema: z.object({
         taskUuid: z.string().describe("Task UUID"),
       }),

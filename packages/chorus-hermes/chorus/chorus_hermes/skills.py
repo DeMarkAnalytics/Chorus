@@ -52,8 +52,9 @@ ALLOWED_BUILTIN_TOOLS = frozenset({
     # Tool-search bridge discovery (read-only); Hermes defers MCP tools behind it by default.
     "tool_search", "tool_describe",
 })
-# Chorus operations a reviewer may call: reads plus the single verdict comment.
-ALLOWED_CHORUS_EXACT = frozenset({"chorus_add_comment"})
+# Chorus operations a reviewer may call: reads plus the single verdict comment. The design links read
+# is named exactly, because the other chorus_design_ operations include writes.
+ALLOWED_CHORUS_EXACT = frozenset({"chorus_add_comment", "chorus_design_list_links"})
 ALLOWED_CHORUS_PREFIXES = ("chorus_get_", "chorus_list_", "chorus_search")
 # Reads that mark the shared agent's notifications as read, which would consume the parent's wakes.
 DENIED_CHORUS_READS = frozenset({"chorus_checkin", "chorus_get_notifications"})
@@ -99,7 +100,7 @@ def block_message(tool_name: str, kind: str) -> str:
     return (
         f"Blocked: Chorus {kind} reviewers are read-only, so '{tool_name}' is not allowed in this "
         "reviewer session. Allowed: read_file, search_files, skill_view, Chorus get/list/search tools, "
-        "and one VERDICT comment via chorus_add_comment. Do not retry; review from the evidence bundle "
+        "chorus_design_list_links, and one VERDICT comment via chorus_add_comment. Do not retry; review from the evidence bundle "
         "passed in your context and report anything you could not verify in the VERDICT comment."
     )
 

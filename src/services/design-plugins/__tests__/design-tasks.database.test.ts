@@ -13,6 +13,7 @@ vi.mock("@/services/notification.service", async (original) => ({
   ...await original<typeof import("@/services/notification.service")>(), createBatch: state.createBatch,
 }));
 
+import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDesignTools } from "@/mcp/tools/design";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
@@ -93,7 +94,7 @@ describe("design tasks and role presets", () => {
       const ended = ["closed", "deleted"].includes(proposalState);
       if (ended) await expect(setStatus(design, "in_progress")).rejects.toThrow("stays finished");
       for (const status of STATUSES) {
-        await (ended ? db.task.update({ where: { uuid: design }, data: { status } }) : setStatus(design, status));
+        await (ended || status === "done" ? db.task.update({ where: { uuid: design }, data: { status } }) : setStatus(design, status));
         expect((await task(design)).status).toBe(status);
         expect(await ideaState(idea)).toEqual(expected);
         if (status === "to_verify") expect(await handoff(idea, design)).not.toContain("whole-Idea code review");
@@ -248,6 +249,42 @@ describe("design tasks and role presets", () => {
       const target = await w.newProject("target");
       await moveIdea(w.companyUuid, idea, target, w.person.actorUuid);
       expect(await task(design)).toEqual({ status: "open", proposalUuid: proposal, projectUuid: target, isDesign: true });
+    });
+  });
+
+  describe("verifying", () => {
+    const REFUSED = "only once its proposal is approved";
+    const verify = async (taskUuid: string) => {
+      const agent = await adminAgent(w);
+      return mcpTools((server) => registerAdminTools(server, agent)).call("chorus_admin_verify_task", { taskUuid });
+    };
+
+    it("waits for the approval, for an agent and for a person", async () => {
+      const proposal = await w.newProposal([await w.newIdea()]);
+      const design = await newTask(proposal);
+      await setStatus(design, "to_verify");
+      const refused = async () => {
+        await expect(verify(design)).rejects.toThrow(REFUSED);
+        await expect(setStatus(design, "done")).rejects.toThrow(REFUSED);
+        expect((await task(design)).status).toBe("to_verify");
+        expect(await db.activity.count({ where: { targetUuid: design, action: "verified" } })).toBe(0);
+      };
+      await refused(); // draft
+      await submitProposal(proposal, w.companyUuid, actor());
+      await refused(); // pending
+      await approveProposal(proposal, w.companyUuid, w.person.actorUuid);
+      expect((await verify(design)).isError).toBe(false);
+      expect((await task(design)).status).toBe("done");
+    });
+
+    it("refuses one without a proposal, and leaves every other task alone", async () => {
+      const proposal = await w.newProposal([await w.newIdea()]);
+      const [orphan, build] = [await newTask(proposal), await newTask(proposal, { isDesign: false })];
+      await db.task.update({ where: { uuid: orphan }, data: { status: "to_verify", proposalUuid: null } });
+      await expect(setStatus(orphan, "done")).rejects.toThrow(REFUSED);
+      await setStatus(build, "to_verify");
+      expect((await verify(build)).isError).toBe(false);
+      expect((await task(build)).status).toBe("done");
     });
   });
 

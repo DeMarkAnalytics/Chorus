@@ -20,7 +20,7 @@ class FakeClient:
         self.owner.calls.append((name, args, self.timeout))
         if self.owner.fail:
             raise McpError("Chorus MCP request failed: ConnectError")
-        return self.owner.reply
+        return self.owner.reply(name) if callable(self.owner.reply) else self.owner.reply
 
 
 class Backend:
@@ -254,6 +254,28 @@ def test_submit_for_verify_uuid_from_args_fallback():
     out = hooks.transform_tool_result(tool_name="x_chorus_submit_for_verify", args={"taskUuid": "t-7"},
                                       result=res, status="ok")
     assert "Task t-7 has been submitted" in out and "[chorus-reviewer:task]" in out
+
+
+def test_submit_for_verify_looks_up_the_design_task():
+    replies = {"chorus_get_task": {"uuid": "t-7", "isDesign": True, "proposalUuid": "p-1"},
+               "chorus_get_proposal": {"uuid": "p-1", "status": "draft"}}
+    hooks, backend = make(Backend(reply=replies.__getitem__))
+    call = dict(tool_name="mcp__chorus__chorus_submit_for_verify", args={"taskUuid": "t-7"},
+                result=mcp_ok({"uuid": "t-7", "status": "to_verify"}), status="ok")
+    out = hooks.transform_tool_result(**call)
+    assert "Do NOT verify the task now" in out and "chorus_admin_verify_task" not in out
+    assert {c[2] for c in backend.calls} == {h.REMINDER_CALL_TIMEOUT}
+
+    replies["chorus_get_proposal"]["status"] = "approved"
+    out = hooks.transform_tool_result(**call)
+    assert "Mark AC and call `chorus_admin_verify_task`" in out and "design task" not in out
+
+
+def test_submit_for_verify_still_reminds_when_chorus_fails():
+    hooks, _ = make(Backend(fail=True))
+    out = hooks.transform_tool_result(tool_name="mcp__chorus__chorus_submit_for_verify", args={"taskUuid": "t-7"},
+                                      result=mcp_ok({"uuid": "t-7"}), status="ok")
+    assert "[chorus-reviewer:task]" in out and "If this is a design task" in out
 
 
 def test_verify_task_branches_wired():

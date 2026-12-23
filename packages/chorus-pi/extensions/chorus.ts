@@ -484,7 +484,7 @@ export default function (pi: ExtensionAPI) {
           enabled: ENABLE_PROPOSAL_REVIEWER,
         },
         chorus_submit_for_verify: {
-          spawn: "spawn chorus-task-reviewer to review the task, wait for its VERDICT comment, then close the agent",
+          spawn: "spawn chorus-task-reviewer to review the task, wait for its VERDICT comment, then close the agent. If this is a design task (isDesign) whose proposal is not approved yet, do not verify it after a PASS: check the design against the task, then wait for the proposal's approval.",
           enabled: ENABLE_TASK_REVIEWER,
         },
         chorus_admin_verify_task: {

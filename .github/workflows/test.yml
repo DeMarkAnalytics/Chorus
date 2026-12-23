@@ -97,6 +97,9 @@ jobs:
           # Sub-agent session naming: name comes from the SubagentStart event's
           # agent_type (never the pre-fix `unknown-<digits>` pending filename).
           bash public/chorus-plugin/bin/tests/test-subagent-session-name.sh
+          # Post-submit and post-verify reminders of the Claude, Codex / TRAE and Kiro hooks.
+          bash public/chorus-plugin/bin/tests/test-on-post-submit-for-verify.sh
+          bash public/chorus-plugin/bin/tests/test-on-post-verify-task.sh
           # Antigravity CLI (agy) plugin hooks: real agy payload fixtures + fake-CLI behaviour.
           bash public/agy-plugin/scripts/test-syntax.sh
 

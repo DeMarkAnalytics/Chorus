@@ -200,7 +200,8 @@ chorus_work({ action: "call", tool: "chorus_report_work", arguments: { taskUuid:
 
 Discovery returns actual allowed remote schemas; use them for call arguments.
 Reviewers allow `chorus_get_*`, `chorus_list_tasks`, `chorus_list_projects`,
-`chorus_search`, `chorus_checkin`, and `chorus_add_comment`. Workers additionally
+`chorus_design_list_links`, `chorus_search`, `chorus_checkin`, and
+`chorus_add_comment`. Workers additionally
 allow `chorus_claim_task`, `chorus_release_task`, `chorus_update_task`,
 `chorus_report_work`, `chorus_report_criteria_self_check`,
 `chorus_submit_for_verify`, `chorus_session_checkin_task`, and

@@ -190,7 +190,16 @@ if [ "$IS_LAST_HOLDER" = true ] && [ "$CLOSE_OK" = true ] && [ -n "$SESSION_DETA
           AC_TOTAL=$(echo "$TASK_DETAIL" | jq -r '.acceptanceSummary.required // 0' 2>/dev/null) || true
           ADMIN_PASSED=$(echo "$TASK_DETAIL" | jq -r '.acceptanceSummary.requiredPassed // 0' 2>/dev/null) || true
 
-          if [ "${AC_TOTAL:-0}" -gt 0 ] && [ "$AC_TOTAL" = "$ADMIN_PASSED" ]; then
+          # A design task is verified only after its proposal is approved.
+          DESIGN_WAITS=false
+          if [ "$(echo "$TASK_DETAIL" | jq -r '.isDesign == true' 2>/dev/null)" = "true" ]; then
+            PROPOSAL_UUID=$(echo "$TASK_DETAIL" | jq -r '.proposalUuid // empty' 2>/dev/null) || true
+            PROPOSAL_STATUS=$("$API" mcp-tool "chorus_get_proposal" "$(printf '{"proposalUuid":"%s"}' "$PROPOSAL_UUID")" 2>/dev/null \
+              | jq -r '.status // empty' 2>/dev/null) || true
+            [ "$PROPOSAL_STATUS" = "approved" ] || DESIGN_WAITS=true
+          fi
+
+          if [ "${AC_TOTAL:-0}" -gt 0 ] && [ "$AC_TOTAL" = "$ADMIN_PASSED" ] && [ "$DESIGN_WAITS" = false ]; then
             "$API" mcp-tool "chorus_admin_verify_task" \
               "$(printf '{"taskUuid":"%s"}' "$FIRST_TASK_UUID")" \
               >/dev/null 2>&1 || true

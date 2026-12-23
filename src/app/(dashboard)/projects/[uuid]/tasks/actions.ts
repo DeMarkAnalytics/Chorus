@@ -6,6 +6,7 @@ import { getServerAuthContext } from "@/lib/auth-server";
 import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved, checkAcceptanceCriteriaGate } from "@/services/task.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
+import { ApiError } from "@/lib/api-handler";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
@@ -70,6 +71,7 @@ export async function moveTaskToColumnAction(
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
+    if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to move task");
     return { success: false, error: "Failed to move task" };
   }
@@ -110,6 +112,7 @@ export async function forceMoveTaskToColumnAction(
 
     return { success: true };
   } catch (error) {
+    if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to force move task");
     return { success: false, error: "Failed to force move task" };
   }
