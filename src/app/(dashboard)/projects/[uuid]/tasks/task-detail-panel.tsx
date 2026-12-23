@@ -503,7 +503,7 @@ export function TaskDetailPanel({
 
   // Same server path as dragging the card from Done to To Do.
   const handleReopen = async () => {
-    if (task) await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid));
+    if (task) await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid, task.status));
   };
 
   // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.

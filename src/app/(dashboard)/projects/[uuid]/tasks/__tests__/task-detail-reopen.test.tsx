@@ -74,7 +74,7 @@ describe("TaskDetailPanel — Reopen", () => {
     mocks.move.mockResolvedValue({ success: true });
     renderPanel("done");
     await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
-    expect(mocks.move).toHaveBeenCalledExactlyOnceWith("task-1", "todo", "project-1");
+    expect(mocks.move).toHaveBeenCalledExactlyOnceWith("task-1", "todo", "project-1", "done");
     expect(mocks.updateStatus).not.toHaveBeenCalled();
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(mocks.refresh).toHaveBeenCalledOnce();

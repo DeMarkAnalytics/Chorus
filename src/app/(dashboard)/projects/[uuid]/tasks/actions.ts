@@ -20,7 +20,9 @@ const columnToStatusMap: Record<string, string> = {
 export async function moveTaskToColumnAction(
   taskUuid: string,
   columnId: string,
-  projectUuid: string
+  projectUuid: string,
+  /** The status the caller shows. The move is refused if the task has left it. */
+  expectedStatus?: string
 ) {
   const auth = await getServerAuthContext();
   if (!auth) {
@@ -63,7 +65,7 @@ export async function moveTaskToColumnAction(
       }
       await updateTask(taskUuid, { status: "done" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
     } else {
-      await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
+      await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, expectedStatus ?? task.status);
     }
 
     revalidatePath(`/projects/${projectUuid}/tasks`);

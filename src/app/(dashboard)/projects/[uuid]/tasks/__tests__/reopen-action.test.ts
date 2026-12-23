@@ -1,0 +1,43 @@
+// Reopen and dragging a card to To Do share this action, so they write the same task change and activity.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ update: vi.fn(), createActivity: vi.fn(), status: "done" }));
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/auth-server", () => ({
+  getServerAuthContext: vi.fn(async () => ({ type: "user", companyUuid: "c", actorUuid: "u" })),
+}));
+vi.mock("@/lib/project-access-action", () => ({
+  denyUnlessEntityAccess: vi.fn(async () => null),
+  denyUnlessProjectAccess: vi.fn(async () => null),
+}));
+vi.mock("@/services/activity.service", () => ({ createActivity: mocks.createActivity }));
+vi.mock("@/services/task.service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/task.service")>()),
+  getTaskByUuid: vi.fn(async () => ({ uuid: "t", projectUuid: "p", status: mocks.status })),
+  updateTask: mocks.update,
+}));
+
+import { moveTaskToColumnAction } from "../actions";
+
+const actor = { actorType: "user", actorUuid: "u" };
+
+describe("moving a finished task to To Do", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.status = "done";
+    mocks.update.mockResolvedValue({});
+  });
+
+  it.each([["drag", undefined], ["Reopen", "done"]])("%s opens the task and leaves the activity to updateTask", async (_label, expected) => {
+    expect(await moveTaskToColumnAction("t", "todo", "p", expected)).toEqual({ success: true });
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith("t", { status: "open" }, actor, "done");
+    expect(mocks.createActivity).not.toHaveBeenCalled();
+  });
+
+  it("guards on the status the panel showed when the task has since been closed", async () => {
+    mocks.status = "closed";
+    await moveTaskToColumnAction("t", "todo", "p", "done");
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith("t", { status: "open" }, actor, "done");
+  });
+});
