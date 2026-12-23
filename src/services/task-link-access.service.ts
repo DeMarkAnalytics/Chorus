@@ -36,14 +36,21 @@ function parseStoredValue(value: unknown): StoredValue | null {
   return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
 }
 
-function blockerUuid(blocker: unknown): string | null {
-  const uuid = blocker && typeof blocker === "object" && "uuid" in blocker ? blocker.uuid : null;
-  return typeof uuid === "string" ? uuid : null;
+type StoredEntry = { uuid: string; projectUuid?: unknown };
+
+function isStoredEntry(blocker: unknown): blocker is StoredEntry {
+  return !!blocker && typeof blocker === "object" && "uuid" in blocker && typeof blocker.uuid === "string";
+}
+
+/** A stored blocker has its project for the access check only. Answers leave it out. */
+export function withoutProject<T extends { projectUuid?: unknown }>(blocker: T): Omit<T, "projectUuid"> {
+  const { projectUuid: _projectUuid, ...rest } = blocker;
+  return rest;
 }
 
 /**
- * A forced status change stores the blockers it skipped. Shows this viewer only the ones they can access now,
- * and hides the rest, including deleted ones. Other activities are unchanged.
+ * A forced status change stores the blockers it skipped. Shows this viewer only the ones they can access now.
+ * A deleted blocker counts as in the project stored with it, and is hidden if none was stored.
  */
 export async function hideStoredBlockers<T extends { action: string; value: unknown }>(
   viewer: AuthContext,
@@ -60,23 +67,23 @@ export async function hideStoredBlockers<T extends { action: string; value: unkn
   }
   if (stored.size === 0) return activities;
 
-  const uuids = new Set([...stored.values()].flatMap(({ blockers }) => blockers.flatMap((b) => blockerUuid(b) ?? [])));
-  const tasks = uuids.size > 0
+  const entries = [...stored.values()].flatMap(({ blockers }) => blockers.filter(isStoredEntry));
+  const tasks = entries.length > 0
     ? await prisma.task.findMany({
-        where: { companyUuid: viewer.companyUuid, uuid: { in: [...uuids] } },
+        where: { companyUuid: viewer.companyUuid, uuid: { in: [...new Set(entries.map((entry) => entry.uuid))] } },
         select: { uuid: true, projectUuid: true },
       })
     : [];
-  const projects = await visibleLinkProjects(viewer, ownProjects, tasks.map((task) => task.projectUuid));
-  const visible = new Set(tasks.filter((task) => projects.has(task.projectUuid)).map((task) => task.uuid));
+  const currentProject = new Map(tasks.map((task) => [task.uuid, task.projectUuid]));
+  const projectOf = ({ uuid, projectUuid }: StoredEntry) =>
+    currentProject.get(uuid) ?? (typeof projectUuid === "string" ? projectUuid : "");
+  const visible = await visibleLinkProjects(viewer, ownProjects, entries.map(projectOf));
 
   return activities.map((activity) => {
     const entry = stored.get(activity);
     if (!entry) return activity;
-    const blockers = entry.blockers.map((blocker) => {
-      const uuid = blockerUuid(blocker);
-      return uuid && visible.has(uuid) ? blocker : HIDDEN_TASK_LINK;
-    });
+    const blockers = entry.blockers.map((blocker) =>
+      isStoredEntry(blocker) && visible.has(projectOf(blocker)) ? withoutProject(blocker) : HIDDEN_TASK_LINK);
     const value = { ...entry.value, blockers };
     return { ...activity, value: typeof activity.value === "string" ? JSON.stringify(value) : value };
   });

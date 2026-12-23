@@ -14,6 +14,7 @@ import {
   isValidTaskStatusTransition,
   checkDependenciesResolved,
   checkAcceptanceCriteriaGate,
+  getBlockersForRecord,
 } from "@/services/task.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { createActivity } from "@/services/activity.service";
@@ -168,12 +169,12 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       // Dependency check when moving to in_progress
       if (body.status === "in_progress") {
         // force is only accepted from user or super_admin
-        const force = body.force && (auth.type === "user" || auth.type === "super_admin");
-        const depResult = await checkDependenciesResolved(auth.companyUuid, task.uuid, force ? "record" : auth);
-        if (!depResult.resolved) {
-          if (force) {
-            forcedPast = depResult.blockers;
-          } else {
+        if (body.force && (auth.type === "user" || auth.type === "super_admin")) {
+          const skipped = await getBlockersForRecord(auth.companyUuid, task.uuid);
+          if (skipped.length > 0) forcedPast = skipped;
+        } else {
+          const depResult = await checkDependenciesResolved(auth.companyUuid, task.uuid, auth);
+          if (!depResult.resolved) {
             return NextResponse.json(
               {
                 success: false,

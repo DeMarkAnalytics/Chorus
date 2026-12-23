@@ -35,7 +35,7 @@ import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BlockerInfo, BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
-import { isHiddenTaskLink, unresolvedTaskLinks, type HiddenTaskLink } from "@/lib/task-links";
+import { isHiddenTaskLink, visibleUnresolvedLinks, type HiddenTaskLink } from "@/lib/task-links";
 import { HiddenTaskLine } from "./hidden-task-line";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
 import { readProjectTask } from "./read-project-task";
@@ -122,7 +122,7 @@ const columnConfigs = [
 
 // A hidden link has no status, so it never marks the card. Moving the task still reports it.
 function getUnresolvedDeps(task: Task): TaskDependencyInfo[] {
-  return unresolvedTaskLinks(task.dependsOn ?? []);
+  return visibleUnresolvedLinks(task.dependsOn ?? []);
 }
 
 export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {

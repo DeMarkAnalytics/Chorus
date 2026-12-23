@@ -1,6 +1,6 @@
 /**
- * What a viewer sees of a linked task in a project they cannot access, through every server action, REST route
- * and MCP tool that returns linked tasks. Runs the real services on an in-memory database.
+ * What a viewer sees of a linked task in a project they cannot access, through the server actions, REST routes
+ * and MCP tools that return linked tasks. Runs the real services on an in-memory database.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
@@ -51,6 +51,7 @@ let secretSession: string;
 
 type World = { ideaUuid: string; task: string; local: string; upstream: string; downstream: string };
 let world: World;
+let proposalUuid: string;
 
 const newTask = async (projectUuid: string, title: string, extra: object = {}) =>
   (await db.task.create({ data: { companyUuid, projectUuid, title, createdByUuid: insider.actorUuid, ...extra } })).uuid;
@@ -143,6 +144,15 @@ const surfaces: Record<string, Surface> = {
   "action: dependencies": { links: 2, run: () => dependencies.getTaskDependenciesAction(world.task) },
   "action: panel task": { links: 2, run: () => panels.getTaskAction(world.task) },
   "action: idea tasks": { links: 2, run: () => panels.getTasksForIdeaAction(open, world.ideaUuid) },
+  "action: proposal tasks": {
+    links: 2,
+    before: async () => {
+      const proposal = await db.proposal.create({ data: { companyUuid, projectUuid: open, title: "proposal", inputType: "idea", inputUuids: [], createdByUuid: insider.actorUuid } });
+      proposalUuid = proposal.uuid;
+      await db.task.update({ where: { uuid: world.task }, data: { proposalUuid, ideaUuid: null } });
+    },
+    run: () => panels.getTasksForProposalAction(open, proposalUuid),
+  },
   "action: task activity": { links: 1, before: forceAsInsider, run: () => getTaskActivitiesAction(world.task) },
   "REST: task": { links: 2, run: () => json(getTaskRoute(request(), context({ uuid: world.task }))) },
   "REST: move": {
@@ -254,15 +264,30 @@ describe("the exact answers", () => {
     for (const secret of secrets()) expect(text).not.toContain(secret);
   });
 
-  it("shows a stored blocker again once the viewer gets access, and hides a deleted one", async () => {
+  it("judges a deleted stored blocker by its stored project, and hides one without", async () => {
+    await forceAsInsider();
+    await db.task.deleteMany({ where: { uuid: { in: [world.upstream, world.local] } } });
+    expect((await storedMove(insider)).blockers).toEqual([blocker(), localBlocker()]);
+    expect((await storedMove(outsider)).blockers).toEqual([HIDDEN, localBlocker()]);
+    const old = JSON.stringify({ from: "assigned", to: "in_progress", blockers: [blocker, localBlocker].map((entry) => ({ uuid: entry().uuid })) });
+    await db.activity.updateMany({ where: { targetUuid: world.task, action: "force_status_change" }, data: { value: old } });
+    expect((await storedMove(insider)).blockers).toEqual([HIDDEN, HIDDEN]);
+  });
+
+  it.each([["chorus_claim_task", {}], ["chorus_pm_assign_task", { agentUuid: true }]])("%s warns about a hidden dependency", async (name, extra) => {
+    const run = (auth: AgentAuthContext) => callTool(auth, name, { taskUuid: world.task, ...("agentUuid" in extra && { agentUuid: auth.actorUuid }) });
+    expect(await run(outsiderAgent)).toContain("also depends on 1 task in projects you can't access");
+    await db.task.update({ where: { uuid: world.task }, data: { status: "open", assigneeType: null, assigneeUuid: null } });
+    expect(await run(insiderAgent)).not.toContain("can't access");
+  });
+
+  it("shows a stored blocker again once the viewer gets access", async () => {
     await forceAsInsider();
     const full = { from: "assigned", to: "in_progress", blockers: [blocker(), localBlocker()] };
     expect(await storedMove(insider)).toEqual(full);
     expect(await storedMove(outsider)).toEqual({ ...full, blockers: [HIDDEN, localBlocker()] });
     await db.project.updateMany({ where: { name: "secret project" }, data: { visibility: "public" } });
     expect(await storedMove({ ...outsider })).toEqual(full);
-    await db.task.delete({ where: { uuid: world.upstream } });
-    expect((await storedMove(insider)).blockers).toEqual([HIDDEN, localBlocker()]);
   });
 
   it("records every skipped blocker, and hides them from the person who forced the move", async () => {

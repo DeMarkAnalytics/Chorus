@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { ApiError } from "@/lib/api-handler";
 
 const mocks = vi.hoisted(() => ({
-  auth: vi.fn(), access: vi.fn(), getTask: vi.fn(), updateTask: vi.fn(), dependencies: vi.fn(),
+  auth: vi.fn(), access: vi.fn(), getTask: vi.fn(), updateTask: vi.fn(), dependencies: vi.fn(), record: vi.fn(),
   activity: vi.fn(), gate: vi.fn(),
 }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
@@ -14,7 +14,7 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/services/task.service")>(),
   getTaskByUuid: mocks.getTask,
   updateTask: mocks.updateTask,
-  checkDependenciesResolved: mocks.dependencies,
+  checkDependenciesResolved: mocks.dependencies, getBlockersForRecord: mocks.record,
   checkAcceptanceCriteriaGate: mocks.gate,
 }));
 vi.mock("@/services/project-access.service", async (importOriginal) => ({
@@ -40,6 +40,7 @@ beforeEach(() => {
   });
   mocks.dependencies.mockResolvedValue({ resolved: true });
   mocks.gate.mockResolvedValue({ allowed: true });
+  mocks.record.mockResolvedValue([]);
   mocks.updateTask.mockResolvedValue({ uuid: "task" });
 });
 
@@ -89,7 +90,7 @@ describe("REST task actor propagation", () => {
   });
 
   it("retains actor attribution on an allowed forced transition", async () => {
-    mocks.dependencies.mockResolvedValue({ resolved: false, blockers: ["upstream"] });
+    mocks.record.mockResolvedValue(["upstream"]);
     expect((await patch({ status: "in_progress", force: true })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "in_progress" }, {
       actorType: "user", actorUuid: "actor",
@@ -100,7 +101,7 @@ describe("REST task actor propagation", () => {
   });
 
   it("records no forced change when the update is refused", async () => {
-    mocks.dependencies.mockResolvedValue({ resolved: false, blockers: ["upstream"] });
+    mocks.record.mockResolvedValue(["upstream"]);
     mocks.updateTask.mockRejectedValue(new ApiError("CONFLICT", "Task changed during update", 409));
     expect((await patch({ status: "in_progress", force: true })).status).toBe(409);
     expect(mocks.activity).not.toHaveBeenCalled();
