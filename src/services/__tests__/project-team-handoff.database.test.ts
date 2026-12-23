@@ -209,7 +209,7 @@ describe("project team handoff against isolated PostgreSQL", () => {
     expect(state.emit).toHaveBeenCalledWith("activity", expect.objectContaining({
       actorType: "user", actorUuid: auth.actorUuid, action: "assigned",
       value: { assigneeType: "agent", assigneeUuid: leadUuid, instanceUuid: target.uuid,
-        resolvedCwdSource: "project_fixed", resolvedCwdHost: "fixed-host", resolvedRuntimeCwd: "/fixed/repo" },
+        resolvedCwdAgentUuid: leadUuid, resolvedCwdSource: "project_fixed", resolvedCwdHost: "fixed-host", resolvedRuntimeCwd: "/fixed/repo" },
     }));
     expect(state.emitChange).toHaveBeenCalledTimes(2);
     expect(await db.projectAgentTeam.findUnique({ where: { uuid: configUuid } })).toMatchObject({ lastLeadAgentUuid: leadUuid, revision: 2 });
