@@ -1361,14 +1361,14 @@ export async function createAcceptanceCriteria(
 }
 
 /**
- * Runs a criteria write under the task row lock that `updateTask` takes, then notifies the UI.
- * With `verification`, the write is refused when the task's status changed while it waited for the lock.
+ * Runs a criteria write under the locks that `updateTask` takes, then notifies the UI. A `verification` write is
+ * refused when the task has left `readStatus`, the status the caller saw (by default the one read here).
  */
 async function writeCriteria<T>(
   companyUuid: string,
   taskUuid: string,
   write: (tx: Pick<typeof prisma, "acceptanceCriterion">) => Promise<T>,
-  { verification }: { verification: boolean },
+  { verification, readStatus }: { verification: boolean; readStatus?: string },
 ): Promise<T> {
   const task = await prisma.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
@@ -1377,10 +1377,12 @@ async function writeCriteria<T>(
   if (!task) throw new Error("Task not found");
 
   const result = await prisma.$transaction(async (tx) => {
+    // Project before task, as a status change and a project delete do.
+    await lockResearchProject(tx, companyUuid, task.projectUuid);
     const [locked] = await tx.$queryRaw<{ status: string }[]>`SELECT "status" FROM "Task"
       WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
     if (!locked) throw new Error("Task not found");
-    if (verification && locked.status !== task.status) {
+    if (verification && locked.status !== (readStatus ?? task.status)) {
       throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
     }
     return write(tx);
@@ -1395,12 +1397,17 @@ async function updateCriteria<C extends { uuid: string }>(
   taskUuid: string,
   criteria: C[],
   toData: (criterion: C) => Prisma.AcceptanceCriterionUpdateManyMutationInput,
-  options: { verification: boolean },
+  options: { verification: boolean; readStatus?: string },
 ) {
   await writeCriteria(companyUuid, taskUuid, async (tx) => {
+    const rows = await tx.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } });
+    const validUuids = new Set(rows.map((r) => r.uuid));
     for (const c of criteria) {
-      const { count } = await tx.acceptanceCriterion.updateMany({ where: { uuid: c.uuid, taskUuid }, data: toData(c) });
-      if (count === 0) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
+      if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
+    }
+    // The last entry for a criterion wins, so a long list can't hold the locks.
+    for (const c of new Map(criteria.map((item) => [item.uuid, item])).values()) {
+      await tx.acceptanceCriterion.update({ where: { uuid: c.uuid }, data: toData(c) });
     }
   }, options);
   return getAcceptanceStatus(companyUuid, taskUuid);
@@ -1416,6 +1423,7 @@ export async function replaceAcceptanceCriteria(
   companyUuid: string,
   taskUuid: string,
   items: AcceptanceCriteriaItemInput[],
+  readStatus?: string,
 ): Promise<AcceptanceCriterionResponse[]> {
   if (!hasNonEmptyAcceptanceCriteria(items)) {
     throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
@@ -1435,7 +1443,7 @@ export async function replaceAcceptanceCriteria(
       });
     }
     return tx.acceptanceCriterion.findMany({ where: { taskUuid }, orderBy: { sortOrder: "asc" } });
-  }, { verification: true });
+  }, { verification: true, readStatus });
 
   return created.map(formatCriterionResponse);
 }
@@ -1446,6 +1454,7 @@ export async function markAcceptanceCriteria(
   taskUuid: string,
   criteria: Array<{ uuid: string; status: "passed" | "failed"; evidence?: string }>,
   auth: { type: string; actorUuid: string },
+  readStatus?: string,
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
   return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
     status: c.status,
@@ -1453,7 +1462,7 @@ export async function markAcceptanceCriteria(
     markedByType: auth.type,
     markedBy: auth.actorUuid,
     markedAt: new Date(),
-  }), { verification: true });
+  }), { verification: true, readStatus });
 }
 
 // Dev agent reports self-check on acceptance criteria
@@ -1477,6 +1486,7 @@ export async function resetAcceptanceCriterion(
   companyUuid: string,
   taskUuid: string,
   criterionUuid: string,
+  readStatus?: string,
 ): Promise<void> {
   await writeCriteria(companyUuid, taskUuid, async (tx) => {
     const { count } = await tx.acceptanceCriterion.updateMany({
@@ -1490,7 +1500,7 @@ export async function resetAcceptanceCriterion(
       },
     });
     if (count === 0) throw new Error("Criterion not found for this task");
-  }, { verification: true });
+  }, { verification: true, readStatus });
 }
 
 // Get acceptance status for a task

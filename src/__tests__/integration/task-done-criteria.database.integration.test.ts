@@ -14,12 +14,13 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 import { markCriteriaAction, resetCriterionAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/criteria-actions";
-import { verifyTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import { updateTaskFieldsAction, verifyTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { PATCH } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { adminAgent, callRoute, countLockWaits, createWorld, mcpTools, overlapOnLock, type World } from "@/services/design-plugins/__tests__/design-database-kit";
-import { markAcceptanceCriteria, replaceAcceptanceCriteria, reportCriteriaSelfCheck } from "@/services/task.service";
+import { deleteProject } from "@/services/project.service";
+import { markAcceptanceCriteria, replaceAcceptanceCriteria, reportCriteriaSelfCheck, resetAcceptanceCriterion } from "@/services/task.service";
 import type { AgentAuthContext } from "@/types/auth";
 
 const url = process.env.RESEARCH_DATABASE_URL;
@@ -129,6 +130,67 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
     expect(verified).toEqual({ value: { success: true } });
     expect(await stored()).toEqual({ status: "done", criteria: ["passed"] });
     expect((await db.acceptanceCriterion.findUniqueOrThrow({ where: { uuid: criterion } })).devStatus).toBe("passed");
+  });
+
+  it.each([
+    ["marking", () => markCriteriaAction(task, [{ uuid: criterion, status: "failed" }], "to_verify"), { success: false, reason: "statusChanged" }],
+    ["resetting", () => resetCriterionAction(task, criterion, "to_verify"), { success: false, reason: "statusChanged" }],
+  ])("%s a criterion from a page that missed a verify is refused", async (_label, change, refusal) => {
+    expect(await verify()).toEqual({ success: true });
+    expect(await change()).toMatchObject(refusal);
+    expect(await stored()).toEqual({ status: "done", criteria: ["passed"] });
+  });
+
+  it.each([
+    ["marking", failCriterion],
+    ["resetting", () => resetCriterionAction(task, criterion)],
+    ["replacing", () => updateTaskFieldsAction({ taskUuid: task, projectUuid: world.projectUuid, title: "Task", acceptanceCriteriaItems: [{ description: "new" }] })],
+  ])("%s a criterion is refused when a verify commits after the action read the task", async (_label, change) => {
+    // The second task read is the service's own, after the action has read the status.
+    let reads = 0;
+    state.db = db.$extends({ query: { task: { findFirst: async ({ args, query }) => {
+      if (args.select && "status" in args.select && "projectUuid" in args.select && reads++ === 0) {
+        await db.task.update({ where: { uuid: task }, data: { status: "done" } });
+      }
+      return query(args);
+    } } } });
+    expect(await change()).toMatchObject({ success: false });
+    expect(reads).toBeGreaterThan(0);
+    expect(await stored()).toEqual({ status: "done", criteria: ["passed"] });
+  });
+
+  it("a criteria write waits for whoever holds the task row", async () => {
+    let marking: Promise<unknown> | undefined;
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "uuid" FROM "Task" WHERE "uuid" = ${task} FOR UPDATE`;
+      marking = failCriterion();
+      await vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(1), { timeout: 2_000 });
+    }, { timeout: 15_000 });
+    expect(await marking).toMatchObject({ success: true });
+  });
+
+  it("a project delete waits for a criteria write instead of deadlocking", async () => {
+    const projectUuid = await world.newProject("doomed");
+    await db.task.update({ where: { uuid: task }, data: { projectUuid } });
+    const [reset, deleted] = await overlap("AcceptanceCriterion",
+      () => resetAcceptanceCriterion(world.companyUuid, task, criterion), () => deleteProject(world.companyUuid, projectUuid));
+    expect(reset).toEqual({ value: undefined });
+    expect(deleted).toEqual({ value: true });
+    expect(await db.acceptanceCriterion.count({ where: { taskUuid: task } })).toBe(0);
+  });
+
+  it("writes a criterion once however often a call repeats it, and the last entry wins", async () => {
+    let writes = 0;
+    state.db = db.$extends({ query: { acceptanceCriterion: { update: ({ args, query }) => { writes++; return query(args); } } } });
+    const repeated = [...Array(500).fill({ uuid: criterion, status: "failed" }), { uuid: criterion, status: "passed" }];
+    await markAcceptanceCriteria(world.companyUuid, task, repeated, user());
+    expect(writes).toBe(1);
+    expect(await stored()).toEqual({ status: "to_verify", criteria: ["passed"] });
+  });
+
+  it.each([undefined, { not: "" }, { startsWith: "" }])("refuses a criterion id of %j", async (uuid) => {
+    expect(await markCriteriaAction(task, [{ uuid: uuid as unknown as string, status: "failed" }])).toMatchObject({ success: false });
+    expect(await stored()).toEqual({ status: "to_verify", criteria: ["passed"] });
   });
 
   it("still marks a criterion of a task that was already done", async () => {

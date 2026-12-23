@@ -165,6 +165,7 @@ describe("TaskDetailPanel — a criterion change refused because the task moved"
     renderPanel({ ...toVerifyTask, acceptanceCriteriaItems: [criterion("a", true, status)] });
     await userEvent.click(screen.getByRole("button", { name: new RegExp(button) }));
     expect(action).toHaveBeenCalledOnce();
+    expect(action.mock.calls[0].at(-1)).toBe("to_verify");
     expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(en.tasks.statusChanged);
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });

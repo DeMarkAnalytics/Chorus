@@ -1721,7 +1721,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       // verification marks, which is correct since the AC changed.
       let acReplaced = false;
       if (acceptanceCriteriaItems !== undefined) {
-        await taskService.replaceAcceptanceCriteria(auth.companyUuid, task.uuid, acceptanceCriteriaItems);
+        await taskService.replaceAcceptanceCriteria(auth.companyUuid, task.uuid, acceptanceCriteriaItems, updatedStatus);
         acReplaced = true;
       }
 

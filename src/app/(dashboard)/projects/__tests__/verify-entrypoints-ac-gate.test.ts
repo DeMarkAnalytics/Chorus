@@ -15,6 +15,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { PATCH } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { adminAgent, callRoute, createWorld, mcpTools, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import type { AgentAuthContext } from "@/types/auth";
 import { verifyTaskFromPending } from "../../pending/actions";
 import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../[uuid]/tasks/actions";
@@ -90,6 +91,13 @@ describe.each(Object.entries(entryPoints))("%s", (_name, { finish, refused, fini
     expect(await finish(uuid)).toMatchObject(finished as object);
     expect(await stored(uuid)).toMatchObject({ status: "done", completedAt: expect.any(Date) });
   });
+});
+
+it("a refusal keeps criterion text out of what the logger prints", () => {
+  const error = new UnmetCriteriaError("refused", [{ evidence: "secret output" } as never]);
+  expect(Object.keys(error)).not.toContain("details");
+  expect(JSON.stringify(error)).not.toContain("secret output");
+  expect(error.details).toEqual({ unresolvedCriteria: [{ evidence: "secret output" }] });
 });
 
 describe("forced move", () => {

@@ -504,7 +504,7 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
     // sends them (i.e. they actually changed). Omitting the field leaves the
     // existing criteria — and their dev/admin verification marks — untouched.
     if (input.acceptanceCriteriaItems !== undefined) {
-      await replaceAcceptanceCriteria(auth.companyUuid, input.taskUuid, input.acceptanceCriteriaItems);
+      await replaceAcceptanceCriteria(auth.companyUuid, input.taskUuid, input.acceptanceCriteriaItems, task.status);
     }
 
     revalidatePath(`/projects/${input.projectUuid}/tasks`);

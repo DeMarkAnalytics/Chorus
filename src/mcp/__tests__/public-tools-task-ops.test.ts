@@ -392,6 +392,7 @@ describe("chorus_update_task", () => {
         expect.objectContaining({ description: "  new crit  ", required: false }),
         expect.objectContaining({ description: "   " }),
       ],
+      expect.any(String),
     );
     expect(mockActivityService.createActivity).toHaveBeenCalledWith(
       expect.objectContaining({

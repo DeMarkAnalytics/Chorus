@@ -1301,7 +1301,7 @@ export function TaskDetailPanel({
                           if (result.success || result.reason) router.refresh();
                         };
                         const handleMarkCriterion = async (criterionUuid: string, newStatus: "passed" | "failed") => {
-                          finishCriterionWrite(await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }]));
+                          finishCriterionWrite(await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }], task.status));
                         };
 
                         return (
@@ -1392,7 +1392,7 @@ export function TaskDetailPanel({
                                             size="sm"
                                             variant="ghost"
                                             className="h-7 min-h-[44px] sm:min-h-0 text-xs text-[#9A9A9A] hover:text-foreground"
-                                            onClick={async () => finishCriterionWrite(await resetCriterionAction(task.uuid, item.uuid))}
+                                            onClick={async () => finishCriterionWrite(await resetCriterionAction(task.uuid, item.uuid, task.status))}
                                           >
                                             {t("acceptanceCriteria.undoVerification")}
                                           </Button>
