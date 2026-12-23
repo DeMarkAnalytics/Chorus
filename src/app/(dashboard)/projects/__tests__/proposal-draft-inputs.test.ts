@@ -14,7 +14,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { POST } from "@/app/api/projects/[uuid]/proposals/route";
 import { callRoute, createWorld, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
-import { addDocumentDraft, addTaskDraft, approveProposal, type DocumentDraft, type TaskDraft } from "@/services/proposal.service";
+import { addDocumentDraft, addTaskDraft, approveProposal, submitProposal, validateProposal, type DocumentDraft, type TaskDraft } from "@/services/proposal.service";
 import { createProposalAction } from "../[uuid]/proposals/actions";
 import {
   addDocumentDraftAction, addTaskDraftAction, approveProposalAction, submitProposalAction, updateDocumentDraftAction, updateTaskDraftAction,
@@ -146,6 +146,62 @@ describe("creating a proposal with drafts", () => {
     const over = { [list]: [{ ...document, uuid: 1 }] };
     expect(await callRoute(POST, { uuid: world.projectUuid }, proposal(over))).toMatchObject({ status: 422, body: { success: false } });
     expect(await db.proposal.count()).toBe(count);
+  });
+});
+
+const dependent = (dependsOnDraftUuids: string[]) => ({ uuid: "b", title: "Second", acceptanceCriteriaItems: criteria("second"), dependsOnDraftUuids });
+const first = { uuid: "a", title: "First", acceptanceCriteriaItems: criteria("first") };
+const secondOnFirst = [{ title: "First", criteria: ["first"], dependsOn: [] }, { title: "Second", criteria: ["second"], dependsOn: ["First"] }];
+async function createWith(taskDrafts: object[]) {
+  const result = await createProposalAction(world.projectUuid, proposal({ taskDrafts }) as never);
+  return (result as { proposal: { uuid: string } }).proposal.uuid;
+}
+
+describe("a repeated dependency", () => {
+  it("is stored once when a proposal is created, and the proposal can be approved", async () => {
+    const uuid = await createWith([first, dependent(["a", "a"])]);
+    expect(await approvedTasks(uuid)).toEqual(secondOnFirst);
+    expect((await drafts(uuid)).tasks[1].dependsOnDraftUuids).toEqual(["a"]);
+  });
+
+  it("is stored once when a draft is added or updated", async () => {
+    await addTaskDraftAction(proposalUuid, dependent(["t1", "t1"]));
+    const added = (await drafts()).tasks[1];
+    expect(added.dependsOnDraftUuids).toEqual(["t1"]);
+    await addTaskDraftAction(proposalUuid, first);
+    const other = (await drafts()).tasks[2].uuid;
+    await updateTaskDraftAction(proposalUuid, added.uuid, { dependsOnDraftUuids: [other, "t1", other, "t1"] });
+    expect((await drafts()).tasks[1].dependsOnDraftUuids).toEqual([other, "t1"]);
+    expect((await approvedTasks())[1].dependsOn.sort()).toEqual(["Build", "First"]);
+  });
+
+  it.each(["draft", "pending"])("does not block approval of a %s proposal that was stored with it", async (status) => {
+    const uuid = await world.newProposal([ideaUuid], { status, taskDrafts: [first, dependent(["a", "a"])] } as never);
+    if (status === "draft") expect(await submitProposalAction(uuid)).toEqual({ success: true });
+    expect(await approveProposalAction(uuid)).toEqual({ success: true });
+    const edges = await db.taskDependency.findMany({ where: { task: { proposalUuid: uuid } }, include: { task: true, dependsOn: true } });
+    expect(edges.map((edge) => [edge.task.title, edge.dependsOn.title])).toEqual([["Second", "First"]]);
+  });
+});
+
+describe("submitting a draft whose criteria are all blank", () => {
+  it.each([["empty", [{ description: "" }]], ["whitespace", [{ description: " " }, { description: "\n" }]], ["missing", [{}]]])(
+    "is refused with E-AC and names the draft (%s text)", async (_kind, acceptanceCriteriaItems) => {
+      const uuid = await createWith([first, { uuid: "b", title: "Blank", acceptanceCriteriaItems }]);
+      const issues = (await validateProposal(world.companyUuid, uuid)).issues.filter((issue) => issue.id === "E-AC");
+      const submitted = await submitProposalAction(uuid);
+      const approved = submitted.success ? await approveProposalAction(uuid) : "not submitted";
+      expect({ submitted, approved, issues }).toEqual({
+        submitted: { success: false, error: "Failed to submit proposal" }, // the page lists the issues itself
+        approved: "not submitted",
+        issues: [expect.objectContaining({ level: "error", field: "Blank" })],
+      });
+      await expect(submitProposal(uuid, world.companyUuid)).rejects.toThrow('Task draft "Blank" is missing acceptance criteria');
+    });
+
+  it("is allowed when one criterion has text, and approval keeps only that one", async () => {
+    const uuid = await createWith([{ ...first, acceptanceCriteriaItems: [{ description: " " }, {}, ...criteria("first")] }]);
+    expect(await approvedTasks(uuid)).toEqual([{ title: "First", criteria: ["first"], dependsOn: [] }]);
   });
 });
 

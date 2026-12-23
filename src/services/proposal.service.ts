@@ -45,6 +45,13 @@ function pickFields<T extends object>(input: T, fields: Record<string, true>) {
   return Object.fromEntries(Object.entries(input).filter(([key]) => Object.hasOwn(fields, key))) as Omit<T, "uuid">;
 }
 
+// The known fields of a task draft. A repeated dependency is kept once, because approval stores each pair only once.
+function pickTaskDraftFields<T extends Partial<TaskDraftInput>>(input: T) {
+  const fields = pickFields(input, TASK_DRAFT_FIELDS);
+  if (input.dependsOnDraftUuids) return { ...fields, dependsOnDraftUuids: [...new Set(input.dependsOnDraftUuids)] };
+  return fields;
+}
+
 // Only strings: other values can differ here and be equal once they are stored as JSON.
 function draftUuid(uuid: unknown): string {
   if (!uuid) return randomUUID();
@@ -63,8 +70,9 @@ export function ensureDocumentDraftUuid(draft: DocumentDraftInput): DocumentDraf
 // The known fields of a TaskDraft, with a UUID
 export function ensureTaskDraftUuid(draft: TaskDraftInput): TaskDraft {
   return {
-    ...pickFields(draft, TASK_DRAFT_FIELDS),
-    acceptanceCriteriaItems: draft.acceptanceCriteriaItems?.map(({ description, required }) => ({ description, required })),
+    ...pickTaskDraftFields(draft),
+    // The API route doesn't check the criteria, so one can arrive without a description.
+    acceptanceCriteriaItems: draft.acceptanceCriteriaItems?.map(({ description, required }) => ({ description: description ?? "", required })),
     uuid: draftUuid(draft.uuid),
   };
 }
@@ -451,9 +459,9 @@ export async function validateProposal(
     }
   }
 
-  // E-AC: Every task draft must have structured acceptance criteria items
+  // E-AC: Every task draft must have a structured acceptance criterion with text
   for (const draft of taskDrafts) {
-    if (!draft.acceptanceCriteriaItems || draft.acceptanceCriteriaItems.length === 0) {
+    if (!hasNonEmptyAcceptanceCriteria(draft.acceptanceCriteriaItems)) {
       issues.push({
         id: "E-AC",
         level: "error",
@@ -1087,7 +1095,8 @@ export async function approveProposal(
         if (draft.dependsOnDraftUuids && draft.dependsOnDraftUuids.length > 0) {
           const taskUuid = draftToTaskUuidMap.get(draft.uuid);
           if (!taskUuid) continue;
-          for (const depDraftUuid of draft.dependsOnDraftUuids) {
+          // Proposals stored earlier can still repeat a dependency.
+          for (const depDraftUuid of new Set(draft.dependsOnDraftUuids)) {
             const depTaskUuid = draftToTaskUuidMap.get(depDraftUuid);
             if (!depTaskUuid) continue;
             allDeps.push({ taskUuid, dependsOnUuid: depTaskUuid });
@@ -1584,7 +1593,7 @@ export async function updateTaskDraft(
       // Partial-update semantics for acceptance criteria: if the caller supplied the
       // field (including an explicit empty array), it must be non-empty — the field
       // cannot be used to clear AC. If the caller omitted it, existing AC are kept.
-      const appliedUpdates = pickFields(updates, TASK_DRAFT_FIELDS);
+      const appliedUpdates = pickTaskDraftFields(updates);
       if ("acceptanceCriteriaItems" in updates) {
         if (!hasNonEmptyAcceptanceCriteria(updates.acceptanceCriteriaItems)) {
           throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
