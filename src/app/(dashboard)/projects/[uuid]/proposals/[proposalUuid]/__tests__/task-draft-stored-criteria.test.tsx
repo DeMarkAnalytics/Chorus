@@ -35,3 +35,15 @@ it.each([["missing", {}], ["numeric", { description: 5 }], ["null", null]])("sav
   await waitFor(() => expect(onSaved).toHaveBeenCalled());
   expect(save).toHaveBeenCalledWith("p1", "d1", expect.objectContaining({ acceptanceCriteriaItems: [{ description: "works", required: false }] }));
 });
+
+it("does not send criteria when the only stored one has no text", async () => {
+  const draft = { uuid: "d1", title: "Draft", acceptanceCriteriaItems: [{}] as never };
+  render(<TaskDraftDetailPanel taskDraft={draft} allTaskDrafts={[draft]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+  const user = userEvent.setup();
+
+  await user.click(screen.getAllByRole("button", { name: /common\.edit/ })[0]);
+  await user.click(screen.getByRole("button", { name: /common\.save/ }));
+
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][2]).not.toHaveProperty("acceptanceCriteriaItems");
+});

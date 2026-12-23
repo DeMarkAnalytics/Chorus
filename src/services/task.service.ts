@@ -110,8 +110,7 @@ export interface LoadedCriterion {
 
 /**
  * What an edit form loaded. A change to one of these is saved only while the task still stores the loaded value.
- * This keeps a form from overwriting a change it has not seen. It is not an access check: a caller that leaves a
- * value out is not compared.
+ * A value that is left out is not compared.
  */
 export interface LoadedTask {
   title?: string;
@@ -917,9 +916,8 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
   return formatTaskResponse(task);
 }
 
-// One transaction: no task of the batch is saved without its criteria, and a proposal's batch stays
-// together across moves and revocation. Every task needs at least one criterion with a description.
-// The size limits are checked before the transaction opens, so a batch too large for it gets a clear refusal.
+// Saves the batch in one transaction or not at all. Every task needs a criterion with a description,
+// and the size limits are checked before the transaction opens.
 export async function createTaskBatch(
   inputs: (TaskCreateParams & { acceptanceCriteriaItems: AcceptanceCriteriaItemInput[] })[],
 ) {
@@ -993,9 +991,7 @@ async function preserveIdeaExecution(
   })) });
 }
 
-// Update Task
-// `readStatus` is the status the caller read before it chose the new one. The caller reads before the lock,
-// so a new status or new criteria are refused when the task has moved since.
+// `readStatus` is the status the caller saw: a new status or new criteria are refused when the task has left it.
 // `edit` is saved with the fields and the status, or not at all.
 export async function updateTask(
   uuid: string,
@@ -1521,11 +1517,8 @@ async function replaceCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, t
 }
 
 /**
- * Checks a set that is to replace a task's criteria, and returns it normalized. It needs a criterion with a
- * description, at most 200 criteria, and descriptions within the limit. A longer description that the task
- * already stores may be sent back unchanged, as often as the task stores it.
- *
- * Callers may use it early for a cheap refusal; the save calls it again with `db`, under the task lock.
+ * Checks and normalizes a set that is to replace a task's criteria. A description over the limit passes only if
+ * the task already stores it. Callers may use it early; the save calls it again with `db`, under the task lock.
  */
 export async function assertReplacementCriteria(
   companyUuid: string,

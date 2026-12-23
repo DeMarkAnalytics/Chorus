@@ -37,6 +37,7 @@ import {
 import { MarkdownContent } from "@/components/markdown-content";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
+import { storedDraftCriteria } from "@/lib/acceptance-criteria";
 import {
   addTaskDraftAction,
   updateTaskDraftAction,
@@ -65,14 +66,6 @@ const priorityColors: Record<string, { bg: string; text: string }> = {
   medium: { bg: "bg-[#FFF3E0] dark:bg-[#3a2a12]", text: "text-[#E65100] dark:text-[#F0A050]" },
   low: { bg: "bg-secondary", text: "text-muted-foreground" },
 };
-
-// Stored criteria are unchecked JSON, so a description can be missing or not text. Those show as blank.
-function toEditableCriteria(draft: TaskDraft | null): AcceptanceCriteriaItemDraft[] {
-  return (draft?.acceptanceCriteriaItems ?? []).map((item) => ({
-    description: typeof item?.description === "string" ? item.description : "",
-    required: item?.required ?? true,
-  }));
-}
 
 interface TaskDraftDetailPanelProps {
   taskDraft: TaskDraft | null; // null = create mode
@@ -116,7 +109,7 @@ export function TaskDraftDetailPanel({
   const [editStoryPoints, setEditStoryPoints] = useState(
     taskDraft?.storyPoints?.toString() || ""
   );
-  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(() => toEditableCriteria(taskDraft));
+  const [editCriteriaItems, setEditCriteriaItems] = useState<AcceptanceCriteriaItemDraft[]>(() => storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
   // Pending deps for create mode (stored locally until save)
   const [pendingDeps, setPendingDeps] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +155,7 @@ export function TaskDraftDetailPanel({
     setEditDescription(taskDraft.description || "");
     setEditPriority(taskDraft.priority || "medium");
     setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-    setEditCriteriaItems(toEditableCriteria(taskDraft));
+    setEditCriteriaItems(storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
     setError(null);
     setIsEditing(true);
   };
@@ -178,7 +171,7 @@ export function TaskDraftDetailPanel({
       setEditDescription(taskDraft.description || "");
       setEditPriority(taskDraft.priority || "medium");
       setEditStoryPoints(taskDraft.storyPoints?.toString() || "");
-      setEditCriteriaItems(toEditableCriteria(taskDraft));
+      setEditCriteriaItems(storedDraftCriteria(taskDraft?.acceptanceCriteriaItems));
     }
     setError(null);
   };
@@ -199,9 +192,9 @@ export function TaskDraftDetailPanel({
         description: editDescription.trim() || undefined,
         priority: editPriority,
         storyPoints: editStoryPoints ? parseFloat(editStoryPoints) : undefined,
-        acceptanceCriteriaItems: validCriteriaItems.length > 0
-          ? validCriteriaItems.map((item) => ({ description: item.description.trim(), required: item.required ?? true }))
-          : undefined,
+        ...(validCriteriaItems.length > 0 && {
+          acceptanceCriteriaItems: validCriteriaItems.map((item) => ({ description: item.description.trim(), required: item.required ?? true })),
+        }),
         ...(isCreateMode && pendingDeps.length > 0
           ? { dependsOnDraftUuids: pendingDeps }
           : {}),
@@ -554,7 +547,7 @@ export function TaskDraftDetailPanel({
                       {t("acceptanceCriteria.title")}
                     </label>
                     <div className="mt-2 space-y-1.5">
-                      {toEditableCriteria(taskDraft).map((item, index) => (
+                      {storedDraftCriteria(taskDraft?.acceptanceCriteriaItems).map((item, index) => (
                         <div
                           key={index}
                           className="flex items-center gap-2.5 rounded-lg bg-background p-2.5"

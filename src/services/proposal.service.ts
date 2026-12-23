@@ -40,13 +40,21 @@ const TASK_DRAFT_FIELDS: Record<keyof Omit<TaskDraft, "uuid">, true> = {
   acceptanceCriteria: true, acceptanceCriteriaItems: true, dependsOnDraftUuids: true, kind: true,
 };
 
-// Drops the UUID and unknown keys. A field sent as undefined stays, because an update clears the stored value that way.
+// Drops the UUID and unknown keys. An undefined value is kept and clears the stored one; server actions and MCP never deliver one.
 function pickFields<T extends object>(input: T, fields: Record<string, true>) {
   return Object.fromEntries(Object.entries(input).filter(([key]) => Object.hasOwn(fields, key))) as Omit<T, "uuid">;
 }
 
+// REST passes drafts on unparsed.
+function assertDraftList(field: string, value: unknown, isItem: (item: unknown) => boolean, items: string) {
+  if (value === undefined || value === null || (Array.isArray(value) && value.every(isItem))) return;
+  throw new ApiError("VALIDATION_ERROR", `Task draft ${field} must be an array of ${items}`, 422);
+}
+
 // The known fields of a task draft. A repeated dependency is kept once, because approval stores each pair only once.
 function pickTaskDraftFields<T extends Partial<TaskDraftInput>>(input: T) {
+  assertDraftList("acceptanceCriteriaItems", input.acceptanceCriteriaItems, (item) => typeof item === "object" && item !== null, "objects");
+  assertDraftList("dependsOnDraftUuids", input.dependsOnDraftUuids, (item) => typeof item === "string", "strings");
   const fields = pickFields(input, TASK_DRAFT_FIELDS);
   if (input.dependsOnDraftUuids) return { ...fields, dependsOnDraftUuids: [...new Set(input.dependsOnDraftUuids)] };
   return fields;

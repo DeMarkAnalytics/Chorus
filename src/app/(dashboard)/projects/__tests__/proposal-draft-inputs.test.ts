@@ -101,7 +101,7 @@ describe("updating a draft", () => {
     expect((await drafts()).documents).toEqual([{ ...document, title: "New", uuid: "d1" }]);
   });
 
-  it("clears a field that is sent as undefined, and keeps one that is not sent", async () => {
+  it("clears a field that the service gets as undefined, and keeps one that is not sent", async () => {
     await updateTaskDraftAction(proposalUuid, "t1", { description: undefined });
     expect((await drafts()).tasks).toEqual([{ uuid: "t1", title: "Build", acceptanceCriteriaItems: [{ description: "works" }] }]);
   });
@@ -145,6 +145,20 @@ describe("creating a proposal with drafts", () => {
     const count = await db.proposal.count();
     const over = { [list]: [{ ...document, uuid: 1 }] };
     expect(await callRoute(POST, { uuid: world.projectUuid }, proposal(over))).toMatchObject({ status: 422, body: { success: false } });
+    expect(await db.proposal.count()).toBe(count);
+  });
+});
+
+describe("task draft lists of the wrong shape", () => {
+  it.each([
+    ["a criterion that is null", { acceptanceCriteriaItems: [null] }],
+    ["criteria that are not a list", { acceptanceCriteriaItems: "works" }],
+    ["dependencies that are not a list", { dependsOnDraftUuids: "abc" }],
+    ["a dependency that is not a string", { dependsOnDraftUuids: [5] }],
+  ])("refuses %s", async (_kind, over) => {
+    const count = await db.proposal.count();
+    const body = proposal({ taskDrafts: [{ title: "One", acceptanceCriteriaItems: criteria("one"), ...over }] });
+    expect(await callRoute(POST, { uuid: world.projectUuid }, body)).toMatchObject({ status: 422, body: { success: false } });
     expect(await db.proposal.count()).toBe(count);
   });
 });
