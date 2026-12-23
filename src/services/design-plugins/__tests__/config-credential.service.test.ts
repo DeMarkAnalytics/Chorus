@@ -222,6 +222,14 @@ describe("credential.service", () => {
       expect(stored()).toEqual(before.filter((row) => row !== `${company}:agent:agent-1`));
     });
 
+    it("refuses an agent that names another agent with the same owner", async () => {
+      memoryPrisma.agent.seed({ uuid: "agent-4", companyUuid: company, name: "D", ownerUuid: "owner-1" });
+      memoryPrisma.designCredential.seed({ companyUuid: company, providerId: "fake", ...tokenOf("agent", "agent-4"), secret: "v1:x", scope: "read", expiresAt: null });
+      const caller: AgentAuthContext = { ...agent, ownerUuid: "owner-1" };
+      await expect(revokeCredential(caller, "fake", tokenOf("agent", "agent-4"))).rejects.toMatchObject(forbidden);
+      expect(stored()).toContain(`${company}:agent:agent-4`);
+    });
+
     it("treats a caller who names themselves as revoking their own token", async () => {
       await revokeCredential(agent, "fake", tokenOf("agent", "agent-1"));
       expect(stored()).not.toContain(`${company}:agent:agent-1`);
