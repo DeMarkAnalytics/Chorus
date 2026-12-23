@@ -113,7 +113,8 @@ different agent, choosing a different instance, and reverting to a plain agent.
 
 The agent mention token SHALL continue to use the `@[Name](agent:uuid?cwd=…&host=…)` wire
 format and the existing pin codec. The optional `?cwd=…&host=…` suffix SHALL be interpreted
-as identifying the `AgentInstance` for that agent at `(host, cwd)`. Existing stored comment
+as identifying the `AgentInstance` for that agent at `(host, cwd)`, when the author may pin
+work to that agent (see `daemon-cwd-instance-addressing`). Existing stored comment
 tokens SHALL require no migration.
 
 #### Scenario: Pinned mention resolves to an instance

@@ -134,6 +134,8 @@ The task and idea assign dialogs, and the idea wake-target preview, SHALL return
 
 An instance id sent by a client to assign or re-pin a task or an idea (server action, REST route or MCP tool) SHALL be accepted only when the instance belongs to the named agent and the caller may pin to that agent: a user who may manage it, or an agent that is that agent or has the same owner. Two missing owners SHALL NOT count as the same owner. A refused instance SHALL be answered exactly like an unknown one, before anything is written. The assign dialogs' actions and `chorus_pm_assign_idea` SHALL keep giving a project's fixed folder precedence over a client-sent instance. A one-off folder for Start Development or Yolo SHALL be accepted only for the agent it was validated for.
 
+A folder in a mention (the `?cwd=…&host=…` suffix) SHALL be used only when the mention's author may pin to the mentioned agent by the same rule. This SHALL hold for mentions in comments, tasks and ideas, including edits that add a mention. Otherwise, or when the author's auth context is not available, the folder SHALL be ignored and the mention SHALL be delivered exactly like one without a folder: the Idea's own pin and the agent owner's fixed folder apply as usual. The stored text SHALL NOT change.
+
 #### Scenario: A user assigns another user's agent
 
 - **GIVEN** a user who may not manage agent G
@@ -153,6 +155,18 @@ An instance id sent by a client to assign or re-pin a task or an idea (server ac
 - **GIVEN** the owner of agent G, which has two online instances
 - **WHEN** the owner selects G in the task or idea assign dialog
 - **THEN** the picker MUST list both instances and the chosen one MUST be saved with the assignment
+
+#### Scenario: A mention names a folder its author may not choose
+
+- **GIVEN** an author who may not pin to agent G
+- **WHEN** the author mentions G with a folder in a comment, a task or an idea
+- **THEN** G MUST receive the mention and start where a mention without a folder would start it
+
+#### Scenario: An agent mentions an agent with the same owner
+
+- **GIVEN** two agents with the same owner
+- **WHEN** one mentions the other with a folder
+- **THEN** the mentioned agent MUST start in that folder
 
 ### Requirement: The ad-hoc send flow SHALL let an owner pick an online instance
 

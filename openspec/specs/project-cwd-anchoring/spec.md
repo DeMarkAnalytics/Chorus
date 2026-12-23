@@ -10,6 +10,11 @@ registered instance, auto-selection, or picker behavior whenever new project wor
 that Agent. The resolved target MUST include the actor user, Agent, host, cwd, source, and
 availability state, and callers MUST NOT independently reinterpret the preference.
 
+A target stored with an assignment or stage action for later delivery MUST include the Agent it
+was resolved for. Delivery MUST use the stored target only when that Agent is the recipient; a
+target without an Agent, or for another Agent, MUST be dropped and the recipient's target MUST
+be resolved as if none had been stored. This applies to fixed and one-off folders.
+
 #### Scenario: Idea is assigned to an Agent with a fixed cwd
 - **WHEN** a user assigns a new or existing Idea to an Agent with a ready fixed cwd
 - **THEN** Chorus MUST persist that host and cwd as the Idea's hard execution anchor
@@ -29,6 +34,11 @@ availability state, and callers MUST NOT independently reinterpret the preferenc
 - **WHEN** an assignment or stage-entry operation resolves its project-Agent cwd target
 - **THEN** every later stage of that operation MUST reuse the same actor-bearing resolved target
 - **AND** it MUST NOT re-resolve against a changed preference, actor, or connection registry
+
+#### Scenario: The Idea is reassigned before delivery
+- **WHEN** an Idea is reassigned to Agent B after an assignment, Start Development or Yolo stored a target for Agent A
+- **THEN** Agent B MUST NOT start in the folder stored for Agent A
+- **AND** Agent B's own target MUST be resolved as usual
 
 ### Requirement: Root Idea anchor governs same-Agent downstream flows
 
