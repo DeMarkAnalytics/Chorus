@@ -242586,7 +242586,7 @@
       "theme": {
         "Mode": "Light"
       },
-      "width": 448,
+      "width": 512,
       "fill": "#FFFFFF",
       "stroke": "#E5E0D8",
       "strokeWidth": 1,
@@ -242823,6 +242823,16 @@
               "padding": 12,
               "children": [
                 {
+                  "type": "icon",
+                  "id": "blockedStartLightLock",
+                  "name": "lock",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "lock",
+                  "fill": "#6B6B6B"
+                },
+                {
                   "type": "text",
                   "id": "blockedStartLightN14",
                   "name": "hiddenLinkedTask",
@@ -242834,7 +242844,9 @@
                   "width": "fill_container",
                   "textGrowth": "fixed-width"
                 }
-              ]
+              ],
+              "gap": 8,
+              "alignItems": "center"
             }
           ]
         },
@@ -242843,7 +242855,7 @@
           "id": "blockedStartLightN26",
           "name": "actions",
           "width": "fill_container",
-          "gap": 12,
+          "gap": 8,
           "justifyContent": "end",
           "children": [
             {
@@ -242907,7 +242919,7 @@
       "theme": {
         "Mode": "Dark"
       },
-      "width": 448,
+      "width": 512,
       "fill": "#29231F",
       "stroke": "#40392F",
       "strokeWidth": 1,
@@ -243144,6 +243156,16 @@
               "padding": 12,
               "children": [
                 {
+                  "type": "icon",
+                  "id": "blockedStartDarkLock",
+                  "name": "lock",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "lock",
+                  "fill": "#B7ADA3"
+                },
+                {
                   "type": "text",
                   "id": "blockedStartDarkN14",
                   "name": "hiddenLinkedTask",
@@ -243155,7 +243177,9 @@
                   "width": "fill_container",
                   "textGrowth": "fixed-width"
                 }
-              ]
+              ],
+              "gap": 8,
+              "alignItems": "center"
             }
           ]
         },
@@ -243164,7 +243188,7 @@
           "id": "blockedStartDarkN26",
           "name": "actions",
           "width": "fill_container",
-          "gap": 12,
+          "gap": 8,
           "justifyContent": "end",
           "children": [
             {
@@ -243228,7 +243252,7 @@
       "theme": {
         "Mode": "Light"
       },
-      "width": 448,
+      "width": 512,
       "fill": "#FFFFFF",
       "stroke": "#E5E0D8",
       "strokeWidth": 1,
@@ -243259,6 +243283,80 @@
           "fontWeight": "400",
           "width": "fill_container",
           "textGrowth": "fixed-width"
+        },
+        {
+          "type": "frame",
+          "id": "blockedReopenLightScope",
+          "name": "AcceptanceScope",
+          "width": "fill_container",
+          "fill": "#FAF8F4",
+          "stroke": "#E5E0D8",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "cornerRadius": 8,
+          "layout": "vertical",
+          "padding": 12,
+          "gap": 6,
+          "children": [
+            {
+              "type": "frame",
+              "id": "blockedReopenLightAcPassed",
+              "name": "AcPassed",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "blockedReopenLightAcPassedIcon",
+                  "name": "list-checks",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "list-checks",
+                  "fill": "#6B6B6B"
+                },
+                {
+                  "type": "text",
+                  "id": "blockedReopenLightAcPassedText",
+                  "name": "AcPassedText",
+                  "fill": "#2C2C2C",
+                  "content": "2/2 acceptance criteria passed",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "blockedReopenLightRequiredMet",
+              "name": "RequiredMet",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "blockedReopenLightRequiredMetIcon",
+                  "name": "circle-check",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "circle-check",
+                  "fill": "#2E7D4F"
+                },
+                {
+                  "type": "text",
+                  "id": "blockedReopenLightRequiredMetText",
+                  "name": "RequiredMetText",
+                  "fill": "#2E7D4F",
+                  "content": "All required criteria passed",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "400"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "text",
@@ -243305,7 +243403,7 @@
           "fill": "#D32F2F",
           "content": "Dependencies Not Resolved",
           "fontFamily": "IBM Plex Sans",
-          "fontSize": 14,
+          "fontSize": 12,
           "fontWeight": "400"
         },
         {
@@ -243484,6 +243582,16 @@
               "padding": 12,
               "children": [
                 {
+                  "type": "icon",
+                  "id": "blockedReopenLightLock",
+                  "name": "lock",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "lock",
+                  "fill": "#6B6B6B"
+                },
+                {
                   "type": "text",
                   "id": "blockedReopenLightN14",
                   "name": "hiddenLinkedTask",
@@ -243495,7 +243603,9 @@
                   "width": "fill_container",
                   "textGrowth": "fixed-width"
                 }
-              ]
+              ],
+              "gap": 8,
+              "alignItems": "center"
             }
           ]
         },
@@ -243504,7 +243614,7 @@
           "id": "blockedReopenLightN25",
           "name": "actions",
           "width": "fill_container",
-          "gap": 12,
+          "gap": 8,
           "justifyContent": "end",
           "children": [
             {
@@ -243568,7 +243678,7 @@
       "theme": {
         "Mode": "Dark"
       },
-      "width": 448,
+      "width": 512,
       "fill": "#29231F",
       "stroke": "#40392F",
       "strokeWidth": 1,
@@ -243599,6 +243709,80 @@
           "fontWeight": "400",
           "width": "fill_container",
           "textGrowth": "fixed-width"
+        },
+        {
+          "type": "frame",
+          "id": "blockedReopenDarkScope",
+          "name": "AcceptanceScope",
+          "width": "fill_container",
+          "fill": "#1F1A17",
+          "stroke": "#40392F",
+          "strokeWidth": 1,
+          "strokeAlignment": "inner",
+          "cornerRadius": 8,
+          "layout": "vertical",
+          "padding": 12,
+          "gap": 6,
+          "children": [
+            {
+              "type": "frame",
+              "id": "blockedReopenDarkAcPassed",
+              "name": "AcPassed",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "blockedReopenDarkAcPassedIcon",
+                  "name": "list-checks",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "list-checks",
+                  "fill": "#B7ADA3"
+                },
+                {
+                  "type": "text",
+                  "id": "blockedReopenDarkAcPassedText",
+                  "name": "AcPassedText",
+                  "fill": "#F0EBE4",
+                  "content": "2/2 acceptance criteria passed",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "600"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "blockedReopenDarkRequiredMet",
+              "name": "RequiredMet",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "blockedReopenDarkRequiredMetIcon",
+                  "name": "circle-check",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "circle-check",
+                  "fill": "#6FD19A"
+                },
+                {
+                  "type": "text",
+                  "id": "blockedReopenDarkRequiredMetText",
+                  "name": "RequiredMetText",
+                  "fill": "#6FD19A",
+                  "content": "All required criteria passed",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 12,
+                  "fontWeight": "400"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "text",
@@ -243645,7 +243829,7 @@
           "fill": "#F07A70",
           "content": "Dependencies Not Resolved",
           "fontFamily": "IBM Plex Sans",
-          "fontSize": 14,
+          "fontSize": 12,
           "fontWeight": "400"
         },
         {
@@ -243824,6 +244008,16 @@
               "padding": 12,
               "children": [
                 {
+                  "type": "icon",
+                  "id": "blockedReopenDarkLock",
+                  "name": "lock",
+                  "width": 14,
+                  "height": 14,
+                  "library": "lucide",
+                  "icon": "lock",
+                  "fill": "#B7ADA3"
+                },
+                {
                   "type": "text",
                   "id": "blockedReopenDarkN14",
                   "name": "hiddenLinkedTask",
@@ -243835,7 +244029,9 @@
                   "width": "fill_container",
                   "textGrowth": "fixed-width"
                 }
-              ]
+              ],
+              "gap": 8,
+              "alignItems": "center"
             }
           ]
         },
@@ -243844,7 +244040,7 @@
           "id": "blockedReopenDarkN25",
           "name": "actions",
           "width": "fill_container",
-          "gap": 12,
+          "gap": 8,
           "justifyContent": "end",
           "children": [
             {
