@@ -4,7 +4,7 @@
 #
 # The real hooks and the real chorus-api.sh run over a fake `chorus` or `curl` that hangs:
 #   submit hook -> the reminder still appears, with the exception for a design task
-#   verify hook -> silent, also when only the idea read hangs and the task lists are all done
+#   verify hook -> silent, also when only one of its later reads hangs
 # Both within 13 s (two reads of 6 s at most), with no process or temp file left behind.
 # Then chorus-api.sh alone: no limit unless asked, processes that ignore TERM, a bad limit.
 # Bash 3.2 compatible; the cases run side by side.
@@ -37,7 +37,7 @@ case "$3" in
   chorus_get_proposal) echo '{"uuid":"prop-1","status":"approved","inputType":"idea","inputUuids":["idea-1"]}' ;;
   chorus_get_idea) echo '{"uuid":"idea-1","derivedStatus":"done"}' ;;
   chorus_list_tasks) echo '{"tasks":[{"uuid":"task-1","status":"done"}],"total":1}' ;;
-  chorus_get_documents) echo '{"documents":[{"uuid":"doc-1","proposalUuid":"prop-1"}],"total":1}' ;;
+  chorus_get_documents) echo '{"documents":[],"total":0}' ;;
 esac
 SHIM
 cat > "$SANDBOX/curl/curl" <<'SHIM'
@@ -80,7 +80,7 @@ while read -r name dir ev submit verify; do
     EVENT="${ev}_submit_for_verify" run "$name-submit-$how" PATH="$path" HANG="${how#*:}" CHORUS_MCP_NO_CLI="$no_cli" -- "$BASH" "$REPO_ROOT/$dir/$submit" &
     EVENT="${ev}_admin_verify_task" run "$name-verify-$how" PATH="$path" HANG="${how#*:}" CHORUS_MCP_NO_CLI="$no_cli" -- "$BASH" "$REPO_ROOT/$dir/$verify" &
   done
-  for hang in chorus_get_idea none; do
+  for hang in chorus_get_idea chorus_get_documents none; do
     EVENT="${ev}_admin_verify_task" run "$name-verify-cli:$hang" PATH="$SANDBOX/cli:$PATH" HANG="$hang" -- "$BASH" "$REPO_ROOT/$dir/$verify" &
   done
   # 8 s: longer than the hooks' 6 s, so a default limit would show.
@@ -119,9 +119,10 @@ none_alive() { # waits up to 5 s: kill -0 also counts a dead process nobody has 
 no_temp_files() { [ -z "$(find "$1/state" -name '.mcp_*')" ]; }
 
 for name in claude kiro agy; do
-  for how in cli:all cli:chorus_get_proposal curl:all cli:chorus_get_idea; do
+  for how in cli:all cli:chorus_get_proposal curl:all cli:chorus_get_idea cli:chorus_get_documents; do
     for hook in submit verify; do
-      if [ "$hook-$how" = submit-cli:chorus_get_idea ]; then continue; fi   # it never reads the idea
+      # The submit hooks read neither, and the Kiro verify hook has no report reminder.
+      case "$name-$hook-$how" in *-submit-cli:chorus_get_idea|*-submit-cli:chorus_get_documents|kiro-verify-cli:chorus_get_documents) continue ;; esac
       d="$SANDBOX/run-$name-$hook-$how"
       label="$name $hook, $how hangs"
       if [ "$name" = agy ]; then cat "$d"/state/conv/c1/pending/*.txt > "$d/text" 2>/dev/null; else cp "$d/out" "$d/text"; fi
@@ -141,6 +142,7 @@ for name in claude kiro agy; do
   d="$SANDBOX/run-$name-verify-cli:none"
   if [ "$name" = agy ]; then cat "$d"/state/conv/c1/pending/*.txt > "$d/text" 2>/dev/null; else cp "$d/out" "$d/text"; fi
   check "$name verify, nothing hangs: asks for the code review" has "$d/text" "gateway for idea idea-1"
+  if [ "$name" != kiro ]; then check "$name verify, nothing hangs: asks for the report" has "$d/text" "create idea-completion report"; fi
   d="$SANDBOX/run-$name-api-unlimited"
   check "$name chorus-api.sh: a slow call is not cut off without a limit" has "$d/out" '"uuid":"task-1"'
   d="$SANDBOX/run-$name-api-limited"
