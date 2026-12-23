@@ -24,6 +24,7 @@ import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
   hasNonEmptyAcceptanceCriteria,
   normalizeAcceptanceCriteria,
+  storedDraftCriteria,
 } from "@/lib/acceptance-criteria";
 
 type ExtendedTransactionClient = Omit<
@@ -1129,7 +1130,7 @@ export async function approveProposal(
       for (const draft of taskDrafts) {
         const taskUuid = draftToTaskUuidMap.get(draft.uuid);
         if (!taskUuid) continue;
-        const normalized = normalizeAcceptanceCriteria(criteriaWithText(draft));
+        const normalized = normalizeAcceptanceCriteria(storedDraftCriteria(draft.acceptanceCriteriaItems));
         normalized.forEach((item, i) => {
           allAC.push({ taskUuid, description: item.description, required: item.required, sortOrder: i });
         });

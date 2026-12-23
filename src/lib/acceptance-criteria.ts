@@ -45,7 +45,7 @@ export const MAX_CRITERION_DESCRIPTION_LENGTH = 10_000;
 /** Longest evidence one criterion may be given in a self-check or a mark. Evidence stored before the limit is left as it is. */
 export const MAX_CRITERION_EVIDENCE_LENGTH = 10_000;
 
-/** A draft's stored criteria for display and editing. They are unchecked JSON: one without text becomes blank. */
+/** A draft's stored criteria, which are unchecked JSON: one without text becomes blank, and any required but a boolean means true. */
 export function storedDraftCriteria(items: AcceptanceCriteriaItemInput[] | undefined | null): NormalizedAcceptanceCriteriaItem[] {
   return (Array.isArray(items) ? items : []).map((item) => ({
     description: typeof item?.description === "string" ? item.description : "",

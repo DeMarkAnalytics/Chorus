@@ -188,6 +188,14 @@ describe("drafts of the wrong shape", () => {
   });
 });
 
+it("approves a stored criterion whose required is not a boolean, as required", async () => {
+  const stored = [{ uuid: "t1", title: "Build", acceptanceCriteriaItems: [{ description: "works", required: "no" }, { description: "nice", required: false }] }];
+  await db.proposal.update({ where: { uuid: proposalUuid }, data: { taskDrafts: stored } });
+  await approvedTasks();
+  const rows = await db.acceptanceCriterion.findMany({ where: { task: { proposalUuid } }, orderBy: { sortOrder: "asc" }, select: { description: true, required: true } });
+  expect(rows).toEqual([{ description: "works", required: true }, { description: "nice", required: false }]);
+});
+
 const dependent = (dependsOnDraftUuids: string[]) => ({ uuid: "b", title: "Second", acceptanceCriteriaItems: criteria("second"), dependsOnDraftUuids });
 const first = { uuid: "a", title: "First", acceptanceCriteriaItems: criteria("first") };
 const secondOnFirst = [{ title: "First", criteria: ["first"], dependsOn: [] }, { title: "Second", criteria: ["second"], dependsOn: ["First"] }];
