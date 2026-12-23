@@ -49,7 +49,7 @@ export const MAX_CRITERION_EVIDENCE_LENGTH = 10_000;
 export function storedDraftCriteria(items: AcceptanceCriteriaItemInput[] | undefined | null): NormalizedAcceptanceCriteriaItem[] {
   return (Array.isArray(items) ? items : []).map((item) => ({
     description: typeof item?.description === "string" ? item.description : "",
-    required: item?.required ?? true,
+    required: typeof item?.required === "boolean" ? item.required : true,
   }));
 }
 

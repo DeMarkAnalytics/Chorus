@@ -47,3 +47,15 @@ it("does not send criteria when the only stored one has no text", async () => {
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(save.mock.calls[0][2]).not.toHaveProperty("acceptanceCriteriaItems");
 });
+
+it("saves a stored criterion whose required is not a boolean as required", async () => {
+  const draft = { uuid: "d1", title: "Draft", acceptanceCriteriaItems: [{ description: "works", required: "no" }] as never };
+  render(<TaskDraftDetailPanel taskDraft={draft} allTaskDrafts={[draft]} proposalUuid="p1" canEdit onClose={vi.fn()} onSaved={vi.fn()} />);
+  const user = userEvent.setup();
+
+  await user.click(screen.getAllByRole("button", { name: /common\.edit/ })[0]);
+  await user.click(screen.getByRole("button", { name: /common\.save/ }));
+
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][2].acceptanceCriteriaItems).toEqual([{ description: "works", required: true }]);
+});
