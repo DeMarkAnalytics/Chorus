@@ -1115,6 +1115,36 @@
       "name": "Mobile - Schedules (stacked list) — Dark",
       "area": "schedules",
       "action": "move"
+    },
+    "schTabOvrLight000": {
+      "name": "Modal - Edit Schedule (Overview tab) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabCalLight000": {
+      "name": "Modal - Edit Schedule (Calendar tab) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabCronLight000": {
+      "name": "Modal - Edit Schedule (Cron schedule tab) — Light",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabOvrDark000": {
+      "name": "Modal - Edit Schedule (Overview tab) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabCalDark000": {
+      "name": "Modal - Edit Schedule (Calendar tab) — Dark",
+      "area": "schedules",
+      "action": "move"
+    },
+    "schTabCronDark000": {
+      "name": "Modal - Edit Schedule (Cron schedule tab) — Dark",
+      "area": "schedules",
+      "action": "move"
     }
   }
 }
