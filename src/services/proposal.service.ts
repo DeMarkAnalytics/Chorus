@@ -1073,8 +1073,8 @@ export async function approveProposal(
       // Validate AC items before materializing — every draft with AC must have
       // at least one non-blank criterion. Only a missing or empty list counts as no AC.
       for (const draft of taskDrafts) {
-        if (draft.acceptanceCriteriaItems && draft.acceptanceCriteriaItems.length !== 0
-          && !hasNonEmptyAcceptanceCriteria(criteriaWithText(draft))) {
+        const items: unknown = draft.acceptanceCriteriaItems ?? [];
+        if (!(Array.isArray(items) && items.length === 0) && !hasNonEmptyAcceptanceCriteria(criteriaWithText(draft))) {
           throw new Error(
             `Task draft "${draft.title}": acceptanceCriteriaItems has no non-empty description`
           );

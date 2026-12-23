@@ -267,7 +267,7 @@ describe("approving", () => {
     ]);
   });
 
-  it.each([[[{}]], [{}], [{ description: "works" }], [5]])("refuses a pending proposal whose criteria are %j, and names the draft", async (items) => {
+  it.each([[[{}]], [{}], [{ description: "works" }], [{ length: 0 }], [5], [0], [""]])("refuses a pending proposal whose criteria are %j, and names the draft", async (items) => {
     const uuid = await storeWith([{ uuid: "b", title: "Blank", acceptanceCriteriaItems: items }], "pending");
     await expect(approveProposal(uuid, world.companyUuid, world.person.actorUuid)).rejects.toThrow('Task draft "Blank"');
   });
