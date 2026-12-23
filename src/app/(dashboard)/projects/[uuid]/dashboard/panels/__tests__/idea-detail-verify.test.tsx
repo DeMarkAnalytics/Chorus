@@ -86,8 +86,8 @@ vi.mock("../move-idea-dialog", () => ({ MoveIdeaDialog: () => <div /> }));
 vi.mock("../set-parent-dialog", () => ({ SetParentDialog: () => <div /> }));
 vi.mock("../new-idea-dialog", () => ({ NewIdeaDialog: () => <div /> }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/tasks/task-detail-panel", () => ({
-  TaskDetailPanel: ({ task, onReopenRefused }: { task: { status: string }; onReopenRefused?: () => void }) => (
-    <button type="button" data-testid="refuse-reopen" onClick={onReopenRefused}>{task.status}</button>
+  TaskDetailPanel: ({ task, onStatusRefused }: { task: { status: string }; onStatusRefused?: () => void }) => (
+    <button type="button" data-testid="refuse-reopen" onClick={onStatusRefused}>{task.status}</button>
   ),
 }));
 vi.mock("@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal", () => ({ AssignIdeaModal: () => <div /> }));

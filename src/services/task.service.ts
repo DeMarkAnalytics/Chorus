@@ -23,6 +23,7 @@ import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
+  MAX_CRITERIA_PER_WRITE,
   hasNonEmptyAcceptanceCriteria,
   normalizeAcceptanceCriteria,
   type AcceptanceCriteriaItemInput,
@@ -1367,6 +1368,12 @@ export async function createAcceptanceCriteria(
   return created.map(formatCriterionResponse);
 }
 
+function assertCriteriaCount(count: number) {
+  if (count > MAX_CRITERIA_PER_WRITE) {
+    throw new ApiError("BAD_REQUEST", `Send at most ${MAX_CRITERIA_PER_WRITE} acceptance criteria in one call.`, 400);
+  }
+}
+
 /**
  * Runs a criteria write under the locks that `updateTask` takes, then notifies the UI. A `verification` write is
  * refused when the task has left `readStatus`, the status the caller saw (by default the one read here).
@@ -1406,13 +1413,14 @@ async function updateCriteria<C extends { uuid: string }>(
   toData: (criterion: C) => Prisma.AcceptanceCriterionUpdateManyMutationInput,
   options: { verification: boolean; readStatus?: string },
 ) {
+  assertCriteriaCount(criteria.length);
   await writeCriteria(companyUuid, taskUuid, async (tx) => {
     const rows = await tx.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } });
     const validUuids = new Set(rows.map((r) => r.uuid));
     for (const c of criteria) {
       if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
     }
-    // The last entry for a criterion wins, so a long list can't hold the locks.
+    // The last entry for a criterion wins.
     for (const c of new Map(criteria.map((item) => [item.uuid, item])).values()) {
       await tx.acceptanceCriterion.update({ where: { uuid: c.uuid }, data: toData(c) });
     }
@@ -1436,6 +1444,7 @@ export async function replaceAcceptanceCriteria(
     throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
   }
   const normalized = normalizeAcceptanceCriteria(items);
+  assertCriteriaCount(normalized.length);
 
   const created = await writeCriteria(companyUuid, taskUuid, async (tx) => {
     await tx.acceptanceCriterion.deleteMany({ where: { taskUuid } });

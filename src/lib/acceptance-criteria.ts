@@ -27,6 +27,9 @@ export interface NormalizedAcceptanceCriteriaItem {
 export const ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE =
   "At least one acceptance criterion with a non-empty description is required.";
 
+/** Most criteria one call may mark or replace; it bounds how long the call holds its locks. */
+export const MAX_CRITERIA_PER_WRITE = 200;
+
 /**
  * Drop items whose description is blank after trimming, trim the surviving
  * descriptions, and default `required` to `true`. Order is preserved.

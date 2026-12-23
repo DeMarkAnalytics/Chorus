@@ -1987,7 +1987,7 @@ Three distinct edit modes can be combined in a single call:
 | storyPoints | number | No | New effort estimate (agent hours) |
 | isDeploy | boolean | No | Set or clear the deployment flag. Omit to leave it unchanged. |
 | ideaUuid | string \| null | No | Quick Tasks only: link the task to an Idea (same project, not a theme), change the link, or pass `null` to clear it. Omit to leave unchanged. Rejected on proposal tasks. |
-| acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). |
+| acceptanceCriteriaItems | array | No | Replace the task's acceptance criteria with this non-empty set: `[{ description: string, required?: boolean }]`. Omit to leave AC unchanged; an empty or all-blank array is rejected (cannot clear AC). At most 200 items. |
 | addDependsOn | string[] | No | Task UUIDs to add as dependencies (incremental) |
 | removeDependsOn | string[] | No | Task UUIDs to remove from dependencies (incremental) |
 | status | enum | No | New status: in_progress, to_verify (assignee only) |
@@ -2252,7 +2252,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }` |
+| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }`. At most 200 items per call. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 
@@ -2266,7 +2266,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }` |
+| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }`. At most 200 items per call. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 

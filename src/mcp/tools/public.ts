@@ -53,6 +53,7 @@ import { getAgentPlanLimitsForCaller } from "@/services/plan-limit.service";
 import { ApiError } from "@/lib/api-handler";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
+  MAX_CRITERIA_PER_WRITE,
   hasNonEmptyAcceptanceCriteria,
   normalizeAcceptanceCriteria,
 } from "@/lib/acceptance-criteria";
@@ -1587,7 +1588,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         acceptanceCriteriaItems: zArray(z.object({
           description: z.string().describe("Criterion description"),
           required: z.boolean().optional().describe("Whether this criterion is required (default: true)"),
-        })).optional().describe("Replace the task's acceptance criteria with this non-empty set. Omit to leave AC unchanged; cannot be used to clear AC (empty/all-blank is rejected). Replacing discards any prior dev/admin verification marks on the old criteria."),
+        }), MAX_CRITERIA_PER_WRITE).optional().describe("Replace the task's acceptance criteria with this non-empty set. Omit to leave AC unchanged; cannot be used to clear AC (empty/all-blank is rejected). Replacing discards any prior dev/admin verification marks on the old criteria."),
         addDependsOn: zArray(z.string()).optional().describe("Task UUIDs to add as dependencies (incremental)"),
         removeDependsOn: zArray(z.string()).optional().describe("Task UUIDs to remove from dependencies (incremental)"),
         ideaUuid: z.string().nullable().optional().describe("Quick Tasks only: link to an Idea (same project, not a theme); null clears the link"),

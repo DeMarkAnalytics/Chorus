@@ -17,6 +17,7 @@ import * as groupMemberService from "@/services/project-group-member.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { zArray } from "./schema-utils";
+import { MAX_CRITERIA_PER_WRITE } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 
@@ -295,7 +296,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           status: z.enum(["passed", "failed"]).describe("Verification result"),
           evidence: z.string().optional().describe("Optional evidence/notes"),
-        })).describe("Criteria verification results (batch)"),
+        }), MAX_CRITERIA_PER_WRITE).describe("Criteria verification results (batch)"),
       }),
     },
     async ({ taskUuid, criteria }) => {

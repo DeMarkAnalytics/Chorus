@@ -18,6 +18,8 @@ import { updateTaskFieldsAction, verifyTaskAction } from "@/app/(dashboard)/proj
 import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { PATCH } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
+import { registerDeveloperTools } from "@/mcp/tools/developer";
+import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, callRoute, countLockWaits, createWorld, mcpTools, overlapOnLock, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import { deleteProject } from "@/services/project.service";
 import { markAcceptanceCriteria, replaceAcceptanceCriteria, reportCriteriaSelfCheck, resetAcceptanceCriterion } from "@/services/task.service";
@@ -182,9 +184,34 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   it("writes a criterion once however often a call repeats it, and the last entry wins", async () => {
     let writes = 0;
     state.db = db.$extends({ query: { acceptanceCriterion: { update: ({ args, query }) => { writes++; return query(args); } } } });
-    const repeated = [...Array(500).fill({ uuid: criterion, status: "failed" }), { uuid: criterion, status: "passed" }];
+    const repeated = [...Array(199).fill({ uuid: criterion, status: "failed" }), { uuid: criterion, status: "passed" }];
     await markAcceptanceCriteria(world.companyUuid, task, repeated, user());
     expect(writes).toBe(1);
+    expect(await stored()).toEqual({ status: "to_verify", criteria: ["passed"] });
+  });
+
+  it("refuses more than 200 criteria in one call before it takes a lock", async () => {
+    const many = Array.from({ length: 201 }, (_, i) => ({ uuid: `c${i}`, description: `AC ${i}` }));
+    const locks = vi.spyOn(db, "$transaction");
+    const refusal = { status: 400, message: "Send at most 200 acceptance criteria in one call." };
+    await expect(markAcceptanceCriteria(world.companyUuid, task, many.map((c) => ({ ...c, status: "failed" as const })), user())).rejects.toMatchObject(refusal);
+    await expect(reportCriteriaSelfCheck(world.companyUuid, task, many.map((c) => ({ ...c, devStatus: "failed" as const })), user())).rejects.toMatchObject(refusal);
+    await expect(replaceAcceptanceCriteria(world.companyUuid, task, many)).rejects.toMatchObject(refusal);
+    expect(locks).not.toHaveBeenCalled();
+    locks.mockRestore();
+    expect(await stored()).toEqual({ status: "to_verify", criteria: ["passed"] });
+    expect(await replaceAcceptanceCriteria(world.companyUuid, task, many.slice(1))).toHaveLength(200);
+  });
+
+  it.each([
+    ["chorus_mark_acceptance_criteria", "criteria", { uuid: "c", status: "failed" }],
+    ["chorus_report_criteria_self_check", "criteria", { uuid: "c", devStatus: "failed" }],
+    ["chorus_update_task", "acceptanceCriteriaItems", { description: "AC" }],
+  ])("%s refuses more than 200 criteria in its input", async (tool, field, item) => {
+    const tools = mcpTools((server) => {
+      for (const register of [registerAdminTools, registerDeveloperTools, registerPublicTools]) register(server, admin);
+    });
+    await expect(tools.call(tool, { taskUuid: task, [field]: Array(201).fill(item) })).rejects.toThrow("too_big");
     expect(await stored()).toEqual({ status: "to_verify", criteria: ["passed"] });
   });
 
