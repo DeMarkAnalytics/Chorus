@@ -79,3 +79,6 @@ packages/chorus-cdk/lib/*.d.ts
 
 #demo
 dev-story-demo/
+
+# OpenPencil end-to-end check output
+/openpencil-e2e-results/

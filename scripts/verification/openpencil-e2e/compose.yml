@@ -1,0 +1,208 @@
+# Throwaway stack for run.mjs, which sets every variable. Services share the proxy's network
+# namespace, so each address works the same from the containers and from the host.
+name: ${E2E_PROJECT:?use run.mjs}
+
+services:
+  proxy:
+    image: caddy:2.11.7
+    ports:
+      - ${E2E_HOST}:${E2E_CLOUD_PORT}:${E2E_CLOUD_PORT}
+      - ${E2E_HOST}:${E2E_STORAGE_PORT}:${E2E_STORAGE_PORT}
+      - ${E2E_HOST}:${E2E_CHORUS_PORT}:${E2E_CHORUS_PORT}
+      - ${E2E_HOST}:${E2E_MAIL_PORT}:8025
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+      - source: tls_cert
+        target: /etc/caddy/cert.pem
+    secrets:
+      - source: tls_key
+        target: /etc/caddy/key.pem
+
+  cloud:
+    image: ghcr.io/open-pencil/cloud:${OPENPENCIL_VERSION}
+    network_mode: service:proxy
+    depends_on:
+      cloud-db: { condition: service_healthy }
+      bucket: { condition: service_completed_successfully }
+    environment:
+      OPENPENCIL_CLOUD_CONFIG: /etc/openpencil/openpencil-cloud.toml
+      DATABASE_URL: postgresql://postgres:e2e@cloud-db:5432/postgres
+      BETTER_AUTH_SECRET: ${E2E_SECRET}
+      S3_ACCESS_KEY_ID: openpencil
+      S3_SECRET_ACCESS_KEY: ${E2E_SECRET}
+      NODE_EXTRA_CA_CERTS: /etc/openpencil/ca.pem
+    configs:
+      - source: cloud
+        target: /etc/openpencil/openpencil-cloud.toml
+      - source: ca
+        target: /etc/openpencil/ca.pem
+
+  chorus:
+    image: ${CHORUS_IMAGE}
+    network_mode: service:proxy
+    depends_on:
+      chorus-db: { condition: service_healthy }
+    environment:
+      PORT: ${E2E_CHORUS_PORT}
+      DATABASE_URL: postgresql://postgres:e2e@chorus-db:5432/postgres
+      NEXTAUTH_SECRET: ${E2E_SECRET}
+      SUPER_ADMIN_EMAIL: root@e2e.test
+      SUPER_ADMIN_PASSWORD_HASH: ${E2E_ROOT_HASH}
+      DESIGN_CREDENTIALS_KEY: ${E2E_CREDENTIALS_KEY}
+      DESIGN_PLUGIN_OPENPENCIL_ENABLED: "true"
+      DESIGN_PLUGIN_OPENPENCIL_BASE_URL: https://${E2E_HOST}:${E2E_CLOUD_PORT}
+      OPENPENCIL_RENDER_STORAGE_ORIGINS: https://${E2E_HOST}:${E2E_STORAGE_PORT}
+      NODE_EXTRA_CA_CERTS: /etc/openpencil-ca.pem
+    configs:
+      - source: ca
+        target: /etc/openpencil-ca.pem
+
+  storage:
+    image: chrislusf/seaweedfs:4.41
+    network_mode: service:proxy
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    configs:
+      - source: s3
+        target: /etc/seaweedfs/s3.json
+    healthcheck:
+      test: [CMD, nc, -z, 127.0.0.1, "8333"]
+      interval: 1s
+      retries: 60
+
+  bucket:
+    image: amazon/aws-cli:2.27.49
+    network_mode: service:proxy
+    depends_on:
+      storage: { condition: service_healthy }
+    environment:
+      AWS_ACCESS_KEY_ID: openpencil
+      AWS_SECRET_ACCESS_KEY: ${E2E_SECRET}
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: [/bin/sh, -c]
+    # The S3 port opens before the first write is accepted.
+    command:
+      - for i in 1 2 3 4 5 6 7 8 9 10; do for verb in head create; do aws --endpoint-url http://127.0.0.1:8333 s3api $$verb-bucket --bucket openpencil && exit; done; sleep 1; done; exit 1
+
+  cloud-db: &postgres
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: e2e
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -h 127.0.0.1]
+      interval: 1s
+      retries: 60
+
+  chorus-db: *postgres
+
+  mail:
+    image: axllent/mailpit:v1.31.0
+    network_mode: service:proxy
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+
+configs:
+  ca: { environment: E2E_CA_PEM }
+  tls_cert: { environment: E2E_CERT_PEM }
+  caddyfile:
+    content: |
+      {
+        auto_https off
+        default_sni ${E2E_HOST}
+      }
+      https://${E2E_HOST}:${E2E_CLOUD_PORT} {
+        tls /etc/caddy/cert.pem /etc/caddy/key.pem
+        reverse_proxy 127.0.0.1:8787
+      }
+      https://${E2E_HOST}:${E2E_STORAGE_PORT} {
+        tls /etc/caddy/cert.pem /etc/caddy/key.pem
+        reverse_proxy 127.0.0.1:8333
+      }
+  s3:
+    content: |
+      {"identities":[{"name":"openpencil","credentials":[{"accessKey":"openpencil","secretKey":"${E2E_SECRET}"}],"actions":["Admin","Read","List","Write"]}]}
+  cloud:
+    content: |
+      schema_version = 2
+      [deployment]
+      mode = "self-hosted"
+      public_url = "https://${E2E_HOST}:${E2E_CLOUD_PORT}"
+      indexing = "deny"
+      local_editor = true
+      [deployment.embedding]
+      enabled = true
+      allowed_origins = ["http://${E2E_HOST}:${E2E_CHORUS_PORT}"]
+      [oauth]
+      enabled = true
+      [database]
+      [authentication.enrollment]
+      mode = "open"
+      notification_emails = []
+      [authentication.email_password]
+      enabled = true
+      sign_up = true
+      minimum_password_length = 8
+      maximum_password_length = 128
+      verification_link_lifetime_minutes = 60
+      password_reset_link_lifetime_minutes = 60
+      compromised_password_check = false
+      [authentication.mfa]
+      required_for_admins = false
+      totp = false
+      recovery_codes = false
+      trusted_device_lifetime_days = 14
+      [authentication.passkeys]
+      enabled = false
+      rp_name = "E2E"
+      [authentication.trusted_proxies]
+      headers = []
+      addresses = []
+      [object_storage]
+      endpoint = "https://${E2E_HOST}:${E2E_STORAGE_PORT}"
+      region = "us-east-1"
+      bucket = "openpencil"
+      force_path_style = true
+      checksum_verification = "metadata"
+      maximum_upload_bytes = 1073741824
+      [collaboration]
+      maximum_message_bytes = 1048576
+      maximum_connections_per_room = 1000
+      [documents]
+      retention_days = 30
+      purge_grace_days = 7
+      [email]
+      transport = "smtp"
+      from = "OpenPencil <cloud@e2e.test>"
+      [email.smtp]
+      host = "127.0.0.1"
+      port = 1025
+      secure = false
+      [workers.email]
+      batch_size = 50
+      interval_ms = 1000
+      lease_ms = 300000
+      maximum_attempts = 5
+      [workers.cleanup]
+      enabled = true
+      batch_size = 100
+      interval_ms = 60000
+      lease_ms = 300000
+      [entitlements]
+      source = "static"
+      [entitlements.documents]
+      maximum_file_bytes = 1073741824
+      revision_history = true
+      [entitlements.storage]
+      maximum_bytes = 1099511627776
+      [entitlements.sharing]
+      links = true
+      guest_view = true
+      guest_edit = false
+      guest_presence = true
+      [entitlements.collaboration]
+      enabled = true
+      maximum_participants = 100
+
+secrets:
+  tls_key: { environment: E2E_KEY_PEM }
