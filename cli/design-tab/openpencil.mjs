@@ -140,6 +140,8 @@ export async function openPencil(page, { url, email, passwordFile }) {
     save: expect => verifySave({
       current, snapshot, live: () => page.evaluate(layers, id),
       dirty: () => page.evaluate(() => window.openPencil.getStore().hasUnsavedChanges()),
+      // OpenPencil turns autosave on only in the tab elected to save for the room.
+      saves: () => page.evaluate(() => window.openPencil.getStore().state.autosaveEnabled),
       press: () => page.keyboard.press("Control+s"),
       observe: notify => observeUploads(page, api, notify),
     }, expect),
@@ -199,13 +201,16 @@ function matches(a, b, key) {
   return same(a?.[key], b?.[key]);
 }
 
+// editorId only resolves --expect. The saved file has its own.
+const fieldsOf = layer => Object.keys(layer).filter(key => key !== "editorId");
+
 export function difference(live, saved, expect) {
   const byId = new Map(saved.map(node => [node.id, node]));
   if (expect && (!byId.has(expect) || !live.some(node => node.id === expect))) return "expected layer " + expect;
   for (const layer of live) {
     const found = byId.get(layer.id);
     if (!found) return "missing layer " + layer.id;
-    for (const key of Object.keys(layer)) {
+    for (const key of fieldsOf(layer)) {
       if (!matches(layer, found, key)) return key + " of layer " + layer.id;
     }
     byId.delete(layer.id);
@@ -221,7 +226,7 @@ function outstanding(initial, target) {
   for (const layer of target) {
     const old = before.get(layer.id);
     before.delete(layer.id);
-    const fields = Object.keys(layer).filter(key => key !== "childIds" && !matches(old, layer, key));
+    const fields = fieldsOf(layer).filter(key => key !== "childIds" && !matches(old, layer, key));
     // Check relative order without freezing the list against peer insertions.
     const order = !same(old?.childIds, layer.childIds) && layer.childIds?.length > 1
       ? new Set(layer.childIds) : null;
@@ -266,6 +271,7 @@ export async function verifySave(session, expect, limit = 88000) {
     const { revision: initial, read } = await session.snapshot();
     const [original, target] = await Promise.all([read(signal), session.live()]);
     signal.throwIfAborted();
+    expect = target.find(layer => layer.editorId === expect)?.id ?? expect;
     const pending = outstanding(original, target);
     const mismatch = difference(target, original, expect);
     if (mismatch) reason = mismatch;
@@ -274,7 +280,7 @@ export async function verifySave(session, expect, limit = 88000) {
       if (!reason && await session.current() === initial) return "Verified saved revision " + initial + ".";
       reason ||= "revision changed during verification";
     }
-    let nextPress = 0, checked, firstChange, changedAt;
+    let nextPress = 0, checked, firstChange;
     while (!signal.aborted) {
       const revision = await session.current();
       signal.throwIfAborted();
@@ -282,15 +288,11 @@ export async function verifySave(session, expect, limit = 88000) {
       // baseRevisionId at upload creation AND commit. The first revision
       // change could be from before our call. Its successor necessarily
       // started afterwards, even if another editor made both uploads.
-      if (revision && revision !== initial && !firstChange) {
-        firstChange = revision;
-        changedAt = Date.now();
-      }
-      // One tab saves for the whole room, and may upload only once. When it isn't this one and
-      // nothing newer follows, accept that upload as we would an unchanged file: clean and matching.
-      const fresh = committed.has(revision) || (firstChange && revision !== initial &&
-        (revision !== firstChange || (Date.now() - changedAt >= 5000 && !(await session.dirty()))));
-      if (revision && revision !== checked && fresh) {
+      if (revision && revision !== initial) firstChange ??= revision;
+      // One tab saves for the whole room, and may upload only once. When it isn't this one,
+      // no successor may follow, so the comparison below decides alone.
+      if (revision && revision !== checked && (committed.has(revision) ||
+        (revision !== initial && (revision !== firstChange || !(await session.saves()))))) {
         const snapshot = await session.snapshot(revision);
         signal.throwIfAborted();
         if (!snapshot) continue;

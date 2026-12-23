@@ -9,25 +9,28 @@ export async function layers(source) {
     for (const page of graph.getPages()) await store.loadPageNodes(page.id);
   }
   const nodes = new Map([...graph.getAllNodes()].map(n => [n.id, n]));
-  // Saving variables adds a hidden page, which the live editor doesn't have.
-  const hidden = id => {
-    const node = nodes.get(id);
-    return !!node && (!!node.internalOnly || hidden(node.parentId));
-  };
-  // A .fig file keeps no IDs for the layers inside an instance, so name them by position.
-  const stable = id => {
-    const parent = nodes.get(nodes.get(id)?.parentId);
-    if (!parent) return id;
-    const base = stable(parent.id);
-    return parent.type === "INSTANCE" || base !== parent.id ? base + "/" + parent.childIds.indexOf(id) : id;
-  };
-  return [...nodes.values()].filter(n => !hidden(n.id)).map(n => {
+  const names = new Map();
+  function visit(node, name, inInstance) {
+    // Saving variables adds a hidden page, which the live editor doesn't have.
+    if (node.internalOnly) return;
+    names.set(node.id, name);
+    // A .fig file keeps no IDs for the layers inside an instance, so name them by position.
+    inInstance ||= node.type === "INSTANCE";
+    node.childIds?.forEach((id, i) => {
+      if (nodes.has(id)) visit(nodes.get(id), inInstance ? name + "/" + i : id, inInstance);
+    });
+  }
+  for (const node of nodes.values()) if (!nodes.has(node.parentId)) visit(node, node.id, false);
+  const named = id => names.get(id) ?? id;
+  return [...nodes.values()].filter(n => names.has(n.id)).map(n => {
     const { type, name } = n;
-    const id = stable(n.id), parentId = n.parentId && stable(n.parentId), childIds = n.childIds?.filter(child => !hidden(child)).map(stable);
+    const id = named(n.id), parentId = named(n.parentId);
+    const childIds = n.childIds?.filter(child => !nodes.get(child)?.internalOnly).map(named);
     // The document root is synthetic, but its child order is persisted.
     if (id === graph.rootId) return { id, childIds };
     // Pages are unbounded. The editor reports 0×0 and .fig supplies 100×100.
     const layer = { id, type, name, parentId, childIds };
+    if (id !== n.id) layer.editorId = n.id;
     if (type === "CANVAS") return layer;
     const keys = ["x", "y", "width", "height", "rotation", "text", "visible", "opacity",
       "cornerRadius"];

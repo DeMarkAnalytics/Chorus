@@ -160,7 +160,7 @@ describe("download proof", () => {
   function fixture() {
     let notify, revision = "before";
     const session = {
-      live: async () => [frame], current: async () => revision, dirty: async () => false,
+      live: async () => [frame], current: async () => revision, dirty: async () => false, saves: async () => true,
       press: vi.fn(), download: vi.fn(async id => id === "good" ? [frame] : [stale]),
       async snapshot(expected) {
         if (expected && expected !== revision) return null;
@@ -198,16 +198,18 @@ describe("download proof", () => {
 
   it("accepts the only upload when another tab saves for the room", async () => {
     vi.useFakeTimers();
-    const run = async (saved) => {
+    const run = async (saves, saved) => {
       const { session, upload } = fixture();
+      session.saves = async () => saves;
       session.press.mockImplementation(() => upload("peer", false));
       session.download.mockImplementation(async id => id === "before" ? [stale] : saved);
-      const saving = verifySave(session, frame.id, 8000).catch(error => error.message);
-      await vi.advanceTimersByTimeAsync(8500);
+      const saving = verifySave(session, frame.id, 3000).catch(error => error.message);
+      await vi.advanceTimersByTimeAsync(3500);
       return saving;
     };
-    expect(await run([frame])).toBe("Verified saved revision peer.");
-    expect(await run([stale])).toBe("Save timed out: name of layer 3:5.");
+    expect(await run(false, [frame])).toBe("Verified saved revision peer.");
+    expect(await run(false, [stale])).toBe("Save timed out: name of layer 3:5.");
+    expect(await run(true, [frame])).toBe("Save timed out: name of layer 3:5.");
   });
 
   it("ignores synthetic page geometry and retains actual paint changes", async () => {
@@ -252,6 +254,10 @@ describe("download proof", () => {
     expect(difference(live, await project(["0:3", "0:4", "0:5"], "Pay"))).toBe("text of layer 1:1/0/0");
     const renamed = await layers({ getAllNodes: () => [{ ...frame, id: "1:1", childIds: ["1:2"] }, { ...frame, id: "1:2", parentId: "1:1" }] });
     expect(renamed[1].id).toBe("1:2");
+    const { session } = fixture();
+    session.live = async () => live;
+    session.download.mockResolvedValue(await project(["0:3", "0:4", "0:5"]));
+    expect(await verifySave(session, "1:4")).toBe("Verified saved revision before.");
   });
   it("ignores the hidden page that a file stores its variables on", async () => {
     const project = pages => layers({ rootId: "0:0", getAllNodes: () => [
