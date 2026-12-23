@@ -692,7 +692,7 @@ describe("Schedules list at narrow widths", () => {
 
   const headers = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
 
-  /** The value of a labelled field, asserting the label and value each occur once. */
+  /** The value of a labelled field; throws unless the label occurs exactly once. */
   function fieldValue(container: HTMLElement, label: string) {
     const term = within(container).getByText(label, { selector: "dt" });
     return term.nextElementSibling as HTMLElement;
@@ -729,6 +729,14 @@ describe("Schedules list at narrow widths", () => {
 
     resize(847);
     expect(headers()).toEqual(foldedHeaders);
+  });
+
+  it.each([[848, allHeaders], [847, foldedHeaders]])("decides a first load at a %dpx list width by the fold point", async (width, expected) => {
+    mockListWidth(width);
+    mockSchedules();
+    renderLocalized();
+    await screen.findByRole("row", { name: /Daily report/ });
+    expect(headers()).toEqual(expected);
   });
 
   it("does not flip back when folding toggles a ~17px page scrollbar", async () => {
