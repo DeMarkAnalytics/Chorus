@@ -152,12 +152,17 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   // it off the board. Next drops a pending refresh on history.replaceState
   // (opening a task), so ask again on URL changes until new tasks arrive.
   const lastScopeKey = useRef(scopeKey);
+  const boardFiltered = useRef(false);
   const staleTasks = useRef<Task[] | null>(null);
   useEffect(() => {
     if (view === "kanban") {
-      if (lastScopeKey.current !== scopeKey) staleTasks.current = initialTasks;
-    } else if (staleTasks.current === initialTasks) {
-      router.refresh();
+      if (lastScopeKey.current !== scopeKey) boardFiltered.current = true;
+    } else {
+      if (boardFiltered.current) {
+        boardFiltered.current = false;
+        staleTasks.current = initialTasks;
+      }
+      if (staleTasks.current === initialTasks) router.refresh();
     }
     lastScopeKey.current = scopeKey;
   }, [view, scopeKey, initialTasks, pathname, searchParams, router]);
@@ -277,7 +282,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
           <Button
             className="bg-primary hover:bg-[#B56A42] text-white"
             onClick={() => {
-              closePanel();
+              if (selectedTaskUuid) closePanel();
               setShowCreatePanel(true);
             }}
           >

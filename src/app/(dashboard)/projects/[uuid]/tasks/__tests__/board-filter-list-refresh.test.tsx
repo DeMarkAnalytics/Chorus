@@ -138,6 +138,24 @@ describe("list view after a board filter change", () => {
     expect(mocks.refresh).toHaveBeenCalledTimes(2);
   });
 
+  it("still refreshes when a server render landed on the board after the filter change", async () => {
+    const { rerender } = render(view(before));
+    await toggleProposal();
+    await act(async () => { rerender(view(after)); });
+    mocks.isMobile = true;
+    await act(async () => { rerender(view(after)); });
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the URL and pending refresh alone when New Task opens with no task selected", async () => {
+    const { rerender } = render(view(before));
+    await toggleProposal();
+    await narrow(rerender);
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    await userEvent.click(screen.getByRole("button", { name: "tasks.newTask" }));
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
   it("does not refresh when no board filter changed", async () => {
     const { rerender } = render(view(before));
     await narrow(rerender);
