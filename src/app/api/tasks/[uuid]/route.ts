@@ -13,7 +13,9 @@ import {
   deleteTask,
   isValidTaskStatusTransition,
   checkDependenciesResolved,
+  checkAcceptanceCriteriaGate,
 } from "@/services/task.service";
+import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { createActivity } from "@/services/activity.service";
 import { requireEntityAccess } from "@/services/project-access.service";
 
@@ -140,10 +142,26 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         return errors.invalidStatusTransition(task.status, body.status);
       }
 
+      // Same permission as chorus_admin_verify_task and chorus_admin_close_task
+      if (FINISHED_TASK_STATUSES.includes(body.status)) {
+        const adminDenied = checkAgentPermission(auth, "task:admin");
+        if (adminDenied) return adminDenied;
+      }
+
       // Non-users can only update the status of Tasks they have claimed
       if (!isUser(auth)) {
         if (!(await isAssignee(auth, task.assigneeType, task.assigneeUuid))) {
           return errors.permissionDenied("Only assignee can update status");
+        }
+      }
+
+      if (body.status === "done") {
+        const gate = await checkAcceptanceCriteriaGate(task.uuid);
+        if (!gate.allowed) {
+          return errors.badRequest(
+            gate.reason || "Not all required acceptance criteria are passed",
+            { unresolvedCriteria: gate.unresolvedCriteria ?? [] },
+          );
         }
       }
 
