@@ -6,11 +6,14 @@ export const image = hash => ({ id: "image " + hash, type: "IMAGE" });
 // Everything a parsed .fig file stores, as one flat list: layers, variables, collections and images.
 export function layers(graph) {
   const nodes = new Map([...graph.getAllNodes()].map(node => [node.id, node]));
-  const names = new Map();
+  const names = new Map(), hidden = [];
   // Each export makes up IDs for the layers inside an instance and for hidden pages, such as the
   // one that holds variables and styles. Name the layers by position, and those pages by name.
   function visit(node, name, inInstance) {
-    if (node.type === "CANVAS" && node.internalOnly) name = "hidden page " + node.name;
+    if (node.type === "CANVAS" && node.internalOnly) {
+      name = "hidden page " + node.name + " " + hidden.filter(page => page === node.name).length;
+      hidden.push(node.name);
+    }
     names.set(node.id, name);
     inInstance ||= node.type === "INSTANCE";
     node.childIds?.forEach((id, i) => {

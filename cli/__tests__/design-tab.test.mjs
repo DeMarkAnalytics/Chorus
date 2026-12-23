@@ -248,6 +248,9 @@ describe("download proof", () => {
     expect(difference(saved("0:2", 12), saved("0:4", 12))).toBeNull();
     expect(difference(saved("0:2", 12), saved("0:4", 14))).toBe("fontSize of layer 7:1");
     expect(difference(saved("0:2", 12), saved("0:4", 12, "Other"))).toBe("childIds of layer 0:0");
+    // Two tabs can each add the same page.
+    expect(difference(saved("0:2", 12, "Styles"), saved("0:4", 12, "Styles"))).toBeNull();
+    expect(difference(saved("0:2", 12, "Styles"), saved("0:4", 14, "Styles"))).toBe("fontSize of layer 7:1");
   });
 
   it("matches component properties that each export numbers again", () => {
