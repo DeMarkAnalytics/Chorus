@@ -6,7 +6,7 @@ import { hitTest } from "@/lib/iso/hit";
 import { PX_PER_M } from "@/lib/iso/projection";
 import { buildLayout, navGridFromLayout } from "@/lib/iso/layout";
 import { IsoMotion, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
-import { drawFloor, drawItems, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
+import { drawFloor, drawItems, sceneSpriteDpr, type Assets, type PlacedTag, type ZoneLabels } from "@/lib/iso/render";
 import { mergeDrawables } from "@/lib/iso/depth";
 import { agentItem, buildStatics, characterHeightPx, fitScene, type AgentItem, type StaticItem } from "@/lib/iso/scene";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -51,11 +51,19 @@ interface FrameCache {
 
 const poseKey = (poses: readonly AgentPose[]) => poses.map((p) => `${p.key}:${p.gx}:${p.gy}:${p.facing}:${p.walking}`).join("|");
 
+const deviceDpr = () => window.devicePixelRatio || 1;
+
 // One provider pair for the page: furniture and characters fall back to placeholder art until (and unless) the
 // baked sprites and character atlases load. A character atlas failure keeps the iso view (agents draw as 2D sprites);
-// only prop frames count toward the flat-view fallback.
+// only prop frames count toward the flat-view fallback. Prop frames load one scale at a time: the one the scene draws at.
 let sharedAssets:
-  | { assets: Assets; characters: CharacterProvider; ready: Promise<void>; charactersReady: Promise<void>; failedFrames: () => readonly string[] }
+  | {
+      assets: Assets;
+      characters: CharacterProvider;
+      loadProps: (dpr: number) => Promise<number | undefined>;
+      charactersReady: Promise<void>;
+      failedFrames: () => readonly string[];
+    }
   | undefined;
 function getAssets() {
   sharedAssets ??= (() => {
@@ -66,7 +74,7 @@ function getAssets() {
     return {
       assets: { props: props.provider, actors: characters },
       characters,
-      ready: props.ready,
+      loadProps: props.load,
       charactersReady: characters.load(),
       failedFrames: props.failedFrames,
     };
@@ -147,7 +155,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       const { assets } = getAssets();
       const { layout, statics, roster, labels, selected, reducedMotion } = live.current;
       const view = sceneView();
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = deviceDpr();
       dprRef.current = dpr;
       const w = Math.round(view.width * dpr);
       const h = Math.round(view.height * dpr);
@@ -225,10 +233,38 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
     measure();
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     observer?.observe(wrap);
+    const shared = getAssets();
+    // All or flat: one prop frame that fails, at the first scale or a later one, hands the view to the parent.
+    // The failures are the shared provider's, read when a new scale settles for this scene: a frame lost from a
+    // higher scale that only another scene draws at is not reported here until this scene changes scale too.
+    // The baked scale this scene last saw settle (null before the first): a request the held scale already covers
+    // changes no sprite, so it redraws nothing.
+    let propsScale: number | null | undefined = null;
+    const propsSettled = (scale: number | undefined) => {
+      if (stopped || scale === propsScale) return;
+      propsScale = scale;
+      if (shared.failedFrames().length > 0) onFallbackRef.current?.("sprites");
+      spritesVersionRef.current++;
+      dirtyRef.current = true;
+    };
+    // Only the prop frames of the scale the scene draws at are loaded (scene scale x DPR, as the renderer asks for
+    // them). A resize, a roster change or a new DPR can raise that; the frames held draw until the larger ones settle.
+    let propsDpr = 0;
+    const loadProps = () => {
+      // Without a width there is no scene scale yet, and guessing one could fetch a scale that is never drawn.
+      if (widthRef.current <= 0) return;
+      const wanted = sceneSpriteDpr(sceneView(), deviceDpr());
+      if (wanted === propsDpr) return;
+      propsDpr = wanted;
+      void shared.loadProps(wanted).then(propsSettled);
+    };
+    loadProps();
     let frame = 0;
     const loop = (now: number) => {
       // A window dragged to another monitor changes the DPR without a resize.
-      if ((window.devicePixelRatio || 1) !== dprRef.current) dirtyRef.current = true;
+      if (deviceDpr() !== dprRef.current) dirtyRef.current = true;
+      // A new width, roster or DPR marks the scene dirty, so an idle frame has nothing new to ask for.
+      if (dirtyRef.current) loadProps();
       const { collapsed, reducedMotion, roster } = live.current;
       // Loaded characters play their clips, so the scene keeps redrawing at the clip rate while any agent shows.
       const clipsDue =
@@ -250,14 +286,7 @@ export function SceneCanvas({ agents, countText, labels, collapsed = false, onAg
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    const shared = getAssets();
-    void shared.ready.then(() => {
-      if (stopped) return;
-      if (shared.failedFrames().length > 0) onFallbackRef.current?.("sprites");
-      spritesVersionRef.current++;
-      dirtyRef.current = true;
-    });
-    void getAssets().charactersReady.then(() => {
+    void shared.charactersReady.then(() => {
       dirtyRef.current = true;
     });
     return () => {
