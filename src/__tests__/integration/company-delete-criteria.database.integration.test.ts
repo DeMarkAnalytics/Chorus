@@ -33,7 +33,7 @@ describe.skipIf(!url)("deleting a company during a criteria change", () => {
 
   type Settled = Promise<{ value: unknown } | { error: unknown }>;
   const settled = (promise: Promise<unknown>): Settled => promise.then((value) => ({ value }), (error: unknown) => ({ error }));
-  const waiting = (count: number) => vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(count), { timeout: 3_000 });
+  const waiting = (count: number) => vi.waitFor(async () => expect(await countLockWaits(db, APP)).toBe(count), { timeout: 2_000 });
 
   // With the deletion first, it used to delete the criterion and then wait for the task, which the mark held while it waited for the criterion.
   it.each(["the deletion", "the mark"])("ends without a deadlock when %s starts first", async (first) => {

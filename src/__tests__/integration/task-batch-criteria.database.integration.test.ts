@@ -5,9 +5,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PrismaClient } from "../../generated/prisma/client";
 
 vi.mock("@/generated/prisma/client", async () => import("../../generated/prisma/client"));
-const state = vi.hoisted(() => ({ db: null as unknown }));
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
+import { markCriteriaAction, selfCheckCriteriaAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/criteria-actions";
+import { createTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
 import { registerAdminTools } from "@/mcp/tools/admin";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
@@ -31,6 +35,7 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     world = await createWorld(db);
     admin = await adminAgent(world);
+    state.auth = world.person;
     tools = mcpTools((server) => {
       for (const register of [registerAdminTools, registerDeveloperTools, registerPublicTools]) register(server, admin);
     });
@@ -114,6 +119,25 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
     });
   });
 
+  describe("the New task form", () => {
+    const form = () => ({ projectUuid: world.projectUuid, title: "From the form", acceptanceCriteriaItems: [{ description: "works" }, { description: " " }] });
+
+    it("saves the criteria that were entered with the task", async () => {
+      const result = await createTaskAction(form());
+
+      const [saved] = await savedTasks();
+      expect(result).toEqual({ success: true, taskUuid: saved.uuid });
+      expect(saved.acceptanceCriteriaItems).toEqual([{ description: "works", required: true }]);
+    });
+
+    it("saves no task when its criteria can't be saved", async () => {
+      state.db = failingCriteria();
+
+      expect(await createTaskAction(form())).toEqual({ success: false, error: "Failed to create task" });
+      expect(await savedTasks()).toEqual([]);
+    });
+  });
+
   it("the service saves no task of a batch in which one has no criterion with a description", async () => {
     const task = { companyUuid: world.companyUuid, projectUuid: world.projectUuid, createdByUuid: world.person.actorUuid };
 
@@ -171,10 +195,20 @@ describe.skipIf(!url)("new tasks and their criteria", () => {
       // Another connection holds the lock every criteria write takes first. A write that reached it would wait until the test timed out.
       await db.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT 1 FROM "Project" WHERE "uuid" = ${world.projectUuid} FOR UPDATE`;
-        await expect(write()).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message: "Evidence for one criterion can be at most 10000 characters." });
+        await expect(write()).rejects.toMatchObject({ code: "BAD_REQUEST", status: 400, message: "Evidence for one criterion must be text of at most 10000 characters." });
       });
       expect(await stored()).toEqual({ devStatus: "pending", devEvidence: null, status: "pending", evidence: null });
     }, 5_000);
+
+    // The panel's actions pass their arguments on as they arrive, so a value that is not text must be refused as well.
+    it.each([
+      ["a self-check", (evidence: string) => selfCheckCriteriaAction(task, [{ uuid: criterion, devStatus: "passed", devEvidence: evidence }])],
+      ["a mark", (evidence: string) => markCriteriaAction(task, [{ uuid: criterion, status: "passed", evidence }])],
+    ])("%s from the task panel is refused with evidence over the limit, as text or wrapped in an object", async (_label, write) => {
+      expect(await write(tooLong)).toMatchObject({ success: false });
+      expect(await write({ set: tooLong } as never)).toMatchObject({ success: false });
+      expect(await stored()).toEqual({ devStatus: "pending", devEvidence: null, status: "pending", evidence: null });
+    });
 
     it("still loads longer evidence that was stored before the limit", async () => {
       const long = "e".repeat(MAX_CRITERION_EVIDENCE_LENGTH * 2);

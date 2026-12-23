@@ -2,13 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, deleteTask, replaceAcceptanceCriteria } from "@/services/task.service";
+import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, replaceAcceptanceCriteria } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { requirePinnableInstance } from "@/services/daemon-connection.service";
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import { createActivity } from "@/services/activity.service";
 import { listIdeas } from "@/services/idea.service";
-import type { AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
+import { normalizeAcceptanceCriteria, type AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
 import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
@@ -404,6 +404,7 @@ interface CreateTaskInput {
   storyPoints?: number | null;
   isDeploy?: boolean;
   acceptanceCriteria?: string | null;
+  acceptanceCriteriaItems?: AcceptanceCriteriaItemInput[];  // Saved with the task, in one transaction
   ideaUuid?: string | null;  // Direct Idea link (Quick Tasks); validated by task.service
 }
 
@@ -426,7 +427,7 @@ export async function createTaskAction(input: CreateTaskInput) {
   const ideaUuid = normalizeIdeaUuid(input.ideaUuid) ?? null;
 
   try {
-    const task = await createTask({
+    const params = {
       companyUuid: auth.companyUuid,
       projectUuid: input.projectUuid,
       title: input.title,
@@ -437,7 +438,12 @@ export async function createTaskAction(input: CreateTaskInput) {
       acceptanceCriteria: input.acceptanceCriteria,
       ideaUuid,
       createdByUuid: auth.actorUuid,
-    });
+    };
+    // A person may create a task without criteria; criteria they did enter are saved with it.
+    const acceptanceCriteriaItems = normalizeAcceptanceCriteria(input.acceptanceCriteriaItems);
+    const task = acceptanceCriteriaItems.length > 0
+      ? (await createTaskBatch([{ ...params, acceptanceCriteriaItems }]))[0]
+      : await createTask(params);
 
     // Record activity
     await createActivity({

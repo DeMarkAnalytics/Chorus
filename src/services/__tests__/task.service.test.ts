@@ -1158,6 +1158,33 @@ describe("criteria evidence length", () => {
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     expect(mockPrisma.acceptanceCriterion.update).not.toHaveBeenCalled();
   });
+
+  // Server actions pass their arguments on unparsed, so the service checks the types too.
+  it.each([
+    ["evidence that is not text", { status: "passed", evidence: { set: "short" } }, { devStatus: "passed", devEvidence: { set: "short" } }],
+    ["a result other than passed or failed", { status: "p".repeat(50) }, { devStatus: { set: "passed" } }],
+  ])("refuses %s before it reads or locks anything", async (_label, mark, selfCheck) => {
+    await expect(markAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", ...mark } as never], { type: "user", actorUuid: "u1" }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+    await expect(reportCriteriaSelfCheck(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", ...selfCheck } as never], { type: "agent", actorUuid: "a1" }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", status: 400 });
+
+    expect(mockPrisma.task.findFirst).not.toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("stores no evidence when it is given as null", async () => {
+    const task = rawTask();
+    mockPrisma.task.findFirst.mockResolvedValue(task);
+    mockPrisma.acceptanceCriterion.findMany
+      .mockResolvedValueOnce([{ uuid: "c1" }])
+      .mockResolvedValueOnce([makeAcceptanceCriterion({ uuid: "c1", status: "passed", taskUuid: TASK_UUID })]);
+    mockPrisma.acceptanceCriterion.update.mockResolvedValue({});
+
+    await markAcceptanceCriteria(COMPANY_UUID, TASK_UUID, [{ uuid: "c1", status: "passed", evidence: null } as never], { type: "user", actorUuid: "u1" });
+
+    expect(mockPrisma.acceptanceCriterion.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ evidence: null }) }));
+  });
 });
 
 // ---------- reportCriteriaSelfCheck ----------
