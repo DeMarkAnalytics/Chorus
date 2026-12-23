@@ -15,7 +15,10 @@ const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const renderer = JSON.parse(readFileSync(join(repo, "packages/openpencil-render/package.json"), "utf8"));
 const composeFile = fileURLToPath(new URL("compose.yml", import.meta.url));
 
-export const project = process.env.E2E_PROJECT || "chorus-openpencil-e2e";
+// `down` deletes by this name, so it always starts with a prefix nothing else uses.
+const suffix = process.env.E2E_SUFFIX ?? "";
+assert(/^[a-z0-9-]*$/.test(suffix), "E2E_SUFFIX takes lowercase letters, digits and hyphens.");
+export const project = "chorus-openpencil-e2e" + (suffix && "-" + suffix);
 // Only these files hold secrets. `down` deletes the directory.
 export const workDir = join(process.env.HOME, ".cache", project);
 export const caFile = join(workDir, "ca.pem");
@@ -85,6 +88,7 @@ export async function start() {
     console.log("Building the Chorus image (several minutes). Set CHORUS_IMAGE to reuse one.");
     await exec("docker", ["build", "--target", "production", "-t", image, repo], { maxBuffer: 1 << 28 });
   }
+  mkdirSync(join(process.env.HOME, ".cache"), { recursive: true });
   mkdirSync(workDir, { mode: 0o700 });
   const host = process.env.E2E_HOST ?? "127.0.0.1";
   const port = Number(process.env.E2E_PORT ?? 18840);

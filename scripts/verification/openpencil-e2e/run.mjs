@@ -2,7 +2,7 @@
 // OpenPencil end-to-end check. See README.md. Usage: run.mjs up | check | down
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -15,6 +15,10 @@ const cli = fileURLToPath(new URL("../../../chorus.mjs", import.meta.url));
 const icon = readFileSync(new URL("../../../public/chorus-icon.png", import.meta.url)).toString("base64");
 const out = resolve(process.env.E2E_OUT ?? "openpencil-e2e-results");
 const BLUE = "#2563EB", GREEN = "#16A34A", ORANGE = "#EA580C";
+
+const files = ["1-both-accounts-editing.png", "2-frame-picker.png", "3-live-preview-before.png", "4-live-preview-after-edit.png",
+  "5-last-edit-and-pin.png", "6-pinned-on-submit.png", "7-unsaved-edit-and-pin.png", "8-server-stopped.png",
+  "approved-frame.jsx", "approved-tokens.json", "results.json"];
 
 const checks = [];
 const began = Date.now();
@@ -148,8 +152,7 @@ async function sideBySide(context, file, images) {
   await page.close();
 }
 
-async function runChecks() {
-  const state = readState();
+async function runChecks(state) {
   const { cloud, chorus, cloudUsers, chorusUsers } = state;
   const cookie = await signIn(chorus, chorusUsers.person.login);
   const designer = chorusAgent(state, chorusUsers.designer);
@@ -226,9 +229,11 @@ async function runChecks() {
       <Text name="Note" w="fill" size={14} color="#FFFFFF">Text that wraps and sizes itself to its content.</Text></Frame>` });
     const confirm = await draw("render", { x: 420, y: 0, jsx: `<Frame name="Confirmation" w={360} h={260} bg="#F3F4F6" flex="col" p={24} gap={12}>
       <Text name="Confirmation heading" size={24} color="#111827">Order placed</Text></Frame>` });
-    const button = await draw("render", { x: 0, y: 320, jsx: `<Frame name="Button" w="hug" h="hug" flex="row" p={12} rounded={8} bg="#111827">
+    const button = (name, x, bg) => draw("render", { x, y: 320, jsx: `<Frame name="Button/${name}" w="hug" h="hug" flex="row" p={12} rounded={8} bg="${bg}">
       <Text size={14} color="#FFFFFF">Continue</Text></Frame>` });
-    const component = (await draw("convert_to_components", { ids: [button.id] })).converted[0].id;
+    const buttons = [await button("Primary", 0, "#111827"), await button("Secondary", 120, "#6B7280")];
+    const [{ id: component }, other] = (await draw("convert_to_components", { ids: buttons.map(node => node.id) })).converted;
+    await draw("combine_as_variants", { ids: [component, other.id] });
     const texts = async () => (await draw("find_nodes", { type: "TEXT" })).nodes.map(node => node.id);
     const mainTexts = await texts();
     const instance = await draw("create_instance", { component_id: component });
@@ -242,6 +247,10 @@ async function runChecks() {
       await draw("set_fill", { id: card.id, color });
       await draw("set_text", { id: heading, text });
     };
+
+    // The first save, before anyone else opens the document.
+    const firstSave = await designTab("save", "--url", url);
+    check("save verifies an image fill, auto-sized text, a variant set, an instance and a variable", firstSave.code === 0, firstSave.detail);
 
     // Two accounts edit at once: the person draws with the mouse while the agent changes text.
     person = await personBrowser(state, url, cookie);
@@ -270,7 +279,7 @@ async function runChecks() {
     const personSaves = await person.page.evaluate(() => window.openPencil.getStore().state.autosaveEnabled);
     check("the person's tab saves for the document", personSaves);
     const richSave = await designTab("save", "--url", url, "--expect", drawn.id);
-    check("save verifies image fill, component and auto-sized text, with the person's edit", richSave.code === 0,
+    check("save waits for the person's tab and verifies both accounts' edits", richSave.code === 0,
       richSave.detail);
     // The person leaves, so later saves are the agent's own and don't wait.
     await person.page.goto("about:blank");
@@ -412,8 +421,7 @@ async function runChecks() {
     await Promise.all([
       designer.mcp("chorus_design_list_providers"), designer.mcp("chorus_design_list_assets", { linkUuid: file.uuid }),
       designer.rest("GET", tokenPath), designer.rest("GET", "/api/design/providers"), designer.rest("GET", "/api/design/config/openpencil"),
-      designer.rest("GET", `/api/design/links?proposalUuid=${mainProposal}`), designer.rest("GET", `/api/design/links/${file.uuid}`),
-      designer.rest("GET", `/api/design/links/${file.uuid}/assets`),
+      designer.rest("GET", `/api/design/links?proposalUuid=${mainProposal}`), designer.rest("GET", `/api/design/links/${file.uuid}/assets`),
     ]);
     // Both tokens, both share-secret forms, and any future grant that looks like one.
     const secrets = [cloudUsers.person.token, cloudUsers.designer.token, shareSecret, "/embed/share/", "opc_"];
@@ -450,16 +458,20 @@ if (action === "up") {
 } else if (action === "accounts" && trusted) {
   await accounts();
   console.log("Ready. Next: run.mjs check");
+} else if (action === "check" && !existsSync(caFile)) {
+  console.error("Nothing to check. Run up first.");
+  process.exitCode = 1;
 } else if (action === "check" && !trusted) {
   await restart(action);
 } else if (action === "check") {
+  const state = readState();
   mkdirSync(out, { recursive: true });
   // Only this script's files, since E2E_OUT can be any directory.
-  for (const name of readdirSync(out)) if (/^(\d-[a-z-]+\.png|approved-.*|results\.json)$/.test(name)) rmSync(join(out, name));
+  for (const name of files) rmSync(join(out, name), { force: true });
   // An error message can quote the preview's address, which ends in its secret.
-  await runChecks().catch(error => check("the check ran to the end", false, error.message.replace(/#[a-f0-9]{48}/g, "#…")));
+  await runChecks(state).catch(error => check("the check ran to the end", false, error.message.replace(/#[a-f0-9]{48}/g, "#…")));
   writeFileSync(join(out, "results.json"), JSON.stringify({
-    openpencil: readState().env.OPENPENCIL_VERSION, chorus: readState().env.CHORUS_IMAGE, at: new Date(began).toISOString(), checks,
+    openpencil: state.env.OPENPENCIL_VERSION, chorus: state.env.CHORUS_IMAGE, at: new Date(began).toISOString(), checks,
   }, null, 2));
   const failed = checks.filter(entry => !entry.passed).length;
   console.log(`${checks.length - failed} passed, ${failed} failed. Results: ${out}`);
