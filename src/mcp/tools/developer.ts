@@ -13,6 +13,7 @@ import * as sessionService from "@/services/session.service";
 import { ApiError } from "@/lib/api-handler";
 import { AlreadyClaimedError, NotClaimedError } from "@/lib/errors";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
 import { MAX_CRITERIA_PER_WRITE } from "@/lib/acceptance-criteria";
@@ -292,14 +293,14 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         }
       }
 
-      // An open question round, or a task that moved meanwhile, refuses the status change, but the report is still recorded.
+      // An open question round, an unresolved dependency, or a task that moved meanwhile, refuses the status change, but the report is still recorded.
       let refused: ApiError | null = null;
       if (status && taskService.isValidTaskStatusTransition(task.status, status)) {
         try {
           await taskService.updateTask(
             task.uuid,
             { status },
-            { actorType: auth.type, actorUuid: auth.actorUuid },
+            { actorType: auth.type, actorUuid: auth.actorUuid, auth },
             task.status
           );
         } catch (error) {
@@ -337,6 +338,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         const error = {
           code: refused.code, message: refused.message,
           ...(refused instanceof OpenQuestionRoundError && { roundUuid: refused.roundUuid }),
+          ...(refused instanceof UnresolvedDependenciesError && { blockers: refused.blockers }),
         };
         return {
           content: [{ type: "text", text: JSON.stringify({ error, reportSaved: true }) }],

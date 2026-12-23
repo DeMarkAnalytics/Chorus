@@ -68,7 +68,7 @@ const mockTaskService = vi.hoisted(() => ({
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
-  checkDependenciesResolved: vi.fn(),
+  forceUpdateTask: vi.fn(),
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
   createTasksFromProposal: vi.fn(),
@@ -259,7 +259,6 @@ describe("AC enforcement — cross-layer integration", () => {
       uuid: "task-1", status: "assigned", projectUuid: "project-1", assigneeType: "agent", assigneeUuid: "agent-1",
     });
     mockTaskService.isValidTaskStatusTransition.mockReturnValue(true);
-    mockTaskService.checkDependenciesResolved.mockResolvedValue({ resolved: true, blockers: [] });
     mockTaskService.updateTask.mockResolvedValue({ uuid: "task-1", status: "in_progress" });
 
     const result = await toolHandlers["chorus_update_task"]({ taskUuid: "task-1", status: "in_progress" });

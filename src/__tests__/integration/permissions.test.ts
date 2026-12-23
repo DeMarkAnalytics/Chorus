@@ -121,7 +121,7 @@ vi.mock("@/services/task.service", () => ({
   updateTask: vi.fn(),
   deleteTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
-  checkDependenciesResolved: vi.fn(),
+  forceUpdateTask: vi.fn(),
 }));
 
 // Remaining services imported transitively by the MCP tool modules — stubbed empty

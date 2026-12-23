@@ -16,6 +16,7 @@ import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { zArray } from "./schema-utils";
 import { MAX_CRITERIA_PER_WRITE } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
@@ -227,33 +228,12 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only reopen Tasks in to_verify status, current status: ${task.status}` }], isError: true };
       }
 
-      // Check dependencies unless force is true
-      if (force !== true) {
-        const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid, auth);
-        if (!depCheck.resolved) {
-          return {
-            content: [{
-              type: "text",
-              text: JSON.stringify({
-                error: "blocked_by_dependencies",
-                message: `Task is blocked by ${depCheck.blockers.length} unresolved dependency(ies). Use force=true to bypass.`,
-                blockers: depCheck.blockers,
-              }),
-            }],
-            isError: true,
-          };
-        }
-      }
-
-      const updated = await taskService.updateTask(
-        task.uuid,
-        { status: "in_progress" },
-        { actorType: auth.type, actorUuid: auth.actorUuid },
-        task.status
-      );
-
-      // Log force_status_change activity when force is used
+      const change = { status: "in_progress" };
+      const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
+      let updated: taskService.TaskResponse;
       if (force === true) {
+        const forced = await taskService.forceUpdateTask(task.uuid, change, actor, task.status);
+        updated = forced.task;
         await activityService.createActivity({
           companyUuid: auth.companyUuid,
           projectUuid: task.projectUuid,
@@ -262,8 +242,25 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
           actorType: "agent",
           actorUuid: auth.actorUuid,
           action: "force_status_change",
-          value: { status: "in_progress", force: true },
+          value: { status: "in_progress", force: true, ...(forced.skipped.length > 0 && { blockers: forced.skipped }) },
         });
+      } else {
+        try {
+          updated = await taskService.updateTask(task.uuid, change, actor, task.status);
+        } catch (error) {
+          if (!(error instanceof UnresolvedDependenciesError)) throw error;
+          return {
+            content: [{
+              type: "text",
+              text: JSON.stringify({
+                error: "blocked_by_dependencies",
+                message: `Task is blocked by ${error.blockers.length} unresolved dependency(ies). Use force=true to bypass.`,
+                blockers: error.blockers,
+              }),
+            }],
+            isError: true,
+          };
+        }
       }
 
       await activityService.createActivity({

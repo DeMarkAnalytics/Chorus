@@ -26,6 +26,8 @@ import { visibleLinkProjects } from "@/services/task-link-access.service";
 import { getGroupDashboard } from "@/services/project-group.service";
 import { createTask, getUnblockedTasks } from "@/services/task.service";
 import * as board from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
+import { updateTaskStatusAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
+import { reopenTaskFromPending } from "@/app/(dashboard)/pending/actions";
 import * as dependencies from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/dependency-actions";
 import { getTaskActivitiesAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/activity-actions";
 import * as panels from "@/app/(dashboard)/projects/[uuid]/dashboard/panels/actions";
@@ -128,7 +130,8 @@ const forceAsInsider = () => forceAs(insider);
 async function storedMove(viewer: AuthContext) {
   state.auth = viewer;
   const { activities } = await getTaskActivitiesAction(world.task);
-  return JSON.parse(activities.find((a) => a.action === "force_status_change")!.value as string);
+  const { value } = activities.find((a) => a.action === "force_status_change")!;
+  return typeof value === "string" ? JSON.parse(value) : value;
 }
 const assignTo = (auth: AuthContext, status = "assigned") => db.task.update({
   where: { uuid: world.task }, data: { status, assigneeType: "agent", assigneeUuid: auth.actorUuid },
@@ -140,6 +143,11 @@ const surfaces: Record<string, Surface> = {
   "action: board": { links: 2, run: () => board.fetchBoardTasksAction(open, null) },
   "action: list": { links: 2, run: () => board.fetchTasksAction(open) },
   "action: move": { links: 1, before: (auth) => assignTo(auth), run: () => board.moveTaskToColumnAction(world.task, "in_progress", open) },
+  "action: panel start": { links: 1, before: (auth) => assignTo(auth), run: () => updateTaskStatusAction(world.task, "in_progress") },
+  "action: Pending reopen": {
+    links: 1, before: (auth) => assignTo(auth, "to_verify"),
+    run: async () => reopenTaskFromPending(world.task, (await db.task.findUniqueOrThrow({ where: { uuid: world.task } })).updatedAt.toISOString()),
+  },
   "action: graph": { links: 1, run: () => board.getProjectDependenciesAction(open) },
   "action: dependencies": { links: 2, run: () => dependencies.getTaskDependenciesAction(world.task) },
   "action: panel task": { links: 2, run: () => panels.getTaskAction(world.task) },
@@ -173,6 +181,10 @@ const surfaces: Record<string, Surface> = {
   "MCP: reopen": {
     agent: true, links: 1, before: (auth) => assignTo(auth, "to_verify"),
     run: (auth) => callTool(auth, "chorus_admin_reopen_task", { taskUuid: world.task }),
+  },
+  "MCP: report work": {
+    agent: true, links: 1, before: (auth) => assignTo(auth),
+    run: (auth) => callTool(auth, "chorus_report_work", { taskUuid: world.task, report: "report", status: "in_progress" }),
   },
   "MCP: activity": { agent: true, links: 1, before: forceAsInsider, run: (auth) => callTool(auth, "chorus_get_activity", { projectUuid: open }) },
 };
@@ -294,6 +306,20 @@ describe("the exact answers", () => {
   it("records every skipped blocker, and hides them from the person who forced the move", async () => {
     const response = await forceAs(outsider);
     for (const secret of secrets()) expect(JSON.stringify(response)).not.toContain(secret);
+    expect((await storedMove(outsider)).blockers).toEqual([HIDDEN, localBlocker()]);
+    expect((await storedMove(insider)).blockers).toEqual([blocker(), localBlocker()]);
+  });
+
+  it.each([
+    ["the board", () => board.forceMoveTaskToColumnAction(world.task, "in_progress")],
+    ["MCP", async () => {
+      await assignTo(outsiderAgent, "to_verify");
+      return callTool(outsiderAgent, "chorus_admin_reopen_task", { taskUuid: world.task, force: true });
+    }],
+  ])("a forced start from %s records every skipped blocker, and each reader sees only their own", async (_label, force) => {
+    state.auth = outsider;
+    const response = JSON.stringify(await force());
+    for (const secret of [...secrets(), "hidden"]) expect(response).not.toContain(secret);
     expect((await storedMove(outsider)).blockers).toEqual([HIDDEN, localBlocker()]);
     expect((await storedMove(insider)).blockers).toEqual([blocker(), localBlocker()]);
   });

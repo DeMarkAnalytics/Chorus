@@ -15,7 +15,7 @@ const mockTaskService = vi.hoisted(() => ({
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
-  checkDependenciesResolved: vi.fn(),
+  forceUpdateTask: vi.fn(),
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
   createAcceptanceCriteria: vi.fn(),
@@ -289,7 +289,6 @@ describe("chorus_update_task", () => {
     // The instance resolves to the acting agent (agent-1).
     mockPrisma.prisma.agentInstance.findFirst.mockResolvedValue({ agentUuid: "agent-1" });
     mockTaskService.isValidTaskStatusTransition.mockReturnValue(true);
-    mockTaskService.checkDependenciesResolved.mockResolvedValue({ resolved: true, blockers: [] });
     mockTaskService.updateTask.mockResolvedValue({ ...instanceTask, status: "in_progress" });
 
     const result = await toolHandlers["chorus_update_task"]({
@@ -325,7 +324,6 @@ describe("chorus_update_task", () => {
   it("merges status + field changes into one activity", async () => {
     mockTaskService.getTaskByUuid.mockResolvedValue(TASK);
     mockTaskService.isValidTaskStatusTransition.mockReturnValue(true);
-    mockTaskService.checkDependenciesResolved.mockResolvedValue({ resolved: true, blockers: [] });
     mockTaskService.updateTask.mockResolvedValue({ ...TASK, status: "in_progress" });
 
     await toolHandlers["chorus_update_task"]({
@@ -418,7 +416,6 @@ describe("chorus_update_task", () => {
   it("does not touch acceptance criteria during a status-only transition", async () => {
     mockTaskService.getTaskByUuid.mockResolvedValue(TASK);
     mockTaskService.isValidTaskStatusTransition.mockReturnValue(true);
-    mockTaskService.checkDependenciesResolved.mockResolvedValue({ resolved: true, blockers: [] });
     mockTaskService.updateTask.mockResolvedValue({ ...TASK, status: "in_progress" });
 
     await toolHandlers["chorus_update_task"]({

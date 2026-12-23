@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { ApiError } from "@/lib/api-handler";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
 const mocks = vi.hoisted(() => ({
-  auth: vi.fn(), access: vi.fn(), getTask: vi.fn(), updateTask: vi.fn(), dependencies: vi.fn(), record: vi.fn(),
+  auth: vi.fn(), access: vi.fn(), getTask: vi.fn(), updateTask: vi.fn(), forceUpdate: vi.fn(),
   activity: vi.fn(),
 }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
@@ -14,7 +15,7 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/services/task.service")>(),
   getTaskByUuid: mocks.getTask,
   updateTask: mocks.updateTask,
-  checkDependenciesResolved: mocks.dependencies, getBlockersForRecord: mocks.record,
+  forceUpdateTask: mocks.forceUpdate,
 }));
 vi.mock("@/services/project-access.service", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/services/project-access.service")>(),
@@ -38,9 +39,8 @@ beforeEach(() => {
   mocks.getTask.mockResolvedValue({
     uuid: "task", projectUuid: "project", status: "assigned", assigneeType: "agent", assigneeUuid: "actor",
   });
-  mocks.dependencies.mockResolvedValue({ resolved: true });
-  mocks.record.mockResolvedValue([]);
   mocks.updateTask.mockResolvedValue({ uuid: "task" });
+  mocks.forceUpdate.mockResolvedValue({ task: { uuid: "task" }, skipped: ["upstream"] });
 });
 
 describe("REST task actor propagation", () => {
@@ -83,15 +83,16 @@ describe("REST task actor propagation", () => {
   it("preserves validation and unresolved dependency checks", async () => {
     expect((await patch({ status: "done" })).status).toBe(400);
     expect((await patch({ title: " " })).status).toBe(422);
-    mocks.dependencies.mockResolvedValue({ resolved: false, blockers: ["upstream"] });
-    expect((await patch({ status: "in_progress" })).status).toBe(409);
     expect(mocks.updateTask).not.toHaveBeenCalled();
+    mocks.updateTask.mockRejectedValue(new UnresolvedDependenciesError([{ hidden: true }]));
+    const refused = await patch({ status: "in_progress" });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ success: false, error: "Dependencies not resolved", blocked: true, blockers: [{ hidden: true }] });
   });
 
   it("retains actor attribution on an allowed forced transition", async () => {
-    mocks.record.mockResolvedValue(["upstream"]);
     expect((await patch({ status: "in_progress", force: true })).status).toBe(200);
-    expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "in_progress" }, {
+    expect(mocks.forceUpdate).toHaveBeenCalledWith("task", { status: "in_progress" }, {
       actorType: "user", actorUuid: "actor", auth,
     }, "assigned");
     expect(mocks.activity).toHaveBeenCalledWith(expect.objectContaining({
@@ -100,8 +101,7 @@ describe("REST task actor propagation", () => {
   });
 
   it("records no forced change when the update is refused", async () => {
-    mocks.record.mockResolvedValue(["upstream"]);
-    mocks.updateTask.mockRejectedValue(new ApiError("CONFLICT", "Task changed during update", 409));
+    mocks.forceUpdate.mockRejectedValue(new ApiError("CONFLICT", "Task changed during update", 409));
     expect((await patch({ status: "in_progress", force: true })).status).toBe(409);
     expect(mocks.activity).not.toHaveBeenCalled();
   });

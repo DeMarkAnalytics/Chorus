@@ -10,14 +10,14 @@ import {
   getTask,
   getTaskByUuid,
   updateTask,
+  forceUpdateTask,
   deleteTask,
   isValidTaskStatusTransition,
-  checkDependenciesResolved,
-  getBlockersForRecord,
 } from "@/services/task.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
 import { createActivity } from "@/services/activity.service";
 import { requireEntityAccess } from "@/services/project-access.service";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -135,7 +135,6 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     }
 
     // Status update
-    let forcedPast: unknown[] | undefined;
     if (body.status !== undefined) {
       // Check if state transition is valid
       if (!isValidTaskStatusTransition(task.status, body.status)) {
@@ -155,38 +154,26 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         }
       }
 
-      // Dependency check when moving to in_progress
-      if (body.status === "in_progress") {
-        // force is only accepted from user or super_admin
-        if (body.force && (auth.type === "user" || auth.type === "super_admin")) {
-          const skipped = await getBlockersForRecord(auth.companyUuid, task.uuid);
-          if (skipped.length > 0) forcedPast = skipped;
-        } else {
-          const depResult = await checkDependenciesResolved(auth.companyUuid, task.uuid, auth);
-          if (!depResult.resolved) {
-            return NextResponse.json(
-              {
-                success: false,
-                error: "Dependencies not resolved",
-                blocked: true,
-                blockers: depResult.blockers,
-              },
-              { status: 409 }
-            );
-          }
-        }
-      }
-
       updateData.status = body.status;
     }
 
-    const updated = await updateTask(task.uuid, updateData, {
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      auth,
-    }, task.status);
-    // Logged only once the change is made, so a refused update leaves no entry.
-    if (forcedPast) {
+    const actor = { actorType: auth.type, actorUuid: auth.actorUuid, auth };
+    // force is only accepted from user or super_admin
+    const force = body.status === "in_progress" && body.force && (auth.type === "user" || auth.type === "super_admin");
+    if (!force) {
+      try {
+        return success(await updateTask(task.uuid, updateData, actor, task.status));
+      } catch (error) {
+        if (!(error instanceof UnresolvedDependenciesError)) throw error;
+        return NextResponse.json(
+          { success: false, error: error.message, blocked: true, blockers: error.blockers },
+          { status: error.status }
+        );
+      }
+    }
+
+    const { task: updated, skipped } = await forceUpdateTask(task.uuid, updateData, actor, task.status);
+    if (skipped.length > 0) {
       await createActivity({
         companyUuid: auth.companyUuid,
         projectUuid: task.projectUuid,
@@ -195,7 +182,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
         actorType: auth.type,
         actorUuid: auth.actorUuid,
         action: "force_status_change",
-        value: JSON.stringify({ from: task.status, to: body.status, blockers: forcedPast }),
+        value: JSON.stringify({ from: task.status, to: body.status, blockers: skipped }),
       });
     }
     return success(updated);

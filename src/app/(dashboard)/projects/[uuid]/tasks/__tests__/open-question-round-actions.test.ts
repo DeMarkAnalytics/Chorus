@@ -17,11 +17,13 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/task.service")>()),
   getTaskByUuid: vi.fn(async () => ({ uuid: T, projectUuid: P, status: "in_progress" })),
   updateTask: mockUpdate,
+  forceUpdateTask: mockUpdate,
 }));
 
 import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../actions";
 import { updateTaskStatusAction } from "../[taskUuid]/actions";
 
+const ACTOR = { actorType: "user", actorUuid: "u", auth: { type: "user", companyUuid: "c", actorUuid: "u" } };
 const blocked = new OpenQuestionRoundError("round-1", "task", "t", 1);
 
 describe("task UI actions refused by an open question round", () => {
@@ -44,13 +46,13 @@ describe("task UI actions refused by an open question round", () => {
   ])("%s passes the status it read", async (_label, act) => {
     mockUpdate.mockResolvedValue({});
     expect((await act()).success).toBe(true);
-    expect(mockUpdate).toHaveBeenCalledWith(T, { status: "to_verify" }, { actorType: "user", actorUuid: "u" }, "in_progress");
+    expect(mockUpdate).toHaveBeenCalledWith(T, { status: "to_verify" }, ACTOR, "in_progress");
   });
 
   it("kanban forced move passes the status it read", async () => {
-    mockUpdate.mockResolvedValue({});
+    mockUpdate.mockResolvedValue({ task: {}, skipped: [] });
     expect(await forceMoveTaskToColumnAction(T, "in_progress")).toEqual({ success: true });
-    expect(mockUpdate).toHaveBeenCalledWith(T, { status: "in_progress" }, { actorType: "user", actorUuid: "u" }, "in_progress");
+    expect(mockUpdate).toHaveBeenCalledWith(T, { status: "in_progress" }, ACTOR, "in_progress");
   });
 
   it("keeps the generic message for other failures", async () => {
