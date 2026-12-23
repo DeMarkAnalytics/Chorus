@@ -81,7 +81,7 @@ const pinnedTo = (instance: string): Pin => ({ assigneeType: "agent_instance", a
 const inFolder = (instance: string): Pin =>
   ({ ...pinnedTo(instance), cwdSource: "project_fixed", cwdHost: "old-host", runtimeCwd: "/old/folder" });
 
-async function create(kind: Kind, pin: Pin = unassigned, link: { ideaUuid?: string } = {}): Promise<string> {
+async function create(kind: Kind, pin: Pin = unassigned, link: { ideaUuid?: string; parentUuid?: string } = {}): Promise<string> {
   const data = { companyUuid, projectUuid, title: "work", createdByUuid: owner.actorUuid, ...pin, ...link };
   return kind === "task"
     ? (await db.task.create({ data: { ...data, status: pin.assigneeUuid ? "assigned" : "open" } })).uuid
@@ -247,15 +247,19 @@ describe.each([
 
 describe("a task whose idea is already pinned to the agent, with a fixed folder saved later", () => {
   const { "task route": route, "task tool": mcpTool, "task action": dialog } = assignments;
-  const taskOf = async (idea: Pin, before = unassigned) => create("task", before, { ideaUuid: await create("idea", idea) });
+  const taskOf = async (idea: Pin, before = unassigned, parent?: Pin) => {
+    const parentUuid = parent && (await create("idea", parent));
+    return create("task", before, { ideaUuid: await create("idea", idea, { parentUuid }) });
+  };
   beforeEach(() => fixFolder());
 
   it.each([["route", route, () => owner], ["tool", mcpTool, () => sibling]])(
     "keeps the idea's folder through the %s, unless the caller sends an instance", async (_name, way, caller) => {
       state.auth = caller();
-      for (const idea of [pinnedTo(other), inFolder(other)]) {
+      const ideas: [Pin, Pin?][] = [[pinnedTo(other)], [inFolder(other)], [pinnedTo(other), unassigned], [unassigned, pinnedTo(other)]];
+      for (const [idea, parent] of ideas) {
         for (const [instance, pin] of [[undefined, plain()], [chosen, pinnedTo(chosen)]] as const) {
-          const uuid = await taskOf(idea);
+          const uuid = await taskOf(idea, unassigned, parent);
           await way.run(uuid, runner.actorUuid, instance);
           expect(await stored("task", uuid)).toEqual(pin);
           if (way.logs) expect(JSON.stringify(await assignedValue(uuid))).not.toContain("resolvedCwd");
