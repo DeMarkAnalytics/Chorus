@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   updateTask: vi.fn(),
   replaceCriteria: vi.fn(),
   createTask: vi.fn(),
+  createTaskBatch: vi.fn(),
   projectAccess: vi.fn(),
   createActivity: vi.fn(),
   listIdeas: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("@/services/task.service", () => ({
   updateTask: mocks.updateTask,
   replaceAcceptanceCriteria: mocks.replaceCriteria,
   createTask: mocks.createTask,
+  createTaskBatch: mocks.createTaskBatch,
 }));
 vi.mock("@/services/idea.service", () => ({ listIdeas: mocks.listIdeas }));
 vi.mock("@/services/agent.service", () => ({}));
@@ -127,6 +129,31 @@ describe("task actions — direct Idea link (ideaUuid)", () => {
     await createTaskAction({ projectUuid: "project", title: "Fix" });
     expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({ ideaUuid: null }));
     expect(mocks.createActivity.mock.calls[0][0]).not.toHaveProperty("value");
+  });
+
+  it("createTaskAction saves the criteria a person entered together with the task", async () => {
+    mocks.createTaskBatch.mockResolvedValue([{ uuid: "new-task", title: "Fix" }]);
+    expect(await createTaskAction({
+      projectUuid: "project", title: "Fix", acceptanceCriteriaItems: [{ description: " works " }, { description: "  " }],
+    })).toEqual({ success: true, taskUuid: "new-task" });
+    expect(mocks.createTaskBatch).toHaveBeenCalledWith([expect.objectContaining({
+      projectUuid: "project", title: "Fix", ideaUuid: null, acceptanceCriteriaItems: [{ description: "works", required: true }],
+    })]);
+    expect(mocks.createTask).not.toHaveBeenCalled();
+    expect(mocks.createActivity).toHaveBeenCalledWith(expect.objectContaining({ action: "task_created", targetUuid: "new-task" }));
+  });
+
+  it("createTaskAction creates a task without criteria when none has a description", async () => {
+    expect(await createTaskAction({ projectUuid: "project", title: "Fix", acceptanceCriteriaItems: [{ description: "  " }] }))
+      .toEqual({ success: true, taskUuid: "new-task" });
+    expect(mocks.createTaskBatch).not.toHaveBeenCalled();
+  });
+
+  it("createTaskAction reports a failed save of the task and its criteria", async () => {
+    mocks.createTaskBatch.mockRejectedValue(new Error("db down"));
+    expect(await createTaskAction({ projectUuid: "project", title: "Fix", acceptanceCriteriaItems: [{ description: "works" }] }))
+      .toEqual({ success: false, error: "Failed to create task" });
+    expect(mocks.createActivity).not.toHaveBeenCalled();
   });
 
   it("createTaskAction surfaces link-validation errors", async () => {

@@ -1438,10 +1438,16 @@ function assertCriteriaCount(count: number) {
   }
 }
 
-// Call before any lock is taken: the limit bounds how long a criteria write holds them.
-function assertEvidenceLength(evidence: (string | undefined)[]) {
-  if (evidence.some((text) => text !== undefined && text.length > MAX_CRITERION_EVIDENCE_LENGTH)) {
-    throw new ApiError("BAD_REQUEST", `Evidence for one criterion can be at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters.`, 400);
+// Call before any read or lock: the limits bound how long a criteria write holds its locks.
+// The service checks types as well as length.
+function assertCriteriaMarks(marks: { result: unknown; evidence: unknown }[]) {
+  for (const { result, evidence } of marks) {
+    if (result !== "passed" && result !== "failed") {
+      throw new ApiError("BAD_REQUEST", "A criterion can only be marked passed or failed.", 400);
+    }
+    if (evidence != null && (typeof evidence !== "string" || evidence.length > MAX_CRITERION_EVIDENCE_LENGTH)) {
+      throw new ApiError("BAD_REQUEST", `Evidence for one criterion must be text of at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters.`, 400);
+    }
   }
 }
 
@@ -1543,7 +1549,7 @@ export async function markAcceptanceCriteria(
   auth: { type: string; actorUuid: string },
   readStatus?: string,
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
-  assertEvidenceLength(criteria.map((c) => c.evidence));
+  assertCriteriaMarks(criteria.map((c) => ({ result: c.status, evidence: c.evidence })));
   return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
     status: c.status,
     evidence: c.evidence ?? null,
@@ -1560,7 +1566,7 @@ export async function reportCriteriaSelfCheck(
   criteria: Array<{ uuid: string; devStatus: "passed" | "failed"; devEvidence?: string }>,
   auth: { type: string; actorUuid: string },
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
-  assertEvidenceLength(criteria.map((c) => c.devEvidence));
+  assertCriteriaMarks(criteria.map((c) => ({ result: c.devStatus, evidence: c.devEvidence })));
   return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
     devStatus: c.devStatus,
     devEvidence: c.devEvidence ?? null,

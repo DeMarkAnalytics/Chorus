@@ -113,6 +113,19 @@ describe("TaskDetailPanel — Quick Task Idea link", () => {
     })));
   });
 
+  it("create mode sends the criteria that were entered, without blank rows", async () => {
+    const user = userEvent.setup();
+    renderPanel(null);
+    await user.type(screen.getByLabelText(en.tasks.titleLabel), "With criteria");
+    await user.click(screen.getByRole("button", { name: en.acceptanceCriteria.addCriterion }));
+    await user.click(screen.getByRole("button", { name: en.acceptanceCriteria.addCriterion }));
+    await user.type(screen.getAllByPlaceholderText(en.acceptanceCriteria.criterionPlaceholder)[0], "It works");
+    await user.click(screen.getByRole("button", { name: en.common.create }));
+    await waitFor(() => expect(mocks.createTask).toHaveBeenCalledWith(expect.objectContaining({
+      title: "With criteria", acceptanceCriteriaItems: [{ description: "It works", required: true }],
+    })));
+  });
+
   it("create mode without a choice sends no link (null)", async () => {
     const user = userEvent.setup();
     renderPanel(null);

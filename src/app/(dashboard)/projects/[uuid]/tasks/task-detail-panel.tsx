@@ -600,6 +600,7 @@ export function TaskDetailPanel({
         storyPoints: storyPointsValue,
         isDeploy: editIsDeploy,
         acceptanceCriteria: null,
+        acceptanceCriteriaItems: editCriteriaItems.filter((item) => item.description.trim().length > 0),
         ideaUuid: editIdeaUuid || null,
       });
 
