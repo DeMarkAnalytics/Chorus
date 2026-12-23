@@ -45,10 +45,10 @@ export function FixedCwdAnchor({ target, followedIdea }: FixedCwdAnchorProps) {
       {idea && (
         <Link
           href={`/projects/${idea.projectUuid}/dashboard?panel=${idea.uuid}`}
-          className={`${LINK_CLASS} max-w-full`}
+          className={LINK_CLASS}
         >
           <Lightbulb className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{idea.title}</span>
+          <span className="[overflow-wrap:anywhere]">{idea.title}</span>
         </Link>
       )}
       {!followedIdea && (
