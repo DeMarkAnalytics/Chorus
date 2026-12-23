@@ -7,6 +7,7 @@ import { completionPatch, FINISHED_TASK_STATUSES, TASK_STATUS_TRANSITIONS } from
 import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 import { lockResearchProject, EXECUTED_TASK_STATUSES, provesTaskExecution, type ResearchDb } from "@/services/research-eligibility.service";
 import { formatAssigneeComplete, formatCreatedBy, batchResolveActorIdentities, batchFormatCreatedBy, batchGetAssigneeInstanceInfo, batchResolveAssignmentActors, type AssigneeInstanceInfo } from "@/lib/uuid-resolver";
+import type { Prisma } from "@/generated/prisma/client";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
@@ -1048,10 +1049,7 @@ export async function updateTask(
       if (data.status === "to_verify" && current && current.status !== "to_verify") {
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
       }
-      if (data.status === "done" && current) {
-        const gate = await checkAcceptanceCriteriaGate(anchor.companyUuid, uuid, tx);
-        if (!gate.allowed) throw new UnmetCriteriaError(gate.reason, gate.unresolvedCriteria);
-      }
+      if (data.status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
       // Route activity writes happen later: persist history atomically with execution.
       if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
         await tx.activity.create({ data: {
@@ -1379,7 +1377,10 @@ async function writeCriteria<T>(
   write: (tx: Pick<typeof prisma, "acceptanceCriterion">) => Promise<T>,
   { verification }: { verification: boolean },
 ): Promise<T> {
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
+  const task = await prisma.task.findFirst({
+    where: { uuid: taskUuid, companyUuid },
+    select: { status: true, projectUuid: true },
+  });
   if (!task) throw new Error("Task not found");
 
   const result = await prisma.$transaction(async (tx) => {
@@ -1396,17 +1397,20 @@ async function writeCriteria<T>(
   return result;
 }
 
-async function assertCriteriaOfTask(
-  tx: Pick<typeof prisma, "acceptanceCriterion">,
+async function updateCriteria<C extends { uuid: string }>(
+  companyUuid: string,
   taskUuid: string,
-  criteria: Array<{ uuid: string }>,
-): Promise<void> {
-  const validUuids = new Set(
-    (await tx.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } })).map((r) => r.uuid),
-  );
-  for (const c of criteria) {
-    if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
-  }
+  criteria: C[],
+  toData: (criterion: C) => Prisma.AcceptanceCriterionUpdateManyMutationInput,
+  options: { verification: boolean },
+) {
+  await writeCriteria(companyUuid, taskUuid, async (tx) => {
+    for (const c of criteria) {
+      const { count } = await tx.acceptanceCriterion.updateMany({ where: { uuid: c.uuid, taskUuid }, data: toData(c) });
+      if (count === 0) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
+    }
+  }, options);
+  return getAcceptanceStatus(companyUuid, taskUuid);
 }
 
 // Replace a task's acceptance criteria with a new non-empty set, atomically.
@@ -1450,24 +1454,13 @@ export async function markAcceptanceCriteria(
   criteria: Array<{ uuid: string; status: "passed" | "failed"; evidence?: string }>,
   auth: { type: string; actorUuid: string },
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
-  await writeCriteria(companyUuid, taskUuid, async (tx) => {
-    await assertCriteriaOfTask(tx, taskUuid, criteria);
-    for (const c of criteria) {
-      await tx.acceptanceCriterion.update({
-        where: { uuid: c.uuid },
-        data: {
-          status: c.status,
-          evidence: c.evidence ?? null,
-          markedByType: auth.type,
-          markedBy: auth.actorUuid,
-          markedAt: new Date(),
-        },
-      });
-    }
-  }, { verification: true });
-
-  // Return updated state
-  return getAcceptanceStatus(companyUuid, taskUuid);
+  return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
+    status: c.status,
+    evidence: c.evidence ?? null,
+    markedByType: auth.type,
+    markedBy: auth.actorUuid,
+    markedAt: new Date(),
+  }), { verification: true });
 }
 
 // Dev agent reports self-check on acceptance criteria
@@ -1477,24 +1470,13 @@ export async function reportCriteriaSelfCheck(
   criteria: Array<{ uuid: string; devStatus: "passed" | "failed"; devEvidence?: string }>,
   auth: { type: string; actorUuid: string },
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
-  await writeCriteria(companyUuid, taskUuid, async (tx) => {
-    await assertCriteriaOfTask(tx, taskUuid, criteria);
-    for (const c of criteria) {
-      await tx.acceptanceCriterion.update({
-        where: { uuid: c.uuid },
-        data: {
-          devStatus: c.devStatus,
-          devEvidence: c.devEvidence ?? null,
-          devMarkedByType: auth.type,
-          devMarkedBy: auth.actorUuid,
-          devMarkedAt: new Date(),
-        },
-      });
-    }
-  }, { verification: false });
-
-  // Return updated state
-  return getAcceptanceStatus(companyUuid, taskUuid);
+  return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
+    devStatus: c.devStatus,
+    devEvidence: c.devEvidence ?? null,
+    devMarkedByType: auth.type,
+    devMarkedBy: auth.actorUuid,
+    devMarkedAt: new Date(),
+  }), { verification: false });
 }
 
 // Reset a single acceptance criterion back to pending (admin/user undo)
@@ -1504,11 +1486,8 @@ export async function resetAcceptanceCriterion(
   criterionUuid: string,
 ): Promise<void> {
   await writeCriteria(companyUuid, taskUuid, async (tx) => {
-    const criterion = await tx.acceptanceCriterion.findFirst({ where: { uuid: criterionUuid, taskUuid } });
-    if (!criterion) throw new Error("Criterion not found for this task");
-
-    await tx.acceptanceCriterion.update({
-      where: { uuid: criterionUuid },
+    const { count } = await tx.acceptanceCriterion.updateMany({
+      where: { uuid: criterionUuid, taskUuid },
       data: {
         status: "pending",
         evidence: null,
@@ -1517,6 +1496,7 @@ export async function resetAcceptanceCriterion(
         markedAt: null,
       },
     });
+    if (count === 0) throw new Error("Criterion not found for this task");
   }, { verification: true });
 }
 
@@ -1550,44 +1530,26 @@ export async function listAcceptanceCriteriaStatus(
   });
 }
 
-// `updateTask` runs this under its task lock for every change to done.
-export async function checkAcceptanceCriteriaGate(
+/** Refuses done while a required criterion has not passed; a task without criteria may finish. Call it under the task lock. */
+export async function assertRequiredCriteriaPassed(
   companyUuid: string,
   taskUuid: string,
-  db: Pick<typeof prisma, "task"> = prisma,
-): Promise<{ allowed: boolean; reason?: string; summary?: AcceptanceSummary; unresolvedCriteria?: AcceptanceCriterionResponse[] }> {
+  db: Pick<typeof prisma, "task">,
+): Promise<void> {
   const task = await db.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
     select: { acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" } } },
   });
-  if (!task) return { allowed: false, reason: "Task not found" };
+  if (!task) throw new ApiError("NOT_FOUND", "Task not found", 404);
   const rows = task.acceptanceCriteriaItems;
-
-  // No criteria rows = backward compat, allow transition
-  if (rows.length === 0) {
-    return { allowed: true };
-  }
-
-  const requiredRows = rows.filter((r) => r.required);
-  const allRequiredPassed = requiredRows.every((r) => r.status === "passed");
-
-  if (allRequiredPassed) {
-    return { allowed: true };
-  }
+  const unresolved = rows.filter((r) => r.required && r.status !== "passed");
+  if (unresolved.length === 0) return;
 
   const { summary } = computeAcceptanceStatus(rows);
-
-  // Return unresolved criteria — required items that are not passed (these block the gate)
-  const unresolved = rows
-    .filter((r) => r.required && r.status !== "passed")
-    .map(formatCriterionResponse);
-
-  return {
-    allowed: false,
-    reason: `Not all required acceptance criteria are passed. Required: ${summary.required}, Passed: ${summary.requiredPassed}, Failed: ${summary.requiredFailed}, Pending: ${summary.requiredPending}`,
-    summary,
-    unresolvedCriteria: unresolved,
-  };
+  throw new UnmetCriteriaError(
+    `Not all required acceptance criteria are passed. Required: ${summary.required}, Passed: ${summary.requiredPassed}, Failed: ${summary.requiredFailed}, Pending: ${summary.requiredPending}`,
+    unresolved.map(formatCriterionResponse),
+  );
 }
 
 // ===== Mention Processing (append-only) =====

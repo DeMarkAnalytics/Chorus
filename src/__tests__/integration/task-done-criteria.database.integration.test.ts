@@ -18,7 +18,7 @@ import { verifyTaskAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskU
 import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { PATCH } from "@/app/api/tasks/[uuid]/route";
 import { registerAdminTools } from "@/mcp/tools/admin";
-import { adminAgent, callRoute, createWorld, mcpTools, type World } from "@/services/design-plugins/__tests__/design-database-kit";
+import { adminAgent, callRoute, countLockWaits, createWorld, mcpTools, overlapOnLock, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import { markAcceptanceCriteria, replaceAcceptanceCriteria, reportCriteriaSelfCheck } from "@/services/task.service";
 import type { AgentAuthContext } from "@/types/auth";
 
@@ -64,14 +64,12 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
     criterion = created.acceptanceCriteriaItems[0].uuid;
   });
 
-  const waitingOnLock = async () =>
-    (await db.$queryRaw<unknown[]>`SELECT pid FROM pg_stat_activity WHERE application_name = ${APP} AND wait_event_type = 'Lock'`).length;
   const stored = async () => {
     const row = await db.task.findUniqueOrThrow({ where: { uuid: task }, include: { acceptanceCriteriaItems: true } });
     return { status: row.status, criteria: row.acceptanceCriteriaItems.map((item) => item.status) };
   };
 
-  /** Pauses `first` just before the write it makes after its checks, starts `second`, then lets both finish. */
+  /** Pauses `first` just before the write it makes after its checks, and lets `second` run into its lock. */
   const overlap = async (model: "Activity" | "AcceptanceCriterion", first: () => Promise<unknown>, second: () => Promise<unknown>) => {
     const reached = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
@@ -82,18 +80,10 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
       }
       return query(args);
     } } } });
-    const settle = (run: () => Promise<unknown>) => run().catch((error: unknown) => error);
-    const firstResult = settle(first);
-    await reached.promise;
-    state.db = db;
-    let ended = false;
-    const secondResult = settle(second).finally(() => { ended = true; });
-    try {
-      await vi.waitFor(async () => expect(ended || await waitingOnLock() === 1).toBe(true), { timeout: 5_000 });
-    } finally {
-      resume.resolve();
-    }
-    return Promise.all([firstResult, secondResult]);
+    return overlapOnLock(() => countLockWaits(db, APP), reached.promise, resume.resolve, first(), () => {
+      state.db = db;
+      return second();
+    });
   };
 
   const user = () => ({ type: "user", actorUuid: world.person.actorUuid });
@@ -107,7 +97,7 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
     ["MCP", () => mcpTools((server) => registerAdminTools(server, admin)).call("chorus_admin_verify_task", { taskUuid: task })],
   ])("a verify from %s waits for a criterion being marked failed, then is refused", async (_label, finish) => {
     const [marked, refused] = await overlap("AcceptanceCriterion", failCriterion, finish);
-    expect(marked).toMatchObject({ success: true });
+    expect(marked).toMatchObject({ value: { success: true } });
     expect(JSON.stringify(refused)).toContain("Not all required acceptance criteria are passed");
     expect(await stored()).toEqual({ status: "to_verify", criteria: ["failed"] });
   });
@@ -117,18 +107,18 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
     ["replaced", () => replaceAcceptanceCriteria(world.companyUuid, task, [{ description: "new" }])],
   ])("a verify waits for a criterion being %s, then is refused", async (_label, change) => {
     const [, refused] = await overlap("AcceptanceCriterion", change, verify);
-    expect(refused).toMatchObject({ success: false });
+    expect(refused).toMatchObject({ value: { success: false } });
     expect(await stored()).toEqual({ status: "to_verify", criteria: ["pending"] });
   });
 
   it.each([
-    ["marking", () => markAcceptanceCriteria(world.companyUuid, task, [{ uuid: criterion, status: "failed" }], user()), { code: "CONFLICT", status: 409 }],
-    ["marking in the panel", failCriterion, { success: false, reason: "statusChanged" }],
-    ["resetting in the panel", () => resetCriterionAction(task, criterion), { success: false, reason: "statusChanged" }],
-    ["replacing", () => replaceAcceptanceCriteria(world.companyUuid, task, [{ description: "new" }]), { code: "CONFLICT", status: 409 }],
+    ["marking", () => markAcceptanceCriteria(world.companyUuid, task, [{ uuid: criterion, status: "failed" }], user()), { error: { code: "CONFLICT", status: 409 } }],
+    ["marking in the panel", failCriterion, { value: { success: false, reason: "statusChanged" } }],
+    ["resetting in the panel", () => resetCriterionAction(task, criterion), { value: { success: false, reason: "statusChanged" } }],
+    ["replacing", () => replaceAcceptanceCriteria(world.companyUuid, task, [{ description: "new" }]), { error: { code: "CONFLICT", status: 409 } }],
   ])("%s a criterion waits for a verify, then is refused", async (_label, change, refusal) => {
     const [verified, refused] = await overlap("Activity", verify, change);
-    expect(verified).toEqual({ success: true });
+    expect(verified).toEqual({ value: { success: true } });
     expect(refused).toMatchObject(refusal);
     expect(await stored()).toEqual({ status: "done", criteria: ["passed"] });
   });
@@ -136,7 +126,7 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   it("keeps a self-check that waited for a verify", async () => {
     const [verified] = await overlap("Activity", verify, () =>
       reportCriteriaSelfCheck(world.companyUuid, task, [{ uuid: criterion, devStatus: "passed" }], user()));
-    expect(verified).toEqual({ success: true });
+    expect(verified).toEqual({ value: { success: true } });
     expect(await stored()).toEqual({ status: "done", criteria: ["passed"] });
     expect((await db.acceptanceCriterion.findUniqueOrThrow({ where: { uuid: criterion } })).devStatus).toBe("passed");
   });

@@ -6,6 +6,7 @@ import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { NextRequest } from "next/server";
 import pg from "pg";
+import { expect, vi } from "vitest";
 import type { z } from "zod";
 import { assignedPermissions, computeEffectivePermissions } from "@/lib/authz/permissions";
 import { ALL_PERMISSIONS } from "@/lib/authz/types";
@@ -104,4 +105,28 @@ export function mcpTools(register: (server: never) => void) {
     return { isError: isError ?? false, text: content[0].text };
   };
   return { names: [...handlers.keys()], call };
+}
+
+/** How many connections of this application name wait for a database lock. */
+export const countLockWaits = async (db: PrismaClient, app: string) =>
+  (await db.$queryRaw<unknown[]>`SELECT pid FROM pg_stat_activity WHERE application_name = ${app} AND wait_event_type = 'Lock'`).length;
+
+/** Starts the second operation while the first is paused, and resumes once the second waits for a database lock. */
+export async function overlapOnLock<T, U>(
+  waitingOnLock: () => Promise<number>,
+  paused: Promise<void>,
+  resume: () => void,
+  first: Promise<T>,
+  startSecond: () => Promise<U>,
+) {
+  const firstResult = first.then((value) => ({ value }), (error: unknown) => ({ error }));
+  let secondResult: Promise<{ value: U } | { error: unknown }>;
+  try {
+    await Promise.race([paused, firstResult.then(() => { throw new Error("First operation did not reach its pause"); })]);
+    secondResult = startSecond().then((value) => ({ value }), (error: unknown) => ({ error }));
+    await vi.waitFor(async () => expect(await waitingOnLock()).toBe(1), { timeout: 2_000 });
+  } finally {
+    resume();
+  }
+  return Promise.all([firstResult, secondResult]);
 }
