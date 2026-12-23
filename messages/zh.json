@@ -1394,7 +1394,7 @@
     "creating": "创建中...",
     "deleteAgent": "删除智能体",
     "confirmDeleteTitle": "删除智能体「{name}」？",
-    "confirmDeleteDesc": "智能体「{name}」及其所有 API 密钥都将被删除。其未完成的任务和想法将被释放，不再有负责人。此操作无法撤销。",
+    "confirmDeleteDesc": "智能体「{name}」及其所有 API 密钥都将被删除。其未完成的任务和想法将被释放，不再有负责人（待验证的任务除外）。此操作无法撤销。",
     "editAgent": "编辑智能体",
     "saveChanges": "保存更改",
     "saving": "保存中...",

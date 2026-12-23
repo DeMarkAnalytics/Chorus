@@ -58,10 +58,8 @@ function agentLabel(key: ApiKey): string {
   return key.name || `${key.keyPrefix}...`;
 }
 
-// A stored agent is treated as preset-mode only when its roles match a single
-// preset AND it has no extra custom permissions layered on top. Any extras
-// (possible via PATCH /api/agents or a future UI) force Custom mode so the
-// edit modal preserves them instead of silently zeroing them out on save.
+// Preset mode only when the roles match one preset with no extra permissions;
+// otherwise Custom, so saving in the edit modal keeps the extras.
 function deriveEditPreset(
   roles: string[],
   customPermissions: string[],
