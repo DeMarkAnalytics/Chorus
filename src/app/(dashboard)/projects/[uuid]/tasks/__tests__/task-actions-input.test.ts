@@ -20,7 +20,6 @@ vi.mock("@/services/task.service", () => ({
   listBoardTasks: mocks.service,
   getProjectTaskDependencies: mocks.service,
   checkDependenciesResolved: mocks.service,
-  checkAcceptanceCriteriaGate: mocks.service,
 }));
 
 import {
@@ -57,6 +56,8 @@ describe("other malformed arguments", () => {
     ["move, column", () => moveTaskToColumnAction(T, 1 as unknown as string, P)],
     ["move, expected status", () => moveTaskToColumnAction(T, "todo", P, {} as unknown as string)],
     ["forced move, status", () => forceMoveTaskToColumnAction(T, {} as unknown as string)],
+    ["forced move, unknown status", () => forceMoveTaskToColumnAction(T, "unknown")],
+    ["forced move, status other than in_progress", () => forceMoveTaskToColumnAction(T, "done")],
   ])("are rejected before any lookup: %s", async (_name, act) => {
     expect(await act()).toEqual(INVALID_ARGS);
     expect(mocks.access).not.toHaveBeenCalled();

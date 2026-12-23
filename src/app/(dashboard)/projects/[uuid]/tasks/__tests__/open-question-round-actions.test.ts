@@ -40,12 +40,17 @@ describe("task UI actions refused by an open question round", () => {
   it.each([
     ["kanban move", () => moveTaskToColumnAction(T, "to_verify", P)],
     ["kanban drag to Done", () => moveTaskToColumnAction(T, "done", P)],
-    ["kanban forced move", () => forceMoveTaskToColumnAction(T, "to_verify")],
     ["task detail status change", () => updateTaskStatusAction(T, "to_verify")],
   ])("%s passes the status it read", async (_label, act) => {
     mockUpdate.mockResolvedValue({});
     expect((await act()).success).toBe(true);
     expect(mockUpdate).toHaveBeenCalledWith(T, { status: "to_verify" }, { actorType: "user", actorUuid: "u" }, "in_progress");
+  });
+
+  it("kanban forced move passes the status it read", async () => {
+    mockUpdate.mockResolvedValue({});
+    expect(await forceMoveTaskToColumnAction(T, "in_progress")).toEqual({ success: true });
+    expect(mockUpdate).toHaveBeenCalledWith(T, { status: "in_progress" }, { actorType: "user", actorUuid: "u" }, "in_progress");
   });
 
   it("keeps the generic message for other failures", async () => {

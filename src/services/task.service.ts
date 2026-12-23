@@ -11,6 +11,7 @@ import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
 import { assertNoOpenRound } from "@/services/question-round-gate";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
@@ -1040,6 +1041,10 @@ export async function updateTask(
       if (data.status === "to_verify" && current && current.status !== "to_verify") {
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
       }
+      if (data.status === "done" && current) {
+        const gate = await checkAcceptanceCriteriaGate(anchor.companyUuid, uuid, tx);
+        if (!gate.allowed) throw new UnmetCriteriaError(gate.reason, gate.unresolvedCriteria);
+      }
       // Route activity writes happen later: persist history atomically with execution.
       if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
         await tx.activity.create({ data: {
@@ -1357,6 +1362,46 @@ export async function createAcceptanceCriteria(
   return created.map(formatCriterionResponse);
 }
 
+/**
+ * Runs a criteria write under the task row lock that `updateTask` takes, then notifies the UI.
+ * With `verification`, the write is refused when the task's status changed while it waited for the lock.
+ */
+async function writeCriteria<T>(
+  companyUuid: string,
+  taskUuid: string,
+  write: (tx: Pick<typeof prisma, "acceptanceCriterion">) => Promise<T>,
+  { verification }: { verification: boolean },
+): Promise<T> {
+  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
+  if (!task) throw new Error("Task not found");
+
+  const result = await prisma.$transaction(async (tx) => {
+    const [locked] = await tx.$queryRaw<{ status: string }[]>`SELECT "status" FROM "Task"
+      WHERE "uuid" = ${taskUuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    if (!locked) throw new Error("Task not found");
+    if (verification && locked.status !== task.status) {
+      throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
+    }
+    return write(tx);
+  });
+
+  eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
+  return result;
+}
+
+async function assertCriteriaOfTask(
+  tx: Pick<typeof prisma, "acceptanceCriterion">,
+  taskUuid: string,
+  criteria: Array<{ uuid: string }>,
+): Promise<void> {
+  const validUuids = new Set(
+    (await tx.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } })).map((r) => r.uuid),
+  );
+  for (const c of criteria) {
+    if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
+  }
+}
+
 // Replace a task's acceptance criteria with a new non-empty set, atomically.
 // Used by chorus_update_task's AC-edit branch. The delete + recreate run in a
 // single transaction so a partial failure can never leave the task with zero
@@ -1368,15 +1413,12 @@ export async function replaceAcceptanceCriteria(
   taskUuid: string,
   items: AcceptanceCriteriaItemInput[],
 ): Promise<AcceptanceCriterionResponse[]> {
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
-  if (!task) throw new Error("Task not found");
-
   if (!hasNonEmptyAcceptanceCriteria(items)) {
     throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
   }
   const normalized = normalizeAcceptanceCriteria(items);
 
-  const created = await prisma.$transaction(async (tx) => {
+  const created = await writeCriteria(companyUuid, taskUuid, async (tx) => {
     await tx.acceptanceCriterion.deleteMany({ where: { taskUuid } });
     if (normalized.length > 0) {
       await tx.acceptanceCriterion.createMany({
@@ -1389,9 +1431,8 @@ export async function replaceAcceptanceCriteria(
       });
     }
     return tx.acceptanceCriterion.findMany({ where: { taskUuid }, orderBy: { sortOrder: "asc" } });
-  });
+  }, { verification: true });
 
-  eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
   return created.map(formatCriterionResponse);
 }
 
@@ -1402,34 +1443,21 @@ export async function markAcceptanceCriteria(
   criteria: Array<{ uuid: string; status: "passed" | "failed"; evidence?: string }>,
   auth: { type: string; actorUuid: string },
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
-  // Validate task belongs to company
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
-  if (!task) throw new Error("Task not found");
-
-  // Pre-validate all criterion UUIDs belong to this task
-  const validUuids = new Set(
-    (await prisma.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } })).map((r) => r.uuid),
-  );
-  for (const c of criteria) {
-    if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
-  }
-
-  // Update each criterion
-  for (const c of criteria) {
-    await prisma.acceptanceCriterion.update({
-      where: { uuid: c.uuid },
-      data: {
-        status: c.status,
-        evidence: c.evidence ?? null,
-        markedByType: auth.type,
-        markedBy: auth.actorUuid,
-        markedAt: new Date(),
-      },
-    });
-  }
-
-  // Notify UI of criteria change
-  eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
+  await writeCriteria(companyUuid, taskUuid, async (tx) => {
+    await assertCriteriaOfTask(tx, taskUuid, criteria);
+    for (const c of criteria) {
+      await tx.acceptanceCriterion.update({
+        where: { uuid: c.uuid },
+        data: {
+          status: c.status,
+          evidence: c.evidence ?? null,
+          markedByType: auth.type,
+          markedBy: auth.actorUuid,
+          markedAt: new Date(),
+        },
+      });
+    }
+  }, { verification: true });
 
   // Return updated state
   return getAcceptanceStatus(companyUuid, taskUuid);
@@ -1442,34 +1470,21 @@ export async function reportCriteriaSelfCheck(
   criteria: Array<{ uuid: string; devStatus: "passed" | "failed"; devEvidence?: string }>,
   auth: { type: string; actorUuid: string },
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
-  // Validate task belongs to company
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
-  if (!task) throw new Error("Task not found");
-
-  // Pre-validate all criterion UUIDs belong to this task
-  const validUuids = new Set(
-    (await prisma.acceptanceCriterion.findMany({ where: { taskUuid }, select: { uuid: true } })).map((r) => r.uuid),
-  );
-  for (const c of criteria) {
-    if (!validUuids.has(c.uuid)) throw new Error(`Criterion ${c.uuid} does not belong to task ${taskUuid}`);
-  }
-
-  // Update each criterion
-  for (const c of criteria) {
-    await prisma.acceptanceCriterion.update({
-      where: { uuid: c.uuid },
-      data: {
-        devStatus: c.devStatus,
-        devEvidence: c.devEvidence ?? null,
-        devMarkedByType: auth.type,
-        devMarkedBy: auth.actorUuid,
-        devMarkedAt: new Date(),
-      },
-    });
-  }
-
-  // Notify UI of criteria change
-  eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
+  await writeCriteria(companyUuid, taskUuid, async (tx) => {
+    await assertCriteriaOfTask(tx, taskUuid, criteria);
+    for (const c of criteria) {
+      await tx.acceptanceCriterion.update({
+        where: { uuid: c.uuid },
+        data: {
+          devStatus: c.devStatus,
+          devEvidence: c.devEvidence ?? null,
+          devMarkedByType: auth.type,
+          devMarkedBy: auth.actorUuid,
+          devMarkedAt: new Date(),
+        },
+      });
+    }
+  }, { verification: false });
 
   // Return updated state
   return getAcceptanceStatus(companyUuid, taskUuid);
@@ -1481,25 +1496,21 @@ export async function resetAcceptanceCriterion(
   taskUuid: string,
   criterionUuid: string,
 ): Promise<void> {
-  const task = await prisma.task.findFirst({ where: { uuid: taskUuid, companyUuid } });
-  if (!task) throw new Error("Task not found");
+  await writeCriteria(companyUuid, taskUuid, async (tx) => {
+    const criterion = await tx.acceptanceCriterion.findFirst({ where: { uuid: criterionUuid, taskUuid } });
+    if (!criterion) throw new Error("Criterion not found for this task");
 
-  // Validate criterion belongs to this task
-  const criterion = await prisma.acceptanceCriterion.findFirst({ where: { uuid: criterionUuid, taskUuid } });
-  if (!criterion) throw new Error("Criterion not found for this task");
-
-  await prisma.acceptanceCriterion.update({
-    where: { uuid: criterionUuid },
-    data: {
-      status: "pending",
-      evidence: null,
-      markedByType: null,
-      markedBy: null,
-      markedAt: null,
-    },
-  });
-
-  eventBus.emitChange({ companyUuid, projectUuid: task.projectUuid, entityType: "task", entityUuid: taskUuid, action: "updated" });
+    await tx.acceptanceCriterion.update({
+      where: { uuid: criterionUuid },
+      data: {
+        status: "pending",
+        evidence: null,
+        markedByType: null,
+        markedBy: null,
+        markedAt: null,
+      },
+    });
+  }, { verification: true });
 }
 
 // Get acceptance status for a task
@@ -1522,7 +1533,6 @@ export async function getAcceptanceStatus(
   return { items, status, summary };
 }
 
-// Check acceptance criteria gate for verify→done transition
 /** Lightweight AC rows (required + verification status) for scope summaries. */
 export async function listAcceptanceCriteriaStatus(
   taskUuid: string,
@@ -1533,11 +1543,13 @@ export async function listAcceptanceCriteriaStatus(
   });
 }
 
+// `updateTask` runs this under its task lock for every change to done.
 export async function checkAcceptanceCriteriaGate(
   companyUuid: string,
   taskUuid: string,
+  db: Pick<typeof prisma, "task"> = prisma,
 ): Promise<{ allowed: boolean; reason?: string; summary?: AcceptanceSummary; unresolvedCriteria?: AcceptanceCriterionResponse[] }> {
-  const task = await prisma.task.findFirst({
+  const task = await db.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
     select: { acceptanceCriteriaItems: { orderBy: { sortOrder: "asc" } } },
   });

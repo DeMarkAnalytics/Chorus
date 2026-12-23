@@ -107,7 +107,6 @@ vi.mock("@/services/task.service", () => ({
   listTasks: vi.fn(),
   getProjectTaskDependencies: vi.fn(),
   checkDependenciesResolved: vi.fn(),
-  checkAcceptanceCriteriaGate: vi.fn(),
 }));
 vi.mock("@/services/idea.service", () => ({
   updateIdea: svc.updateIdea,
@@ -237,7 +236,7 @@ interface Case {
 const cases: Case[] = [
   {
     entity: "task (forceMoveTaskToColumnAction)",
-    run: () => forceMoveTaskToColumnAction(T_PRIV, "done"),
+    run: () => forceMoveTaskToColumnAction(T_PRIV, "in_progress"),
     mutation: svc.updateTask,
     notFound: "Task not found",
   },
@@ -363,13 +362,13 @@ describe("project settings (manage_project)", () => {
 describe("public projects keep today's behaviour", () => {
   it("a non-member can still mutate a task in a public project", async () => {
     as("u-outsider");
-    const result = await forceMoveTaskToColumnAction(T_PUB, "done");
+    const result = await forceMoveTaskToColumnAction(T_PUB, "in_progress");
     expect(result).toEqual({ success: true });
     // The transition now carries the actor so the activity feed attributes it to
     // the signed-in user instead of falling back to "Unknown".
     expect(svc.updateTask).toHaveBeenCalledWith(
       T_PUB,
-      { status: "done" },
+      { status: "in_progress" },
       { actorType: "user", actorUuid: "u-outsider" },
       "open",
     );

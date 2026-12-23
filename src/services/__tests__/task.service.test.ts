@@ -166,6 +166,8 @@ function rawTaskWithRelations(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   resetFixtureCounter();
+  // Criteria writes read the status from the row they lock.
+  mockPrisma.$queryRaw.mockResolvedValue([{ status: rawTask().status }]);
 });
 
 // ---------- listTasks ----------
@@ -1903,6 +1905,7 @@ describe("updateTask", () => {
     ["done", "closed", {}],
     ["closed", "in_progress", { completedAt: null }],
   ] as const)("writes the completion patch for %s → %s", async (previous, status, patch) => {
+    mockPrisma.task.findFirst.mockResolvedValue({ acceptanceCriteriaItems: [] });
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: previous, proposalUuid: null }));
     mockPrisma.task.update.mockResolvedValue({
       ...rawTask({ status }), project: { uuid: PROJECT_UUID, name: "Test Project" },
@@ -1981,6 +1984,7 @@ describe("updateTask", () => {
       project: { uuid: PROJECT_UUID, name: "Test Project" },
     };
     mockPrisma.task.findUnique.mockResolvedValue({ status: "to_verify" });
+    mockPrisma.task.findFirst.mockResolvedValue({ acceptanceCriteriaItems: [] });
     mockPrisma.task.update.mockResolvedValue(updated);
 
     await updateTask(TASK_UUID, { status: "done" });
@@ -2027,6 +2031,7 @@ describe("updateTask", () => {
 describe("task update actor and mention regression", () => {
   it.each(["user", "agent", "super_admin"])("persists the supplied %s actor in execution history", async (actorType) => {
     mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: "to_verify", proposalUuid: null }));
+    mockPrisma.task.findFirst.mockResolvedValue({ acceptanceCriteriaItems: [] });
     mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations({ status: "done" }));
 
     await updateTask(TASK_UUID, { status: "done" }, { actorType, actorUuid: "acting-identity" });

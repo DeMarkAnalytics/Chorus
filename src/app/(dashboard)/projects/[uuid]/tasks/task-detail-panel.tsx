@@ -1296,11 +1296,12 @@ export function TaskDetailPanel({
                           return "bg-yellow-50 text-yellow-700 dark:bg-[#332a12] dark:text-[#E0B44E]";
                         };
 
+                        const finishCriterionWrite = (result: { success: boolean; reason?: "statusChanged" }) => {
+                          if (result.reason) toast.error(t(`tasks.${result.reason}`));
+                          if (result.success || result.reason) router.refresh();
+                        };
                         const handleMarkCriterion = async (criterionUuid: string, newStatus: "passed" | "failed") => {
-                          const result = await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }]);
-                          if (result.success) {
-                            router.refresh();
-                          }
+                          finishCriterionWrite(await markCriteriaAction(task.uuid, [{ uuid: criterionUuid, status: newStatus }]));
                         };
 
                         return (
@@ -1391,10 +1392,7 @@ export function TaskDetailPanel({
                                             size="sm"
                                             variant="ghost"
                                             className="h-7 min-h-[44px] sm:min-h-0 text-xs text-[#9A9A9A] hover:text-foreground"
-                                            onClick={async () => {
-                                              const result = await resetCriterionAction(task.uuid, item.uuid);
-                                              if (result.success) router.refresh();
-                                            }}
+                                            onClick={async () => finishCriterionWrite(await resetCriterionAction(task.uuid, item.uuid))}
                                           >
                                             {t("acceptanceCriteria.undoVerification")}
                                           </Button>

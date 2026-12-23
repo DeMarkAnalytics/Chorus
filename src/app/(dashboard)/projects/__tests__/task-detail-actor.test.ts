@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   getTask: vi.fn(),
   updateTask: vi.fn(),
-  acceptanceGate: vi.fn(),
   replaceCriteria: vi.fn(),
   createTask: vi.fn(),
   projectAccess: vi.fn(),
@@ -22,7 +21,6 @@ vi.mock("@/lib/project-access-action", () => ({
 vi.mock("@/services/task.service", () => ({
   getTaskByUuid: mocks.getTask,
   updateTask: mocks.updateTask,
-  checkAcceptanceCriteriaGate: mocks.acceptanceGate,
   replaceAcceptanceCriteria: mocks.replaceCriteria,
   createTask: mocks.createTask,
 }));
@@ -34,7 +32,8 @@ vi.mock("@/services/activity.service", () => ({ createActivity: mocks.createActi
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { ApiError } from "@/lib/api-handler";
-import { createTaskAction, updateTaskFieldsAction, verifyTaskAction, getTaskIdeaOptionsAction } from "../[uuid]/tasks/[taskUuid]/actions";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { createTaskAction, updateTaskFieldsAction, updateTaskStatusAction, verifyTaskAction, getTaskIdeaOptionsAction } from "../[uuid]/tasks/[taskUuid]/actions";
 
 const auth: AuthContext = { type: "user", companyUuid: "company", actorUuid: "editor" };
 const fields = { taskUuid: "task", projectUuid: "project", title: "Title", description: "Updated description" };
@@ -44,7 +43,6 @@ beforeEach(() => {
   mocks.auth.mockResolvedValue(auth);
   mocks.access.mockResolvedValue(null);
   mocks.getTask.mockResolvedValue({ uuid: "task", projectUuid: "project", status: "to_verify" });
-  mocks.acceptanceGate.mockResolvedValue({ allowed: true });
 });
 
 describe("task detail actor propagation", () => {
@@ -53,6 +51,18 @@ describe("task detail actor propagation", () => {
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "done" }, {
       actorType: "user", actorUuid: "editor",
     }, "to_verify");
+  });
+
+  it.each(["open", "assigned", "in_progress", "done", "closed"])("a status change to done is refused from %s", async (status) => {
+    mocks.getTask.mockResolvedValue({ uuid: "task", projectUuid: "project", status });
+    expect(await updateTaskStatusAction("task", "done")).toEqual({ success: false, error: "Task is not in to_verify status" });
+    expect(mocks.updateTask).not.toHaveBeenCalled();
+  });
+
+  it.each(["agent", "super_admin"])("a status change to done is refused for %s", async (type) => {
+    mocks.auth.mockResolvedValue({ ...auth, type });
+    expect(await updateTaskStatusAction("task", "done")).toEqual({ success: false, error: "Only humans can verify tasks" });
+    expect(mocks.updateTask).not.toHaveBeenCalled();
   });
 
   it.each(["user", "agent", "super_admin"] as const)("attributes field edits to %s", async (type) => {
@@ -73,10 +83,10 @@ describe("task detail actor propagation", () => {
   it("preserves status and acceptance gates", async () => {
     mocks.getTask.mockResolvedValue({ status: "in_progress" });
     expect((await verifyTaskAction("task")).success).toBe(false);
-    mocks.getTask.mockResolvedValue({ status: "to_verify" });
-    mocks.acceptanceGate.mockResolvedValue({ allowed: false, reason: "Unverified criteria" });
-    expect(await verifyTaskAction("task")).toEqual({ success: false, error: "Unverified criteria" });
     expect(mocks.updateTask).not.toHaveBeenCalled();
+    mocks.getTask.mockResolvedValue({ status: "to_verify" });
+    mocks.updateTask.mockRejectedValue(new UnmetCriteriaError("Unverified criteria"));
+    expect(await verifyTaskAction("task")).toEqual({ success: false, error: "Unverified criteria" });
   });
 
   it("preserves project access denial for both actions", async () => {
