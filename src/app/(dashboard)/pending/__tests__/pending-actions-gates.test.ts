@@ -63,7 +63,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockAuth.mockResolvedValue({ type: "user", companyUuid: "c1", actorUuid: "u1" });
   mockDeny.mockResolvedValue(null);
-  mockApproveProposal.mockResolvedValue({ projectUuid: "pr1" });
+  mockApproveProposal.mockResolvedValue({ project: { uuid: "pr1" } });
 });
 
 describe("inline verify keeps the AC gate", () => {

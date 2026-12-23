@@ -165,7 +165,7 @@ describe("T4: REST API permission gating", () => {
       projectUuid,
       status: "pending",
     });
-    mockApproveProposal.mockResolvedValue({ uuid: proposalUuid, status: "approved" });
+    mockApproveProposal.mockResolvedValue({ uuid: proposalUuid, status: "approved", project: { uuid: projectUuid } });
     mockGetTask.mockResolvedValue({ uuid: taskUuid, title: "t" });
     mockListReferences.mockResolvedValue([]);
     mockCreateReference.mockResolvedValue({ uuid: "ref-new" });

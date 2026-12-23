@@ -256,7 +256,7 @@ beforeEach(() => {
   const proposal = (uuid: string) => ({ uuid, projectUuid: projectOf(uuid), status: proposalStatus });
   svc.getProposal.mockImplementation(async (_c: string, uuid: string) => proposal(uuid));
   svc.getProposalByUuid.mockImplementation(async (_c: string, uuid: string) => proposal(uuid));
-  svc.approveProposal.mockResolvedValue({ status: "approved" });
+  svc.approveProposal.mockImplementation(async (uuid: string) => ({ status: "approved", project: { uuid: projectOf(uuid) } }));
   svc.rejectProposal.mockResolvedValue({ status: "draft" });
   svc.closeProposal.mockResolvedValue({ status: "closed" });
   svc.revokeProposal.mockResolvedValue({ closedTasks: [], deletedDocuments: [] });

@@ -332,7 +332,7 @@ beforeEach(() => {
     projectUuid,
     status: "pending",
   });
-  mockApproveProposal.mockResolvedValue({ uuid: proposalUuid, status: "approved" });
+  mockApproveProposal.mockResolvedValue({ uuid: proposalUuid, status: "approved", project: { uuid: projectUuid } });
   mockGetTask.mockResolvedValue({ uuid: "task-x", title: "t" });
 });
 

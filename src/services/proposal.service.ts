@@ -932,6 +932,7 @@ export async function updateProposalContent(
 
 // Approve Proposal
 export interface ApprovalResult extends ProposalResponse {
+  project: { uuid: string; name: string };
   materializedTasks?: Array<{ draftUuid: string; taskUuid: string; title: string; isDeploy: boolean }>;
   materializedDocuments?: Array<{ draftUuid: string; documentUuid: string; title: string }>;
 }
@@ -1095,7 +1096,10 @@ export async function approveProposal(
   //   All tasks done                       → idea auto-completed by task completion flow
   // See computeDerivedStatus() in idea.service.ts.
 
-  const response: ApprovalResult = await formatProposalResponse(updatedProposal);
+  const response: ApprovalResult = {
+    ...await formatProposalResponse(updatedProposal),
+    project: updatedProposal.project,
+  };
   if (materializedTasks.length > 0) response.materializedTasks = materializedTasks;
   if (materializedDocuments.length > 0) response.materializedDocuments = materializedDocuments;
   return response;

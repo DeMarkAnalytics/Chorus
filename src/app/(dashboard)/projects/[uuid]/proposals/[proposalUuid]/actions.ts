@@ -50,7 +50,7 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
 
     await createActivity({
       companyUuid: auth.companyUuid,
-      projectUuid: updated.projectUuid,
+      projectUuid: updated.project.uuid,
       targetType: "proposal",
       targetUuid: proposalUuid,
       actorType: auth.type,
@@ -59,8 +59,8 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       value: reviewNote ? { reviewNote } : undefined,
     });
 
-    revalidatePath(`/projects/${updated.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${updated.projectUuid}/proposals`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals`);
 
     return { success: true };
   } catch (caught) {

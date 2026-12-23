@@ -101,7 +101,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
 
       await activityService.createActivity({
         companyUuid: auth.companyUuid,
-        projectUuid: updated.projectUuid,
+        projectUuid: updated.project.uuid,
         targetType: "proposal",
         targetUuid: proposalUuid,
         actorType: "agent",

@@ -60,7 +60,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
 
     await createActivity({
       companyUuid: auth.companyUuid,
-      projectUuid: updated.projectUuid,
+      projectUuid: updated.project.uuid,
       targetType: "proposal",
       targetUuid: proposal.uuid,
       actorType: auth.type,
