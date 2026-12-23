@@ -53,6 +53,9 @@ MAX_ROUNDS="${CHORUS_MAX_TASK_REVIEW_ROUNDS:-3}"
 
 API="$(cd "$(dirname "$0")" && pwd)/chorus-api.sh"
 
+# This hook only reads. A server that hangs may cost 6 s per read, not the hook.
+export CHORUS_MCP_TIME_LIMIT=6
+
 # Is this a design task whose proposal is not approved yet? yes | no | unknown (a read failed).
 DESIGN_WAITS=unknown
 TASK_JSON=$("$API" mcp-tool chorus_get_task "$(jq -nc --arg u "$TASK_UUID" '{taskUuid: $u}')" 2>/dev/null) || TASK_JSON=""

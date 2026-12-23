@@ -102,6 +102,8 @@ jobs:
           bash public/chorus-plugin/bin/tests/test-on-post-verify-task.sh
           # The five Bash MCP wrappers: CLI delegation, the curl path and default arguments.
           bash public/chorus-plugin/bin/tests/test-mcp-cli-delegation.sh
+          # The Claude, Kiro and Antigravity submit and verify hooks when Chorus never answers.
+          bash public/chorus-plugin/bin/tests/test-hook-read-limit.sh
           # Antigravity CLI (agy) plugin hooks: real agy payload fixtures + fake-CLI behaviour.
           bash public/agy-plugin/scripts/test-syntax.sh
 

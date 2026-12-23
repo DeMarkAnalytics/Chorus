@@ -63,6 +63,9 @@ if [ -z "$TASK_UUID" ]; then
   exit 0
 fi
 
+# This hook only reads. A server that hangs may cost 6 s per read, not the hook.
+export CHORUS_MCP_TIME_LIMIT=6
+
 # Resolve the verified task -> proposalUuid / ideaUuid + project.uuid. If
 # the lookup fails or the task has neither a proposal nor a linked idea
 # (unlinked Quick Task), the gateway can't fire.

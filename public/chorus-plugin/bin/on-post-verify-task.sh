@@ -89,6 +89,9 @@ if [ -z "$TASK_UUID" ]; then
   exit 0
 fi
 
+# This hook only reads. A server that hangs may cost 6 s per read, not the hook.
+export CHORUS_MCP_TIME_LIMIT=6
+
 # Resolve the verified task once — every branch needs project.uuid plus
 # either proposalUuid (Branches A/B/C) or ideaUuid (Branch C for a Quick
 # Task linked directly to an idea). If the lookup fails, or the task has

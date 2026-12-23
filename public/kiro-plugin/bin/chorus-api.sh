@@ -6,6 +6,7 @@
 #   CHORUS_URL       — Chorus base URL (e.g., http://localhost:8637)
 #   CHORUS_API_KEY   — Agent API key (cho_xxx)
 #   CHORUS_STATE_DIR — optional override for the session-state directory
+#   CHORUS_MCP_TIME_LIMIT — optional, seconds: stop a hung mcp-tool read (never set it for a write)
 #
 # State file: $CHORUS_STATE_DIR/state.json (gitignored). Runtime-agnostic:
 # under Kiro CLI (which does not set CLAUDE_PROJECT_DIR) state defaults to a
@@ -406,6 +407,28 @@ JSONEOF
   fi
 }
 
+# Run a function; with CHORUS_MCP_TIME_LIMIT set, stop it after that many seconds (status 143).
+# For reads only: a write that is cut off may still have reached the server.
+with_time_limit() {
+  local limit="${CHORUS_MCP_TIME_LIMIT:-}" job timer status=0
+  if [ -z "$limit" ]; then "$@"; return; fi
+  # Job control gives each job its own process group. Killing only the shell would leave a
+  # hung curl or CLI behind, holding the caller's $(...) open. Stock macOS has no `timeout`.
+  set -m
+  (
+    # The two files are cmd_mcp_tool's locals.
+    trap 'rm -f "${headers_file:-}" "${response_file:-}"; exit 143' TERM
+    "$@"
+  ) </dev/null &
+  job=$!
+  { sleep "$limit"; kill -TERM -- "-$job"; sleep 1; kill -KILL -- "-$job"; } >/dev/null 2>&1 &
+  timer=$!
+  wait "$job" || status=$?
+  kill -TERM -- "-$timer" 2>/dev/null || true
+  set +m
+  return "$status"
+}
+
 # ===== Main Dispatch =====
 
 cmd="${1:-}"
@@ -413,7 +436,7 @@ shift || true
 
 case "$cmd" in
   checkin)          cmd_checkin "$@" ;;
-  mcp-tool)         cmd_mcp_tool "$@" ;;
+  mcp-tool)         with_time_limit cmd_mcp_tool "$@" ;;
   state-get)        state_get "${1:-}" ;;
   state-set)        state_set "${1:-}" "${2:-}" ;;
   state-delete)     state_delete "${1:-}" ;;

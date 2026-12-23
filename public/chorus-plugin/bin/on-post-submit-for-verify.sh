@@ -46,6 +46,9 @@ MAX_ROUNDS="${CLAUDE_PLUGIN_OPTION_MAXTASKREVIEWROUNDS:-3}"
 CHORUS_SESSION_ID=$(printf '%s' "$EVENT" | jq -r '.session_id // .sessionId // empty' 2>/dev/null) || true
 export CHORUS_SESSION_ID
 
+# This hook only reads. A server that hangs may cost 6 s per read, not the hook.
+export CHORUS_MCP_TIME_LIMIT=6
+
 # Is this a design task whose proposal is not approved yet? yes | no | unknown (a read failed).
 DESIGN_WAITS=unknown
 TASK_JSON=$("$API" mcp-tool chorus_get_task "$(jq -nc --arg u "$TASK_UUID" '{taskUuid: $u}')" 2>/dev/null) || TASK_JSON=""

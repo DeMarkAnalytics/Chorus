@@ -72,6 +72,9 @@ result_title() {
   result_text | jq -r '.title // .proposal.title // .task.title // empty' 2>/dev/null || true
 }
 
+# The reminders only read. A server that hangs may cost 6 s per read, not the reminder.
+export CHORUS_MCP_TIME_LIMIT=6
+
 TEXT=""
 case "$TOOL" in
   chorus_pm_submit_proposal)
