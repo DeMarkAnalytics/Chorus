@@ -112,6 +112,7 @@ function makeIdeaRow(
 describe("reassignIdeaInstanceNoWakeAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockResolveProjectAgentCwdTarget.mockResolvedValue({ source: "unconfigured" });
   });
 
   it("returns Unauthorized when there is no auth context", async () => {

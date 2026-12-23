@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, deleteTask, replaceAcceptanceCriteria } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
-import { requirePinnableInstance } from "@/services/daemon-connection.service";
-import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
+import { pinActivityValue, resolveAssignmentTarget, resolveRepin } from "@/services/assignment-target.service";
 import { createActivity } from "@/services/activity.service";
 import { listIdeas } from "@/services/idea.service";
 import type { AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
@@ -70,12 +69,7 @@ export async function claimTaskAction(taskUuid: string) {
   }
 }
 
-// Claim task to a specific agent, optionally pinning a DURABLE AgentInstance
-// (the (agent, host, cwd) place) for the autonomous wake. When `instanceUuid` is
-// given the row is persisted as assigneeType="agent_instance"/assigneeUuid=<that
-// uuid> (checked by requirePinnableInstance); omitting it assigns the plain
-// agent. The InstancePicker only offers ONLINE instances, so a pin is always to a
-// reachable place; a fully-offline agent shows no picker and assigns plainly.
+// Assigns the task to an agent and wakes it. `resolveAssignmentTarget` decides which folder it is pinned to.
 export async function claimTaskToAgentAction(
   taskUuid: string,
   agentUuid: string,
@@ -99,19 +93,7 @@ export async function claimTaskToAgentAction(
       return { success: false, error: "Task is not available for claiming" };
     }
 
-    const target = await resolveProjectAgentCwdTarget({
-      companyUuid: auth.companyUuid,
-      actorUserUuid: auth.actorUuid,
-      projectUuid: task.projectUuid,
-      agentUuid,
-    });
-    let resolvedInstanceUuid = instanceUuid;
-    if (target.source === "project_fixed") {
-      resolvedInstanceUuid = target.agentInstanceUuid;
-    } else if (instanceUuid) {
-      await requirePinnableInstance(auth, agentUuid, instanceUuid);
-    }
-
+    const { pin } = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid);
     await claimTask({
       taskUuid,
       companyUuid: auth.companyUuid,
@@ -119,13 +101,7 @@ export async function claimTaskToAgentAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      // Thread the durable AgentInstance pin. claimTask promotes the row to assigneeType="agent_instance"; with
-      // no instanceUuid the assignment stays a plain agent (also the path that
-      // reverts a prior instance pin back to the plain agent on re-assignment).
-      instanceUuid: resolvedInstanceUuid ?? undefined,
-      cwdSource: target.source === "project_fixed" ? target.source : null,
-      cwdHost: target.source === "project_fixed" ? target.host : null,
-      runtimeCwd: target.source === "project_fixed" ? target.cwd : null,
+      ...pin,
     });
 
     // Record activity
@@ -140,17 +116,7 @@ export async function claimTaskToAgentAction(
       value: {
         assigneeType: "agent",
         assigneeUuid: agentUuid,
-        // Record the durable instance pin in the activity value so the timeline
-        // reflects which place was chosen (omitted when un-pinned).
-        ...(resolvedInstanceUuid ? { instanceUuid: resolvedInstanceUuid } : {}),
-        ...(target.source === "project_fixed"
-          ? {
-              resolvedCwdAgentUuid: target.agentUuid,
-              resolvedCwdSource: target.source,
-              resolvedCwdHost: target.host,
-              resolvedRuntimeCwd: target.cwd,
-            }
-          : {}),
+        ...pinActivityValue(agentUuid, pin),
       },
     });
 
@@ -164,16 +130,7 @@ export async function claimTaskToAgentAction(
   }
 }
 
-// Pin a task's assignee to a specific DURABLE AgentInstance WITHOUT waking the
-// agent (pin-cwd-before-wake, D2). This is the non-waking sibling of
-// `claimTaskToAgentAction`: it calls the same non-waking `claimTask` service
-// (which promotes the row to assigneeType="agent_instance" via
-// resolveTaskAssigneeFields and emits only emitChange('updated')) but
-// DELIBERATELY omits the `createActivity({action:"assigned"})` call — that
-// activity is what triggers the wake today. The result is a durably-pinned task
-// that has NOT been woken; the caller (the pin-then-wake button flow) fires the
-// wake as a separate step. `requirePinnableInstance` checks `instanceUuid` before
-// any write.
+// Pins the task to a folder before a wake. Records no `assigned` activity, because that would wake the agent.
 export async function reassignTaskInstanceNoWakeAction(
   taskUuid: string,
   agentUuid: string,
@@ -197,7 +154,8 @@ export async function reassignTaskInstanceNoWakeAction(
       return { success: false, error: "Task is not available for claiming" };
     }
 
-    await requirePinnableInstance(auth, agentUuid, instanceUuid);
+    const pin = await resolveRepin(auth, task, agentUuid, instanceUuid);
+    if (!pin) return { success: true };
     await claimTask({
       taskUuid,
       companyUuid: auth.companyUuid,
@@ -205,7 +163,7 @@ export async function reassignTaskInstanceNoWakeAction(
       assigneeUuid: agentUuid,
       assignedByType: "user",
       assignedByUuid: auth.actorUuid,
-      instanceUuid,
+      ...pin,
     });
 
     // NO createActivity({action:"assigned"}) here — that activity is what wakes

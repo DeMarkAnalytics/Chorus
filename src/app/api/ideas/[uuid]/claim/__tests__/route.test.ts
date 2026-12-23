@@ -27,6 +27,11 @@ vi.mock("@/services/daemon-connection.service", () => ({
   requirePinnableInstance: mockRequirePinnableInstance,
 }));
 
+const mockResolveProjectAgentCwdTarget = vi.hoisted(() => vi.fn());
+vi.mock("@/services/project-agent-cwd.service", () => ({
+  resolveProjectAgentCwdTarget: mockResolveProjectAgentCwdTarget,
+}));
+
 const mockGetIdeaByUuid = vi.fn();
 const mockClaimIdea = vi.fn();
 vi.mock("@/services/idea.service", () => ({
@@ -64,6 +69,7 @@ function ctx() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockResolveProjectAgentCwdTarget.mockResolvedValue({ source: "unconfigured" });
   mockGetAuthContext.mockResolvedValue({
     type: "user",
     companyUuid,

@@ -10,6 +10,11 @@ registered instance, auto-selection, or picker behavior whenever new project wor
 that Agent. The resolved target MUST include the actor user, Agent, host, cwd, source, and
 availability state, and callers MUST NOT independently reinterpret the preference.
 
+This SHALL hold for the assign dialogs, the REST claim routes, `chorus_pm_assign_task`,
+`chorus_pm_assign_idea` and the non-waking re-pin actions, also when the caller sends an instance
+id. The preference is the user's own, or the owner's when an agent assigns. An agent that claims
+work itself is not pinned.
+
 A target stored with an assignment or stage action for later delivery MUST include the Agent it
 was resolved for. Delivery MUST use the stored target only when that Agent is the recipient; a
 target without an Agent, or for another Agent, MUST be dropped and the recipient's target MUST
@@ -19,6 +24,12 @@ be resolved as if none had been stored. This applies to fixed and one-off folder
 - **WHEN** a user assigns a new or existing Idea to an Agent with a ready fixed cwd
 - **THEN** Chorus MUST persist that host and cwd as the Idea's hard execution anchor
 - **AND** it MUST NOT display an instance or cwd picker
+
+#### Scenario: The caller sends another instance
+- **GIVEN** a saved fixed cwd for an Agent
+- **WHEN** a Task or an Idea is assigned to that Agent with the id of another instance, through any of these paths
+- **THEN** Chorus MUST persist the fixed host and cwd
+- **AND** without a saved fixed cwd it MUST persist the instance that was sent
 
 #### Scenario: Task targets another Agent
 - **WHEN** a Task is assigned to Agent B while its root Idea is anchored to Agent A
@@ -59,6 +70,7 @@ a mutable project preference to replace the established anchor.
 - **WHEN** a user replaces or clears the project preference after an Idea was anchored
 - **THEN** the existing Idea and its active sessions MUST keep their original target
 - **AND** the new preference MUST apply only to later anchors
+- **AND** assigning the work again MUST count as a later anchor, while a re-pin before a wake MUST NOT
 
 ### Requirement: Fixed anchors preserve hard-pin failure behavior
 
