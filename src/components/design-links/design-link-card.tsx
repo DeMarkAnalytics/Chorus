@@ -151,7 +151,8 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
 
   const embedUrl = session?.embedUrl ?? null;
   // The pinned image stands in only when the latest snapshot failed; a successful snapshot without an image shows the placeholder.
-  const imageUrl = (link.latestSnapshot?.error ? link.pinnedSnapshot?.imageUrl : link.latestSnapshot?.imageUrl) ?? null;
+  const shown = link.latestSnapshot?.error ? link.pinnedSnapshot : link.latestSnapshot;
+  const imageUrl = shown?.imageUrl ?? null;
   const pinned = link.pinnedSnapshot;
   const latest = link.latestSnapshot;
 
@@ -191,6 +192,10 @@ export function DesignLinkCard({ link, providerName, canWrite, canSnapshot, embe
         )}
       </div>
 
+      {/* Only while the image itself is on screen: a live preview is the design at full size. */}
+      {!embedUrl && imageUrl && shown?.imageReduced && (
+        <p className="text-xs text-muted-foreground" data-testid="image-reduced-note">{t("imageReduced")}</p>
+      )}
       {latest && !latest.error && latest.uuid !== pinned?.uuid && (
         <p className="text-xs text-muted-foreground"><SavedTime savedAt={latest.sourceSavedAt} /></p>
       )}
