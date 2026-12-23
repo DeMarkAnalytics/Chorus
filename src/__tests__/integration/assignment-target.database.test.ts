@@ -202,9 +202,12 @@ describe.each(Object.entries(assignments))("assigning through the %s", (_name, {
 
     it("drops the pin when the agent changes", async () => {
       state.auth = outsider();
-      const uuid = await create(kind, inFolder(other));
-      await run(uuid, stranger.actorUuid);
-      expect(await stored(kind, uuid)).toEqual(plain(stranger));
+      // The caller's own agent, and one they may not manage either.
+      for (const next of [stranger, sibling]) {
+        const uuid = await create(kind, inFolder(other));
+        await run(uuid, next.actorUuid);
+        expect(await stored(kind, uuid)).toEqual(plain(next));
+      }
     });
 
     it("refuses an instance the caller may not choose, and keeps the pin", async () => {
