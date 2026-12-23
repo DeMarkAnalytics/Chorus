@@ -184,23 +184,25 @@ describe("a repeated dependency", () => {
   });
 });
 
-describe("submitting a draft whose criteria are all blank", () => {
-  it.each([["empty", [{ description: "" }]], ["whitespace", [{ description: " " }, { description: "\n" }]], ["missing", [{}]]])(
-    "is refused with E-AC and names the draft (%s text)", async (_kind, acceptanceCriteriaItems) => {
-      const uuid = await createWith([first, { uuid: "b", title: "Blank", acceptanceCriteriaItems }]);
-      const issues = (await validateProposal(world.companyUuid, uuid)).issues.filter((issue) => issue.id === "E-AC");
-      const submitted = await submitProposalAction(uuid);
-      const approved = submitted.success ? await approveProposalAction(uuid) : "not submitted";
-      expect({ submitted, approved, issues }).toEqual({
-        submitted: { success: false, error: "Failed to submit proposal" }, // the page lists the issues itself
-        approved: "not submitted",
-        issues: [expect.objectContaining({ level: "error", field: "Blank" })],
-      });
-      await expect(submitProposal(uuid, world.companyUuid)).rejects.toThrow('Task draft "Blank" is missing acceptance criteria');
-    });
+const storeWith = (taskDrafts: object[], status = "draft") => world.newProposal([ideaUuid], { status, taskDrafts } as never);
+const withoutText: Array<[string, unknown[]]> = [
+  ["empty", [{ description: "" }]], ["whitespace", [{ description: " " }, { description: "\n" }]], ["missing", [{}]], ["numeric", [{ description: 5 }]],
+];
 
-  it("is allowed when one criterion has text, and approval keeps only that one", async () => {
-    const uuid = await createWith([{ ...first, acceptanceCriteriaItems: [{ description: " " }, {}, ...criteria("first")] }]);
+describe.each([["created", createWith], ["stored earlier", storeWith]])("a proposal that is %s", (_kind, make) => {
+  it.each(withoutText)("is refused on submit with E-AC, which names the draft, when a draft has only %s criteria", async (_text, acceptanceCriteriaItems) => {
+    const uuid = await make([first, { uuid: "b", title: "Blank", acceptanceCriteriaItems }]);
+    const submitted = await submitProposalAction(uuid);
+    const approved = submitted.success ? await approveProposalAction(uuid) : "not submitted";
+    expect({ submitted, approved }).toEqual({ submitted: { success: false, error: "Failed to submit proposal" }, approved: "not submitted" });
+    const { issues } = await validateProposal(world.companyUuid, uuid); // the page lists these
+    expect(issues.filter((issue) => issue.id === "E-AC")).toEqual([expect.objectContaining({ level: "error", field: "Blank" })]);
+    await expect(submitProposal(uuid, world.companyUuid)).rejects.toThrow('Task draft "Blank" is missing acceptance criteria');
+  });
+
+  it("can be approved when one criterion has text, and only that one is kept", async () => {
+    const acceptanceCriteriaItems = [...withoutText.flatMap(([, items]) => items), ...criteria("first")];
+    const uuid = await make([{ ...first, acceptanceCriteriaItems }]);
     expect(await approvedTasks(uuid)).toEqual([{ title: "First", criteria: ["first"], dependsOn: [] }]);
   });
 });
@@ -216,6 +218,11 @@ describe("approving", () => {
       { title: "Dependent", criteria: ["dependent"], dependsOn: ["Build"] },
       { title: "Third", criteria: ["third"], dependsOn: [] },
     ]);
+  });
+
+  it("refuses a pending proposal whose criteria have no text, and names the draft", async () => {
+    const uuid = await storeWith([{ uuid: "b", title: "Blank", acceptanceCriteriaItems: [{}] }], "pending");
+    await expect(approveProposal(uuid, world.companyUuid, world.person.actorUuid)).rejects.toThrow('Task draft "Blank"');
   });
 
   it("refuses a stored proposal with repeated task draft IDs, and creates nothing", async () => {
