@@ -3,13 +3,12 @@
 // UUID-Based Architecture: All operations use UUIDs
 
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
 import { areIds } from "@/lib/action-args";
 import { manageableAgents } from "@/lib/agent-management";
-import { createApiKey } from "@/services/agent.service";
+import { createApiKey, listApiKeys } from "@/services/agent.service";
 
 // GET /api/api-keys - List API Keys
 export const GET = withErrorHandler(async (request: NextRequest) => {
@@ -25,30 +24,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
 
   const { page, pageSize, skip, take } = parsePagination(request);
 
-  const where = {
-    companyUuid: auth.companyUuid,
-    revokedAt: null,
-    agent: manageableAgents(auth),
-  };
-
-  const [apiKeys, total] = await Promise.all([
-    prisma.apiKey.findMany({
-      where,
-      skip,
-      take,
-      orderBy: { createdAt: "desc" },
-      include: {
-        agent: {
-          select: {
-            uuid: true,
-            name: true,
-            roles: true,
-          },
-        },
-      },
-    }),
-    prisma.apiKey.count({ where }),
-  ]);
+  const { apiKeys, total } = await listApiKeys(auth.companyUuid, skip, take, manageableAgents(auth));
 
   const data = apiKeys.map((k) => ({
     uuid: k.uuid,

@@ -52,7 +52,7 @@ export async function getApiKeysAction(): Promise<{
   }
 
   try {
-    const { apiKeys } = await listApiKeys(auth.companyUuid, 0, 100, auth.actorUuid);
+    const { apiKeys } = await listApiKeys(auth.companyUuid, 0, 100, { ownerUuid: auth.actorUuid });
 
     const data = apiKeys.map((key) => {
       const roles = key.agent?.roles || [];

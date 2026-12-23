@@ -405,18 +405,18 @@ describe("listApiKeys", () => {
     mockPrisma.apiKey.findMany.mockResolvedValue([apiKey]);
     mockPrisma.apiKey.count.mockResolvedValue(1);
 
-    const result = await listApiKeys(companyUuid, 0, 20);
+    const result = await listApiKeys(companyUuid, 0, 20, {});
 
     expect(result.apiKeys).toHaveLength(1);
     expect(result.total).toBe(1);
     expect(result.apiKeys[0].agent.name).toBe("Test Agent");
   });
 
-  it("reads only a key of an agent the user may manage", async () => {
+  it("reads only the keys of matching agents", async () => {
     mockPrisma.apiKey.findMany.mockResolvedValue([]);
     mockPrisma.apiKey.count.mockResolvedValue(0);
 
-    await listApiKeys(companyUuid, 0, 20, ownerUuid);
+    await listApiKeys(companyUuid, 0, 20, { ownerUuid });
 
     expect(mockPrisma.apiKey.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -431,7 +431,7 @@ describe("listApiKeys", () => {
     mockPrisma.apiKey.findMany.mockResolvedValue([]);
     mockPrisma.apiKey.count.mockResolvedValue(0);
 
-    await listApiKeys(companyUuid, 0, 20);
+    await listApiKeys(companyUuid, 0, 20, {});
 
     expect(mockPrisma.apiKey.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -594,7 +594,7 @@ describe("getAgentsByRole", () => {
     );
   });
 
-  it("reads only a key of an agent the user may manage", async () => {
+  it("should filter by ownerUuid when provided", async () => {
     mockPrisma.agent.findMany.mockResolvedValue([]);
 
     await getAgentsByRole(companyUuid, "pm_agent", ownerUuid);
