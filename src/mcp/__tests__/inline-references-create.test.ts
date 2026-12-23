@@ -30,6 +30,7 @@ const mockProjectService = vi.hoisted(() => ({
 
 const mockTaskService = vi.hoisted(() => ({
   createTask: vi.fn(),
+  createTaskBatch: vi.fn(),
   addTaskDependency: vi.fn(),
   createAcceptanceCriteria: vi.fn(),
 }));
@@ -236,9 +237,7 @@ describe("chorus_create_tasks — per-task inline references[]", () => {
   });
 
   it("materializes each task's references against that task's REAL uuid", async () => {
-    mockTaskService.createTask
-      .mockResolvedValueOnce({ uuid: "task-real-1", title: "T1" })
-      .mockResolvedValueOnce({ uuid: "task-real-2", title: "T2" });
+    mockTaskService.createTaskBatch.mockResolvedValue([{ uuid: "task-real-1", title: "T1" }, { uuid: "task-real-2", title: "T2" }]);
 
     const res = await toolHandlers["chorus_create_tasks"]({
       projectUuid: "project-1",
@@ -250,7 +249,7 @@ describe("chorus_create_tasks — per-task inline references[]", () => {
 
     expect(res.isError).toBeFalsy();
     // Only the first task carries references → exactly one batch call, bound to
-    // task-real-1 (the real uuid from createTask), not a draft/index.
+    // task-real-1 (the real uuid from createTaskBatch), not a draft/index.
     expect(mockReferenceService.createReferences).toHaveBeenCalledTimes(1);
     expect(mockReferenceService.createReferences).toHaveBeenCalledWith(
       companyUuid,
@@ -262,7 +261,7 @@ describe("chorus_create_tasks — per-task inline references[]", () => {
   });
 
   it("is fail-soft: surfaces referenceErrors (tagged with the task) but still creates the task", async () => {
-    mockTaskService.createTask.mockResolvedValue({ uuid: "task-real-1", title: "T1" });
+    mockTaskService.createTaskBatch.mockResolvedValue([{ uuid: "task-real-1", title: "T1" }]);
     mockReferenceService.createReferences.mockResolvedValue({
       created: [],
       errors: [{ index: 0, url: "file:///x", title: "Bad", error: "Invalid reference url: file:///x" }],
@@ -282,7 +281,7 @@ describe("chorus_create_tasks — per-task inline references[]", () => {
   });
 
   it("does not call the batch helper when no task carries references", async () => {
-    mockTaskService.createTask.mockResolvedValue({ uuid: "task-real-1", title: "T1" });
+    mockTaskService.createTaskBatch.mockResolvedValue([{ uuid: "task-real-1", title: "T1" }]);
 
     const res = await toolHandlers["chorus_create_tasks"]({
       projectUuid: "project-1",

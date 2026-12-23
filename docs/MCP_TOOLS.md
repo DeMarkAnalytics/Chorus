@@ -1044,7 +1044,7 @@ The named reviewer is notified even if they have muted casual @mention notificat
 
 Supports intra-batch dependencies via `draftUuid` + `dependsOnDraftUuids`, and dependencies on existing tasks via `dependsOnTaskUuids`.
 
-> **Acceptance criteria are required.** Every task must include `acceptanceCriteriaItems` with at least one item whose `description` is non-blank. If any task in the batch fails this check, the entire call is rejected and **no** task is created (all-or-nothing).
+> **Acceptance criteria are required.** Every task must include `acceptanceCriteriaItems` with at least one item whose `description` is non-blank. If any task in the batch fails this check, the entire call is rejected and **no** task is created (all-or-nothing). The tasks and their criteria are saved in one transaction, so a task is never saved without its criteria.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -2252,7 +2252,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }`. At most 200 items per call. |
+| criteria | array | Yes | Array of `{ uuid: string, devStatus: "passed"\|"failed", devEvidence?: string }`. At most 200 items per call; `devEvidence` at most 10,000 characters per criterion. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 
@@ -2266,7 +2266,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }`. At most 200 items per call. |
+| criteria | array | Yes | Array of `{ uuid: string, status: "passed"\|"failed", evidence?: string }`. At most 200 items per call; `evidence` at most 10,000 characters per criterion. |
 
 **Output**: Updated acceptance status `{ items, status, summary }`
 

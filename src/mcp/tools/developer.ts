@@ -16,7 +16,7 @@ import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { isAssignmentOwnedByActor } from "@/lib/uuid-resolver";
 import { zArray } from "./schema-utils";
-import { MAX_CRITERIA_PER_WRITE } from "@/lib/acceptance-criteria";
+import { MAX_CRITERIA_PER_WRITE, MAX_CRITERION_EVIDENCE_LENGTH } from "@/lib/acceptance-criteria";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
 
@@ -233,7 +233,7 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         criteria: zArray(z.object({
           uuid: z.string().describe("AcceptanceCriterion UUID"),
           devStatus: z.enum(["passed", "failed"]).describe("Self-check result"),
-          devEvidence: z.string().optional().describe("Optional evidence/notes"),
+          devEvidence: z.string().max(MAX_CRITERION_EVIDENCE_LENGTH).optional().describe(`Optional evidence/notes (at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters)`),
         }), MAX_CRITERIA_PER_WRITE).describe("Criteria self-check results"),
       }),
     },

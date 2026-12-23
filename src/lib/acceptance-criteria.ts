@@ -30,6 +30,9 @@ export const ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE =
 /** Most criteria one call may mark or replace; it bounds how long the call holds its locks. */
 export const MAX_CRITERIA_PER_WRITE = 200;
 
+/** Longest evidence one criterion may be given in a self-check or a mark. Evidence stored before the limit is left as it is. */
+export const MAX_CRITERION_EVIDENCE_LENGTH = 10_000;
+
 /**
  * Drop items whose description is blank after trimming, trim the surviving
  * descriptions, and default `required` to `true`. Order is preserved.

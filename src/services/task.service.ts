@@ -25,6 +25,7 @@ import logger from "@/lib/logger";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
   MAX_CRITERIA_PER_WRITE,
+  MAX_CRITERION_EVIDENCE_LENGTH,
   hasNonEmptyAcceptanceCriteria,
   normalizeAcceptanceCriteria,
   type AcceptanceCriteriaItemInput,
@@ -925,9 +926,10 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
   return formatTaskResponse(task);
 }
 
-// Keep a proposal's batch and its required criteria together across moves and revocation.
-export async function createProposalTaskBatch(
-  inputs: (TaskCreateParams & { proposalUuid: string; acceptanceCriteriaItems: AcceptanceCriteriaItemInput[] })[],
+// One transaction: no task of the batch is saved without its criteria, and a proposal's batch stays
+// together across moves and revocation.
+export async function createTaskBatch(
+  inputs: (TaskCreateParams & { acceptanceCriteriaItems: AcceptanceCriteriaItemInput[] })[],
 ) {
   const created = await prisma.$transaction(async (tx) => {
     const batch: Awaited<ReturnType<typeof createTaskInTx>>[] = [];
@@ -1433,6 +1435,13 @@ function assertCriteriaCount(count: number) {
   }
 }
 
+// Call before any lock is taken: the limit bounds how long a criteria write holds them.
+function assertEvidenceLength(evidence: (string | undefined)[]) {
+  if (evidence.some((text) => text !== undefined && text.length > MAX_CRITERION_EVIDENCE_LENGTH)) {
+    throw new ApiError("BAD_REQUEST", `Evidence for one criterion can be at most ${MAX_CRITERION_EVIDENCE_LENGTH} characters.`, 400);
+  }
+}
+
 /**
  * Runs a criteria write under the locks that `updateTask` takes, then notifies the UI. A `verification` write is
  * refused when the task has left `readStatus`, the status the caller saw (by default the one read here).
@@ -1531,6 +1540,7 @@ export async function markAcceptanceCriteria(
   auth: { type: string; actorUuid: string },
   readStatus?: string,
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
+  assertEvidenceLength(criteria.map((c) => c.evidence));
   return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
     status: c.status,
     evidence: c.evidence ?? null,
@@ -1547,6 +1557,7 @@ export async function reportCriteriaSelfCheck(
   criteria: Array<{ uuid: string; devStatus: "passed" | "failed"; devEvidence?: string }>,
   auth: { type: string; actorUuid: string },
 ): Promise<{ items: AcceptanceCriterionResponse[]; status: string; summary: AcceptanceSummary }> {
+  assertEvidenceLength(criteria.map((c) => c.devEvidence));
   return updateCriteria(companyUuid, taskUuid, criteria, (c) => ({
     devStatus: c.devStatus,
     devEvidence: c.devEvidence ?? null,
