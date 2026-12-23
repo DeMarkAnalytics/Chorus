@@ -22,7 +22,7 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
 
 import { moveTaskToColumnAction } from "../actions";
 
-const actor = { actorType: "user", actorUuid: "u" };
+const actor = { actorType: "user", actorUuid: "u", auth: { type: "user", companyUuid: "c", actorUuid: "u" } };
 
 describe("moving a finished task to To Do", () => {
   beforeEach(() => {

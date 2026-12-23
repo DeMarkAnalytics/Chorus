@@ -2063,12 +2063,12 @@ Three distinct edit modes can be combined in a single call:
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 | report | string | Yes | Work report content |
-| status | enum | No | Optionally update status simultaneously: in_progress, to_verify |
+| status | enum | No | Optionally update status simultaneously: `in_progress` (requires all dependencies resolved), `to_verify` |
 | sessionUuid | string | No | Associated Session UUID (used to attribute which worker performed the action) |
 
 **Behavior**: When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 
-**Output**: Confirmation message. When the status change is refused (an open question round, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round): the report is saved, so do not send it again.
+**Output**: Confirmation message. When the status change is refused (an open question round, an unresolved dependency, or the task moved meanwhile), `isError` is set with `{ error: { code, message }, reportSaved: true }` (plus `error.roundUuid` for an open question round, and `error.blockers` for unresolved dependencies, where a blocker in a project you can't access is `{ "hidden": true }`): the report is saved, so do not send it again.
 
 ---
 
@@ -2293,7 +2293,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
-| force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged. |
+| force | boolean | No | Force status change, bypassing dependency check. When used, a `force_status_change` activity is logged with the blockers it skipped. |
 
 **Output**: Updated Task JSON
 

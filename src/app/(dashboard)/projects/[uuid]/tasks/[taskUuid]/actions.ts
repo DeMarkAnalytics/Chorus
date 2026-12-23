@@ -17,6 +17,7 @@ import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-a
 import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 
 export async function claimTaskAction(taskUuid: string) {
   const auth = await getServerAuthContext();
@@ -280,7 +281,7 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
       return { success: false, error: "Task not found" };
     }
 
-    await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
+    await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
     // Record activity
     await createActivity({
@@ -300,6 +301,9 @@ export async function updateTaskStatusAction(taskUuid: string, newStatus: string
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
+    if (error instanceof UnresolvedDependenciesError) {
+      return { success: false, error: error.message, blocked: true, blockers: error.blockers };
+    }
     logger.error({ err: error }, "Failed to update task status");
     return { success: false, error: "Failed to update task status" };
   }

@@ -10,7 +10,7 @@ vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.au
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
-import { assertRequiredCriteriaPassed, checkDependenciesResolved } from "@/services/task.service";
+import { assertRequiredCriteriaPassed } from "@/services/task.service";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import type { AuthContext } from "@/types/auth";
 import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../actions";
@@ -71,10 +71,8 @@ describe("task moves with two companies", () => {
       .toEqual({ success: false, error: "Task not found" });
   });
 
-  it("refuses another company's task in the dependency and criteria checks", async () => {
-    expect(await checkDependenciesResolved(own.companyUuid, other.blocked, own.auth)).toEqual({ resolved: false, blockers: [] });
+  it("refuses another company's task in the criteria check", async () => {
     await expect(assertRequiredCriteriaPassed(own.companyUuid, other.submitted, db as never)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect((await checkDependenciesResolved(other.companyUuid, other.blocked, other.auth)).blockers).toHaveLength(1);
     await expect(assertRequiredCriteriaPassed(other.companyUuid, other.submitted, db as never)).rejects.toBeInstanceOf(UnmetCriteriaError);
   });
 });

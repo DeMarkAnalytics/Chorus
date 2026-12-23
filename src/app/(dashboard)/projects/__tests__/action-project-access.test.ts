@@ -76,6 +76,7 @@ const svc = vi.hoisted(() => ({
   // task
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),
+  forceUpdateTask: vi.fn(),
   // idea
   updateIdea: vi.fn(),
   createIdea: vi.fn(),
@@ -106,7 +107,7 @@ vi.mock("@/services/task.service", () => ({
   updateTask: svc.updateTask,
   listTasks: vi.fn(),
   getProjectTaskDependencies: vi.fn(),
-  checkDependenciesResolved: vi.fn(),
+  forceUpdateTask: svc.forceUpdateTask,
 }));
 vi.mock("@/services/idea.service", () => ({
   updateIdea: svc.updateIdea,
@@ -207,7 +208,7 @@ beforeEach(() => {
     status: "open",
     projectUuid: uuid === T_PUB ? "pub" : "priv",
   }));
-  svc.updateTask.mockResolvedValue({});
+  svc.forceUpdateTask.mockResolvedValue({ task: {}, skipped: [] });
   svc.updateIdea.mockResolvedValue({ uuid: "i-priv" });
   svc.createIdea.mockResolvedValue({ uuid: "i-new" });
   svc.getProposalByUuid.mockResolvedValue({ uuid: "p-priv", status: "pending", projectUuid: "priv" });
@@ -237,7 +238,7 @@ const cases: Case[] = [
   {
     entity: "task (forceMoveTaskToColumnAction)",
     run: () => forceMoveTaskToColumnAction(T_PRIV, "in_progress"),
-    mutation: svc.updateTask,
+    mutation: svc.forceUpdateTask,
     notFound: "Task not found",
   },
   {
@@ -366,10 +367,10 @@ describe("public projects keep today's behaviour", () => {
     expect(result).toEqual({ success: true });
     // The transition now carries the actor so the activity feed attributes it to
     // the signed-in user instead of falling back to "Unknown".
-    expect(svc.updateTask).toHaveBeenCalledWith(
+    expect(svc.forceUpdateTask).toHaveBeenCalledWith(
       T_PUB,
       { status: "in_progress" },
-      { actorType: "user", actorUuid: "u-outsider" },
+      { actorType: "user", actorUuid: "u-outsider", auth: expect.objectContaining({ actorUuid: "u-outsider" }) },
       "open",
     );
   });

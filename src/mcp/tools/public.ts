@@ -5,6 +5,7 @@ import { getSlackHealth } from "@/services/external-comms/health";
 // UUID-Based Architecture: All operations use UUIDs
 
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { getIdeaTeamContext, recommendIdeaTeamRole, delegateIdeaTeamProduct } from "@/services/idea-team.service";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -1625,31 +1626,6 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             isError: true,
           };
         }
-
-        if (status === "in_progress") {
-          const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid, auth);
-          if (!depCheck.resolved) {
-            const blockerLines = depCheck.blockers.map((b, i) => {
-              if (isHiddenTaskLink(b)) return `${i + 1}. A task in a project you can't access`;
-              const assigneeStr = b.assignee
-                ? `${b.assignee.name} [${b.assignee.type}]`
-                : "none";
-              const sessionStr = b.sessionCheckin
-                ? `session: ${b.sessionCheckin.sessionName}`
-                : "no active session";
-              return `${i + 1}. "${b.title}" (status: ${b.status}, assignee: ${assigneeStr}, ${sessionStr})`;
-            });
-            const msg = [
-              `Cannot move to in_progress: ${depCheck.blockers.length} dependencies not resolved.`,
-              "",
-              "Blockers:",
-              ...blockerLines,
-              "",
-              "Tip: Use chorus_get_unblocked_tasks to find tasks you can start now.",
-            ].join("\n");
-            return { content: [{ type: "text", text: msg }], isError: true };
-          }
-        }
       }
 
       // Resolve session info
@@ -1684,6 +1660,27 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           }, task.status);
           updatedStatus = updated.status;
         } catch (error) {
+          if (error instanceof UnresolvedDependenciesError) {
+            const blockerLines = error.blockers.map((b, i) => {
+              if (isHiddenTaskLink(b)) return `${i + 1}. A task in a project you can't access`;
+              const assigneeStr = b.assignee
+                ? `${b.assignee.name} [${b.assignee.type}]`
+                : "none";
+              const sessionStr = b.sessionCheckin
+                ? `session: ${b.sessionCheckin.sessionName}`
+                : "no active session";
+              return `${i + 1}. "${b.title}" (status: ${b.status}, assignee: ${assigneeStr}, ${sessionStr})`;
+            });
+            const msg = [
+              `Cannot move to in_progress: ${error.blockers.length} dependencies not resolved.`,
+              "",
+              "Blockers:",
+              ...blockerLines,
+              "",
+              "Tip: Use chorus_get_unblocked_tasks to find tasks you can start now.",
+            ].join("\n");
+            return { content: [{ type: "text", text: msg }], isError: true };
+          }
           // Idea-link validation (task.service assertValidTaskIdeaLink) → isError.
           if (error instanceof ApiError && !(error instanceof OpenQuestionRoundError)) {
             return { content: [{ type: "text", text: error.message }], isError: true };

@@ -114,7 +114,7 @@ describe("chorus_report_work — actor attribution on a status change", () => {
     expect(mockTaskService.updateTask).toHaveBeenCalledWith(
       TASK,
       { status: "in_progress" },
-      { actorType: "agent", actorUuid: AGENT },
+      { actorType: "agent", actorUuid: AGENT, auth: AUTH },
       "in_progress",
     );
   });

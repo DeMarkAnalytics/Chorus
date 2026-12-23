@@ -13,6 +13,7 @@ import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/er
 import { ApiError } from "@/lib/api-handler";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
@@ -987,10 +988,53 @@ async function preserveIdeaExecution(
 export async function updateTask(
   uuid: string,
   data: TaskUpdateParams,
-  // Without `auth`, a folder in a new mention is ignored.
-  actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext },
+  actorContext?: TaskActorContext,
   readStatus?: string
 ): Promise<TaskResponse> {
+  try {
+    return (await applyTaskUpdate(uuid, data, actorContext, readStatus, false)).task;
+  } catch (error) {
+    if (!(error instanceof StartBlocked)) throw error;
+    const blockers = await describeBlockers(error.blocked, actorContext?.auth ?? null);
+    throw new UnresolvedDependenciesError(blockers.map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker)));
+  }
+}
+
+/**
+ * updateTask for a caller that may start a task despite unresolved dependencies.
+ * `skipped` has every detail of them, so put it in the stored activity and never in an answer.
+ */
+export async function forceUpdateTask(
+  uuid: string,
+  data: TaskUpdateParams,
+  actorContext: TaskActorContext,
+  readStatus: string,
+): Promise<{ task: TaskResponse; skipped: (StoredBlocker | HiddenTaskLink)[] }> {
+  const { task, blocked } = await applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+  return { task, skipped: blocked ? await describeBlockers(blocked, "record") : [] };
+}
+
+type TaskActorContext = {
+  actorType: string;
+  actorUuid: string;
+  // Without it, a folder in a new mention is ignored and blockers in other projects are hidden.
+  auth?: AuthContext;
+};
+
+/** Ends the transaction of a refused start. Describing the blockers needs other connections, so that waits until the locks are released. */
+class StartBlocked extends Error {
+  constructor(readonly blocked: BlockedTask) {
+    super("Dependencies not resolved");
+  }
+}
+
+async function applyTaskUpdate(
+  uuid: string,
+  data: TaskUpdateParams,
+  actorContext: TaskActorContext | undefined,
+  readStatus: string | undefined,
+  force: boolean,
+): Promise<{ task: TaskResponse; blocked?: BlockedTask }> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
   }
@@ -1002,6 +1046,7 @@ export async function updateTask(
     oldDescription = existing?.description ?? null;
   }
 
+  let blocked: BlockedTask | undefined;
   // If moving FROM to_verify to any status EXCEPT done, reset acceptance criteria
   // Wrapped in transaction to prevent TOCTOU race condition
   const task = await prisma.$transaction(async (tx) => {
@@ -1044,6 +1089,13 @@ export async function updateTask(
         await assertNoOpenRound("task", uuid, anchor.companyUuid, tx);
       }
       if (data.status === "done" && current) await assertRequiredCriteriaPassed(anchor.companyUuid, uuid, tx);
+      if (data.status === "in_progress" && current) {
+        const dependencies = await findUnresolvedDependencies(uuid, tx);
+        if (dependencies.length > 0) {
+          blocked = { companyUuid: anchor.companyUuid, projectUuid: anchor.projectUuid, dependencies };
+          if (!force) throw new StartBlocked(blocked);
+        }
+      }
       // Route activity writes happen later: persist history atomically with execution.
       if (current && (EXECUTED_TASK_STATUSES.includes(data.status) || EXECUTED_TASK_STATUSES.includes(current.status))) {
         await tx.activity.create({ data: {
@@ -1115,7 +1167,7 @@ export async function updateTask(
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
 
-  return formatTaskResponse(task);
+  return { task: await formatTaskResponse(task), blocked };
 }
 
 // Claim Task (atomic: only succeeds if status is "open" or "assigned")
@@ -1876,78 +1928,43 @@ export interface BlockerInfo {
 }
 type StoredBlocker = BlockerInfo & { projectUuid: string };
 
-// Check if all dependencies of a task are resolved (done or closed)
-// A blocker the viewer cannot access still blocks, without its details.
-export async function checkDependenciesResolved(
-  companyUuid: string,
-  taskUuid: string,
-  viewer: AuthContext,
-): Promise<{ resolved: boolean; blockers: (BlockerInfo | HiddenTaskLink)[] }> {
-  const { resolved, blockers } = await findBlockers(companyUuid, taskUuid, viewer);
-  return { resolved, blockers: blockers.map((blocker) => isHiddenTaskLink(blocker) ? blocker : withoutProject(blocker)) };
-}
-
-/**
- * Every unresolved blocker with all its details. Only for the value of a stored activity, never for an answer:
- * hideStoredBlockers filters it for each viewer.
- */
-export async function getBlockersForRecord(companyUuid: string, taskUuid: string) {
-  return (await findBlockers(companyUuid, taskUuid, "record")).blockers;
-}
-
-async function findBlockers(
-  companyUuid: string,
-  taskUuid: string,
-  viewer: AuthContext | "record",
-): Promise<{ resolved: boolean; blockers: (StoredBlocker | HiddenTaskLink)[] }> {
-  const dependent = await prisma.task.findFirst({
-    where: { uuid: taskUuid, companyUuid },
+/** The unfinished tasks that `taskUuid` depends on. Runs in the caller's transaction. */
+function findUnresolvedDependencies(taskUuid: string, db: Pick<typeof prisma, "taskDependency">) {
+  return db.taskDependency.findMany({
+    where: { taskUuid, dependsOn: { status: { notIn: FINISHED_TASK_STATUSES } } },
+    orderBy: { id: "asc" },
     select: {
-      projectUuid: true,
       dependsOn: {
-        select: {
-          dependsOn: {
-            select: {
-              projectUuid: true,
-              uuid: true,
-              title: true,
-              status: true,
-              assigneeType: true,
-              assigneeUuid: true,
-            },
-          },
-        },
+        select: { projectUuid: true, uuid: true, title: true, status: true, assigneeType: true, assigneeUuid: true },
       },
     },
   });
-  if (!dependent) return { resolved: false, blockers: [] };
-  const deps = dependent.dependsOn;
+}
 
-  if (deps.length === 0) {
-    return { resolved: true, blockers: [] };
-  }
+type BlockedTask = {
+  companyUuid: string;
+  projectUuid: string;
+  dependencies: Awaited<ReturnType<typeof findUnresolvedDependencies>>;
+};
 
-  const unresolvedDeps = deps.filter(
-    (d) => d.dependsOn.status !== "done" && d.dependsOn.status !== "closed"
-  );
-
-  if (unresolvedDeps.length === 0) {
-    return { resolved: true, blockers: [] };
-  }
-
-  const linkedProjects = unresolvedDeps.map((d) => d.dependsOn.projectUuid);
+/**
+ * Adds assignees and sessions to unresolved dependencies. A blocker the viewer cannot access keeps no details.
+ * "record" keeps every detail. It is only for a stored activity, which hideStoredBlockers filters for each viewer.
+ */
+async function describeBlockers(
+  { companyUuid, projectUuid, dependencies }: BlockedTask,
+  viewer: AuthContext | null | "record",
+): Promise<(StoredBlocker | HiddenTaskLink)[]> {
+  const linkedProjects = dependencies.map((d) => d.dependsOn.projectUuid);
   const visible = viewer === "record"
     ? new Set(linkedProjects)
-    : await visibleLinkProjects(viewer, [dependent.projectUuid], linkedProjects);
-  const visibleDeps = unresolvedDeps.filter((d) => visible.has(d.dependsOn.projectUuid));
-
-  // Get assignee names and session checkins for the unresolved deps the viewer can see
-  const unresolvedUuids = visibleDeps.map((d) => d.dependsOn.uuid);
+    : await visibleLinkProjects(viewer, [projectUuid], linkedProjects);
+  const visibleDeps = dependencies.filter((d) => visible.has(d.dependsOn.projectUuid));
 
   const [checkins, actorNames] = await Promise.all([
     prisma.sessionTaskCheckin.findMany({
       where: {
-        taskUuid: { in: unresolvedUuids },
+        taskUuid: { in: visibleDeps.map((d) => d.dependsOn.uuid) },
         checkoutAt: null,
         session: { companyUuid },
       },
@@ -1963,35 +1980,19 @@ async function findBlockers(
         .map((d) => ({ type: d.dependsOn.assigneeType!, uuid: d.dependsOn.assigneeUuid! }))
     ),
   ]);
+  const checkinMap = new Map(checkins.map((c) => [c.taskUuid, { sessionUuid: c.sessionUuid, sessionName: c.session.name }]));
 
-  // Build checkin lookup by taskUuid
-  const checkinMap = new Map<string, { sessionUuid: string; sessionName: string }>();
-  for (const c of checkins) {
-    checkinMap.set(c.taskUuid, { sessionUuid: c.sessionUuid, sessionName: c.session.name });
-  }
-
-  const blockers = unresolvedDeps.map((d): StoredBlocker | HiddenTaskLink => {
-    const task = d.dependsOn;
+  return dependencies.map(({ dependsOn: task }): StoredBlocker | HiddenTaskLink => {
     if (!visible.has(task.projectUuid)) return HIDDEN_TASK_LINK;
-    let assignee: BlockerInfo["assignee"] = null;
-    if (task.assigneeType && task.assigneeUuid) {
-      const identity = actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`);
-      if (identity) {
-        assignee = identity;
-      }
-    }
-
     return {
       uuid: task.uuid,
       title: task.title,
       status: task.status,
-      assignee,
+      assignee: actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`) ?? null,
       sessionCheckin: checkinMap.get(task.uuid) ?? null,
       projectUuid: task.projectUuid,
     };
   });
-
-  return { resolved: false, blockers };
 }
 
 // Get all task dependencies within a project (for DAG visualization)

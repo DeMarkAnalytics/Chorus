@@ -89,7 +89,7 @@ vi.mock("@/services/task.service", () => ({
   updateTask: vi.fn(),
   deleteTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
-  checkDependenciesResolved: vi.fn(),
+  forceUpdateTask: vi.fn(),
 }));
 
 // Reference-artifact service — benign shapes so happy paths reach 2xx. The

@@ -3,13 +3,14 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved } from "@/services/task.service";
+import { listBoardTasks, type BoardScope, listTasks, updateTask, forceUpdateTask, getTaskByUuid, getProjectTaskDependencies } from "@/services/task.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
 import { ApiError } from "@/lib/api-handler";
 
 // Map column IDs to task statuses
@@ -64,22 +65,17 @@ export async function moveTaskToColumnAction(
       return { success: false, error: "Invalid column" };
     }
 
-    // Dependency check when moving to in_progress
-    if (newStatus === "in_progress") {
-      const depResult = await checkDependenciesResolved(auth.companyUuid, taskUuid, auth);
-      if (!depResult.resolved) {
-        return { success: false, error: "Dependencies not resolved", blocked: true, blockers: depResult.blockers };
-      }
-    }
-
     // Done is only reached by verifying, so any other card dropped there is submitted instead.
     const status = newStatus === "done" && task.status !== "to_verify" ? "to_verify" : newStatus;
-    await updateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
+    await updateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
     revalidatePath(`/projects/${projectUuid}/tasks`);
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
+    if (error instanceof UnresolvedDependenciesError) {
+      return { success: false, error: error.message, blocked: true, blockers: error.blockers };
+    }
     if (error instanceof UnmetCriteriaError) {
       return { success: false, error: error.message, gateBlocked: true, unresolvedCriteria: error.unresolvedCriteria };
     }
@@ -114,7 +110,7 @@ export async function forceMoveTaskToColumnAction(
       return { success: false, error: "Task not found" };
     }
 
-    await updateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
+    const { skipped } = await forceUpdateTask(taskUuid, { status }, { actorType: auth.type, actorUuid: auth.actorUuid, auth }, task.status);
 
     await createActivity({
       companyUuid: auth.companyUuid,
@@ -127,6 +123,7 @@ export async function forceMoveTaskToColumnAction(
       value: JSON.stringify({
         from: task.status,
         to: status,
+        ...(skipped.length > 0 && { blockers: skipped }),
       }),
     });
 

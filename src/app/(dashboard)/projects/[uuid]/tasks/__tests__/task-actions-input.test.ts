@@ -19,7 +19,7 @@ vi.mock("@/services/task.service", () => ({
   listTasks: mocks.service,
   listBoardTasks: mocks.service,
   getProjectTaskDependencies: mocks.service,
-  checkDependenciesResolved: mocks.service,
+  forceUpdateTask: mocks.service,
 }));
 
 import {

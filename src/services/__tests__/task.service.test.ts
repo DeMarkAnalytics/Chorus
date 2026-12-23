@@ -1576,73 +1576,34 @@ describe("getUnblockedTasks", () => {
   });
 });
 
-// ---------- checkDependenciesResolved ----------
+// ---------- Unresolved dependencies ----------
 
-describe("checkDependenciesResolved", () => {
-  it("should return resolved=true when no dependencies", async () => {
-    mockPrisma.task.findFirst.mockResolvedValue({ dependsOn: [] });
-
-    const result = await (await import("@/services/task.service")).checkDependenciesResolved(
-      COMPANY_UUID,
-      TASK_UUID,
-      viewer,
-    );
-
-    expect(result.resolved).toBe(true);
-    expect(result.blockers).toEqual([]);
-  });
-
-  it("should return resolved=true when all dependencies are done/closed", async () => {
-    mockPrisma.task.findFirst.mockResolvedValue({ dependsOn: [
-      { dependsOn: { uuid: "d1", title: "Dep 1", status: "done", assigneeType: null, assigneeUuid: null } },
-      { dependsOn: { uuid: "d2", title: "Dep 2", status: "closed", assigneeType: null, assigneeUuid: null } },
-    ] });
-
-    const result = await (await import("@/services/task.service")).checkDependenciesResolved(
-      COMPANY_UUID,
-      TASK_UUID,
-      viewer,
-    );
-
-    expect(result.resolved).toBe(true);
-    expect(result.blockers).toEqual([]);
-  });
-
-  it("should return resolved=false with blockers when dependencies unresolved", async () => {
-    mockPrisma.task.findFirst.mockResolvedValue({ dependsOn: [
-      { dependsOn: { uuid: "d1", title: "Blocker Task", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" } },
-    ] });
-    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
-    mockUuidResolver.batchResolveActorIdentities.mockResolvedValue(new Map([["agent:a1", { type: "agent", uuid: "a1", name: "Agent 1" }]]));
-
-    const result = await (await import("@/services/task.service")).checkDependenciesResolved(
-      COMPANY_UUID,
-      TASK_UUID,
-      viewer,
-    );
-
-    expect(result.resolved).toBe(false);
-    expect(result.blockers).toHaveLength(1);
-    expect(result.blockers[0]).toMatchObject({ uuid: "d1", assignee: { type: "agent", uuid: "a1", name: "Agent 1" } });
-  });
-
-  it("should include session checkin info in blockers", async () => {
-    mockPrisma.task.findFirst.mockResolvedValue({ dependsOn: [
-      { dependsOn: { uuid: "d1", title: "Blocker", status: "in_progress", assigneeType: null, assigneeUuid: null } },
-    ] });
-    mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([
-      { taskUuid: "d1", sessionUuid: "s1", session: { name: "worker-1" } },
+describe("a start with unresolved dependencies", () => {
+  it("reads the assignees and sessions of this company, after the transaction has ended", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ status: "assigned" }));
+    mockPrisma.taskDependency.findMany.mockResolvedValue([
+      { dependsOn: { projectUuid: PROJECT_UUID, uuid: "d1", title: "Blocker", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" } },
     ]);
-    mockUuidResolver.batchGetActorNames.mockResolvedValue(new Map());
+    let ended = false;
+    mockPrisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => Promise<unknown>) => {
+      try { return await fn(mockPrisma); } finally { ended = true; }
+    });
+    mockPrisma.sessionTaskCheckin.findMany.mockImplementation(async () => {
+      expect(ended).toBe(true);
+      return [{ taskUuid: "d1", sessionUuid: "s1", session: { name: "worker-1" } }];
+    });
+    mockUuidResolver.batchResolveActorIdentities.mockResolvedValueOnce(new Map([["agent:a1", { type: "agent", uuid: "a1", name: "Agent 1" }]]));
 
-    const result = await (await import("@/services/task.service")).checkDependenciesResolved(
-      COMPANY_UUID,
-      TASK_UUID,
-      viewer,
-    );
-
-    expect(result.blockers[0]).toMatchObject({ sessionCheckin: { sessionUuid: "s1", sessionName: "worker-1" } });
+    await expect(updateTask(TASK_UUID, { status: "in_progress" })).rejects.toMatchObject({
+      code: "DEPENDENCIES_NOT_RESOLVED", status: 409,
+      blockers: [{
+        uuid: "d1", title: "Blocker", status: "in_progress",
+        assignee: { type: "agent", uuid: "a1", name: "Agent 1" }, sessionCheckin: { sessionUuid: "s1", sessionName: "worker-1" },
+      }],
+    });
     expect(mockPrisma.sessionTaskCheckin.findMany.mock.lastCall![0].where).toMatchObject({ session: { companyUuid: COMPANY_UUID } });
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
   });
 });
 
