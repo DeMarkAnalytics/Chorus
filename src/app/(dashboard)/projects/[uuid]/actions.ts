@@ -10,7 +10,7 @@ import {
 } from "@/services/project-agent-cwd.service";
 import { revalidatePath } from "next/cache";
 import logger from "@/lib/logger";
-import { areIds, INVALID_ARGS } from "@/lib/action-args";
+import { areIds, INVALID_ARGS, isDirectoryDraft } from "@/lib/action-args";
 import {
   denyUnlessProjectOperation,
 } from "@/lib/project-access-action";
@@ -39,9 +39,9 @@ export async function deleteProjectAction(projectUuid: string) {
 function areAgentCwdIds(agentCwds: ProjectAgentCwdMutations): boolean {
   return (
     Array.isArray(agentCwds?.upserts) &&
-    agentCwds.upserts.every((draft) => !!draft && areIds(draft.agentUuid, draft.validationRequestUuid)) &&
+    agentCwds.upserts.every(isDirectoryDraft) &&
     Array.isArray(agentCwds.clears) &&
-    areIds(...agentCwds.clears)
+    agentCwds.clears.every((uuid) => areIds(uuid))
   );
 }
 

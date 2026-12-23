@@ -6,7 +6,7 @@ import logger from "@/lib/logger";
 import { getResearchEligibility } from "@/services/research-eligibility.service";
 import { requestResearch, ResearchError, type ResearchErrorCode } from "@/services/research.service";
 import { resolveTemporaryRuntimeCwd } from "@/services/project-agent-cwd.service";
-import { areIds, areOptionalIds } from "@/lib/action-args";
+import { areIds, areOptionalIds, isDirectoryDraft } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 
 export async function researchEligibilityAction(ideaUuid: string) {
@@ -36,7 +36,7 @@ export async function researchIdeaAction(
   if (!auth) return { success: false, errorCode: "unauthorized" };
   if (!["user", "super_admin"].includes(auth.type)) return { success: false, errorCode: "unauthorized" };
   if (
-    (temporary && !areIds(temporary.agentUuid, temporary.validationRequestUuid)) ||
+    (temporary && !isDirectoryDraft(temporary)) ||
     (selection && (!areIds(selection.agentUuid) || !areOptionalIds(selection.instanceUuid)))
   ) return { success: false, errorCode: "unknown" };
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
