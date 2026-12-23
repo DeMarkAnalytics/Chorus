@@ -3,8 +3,6 @@
  * Runs the real services on an in-memory database.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest } from "next/server";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PrismaClient } from "../../generated/prisma/client";
 import type { AgentAuthContext, AuthContext, UserAuthContext } from "@/types/auth";
 
@@ -18,7 +16,7 @@ vi.mock("@/lib/auth", async (original) => ({
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
+import { callRoute, mcpTools, startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { registerPmTools } from "@/mcp/tools/pm";
 import * as taskActions from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
@@ -105,19 +103,9 @@ async function fixedPin(): Promise<Pin> {
   return { ...pinnedTo(uuid), cwdSource: "project_fixed", cwdHost: FIXED.host, runtimeCwd: FIXED.cwd };
 }
 
-const rest = async (route: typeof claimTaskRoute, uuid: string, body: object) => {
-  const request = new NextRequest("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
-  const response = await route(request, { params: Promise.resolve({ uuid }) });
-  return { status: response.status, body: await response.json() };
-};
-const tool = async (name: string, args: object) => {
-  const handlers: Record<string, (args: object) => Promise<{ content: { text: string }[]; isError?: boolean }>> = {};
-  registerPmTools({
-    registerTool: (id: string, _meta: unknown, handler: (typeof handlers)[string]) => { handlers[id] = handler; },
-  } as unknown as McpServer, state.auth as AgentAuthContext);
-  const { content, isError } = await handlers[name](args);
-  return { isError: isError ?? false, text: content[0].text };
-};
+const rest = (route: unknown, uuid: string, body: object) => callRoute(route, { uuid }, body);
+const tool = (name: string, args: Record<string, unknown>) =>
+  mcpTools((server) => registerPmTools(server, state.auth as AgentAuthContext)).call(name, args);
 
 type Way = { kind: Kind; byAgent?: true; logs?: true; reassigns?: true; run: (uuid: string, agent: string, instance?: string) => Promise<unknown> };
 const assignments: Record<string, Way> = {

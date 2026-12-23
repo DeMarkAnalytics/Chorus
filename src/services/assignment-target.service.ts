@@ -1,8 +1,9 @@
-// Decides which folder an assignment to an agent is pinned to. Every action, route and tool that lets a caller
-// assign or re-pin work goes through here.
+// Decides which folder an assignment to an agent is pinned to, for the actions, routes and tools that assign or
+// re-pin a task or idea. Team handoff and research choose their folder in their own services.
 
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { mayReadConnections, requirePinnableInstance } from "@/services/daemon-connection.service";
+import { membershipPrincipal } from "@/services/project-access.service";
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import type { AuthContext } from "@/types/auth";
 
@@ -24,12 +25,6 @@ export interface AssignmentPin {
   runtimeCwd?: string | null;
 }
 
-export interface AssignmentTarget {
-  pin: AssignmentPin;
-  /** The part of `pin` that an answer to the caller may name. */
-  shownPin: AssignmentPin;
-}
-
 async function isPinnedToAgent(auth: AuthContext, work: AssignableWork, agentUuid: string): Promise<boolean> {
   return work.assigneeType === "agent_instance"
     && (await resolveAssigneeAgentUuid(auth.companyUuid, work.assigneeType, work.assigneeUuid)) === agentUuid;
@@ -37,7 +32,7 @@ async function isPinnedToAgent(auth: AuthContext, work: AssignableWork, agentUui
 
 /** The project's fixed folder for the agent: the user's own, or the owner's when an agent assigns. */
 async function fixedFolderPin(auth: AuthContext, projectUuid: string, agentUuid: string): Promise<AssignmentPin | null> {
-  const actorUserUuid = auth.type === "agent" ? auth.ownerUuid : auth.actorUuid;
+  const actorUserUuid = membershipPrincipal(auth);
   if (!actorUserUuid) return null;
   const target = await resolveProjectAgentCwdTarget({ companyUuid: auth.companyUuid, actorUserUuid, projectUuid, agentUuid });
   if (target.source !== "project_fixed") return null;
@@ -51,23 +46,25 @@ async function fixedFolderPin(auth: AuthContext, projectUuid: string, agentUuid:
 
 /**
  * The target of an assignment to `agentUuid`: the project's fixed folder, else the instance the caller chose, else
- * none. Throws "Agent instance not found" for an instance the caller may not pin to.
+ * none. Throws "Agent instance not found" for an instance the caller may not pin to. The pin may be one the caller
+ * can't see, so take what you answer from the updated work.
  */
 export async function resolveAssignmentTarget(
   auth: AuthContext,
   work: AssignableWork,
   agentUuid: string,
   instanceUuid?: string | null,
-): Promise<AssignmentTarget> {
+): Promise<AssignmentPin> {
   // The caller sees a plain assignment here, so assigning the same agent again must not clear the pin.
   if (!instanceUuid && (await isPinnedToAgent(auth, work, agentUuid)) && !(await mayReadConnections(auth, agentUuid))) {
     const { assigneeUuid, cwdSource, cwdHost, runtimeCwd } = work;
-    return { pin: { instanceUuid: assigneeUuid!, cwdSource, cwdHost, runtimeCwd }, shownPin: {} };
+    return { instanceUuid: assigneeUuid!, cwdSource, cwdHost, runtimeCwd };
   }
-  let pin = await fixedFolderPin(auth, work.projectUuid, agentUuid);
-  if (!pin && instanceUuid) await requirePinnableInstance(auth, agentUuid, instanceUuid);
-  pin ??= instanceUuid ? { instanceUuid } : {};
-  return { pin, shownPin: pin };
+  const fixed = await fixedFolderPin(auth, work.projectUuid, agentUuid);
+  if (fixed) return fixed;
+  if (!instanceUuid) return {};
+  await requirePinnableInstance(auth, agentUuid, instanceUuid);
+  return { instanceUuid };
 }
 
 /**
@@ -80,7 +77,7 @@ export async function resolveRepin(
   agentUuid: string,
   instanceUuid: string,
 ): Promise<AssignmentPin | null> {
-  const { pin } = await resolveAssignmentTarget(auth, work, agentUuid, instanceUuid);
+  const pin = await resolveAssignmentTarget(auth, work, agentUuid, instanceUuid);
   return pin.cwdSource && (await isPinnedToAgent(auth, work, agentUuid)) ? null : pin;
 }
 

@@ -786,8 +786,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. A fixed folder your owner saved for the agent in this project takes precedence over both. When used, the instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected."),
       }),
     },
-    async ({ taskUuid, agentUuid, instanceUuid: requestedInstanceUuid }) => {
-      const instanceUuid = requestedInstanceUuid || null; // an empty ID means no pin
+    async ({ taskUuid, agentUuid, instanceUuid }) => {
       // Validate task exists
       const task = await taskService.getTaskByUuid(auth.companyUuid, taskUuid);
       if (!task) {
@@ -822,7 +821,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       try {
-        const { pin } = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid);
+        const pin = await resolveAssignmentTarget(auth, task, agentUuid, instanceUuid);
         await taskService.claimTaskWithAssignmentActivity({
           taskUuid: task.uuid,
           companyUuid: auth.companyUuid,
@@ -991,9 +990,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       // open→elaborating else status preserved) and applies the effective instance
       // pin via resolveAssigneeFields (validates company ownership → agent_instance).
       try {
-        const { pin, shownPin } = assigneeType === "agent"
+        const pin = assigneeType === "agent"
           ? await resolveAssignmentTarget(auth, idea, assigneeUuid, instanceUuid)
-          : { pin: {}, shownPin: {} };
+          : {};
         const updated = await ideaService.assignIdea({
           ideaUuid: idea.uuid,
           companyUuid: auth.companyUuid,
@@ -1004,6 +1003,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           ...pin,
           viewer: auth,
         });
+        // The assignee is a plain agent when the caller may not see the pin.
+        const shownPin = updated.assignee?.type === "agent_instance" ? pin : {};
 
         // The actor-bearing `assigned` Activity triggers the idea_claimed wake
         // (agent) / assignment notification (user). Keep that side effect for a

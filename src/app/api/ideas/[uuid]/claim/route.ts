@@ -36,12 +36,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
     let assigneeUuid: string;
     let assignedByType: "user" | null = null;
     let assignedByUuid: string | null = null;
-    // Optional durable AgentInstance pin (add-agent-instance-addressing). When a
-    // user assigns an idea to an agent, they may pin which (agent, host, cwd)
-    // instance the idea is rooted at by passing the instance's uuid. Presence →
-    // the idea is persisted as assigneeType="agent_instance" (the authoritative
-    // pin root that proposals/tasks/wakes inherit); absence → plain agent
-    // (backward-compatible). An agent self-claim never pins one.
+    // The instance the user chose, if any. resolveAssignmentTarget decides the pin.
     let instanceUuid: string | null = null;
 
     if (isAgent(auth)) {
@@ -110,7 +105,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
     try {
       // A self-claim is never pinned: the agent runs wherever it already is.
       const pin = isUser(auth) && assigneeType === "agent"
-        ? (await resolveAssignmentTarget(auth, idea, assigneeUuid, instanceUuid)).pin
+        ? await resolveAssignmentTarget(auth, idea, assigneeUuid, instanceUuid)
         : {};
       const updated = await claimIdea({
         ideaUuid: idea.uuid,
