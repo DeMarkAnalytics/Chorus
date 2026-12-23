@@ -927,17 +927,20 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
 }
 
 // One transaction: no task of the batch is saved without its criteria, and a proposal's batch stays
-// together across moves and revocation.
+// together across moves and revocation. Every task needs at least one criterion with a description.
 export async function createTaskBatch(
   inputs: (TaskCreateParams & { acceptanceCriteriaItems: AcceptanceCriteriaItemInput[] })[],
 ) {
+  const criteria = inputs.map((input) => normalizeAcceptanceCriteria(input.acceptanceCriteriaItems));
+  if (criteria.some((items) => items.length === 0)) {
+    throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
+  }
   const created = await prisma.$transaction(async (tx) => {
     const batch: Awaited<ReturnType<typeof createTaskInTx>>[] = [];
-    for (const input of inputs) {
-      const row = await createTaskInTx(tx, input);
-      await createAcceptanceCriteria(row.task.uuid, input.acceptanceCriteriaItems, tx);
-      batch.push(row);
-    }
+    for (const input of inputs) batch.push(await createTaskInTx(tx, input));
+    await tx.acceptanceCriterion.createMany({
+      data: batch.flatMap(({ task }, index) => criteria[index].map((item, sortOrder) => ({ taskUuid: task.uuid, ...item, sortOrder }))),
+    });
     return batch;
   });
   for (const row of created) row.publish();
@@ -1406,11 +1409,11 @@ export async function createTasksFromProposal(
 
 // ===== Acceptance Criteria CRUD =====
 
-// Bulk create acceptance criteria for a task (used by proposal approval flow)
+// Bulk create acceptance criteria for a new task. `db` is the transaction that creates the task.
 export async function createAcceptanceCriteria(
   taskUuid: string,
   items: Array<{ description: string; required?: boolean; sortOrder?: number }>,
-  db: Pick<typeof prisma, "acceptanceCriterion"> = prisma,
+  db: Pick<typeof prisma, "acceptanceCriterion">,
 ): Promise<AcceptanceCriterionResponse[]> {
   if (items.length === 0) return [];
 

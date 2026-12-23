@@ -62,9 +62,8 @@ const { mockPrisma, mockEventBus, mockFormatCreatedBy, mockFormatReview, mockIsA
 });
 
 // task.service is imported by BOTH proposal.service (createTasksFromProposal) and
-// public.ts (createTask, getTaskByUuid, ...). One mock satisfies both.
+// public.ts (createTaskBatch, getTaskByUuid, ...). One mock satisfies both.
 const mockTaskService = vi.hoisted(() => ({
-  createTask: vi.fn(),
   createTaskBatch: vi.fn(),
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),
@@ -72,7 +71,6 @@ const mockTaskService = vi.hoisted(() => ({
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
   createTasksFromProposal: vi.fn(),
-  createAcceptanceCriteria: vi.fn(),
   replaceAcceptanceCriteria: vi.fn(),
 }));
 
@@ -165,10 +163,10 @@ beforeEach(() => {
   // task.service AC fns are mocked here (real-task layer) — wire them to acStore
   // so cross-layer assertions stay meaningful. The real transactional behavior of
   // replaceAcceptanceCriteria is covered by its own unit test in task.service.test.ts.
-  mockTaskService.createTaskBatch.mockImplementation(async (inputs: { title: string; acceptanceCriteriaItems: { description: string; required: boolean }[] }[]) =>
+  mockTaskService.createTaskBatch.mockImplementation(async (inputs: { title: string; acceptanceCriteriaItems: { description: string; required?: boolean }[] }[]) =>
     inputs.map((input, taskIndex) => {
       const taskUuid = `task-${taskIndex + 1}`;
-      input.acceptanceCriteriaItems.forEach((item, index) => acStore.push({ taskUuid, description: item.description, required: item.required, sortOrder: index }));
+      normalizeAcceptanceCriteria(input.acceptanceCriteriaItems).forEach((item, index) => acStore.push({ taskUuid, ...item, sortOrder: index }));
       return { uuid: taskUuid, title: input.title };
     }));
   mockTaskService.replaceAcceptanceCriteria.mockImplementation(async (_companyUuid: string, taskUuid: string, items: { description: string; required?: boolean }[]) => {

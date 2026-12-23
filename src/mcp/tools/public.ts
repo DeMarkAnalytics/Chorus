@@ -56,7 +56,6 @@ import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
   MAX_CRITERIA_PER_WRITE,
   hasNonEmptyAcceptanceCriteria,
-  normalizeAcceptanceCriteria,
 } from "@/lib/acceptance-criteria";
 
 export const PER_TASK_IDEA_UUID_ERROR =
@@ -1412,7 +1411,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: "Project not found" }], isError: true };
       }
 
-      // createTask checks design tasks too; checked up front so a refused batch creates nothing.
+      // createTaskBatch checks design tasks too; checked up front so the refusal names the rule.
       const hasDesignTask = tasks.some((task) => task.isDesign);
       if (hasDesignTask && (!proposalUuid || ideaUuid)) {
         return { content: [{ type: "text", text: taskService.DESIGN_TASK_LINK_MESSAGE }], isError: true };
@@ -1464,12 +1463,10 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         ...(expectedProposalStatus !== undefined && { expectedProposalStatus }),
         ideaUuid: ideaUuid || null,
         createdByUuid: auth.actorUuid,
+        acceptanceCriteriaItems: task.acceptanceCriteriaItems ?? [],
       }));
       // Tasks and their criteria are saved together: a failure saves none of the batch.
-      const createdTasks = await taskService.createTaskBatch(taskInputs.map((params, i) => ({
-        ...params,
-        acceptanceCriteriaItems: normalizeAcceptanceCriteria(tasks[i].acceptanceCriteriaItems),
-      })));
+      const createdTasks = await taskService.createTaskBatch(taskInputs);
 
       const draftToTaskUuidMap: Record<string, string> = {};
       for (let i = 0; i < tasks.length; i++) {
