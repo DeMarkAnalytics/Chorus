@@ -1684,7 +1684,8 @@ describe("updateIdea", () => {
   describe("an edit form's save", () => {
     const stored = (row: { title: string; content: string | null } | undefined) => {
       mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma));
-      mockPrisma.$queryRaw.mockResolvedValueOnce(row ? [row] : []);
+      // The mock's default answers another query, which returns UUIDs.
+      mockPrisma.$queryRaw.mockResolvedValueOnce((row ? [row] : []) as never);
       mockPrisma.idea.update.mockResolvedValue(makeIdeaRecord());
     };
 
