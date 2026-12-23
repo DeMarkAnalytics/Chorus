@@ -1,0 +1,165 @@
+// What the proposal draft entry points store, and what approval makes of it.
+// Runs the real actions, route and services on an in-memory database.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "../../../../generated/prisma/client";
+
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
+vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/generated/prisma/client", async () => import("../../../../generated/prisma/client"));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/auth")>(), getAuthContext: async () => state.auth,
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+import { POST } from "@/app/api/projects/[uuid]/proposals/route";
+import { callRoute, createWorld, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
+import { addDocumentDraft, addTaskDraft, approveProposal, type DocumentDraft, type TaskDraft } from "@/services/proposal.service";
+import { createProposalAction } from "../[uuid]/proposals/actions";
+import {
+  addDocumentDraftAction, addTaskDraftAction, approveProposalAction, submitProposalAction, updateDocumentDraftAction, updateTaskDraftAction,
+} from "../[uuid]/proposals/[proposalUuid]/actions";
+
+const REPEATED = "Draft UUIDs must be unique within a proposal";
+const criteria = (description: string) => [{ description, required: true }];
+const document = { type: "prd", title: "PRD", content: "x".repeat(120) };
+const everyTaskField = {
+  title: "Full", description: "d", storyPoints: 2, priority: "high", isDeploy: true, acceptanceCriteria: "legacy",
+  acceptanceCriteriaItems: criteria("full"), dependsOnDraftUuids: ["t1"], kind: "docs" as const,
+};
+
+let db: PrismaClient;
+let stop: (() => Promise<void>) | undefined;
+let world: World;
+let ideaUuid: string;
+let proposalUuid: string; // holds document draft d1 and task draft t1 ("Build", criterion "works")
+
+beforeAll(async () => {
+  ({ db, stop } = await startDatabase());
+  state.db = db;
+  world = await createWorld(db);
+  state.auth = world.person;
+}, 60_000);
+afterAll(() => stop?.());
+beforeEach(async () => {
+  ideaUuid = await world.newIdea({ includesUi: false });
+  await db.idea.update({ where: { uuid: ideaUuid }, data: { assigneeType: "user", assigneeUuid: world.person.actorUuid } });
+  proposalUuid = await world.newProposal([ideaUuid]);
+});
+
+async function drafts(uuid = proposalUuid) {
+  const stored = await db.proposal.findUniqueOrThrow({ where: { uuid } });
+  return { documents: stored.documentDrafts as unknown as DocumentDraft[], tasks: stored.taskDrafts as unknown as TaskDraft[] };
+}
+async function approvedTasks(uuid = proposalUuid) {
+  expect(await submitProposalAction(uuid)).toEqual({ success: true });
+  expect(await approveProposalAction(uuid)).toEqual({ success: true });
+  const tasks = await db.task.findMany({
+    where: { proposalUuid: uuid }, orderBy: { id: "asc" },
+    include: { acceptanceCriteriaItems: true, dependsOn: { include: { dependsOn: true } } },
+  });
+  return tasks.map((task) => ({
+    title: task.title,
+    criteria: task.acceptanceCriteriaItems.map((item) => item.description),
+    dependsOn: task.dependsOn.map((edge) => edge.dependsOn.title),
+  }));
+}
+
+describe("adding a draft", () => {
+  it("stores the task draft fields under a new ID", async () => {
+    const input = { ...everyTaskField, acceptanceCriteriaItems: [{ ...criteria("full")[0], extra: 1 }], uuid: "t1", extra: 1 };
+    expect(await addTaskDraftAction(proposalUuid, input)).toMatchObject({ success: true });
+    const added = (await drafts()).tasks[1];
+    expect(added).toEqual({ ...everyTaskField, uuid: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  });
+
+  it("stores the document draft fields under a new ID", async () => {
+    const input = { ...document, uuid: "d1", extra: 1 };
+    expect(await addDocumentDraftAction(proposalUuid, input)).toMatchObject({ success: true });
+    const added = (await drafts()).documents[1];
+    expect(added).toEqual({ ...document, uuid: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  });
+
+  it("refuses an ID the proposal already has", async () => {
+    const before = await drafts();
+    await expect(addTaskDraft(proposalUuid, world.companyUuid, { uuid: "t1", title: "T", acceptanceCriteriaItems: criteria("c") })).rejects.toThrow(REPEATED);
+    await expect(addDocumentDraft(proposalUuid, world.companyUuid, { uuid: "d1", ...document })).rejects.toThrow(REPEATED);
+    expect(await drafts()).toEqual(before);
+  });
+});
+
+describe("updating a draft", () => {
+  it("keeps the ID of a task draft and stores only its fields", async () => {
+    const updates = { ...everyTaskField, acceptanceCriteriaItems: [{ ...criteria("full")[0], extra: 1 }], uuid: "other", extra: 1 };
+    expect(await updateTaskDraftAction(proposalUuid, "t1", updates)).toMatchObject({ success: true });
+    expect((await drafts()).tasks).toEqual([{ ...everyTaskField, uuid: "t1" }]);
+  });
+
+  it("keeps the ID of a document draft and stores only its fields", async () => {
+    const updates = { ...document, title: "New", uuid: "other", extra: 1 };
+    expect(await updateDocumentDraftAction(proposalUuid, "d1", updates)).toMatchObject({ success: true });
+    expect((await drafts()).documents).toEqual([{ ...document, title: "New", uuid: "d1" }]);
+  });
+
+  it("clears a field that is sent as undefined, and keeps one that is not sent", async () => {
+    await updateTaskDraftAction(proposalUuid, "t1", { description: undefined });
+    expect((await drafts()).tasks).toEqual([{ uuid: "t1", title: "Build", acceptanceCriteriaItems: [{ description: "works" }] }]);
+  });
+});
+
+const proposal = (over: object) => ({ title: "New", inputType: "idea" as const, inputUuids: [ideaUuid], documentDrafts: [document], ...over });
+const repeatedTasks = { taskDrafts: ["One", "Two"].map((title) => ({ uuid: "a", title, acceptanceCriteriaItems: criteria(title) })) };
+const repeatedDocuments = { documentDrafts: [{ uuid: "a", ...document }, { uuid: "a", ...document }] };
+
+describe("creating a proposal with drafts", () => {
+  it("keeps the given IDs, so that the drafts can depend on each other, and stores only the draft fields", async () => {
+    const result = await createProposalAction(world.projectUuid, proposal({
+      documentDrafts: [{ uuid: "a", ...document, extra: 1 }],
+      taskDrafts: [
+        { uuid: "a", title: "First", acceptanceCriteriaItems: [{ ...criteria("first")[0], extra: 1 }], extra: 1 },
+        { uuid: "b", title: "Second", acceptanceCriteriaItems: criteria("second"), dependsOnDraftUuids: ["a"] },
+      ],
+    }));
+    const { uuid } = (result as { proposal: { uuid: string } }).proposal;
+    expect(await drafts(uuid)).toEqual({
+      documents: [{ uuid: "a", ...document }],
+      tasks: [
+        { uuid: "a", title: "First", acceptanceCriteriaItems: criteria("first") },
+        { uuid: "b", title: "Second", acceptanceCriteriaItems: criteria("second"), dependsOnDraftUuids: ["a"] },
+      ],
+    });
+    expect(await approvedTasks(uuid)).toEqual([
+      { title: "First", criteria: ["first"], dependsOn: [] },
+      { title: "Second", criteria: ["second"], dependsOn: ["First"] },
+    ]);
+  });
+
+  it.each([["task", repeatedTasks], ["document", repeatedDocuments]])("refuses repeated %s draft IDs", async (_kind, over) => {
+    const count = await db.proposal.count();
+    expect(await createProposalAction(world.projectUuid, proposal(over))).toEqual({ success: false, error: REPEATED });
+    expect(await callRoute(POST, { uuid: world.projectUuid }, proposal(over))).toMatchObject({ status: 422, body: { success: false } });
+    expect(await db.proposal.count()).toBe(count);
+  });
+});
+
+describe("approving", () => {
+  it("gives every task its own criteria and dependencies", async () => {
+    await addTaskDraftAction(proposalUuid, { title: "Dependent", acceptanceCriteriaItems: criteria("dependent"), dependsOnDraftUuids: ["t1"] });
+    const third = { uuid: "t1", title: "Third", acceptanceCriteriaItems: criteria("third") };
+    await addTaskDraftAction(proposalUuid, third);
+    await updateTaskDraftAction(proposalUuid, (await drafts()).tasks[2].uuid, third);
+    expect(await approvedTasks()).toEqual([
+      { title: "Build", criteria: ["works"], dependsOn: [] },
+      { title: "Dependent", criteria: ["dependent"], dependsOn: ["Build"] },
+      { title: "Third", criteria: ["third"], dependsOn: [] },
+    ]);
+  });
+
+  it("refuses a stored proposal with repeated task draft IDs, and creates nothing", async () => {
+    const uuid = await world.newProposal([ideaUuid], { status: "pending", ...repeatedTasks } as never);
+    await expect(approveProposal(uuid, world.companyUuid, world.person.actorUuid)).rejects.toThrow(REPEATED);
+    expect(await db.proposal.findUniqueOrThrow({ where: { uuid } })).toMatchObject({ status: "pending" });
+    expect(await db.task.count({ where: { proposalUuid: uuid } })).toBe(0);
+    expect(await db.document.count({ where: { proposalUuid: uuid } })).toBe(0);
+  });
+});
