@@ -96,6 +96,8 @@ export function AssignIdeaModal({
   // online; a fully-offline agent yields no picker and assigns the plain agent.
   const [instances, setInstances] = useState<InstanceCandidate[]>([]);
   const [isLoadingInstances, setIsLoadingInstances] = useState(false);
+  // False for an agent the user may not manage: no picker, a plain assignment.
+  const [canPin, setCanPin] = useState(true);
   const [resolvedTarget, setResolvedTarget] =
     useState<ResolvedProjectAgentCwdTarget | null>(null);
   const [pinnedConnectionUuid, setPinnedConnectionUuid] = useState<string | null>(
@@ -130,6 +132,7 @@ export function AssignIdeaModal({
     let cancelled = false;
     setIsLoadingInstances(true);
     setPinnedConnectionUuid(null);
+    setCanPin(true);
     getAgentInstancesAction(selectedAgentUuid, projectUuid)
       .then((res) => {
         if (cancelled) return;
@@ -137,6 +140,7 @@ export function AssignIdeaModal({
         // appears in the picker. A fully-offline agent yields [] → no picker.
         setInstances(filterOnlineInstances(res.instances));
         setResolvedTarget(res.resolvedTarget);
+        setCanPin(res.canPin);
       })
       .finally(() => {
         if (!cancelled) setIsLoadingInstances(false);
@@ -345,7 +349,7 @@ export function AssignIdeaModal({
                         path that reverts an instance-pinned idea back to a plain
                         agent). The picker is a SECONDARY menu under the agent
                         select — leaving it unselected keeps the plain agent. */}
-                    {selectedAgentUuid && (
+                    {selectedAgentUuid && canPin && (
                       <div className="space-y-2">
                         <span className="text-[11px] font-medium uppercase tracking-wide text-[#9A9A9A]">
                           {t("assignInstance.workingDirectory")}

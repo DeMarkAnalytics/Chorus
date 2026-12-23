@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, deleteTask, checkAcceptanceCriteriaGate, replaceAcceptanceCriteria } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
-import { listConnectionsForAgent } from "@/services/daemon-connection.service";
+import {
+  listConnectionsForAgent,
+  mayReadConnections,
+  requirePinnableInstance,
+} from "@/services/daemon-connection.service";
 import {
   resolveProjectAgentCwdTarget,
   type ResolvedProjectAgentCwdTarget,
@@ -109,6 +113,9 @@ export async function claimTaskToAgentAction(
       target.source === "project_fixed"
         ? target.agentInstanceUuid
         : instanceUuid;
+    if (instanceUuid && target.source !== "project_fixed") {
+      await requirePinnableInstance(auth, agentUuid, instanceUuid);
+    }
 
     await claimTask({
       taskUuid,
@@ -198,8 +205,9 @@ export async function reassignTaskInstanceNoWakeAction(
     }
 
     // Promote to agent_instance via the non-waking service primitive. A foreign
-    // or missing instance is rejected inside claimTask (resolveTaskAssigneeFields
+    // or missing instance is rejected here and inside claimTask (resolveTaskAssigneeFields
     // throws) BEFORE any assignee write, so the assignee is left unchanged.
+    await requirePinnableInstance(auth, agentUuid, instanceUuid);
     await claimTask({
       taskUuid,
       companyUuid: auth.companyUuid,
@@ -611,33 +619,29 @@ export async function getDeveloperAgentsAction() {
   }
 }
 
-// Get one agent's daemon instances (online + offline, each with effectiveStatus)
-// so the assign-task modal can let the owner pin which ONLINE (host, cwd) place
-// runs the task. The modal filters to online before rendering the picker.
-// Company-scoped read; returns [] for any non-user caller or on error (the picker
-// then shows its own "no instances" empty state — never a silent throw).
-//
-// Each candidate carries the durable `agentInstanceUuid` (the stable pin pointer
-// the modal threads into claimTaskToAgentAction), alongside the connectionUuid
-// (the picker's selection key). The two shapes that previously diverged
-// (InstanceCandidate / AgentInstanceCandidate) are now the single InstanceCandidate.
+// The agent's instances (online and offline) for the assign dialog's folder picker. `canPin` is
+// false, with nothing about where the agent runs, unless the user may manage the agent.
 export async function getAgentInstancesAction(
   agentUuid: string,
   projectUuid?: string,
 ): Promise<{
+  canPin: boolean;
   instances: InstanceCandidate[];
   resolvedTarget: ResolvedProjectAgentCwdTarget | null;
 }> {
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user") {
-    return { instances: [], resolvedTarget: null };
+    return { canPin: false, instances: [], resolvedTarget: null };
   }
-  if (!areIds(agentUuid)) return { instances: [], resolvedTarget: null };
+  if (!areIds(agentUuid)) return { canPin: false, instances: [], resolvedTarget: null };
   if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) {
-    return { instances: [], resolvedTarget: null };
+    return { canPin: false, instances: [], resolvedTarget: null };
   }
 
   try {
+    if (!(await mayReadConnections(auth, agentUuid))) {
+      return { canPin: false, instances: [], resolvedTarget: null };
+    }
     const [connections, resolvedTarget] = await Promise.all([
       listConnectionsForAgent(auth.companyUuid, agentUuid),
       projectUuid
@@ -650,6 +654,7 @@ export async function getAgentInstancesAction(
         : null,
     ]);
     return {
+      canPin: true,
       instances: connections.map((c) => ({
         connectionUuid: c.uuid,
         agentInstanceUuid: c.agentInstanceUuid,
@@ -661,6 +666,6 @@ export async function getAgentInstancesAction(
     };
   } catch (error) {
     logger.error({ err: error }, "Failed to get agent instances");
-    return { instances: [], resolvedTarget: null };
+    return { canPin: false, instances: [], resolvedTarget: null };
   }
 }

@@ -1441,7 +1441,7 @@ Available to PM Agent and Admin Agent. Not available to Developer Agent.
 - Idea must exist in the caller's company
 - `assigneeType = "agent"`: the target Agent must exist, belong to the same company, and hold the effective `idea:write` permission (preset or custom)
 - `assigneeType = "user"`: the target User must exist and belong to the same company; `instanceUuid` must not be supplied
-- When no project-fixed target overrides it, `instanceUuid` must reference an AgentInstance in the same company, otherwise the call is rejected ("Agent instance not found")
+- When no project-fixed target overrides it, `instanceUuid` must reference one of the target Agent's own instances, and that Agent must be the caller or have the same owner as the caller, otherwise the call is rejected ("Agent instance not found")
 
 **Contrast with `chorus_claim_idea`**: `chorus_claim_idea` (gated `idea:write`) is how an agent claims an Idea **for itself** (open → elaborating). `chorus_pm_assign_idea` (gated `idea:admin`) is the MCP surface over the human "assign idea" action — it assigns to **any** eligible agent or user and emits the actor-bearing `assigned` Activity only when responsibility changes to a new logical assignee.
 
@@ -1761,14 +1761,14 @@ logical agent without emitting a duplicate `assigned` Activity.
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 | agentUuid | string | Yes | Target Agent UUID (must have `task:write` permission) |
-| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent's company. |
+| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent, and that agent must be you or have the same owner as you. |
 
 **Output**: Updated Task JSON
 
 **Validation rules**:
 - Task must be in open or assigned status
 - Target Agent must exist, belong to the same company, and hold the effective `task:write` permission (preset or custom)
-- When `instanceUuid` is supplied, it must reference an AgentInstance in the same company, otherwise the call is rejected ("Agent instance not found")
+- When `instanceUuid` is supplied, it must reference one of the target Agent's own instances, and that Agent must be the caller or have the same owner as the caller, otherwise the call is rejected ("Agent instance not found")
 
 ### chorus_pm_start_elaboration
 

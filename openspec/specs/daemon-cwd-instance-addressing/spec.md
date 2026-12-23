@@ -128,6 +128,32 @@ On every instance-picker surface (the @-mention secondary picker, the task-assig
 - **WHEN** the assignment is saved
 - **THEN** that online instance MUST be auto-pinned and its `(host, cwd)` MUST be persisted with the assignment so a later autonomous wake can resolve it
 
+### Requirement: Only callers who may manage an agent SHALL see its instances or pin work to them
+
+The task and idea assign dialogs, and the idea wake-target preview, SHALL return an agent's connection ids, hosts and folders only to a user who may manage that agent (its owner or a workspace admin, or an allow-listed admin for an agent without an owner on an install without local accounts). For any other user they SHALL return none of these and SHALL say that the user cannot pin.
+
+An instance id sent by a client to assign or re-pin a task or an idea (server action, REST route or MCP tool) SHALL be accepted only when the instance belongs to the named agent and the caller may pin to that agent: a user who may manage it, or an agent that is that agent or has the same owner. Two missing owners SHALL NOT count as the same owner. A refused instance SHALL be answered exactly like an unknown one, before anything is written. A project's fixed folder SHALL keep precedence over a client-sent instance.
+
+#### Scenario: A user assigns another user's agent
+
+- **GIVEN** a user who may not manage agent G
+- **WHEN** the user selects G in the task or idea assign dialog
+- **THEN** no folder picker, connection id, host or folder MUST be shown or returned
+- **AND** the user MUST still be able to assign the work to G without a pin
+
+#### Scenario: A pin the caller may not set is refused
+
+- **GIVEN** a caller who may not pin to agent G
+- **WHEN** the caller assigns a task or an idea to G with one of G's instance ids
+- **THEN** the request MUST be refused with the same answer as for an unknown instance
+- **AND** the assignee MUST be unchanged and no activity MUST be recorded
+
+#### Scenario: The owner picks a folder as before
+
+- **GIVEN** the owner of agent G, which has two online instances
+- **WHEN** the owner selects G in the task or idea assign dialog
+- **THEN** the picker MUST list both instances and the chosen one MUST be saved with the assignment
+
 ### Requirement: The ad-hoc send flow SHALL let an owner pick an online instance
 
 The immediate ad-hoc "send now" flow SHALL let the owner pick which online `(host, cwd)` instance receives the instruction. The picker SHALL list ONLY online instances — an offline instance is never a live-send target and SHALL NOT be shown — preserving the existing behavior that an instruction to an offline origin is rejected. The send confirmation SHALL show the resolved instance — including its host when the host is needed to disambiguate — before the instruction is sent.

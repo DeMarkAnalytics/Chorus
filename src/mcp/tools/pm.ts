@@ -36,6 +36,7 @@ import { registerPermissionedTool } from "./register-helpers";
 import { hasPermission } from "@/lib/auth";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { enforceToolClassification } from "./collection-contract";
+import { requirePinnableInstance } from "@/services/daemon-connection.service";
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 
 // chorus_move_idea error text. A move blocked by assignees names every blocked
@@ -782,7 +783,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         instanceUuid: z
           .string()
           .nullish()
-          .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. The instance must belong to the target agent's company, else the call is rejected."),
+          .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. The instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected."),
       }),
     },
     async ({ taskUuid, agentUuid, instanceUuid }) => {
@@ -820,6 +821,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       try {
+        if (instanceUuid != null) await requirePinnableInstance(auth, agentUuid, instanceUuid);
         await taskService.claimTaskWithAssignmentActivity({
           taskUuid: task.uuid,
           companyUuid: auth.companyUuid,
@@ -924,7 +926,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         instanceUuid: z
           .string()
           .nullish()
-          .describe("Optional AgentInstance UUID — only valid when assigneeType=\"agent\". A configured project-fixed cwd target takes precedence and supplies the effective instance automatically; otherwise this pins the Idea to that durable (agent, host, cwd) instance. When used, the instance must belong to the target agent's company, else the call is rejected. Rejected if supplied with assigneeType=\"user\"."),
+          .describe("Optional AgentInstance UUID — only valid when assigneeType=\"agent\". A configured project-fixed cwd target takes precedence and supplies the effective instance automatically; otherwise this pins the Idea to that durable (agent, host, cwd) instance. When used, the instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected. Rejected if supplied with assigneeType=\"user\"."),
       }),
     },
     async ({ ideaUuid, assigneeType, assigneeUuid, instanceUuid }) => {
@@ -1009,6 +1011,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       // open→elaborating else status preserved) and applies the effective instance
       // pin via resolveAssigneeFields (validates company ownership → agent_instance).
       try {
+        if (instanceUuid != null && !usesProjectFixedTarget) {
+          await requirePinnableInstance(auth, assigneeUuid, instanceUuid);
+        }
         const updated = await ideaService.assignIdea({
           ideaUuid: idea.uuid,
           companyUuid: auth.companyUuid,

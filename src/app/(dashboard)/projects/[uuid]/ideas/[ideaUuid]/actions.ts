@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { assignIdea, releaseIdea, getIdeaByUuid } from "@/services/idea.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
-import { listConnectionsForAgent } from "@/services/daemon-connection.service";
+import {
+  listConnectionsForAgent,
+  mayReadConnections,
+  requirePinnableInstance,
+} from "@/services/daemon-connection.service";
 import {
   resolveProjectAgentCwdTarget,
   type ResolvedProjectAgentCwdTarget,
@@ -97,6 +101,9 @@ export async function claimIdeaToAgentAction(
       target.source === "project_fixed"
         ? target.agentInstanceUuid
         : instanceUuid;
+    if (instanceUuid && target.source !== "project_fixed") {
+      await requirePinnableInstance(auth, agentUuid, instanceUuid);
+    }
 
     await assignIdea({
       ideaUuid,
@@ -174,8 +181,9 @@ export async function reassignIdeaInstanceNoWakeAction(
     }
 
     // Promote to agent_instance via the non-waking service primitive. A foreign
-    // or missing instance is rejected inside assignIdea (resolveAssigneeFields
+    // or missing instance is rejected here and inside assignIdea (resolveAssigneeFields
     // throws) BEFORE any assignee write, so the assignee is left unchanged.
+    await requirePinnableInstance(auth, agentUuid, instanceUuid);
     await assignIdea({
       ideaUuid,
       companyUuid: auth.companyUuid,
@@ -283,29 +291,29 @@ export async function getPmAgentsAction() {
   }
 }
 
-// Get one agent's daemon instances so the assign-IDEA modal can pin which ONLINE
-// (host, cwd) place roots the conversation. Mirrors the task-side action: returns
-// online + offline candidates (each with effectiveStatus + the durable
-// agentInstanceUuid); the modal filters to ONLINE before rendering the picker.
-// Company-scoped; returns [] for any non-user caller or on error (the picker then
-// shows its own "no instances" empty state — never a silent throw).
+// The agent's instances (online and offline) for the assign dialog's folder picker. `canPin` is
+// false, with nothing about where the agent runs, unless the user may manage the agent.
 export async function getAgentInstancesAction(
   agentUuid: string,
   projectUuid?: string,
 ): Promise<{
+  canPin: boolean;
   instances: InstanceCandidate[];
   resolvedTarget: ResolvedProjectAgentCwdTarget | null;
 }> {
   const auth = await getServerAuthContext();
   if (!auth || auth.type !== "user") {
-    return { instances: [], resolvedTarget: null };
+    return { canPin: false, instances: [], resolvedTarget: null };
   }
-  if (!areIds(agentUuid)) return { instances: [], resolvedTarget: null };
+  if (!areIds(agentUuid)) return { canPin: false, instances: [], resolvedTarget: null };
   if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) {
-    return { instances: [], resolvedTarget: null };
+    return { canPin: false, instances: [], resolvedTarget: null };
   }
 
   try {
+    if (!(await mayReadConnections(auth, agentUuid))) {
+      return { canPin: false, instances: [], resolvedTarget: null };
+    }
     const [connections, resolvedTarget] = await Promise.all([
       listConnectionsForAgent(auth.companyUuid, agentUuid),
       projectUuid
@@ -318,6 +326,7 @@ export async function getAgentInstancesAction(
         : null,
     ]);
     return {
+      canPin: true,
       instances: connections.map((c) => ({
         connectionUuid: c.uuid,
         agentInstanceUuid: c.agentInstanceUuid,
@@ -329,6 +338,6 @@ export async function getAgentInstancesAction(
     };
   } catch (error) {
     logger.error({ err: error }, "Failed to get agent instances");
-    return { instances: [], resolvedTarget: null };
+    return { canPin: false, instances: [], resolvedTarget: null };
   }
 }

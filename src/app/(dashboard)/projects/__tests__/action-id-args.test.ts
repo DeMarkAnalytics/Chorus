@@ -47,7 +47,7 @@ import * as projectMutations from "@/actions/project";
 
 type Case = [name: string, act: (id: string) => Promise<unknown>, expected?: unknown];
 
-const NO_INSTANCES = { instances: [], resolvedTarget: null };
+const NO_INSTANCES = { canPin: false, instances: [], resolvedTarget: null };
 const NO_ACTIVITY = { activities: [], total: 0 };
 const NO_DRAFTS = { status: null, documentDrafts: [], taskDrafts: [] };
 const NO_DEPENDENCIES = { dependsOn: [], dependedBy: [] };

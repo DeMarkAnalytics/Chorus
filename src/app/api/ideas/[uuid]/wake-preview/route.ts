@@ -38,7 +38,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
     const { uuid } = await context.params;
     await requireEntityAccess(auth, "idea", uuid, "viewer");
 
-    const preview = await previewIdeaWakeTarget(auth.companyUuid, uuid, auth.actorUuid);
+    const preview = await previewIdeaWakeTarget(auth, uuid);
     // null → the idea does not exist in this company (or a foreign-company idea) → 404.
     if (!preview) {
       return errors.notFound("Idea");

@@ -37,6 +37,7 @@ import {
   executionEventName,
   type ExecutionEvent,
 } from "@/services/daemon-execution.service";
+import { projectSessionActivity } from "@/lib/session-activity";
 import {
   isSessionVisibleToCaller,
   listVisibleRunningSessionActivities,
@@ -427,14 +428,7 @@ export async function GET(request: NextRequest) {
         if (auth.type === "agent" && event.agentUuid !== auth.actorUuid) {
           return null;
         }
-        const { agentOwnerUuid, ...activity } = event;
-        return {
-          ...activity,
-          canOpen:
-            auth.type === "agent"
-              ? event.agentUuid === auth.actorUuid
-              : agentOwnerUuid === auth.actorUuid,
-        };
+        return projectSessionActivity(auth, event);
       };
       const sessionActivityHandler = (event: PublishedSessionActivityEvent) => {
         const projected = projectActivity(event);
