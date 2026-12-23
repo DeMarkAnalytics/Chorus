@@ -1,4 +1,10 @@
 <!-- agy-continued-from: SKILL.md (chorus-develop); the first part of this skill is SKILL.md -->
+### Step 11: Idea Completion Report (advisory)
+
+If the task you just self-verified was the LAST one of its Idea (every Task across every approved Proposal is now `done`/`closed`) and you have `document:write`, offer to call `chorus_create_report` (ask the user first with a clear interactive question). The call requires `title` (a short report title) plus `content`; `content`'s parameter description carries the three-section template (`## Summary` / `## Decisions` / `## Follow-ups`). Skip on decline.
+
+---
+
 ## Session (Subagents Only)
 
 The Chorus plugin's lifecycle hooks automate the main agent's checkin (`SessionStart`) and heartbeat (`Stop`), and open one Chorus session per worker subagent (its UUID is injected into the subagent's context at its own `SessionStart`) that is closed when the subagent goes idle. A **subagent** that picks up a task does three things manually:

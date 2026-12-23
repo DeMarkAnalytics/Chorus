@@ -275,55 +275,6 @@ For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Nod
 8. **Submit the proposal** through the normal validation and review flow. A `designer_agent` cannot submit. Hand the verified frames and proposal UUID to a person or agent with `proposal:write`. A `pm_agent` can submit but lacks `design:write` by default.
 9. **After submission**, close the agent's tab with `chorus design-tab stop --url "$URL"`.
 
-### Step 5: Validate and Submit
-
-Before submitting, validate to preview issues:
-
-```
-chorus_pm_validate_proposal({ proposalUuid: "<proposal-uuid>" })
-```
-
-Returns `{ valid, issues }` with error, warning, and info levels. Fix errors before submitting.
-
-Dependency errors block submission. Repair drafts while the proposal is in `draft`; if it is pending, use the normal authorized `chorus_pm_reject_proposal` revision flow first.
-
-- `E-DEP-UNKNOWN`: replace unknown or foreign dependencies with task-draft UUIDs returned by `chorus_pm_add_task_draft` in this same proposal (confirm with `chorus_get_proposal`, `section: "tasks"`), or remove invalid edges. Do not use materialized Task UUIDs.
-- `E-DEP-SELF`: remove the current draft's own UUID from its `dependsOnDraftUuids`.
-- `E-DEP-CYCLE`: inspect the reported cycle path and remove or redirect edges to match the real execution order; reordering the displayed task list does not break a cycle.
-
-Replace the affected dependency list with `chorus_pm_update_task_draft`, retaining valid edges (use `[]` if none remain). This update deliberately omits `kind`, preserving its existing value:
-
-```
-chorus_pm_update_task_draft({
-  proposalUuid: "<proposal-uuid>",
-  draftUuid: "<affected-draft-uuid>",
-  dependsOnDraftUuids: ["<valid-same-proposal-draft-uuid>"]
-})
-chorus_pm_validate_proposal({ proposalUuid: "<proposal-uuid>" })
-```
-
-Revalidate after repairs and resolve all errors before `chorus_pm_submit_proposal`.
-
-Kind checks are advisory: `I-KIND` means no draft declares a kind, so classification-based implementation coverage cannot be checked; `W-IMPL` means at least one kind is declared but none is `implementation`. Neither advisory blocks submission. Inspect the actual requested scope, existing repository work, task descriptions and AC rather than trusting labels alone. Add or correct real implementation coverage when required by that scope. A justified docs-only or verification-only proposal is valid: record why no new implementation is needed in its description or review context; never fabricate implementation tasks or relabel unrelated work merely to silence an advisory.
-
-When validation passes:
-
-```
-chorus_pm_submit_proposal({ proposalUuid: "<proposal-uuid>" })
-```
-
-This changes the status from `draft` to `pending`. An Admin will review it (see `/chorus-review`).
-
-Add a comment explaining your reasoning:
-
-```
-chorus_add_comment({
-  targetType: "proposal",
-  targetUuid: "<proposal-uuid>",
-  content: "This proposal covers... Key decisions: ..."
-})
-```
-
 
 <!-- agy-continued -->
 > **Continued in [CONTINUED.md](CONTINUED.md)** (same directory) — agy loads at most 24,000 bytes of a skill body, so the rest of this skill lives there. Read it with `read_file` before acting on any step not covered above.
