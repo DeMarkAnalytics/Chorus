@@ -25,6 +25,7 @@ const mockPrisma = vi.hoisted(() => {
       findMany: vi.fn(),
       findFirst: vi.fn(),
       findUnique: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -2221,6 +2222,133 @@ describe("createTask — direct Idea link", () => {
       createdByUuid: authContexts.user.actorUuid,
     })).rejects.toMatchObject({ status: 400 });
     expect(mockPrisma.task.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateTask — an edit form's save", () => {
+  const marked = new Date("2026-12-01T10:00:00.000Z");
+  const storedCriteria = [
+    { uuid: "c-1", status: "passed", devStatus: "pending", markedAt: marked, devMarkedAt: null },
+    { uuid: "c-2", status: "pending", devStatus: "pending", markedAt: null, devMarkedAt: null },
+  ];
+  const loadedCriteria = [
+    { uuid: "c-1", status: "passed", devStatus: "pending", markedAt: marked.toISOString(), devMarkedAt: null },
+    { uuid: "c-2", status: "pending", devStatus: "pending", markedAt: null, devMarkedAt: null },
+  ];
+  const criteria = [{ description: " works " }];
+
+  beforeEach(() => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ title: "Task", description: null, status: "open" }));
+    mockPrisma.task.update.mockResolvedValue(rawTaskWithRelations());
+    mockPrisma.task.findUniqueOrThrow.mockResolvedValue(rawTaskWithRelations());
+    mockPrisma.acceptanceCriterion.findMany.mockResolvedValue(storedCriteria);
+  });
+
+  it("locks the task only, and saves a title and a text that are still as loaded", async () => {
+    await updateTask(TASK_UUID, { title: "Mine", description: "My text" }, undefined, undefined, { loaded: { title: "Task", description: "" } });
+
+    // No status and no criteria change, so the project is not locked.
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$queryRaw.mock.calls[0][0].join("?")).toMatch(/FROM "Task"[\s\S]*FOR UPDATE/);
+    expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ title: "Mine", description: "My text" });
+  });
+
+  it.each([
+    ["title", { title: "Mine" }, { title: "Theirs" }],
+    ["text", { description: "My text" }, { description: "Their text" }],
+  ])("refuses a new %s when the stored one is not the loaded one", async (_field, data, stored) => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ title: "Task", description: "Text", ...stored }));
+
+    await expect(updateTask(TASK_UUID, data, undefined, undefined, { loaded: { title: "Task", description: "Text" } }))
+      .rejects.toMatchObject({ name: "EditConflictError", status: 409 });
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emitChange).not.toHaveBeenCalled();
+  });
+
+  it("saves a field the form did not load, and a loaded field the save leaves alone", async () => {
+    mockPrisma.task.findUnique.mockResolvedValue(rawTask({ title: "Theirs", description: "Their text" }));
+
+    await updateTask(TASK_UUID, { priority: "high" }, undefined, undefined, { loaded: { title: "Task", description: "Text" } });
+    await updateTask(TASK_UUID, { title: "Mine", description: "My text" }, undefined, undefined, { loaded: {} });
+
+    expect(mockPrisma.task.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("compares new mentions with the text it locked, not with an earlier read", async () => {
+    mockPrisma.task.findUnique
+      .mockResolvedValueOnce({ description: "read before the lock" })
+      .mockResolvedValue(rawTask({ description: "locked text" }));
+    mockMentionService.parseMentions.mockReturnValue([]);
+
+    await updateTask(TASK_UUID, { description: "My text" }, { actorType: "user", actorUuid: "u1" }, undefined, { loaded: { description: "locked text" } });
+
+    await vi.waitFor(() => expect(mockMentionService.parseMentions).toHaveBeenCalledWith("locked text", Infinity));
+  });
+
+  it("replaces the criteria with the fields, under the project and task locks", async () => {
+    await updateTask(TASK_UUID, { title: "Mine" }, undefined, "open", { criteria, loaded: { criteria: loadedCriteria } });
+
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.$queryRaw.mock.calls.map(([sql]) => sql.join("?").match(/FROM "(\w+)"/)![1])).toEqual(["Project", "Task"]);
+    expect(mockPrisma.acceptanceCriterion.deleteMany).toHaveBeenCalledWith({ where: { taskUuid: TASK_UUID } });
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalledWith({
+      data: [{ taskUuid: TASK_UUID, description: "works", required: true, sortOrder: 0 }],
+    });
+    expect(mockPrisma.task.update.mock.calls[0][0].data).toEqual({ title: "Mine" });
+  });
+
+  it("replaces only the criteria without writing the task", async () => {
+    await updateTask(TASK_UUID, { title: undefined }, undefined, "open", { criteria });
+
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalled();
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+    expect(mockEventBus.emitChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["another criterion", [{ ...loadedCriteria[0], uuid: "c-0" }, loadedCriteria[1]]],
+    ["a new verification", [{ ...loadedCriteria[0], markedAt: "2026-12-01T09:00:00.000Z" }, loadedCriteria[1]]],
+    ["a removed verification", [loadedCriteria[0], { ...loadedCriteria[1], status: "passed" }]],
+    ["a new self-check", [loadedCriteria[0], { ...loadedCriteria[1], devStatus: "failed" }]],
+    ["a new self-check time", [loadedCriteria[0], { ...loadedCriteria[1], devMarkedAt: marked.toISOString() }]],
+    ["fewer criteria", [loadedCriteria[0]]],
+    ["another order", [loadedCriteria[1], loadedCriteria[0]]],
+    ["an entry that is no criterion", [loadedCriteria[0], null]],
+    ["a text", "c-1,c-2"],
+    ["nothing", null],
+  ])("refuses new criteria when the stored ones differ from the loaded ones by %s", async (_name, loaded) => {
+    await expect(updateTask(TASK_UUID, { title: "Mine" }, undefined, "open", { criteria, loaded: { criteria: loaded as never } }))
+      .rejects.toMatchObject({ name: "EditConflictError", status: 409 });
+
+    expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses new criteria when the task left the status the caller read", async () => {
+    await expect(updateTask(TASK_UUID, { title: "Mine" }, undefined, "to_verify", { criteria }))
+      .rejects.toMatchObject({ status: 409, message: "Task changed during update. Refresh and try again." });
+
+    expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
+    expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it("checks the criteria before it reads or locks anything", async () => {
+    await expect(updateTask(TASK_UUID, { title: "Mine" }, undefined, "open", { criteria: [{ description: "  " }] }))
+      .rejects.toMatchObject({ status: 400 });
+
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is missing", [null]],
+    ["was deleted before the lock", [rawTask(), null]],
+  ])("refuses new criteria for a task that %s", async (_name, reads) => {
+    mockPrisma.task.findUnique.mockReset();
+    for (const read of reads) mockPrisma.task.findUnique.mockResolvedValueOnce(read);
+
+    await expect(updateTask(TASK_UUID, {}, undefined, "open", { criteria })).rejects.toThrow("Task not found");
+
+    expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
   });
 });
 

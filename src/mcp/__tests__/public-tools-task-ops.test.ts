@@ -16,7 +16,6 @@ const mockTaskService = vi.hoisted(() => ({
   isValidTaskStatusTransition: vi.fn(),
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
-  replaceAcceptanceCriteria: vi.fn(),
   assertReplacementCriteria: vi.fn(),
   assertValidTaskIdeaLink: vi.fn(),
   TaskUpdateParams: {},
@@ -238,6 +237,7 @@ describe("chorus_update_task", () => {
       expect.objectContaining({ title: "New title", priority: "high" }),
       expect.objectContaining({ actorType: "agent" }),
       "assigned",
+      { criteria: undefined },
     );
 
     expect(mockActivityService.createActivity).toHaveBeenCalledWith(
@@ -258,7 +258,7 @@ describe("chorus_update_task", () => {
     const result = await toolHandlers["chorus_update_task"]({ taskUuid: TASK.uuid, isDeploy });
 
     expect(mockTaskService.updateTask).toHaveBeenCalledWith(
-      TASK.uuid, { isDeploy }, { actorType: "agent", actorUuid: AUTH.actorUuid, auth: AUTH }, TASK.status,
+      TASK.uuid, { isDeploy }, { actorType: "agent", actorUuid: AUTH.actorUuid, auth: AUTH }, TASK.status, { criteria: undefined },
     );
     const parsed = JSON.parse((result as { content: { text: string }[] }).content[0].text);
     expect(parsed).toMatchObject({ uuid: TASK.uuid, isDeploy });
@@ -366,32 +366,57 @@ describe("chorus_update_task", () => {
     expect(result).toEqual(expect.objectContaining({ isError: true }));
   });
 
-  it("replaces acceptance criteria with the normalized non-empty set", async () => {
+  it("replaces acceptance criteria in the same save as the fields and the status", async () => {
     mockTaskService.getTaskByUuid.mockResolvedValue(TASK);
+    mockTaskService.isValidTaskStatusTransition.mockReturnValue(true);
+    mockTaskService.updateTask.mockResolvedValue({ ...TASK, status: "in_progress" });
+    const acceptanceCriteriaItems = [{ description: "  new crit  ", required: false }, { description: "   " }];
 
-    await toolHandlers["chorus_update_task"]({
-      taskUuid: "task-1",
-      acceptanceCriteriaItems: [
-        { description: "  new crit  ", required: false },
-        { description: "   " },
-      ],
-    });
+    await toolHandlers["chorus_update_task"]({ taskUuid: "task-1", title: "New title", status: "in_progress", acceptanceCriteriaItems });
 
-    expect(mockTaskService.replaceAcceptanceCriteria).toHaveBeenCalledWith(
-      "company-1",
+    expect(mockTaskService.updateTask).toHaveBeenCalledTimes(1);
+    expect(mockTaskService.updateTask).toHaveBeenCalledWith(
       "task-1",
-      [
-        expect.objectContaining({ description: "  new crit  ", required: false }),
-        expect.objectContaining({ description: "   " }),
-      ],
-      expect.any(String),
+      { title: "New title", status: "in_progress" },
+      { actorType: "agent", actorUuid: "agent-1", auth: AUTH },
+      "assigned",
+      { criteria: acceptanceCriteriaItems },
     );
     expect(mockActivityService.createActivity).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: "updated",
+        action: "status_changed",
         value: expect.objectContaining({ acceptanceCriteriaReplaced: true }),
       }),
     );
+  });
+
+  it("replaces acceptance criteria by themselves", async () => {
+    mockTaskService.getTaskByUuid.mockResolvedValue(TASK);
+    mockTaskService.updateTask.mockResolvedValue(TASK);
+
+    await toolHandlers["chorus_update_task"]({ taskUuid: "task-1", acceptanceCriteriaItems: [{ description: "works" }] });
+
+    expect(mockTaskService.updateTask).toHaveBeenCalledWith(
+      "task-1", {}, expect.objectContaining({ actorType: "agent" }), "assigned", { criteria: [{ description: "works" }] },
+    );
+    expect(mockActivityService.createActivity).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "updated", value: { acceptanceCriteriaReplaced: true } }),
+    );
+  });
+
+  it("changes no dependency and logs no activity when the save is refused", async () => {
+    mockTaskService.getTaskByUuid.mockResolvedValue(TASK);
+    mockTaskService.updateTask.mockRejectedValue(new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409));
+
+    const result = await toolHandlers["chorus_update_task"]({
+      taskUuid: "task-1", title: "New title", acceptanceCriteriaItems: [{ description: "works" }],
+      addDependsOn: ["dep-1"], removeDependsOn: ["dep-2"],
+    });
+
+    expect(result).toEqual({ content: [{ type: "text", text: "Task changed during update. Refresh and try again." }], isError: true });
+    expect(mockTaskService.addTaskDependency).not.toHaveBeenCalled();
+    expect(mockTaskService.removeTaskDependency).not.toHaveBeenCalled();
+    expect(mockActivityService.createActivity).not.toHaveBeenCalled();
   });
 
   it("rejects empty/all-blank acceptance criteria and touches no AC rows", async () => {
@@ -403,7 +428,6 @@ describe("chorus_update_task", () => {
     });
 
     expect(result).toEqual(expect.objectContaining({ isError: true }));
-    expect(mockTaskService.replaceAcceptanceCriteria).not.toHaveBeenCalled();
     expect(mockTaskService.updateTask).not.toHaveBeenCalled();
   });
 
@@ -420,7 +444,6 @@ describe("chorus_update_task", () => {
     await expect(call()).rejects.toThrow("database is down");
 
     expect(mockTaskService.updateTask).not.toHaveBeenCalled();
-    expect(mockTaskService.replaceAcceptanceCriteria).not.toHaveBeenCalled();
   });
 
   it("does not touch acceptance criteria during a status-only transition", async () => {
@@ -433,7 +456,7 @@ describe("chorus_update_task", () => {
       status: "in_progress",
     });
 
-    expect(mockTaskService.replaceAcceptanceCriteria).not.toHaveBeenCalled();
+    expect(mockTaskService.updateTask.mock.calls[0][4]).toEqual({ criteria: undefined });
   });
 
   it("does not touch acceptance criteria during dependency-only edits", async () => {
@@ -445,7 +468,7 @@ describe("chorus_update_task", () => {
     });
 
     expect(mockTaskService.addTaskDependency).toHaveBeenCalledWith("company-1", "task-1", "dep-1");
-    expect(mockTaskService.replaceAcceptanceCriteria).not.toHaveBeenCalled();
+    expect(mockTaskService.updateTask).not.toHaveBeenCalled();
   });
 });
 
@@ -589,6 +612,7 @@ describe("chorus_update_task — ideaUuid", () => {
       { ideaUuid: expected },
       { actorType: "agent", actorUuid: "agent-1", auth: AUTH },
       "assigned",
+      { criteria: undefined },
     );
     expect(mockActivityService.createActivity).toHaveBeenCalledWith(
       expect.objectContaining({ action: "updated", value: { ideaUuid: expected } }),

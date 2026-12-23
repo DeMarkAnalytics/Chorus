@@ -39,6 +39,7 @@ import { MoveIdeaDialog } from "./move-idea-dialog";
 import { SetParentDialog } from "./set-parent-dialog";
 import { NewIdeaDialog } from "../new-idea-dialog";
 import { deleteIdeaAction, updateIdeaAction } from "@/app/(dashboard)/projects/[uuid]/ideas/actions";
+import { changedText, isChangedSinceLoaded } from "@/lib/edit-form";
 import { getIdeaAction, getTaskAction, getProposalsForIdeaAction, getTasksForProposalAction, getTasksForIdeaAction } from "./actions";
 import { getElaborationAction, verifyElaborationAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/elaboration-actions";
 import { AssignIdeaModal } from "@/app/(dashboard)/projects/[uuid]/ideas/assign-idea-modal";
@@ -270,6 +271,8 @@ function IdeaDetailPanelContent({
   const [editContent, setEditContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  // The idea as the open form loaded it. The form saves what the user changed since.
+  const loadedIdea = useRef<{ uuid: string; title: string; content: string | null } | null>(null);
 
   // Container toggle state — freely reversible, independent of edit mode.
   const [isTogglingContainer, setIsTogglingContainer] = useState(false);
@@ -534,16 +537,15 @@ function IdeaDetailPanelContent({
   // Re-fetch selected task on SSE task events (status changes, AC updates, etc.)
   useRealtimeEntityTypeEvent("task", fetchSelectedTask);
 
-  // Reset edit state when idea changes
+  // Another idea closes the form. A change to this idea leaves an open form and its text alone: the save reports it.
   useEffect(() => {
     setIsEditing(false);
-    setEditTitle(idea?.title || "");
-    setEditContent(idea?.content || "");
     setEditError(null);
-  }, [idea?.uuid, idea?.title, idea?.content]);
+  }, [idea?.uuid]);
 
   const handleStartEdit = () => {
     if (!idea || idea.status === "elaborated") return;
+    loadedIdea.current = idea;
     setEditTitle(idea.title);
     setEditContent(idea.content || "");
     setEditError(null);
@@ -568,19 +570,23 @@ function IdeaDetailPanelContent({
   };
 
   const handleSaveEdit = async () => {
-    if (!idea || !editTitle.trim()) {
+    const loaded = loadedIdea.current;
+    if (!loaded || !editTitle.trim()) {
       setEditError(t("ideas.titleRequired"));
       return;
     }
+    const title = editTitle.trim();
+    const content = changedText(loaded.content, editContent);
 
     setIsSaving(true);
     setEditError(null);
 
     const result = await updateIdeaAction({
-      ideaUuid: idea.uuid,
+      ideaUuid: loaded.uuid,
       projectUuid,
-      title: editTitle.trim(),
-      content: editContent.trim() || null,
+      ...(title !== loaded.title && { title }),
+      ...(content !== undefined && { content }),
+      loaded: { title: loaded.title, content: loaded.content ?? null },
     });
 
     setIsSaving(false);
@@ -590,7 +596,7 @@ function IdeaDetailPanelContent({
       await fetchIdea();
       router.refresh();
     } else {
-      setEditError(result.error || t("ideas.updateFailed"));
+      setEditError(isChangedSinceLoaded(result) ? t("ideas.changedSinceLoaded") : result.error || t("ideas.updateFailed"));
     }
   };
 
@@ -633,9 +639,9 @@ function IdeaDetailPanelContent({
     startVerifyPinThenWake({ ideaUuid: idea.uuid, wake: runVerifyWake });
   };
 
-  // Toggle the container flag. Freely reversible; passes the current
-  // title/content through unchanged (updateIdeaAction requires them) plus the
-  // new isContainer value. Optimistic-then-refetch so the UI flips instantly.
+  // Toggle the container flag. Freely reversible; sends only the new
+  // isContainer value, so a title or text that changed since this panel
+  // loaded stays as it is. Optimistic-then-refetch so the UI flips instantly.
   const handleToggleContainer = async (next: boolean) => {
     if (!idea) return;
     setIsTogglingContainer(true);
@@ -643,8 +649,6 @@ function IdeaDetailPanelContent({
     const result = await updateIdeaAction({
       ideaUuid: idea.uuid,
       projectUuid,
-      title: idea.title,
-      content: idea.content ?? null,
       isContainer: next,
     });
     setIsTogglingContainer(false);

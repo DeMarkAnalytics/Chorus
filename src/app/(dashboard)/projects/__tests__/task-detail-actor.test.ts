@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   getTask: vi.fn(),
   updateTask: vi.fn(),
-  replaceCriteria: vi.fn(),
   checkCriteria: vi.fn(),
   createTask: vi.fn(),
   createTaskBatch: vi.fn(),
@@ -23,7 +22,6 @@ vi.mock("@/lib/project-access-action", () => ({
 vi.mock("@/services/task.service", () => ({
   getTaskByUuid: mocks.getTask,
   updateTask: mocks.updateTask,
-  replaceAcceptanceCriteria: mocks.replaceCriteria,
   assertReplacementCriteria: mocks.checkCriteria,
   createTask: mocks.createTask,
   createTaskBatch: mocks.createTaskBatch,
@@ -37,6 +35,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { ApiError } from "@/lib/api-handler";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
+import { EditConflictError } from "@/services/edit-conflict-error";
 import { createTaskAction, updateTaskFieldsAction, updateTaskStatusAction, verifyTaskAction, getTaskIdeaOptionsAction } from "../[uuid]/tasks/[taskUuid]/actions";
 
 const auth: AuthContext = { type: "user", companyUuid: "company", actorUuid: "editor" };
@@ -74,8 +73,24 @@ describe("task detail actor propagation", () => {
     expect(await updateTaskFieldsAction(fields)).toEqual({ success: true });
     expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({
       title: fields.title, description: fields.description,
-    }), { actorType: type, actorUuid: "editor", auth: { ...auth, type } });
-    expect(mocks.replaceCriteria).not.toHaveBeenCalled();
+    }), { actorType: type, actorUuid: "editor", auth: { ...auth, type } }, "to_verify", { criteria: undefined, loaded: undefined });
+  });
+
+  it("saves the criteria and what the form loaded in the same call as the fields", async () => {
+    const acceptanceCriteriaItems = [{ description: "works" }];
+    const loaded = { title: "Title", description: null, criteria: [] };
+    expect(await updateTaskFieldsAction({ ...fields, acceptanceCriteriaItems, loaded })).toEqual({ success: true });
+    expect(mocks.updateTask).toHaveBeenCalledTimes(1);
+    expect(mocks.updateTask).toHaveBeenCalledWith(
+      "task", expect.objectContaining({ title: fields.title }), expect.anything(), "to_verify", { criteria: acceptanceCriteriaItems, loaded },
+    );
+  });
+
+  it("tells the form when the task changed after the form loaded it", async () => {
+    mocks.updateTask.mockRejectedValue(new EditConflictError("Task"));
+    expect(await updateTaskFieldsAction(fields)).toEqual({
+      success: false, reason: "changedSinceLoaded", error: "Task changed after it was loaded. Reload it and make the change again.",
+    });
   });
 
   it("saves no field when the criteria sent with the edit are refused", async () => {
@@ -84,7 +99,6 @@ describe("task detail actor propagation", () => {
     expect(await updateTaskFieldsAction({ ...fields, acceptanceCriteriaItems: items })).toEqual({ success: false, error: "Too long" });
     expect(mocks.checkCriteria).toHaveBeenCalledWith(auth.companyUuid, "task", items);
     expect(mocks.updateTask).not.toHaveBeenCalled();
-    expect(mocks.replaceCriteria).not.toHaveBeenCalled();
   });
 
   it.each([null, "agent", "super_admin"])("rejects verification by %s", async (type) => {
@@ -181,7 +195,7 @@ describe("task actions — direct Idea link (ideaUuid)", () => {
 
   it.each([["idea-1"], [null]])("updateTaskFieldsAction passes ideaUuid=%s through", async (ideaUuid) => {
     expect(await updateTaskFieldsAction({ ...fields, ideaUuid })).toEqual({ success: true });
-    expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({ ideaUuid }), expect.anything());
+    expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({ ideaUuid }), expect.anything(), "to_verify", expect.anything());
   });
 
   it("updateTaskFieldsAction leaves the link untouched when ideaUuid is omitted", async () => {
@@ -197,7 +211,7 @@ describe("task actions — direct Idea link (ideaUuid)", () => {
 
   it.each(["", "   "])("updateTaskFieldsAction normalizes ideaUuid=%j to null (clears the link)", async (ideaUuid) => {
     expect(await updateTaskFieldsAction({ ...fields, ideaUuid })).toEqual({ success: true });
-    expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({ ideaUuid: null }), expect.anything());
+    expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({ ideaUuid: null }), expect.anything(), "to_verify", expect.anything());
   });
 
   it("createTaskAction normalizes an empty ideaUuid to no link", async () => {

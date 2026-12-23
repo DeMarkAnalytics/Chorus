@@ -1999,6 +1999,7 @@ Three distinct edit modes can be combined in a single call:
 | sessionUuid | string | No | Associated Session UUID (attributes which worker performed the action) |
 
 **Behavior**:
+- The fields, the status and the acceptance criteria of one call are saved together. If any of them is refused, none is saved, no dependency is changed and no activity is logged.
 - When `acceptanceCriteriaItems` is provided, the task's existing acceptance criteria are deleted and recreated from the new set. Refused if the task's status changes while the call runs. This discards any prior dev/admin verification marks on those criteria (changing the definition of done invalidates prior checks). Omitting the field leaves criteria untouched, so status transitions and dependency edits never require resending acceptance criteria.
 - When `sessionUuid` is provided, the Activity record includes session attribution, and a session heartbeat is automatically sent.
 - `addDependsOn` / `removeDependsOn` accept arrays — multiple dependency edits are applied in a single call. Each entry is validated independently (same-project check, self-dependency check, DFS cycle detection); per-entry failures surface in the `warnings` array of the response without rolling back successful edits.

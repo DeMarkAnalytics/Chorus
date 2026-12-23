@@ -71,7 +71,6 @@ const mockTaskService = vi.hoisted(() => ({
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
   createTasksFromProposal: vi.fn(),
-  replaceAcceptanceCriteria: vi.fn(),
   assertReplacementCriteria: vi.fn(),
 }));
 
@@ -163,20 +162,26 @@ beforeEach(() => {
 
   // task.service AC fns are mocked here (real-task layer) — wire them to acStore
   // so cross-layer assertions stay meaningful. The real transactional behavior of
-  // replaceAcceptanceCriteria is covered by its own unit test in task.service.test.ts.
+  // criteria replacement is covered by task.service.test.ts and the database tests.
   mockTaskService.createTaskBatch.mockImplementation(async (inputs: { title: string; acceptanceCriteriaItems: { description: string; required?: boolean }[] }[]) =>
     inputs.map((input, taskIndex) => {
       const taskUuid = `task-${taskIndex + 1}`;
       normalizeAcceptanceCriteria(input.acceptanceCriteriaItems).forEach((item, index) => acStore.push({ taskUuid, ...item, sortOrder: index }));
       return { uuid: taskUuid, title: input.title };
     }));
-  mockTaskService.replaceAcceptanceCriteria.mockImplementation(async (_companyUuid: string, taskUuid: string, items: { description: string; required?: boolean }[]) => {
-    const normalized = normalizeAcceptanceCriteria(items);
-    for (let i = acStore.length - 1; i >= 0; i--) {
-      if (acStore[i].taskUuid === taskUuid) acStore.splice(i, 1);
+  // chorus_update_task saves new criteria through updateTask, with the fields and the status.
+  mockTaskService.updateTask.mockImplementation(async (
+    taskUuid: string, data: { status?: string }, _actor: unknown, readStatus: string,
+    edit?: { criteria?: { description: string; required?: boolean }[] },
+  ) => {
+    if (edit?.criteria) {
+      const normalized = normalizeAcceptanceCriteria(edit.criteria);
+      for (let i = acStore.length - 1; i >= 0; i--) {
+        if (acStore[i].taskUuid === taskUuid) acStore.splice(i, 1);
+      }
+      normalized.forEach((item, index) => acStore.push({ taskUuid, description: item.description, required: item.required, sortOrder: index }));
     }
-    normalized.forEach((item, index) => acStore.push({ taskUuid, description: item.description, required: item.required, sortOrder: index }));
-    return [];
+    return { uuid: taskUuid, status: data.status ?? readStatus };
   });
 
   mockProjectService.projectExists.mockResolvedValue(true);
@@ -258,13 +263,11 @@ describe("AC enforcement — cross-layer integration", () => {
       uuid: "task-1", status: "assigned", projectUuid: "project-1", assigneeType: "agent", assigneeUuid: "agent-1",
     });
     mockTaskService.isValidTaskStatusTransition.mockReturnValue(true);
-    mockTaskService.updateTask.mockResolvedValue({ uuid: "task-1", status: "in_progress" });
 
     const result = await toolHandlers["chorus_update_task"]({ taskUuid: "task-1", status: "in_progress" });
 
     expect(isError(result)).toBe(false);
     expect(mockTaskService.updateTask).toHaveBeenCalled();
-    expect(mockTaskService.replaceAcceptanceCriteria).not.toHaveBeenCalled();
     expect(acStore).toEqual([expect.objectContaining({ description: "keep" })]);
   });
 
@@ -278,7 +281,7 @@ describe("AC enforcement — cross-layer integration", () => {
 
     expect(isError(result)).toBe(false);
     expect(mockTaskService.addTaskDependency).toHaveBeenCalledWith(COMPANY, "task-1", "dep-1");
-    expect(mockTaskService.replaceAcceptanceCriteria).not.toHaveBeenCalled();
+    expect(mockTaskService.updateTask).not.toHaveBeenCalled();
     expect(acStore).toEqual([expect.objectContaining({ description: "keep" })]);
   });
 

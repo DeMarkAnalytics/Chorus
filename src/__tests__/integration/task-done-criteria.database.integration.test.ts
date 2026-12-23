@@ -150,12 +150,20 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   ])("%s a criterion is refused when a verify commits after the action read the task", async (_label, change) => {
     // The second task read is the service's own, after the action has read the status.
     let reads = 0;
-    state.db = db.$extends({ query: { task: { findFirst: async ({ args, query }) => {
-      if (args.select && "status" in args.select && "projectUuid" in args.select && reads++ === 0) {
-        await db.task.update({ where: { uuid: task }, data: { status: "done" } });
-      }
-      return query(args);
-    } } } });
+    const verifyCommits = async () => {
+      if (reads++ === 0) await db.task.update({ where: { uuid: task }, data: { status: "done" } });
+    };
+    state.db = db.$extends({ query: { task: {
+      findFirst: async ({ args, query }) => {
+        if (args.select && "status" in args.select && "projectUuid" in args.select) await verifyCommits();
+        return query(args);
+      },
+      // A save from the edit form reads the task in its transaction, before it locks it.
+      findUnique: async ({ args, query }) => {
+        if (args.select && "proposalUuid" in args.select) await verifyCommits();
+        return query(args);
+      },
+    } } });
     expect(await change()).toMatchObject({ success: false });
     expect(reads).toBeGreaterThan(0);
     expect(await stored()).toEqual({ status: "done", criteria: ["passed"] });

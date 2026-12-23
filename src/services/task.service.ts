@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api-handler";
 import { assertNoOpenRound } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { EditConflictError, isLoadedText } from "@/services/edit-conflict-error";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
@@ -96,6 +97,29 @@ export interface TaskUpdateParams {
   isDeploy?: boolean;
   acceptanceCriteria?: string | null;  // acceptance criteria
   ideaUuid?: string | null;  // Set / change / clear the direct Idea link (Quick Tasks only)
+}
+
+/** The marks of one criterion as an edit form loaded them. A new mark sets a new time, and new criteria get new UUIDs. */
+export interface LoadedCriterion {
+  uuid: string;
+  status: string;
+  devStatus: string;
+  markedAt: string | null;
+  devMarkedAt: string | null;
+}
+
+/** What an edit form loaded. A change to one of these is saved only while the task still stores the loaded value. */
+export interface LoadedTask {
+  title?: string;
+  description?: string | null;
+  criteria?: LoadedCriterion[];
+}
+
+/** Changes saved in the same transaction as the task's fields and status. */
+export interface TaskEdit {
+  /** Replaces the task's acceptance criteria, which discards their marks. */
+  criteria?: AcceptanceCriteriaItemInput[];
+  loaded?: LoadedTask;
 }
 
 // Dependency summary info
@@ -1000,15 +1024,17 @@ async function preserveIdeaExecution(
 
 // Update Task
 // `readStatus` is the status the caller read before it chose the new one. The caller reads before the lock,
-// so a status change is refused when the task has moved since.
+// so a new status or new criteria are refused when the task has moved since.
+// `edit` is saved with the fields and the status, or not at all.
 export async function updateTask(
   uuid: string,
   data: TaskUpdateParams,
   actorContext?: TaskActorContext,
-  readStatus?: string
+  readStatus?: string,
+  edit: TaskEdit = {},
 ): Promise<TaskResponse> {
   try {
-    return await applyTaskUpdate(uuid, data, actorContext, readStatus, false);
+    return await applyTaskUpdate(uuid, data, actorContext, readStatus, false, edit);
   } catch (error) {
     if (!(error instanceof StartBlocked)) throw error;
     const blockers = await describeBlockers(error.blocked, actorContext?.auth ?? null);
@@ -1023,7 +1049,7 @@ export async function forceUpdateTask(
   actorContext: TaskActorContext,
   readStatus: string,
 ): Promise<TaskResponse> {
-  return applyTaskUpdate(uuid, data, actorContext, readStatus, true);
+  return applyTaskUpdate(uuid, data, actorContext, readStatus, true, {});
 }
 
 type TaskActorContext = {
@@ -1046,10 +1072,13 @@ async function applyTaskUpdate(
   actorContext: TaskActorContext | undefined,
   readStatus: string | undefined,
   force: boolean,
+  { criteria, loaded }: TaskEdit,
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
     throw new ApiError("BAD_REQUEST", "Invalid task status", 400);
   }
+  // Without a lock, the criteria limits are checked before anything is read.
+  if (criteria) assertReplacementLimits(criteria);
 
   // If description is being updated and we have actor context, capture old description for mention diffing
   let oldDescription: string | null = null;
@@ -1062,7 +1091,8 @@ async function applyTaskUpdate(
   // If moving FROM to_verify to any status EXCEPT done, reset acceptance criteria
   // Wrapped in transaction to prevent TOCTOU race condition
   const task = await prisma.$transaction(async (tx) => {
-    const anchor = data.status || data.ideaUuid !== undefined
+    const locks = Boolean(data.status || criteria || loaded);
+    const anchor = locks || data.ideaUuid !== undefined
       ? await tx.task.findUnique({
           where: { uuid },
           select: { companyUuid: true, projectUuid: true, proposalUuid: true, isDesign: true },
@@ -1076,16 +1106,37 @@ async function applyTaskUpdate(
         ideaUuid: data.ideaUuid,
       }, tx);
     }
+    if (criteria && !anchor) throw new Error("Task not found");
     let previous: { projectUuid: string; status: string } | undefined;
-    if (data.status && anchor) {
-      await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
+    let current: Awaited<ReturnType<typeof tx.task.findUnique>> = null;
+    if (locks && anchor) {
+      // Project before task, as a project delete does. A check of the loaded text changes neither status nor criteria, so it locks the task only.
+      if (data.status || criteria) await lockResearchProject(tx, anchor.companyUuid, anchor.projectUuid);
       // moveIdea does not lock the project. Keep the task in place throughout history attribution.
       await tx.$queryRaw`SELECT "uuid" FROM "Task"
         WHERE "uuid" = ${uuid} AND "companyUuid" = ${anchor.companyUuid} FOR UPDATE`;
-      const current = await tx.task.findUnique({ where: { uuid } });
-      if (current && (current.projectUuid !== anchor.projectUuid || (readStatus && current.status !== readStatus))) {
+      current = await tx.task.findUnique({ where: { uuid } });
+      if (criteria && !current) throw new Error("Task not found");
+      const moved = (data.status || criteria) && readStatus && current?.status !== readStatus;
+      if (current && (current.projectUuid !== anchor.projectUuid || moved)) {
         throw new ApiError("CONFLICT", "Task changed during update. Refresh and try again.", 409);
       }
+    }
+    if (current && loaded) {
+      if (data.title !== undefined && loaded.title !== undefined && current.title !== loaded.title) throw new EditConflictError("Task");
+      if (data.description !== undefined && loaded.description !== undefined && !isLoadedText(current.description, loaded.description)) {
+        throw new EditConflictError("Task");
+      }
+    }
+    // Mentions are compared with the text that this save replaces.
+    if (current) oldDescription = current.description;
+    const newCriteria = criteria && current
+      ? await assertReplacementCriteria(current.companyUuid, uuid, criteria, tx)
+      : undefined;
+    if (newCriteria && loaded?.criteria !== undefined && !(await areLoadedCriteria(tx, uuid, loaded.criteria))) {
+      throw new EditConflictError("Task");
+    }
+    if (data.status && anchor) {
       const reopens = current && FINISHED_TASK_STATUSES.includes(current.status) && !FINISHED_TASK_STATUSES.includes(data.status);
       const finishes = data.status === "done" && current?.status !== "done";
       if (current?.isDesign && (reopens || finishes)) {
@@ -1157,6 +1208,13 @@ async function applyTaskUpdate(
       });
     }
 
+    if (newCriteria) await replaceCriteria(tx, uuid, newCriteria);
+    const include = { project: { select: { uuid: true, name: true } } };
+    // Replacing only the criteria leaves the task's row, and so its update time, alone.
+    if (newCriteria && Object.values(data).every((value) => value === undefined)) {
+      return tx.task.findUniqueOrThrow({ where: { uuid }, include });
+    }
+
     // A project move can put concurrent status changes under a different project lock.
     try {
       return await tx.task.update({
@@ -1164,9 +1222,7 @@ async function applyTaskUpdate(
         data: previous && data.status !== undefined
           ? { ...data, ...completionPatch(previous.status, data.status) }
           : data,
-        include: {
-          project: { select: { uuid: true, name: true } },
-        },
+        include,
       });
     } catch (error) {
       if (previous && isPrismaNotFound(error)) {
@@ -1451,29 +1507,68 @@ const DESCRIPTION_TOO_LONG_MESSAGE = `An acceptance criterion's description can 
 
 const isTooLong = ({ description }: { description: string }) => description.length > MAX_CRITERION_DESCRIPTION_LENGTH;
 
-/**
- * Checks a set that is to replace a task's criteria, and returns it normalized. It needs a criterion with a
- * description, at most 200 criteria, and descriptions within the limit. A longer description that the task
- * already stores may be sent back unchanged, as often as the task stores it.
- *
- * A caller that saves other fields in the same request calls this first, so a refusal saves nothing;
- * `replaceAcceptanceCriteria` calls it too. The stored criteria are read only when a description is over the
- * limit, and outside the task lock: a replacement that runs at the same time may already have removed them.
- */
-export async function assertReplacementCriteria(
-  companyUuid: string,
-  taskUuid: string,
-  items: AcceptanceCriteriaItemInput[],
-): Promise<NormalizedAcceptanceCriteriaItem[]> {
+/** The checks of `assertReplacementCriteria` that read nothing: a criterion with a description, and at most 200 criteria. */
+function assertReplacementLimits(items: AcceptanceCriteriaItemInput[]): NormalizedAcceptanceCriteriaItem[] {
   const normalized = normalizeAcceptanceCriteria(items);
   if (normalized.length === 0) {
     throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
   }
   assertCriteriaCount(normalized.length);
+  return normalized;
+}
+
+/** Whether the task still stores the criteria, in this order and with these marks, that an edit form loaded. Call it under the task lock. */
+async function areLoadedCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, taskUuid: string, loaded: unknown): Promise<boolean> {
+  const stored = await db.acceptanceCriterion.findMany({
+    where: { taskUuid },
+    orderBy: { sortOrder: "asc" },
+    select: { uuid: true, status: true, devStatus: true, markedAt: true, devMarkedAt: true },
+  });
+  // The form is a client, so its copy can have any shape.
+  if (!Array.isArray(loaded) || loaded.length !== stored.length) return false;
+  return stored.every((row, index) => {
+    const seen: Partial<LoadedCriterion> | null = loaded[index];
+    return seen != null && typeof seen === "object"
+      && seen.uuid === row.uuid && seen.status === row.status && seen.devStatus === row.devStatus
+      && (seen.markedAt ?? null) === (row.markedAt?.toISOString() ?? null)
+      && (seen.devMarkedAt ?? null) === (row.devMarkedAt?.toISOString() ?? null);
+  });
+}
+
+/** Deletes the task's criteria, with their marks, and stores `items` in their place. Call it under the task lock. */
+async function replaceCriteria(db: Pick<typeof prisma, "acceptanceCriterion">, taskUuid: string, items: NormalizedAcceptanceCriteriaItem[]) {
+  await db.acceptanceCriterion.deleteMany({ where: { taskUuid } });
+  await db.acceptanceCriterion.createMany({
+    data: items.map((item, index) => ({
+      taskUuid,
+      description: item.description,
+      required: item.required,
+      sortOrder: index,
+    })),
+  });
+}
+
+/**
+ * Checks a set that is to replace a task's criteria, and returns it normalized. It needs a criterion with a
+ * description, at most 200 criteria, and descriptions within the limit. A longer description that the task
+ * already stores may be sent back unchanged, as often as the task stores it.
+ *
+ * A caller may call this before it reads or locks anything, so that a refusal costs little; the save calls it
+ * again with `db`, the transaction that holds the task lock. The stored criteria are read only when a
+ * description is over the limit. Outside the lock, a replacement that runs at the same time may already have
+ * removed them.
+ */
+export async function assertReplacementCriteria(
+  companyUuid: string,
+  taskUuid: string,
+  items: AcceptanceCriteriaItemInput[],
+  db: Pick<typeof prisma, "acceptanceCriterion"> = prisma,
+): Promise<NormalizedAcceptanceCriteriaItem[]> {
+  const normalized = assertReplacementLimits(items);
   const tooLong = normalized.filter(isTooLong);
   if (tooLong.length === 0) return normalized;
 
-  const stored = await prisma.acceptanceCriterion.findMany({
+  const stored = await db.acceptanceCriterion.findMany({
     where: { taskUuid, task: { companyUuid } },
     select: { description: true },
   });
@@ -1558,7 +1653,8 @@ async function updateCriteria<C extends { uuid: string }>(
 }
 
 // Replace a task's acceptance criteria with a new non-empty set, atomically.
-// Used by chorus_update_task's AC-edit branch. The delete + recreate run in a
+// A call that also saves fields or a status passes the criteria to `updateTask`
+// instead, which saves all of them in one transaction. The delete + recreate run in a
 // single transaction so a partial failure can never leave the task with zero
 // criteria — which would violate the "every task always has >=1 AC" invariant.
 // Replacing discards any prior dev/admin verification marks (the definition of
@@ -1572,17 +1668,7 @@ export async function replaceAcceptanceCriteria(
   const normalized = await assertReplacementCriteria(companyUuid, taskUuid, items);
 
   const created = await writeCriteria(companyUuid, taskUuid, async (tx) => {
-    await tx.acceptanceCriterion.deleteMany({ where: { taskUuid } });
-    if (normalized.length > 0) {
-      await tx.acceptanceCriterion.createMany({
-        data: normalized.map((item, index) => ({
-          taskUuid,
-          description: item.description,
-          required: item.required,
-          sortOrder: index,
-        })),
-      });
-    }
+    await replaceCriteria(tx, taskUuid, normalized);
     return tx.acceptanceCriterion.findMany({ where: { taskUuid }, orderBy: { sortOrder: "asc" } });
   }, { verification: true, readStatus });
 
