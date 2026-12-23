@@ -24,11 +24,12 @@ let stop: (() => Promise<void>) | undefined;
 let world: World;
 let stranger: World["person"];
 let hidden: string;
+let openProject: { projectUuid: string; task: string };
 
 /** The read the tasks page uses for a selected task that its list does not hold. */
-function readTask(auth: unknown) {
+function readTask(auth: unknown, uuid = hidden) {
   state.auth = auth;
-  return callRoute(GET, { uuid: hidden }, undefined, "GET");
+  return callRoute(GET, { uuid }, undefined, "GET");
 }
 async function readBoard(auth: unknown) {
   state.auth = auth;
@@ -51,6 +52,11 @@ beforeAll(async () => {
   const task = { companyUuid, projectUuid, status: "done", completedAt: finished, createdByUuid: person.actorUuid };
   ({ uuid: hidden } = await db.task.create({ data: { ...task, title: "Finished first", createdAt: new Date("2020-01-01") } }));
   await db.task.createMany({ data: Array.from({ length: LIST_ROWS }, (_, index) => ({ ...task, title: `Later ${index}` })) });
+
+  // A public project, which every user of its own company may read.
+  const { uuid: openProjectUuid } = await db.project.create({ data: { companyUuid, name: "open", visibility: "public", createdByUuid: person.actorUuid } });
+  const { uuid: openTask } = await db.task.create({ data: { ...task, projectUuid: openProjectUuid, title: "Finished in the open" } });
+  openProject = { projectUuid: openProjectUuid, task: openTask };
 }, 120_000);
 
 afterAll(() => stop?.());
@@ -80,6 +86,15 @@ describe("a hidden finished task on a project with more than 1,000 tasks", () =>
     expect(JSON.stringify(body)).not.toContain("Finished first");
     expect(await moveTaskToColumnAction(hidden, "todo", world.projectUuid, "done")).toMatchObject({ success: false });
     expect((await db.task.findUniqueOrThrow({ where: { uuid: hidden } })).status).toBe("done");
+  });
+
+  it("keeps a public project's task from a user of another company", async () => {
+    expect((await readTask(world.outsider, openProject.task)).status).toBe(200);
+    const { status, body } = await readTask(stranger, openProject.task);
+    expect(status).toBe(404);
+    expect(JSON.stringify(body)).not.toContain("Finished in the open");
+    expect(await moveTaskToColumnAction(openProject.task, "todo", openProject.projectUuid, "done")).toMatchObject({ success: false });
+    expect((await db.task.findUniqueOrThrow({ where: { uuid: openProject.task } })).status).toBe("done");
   });
 
   it("shows in To Do on the board after Reopen", async () => {

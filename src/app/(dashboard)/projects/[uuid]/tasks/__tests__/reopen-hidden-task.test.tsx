@@ -108,6 +108,13 @@ const view = (initialTasks: ReturnType<typeof row>[], initialSelectedTaskUuid?: 
     <TaskViewToggle projectUuid="p" initialTasks={initialTasks} initialBoard={emptyBoard} initialScopeKey="" currentUserUuid="u" initialSelectedTaskUuid={initialSelectedTaskUuid} />
   </NextIntlClientProvider>
 );
+/** The narrow layout shows the list. Selecting once it has settled keeps the board's own read out of the count. */
+async function renderList(tasks: ReturnType<typeof row>[], search = "?panel=hidden") {
+  mocks.isMobile = true;
+  const page = render(view(tasks));
+  await act(async () => { window.history.replaceState(null, "", `/projects/p/tasks${search}`); });
+  return page;
+}
 const reopenButton = () => screen.findByRole("button", { name: "Reopen" });
 const column = (name: string) => screen.getByRole("heading", { name }).closest("div")!.parentElement!.parentElement!;
 
@@ -163,16 +170,15 @@ describe("a task outside the list's 1,000 rows", () => {
     render(page());
     await userEvent.click(await reopenButton());
 
-    expect(mocks.lookup).toHaveBeenCalledWith("/api/tasks/hidden", expect.any(Object));
+    expect(mocks.lookup).toHaveBeenCalledExactlyOnceWith("/api/tasks/hidden", expect.any(Object));
     expect(mocks.move).toHaveBeenCalledExactlyOnceWith("hidden", "todo", "p", "done");
     await waitFor(() => expect(within(column("To Do")).getByText(hidden.title)).toBeTruthy());
   });
 
   it("opens in the list view too", async () => {
-    mocks.isMobile = true;
-    startAt("?panel=hidden");
-    render(view([row("listed", "Listed", "open")]));
+    await renderList([row("listed", "Listed", "open")]);
     await userEvent.click(await reopenButton());
+    expect(mocks.lookup).toHaveBeenCalledExactlyOnceWith("/api/tasks/hidden", expect.any(Object));
     expect(mocks.move).toHaveBeenCalledExactlyOnceWith("hidden", "todo", "p", "done");
     expect(mocks.fetchBoard).not.toHaveBeenCalled();
   });
@@ -193,20 +199,17 @@ describe("a task outside the list's 1,000 rows", () => {
   });
 
   it("closes an open task that a later server render finds refused", async () => {
-    startAt("?panel=hidden");
-    const { rerender } = render(view(firstThousand));
+    const { rerender } = await renderList([]);
     await reopenButton();
 
     mocks.lookup.mockResolvedValue(refused(404));
-    rerender(view([...firstThousand]));
+    rerender(view([]));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull());
     expect(window.location.search).toBe("");
   });
 
   it("reads the task again after a server render", async () => {
-    mocks.isMobile = true;
-    startAt("?panel=hidden");
-    const { rerender } = render(view([]));
+    const { rerender } = await renderList([]);
     expect(await screen.findByText(hidden.title)).toBeTruthy();
 
     mocks.lookup.mockResolvedValue(found({ ...hidden, title: "Renamed since" }));
@@ -216,9 +219,7 @@ describe("a task outside the list's 1,000 rows", () => {
   });
 
   it("keeps the open task and the URL when a later read fails", async () => {
-    mocks.isMobile = true;
-    startAt("?panel=hidden");
-    const { rerender } = render(view([]));
+    const { rerender } = await renderList([]);
     await reopenButton();
 
     mocks.lookup.mockResolvedValueOnce(refused(500));
@@ -232,23 +233,35 @@ describe("a task outside the list's 1,000 rows", () => {
     expect(window.location.search).toBe("?panel=hidden");
   });
 
-  it("ignores a read that ends after the task was closed", async () => {
-    mocks.isMobile = true;
-    let finish!: (response: ReturnType<typeof found>) => void;
+  it("ignores reads that end after another task was selected", async () => {
+    let refuse!: (response: ReturnType<typeof refused>) => void;
     let fail!: (error: Error) => void;
     mocks.lookup
-      .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+      .mockReturnValueOnce(new Promise((resolve) => { refuse = resolve; }))
       .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
-    startAt("?panel=hidden");
-    const { rerender } = render(view([]));
-    rerender(view([]));
-    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks"); });
+    const listed = [row("listed", "Listed", "done")];
+    const { rerender } = await renderList(listed);
+    rerender(view([...listed]));
+    expect(mocks.lookup).toHaveBeenCalledTimes(2);
+
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=listed"); });
     await act(async () => {
-      finish(found());
+      refuse(refused(404));
       fail(new Error("aborted"));
     });
-    expect(screen.queryByText(hidden.title)).toBeNull();
+    expect(window.location.search).toBe("?panel=listed");
+    expect(screen.getByRole("button", { name: "Reopen" })).toBeTruthy();
     expect(mocks.logError).not.toHaveBeenCalled();
+  });
+
+  it("starts from a fresh read when the same task is opened again", async () => {
+    await renderList([]);
+    await reopenButton();
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks"); });
+
+    mocks.lookup.mockReturnValue(new Promise(() => {}));
+    await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks?panel=hidden"); });
+    expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
   });
 
   it("does not read a card the board already holds", async () => {
@@ -264,15 +277,11 @@ describe("a task outside the list's 1,000 rows", () => {
   });
 
   it("does not read a task the list already holds", async () => {
-    startAt("?panel=listed-999");
-    mocks.isMobile = true;
     const listed = firstThousand.slice(990);
-    const { rerender } = render(view(listed));
+    const { rerender } = await renderList(listed, "?panel=listed-999");
     await reopenButton();
-    // The board checks its selection once, before the narrow layout switches to the list.
-    expect(mocks.lookup).toHaveBeenCalledOnce();
     rerender(view([...listed]));
     await reopenButton();
-    expect(mocks.lookup).toHaveBeenCalledOnce();
+    expect(mocks.lookup).not.toHaveBeenCalled();
   });
 });

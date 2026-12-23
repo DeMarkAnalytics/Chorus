@@ -246,10 +246,11 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     ? taskDetail.task : selectedListTask;
   const selectedTask = boardSelectedTask
     ?? (lastKnownTask && taskMatchesScope(lastKnownTask, taskScope) ? lastKnownTask : null);
-  const selectedFallbackUuid = lastKnownTask?.uuid;
+  const selectedFallbackUuid = lastKnownTask?.uuid ?? selectedTaskUuid;
 
   // A selected task absent from the board may have aged out, moved, or been deleted.
-  // Validate it directly before relying on its cached details.
+  // Validate it directly before relying on its cached details. With more than 1,000
+  // tasks the list may not hold it either, so this read is then the only copy.
   useEffect(() => {
     if (boardSelectedTask) {
       setTaskDetail({ projectUuid, task: boardSelectedTask });

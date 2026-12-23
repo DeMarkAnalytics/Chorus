@@ -95,11 +95,16 @@ const priorityColors: Record<string, string> = {
 /**
  * The list holds at most 1,000 tasks. Reads a selected task it does not hold,
  * and again after each server render, as listed tasks are refreshed.
+ * `listedTasks` must be the server's own array: a new one means a new render.
  */
 function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTasks: Task[], onRefused: () => void) {
   const [found, setFound] = useState<TaskResponse | null>(null);
   useEffect(() => {
-    if (!taskUuid) return;
+    if (!taskUuid) {
+      // A later selection of the same task must not start from this copy.
+      setFound(null);
+      return;
+    }
     const controller = new AbortController();
     readProjectTask(taskUuid, projectUuid, controller.signal).then((task) => {
       // A read that failed for another reason keeps the task already shown.
@@ -208,13 +213,8 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
     () => (selectedTaskUuid ? initialTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
     [selectedTaskUuid, initialTasks]
   );
-  // The board shows its own cards from its own data, so only other tasks need the read.
-  const boardTasks = (currentBoard?.data ?? initialBoard).tasks;
-  const onBoard = useMemo(
-    () => view === "kanban" && boardTasks.some(t => t.uuid === selectedTaskUuid),
-    [view, boardTasks, selectedTaskUuid]
-  );
-  const unlistedTask = useUnlistedTask(projectUuid, listedTask || onBoard ? null : selectedTaskUuid, initialTasks, closePanel);
+  // The board reads a selected task it does not hold itself, so only the other views read here.
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks, closePanel);
   const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {
