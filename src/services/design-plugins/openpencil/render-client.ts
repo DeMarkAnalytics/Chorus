@@ -9,7 +9,7 @@ import { DesignProviderError, type DesignFailure, type DesignProviderErrorCode, 
 const log = logger.child({ module: "openpencil-render" });
 const MiB = 1024 * 1024;
 const memoryMiB = 1536;
-const maxConcurrent = 2;
+const maxConcurrent = process.env.OPENPENCIL_RENDER_CONCURRENCY === "1" ? 1 : 2;
 const timeout = () => new DesignProviderError("timeout", "OpenPencil timed out");
 const unavailable = () => new DesignProviderError("unsupported", "The OpenPencil renderer is not installed");
 const failed = () => new DesignProviderError("upstream", "The OpenPencil renderer failed");

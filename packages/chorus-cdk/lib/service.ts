@@ -232,12 +232,13 @@ export class Service extends Construct {
       props.cache.redisSecret.grantRead(taskExecutionRole);
     }
 
+    const taskMemoryMiB = props.taskMemoryMiB ?? 2048;
     const taskDefinition = new ecs.FargateTaskDefinition(
       this,
       'TaskDefinition',
       {
         cpu: props.taskCpu ?? 1024,
-        memoryLimitMiB: props.taskMemoryMiB ?? 2048,
+        memoryLimitMiB: taskMemoryMiB,
         executionRole: taskExecutionRole,
       },
     );
@@ -254,8 +255,10 @@ export class Service extends Construct {
 
     const container = taskDefinition.addContainer('App', {
       image: containerImage,
-      memoryLimitMiB: props.taskMemoryMiB ?? 2048,
+      memoryLimitMiB: taskMemoryMiB,
       environment: {
+        // Reserve space for Chorus alongside the renderer's 1.5 GiB budget.
+        OPENPENCIL_RENDER_CONCURRENCY: taskMemoryMiB < 4096 ? '1' : '2',
         REGION: Aws.REGION,
         DB_NAME: DB_NAME,
         DB_HOST: props.database.dbEndpointAddress,

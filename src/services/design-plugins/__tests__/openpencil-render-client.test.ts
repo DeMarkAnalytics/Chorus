@@ -96,22 +96,24 @@ describe("OpenPencil renderer process", () => {
     }
   }, 15_000);
 
-  it("limits concurrent children to two and removes an aborted queued render", async () => {
+  it.each([1, 2])("limits concurrent children to %d and removes an aborted queued render", async limit => {
+    vi.stubEnv("OPENPENCIL_RENDER_CONCURRENCY", String(limit));
+    vi.resetModules();
+    const { renderAssets: renderWithLimit } = await import("../openpencil/render-client");
     await renderer(`
       await writeFile(join(${JSON.stringify(temp)}, input.documentId), "started");
       setInterval(() => {}, 1000);
     `);
-    const controllers = Array.from({ length: 3 }, () => new AbortController());
+    const controllers = Array.from({ length: limit + 1 }, () => new AbortController());
     const pending = controllers.map((controller, i) =>
-      renderAssets({ ...doc, documentId: String(i) }, controller.signal).catch(error => error));
+      renderWithLimit({ ...doc, documentId: String(i) }, controller.signal).catch(error => error));
     try {
       await vi.waitFor(async () => {
-        await stat(join(temp, "0"));
-        await stat(join(temp, "1"));
+        for (let i = 0; i < limit; i++) await stat(join(temp, String(i)));
       }, { timeout: 10_000 });
-      controllers[2].abort();
-      expect(await pending[2]).toMatchObject({ code: "timeout" });
-      await expect(stat(join(temp, "2"))).rejects.toMatchObject({ code: "ENOENT" });
+      controllers[limit].abort();
+      expect(await pending[limit]).toMatchObject({ code: "timeout" });
+      await expect(stat(join(temp, String(limit)))).rejects.toMatchObject({ code: "ENOENT" });
     } finally {
       controllers.forEach(controller => controller.abort());
       await Promise.all(pending);
