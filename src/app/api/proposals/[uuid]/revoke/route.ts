@@ -36,6 +36,11 @@ export const POST = withErrorHandler<{ uuid: string }>(
       return errors.notFound("Proposal");
     }
 
+    // Same rule as chorus_pm_revoke_proposal
+    if (isAgent(auth) && !hasPermission(auth, "proposal:admin") && proposal.createdByUuid !== auth.actorUuid) {
+      return errors.forbidden("You can only revoke your own proposals");
+    }
+
     // Only approved Proposals can be revoked
     if (proposal.status !== "approved") {
       return errors.badRequest("Can only revoke approved proposals");

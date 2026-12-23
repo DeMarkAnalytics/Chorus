@@ -1,7 +1,37 @@
+import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Every log call, as [level, arguments].
+const logged = vi.hoisted(() => [] as [string, unknown[]][]);
+// When set, the memory watchdog reads this resident size (in KiB) for the renderer process.
+const fakeResidentKiB = vi.hoisted(() => ({ value: 0 }));
+vi.mock("@/lib/logger", () => {
+  const record = (level: string) => (...args: unknown[]) => { logged.push([level, args]); };
+  const log = { info: record("info"), warn: record("warn"), error: record("error"), debug: record("debug"), child: () => log };
+  return { default: log };
+});
+// When set, the next renderer process is started by this and not by Node.
+const nextSpawn = vi.hoisted(() => ({ value: undefined as (() => unknown) | undefined }));
+vi.mock("node:child_process", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  const spawn = (...args: unknown[]) => {
+    const start = nextSpawn.value;
+    nextSpawn.value = undefined;
+    return start ? start() : (actual.spawn as (...args: unknown[]) => unknown)(...args);
+  };
+  return { ...actual, default: { ...actual, spawn }, spawn };
+});
+vi.mock("node:fs/promises", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const readFile = (path: unknown, ...rest: unknown[]) => fakeResidentKiB.value && /^\/proc\/\d+\/status$/.test(String(path))
+    ? Promise.resolve(`VmRSS:\t${fakeResidentKiB.value} kB\n`)
+    : (actual.readFile as (...args: unknown[]) => Promise<unknown>)(path, ...rest);
+  return { ...actual, default: { ...actual, readFile }, readFile };
+});
+
 import { renderAssets, renderSnapshot, renderSnapshotBatch } from "../openpencil/render-client";
 
 const token = "renderer-test-secret";
@@ -25,19 +55,27 @@ async function renderer(source: string) {
 }
 
 beforeEach(async () => {
+  logged.length = 0;
+  fakeResidentKiB.value = 0;
+  nextSpawn.value = undefined;
   temp = await mkdtemp(join(tmpdir(), "openpencil-client-test-"));
   script = join(temp, "renderer.mjs");
   vi.stubEnv("OPENPENCIL_RENDER_PATH", script);
 });
 
 afterEach(async () => {
+  // No test's renderer, however it fails, gets the token into a log line.
+  expect(JSON.stringify(logged)).not.toContain(token);
   vi.unstubAllEnvs();
   await rm(temp, { recursive: true, force: true });
 });
 
+const warned = (detail: object) => ["warn", [detail, "OpenPencil renderer failed"]];
+
 describe("OpenPencil renderer process", () => {
   it("reports an absent renderer as unsupported", async () => {
     await expect(renderSnapshot(doc, selection, new AbortController().signal)).rejects.toMatchObject({ code: "unsupported" });
+    expect(logged).toEqual([warned({ reason: "not_installed" })]);
   });
 
   it("passes the bearer token only through stdin and forwards the private CA setting", async () => {
@@ -72,6 +110,89 @@ describe("OpenPencil renderer process", () => {
     await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
       code: "upstream", message: "The OpenPencil renderer failed",
     });
+    expect(logged).toEqual([warned({ reason: "crashed", exitCode: 1 })]);
+  });
+
+  const stayAlive = "setInterval(() => {}, 1000);";
+  it.each([
+    ["a non-zero exit", "console.error(input.token); process.exit(3);", { reason: "crashed", exitCode: 3 }],
+    ["a kill Chorus did not send", `process.kill(process.pid, "SIGKILL"); ${stayAlive}`, { reason: "killed", signal: "SIGKILL" }],
+    ["another fatal signal", `process.kill(process.pid, "SIGTERM"); ${stayAlive}`, { reason: "crashed", signal: "SIGTERM" }],
+    ["output that is not JSON", "stdout.write(input.token);", { reason: "invalid_output" }],
+    ["a reply of the wrong shape", "stdout.write(JSON.stringify({ ok: true, assets: [{ nodeId: input.token, title: input.token }] }));", { reason: "invalid_output" }],
+    ["a failure code outside the fixed set", "stdout.write(JSON.stringify({ ok: false, code: input.token }));", { reason: "invalid_output" }],
+    ["more than 4 MiB of output", `stdout.write(input.token.repeat(300_000)); ${stayAlive}`, { reason: "output_limit" }],
+  ])("logs %s as a fixed reason", async (_, source, detail) => {
+    await renderer(source);
+    await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
+      code: "upstream", message: "The OpenPencil renderer failed",
+    });
+    expect(logged).toEqual([warned(detail)]);
+  }, 15_000);
+
+  // Node reads the temporary directory from TMPDIR everywhere but Windows.
+  it.skipIf(process.platform === "win32")("logs a workspace that could not be made", async () => {
+    await renderer("stdout.write(input.token);");
+    vi.stubEnv("TMPDIR", join(temp, "missing"));
+    await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
+      code: "upstream", message: "The OpenPencil renderer failed",
+    });
+    expect(logged).toEqual([warned({ reason: "workspace_failed" })]);
+  });
+
+  it("logs a renderer process that could not be started", async () => {
+    await renderer("stdout.write(input.token);");
+    const node = process.execPath;
+    process.execPath = join(temp, "no-such-node");
+    try {
+      await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
+        code: "upstream", message: "The OpenPencil renderer failed",
+      });
+    } finally {
+      process.execPath = node;
+    }
+    expect(logged).toEqual([warned({ reason: "spawn_failed" })]);
+  });
+
+  // Node reports a missing program on the child. It throws when it is out of memory, and returns a child
+  // without pipes when it is out of file descriptors.
+  it.each([
+    ["Node throws", () => { throw Object.assign(new Error(token), { code: "ENOMEM" }); }],
+    ["Node gives no pipes", () => Object.assign(new EventEmitter(), { stdin: null, stdout: null, kill: () => false })],
+  ])("logs a renderer process that could not be started when %s", async (_, start) => {
+    await renderer("stdout.write(input.token);");
+    nextSpawn.value = start;
+    await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
+      code: "upstream", message: "The OpenPencil renderer failed",
+    });
+    expect(logged).toEqual([warned({ reason: "spawn_failed" })]);
+    // The next render starts normally, so the failed one gave its place back.
+    await renderer('stdout.write(JSON.stringify({ ok: true, assets: [] }));');
+    await expect(renderAssets(doc, new AbortController().signal)).resolves.toEqual([]);
+  });
+
+  it.runIf(process.platform === "linux")("stops a renderer over the memory limit and logs that reason", async () => {
+    fakeResidentKiB.value = 1537 * 1024;
+    await renderer(`console.error(input.token); ${stayAlive}`);
+    await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({ code: "upstream" });
+    expect(logged).toEqual([warned({ reason: "memory_limit" })]);
+  }, 15_000);
+
+  it.each([
+    [{ code: "certificate" }, "Chorus does not trust the OpenPencil server's certificate", "warn", { reason: "certificate" }],
+    [{ code: "api_status", status: 502 }, "OpenPencil could not render the saved document", "warn", { reason: "api_status", status: 502 }],
+    [{ code: "network" }, "OpenPencil could not render the saved document", "warn", { reason: "network" }],
+    // OpenPencil chooses the storage host, so its certificate is named in the log only.
+    [{ code: "storage_certificate" }, "OpenPencil could not render the saved document", "warn", { reason: "storage_certificate" }],
+    [{ code: "redirect" }, "OpenPencil could not render the saved document", "warn", { reason: "redirect" }],
+    // A status that is not an HTTP status is dropped, so text from the renderer never reaches the log.
+    [{ code: "unknown", status: token }, "OpenPencil could not render the saved document", "warn", { reason: "unknown" }],
+    [{ code: "image_unavailable" }, "OpenPencil could not draw an image of this design", "warn", { reason: "image_unavailable" }],
+    [{ code: "never_saved" }, "This document has no saved version yet", "info", { reason: "never_saved" }],
+  ] as const)("logs the renderer's own failure %j", async (reply, message, level, detail) => {
+    await renderer(`stdout.write(JSON.stringify({ ok: false, message: input.token, ...${JSON.stringify(reply)} }));`);
+    await expect(renderSnapshot(doc, selection, new AbortController().signal)).rejects.toMatchObject({ message });
+    expect(logged).toEqual([[level, [detail, level === "info" ? "OpenPencil had nothing to render" : "OpenPencil render failed"]]]);
   });
 
   it("kills the child and removes its workspace on abort", async () => {
@@ -88,6 +209,7 @@ describe("OpenPencil renderer process", () => {
       const { pid, outDir } = JSON.parse(await readFile(ready, "utf8"));
       abort.abort();
       await expect(pending).rejects.toMatchObject({ code: "timeout" });
+      expect(logged).toEqual([warned({ reason: "timeout" })]);
       expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
       await expect(stat(outDir)).rejects.toMatchObject({ code: "ENOENT" });
     } finally {
@@ -127,7 +249,7 @@ describe("OpenPencil renderer process", () => {
       stdout.write(JSON.stringify({
         ok: true, revisionId: input.documentId, savedAt: null,
         results: [
-          { ok: true, files: { image: "0.png", tokens: "tokens.json" }, warnings: ["code_too_large"] },
+          { ok: true, files: { image: "0.png", tokens: "tokens.json" }, warnings: ["code_too_large", "image_reduced_pixel_limit"] },
           { ok: false, code: "frame_not_found" },
           { ok: true, files: { image: "2.png" } },
         ],
@@ -150,6 +272,12 @@ describe("OpenPencil renderer process", () => {
       },
       { ok: false, code: "not_found", message: "OpenPencil frame not found in the saved document" },
       { ok: false, code: "upstream", message: "OpenPencil snapshot artifacts could not be read" },
+    ]);
+    expect(logged).toEqual([
+      ["info", ["OpenPencil Tailwind JSX exceeded 1 MiB and was omitted"]],
+      ["info", ["OpenPencil design exceeded the 8192 × 8192 pixel render limit, so its image was stored at a reduced size"]],
+      ["info", [{ reason: "frame_not_found" }, "OpenPencil had nothing to render"]],
+      warned({ reason: "invalid_artifacts" }),
     ]);
   });
 });
