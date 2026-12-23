@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import { ProjectAccessProvider } from "@/contexts/project-access-context";
 
-const flowProps = vi.hoisted(() => ({ last: null as Record<string, unknown> | null }));
+const flowProps = vi.hoisted(() => ({ last: null as Record<string, unknown> | null, setEdges: vi.fn() }));
 vi.mock("@xyflow/react", () => ({
   ReactFlow: (props: Record<string, unknown>) => {
     flowProps.last = props;
@@ -14,7 +14,7 @@ vi.mock("@xyflow/react", () => ({
   Controls: () => null,
   // One node so the graph (not the empty state) renders.
   useNodesState: () => [[{ id: "t1", position: { x: 0, y: 0 }, data: {} }], vi.fn(), vi.fn()],
-  useEdgesState: () => [[], vi.fn(), vi.fn()],
+  useEdgesState: () => [[], flowProps.setEdges, vi.fn()],
 }));
 vi.mock("@xyflow/react/dist/style.css", () => ({}));
 vi.mock("next-intl", () => ({ useTranslations: () => (k: string) => k }));
@@ -24,6 +24,7 @@ vi.mock("../actions", () => ({ getProjectDependenciesAction: vi.fn(async () => (
 vi.mock("../[taskUuid]/dependency-actions", () => ({ addTaskDependencyAction: vi.fn() }));
 
 import { DagView } from "../dag-view";
+import { getProjectDependenciesAction } from "../actions";
 
 async function renderAs(level: "viewer" | "editor") {
   render(
@@ -49,5 +50,17 @@ describe("DagView — viewer mode", () => {
     const props = await renderAs("editor");
     expect(props.nodesConnectable).toBe(true);
     expect(typeof props.onConnect).toBe("function");
+  });
+
+  it("draws the links between the project's tasks and skips a hidden one", async () => {
+    const node = (uuid: string) => ({ uuid, title: uuid, status: "open", priority: "medium", proposalUuid: null });
+    vi.mocked(getProjectDependenciesAction).mockResolvedValue({
+      nodes: [node("t1"), node("t2")], edges: [{ from: "t1", hidden: true }, { from: "t1", to: "t2" }],
+    });
+    flowProps.setEdges.mockClear();
+    await renderAs("viewer");
+    await waitFor(() => expect(flowProps.setEdges).toHaveBeenCalled());
+    expect(flowProps.setEdges.mock.lastCall![0]).toMatchObject([{ source: "t2", target: "t1" }]);
+    expect(flowProps.setEdges.mock.lastCall![0]).toHaveLength(1);
   });
 });

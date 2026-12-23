@@ -39,6 +39,7 @@ describe("getTasksForIdeaAction", () => {
     });
     expect(mocks.listTasks).toHaveBeenCalledWith({
       companyUuid: "c", projectUuid: "p", ideaUuid: "idea-1", skip: 0, take: 100,
+      viewer: { type: "user", companyUuid: "c", actorUuid: "u" },
     });
     expect(mocks.projectAccess).toHaveBeenCalledWith(expect.anything(), "p", "viewer");
   });
