@@ -60,9 +60,16 @@ export async function openPencil(page, { url, email, passwordFile }) {
   const api = origin + "/api" + pathname;
   const request = page.context().request;
   const headers = { Origin: origin };
-  const login = await request.post(origin + "/api/auth/sign-in/email", {
+  const signIn = () => request.post(origin + "/api/auth/sign-in/email", {
     headers, data: { email, password: readPassword(passwordFile) }, maxRedirects: 0, timeout: 15000,
   });
+  let login = await signIn();
+  // OpenPencil allows three sign-ins per ten seconds, shared by everyone behind one proxy.
+  if (login.status() === 429) {
+    await new Promise(resolve => setTimeout(resolve, 10000));
+    login = await signIn();
+  }
+  if (login.status() === 429) throw new TabError("OpenPencil is limiting sign-ins. Wait a minute, then run start again.");
   if (!login.ok() || !(await login.json()).user) throw new TabError("OpenPencil sign-in failed. Check the account and password file.");
   await login.dispose();
 
@@ -267,7 +274,7 @@ export async function verifySave(session, expect, limit = 88000) {
       if (!reason && await session.current() === initial) return "Verified saved revision " + initial + ".";
       reason ||= "revision changed during verification";
     }
-    let nextPress = 0, checked, firstChange;
+    let nextPress = 0, checked, firstChange, changedAt;
     while (!signal.aborted) {
       const revision = await session.current();
       signal.throwIfAborted();
@@ -275,8 +282,14 @@ export async function verifySave(session, expect, limit = 88000) {
       // baseRevisionId at upload creation AND commit. The first revision
       // change could be from before our call. Its successor necessarily
       // started afterwards, even if another editor made both uploads.
-      if (revision && revision !== initial) firstChange ??= revision;
-      const fresh = committed.has(revision) || (firstChange && revision !== firstChange && revision !== initial);
+      if (revision && revision !== initial && !firstChange) {
+        firstChange = revision;
+        changedAt = Date.now();
+      }
+      // One tab saves for the whole room, and may upload only once. When it isn't this one and
+      // nothing newer follows, accept that upload as we would an unchanged file: clean and matching.
+      const fresh = committed.has(revision) || (firstChange && revision !== initial &&
+        (revision !== firstChange || (Date.now() - changedAt >= 5000 && !(await session.dirty()))));
       if (revision && revision !== checked && fresh) {
         const snapshot = await session.snapshot(revision);
         signal.throwIfAborted();

@@ -8,8 +8,22 @@ export async function layers(source) {
     graph = store.graph;
     for (const page of graph.getPages()) await store.loadPageNodes(page.id);
   }
-  return [...graph.getAllNodes()].map(n => {
-    const { id, type, name, parentId, childIds } = n;
+  const nodes = new Map([...graph.getAllNodes()].map(n => [n.id, n]));
+  // Saving variables adds a hidden page, which the live editor doesn't have.
+  const hidden = id => {
+    const node = nodes.get(id);
+    return !!node && (!!node.internalOnly || hidden(node.parentId));
+  };
+  // A .fig file keeps no IDs for the layers inside an instance, so name them by position.
+  const stable = id => {
+    const parent = nodes.get(nodes.get(id)?.parentId);
+    if (!parent) return id;
+    const base = stable(parent.id);
+    return parent.type === "INSTANCE" || base !== parent.id ? base + "/" + parent.childIds.indexOf(id) : id;
+  };
+  return [...nodes.values()].filter(n => !hidden(n.id)).map(n => {
+    const { type, name } = n;
+    const id = stable(n.id), parentId = n.parentId && stable(n.parentId), childIds = n.childIds?.filter(child => !hidden(child)).map(stable);
     // The document root is synthetic, but its child order is persisted.
     if (id === graph.rootId) return { id, childIds };
     // Pages are unbounded. The editor reports 0×0 and .fig supplies 100×100.

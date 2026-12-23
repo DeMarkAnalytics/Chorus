@@ -65,12 +65,31 @@ describe("design tab credentials", () => {
       const request = { post: async (address, options) => {
         expect(options.data.password === secret).toBe(true);
         expect(options.maxRedirects).toBe(0);
-        return { ok: () => false, json: async () => ({ message: secret }) };
+        return { ok: () => false, status: () => 401, json: async () => ({ message: secret }) };
       } };
       await expect(openPencil({ context: () => ({ request }) }, { url, passwordFile: file }))
         .rejects.toThrow(/^OpenPencil sign-in failed\. Check the account and password file\.$/);
       expect(output.every(spy => spy.mock.calls.length === 0)).toBe(true);
     } finally { output.forEach(spy => spy.mockRestore()); }
+  });
+  it("waits out the shared sign-in limit once instead of blaming the password", async () => {
+    vi.useFakeTimers();
+    const file = join(temp(), "password");
+    writeFileSync(file, "right", { mode: 0o600 });
+    const reply = status => ({ ok: () => status === 200, status: () => status, json: async () => ({ user: null }) });
+    const signIn = async (...statuses) => {
+      const post = vi.fn();
+      for (const status of statuses) post.mockResolvedValueOnce(reply(status));
+      const result = openPencil({ context: () => ({ request: { post } }) }, { url, passwordFile: file }).catch(error => error);
+      await vi.advanceTimersByTimeAsync(10000);
+      return { post, message: (await result).message };
+    };
+    const limited = await signIn(429, 429);
+    expect(limited.post).toHaveBeenCalledTimes(2);
+    expect(limited.message).toMatch(/limiting sign-ins/);
+    // The second answer decides, so a wrong password is still reported as one.
+    expect((await signIn(429, 401)).message).toMatch(/sign-in failed/);
+    expect((await signIn(401)).post).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -177,6 +196,20 @@ describe("download proof", () => {
     expect(session.download.mock.calls.map(([id]) => id)).toEqual(["before", "good"]);
   });
 
+  it("accepts the only upload when another tab saves for the room", async () => {
+    vi.useFakeTimers();
+    const run = async (saved) => {
+      const { session, upload } = fixture();
+      session.press.mockImplementation(() => upload("peer", false));
+      session.download.mockImplementation(async id => id === "before" ? [stale] : saved);
+      const saving = verifySave(session, frame.id, 8000).catch(error => error.message);
+      await vi.advanceTimersByTimeAsync(8500);
+      return saving;
+    };
+    expect(await run([frame])).toBe("Verified saved revision peer.");
+    expect(await run([stale])).toBe("Save timed out: name of layer 3:5.");
+  });
+
   it("ignores synthetic page geometry and retains actual paint changes", async () => {
     const project = node => layers({ getAllNodes: () => [node] });
     const page = { ...frame, type: "CANVAS", width: 0, height: 0 };
@@ -206,6 +239,31 @@ describe("download proof", () => {
     expect(difference(live, await saved({}, { showShadowBehindNode: false }))).toMatch(/effects/);
   });
 
+  it("matches layers inside an instance by position, since the file gives them new IDs", async () => {
+    const project = (ids, text = "Continue") => layers({ getAllNodes: () => [
+      { ...frame, id: "1:1", type: "INSTANCE", childIds: [ids[0], ids[1]] },
+      { ...frame, id: ids[0], parentId: "1:1", childIds: [ids[2]] },
+      { ...frame, id: ids[1], parentId: "1:1", childIds: [], name: "Icon" },
+      { ...frame, id: ids[2], parentId: ids[0], childIds: [], text },
+    ] });
+    const live = await project(["1:2", "1:3", "1:4"]);
+    expect(live[0].id).toBe("1:1");
+    expect(difference(live, await project(["0:3", "0:4", "0:5"]))).toBeNull();
+    expect(difference(live, await project(["0:3", "0:4", "0:5"], "Pay"))).toBe("text of layer 1:1/0/0");
+    const renamed = await layers({ getAllNodes: () => [{ ...frame, id: "1:1", childIds: ["1:2"] }, { ...frame, id: "1:2", parentId: "1:1" }] });
+    expect(renamed[1].id).toBe("1:2");
+  });
+  it("ignores the hidden page that a file stores its variables on", async () => {
+    const project = pages => layers({ rootId: "0:0", getAllNodes: () => [
+      { id: "0:0", childIds: pages.map(page => page.id) }, ...pages,
+      ...pages.map(page => ({ ...frame, id: page.id + "1", parentId: page.id, childIds: [] })),
+    ] });
+    const shown = { id: "0:1", type: "CANVAS", name: "Page 1", parentId: "0:0", childIds: ["0:11"] };
+    const hidden = { id: "0:2", type: "CANVAS", name: "Internal Only Canvas", parentId: "0:0", childIds: ["0:21"] };
+    const live = await project([shown]);
+    expect(difference(live, await project([shown, { ...hidden, internalOnly: true }]))).toBeNull();
+    expect(difference(live, await project([shown, hidden]))).toBe("childIds of layer 0:0");
+  });
   it("tolerates the float32 origin of a rotated rectangle, but rejects a move", () => {
     const rect = { ...frame, rotation: 30, x: 1, y: 3, width: 50, height: 50 };
     expect(difference([rect], [{ ...rect, x: 1.000000063573637 }])).toBeNull();
@@ -299,6 +357,17 @@ describe("download proof", () => {
 });
 
 describe("detached host", () => {
+  const email = "agent@example.test";
+  function connection() {
+    const socket = join(temp(), "host.sock");
+    const send = action => new Promise((resolve, reject) => {
+      const client = createConnection(socket);
+      client.on("error", reject);
+      client.on("data", data => resolve(JSON.parse(data)));
+      client.write(JSON.stringify({ email, ...action }) + "\n");
+    });
+    return { socket, send };
+  }
   it("expires two hours after the last renewal", () => {
     vi.useFakeTimers();
     const close = vi.fn(), lifetime = lease(close);
@@ -310,13 +379,7 @@ describe("detached host", () => {
     expect(close).toHaveBeenCalledOnce();
   });
   it("reuses the same document, refuses another account, serializes saves and stops", async () => {
-    const socket = join(temp(), "host.sock"), email = "agent@example.test";
-    const send = action => new Promise((resolve, reject) => {
-      const client = createConnection(socket);
-      client.on("error", reject);
-      client.on("data", data => resolve(JSON.parse(data)));
-      client.write(JSON.stringify({ email, ...action }) + "\n");
-    });
+    const { socket, send } = connection();
     const close = vi.fn(async () => {});
     let finish;
     const open = vi.fn(async () => ({
@@ -334,6 +397,14 @@ describe("detached host", () => {
       expect((await first).ok).toBe(true);
       expect((await send({ action: "stop" })).ok).toBe(true);
       expect(close).toHaveBeenCalledOnce();
+    } finally { await instance.close(); }
+  });
+  it("says how to recover while the editor is offline but still signed in", async () => {
+    const close = vi.fn(), { socket, send } = connection();
+    const instance = await host({ socket, email }, async () => ({ ready: async () => false, expired: async () => false, close }));
+    try {
+      expect(await send({ action: "start" })).toMatchObject({ ok: false, message: expect.stringContaining("run stop, then start") });
+      expect(close).not.toHaveBeenCalled();
     } finally { await instance.close(); }
   });
 });

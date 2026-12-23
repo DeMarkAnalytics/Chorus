@@ -56,7 +56,7 @@ export async function host(options, open = openTab, duration) {
         await close();
         return { expired: true };
       }
-      throw new TabError("Editor disconnected or session expired. Run start again.");
+      throw new TabError("Editor disconnected or session expired. Run start again. If that keeps failing, run stop, then start.");
     }
     if (action !== "save" || saving) throw new TabError("Save already in progress.");
     saving = true;
