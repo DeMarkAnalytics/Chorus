@@ -15,7 +15,7 @@ import { canActorAccessProject, type ProjectAccessClient } from "@/services/proj
 import { batchCommentCounts } from "@/services/comment.service";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
-import { resolveLinkVisibility } from "@/services/task-link-access.service";
+import { visibleLinkProjects } from "@/services/task-link-access.service";
 import { HIDDEN_TASK_LINK, type HiddenTaskLink } from "@/lib/task-links";
 import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
@@ -389,23 +389,22 @@ type RawTaskLinks = {
   dependedBy?: Array<{ task: RawLinkedTask }>;
 };
 
-// Formats both directions of a task's links. A null viewer sees only links inside the task's own project.
+// Formats both directions of each task's links. A null viewer sees only links inside the tasks' own projects.
 async function linkFormatter(viewer: AuthContext | null, tasks: RawTaskLinks[]) {
-  const linked = (task: RawTaskLinks) => ({
-    dependsOn: (task.dependsOn ?? []).map((d) => d.dependsOn),
-    dependedBy: (task.dependedBy ?? []).map((d) => d.task),
+  const dependsOn = (task: RawTaskLinks) => (task.dependsOn ?? []).map((d) => d.dependsOn);
+  const dependedBy = (task: RawTaskLinks) => (task.dependedBy ?? []).map((d) => d.task);
+  const visible = await visibleLinkProjects(
+    viewer,
+    tasks.map((task) => task.projectUuid),
+    tasks.flatMap((task) => [...dependsOn(task), ...dependedBy(task)]).map((link) => link.projectUuid),
+  );
+  const format = (link: RawLinkedTask): TaskLink => visible.has(link.projectUuid)
+    ? { uuid: link.uuid, title: link.title, status: link.status }
+    : HIDDEN_TASK_LINK;
+  return (task: RawTaskLinks): { dependsOn: TaskLink[]; dependedBy: TaskLink[] } => ({
+    dependsOn: dependsOn(task).map(format),
+    dependedBy: dependedBy(task).map(format),
   });
-  const canSee = await resolveLinkVisibility(viewer, tasks.flatMap((task) => {
-    const { dependsOn, dependedBy } = linked(task);
-    return [...dependsOn, ...dependedBy].map((link) => ({ ownProjectUuid: task.projectUuid, linkedProjectUuid: link.projectUuid }));
-  }));
-  return (task: RawTaskLinks): { dependsOn: TaskLink[]; dependedBy: TaskLink[] } => {
-    const format = (link: RawLinkedTask): TaskLink => canSee(task.projectUuid, link.projectUuid)
-      ? { uuid: link.uuid, title: link.title, status: link.status }
-      : HIDDEN_TASK_LINK;
-    const { dependsOn, dependedBy } = linked(task);
-    return { dependsOn: dependsOn.map(format), dependedBy: dependedBy.map(format) };
-  };
 }
 
 // Format a single Task into API response format
@@ -1879,11 +1878,12 @@ export interface BlockerInfo {
 }
 
 // Check if all dependencies of a task are resolved (done or closed)
-// A blocker the viewer cannot access still blocks, without its details.
+// A blocker the viewer cannot access still blocks, without its details. "record" keeps every detail:
+// only for a stored activity, which hideStoredBlockers filters on read.
 export async function checkDependenciesResolved(
   companyUuid: string,
   taskUuid: string,
-  viewer: AuthContext,
+  viewer: AuthContext | "record",
 ): Promise<{ resolved: boolean; blockers: (BlockerInfo | HiddenTaskLink)[] }> {
   const dependent = await prisma.task.findFirst({
     where: { uuid: taskUuid, companyUuid },
@@ -1920,10 +1920,11 @@ export async function checkDependenciesResolved(
     return { resolved: true, blockers: [] };
   }
 
-  const canSee = await resolveLinkVisibility(viewer, unresolvedDeps.map((d) => ({
-    ownProjectUuid: dependent.projectUuid, linkedProjectUuid: d.dependsOn.projectUuid,
-  })));
-  const visibleDeps = unresolvedDeps.filter((d) => canSee(dependent.projectUuid, d.dependsOn.projectUuid));
+  const linkedProjects = unresolvedDeps.map((d) => d.dependsOn.projectUuid);
+  const visible = viewer === "record"
+    ? new Set(linkedProjects)
+    : await visibleLinkProjects(viewer, [dependent.projectUuid], linkedProjects);
+  const visibleDeps = unresolvedDeps.filter((d) => visible.has(d.dependsOn.projectUuid));
 
   // Get assignee names and session checkins for the unresolved deps the viewer can see
   const unresolvedUuids = visibleDeps.map((d) => d.dependsOn.uuid);
@@ -1956,7 +1957,7 @@ export async function checkDependenciesResolved(
 
   const blockers = unresolvedDeps.map((d): BlockerInfo | HiddenTaskLink => {
     const task = d.dependsOn;
-    if (!canSee(dependent.projectUuid, task.projectUuid)) return HIDDEN_TASK_LINK;
+    if (!visible.has(task.projectUuid)) return HIDDEN_TASK_LINK;
     let assignee: BlockerInfo["assignee"] = null;
     if (task.assigneeType && task.assigneeUuid) {
       const identity = actorNames.get(`${task.assigneeType}:${task.assigneeUuid}`);
@@ -1998,9 +1999,7 @@ export async function getProjectTaskDependencies(
       select: { taskUuid: true, dependsOnUuid: true, dependsOn: { select: { projectUuid: true } } },
     }),
   ]);
-  const canSee = await resolveLinkVisibility(viewer, dependencies.map((d) => ({
-    ownProjectUuid: projectUuid, linkedProjectUuid: d.dependsOn.projectUuid,
-  })));
+  const visible = await visibleLinkProjects(viewer, [projectUuid], dependencies.map((d) => d.dependsOn.projectUuid));
 
   return {
     nodes: tasks.map((t) => ({
@@ -2010,7 +2009,7 @@ export async function getProjectTaskDependencies(
       priority: t.priority,
       proposalUuid: t.proposalUuid ?? null,
     })),
-    edges: dependencies.map((d): TaskGraphEdge => canSee(projectUuid, d.dependsOn.projectUuid)
+    edges: dependencies.map((d): TaskGraphEdge => visible.has(d.dependsOn.projectUuid)
       ? { from: d.taskUuid, to: d.dependsOnUuid }
       : { from: d.taskUuid, ...HIDDEN_TASK_LINK }),
   };

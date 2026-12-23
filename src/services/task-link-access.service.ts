@@ -1,29 +1,25 @@
 // Decides which linked tasks a viewer may see. Everything that returns a task's dependencies or blockers goes through here.
 
 import { prisma } from "@/lib/prisma";
-import { HIDDEN_TASK_LINK, type HiddenTaskLink } from "@/lib/task-links";
+import { HIDDEN_TASK_LINK } from "@/lib/task-links";
 import { filterRowsByProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 
 /**
- * Tells whether a task in `ownProjectUuid` may show a linked task in `linkedProjectUuid`.
- * The caller has already checked access to the task's own project, so only other projects are looked up.
- * Without a viewer, every link to another project is hidden.
+ * The projects whose tasks may be shown as links. The caller has already checked access to `ownProjects`,
+ * so only the others are looked up. Without a viewer, every link to another project is hidden.
  */
-export type LinkVisibility = (ownProjectUuid: string | undefined, linkedProjectUuid: string) => boolean;
-
-export async function resolveLinkVisibility(
+export async function visibleLinkProjects(
   viewer: AuthContext | null,
-  links: Iterable<{ ownProjectUuid: string | undefined; linkedProjectUuid: string }>,
-): Promise<LinkVisibility> {
-  const others = new Set<string>();
-  for (const { ownProjectUuid, linkedProjectUuid } of links) {
-    if (linkedProjectUuid !== ownProjectUuid) others.add(linkedProjectUuid);
+  ownProjects: Iterable<string | undefined>,
+  linkedProjects: Iterable<string>,
+): Promise<Set<string | undefined>> {
+  const visible = new Set(ownProjects);
+  const others = [...new Set(linkedProjects)].filter((projectUuid) => !visible.has(projectUuid));
+  if (viewer) {
+    for (const projectUuid of await filterRowsByProjectAccess(viewer, others, (other) => other)) visible.add(projectUuid);
   }
-  const visible = new Set(viewer && others.size > 0
-    ? await filterRowsByProjectAccess(viewer, [...others], (projectUuid) => projectUuid)
-    : []);
-  return (own, linked) => linked === own || visible.has(linked);
+  return visible;
 }
 
 type StoredValue = { blockers?: unknown };
@@ -51,6 +47,7 @@ function blockerUuid(blocker: unknown): string | null {
  */
 export async function hideStoredBlockers<T extends { action: string; value: unknown }>(
   viewer: AuthContext,
+  ownProjects: string[],
   activities: T[],
 ): Promise<T[]> {
   const stored = new Map<T, { value: StoredValue; blockers: unknown[] }>();
@@ -70,12 +67,13 @@ export async function hideStoredBlockers<T extends { action: string; value: unkn
         select: { uuid: true, projectUuid: true },
       })
     : [];
-  const visible = new Set((await filterRowsByProjectAccess(viewer, tasks, (task) => task.projectUuid)).map((task) => task.uuid));
+  const projects = await visibleLinkProjects(viewer, ownProjects, tasks.map((task) => task.projectUuid));
+  const visible = new Set(tasks.filter((task) => projects.has(task.projectUuid)).map((task) => task.uuid));
 
   return activities.map((activity) => {
     const entry = stored.get(activity);
     if (!entry) return activity;
-    const blockers = entry.blockers.map((blocker): unknown | HiddenTaskLink => {
+    const blockers = entry.blockers.map((blocker) => {
       const uuid = blockerUuid(blocker);
       return uuid && visible.has(uuid) ? blocker : HIDDEN_TASK_LINK;
     });

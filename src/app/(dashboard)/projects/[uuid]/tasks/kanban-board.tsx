@@ -35,7 +35,7 @@ import { getBoardWorkerCountsAction } from "./session-actions";
 import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BlockerInfo, BoardScope, BoardTasks, TaskDependencyInfo, TaskLink, TaskResponse } from "@/services/task.service";
-import { isHiddenTaskLink, visibleTaskLinks, type HiddenTaskLink } from "@/lib/task-links";
+import { isHiddenTaskLink, unresolvedTaskLinks, type HiddenTaskLink } from "@/lib/task-links";
 import { HiddenTaskLine } from "./hidden-task-line";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
@@ -121,9 +121,7 @@ const columnConfigs = [
 
 // A hidden link has no status, so it never marks the card. Moving the task still reports it.
 function getUnresolvedDeps(task: Task): TaskDependencyInfo[] {
-  return visibleTaskLinks(task.dependsOn ?? []).filter(
-    (dep) => dep.status !== "done" && dep.status !== "closed"
-  );
+  return unresolvedTaskLinks(task.dependsOn ?? []);
 }
 
 export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", refreshOnMount = false, onBoardLoaded, selectedListTask, currentUserUuid, selectedTaskUuid, onTaskSelect, onPanelClose, selectedTab, onTabChange, scope = null, openQuestionTasks }: KanbanBoardProps) {
@@ -356,7 +354,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         if (!canShowMoveDialog) return;
         // Show force move dialog
         setForceDialogTask(task);
-        setForceDialogBlockers(result2.blockers as (BlockerInfo | HiddenTaskLink)[]);
+        setForceDialogBlockers(result2.blockers);
         setForceDialogOpen(true);
         return;
       }
@@ -680,9 +678,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
           </p>
           <div className="space-y-2">
             {forceDialogBlockers.map((blocker, index) => isHiddenTaskLink(blocker) ? (
-              <div key={`hidden-${index}`} className="rounded-lg border border-border bg-card p-3">
-                <HiddenTaskLine />
-              </div>
+              <HiddenTaskLine key={`hidden-${index}`} className="border border-border bg-card" />
             ) : (
               <div
                 key={blocker.uuid}

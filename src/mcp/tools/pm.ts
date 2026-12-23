@@ -12,7 +12,7 @@ import * as proposalService from "@/services/proposal.service";
 import { TASK_DRAFT_KINDS } from "@/types/task-draft";
 import * as documentService from "@/services/document.service";
 import * as taskService from "@/services/task.service";
-import { visibleTaskLinks } from "@/lib/task-links";
+import { unresolvedTaskLinks } from "@/lib/task-links";
 import * as referenceArtifactService from "@/services/reference-artifact.service";
 import {
   REFERENCE_TYPES,
@@ -863,18 +863,14 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         // Build blocking hints
         const hints: string[] = [];
         if (fullTask?.dependsOn?.length) {
-          const unresolved = visibleTaskLinks(fullTask.dependsOn).filter(
-            (d) => d.status !== "done" && d.status !== "closed"
-          );
+          const unresolved = unresolvedTaskLinks(fullTask.dependsOn);
           if (unresolved.length > 0) {
             const names = unresolved.map((d) => `"${d.title}" (${d.status})`).join(", ");
             hints.push(`⚠ BLOCKED: This task depends on unfinished tasks: ${names}. They must be verified to done by an admin or human before work can proceed.`);
           }
         }
         if (fullTask?.dependedBy?.length) {
-          const waiting = visibleTaskLinks(fullTask.dependedBy).filter(
-            (d) => d.status !== "done" && d.status !== "closed"
-          );
+          const waiting = unresolvedTaskLinks(fullTask.dependedBy);
           if (waiting.length > 0) {
             const names = waiting.map((d) => `"${d.title}"`).join(", ");
             hints.push(`IMPORTANT: Downstream tasks are waiting on this one: ${names}. After completion, an admin or human must verify this task to done to unblock them.`);

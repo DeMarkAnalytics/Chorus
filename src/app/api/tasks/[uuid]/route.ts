@@ -149,10 +149,11 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
 
       // Dependency check when moving to in_progress
       if (body.status === "in_progress") {
-        const depResult = await checkDependenciesResolved(auth.companyUuid, task.uuid, auth);
+        // force is only accepted from user or super_admin
+        const force = body.force && (auth.type === "user" || auth.type === "super_admin");
+        const depResult = await checkDependenciesResolved(auth.companyUuid, task.uuid, force ? "record" : auth);
         if (!depResult.resolved) {
-          // force is only accepted from user or super_admin
-          if (body.force && (auth.type === "user" || auth.type === "super_admin")) {
+          if (force) {
             forcedPast = depResult.blockers;
           } else {
             return NextResponse.json(

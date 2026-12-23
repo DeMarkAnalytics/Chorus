@@ -607,7 +607,7 @@ export async function getGroupDashboard(
   });
 
   // Recent activity across all projects in the group
-  const recentActivity = await hideStoredBlockers(actor, await prisma.activity.findMany({
+  const recentActivity = await hideStoredBlockers(actor, projectUuids, await prisma.activity.findMany({
     where: { projectUuid: { in: projectUuids }, companyUuid },
     orderBy: { createdAt: "desc" },
     take: 20,

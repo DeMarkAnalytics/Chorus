@@ -89,7 +89,7 @@ export async function listActivities({
     prisma.activity.count({ where }),
   ]);
 
-  return { activities: await hideStoredBlockers(viewer, activities), total };
+  return { activities: await hideStoredBlockers(viewer, [projectUuid], activities), total };
 }
 
 // List activities query (with actor name resolution)
