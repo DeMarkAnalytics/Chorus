@@ -371,6 +371,28 @@ test("names why the OpenPencil server could not be read, without the token", asy
   assert.doesNotMatch(JSON.stringify([refused, unreachable, corrupt, elsewhere]), new RegExp(token));
 });
 
+test("reports a redirect as its own failure and does not follow it", async t => {
+  const followed = [];
+  const elsewhere = createServer((req, res) => { followed.push(req.url); res.end("{}"); });
+  await new Promise(resolve => elsewhere.listen(0, "127.0.0.1", resolve));
+  const redirecting = createServer((req, res) => {
+    res.writeHead(302, { location: `http://127.0.0.1:${elsewhere.address().port}/login` });
+    res.end(`sign in ${req.headers.authorization}`);
+  });
+  await new Promise(resolve => redirecting.listen(0, "127.0.0.1", resolve));
+  t.after(() => Promise.all([elsewhere, redirecting].map(server => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }))));
+  const address = `http://127.0.0.1:${redirecting.address().port}`;
+  const redirect = { ok: false, code: "redirect", message: "OpenPencil could not render the saved document" };
+
+  // The OpenPencil server answers the API request with a redirect, as a sign-in proxy does.
+  const api = failureOf(await render({ baseUrl: address, token, documentId, want: "assets" }).catch(error => error));
+  assert.deepEqual(api, redirect);
+  // The storage host answers the download with one.
+  const { input } = await fixture(t, { storageUrl: `${address}/revision` });
+  assert.deepEqual(failureOf(await render({ ...input, want: "assets" }).catch(error => error)), redirect);
+  assert.deepEqual(followed, []);
+});
+
 test("reports an untrusted certificate as its own failure", async t => {
   const certificate = { ok: false, code: "certificate", message: "Chorus does not trust the OpenPencil server's certificate" };
   const request = { baseUrl: "https://127.0.0.1:1", token, documentId, want: "assets" };

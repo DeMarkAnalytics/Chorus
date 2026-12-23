@@ -50,14 +50,21 @@ async function stage(name, run) {
 // Only a request that got no response is a network failure. An untrusted certificate is its own kind, and
 // the caller names it: OpenPencil chooses the storage address, so a storage host's certificate is told apart
 // in the log only and never in what the person is shown.
+// A redirect is an answer, and it is never followed, so the token and the request stay at the address asked.
 async function send(input, init, untrustedCode) {
+  let response;
   try {
-    return await fetch(input, init);
+    response = await fetch(input, { ...init, redirect: "manual" });
   } catch (error) {
     const untrusted = [...causes(error)].some(cause => typeof cause.code === "string" && certificateCode.test(cause.code));
     if (error instanceof Object) failedStage.set(error, untrusted ? untrustedCode : "network");
     throw error;
   }
+  if (response.type !== "opaqueredirect" && (response.status < 300 || response.status > 399)) return response;
+  await response.body?.cancel();
+  const redirected = new Error("OpenPencil answered with a redirect");
+  failedStage.set(redirected, "redirect");
+  throw redirected;
 }
 
 export function failureOf(error) {
@@ -109,7 +116,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
       if (url.origin !== apiUrl.origin || !url.pathname.startsWith(apiUrl.pathname + "/")) {
         throw new Error("Unexpected OpenPencil API address");
       }
-      const response = await send(input, { ...init, credentials: "omit", redirect: "error" }, "certificate");
+      const response = await send(input, { ...init, credentials: "omit" }, "certificate");
       return limitBody(response, CLOUD_API_MAX_BODY_BYTES);
     },
   });
@@ -152,7 +159,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
   try {
     bytes = await stage("storage", () => downloadCloudDocument(download, async (input, init) => {
       // The pinned Cloud storage driver signs GETs in the URL and supplies no request headers.
-      const response = await send(input, { signal: init.signal, credentials: "omit", redirect: "error" }, "storage_certificate");
+      const response = await send(input, { signal: init.signal, credentials: "omit" }, "storage_certificate");
       if (!response.ok) {
         await response.body?.cancel();
         return response;

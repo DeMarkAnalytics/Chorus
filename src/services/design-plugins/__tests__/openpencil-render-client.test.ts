@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,17 @@ vi.mock("@/lib/logger", () => {
   const record = (level: string) => (...args: unknown[]) => { logged.push([level, args]); };
   const log = { info: record("info"), warn: record("warn"), error: record("error"), debug: record("debug"), child: () => log };
   return { default: log };
+});
+// When set, the next renderer process is started by this and not by Node.
+const nextSpawn = vi.hoisted(() => ({ value: undefined as (() => unknown) | undefined }));
+vi.mock("node:child_process", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  const spawn = (...args: unknown[]) => {
+    const start = nextSpawn.value;
+    nextSpawn.value = undefined;
+    return start ? start() : (actual.spawn as (...args: unknown[]) => unknown)(...args);
+  };
+  return { ...actual, default: { ...actual, spawn }, spawn };
 });
 vi.mock("node:fs/promises", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
@@ -45,6 +57,7 @@ async function renderer(source: string) {
 beforeEach(async () => {
   logged.length = 0;
   fakeResidentKiB.value = 0;
+  nextSpawn.value = undefined;
   temp = await mkdtemp(join(tmpdir(), "openpencil-client-test-"));
   script = join(temp, "renderer.mjs");
   vi.stubEnv("OPENPENCIL_RENDER_PATH", script);
@@ -141,6 +154,23 @@ describe("OpenPencil renderer process", () => {
     expect(logged).toEqual([warned({ reason: "spawn_failed" })]);
   });
 
+  // Node reports a missing program on the child. It throws when it is out of memory, and returns a child
+  // without pipes when it is out of file descriptors.
+  it.each([
+    ["Node throws", () => { throw Object.assign(new Error(token), { code: "ENOMEM" }); }],
+    ["Node gives no pipes", () => Object.assign(new EventEmitter(), { stdin: null, stdout: null, kill: () => false })],
+  ])("logs a renderer process that could not be started when %s", async (_, start) => {
+    await renderer("stdout.write(input.token);");
+    nextSpawn.value = start;
+    await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
+      code: "upstream", message: "The OpenPencil renderer failed",
+    });
+    expect(logged).toEqual([warned({ reason: "spawn_failed" })]);
+    // The next render starts normally, so the failed one gave its place back.
+    await renderer('stdout.write(JSON.stringify({ ok: true, assets: [] }));');
+    await expect(renderAssets(doc, new AbortController().signal)).resolves.toEqual([]);
+  });
+
   it.runIf(process.platform === "linux")("stops a renderer over the memory limit and logs that reason", async () => {
     fakeResidentKiB.value = 1537 * 1024;
     await renderer(`console.error(input.token); ${stayAlive}`);
@@ -154,6 +184,7 @@ describe("OpenPencil renderer process", () => {
     [{ code: "network" }, "OpenPencil could not render the saved document", "warn", { reason: "network" }],
     // OpenPencil chooses the storage host, so its certificate is named in the log only.
     [{ code: "storage_certificate" }, "OpenPencil could not render the saved document", "warn", { reason: "storage_certificate" }],
+    [{ code: "redirect" }, "OpenPencil could not render the saved document", "warn", { reason: "redirect" }],
     // A status that is not an HTTP status is dropped, so text from the renderer never reaches the log.
     [{ code: "unknown", status: token }, "OpenPencil could not render the saved document", "warn", { reason: "unknown" }],
     [{ code: "image_unavailable" }, "OpenPencil could not draw an image of this design", "warn", { reason: "image_unavailable" }],
