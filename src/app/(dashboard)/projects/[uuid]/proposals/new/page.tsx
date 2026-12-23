@@ -32,6 +32,7 @@ export default async function NewProposalPage({ params, searchParams }: PageProp
     actorUuid: auth.actorUuid,
     actorType: auth.type,
     ownerUuid: auth.ownerUuid,
+    viewer: auth,
   });
 
   // All ideas with resolved elaboration are available (ideas can be reused across proposals)

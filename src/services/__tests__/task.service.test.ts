@@ -55,9 +55,10 @@ const mockPrisma = vi.hoisted(() => {
     // missing instance resolves to null and the claim is rejected.
     agentInstance: {
       findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
     },
     user: { findFirst: vi.fn() },
-    agent: { findFirst: vi.fn() },
+    agent: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
     $queryRaw: vi.fn().mockResolvedValue([]),
     activity: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn() },
     proposal: { findFirst: vi.fn() },
@@ -82,7 +83,6 @@ const mockUuidResolver = vi.hoisted(() => ({
   // add-agent-instance-addressing: the batch path now also resolves the (host, cwd)
   // place of any agent_instance assignee. Default to an empty map (no instance pins
   // in these fixtures).
-  batchGetAssigneeInstanceInfo: vi.fn().mockResolvedValue(new Map()),
   batchResolveAssignmentActors: vi.fn().mockImplementation(
     async (_companyUuid: string, assignments: Array<{ assignedByUuid: string | null }>) =>
       assignments.map(() => null),

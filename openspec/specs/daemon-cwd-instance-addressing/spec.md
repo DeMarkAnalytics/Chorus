@@ -174,6 +174,27 @@ A folder in a mention (the `?cwd=…&host=…` suffix) SHALL be used only when t
 - **WHEN** one mentions the other with a folder
 - **THEN** the mentioned agent MUST start in that folder
 
+### Requirement: Where assigned work runs SHALL be shown only to callers who may manage the agent
+
+Every answer that returns a task's or an idea's assignee, or a stored activity value, SHALL include the instance id, host and folder of an agent only for a caller who may see that agent's connections: a user who may manage it, the agent itself, or an agent with the same owner. This SHALL hold for server actions, REST routes and MCP tools, and also for the assignees of blockers (live and stored) and for the blocked assignees of an idea move.
+
+Any other caller SHALL get a pinned assignee as a plain assignment to its agent (`type: "agent"` with the agent's uuid), with the same name, avatar, time and assigner, and SHALL still be able to reassign the work when their project role allows it. In an activity value, the run target SHALL be left out: `instanceUuid`, `resolvedCwd*`, `resolvedRuntimeCwd` and `temporary*`; an `assigneeType` of `agent_instance` SHALL become `agent`. A stored run target that names several agents SHALL be shown only to a caller who may see all of them, and one that names no known agent SHALL be shown to nobody.
+
+The filter SHALL run when the data is read, and stored rows SHALL NOT change. A list SHALL check access once, not once per row. When the caller is not known, the plain form SHALL be returned. Folder text that an author typed into a comment, a task or an idea is not covered.
+
+#### Scenario: A project member reads work pinned by someone else
+
+- **GIVEN** a task and an idea pinned to an instance of agent G, and a project member who may not manage G
+- **WHEN** the member reads them, their lists or their activity
+- **THEN** the assignee MUST be G as a plain agent, and no instance id, host or folder MUST be returned
+- **AND** the member MUST still be able to reassign the work
+
+#### Scenario: The owner reads the same work
+
+- **GIVEN** the same task and idea
+- **WHEN** G's owner, a workspace admin, G itself or an agent with the same owner reads them
+- **THEN** the instance id, host and folder MUST be returned
+
 ### Requirement: The ad-hoc send flow SHALL let an owner pick an online instance
 
 The immediate ad-hoc "send now" flow SHALL let the owner pick which online `(host, cwd)` instance receives the instruction. The picker SHALL list ONLY online instances — an offline instance is never a live-send target and SHALL NOT be shown — preserving the existing behavior that an instruction to an offline origin is rejected. The send confirmation SHALL show the resolved instance — including its host when the host is needed to disambiguate — before the instruction is sent.

@@ -19,6 +19,7 @@ import {
   ASSIGNEE_ACCESS_DENIED_MESSAGE,
   type AssigneeLookupClient,
 } from "@/services/task.service";
+import { assigneeForViewer, assigneeWithInstance, loadAssigneeInstances, type AssigneeInstances } from "@/services/assignee-access.service";
 import { canActorAccessProject, type ProjectAccessClient } from "@/services/project-access.service";
 import logger from "@/lib/logger";
 import {
@@ -44,6 +45,7 @@ export interface IdeaListParams {
   actorUuid?: string;      // Current user/agent UUID for assignedToMe filter
   actorType?: string;      // "user" | "agent" for assignedToMe filter
   ownerUuid?: string;      // Agent's owner UUID — matches owner-as-assignee ideas
+  viewer: AuthContext;
 }
 
 export interface IdeaCreateParams {
@@ -105,6 +107,8 @@ export interface IdeaClaimParams {
   // stays blocked. The assignee AGENT is unchanged — only its cwd is fixed.
   // Defaults false → all existing callers behave exactly as before.
   allowElaboratedInstanceRepin?: boolean;
+  /** Who gets the returned idea. Without it, a pinned assignee is returned as a plain agent. */
+  viewer?: AuthContext;
 }
 
 // API response format
@@ -310,9 +314,11 @@ async function formatIdeaResponse(
     updatedAt: Date;
     project?: { uuid: string; name: string };
   },
+  viewer: AuthContext | null,
   identities?: ActorIdentityMap,
+  listInstances?: AssigneeInstances,
 ): Promise<IdeaResponse> {
-  const [assignee, createdBy] = await Promise.all([
+  const [assignee, instances, createdBy] = await Promise.all([
     formatAssigneeComplete(
       idea.assigneeType,
       idea.assigneeUuid,
@@ -322,6 +328,7 @@ async function formatIdeaResponse(
       idea.companyUuid,
       identities,
     ),
+    listInstances ?? loadAssigneeInstances(idea.companyUuid, viewer, [idea]),
     formatCreatedBy(idea.createdByUuid, undefined, idea.companyUuid, identities),
   ]);
 
@@ -334,7 +341,7 @@ async function formatIdeaResponse(
     isContainer: idea.isContainer,
     includesUi: idea.includesUi,
     includesUiSetByType: idea.includesUiSetByType,
-    assignee,
+    assignee: assigneeWithInstance(assignee, instances),
     ...(idea.project && { project: idea.project }),
     ...(idea.elaborationStatus != null && { elaborationStatus: idea.elaborationStatus }),
     ...(idea.elaborationDepth != null && { elaborationDepth: idea.elaborationDepth }),
@@ -357,6 +364,7 @@ export async function listIdeas({
   actorUuid,
   actorType,
   ownerUuid,
+  viewer,
 }: IdeaListParams): Promise<{ ideas: IdeaResponse[]; total: number }> {
   const where: {
     projectUuid: string;
@@ -428,8 +436,11 @@ export async function listIdeas({
     }
     return identities;
   });
-  const identities = await batchResolveActorIdentities(companyUuid, actors);
-  const ideas = await Promise.all(rawIdeas.map(idea => formatIdeaResponse(idea, identities)));
+  const [identities, instances] = await Promise.all([
+    batchResolveActorIdentities(companyUuid, actors),
+    loadAssigneeInstances(companyUuid, viewer, rawIdeas),
+  ]);
+  const ideas = await Promise.all(rawIdeas.map(idea => formatIdeaResponse(idea, viewer, identities, instances)));
   // Carry the stored lineage edge onto every row so the client can build the
   // forest. (formatIdeaResponse omits it; set it from the raw row by index.)
   rawIdeas.forEach((raw, i) => {
@@ -543,7 +554,8 @@ async function getReportCountsForIdeas(
 // no reports is one extra cheap proposal lookup.
 export async function getIdea(
   companyUuid: string,
-  uuid: string
+  uuid: string,
+  viewer: AuthContext,
 ): Promise<IdeaResponse | null> {
   const idea = await prisma.idea.findFirst({
     where: { uuid, companyUuid },
@@ -558,7 +570,7 @@ export async function getIdea(
   });
 
   if (!idea) return null;
-  const response = await formatIdeaResponse(idea);
+  const response = await formatIdeaResponse(idea, viewer);
 
   // Lineage: stored edge + resolved parent + direct children (with derived
   // status) + this idea's transitive descendant set (for the set-parent picker).
@@ -690,7 +702,7 @@ export async function createIdea(params: IdeaCreateParams): Promise<IdeaResponse
 
   eventBus.emitChange({ companyUuid: params.companyUuid, projectUuid: params.projectUuid, entityType: "idea", entityUuid: idea.uuid, action: "created" });
 
-  const response = await formatIdeaResponse(idea);
+  const response = await formatIdeaResponse(idea, null);
   response.parentUuid = idea.parentUuid;
   return response;
 }
@@ -700,7 +712,7 @@ export async function updateIdea(
   uuid: string,
   companyUuid: string,
   { includesUi, ...data }: { title?: string; content?: string | null; status?: string; isContainer?: boolean; includesUi?: boolean | null },
-  // Without `auth`, a folder in a new mention is ignored.
+  // Without `auth`, a folder in a new mention is ignored and a pinned assignee is returned as a plain agent.
   actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext }
 ): Promise<IdeaResponse> {
   // If content is being updated and we have actor context, capture old content for mention diffing
@@ -773,7 +785,7 @@ export async function updateIdea(
     ).catch((err) => logger.error({ err }, "Failed to process idea mentions"));
   }
 
-  return formatIdeaResponse(idea);
+  return formatIdeaResponse(idea, actorContext?.auth ?? null);
 }
 
 // ===== Lineage (single-parent forest — weak read-only relation) =====
@@ -839,7 +851,8 @@ export async function setIdeaParent(
   uuid: string,
   parentUuid: string | null,
   companyUuid: string,
-  actorContext?: { actorType: string; actorUuid: string },
+  // Without `auth`, a pinned assignee is returned as a plain agent.
+  actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext },
 ): Promise<IdeaResponse> {
   const idea = await prisma.idea.findFirst({
     where: { uuid, companyUuid },
@@ -908,7 +921,7 @@ export async function setIdeaParent(
     });
   }
 
-  const response = await formatIdeaResponse(updated);
+  const response = await formatIdeaResponse(updated, actorContext?.auth ?? null);
   response.parentUuid = updated.parentUuid;
   return response;
 }
@@ -925,6 +938,7 @@ export async function claimIdea({
   cwdSource,
   cwdHost,
   runtimeCwd,
+  viewer,
 }: IdeaClaimParams): Promise<IdeaResponse> {
   const existing = await prisma.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
@@ -968,7 +982,7 @@ export async function claimIdea({
 
   eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
 
-  return formatIdeaResponse(idea);
+  return formatIdeaResponse(idea, viewer ?? null);
 }
 
 // Assign Idea (reassign: works regardless of current assignee or lifecycle)
@@ -983,6 +997,7 @@ export async function assignIdea({
   cwdSource,
   cwdHost,
   runtimeCwd,
+  viewer,
 }: IdeaClaimParams): Promise<IdeaResponse> {
   const existing = await prisma.idea.findFirst({
     where: { uuid: ideaUuid, companyUuid },
@@ -1023,7 +1038,7 @@ export async function assignIdea({
 
   eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
 
-  return formatIdeaResponse(idea);
+  return formatIdeaResponse(idea, viewer ?? null);
 }
 
 // Release Idea. Terminal lifecycle and elaboration state are preserved.
@@ -1057,7 +1072,7 @@ export async function releaseIdea(uuid: string): Promise<IdeaResponse> {
 
   eventBus.emitChange({ companyUuid: idea.companyUuid, projectUuid: idea.project!.uuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" });
 
-  return formatIdeaResponse(idea);
+  return formatIdeaResponse(idea, null);
 }
 
 // Process new @mentions in idea content (append-only: only new mentions)
@@ -1192,20 +1207,25 @@ export async function detachIdeaLineageForProjects(
 // each with the moved entities it holds (deduplicated by `type:uuid`, first-seen
 // order). A dangling assignee (deleted user / agent / agent instance) is treated
 // as unassigned and skipped — fix-idea-move-dangling-assignee D1/D2. Agents are
-// judged by their owner's effective access via canActorAccessProject.
+// judged by their owner's effective access via canActorAccessProject. A pinned
+// assignee whose instance the viewer may not see is grouped under its agent.
 export async function collectBlockedAssignees(
   companyUuid: string,
   rows: MoveAssigneeRow[],
   targetProjectUuid: string,
+  viewer: AuthContext | null,
   client: ProjectAccessClient & AssigneeLookupClient = prisma,
 ): Promise<BlockedAssignee[]> {
   const groups = new Map<string, { assigneeType: string; assigneeUuid: string; entities: BlockedAssigneeEntity[] }>();
+  const instances = await loadAssigneeInstances(companyUuid, viewer, rows, client);
   for (const r of rows) {
     if (!r.assigneeType || !r.assigneeUuid) continue;
-    const key = `${r.assigneeType}:${r.assigneeUuid}`;
+    const shown = assigneeForViewer({ type: r.assigneeType, uuid: r.assigneeUuid }, instances);
+    if (!shown) continue;
+    const key = `${shown.type}:${shown.uuid}`;
     let group = groups.get(key);
     if (!group) {
-      group = { assigneeType: r.assigneeType, assigneeUuid: r.assigneeUuid, entities: [] };
+      group = { assigneeType: shown.type, assigneeUuid: shown.uuid, entities: [] };
       groups.set(key, group);
     }
     group.entities.push({ type: r.entityType, uuid: r.uuid, title: r.title });
@@ -1289,7 +1309,9 @@ export async function moveIdea(
   ideaUuid: string,
   targetProjectUuid: string,
   actorUuid: string,
-  actorType: string = "user"
+  actorType: string = "user",
+  // Without it, pinned assignees are returned as plain agents.
+  viewer: AuthContext | null = null,
 ): Promise<MoveIdeaResponse> {
   // Validate idea exists and belongs to same company
   const idea = await prisma.idea.findFirst({
@@ -1385,7 +1407,7 @@ export async function moveIdea(
     // edit the target project (dangling ones are skipped). Checked once, on the
     // tx snapshot, before any write; throwing rolls the whole move back.
     const blockedAssignees = await collectBlockedAssignees(
-      companyUuid, [...ideaRows, ...taskAssigneeRows(taskRows)], targetProjectUuid, tx,
+      companyUuid, [...ideaRows, ...taskAssigneeRows(taskRows)], targetProjectUuid, viewer, tx,
     );
     if (blockedAssignees.length > 0) {
       throw new AssigneeAccessError(formatBlockedAssigneesMessage(blockedAssignees), { blockedAssignees });
@@ -1508,7 +1530,7 @@ export async function moveIdea(
     where: { uuid: ideaUuid, companyUuid },
     include: { project: { select: { uuid: true, name: true } } },
   });
-  const formatted = await formatIdeaResponse(updated!);
+  const formatted = await formatIdeaResponse(updated!, viewer);
   return { ...formatted, moved };
 }
 
@@ -1522,7 +1544,8 @@ export async function moveIdea(
 export async function moveIdeaPreview(
   companyUuid: string,
   ideaUuid: string,
-  targetProjectUuid: string
+  targetProjectUuid: string,
+  viewer: AuthContext,
 ): Promise<MoveIdeaPreviewResult> {
   // Validate idea exists and belongs to same company
   const idea = await prisma.idea.findFirst({
@@ -1586,6 +1609,7 @@ export async function moveIdeaPreview(
     companyUuid,
     [...ideaAssigneeRows(idea, descendants), ...taskAssigneeRows(taskRows)],
     targetProjectUuid,
+    viewer,
   );
 
   const activityCount = await prisma.activity.count({
@@ -1747,8 +1771,9 @@ export function computeIdeaDerivedStatus(
 export async function getIdeaWithDerivedStatus(
   companyUuid: string,
   ideaUuid: string,
+  viewer: AuthContext,
 ): Promise<(IdeaResponse & DerivedStatusResult & { childProgress?: ChildProgress | null }) | null> {
-  const idea = await getIdea(companyUuid, ideaUuid);
+  const idea = await getIdea(companyUuid, ideaUuid, viewer);
   if (!idea) return null;
 
   const contexts = idea.project?.uuid

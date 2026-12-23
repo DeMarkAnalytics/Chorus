@@ -117,6 +117,7 @@ export const POST = withErrorHandler<{ uuid: string }>(
         assignedByType,
         assignedByUuid,
         ...(instanceUuid != null ? { instanceUuid } : {}),
+        viewer: auth,
       });
 
       return success(updated);

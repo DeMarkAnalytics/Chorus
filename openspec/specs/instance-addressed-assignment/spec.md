@@ -13,6 +13,9 @@ pin columns SHALL be added to Idea or Task — the polymorphic `assigneeType`/`a
 pair SHALL carry the instance reference. The legacy `Task.targetHost` and `Task.targetCwd`
 columns SHALL be removed.
 
+This is the stored form. A caller who may not see the agent's connections SHALL get a pinned
+assignment as a plain `agent` assignment (see `daemon-cwd-instance-addressing`).
+
 #### Scenario: Pinned assignment uses the instance type
 
 - **WHEN** an Idea is assigned to a specific online instance

@@ -438,9 +438,6 @@ export interface AssigneeInfo {
   avatarSeed?: string | null;
   assignedAt: string | null;
   assignedBy: ActorIdentity | null;
-  // Present ONLY when type === "agent_instance" — the pinned (host, cwd) place and
-  // owning agent uuid. The UI renders host/cwd and uses agentUuid for ownership.
-  instance?: AssigneeInstanceInfo;
 }
 
 /**
@@ -463,6 +460,10 @@ export async function resolveAssigneeInstanceInfo(
   return { agentUuid: instance.agentUuid, host: instance.host, cwd: instance.cwd };
 }
 
+/**
+ * An assignee as stored: an `agent_instance` keeps its instance uuid. Pass the result through
+ * assignee-access.service (`assigneeWithInstance`) before it leaves the server.
+ */
 export async function formatAssigneeComplete(
   assigneeType: string | null,
   assigneeUuid: string | null,
@@ -474,10 +475,7 @@ export async function formatAssigneeComplete(
 ): Promise<AssigneeInfo | null> {
   if (!assigneeType || !assigneeUuid) return null;
 
-  const [identity, instanceInfo] = await Promise.all([
-    resolveActorIdentity(assigneeType, assigneeUuid, companyUuid, identities),
-    resolveAssigneeInstanceInfo(assigneeType, assigneeUuid),
-  ]);
+  const identity = await resolveActorIdentity(assigneeType, assigneeUuid, companyUuid, identities);
   if (!identity) return null;
 
   const assignedByInfo =
@@ -491,7 +489,6 @@ export async function formatAssigneeComplete(
     ...identity,
     assignedAt: assignedAt?.toISOString() ?? null,
     assignedBy: assignedByInfo,
-    ...(instanceInfo ? { instance: instanceInfo } : {}),
   };
 }
 
@@ -610,28 +607,6 @@ export async function batchGetActorNames(
     if (actor.type === "super_admin") result.set(actor.uuid, "Admin");
   }
 
-  return result;
-}
-
-/**
- * Batch-resolve the durable (host, cwd) place + owning agent uuid for a set of
- * `agent_instance` assignee uuids — the list/kanban counterpart to
- * `resolveAssigneeInstanceInfo`. Keyed by the instance uuid. One query (or none).
- */
-export async function batchGetAssigneeInstanceInfo(
-  instanceUuids: string[]
-): Promise<Map<string, AssigneeInstanceInfo>> {
-  const result = new Map<string, AssigneeInstanceInfo>();
-  const unique = [...new Set(instanceUuids)];
-  if (unique.length === 0) return result;
-
-  const rows = await prisma.agentInstance.findMany({
-    where: { uuid: { in: unique } },
-    select: { uuid: true, agentUuid: true, host: true, cwd: true },
-  });
-  for (const row of rows) {
-    result.set(row.uuid, { agentUuid: row.agentUuid, host: row.host, cwd: row.cwd });
-  }
   return result;
 }
 

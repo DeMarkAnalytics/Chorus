@@ -868,7 +868,7 @@ describe.skipIf(!url)("Private project access — real database end-to-end", () 
 
     it("moving a public idea does not drag (or count) a private proposal that cites it", async () => {
       const ideaService = await import("@/services/idea.service");
-      const preview = await ideaService.moveIdeaPreview(companyUuid, pubIdea, pub2);
+      const preview = await ideaService.moveIdeaPreview(companyUuid, pubIdea, pub2, { type: "user", companyUuid, actorUuid: "viewer" });
       expect(preview.moved.proposals).toBe(1); // only the public proposal in the source project
 
       const moveRoute = await import("@/app/api/ideas/[uuid]/move/route");
