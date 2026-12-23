@@ -70,7 +70,7 @@ export async function startDevelopmentAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, errorCode: "not_human" };
   }
-  if (!areIds(ideaUuid) || (temporary && !isDirectoryDraft(temporary))) {
+  if (!areIds(ideaUuid) || (temporary != null && !isDirectoryDraft(temporary))) {
     return { success: false, errorCode: "unknown" };
   }
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
@@ -174,7 +174,7 @@ export async function yoloRequestedAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, errorCode: "not_human" };
   }
-  if (!areIds(ideaUuid) || (temporary && !isDirectoryDraft(temporary))) {
+  if (!areIds(ideaUuid) || (temporary != null && !isDirectoryDraft(temporary))) {
     return { success: false, errorCode: "unknown" };
   }
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");

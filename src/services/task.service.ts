@@ -1880,6 +1880,7 @@ export async function checkDependenciesResolved(
           dependsOn: {
             select: {
               uuid: true,
+              companyUuid: true,
               title: true,
               status: true,
               assigneeType: true,
@@ -1905,13 +1906,14 @@ export async function checkDependenciesResolved(
     return { resolved: true, blockers: [] };
   }
 
-  // Get assignee names and session checkins for unresolved deps
-  const unresolvedUuids = unresolvedDeps.map((d) => d.dependsOn.uuid);
+  // A blocker outside the company still blocks, but is not described.
+  const ownDeps = unresolvedDeps.filter((d) => d.dependsOn.companyUuid === companyUuid);
+  const ownUuids = ownDeps.map((d) => d.dependsOn.uuid);
 
   const [checkins, actorNames] = await Promise.all([
     prisma.sessionTaskCheckin.findMany({
       where: {
-        taskUuid: { in: unresolvedUuids },
+        taskUuid: { in: ownUuids },
         checkoutAt: null,
         session: { companyUuid },
       },
@@ -1922,7 +1924,7 @@ export async function checkDependenciesResolved(
       },
     }),
     batchResolveActorIdentities(companyUuid,
-      unresolvedDeps
+      ownDeps
         .filter((d) => d.dependsOn.assigneeType && d.dependsOn.assigneeUuid)
         .map((d) => ({ type: d.dependsOn.assigneeType!, uuid: d.dependsOn.assigneeUuid! }))
     ),
@@ -1934,7 +1936,7 @@ export async function checkDependenciesResolved(
     checkinMap.set(c.taskUuid, { sessionUuid: c.sessionUuid, sessionName: c.session.name });
   }
 
-  const blockers: BlockerInfo[] = unresolvedDeps.map((d) => {
+  const blockers: BlockerInfo[] = ownDeps.map((d) => {
     const task = d.dependsOn;
     let assignee: BlockerInfo["assignee"] = null;
     if (task.assigneeType && task.assigneeUuid) {

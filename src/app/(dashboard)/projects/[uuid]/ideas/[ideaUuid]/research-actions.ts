@@ -37,8 +37,8 @@ export async function researchIdeaAction(
   if (!["user", "super_admin"].includes(auth.type)) return { success: false, errorCode: "unauthorized" };
   if (
     !areIds(ideaUuid) ||
-    (temporary && !isDirectoryDraft(temporary)) ||
-    (selection && (!areIds(selection.agentUuid) || !areOptionalIds(selection.instanceUuid)))
+    (temporary != null && !isDirectoryDraft(temporary)) ||
+    (selection != null && (!areIds(selection.agentUuid) || !areOptionalIds(selection.instanceUuid)))
   ) return { success: false, errorCode: "unknown" };
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) {

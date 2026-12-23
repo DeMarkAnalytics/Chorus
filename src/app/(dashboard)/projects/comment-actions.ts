@@ -99,6 +99,7 @@ export async function createCommentAction(
     return { success: false, error: `Invalid target type: ${targetType}` };
   }
 
+  if (typeof content !== "string") return INVALID_ARGS;
   if (!content.trim()) {
     return { success: false, error: "Comment content is required" };
   }

@@ -425,7 +425,7 @@ export async function createTaskAction(input: CreateTaskInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  if (!areOptionalIds(input.ideaUuid)) return INVALID_ARGS;
+  if (!input || !areOptionalIds(input.ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, input.projectUuid, "editor");
   if (denied) return denied;
   const ideaUuid = normalizeIdeaUuid(input.ideaUuid) ?? null;
@@ -484,7 +484,7 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  if (!areOptionalIds(input.ideaUuid)) return INVALID_ARGS;
+  if (!input || !areOptionalIds(input.ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", input.taskUuid, "editor");
   if (denied) return denied;
 

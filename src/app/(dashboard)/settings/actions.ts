@@ -95,6 +95,7 @@ export async function createAgentAndKeyAction(input: CreateAgentKeyInput): Promi
   if (!auth) {
     redirect("/login");
   }
+  if (!input) return INVALID_ARGS;
 
   try {
     if (input.permissions) {
@@ -228,7 +229,7 @@ export async function updateAgentAction(input: UpdateAgentInput): Promise<{
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  if (!areIds(input.agentUuid)) return INVALID_ARGS;
+  if (!areIds(input?.agentUuid)) return INVALID_ARGS;
 
   try {
     if (input.permissions) {

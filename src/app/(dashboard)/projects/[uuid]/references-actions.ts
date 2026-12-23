@@ -83,6 +83,7 @@ export async function createReferenceAction(input: {
   if (!auth) {
     return { success: false, error: "unauthorized" };
   }
+  if (!input) return INVALID_ARGS;
   if (!validTargetTypes.includes(input.targetType)) {
     return { success: false, error: `Invalid target type: ${input.targetType}` };
   }
@@ -126,7 +127,7 @@ export async function updateReferenceAction(input: {
   if (!auth) {
     return { success: false, error: "unauthorized" };
   }
-  if (!areIds(input.uuid)) return INVALID_ARGS;
+  if (!areIds(input?.uuid)) return INVALID_ARGS;
   const ref = await getReference(auth.companyUuid, input.uuid);
   if (!ref) return { success: false, error: "Reference not found" };
   const denied = await denyUnlessEntityAccess(

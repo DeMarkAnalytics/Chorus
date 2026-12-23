@@ -202,6 +202,48 @@ describe.each(malformed)("a second guarded ID that is %s", (_label, value) => {
   });
 });
 
+const missingArgument: [name: string, act: (input: never) => Promise<unknown>][] = [
+  ["project rename", (data) => projectMutations.updateProject("p", data)],
+  ["document create", (input) => documents.createDocumentAction(input)],
+  ["idea create", (input) => ideas.createIdeaAction(input)],
+  ["idea update", (input) => ideas.updateIdeaAction(input)],
+  ["proposal create", (data) => proposals.createProposalAction("p", data)],
+  ["reference create", (input) => references.createReferenceAction(input)],
+  ["reference update", (input) => references.updateReferenceAction(input)],
+  ["task create", (input) => task.createTaskAction(input)],
+  ["task update", (input) => task.updateTaskFieldsAction(input)],
+  ["agent update", (input) => settings.updateAgentAction(input)],
+  ["agent create", (input) => settings.createAgentAndKeyAction(input)],
+  ["comment text", (content) => comments.createCommentAction("task", "t", content)],
+  ["worker counts", (ids) => sessions.getBatchWorkerCountsAction(ids)],
+];
+
+describe.each([["null", null], ["undefined", undefined]])("a required argument that is %s", (_label, value) => {
+  it.each(missingArgument)("is refused before any lookup: %s", (_name, act) => expectRefused((input) => act(input as never), value));
+});
+
+const optionalObject: [name: string, act: (value: never) => Promise<unknown>][] = [
+  ["research directory", (value) => research.researchIdeaAction("i", value)],
+  ["research selection", (value) => research.researchIdeaAction("i", undefined, value)],
+  ["start development directory", (value) => stage.startDevelopmentAction("i", value)],
+  ["yolo directory", (value) => stage.yoloRequestedAction("i", value)],
+];
+
+describe("an optional argument object", () => {
+  it.each(optionalObject.flatMap(([name, act]) => ["", 0, false, {}].map((value) => [name, value, act] as const)))(
+    "is refused before any lookup: %s = %j",
+    (_name, value, act) => expectRefused((v) => act(v as never), value, UNKNOWN),
+  );
+
+  it.each(optionalObject.flatMap(([name, act]) => [undefined, null].map((value) => [name, value, act] as const)))(
+    "may be left out: %s = %s",
+    async (_name, value, act) => {
+      await act(value as never).catch(() => {});
+      expect(db.used).not.toEqual([]);
+    },
+  );
+});
+
 describe("omitted and well-formed IDs", () => {
   it.each(optional.flatMap(([name, act]) => [undefined, null, "", "x"].map((id) => [name, id, act] as const)))(
     "still reach the lookup: %s = %j",
@@ -225,6 +267,6 @@ describe("omitted and well-formed IDs", () => {
     (_name, agentCwds) => expectRefused(() => project.updateProjectAction("p", { agentCwds } as never), "p", BAD_PROJECT_ARGS),
   );
 
-  it("proposal inputs must be a list", () =>
-    expectRefused(() => proposals.createProposalAction("p", { title: "t", inputType: "idea", inputUuids: new Set(["i"]) as never }), "p"));
+  it.each([["a set", new Set(["i"])], ["an empty string", ""], ["zero", 0]])("proposal inputs must be a list, not %s", (_name, inputUuids) =>
+    expectRefused(() => proposals.createProposalAction("p", { title: "t", inputType: "idea", inputUuids: inputUuids as never }), "p"));
 });

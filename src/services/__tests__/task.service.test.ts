@@ -1644,8 +1644,8 @@ describe("checkDependenciesResolved", () => {
 
   it("should return resolved=true when all dependencies are done/closed", async () => {
     mockPrisma.task.findFirst.mockResolvedValue({ dependsOn: [
-      { dependsOn: { uuid: "d1", title: "Dep 1", status: "done", assigneeType: null, assigneeUuid: null } },
-      { dependsOn: { uuid: "d2", title: "Dep 2", status: "closed", assigneeType: null, assigneeUuid: null } },
+      { dependsOn: { companyUuid: COMPANY_UUID, uuid: "d1", title: "Dep 1", status: "done", assigneeType: null, assigneeUuid: null } },
+      { dependsOn: { companyUuid: COMPANY_UUID, uuid: "d2", title: "Dep 2", status: "closed", assigneeType: null, assigneeUuid: null } },
     ] });
 
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
@@ -1659,7 +1659,7 @@ describe("checkDependenciesResolved", () => {
 
   it("should return resolved=false with blockers when dependencies unresolved", async () => {
     mockPrisma.task.findFirst.mockResolvedValue({ dependsOn: [
-      { dependsOn: { uuid: "d1", title: "Blocker Task", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" } },
+      { dependsOn: { companyUuid: COMPANY_UUID, uuid: "d1", title: "Blocker Task", status: "in_progress", assigneeType: "agent", assigneeUuid: "a1" } },
     ] });
     mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([]);
     mockUuidResolver.batchResolveActorIdentities.mockResolvedValue(new Map([["agent:a1", { type: "agent", uuid: "a1", name: "Agent 1" }]]));
@@ -1681,7 +1681,7 @@ describe("checkDependenciesResolved", () => {
 
   it("should include session checkin info in blockers", async () => {
     mockPrisma.task.findFirst.mockResolvedValue({ dependsOn: [
-      { dependsOn: { uuid: "d1", title: "Blocker", status: "in_progress", assigneeType: null, assigneeUuid: null } },
+      { dependsOn: { companyUuid: COMPANY_UUID, uuid: "d1", title: "Blocker", status: "in_progress", assigneeType: null, assigneeUuid: null } },
     ] });
     mockPrisma.sessionTaskCheckin.findMany.mockResolvedValue([
       { taskUuid: "d1", sessionUuid: "s1", session: { name: "worker-1" } },

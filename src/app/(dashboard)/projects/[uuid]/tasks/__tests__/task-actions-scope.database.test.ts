@@ -74,4 +74,14 @@ describe("task moves with two companies", () => {
     expect((await checkDependenciesResolved(other.companyUuid, other.blocked)).blockers).toHaveLength(1);
     expect((await checkAcceptanceCriteriaGate(other.companyUuid, other.submitted)).allowed).toBe(false);
   });
+
+  it("stays blocked by a task of another company without describing it", async () => {
+    const edge = { taskUuid: own.blocked, dependsOnUuid: other.blocker };
+    await db.taskDependency.create({ data: edge });
+    const { resolved, blockers } = await checkDependenciesResolved(own.companyUuid, own.blocked);
+    expect([resolved, blockers.map((b) => b.uuid)]).toEqual([false, [own.blocker]]);
+
+    await db.task.update({ where: { uuid: own.blocker }, data: { status: "done" } });
+    expect(await checkDependenciesResolved(own.companyUuid, own.blocked)).toEqual({ resolved: false, blockers: [] });
+  });
 });
