@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createConnection } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chromePath, privateDir } from "../design-tab/browser.mjs";
-import { layers } from "../design-tab/layers.mjs";
+import { layerName, layers } from "../design-tab/layers.mjs";
 import { host, lease } from "../design-tab/host.mjs";
 import { difference, documentURL, observeUploads, openPencil, readPassword, verifySave } from "../design-tab/openpencil.mjs";
 
@@ -148,19 +148,16 @@ describe("download proof", () => {
     stop();
   });
 
-  it("checks page order on the synthetic root without comparing root geometry", async () => {
-    const project = (childIds, width) => layers({
-      rootId: "root", getAllNodes: () => [{ id: "root", childIds, width }],
-    });
-    const saved = await project(["a", "b"], 100);
-    expect(difference(await project(["a", "b"], 0), saved)).toBeNull();
-    expect(difference(await project(["b", "a"], 0), saved)).toMatch(/childIds/);
+  // A parsed file, as the comparison sees it.
+  const file = (nodes, variables = [], collections = []) => layers({
+    getAllNodes: () => nodes, variables: new Map(variables.map(item => [item.id, item])),
+    variableCollections: new Map(collections.map(item => [item.id, item])),
   });
 
   function fixture() {
     let notify, revision = "before";
     const session = {
-      live: async () => [frame], current: async () => revision, dirty: async () => false, saves: async () => true,
+      live: async () => [frame], current: async () => revision, dirty: async () => false, layerName: async id => id,
       press: vi.fn(), download: vi.fn(async id => id === "good" ? [frame] : [stale]),
       async snapshot(expected) {
         if (expected && expected !== revision) return null;
@@ -182,9 +179,9 @@ describe("download proof", () => {
     const saving = verifySave(session, frame.id);
     await vi.advanceTimersByTimeAsync(16000);
     expect(await saving).toContain("good");
-    expect(session.download.mock.calls.map(([id]) => id)).toEqual(["before", "clean-but-stale", "good"]);
+    expect(session.download.mock.calls.map(([id]) => id)).toEqual(["before", "late", "clean-but-stale", "good"]);
   });
-  it("accepts a peer upload only after seeing it supersede a post-call revision", async () => {
+  it("rejects a peer upload without the edit, then accepts the next one", async () => {
     vi.useFakeTimers();
     const { session, upload } = fixture();
     session.dirty = async () => true;
@@ -193,82 +190,62 @@ describe("download proof", () => {
     const saving = verifySave(session, frame.id);
     await vi.advanceTimersByTimeAsync(6500);
     await expect(saving).resolves.toContain("good");
-    expect(session.download.mock.calls.map(([id]) => id)).toEqual(["before", "good"]);
+    expect(session.download.mock.calls.map(([id]) => id)).toEqual(["before", "delayed-peer", "good"]);
   });
 
-  it("accepts the only upload when another tab saves for the room", async () => {
+  it("accepts the only upload when another tab saves for the room, if it has the edit", async () => {
     vi.useFakeTimers();
-    const run = async (saves, saved) => {
+    const run = async saved => {
       const { session, upload } = fixture();
-      session.saves = async () => saves;
       session.press.mockImplementation(() => upload("peer", false));
       session.download.mockImplementation(async id => id === "before" ? [stale] : saved);
       const saving = verifySave(session, frame.id, 3000).catch(error => error.message);
       await vi.advanceTimersByTimeAsync(3500);
       return saving;
     };
-    expect(await run(false, [frame])).toBe("Verified saved revision peer.");
-    expect(await run(false, [stale])).toBe("Save timed out: name of layer 3:5.");
-    expect(await run(true, [frame])).toBe("Save timed out: name of layer 3:5.");
+    expect(await run([frame])).toBe("Verified saved revision peer.");
+    expect(await run([stale])).toBe("Save timed out: name of layer 3:5.");
   });
 
-  it("ignores synthetic page geometry and retains actual paint changes", async () => {
-    const project = node => layers({ getAllNodes: () => [node] });
-    const page = { ...frame, type: "CANVAS", width: 0, height: 0 };
-    expect(difference(await project(page), await project({ ...page, width: 100, height: 100 }))).toBeNull();
-    expect(difference(await project(page), await project({ ...page, name: "Renamed" }))).toMatch(/name/);
-    const red = await project({ ...frame, fills: [{ color: { r: 1 } }] });
-    const blue = await project({ ...frame, fills: [{ color: { r: 0 } }] });
-    expect(difference(red, blue, frame.id)).toMatch(/fills/);
+  it("compares every stored field, page order, variables and collections", () => {
+    const root = { id: "0:0", childIds: ["0:1", "0:2"] };
+    const accent = { id: "9:2", name: "Accent", valuesByMode: { "9:1": { r: 1 } } }, theme = { id: "9:0", name: "Theme" };
+    const saved = file([root, { ...frame, letterSpacing: 0 }], [accent], [theme]);
+    const changed = (node, page = root, variable = accent, collection = theme) =>
+      difference(file([page, { ...frame, letterSpacing: 0, ...node }], [variable], [collection]), saved);
+    expect(changed({})).toBeNull();
+    expect(changed({ letterSpacing: 2 })).toBe("letterSpacing of layer 3:5");
+    expect(changed({}, { ...root, childIds: ["0:2", "0:1"] })).toBe("childIds of layer 0:0");
+    expect(changed({}, root, { ...accent, valuesByMode: { "9:1": { r: 0 } } })).toBe("valuesByMode of layer 9:2");
+    expect(changed({}, root, accent, { ...theme, name: "Brand" })).toBe("name of layer 9:0");
   });
 
-  it("accepts the border and effect defaults the file reader fills in, but not real changes", async () => {
-    const project = node => layers({ getAllNodes: () => [{ ...frame, ...node }] });
-    const border = { type: "SOLID", color: { r: 1 }, weight: 1, align: "INSIDE", cap: "NONE", join: "MITER" };
-    const shadow = { type: "DROP_SHADOW", color: { a: 0.2 }, offset: { x: 0, y: 4 }, radius: 12, spread: 0, visible: true };
-    const blur = { ...shadow, type: "LAYER_BLUR" };
-    const read = { blendMode: "NORMAL", showShadowBehindNode: true };
-    const live = await project({ strokes: [border], effects: [shadow, blur] });
-    const saved = (stroke, effect) => project({
-      strokes: [{ ...border, blendMode: "NORMAL", dashPattern: [], ...stroke }],
-      effects: [{ ...shadow, ...read, ...effect }, { ...blur, ...read, type: "FOREGROUND_BLUR" }],
-    });
-    expect(difference(live, await saved())).toBeNull();
-    expect(difference(live, await saved({ dashPattern: [4, 2] }))).toMatch(/strokes/);
-    expect(difference(live, await saved({ weight: 2 }))).toMatch(/strokes/);
-    expect(difference(live, await saved({}, { radius: 13 }))).toMatch(/effects/);
-    expect(difference(live, await saved({}, { blendMode: "MULTIPLY" }))).toMatch(/effects/);
-    expect(difference(live, await saved({}, { showShadowBehindNode: false }))).toMatch(/effects/);
+  it("ignores what each tab computes for itself, but not a plugin's data", () => {
+    const own = value => [{ pluginId: "open-pencil", key: "textDirection", value }];
+    const saved = file([{ ...frame, derivedTextHeight: 10, pluginData: own("AUTO") }]);
+    expect(difference(file([{ ...frame, derivedTextHeight: 12, pluginData: [] }]), saved)).toBeNull();
+    expect(difference(file([{ ...frame, pluginData: own("RTL") }]), saved)).toBe("pluginData of layer 3:5");
   });
 
   it("matches layers inside an instance by position, since the file gives them new IDs", async () => {
-    const project = (ids, text = "Continue") => layers({ getAllNodes: () => [
-      { ...frame, id: "1:1", type: "INSTANCE", childIds: [ids[0], ids[1]] },
+    const nodes = (ids, text = "Continue", type = "INSTANCE") => [
+      { ...frame, id: "1:1", type, childIds: [ids[0], ids[1]] },
       { ...frame, id: ids[0], parentId: "1:1", childIds: [ids[2]] },
       { ...frame, id: ids[1], parentId: "1:1", childIds: [], name: "Icon" },
       { ...frame, id: ids[2], parentId: ids[0], childIds: [], text },
-    ] });
-    const live = await project(["1:2", "1:3", "1:4"]);
-    expect(live[0].id).toBe("1:1");
-    expect(difference(live, await project(["0:3", "0:4", "0:5"]))).toBeNull();
-    expect(difference(live, await project(["0:3", "0:4", "0:5"], "Pay"))).toBe("text of layer 1:1/0/0");
-    const renamed = await layers({ getAllNodes: () => [{ ...frame, id: "1:1", childIds: ["1:2"] }, { ...frame, id: "1:2", parentId: "1:1" }] });
-    expect(renamed[1].id).toBe("1:2");
-    const { session } = fixture();
-    session.live = async () => live;
-    session.download.mockResolvedValue(await project(["0:3", "0:4", "0:5"]));
-    expect(await verifySave(session, "1:4")).toBe("Verified saved revision before.");
-  });
-  it("ignores the hidden page that a file stores its variables on", async () => {
-    const project = pages => layers({ rootId: "0:0", getAllNodes: () => [
-      { id: "0:0", childIds: pages.map(page => page.id) }, ...pages,
-      ...pages.map(page => ({ ...frame, id: page.id + "1", parentId: page.id, childIds: [] })),
-    ] });
-    const shown = { id: "0:1", type: "CANVAS", name: "Page 1", parentId: "0:0", childIds: ["0:11"] };
-    const hidden = { id: "0:2", type: "CANVAS", name: "Internal Only Canvas", parentId: "0:0", childIds: ["0:21"] };
-    const live = await project([shown]);
-    expect(difference(live, await project([shown, { ...hidden, internalOnly: true }]))).toBeNull();
-    expect(difference(live, await project([shown, hidden]))).toBe("childIds of layer 0:0");
+    ];
+    const live = ["1:2", "1:3", "1:4"], saved = file(nodes(["0:3", "0:4", "0:5"]));
+    expect(difference(file(nodes(live)), saved)).toBeNull();
+    expect(difference(file(nodes(live, "Pay")), saved)).toBe("text of layer 1:1/0/0");
+    expect(file(nodes(live, "", "FRAME"))[3].id).toBe("1:4");
+
+    // --expect takes the editor's ID.
+    const named = (id, type) => {
+      const byId = new Map(nodes(live, "", type).map(node => [node.id, node]));
+      vi.stubGlobal("window", { openPencil: { getStore: () => ({ graph: { getNode: key => byId.get(key) } }) } });
+      try { return layerName(id); } finally { vi.unstubAllGlobals(); }
+    };
+    expect([named("1:4"), named("1:1"), named("1:4", "FRAME")]).toEqual(["1:1/0/0", "1:1", "1:4"]);
   });
   it("tolerates the float32 origin of a rotated rectangle, but rejects a move", () => {
     const rect = { ...frame, rotation: 30, x: 1, y: 3, width: 50, height: 50 };
@@ -330,7 +307,7 @@ describe("download proof", () => {
     session.press.mockImplementation(() => upload("good"));
     const saving = verifySave(session);
     await vi.advanceTimersByTimeAsync(1000);
-    await expect(saving).resolves.toContain("good");
+    await expect(saving).resolves.toContain("peer");
   });
 
   it("requires the first commit for a document with no downloadable revision", async () => {

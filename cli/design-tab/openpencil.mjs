@@ -1,6 +1,6 @@
 import { constants, openSync, closeSync, fstatSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { layers } from "./layers.mjs";
+import { exportFile, layerName } from "./layers.mjs";
 import { Worker } from "node:worker_threads";
 import { TabError, toolsDir, ownerUid } from "./browser.mjs";
 
@@ -138,10 +138,11 @@ export async function openPencil(page, { url, email, passwordFile }) {
     ready,
     expired: async () => !(await json(origin + "/api/auth/get-session"))?.user,
     save: expect => verifySave({
-      current, snapshot, live: () => page.evaluate(layers, id),
+      current, snapshot,
+      // Through the same writer and parser as the saved file, so equal documents compare equal.
+      live: async signal => parseFile(new Uint8Array(Buffer.from(await page.evaluate(exportFile, id), "base64")), signal),
+      layerName: layer => page.evaluate(layerName, layer),
       dirty: () => page.evaluate(() => window.openPencil.getStore().hasUnsavedChanges()),
-      // OpenPencil turns autosave on only in the tab elected to save for the room.
-      saves: () => page.evaluate(() => window.openPencil.getStore().state.autosaveEnabled),
       press: () => page.keyboard.press("Control+s"),
       observe: notify => observeUploads(page, api, notify),
     }, expect),
@@ -201,16 +202,13 @@ function matches(a, b, key) {
   return same(a?.[key], b?.[key]);
 }
 
-// editorId only resolves --expect. The saved file has its own.
-const fieldsOf = layer => Object.keys(layer).filter(key => key !== "editorId");
-
 export function difference(live, saved, expect) {
   const byId = new Map(saved.map(node => [node.id, node]));
   if (expect && (!byId.has(expect) || !live.some(node => node.id === expect))) return "expected layer " + expect;
   for (const layer of live) {
     const found = byId.get(layer.id);
     if (!found) return "missing layer " + layer.id;
-    for (const key of fieldsOf(layer)) {
+    for (const key of Object.keys(layer)) {
       if (!matches(layer, found, key)) return key + " of layer " + layer.id;
     }
     byId.delete(layer.id);
@@ -226,7 +224,7 @@ function outstanding(initial, target) {
   for (const layer of target) {
     const old = before.get(layer.id);
     before.delete(layer.id);
-    const fields = fieldsOf(layer).filter(key => key !== "childIds" && !matches(old, layer, key));
+    const fields = Object.keys(layer).filter(key => key !== "childIds" && !matches(old, layer, key));
     // Check relative order without freezing the list against peer insertions.
     const order = !same(old?.childIds, layer.childIds) && layer.childIds?.length > 1
       ? new Set(layer.childIds) : null;
@@ -269,37 +267,31 @@ export async function verifySave(session, expect, limit = 88000) {
     // Pin it before reading the tab. A later peer rename must not become
     // part of the baseline against which we infer our own pending edits.
     const { revision: initial, read } = await session.snapshot();
-    const [original, target] = await Promise.all([read(signal), session.live()]);
+    const [original, target] = await Promise.all([read(signal), session.live(signal)]);
     signal.throwIfAborted();
-    expect = target.find(layer => layer.editorId === expect)?.id ?? expect;
+    if (expect) expect = await session.layerName(expect);
     const pending = outstanding(original, target);
     const mismatch = difference(target, original, expect);
     if (mismatch) reason = mismatch;
     else if (initial && !(await session.dirty())) {
-      reason = difference(await session.live(), original, expect);
+      reason = difference(await session.live(signal), original, expect);
       if (!reason && await session.current() === initial) return "Verified saved revision " + initial + ".";
       reason ||= "revision changed during verification";
     }
-    let nextPress = 0, checked, firstChange;
+    let nextPress = 0, checked;
     while (!signal.aborted) {
       const revision = await session.current();
       signal.throwIfAborted();
-      // A collaborator may be the room's elected uploader. Cloud checks
-      // baseRevisionId at upload creation AND commit. The first revision
-      // change could be from before our call. Its successor necessarily
-      // started afterwards, even if another editor made both uploads.
-      if (revision && revision !== initial) firstChange ??= revision;
-      // One tab saves for the whole room, and may upload only once. When it isn't this one,
-      // no successor may follow, so the comparison below decides alone.
-      if (revision && revision !== checked && (committed.has(revision) ||
-        (revision !== initial && (revision !== firstChange || !(await session.saves()))))) {
+      // One tab saves for the whole room, and it may not be this one. The comparison covers the
+      // whole document, so it proves the save whoever uploaded the file.
+      if (revision && revision !== checked && (revision !== initial || committed.has(revision))) {
         const snapshot = await session.snapshot(revision);
         signal.throwIfAborted();
         if (!snapshot) continue;
         const saved = await snapshot.read(signal);
         signal.throwIfAborted();
         checked = revision;
-        reason = pending(saved) || difference(await session.live(), saved, expect);
+        reason = pending(saved) || difference(await session.live(signal), saved, expect);
         if (!reason && await session.current() === revision) return "Verified saved revision " + revision + ".";
         reason ||= "revision changed during verification";
       }
