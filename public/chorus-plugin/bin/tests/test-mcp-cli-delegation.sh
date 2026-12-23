@@ -112,17 +112,15 @@ case "$*" in
   *tools/call*) body='{"result":{"content":[{"type":"text","text":"CURL_SENTINEL_OK"}]}}' ;;
 esac
 out=/dev/stdout
-want_code=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -D) if [ -n "${CHORUS_FAKE_SID:-}" ]; then printf 'Mcp-Session-Id: %s\r\n' "$CHORUS_FAKE_SID" > "$2"; fi; shift ;;
     -o) out="$2"; shift ;;
-    -w) want_code=1; shift ;;
+    -w) printf 200; shift ;;
   esac
   shift
 done
-if [ "$out" = /dev/stdout ]; then printf '%s\n' "$body"; else printf '%s\n' "$body" > "$out"; fi
-if [ -n "$want_code" ]; then printf 200; fi
+printf '%s\n' "$body" > "$out"
 FAKE
 chmod +x "$CURLBIN/curl"
 
