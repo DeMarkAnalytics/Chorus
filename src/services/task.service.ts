@@ -1658,29 +1658,6 @@ async function updateCriteria<C extends { uuid: string }>(
   return getAcceptanceStatus(companyUuid, taskUuid);
 }
 
-// Replace a task's acceptance criteria with a new non-empty set, atomically.
-// A call that also saves fields or a status passes the criteria to `updateTask`
-// instead, which saves all of them in one transaction. The delete + recreate run in a
-// single transaction so a partial failure can never leave the task with zero
-// criteria — which would violate the "every task always has >=1 AC" invariant.
-// Replacing discards any prior dev/admin verification marks (the definition of
-// done changed, so prior checks no longer apply).
-export async function replaceAcceptanceCriteria(
-  companyUuid: string,
-  taskUuid: string,
-  items: AcceptanceCriteriaItemInput[],
-  readStatus?: string,
-): Promise<AcceptanceCriterionResponse[]> {
-  const normalized = await assertReplacementCriteria(companyUuid, taskUuid, items);
-
-  const created = await writeCriteria(companyUuid, taskUuid, async (tx) => {
-    await replaceCriteria(tx, taskUuid, normalized);
-    return tx.acceptanceCriterion.findMany({ where: { taskUuid }, orderBy: { sortOrder: "asc" } });
-  }, { verification: true, readStatus });
-
-  return created.map(formatCriterionResponse);
-}
-
 // Admin/user marks verification status on acceptance criteria
 export async function markAcceptanceCriteria(
   companyUuid: string,

@@ -26,7 +26,6 @@ vi.mock("@/services/task.service", () => ({
   releaseTask: vi.fn(),
   createTask: vi.fn(),
   deleteTask: vi.fn(),
-  replaceAcceptanceCriteria: vi.fn(),
 }));
 
 vi.mock("@/services/agent.service", () => ({

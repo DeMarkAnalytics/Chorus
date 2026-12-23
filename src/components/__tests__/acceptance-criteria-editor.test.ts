@@ -4,8 +4,7 @@
  * Unit tests for the change-detection helper exported alongside
  * AcceptanceCriteriaEditor. The component itself is rendered via React in the
  * panels — vitest here runs in node (no jsdom), so we cover the pure helper
- * that both panels consume to decide whether to call replaceAcceptanceCriteria
- * on save.
+ * that both panels consume to decide whether to send the criteria on save.
  */
 import { describe, it, expect } from "vitest";
 import {

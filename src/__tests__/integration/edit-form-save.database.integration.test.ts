@@ -34,7 +34,7 @@ import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { callRoute, mcpTools } from "@/services/design-plugins/__tests__/design-database-kit";
-import { getTask, markAcceptanceCriteria, reportCriteriaSelfCheck, replaceAcceptanceCriteria } from "@/services/task.service";
+import { getTask, markAcceptanceCriteria, reportCriteriaSelfCheck, updateTask } from "@/services/task.service";
 
 const url = process.env.RESEARCH_DATABASE_URL;
 const CHANGED = { success: false, reason: "changedSinceLoaded" };
@@ -251,7 +251,7 @@ describe.skipIf(!url)("saving an edit form — real PostgreSQL", () => {
         await reportCriteriaSelfCheck(companyUuid, task, [{ uuid, devStatus: "failed" }], agent);
       }, [{ description: "builds", devStatus: "pending" }, { description: "works", devStatus: "failed" }]],
       ["the criteria were replaced", async (task: string) => {
-        await replaceAcceptanceCriteria(companyUuid, task, [{ description: "theirs" }]);
+        await updateTask(task, {}, undefined, undefined, { criteria: [{ description: "theirs" }] });
       }, [{ description: "theirs" }]],
     ])("does not replace its criteria when %s after the form loaded them", async (_name, change, kept) => {
       const task = await newTask();

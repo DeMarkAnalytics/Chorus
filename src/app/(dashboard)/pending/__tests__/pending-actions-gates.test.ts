@@ -24,7 +24,6 @@ vi.mock("@/services/task.service", () => ({
   releaseTask: vi.fn(),
   createTask: vi.fn(),
   deleteTask: vi.fn(),
-  replaceAcceptanceCriteria: vi.fn(),
 }));
 
 const mockGetProposal = vi.hoisted(() => vi.fn());

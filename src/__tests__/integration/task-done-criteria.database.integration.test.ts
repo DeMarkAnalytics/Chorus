@@ -22,7 +22,7 @@ import { registerDeveloperTools } from "@/mcp/tools/developer";
 import { registerPublicTools } from "@/mcp/tools/public";
 import { adminAgent, callRoute, countLockWaits, createWorld, mcpTools, overlapOnLock, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import { deleteProject } from "@/services/project.service";
-import { markAcceptanceCriteria, replaceAcceptanceCriteria, reportCriteriaSelfCheck, resetAcceptanceCriterion } from "@/services/task.service";
+import { markAcceptanceCriteria, reportCriteriaSelfCheck, resetAcceptanceCriterion, updateTask } from "@/services/task.service";
 import type { AgentAuthContext } from "@/types/auth";
 
 const url = process.env.RESEARCH_DATABASE_URL;
@@ -92,6 +92,7 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
   const user = () => ({ type: "user", actorUuid: world.person.actorUuid });
   const failCriterion = () => markCriteriaAction(task, [{ uuid: criterion, status: "failed" }]);
   const verify = () => verifyTaskAction(task);
+  const replaceCriteria = (criteria: { description: string }[]) => updateTask(task, {}, undefined, "to_verify", { criteria });
 
   it.each([
     ["the task panel", verify],
@@ -107,7 +108,7 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
 
   it.each([
     ["reset", () => resetCriterionAction(task, criterion)],
-    ["replaced", () => replaceAcceptanceCriteria(world.companyUuid, task, [{ description: "new" }])],
+    ["replaced", () => replaceCriteria([{ description: "new" }])],
   ])("a verify waits for a criterion being %s, then is refused", async (_label, change) => {
     const [, refused] = await overlap("AcceptanceCriterion", change, verify);
     expect(refused).toMatchObject({ value: { success: false } });
@@ -118,7 +119,7 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
     ["marking", () => markAcceptanceCriteria(world.companyUuid, task, [{ uuid: criterion, status: "failed" }], user()), { error: { code: "CONFLICT", status: 409 } }],
     ["marking in the panel", failCriterion, { value: { success: false, reason: "statusChanged" } }],
     ["resetting in the panel", () => resetCriterionAction(task, criterion), { value: { success: false, reason: "statusChanged" } }],
-    ["replacing", () => replaceAcceptanceCriteria(world.companyUuid, task, [{ description: "new" }]), { error: { code: "CONFLICT", status: 409 } }],
+    ["replacing", () => replaceCriteria([{ description: "new" }]), { error: { code: "CONFLICT", status: 409 } }],
   ])("%s a criterion waits for a verify, then is refused", async (_label, change, refusal) => {
     const [verified, refused] = await overlap("Activity", verify, change);
     expect(verified).toEqual({ value: { success: true } });
@@ -204,11 +205,12 @@ describe.skipIf(!url)("criteria changes during a verify", () => {
     const refusal = { status: 400, message: "Send at most 200 acceptance criteria in one call." };
     await expect(markAcceptanceCriteria(world.companyUuid, task, many.map((c) => ({ ...c, status: "failed" as const })), user())).rejects.toMatchObject(refusal);
     await expect(reportCriteriaSelfCheck(world.companyUuid, task, many.map((c) => ({ ...c, devStatus: "failed" as const })), user())).rejects.toMatchObject(refusal);
-    await expect(replaceAcceptanceCriteria(world.companyUuid, task, many)).rejects.toMatchObject(refusal);
+    await expect(replaceCriteria(many)).rejects.toMatchObject(refusal);
     expect(locks).not.toHaveBeenCalled();
     locks.mockRestore();
     expect(await stored()).toEqual({ status: "to_verify", criteria: ["passed"] });
-    expect(await replaceAcceptanceCriteria(world.companyUuid, task, many.slice(1))).toHaveLength(200);
+    await replaceCriteria(many.slice(1));
+    expect((await stored()).criteria).toHaveLength(200);
   });
 
   it.each([

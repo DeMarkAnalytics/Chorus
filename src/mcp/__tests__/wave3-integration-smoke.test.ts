@@ -48,7 +48,6 @@ const mockTaskService = vi.hoisted(() => ({
   isValidTaskStatusTransition: vi.fn(),
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
-  replaceAcceptanceCriteria: vi.fn(),
   TaskUpdateParams: {},
 }));
 
