@@ -65,6 +65,8 @@ const companyUuid = "company-0000-0000-0000-000000000001";
 const agentUuid = "agent-0000-0000-0000-000000000001";
 const ownerUuid = "user-0000-0000-0000-000000000001";
 const apiKeyUuid = "apikey-0000-0000-0000-000000000001";
+const auth = { type: "user" as const, companyUuid, actorUuid: ownerUuid, localAuthEnabled: true };
+const managed = { companyUuid, builtInKind: null, ownerUuid };
 
 function makeAgent(overrides: Record<string, unknown> = {}) {
   return {
@@ -268,38 +270,38 @@ describe("createAgent", () => {
 // ===== updateAgent =====
 describe("updateAgent", () => {
   it("should update agent fields", async () => {
+    mockPrisma.agent.findFirst.mockResolvedValue({ permissions: [] });
     const updated = makeAgent({ name: "Updated Agent" });
     mockPrisma.agent.update.mockResolvedValue(updated);
 
-    const result = await updateAgent(agentUuid, { name: "Updated Agent" });
+    const result = await updateAgent(auth, agentUuid, { name: "Updated Agent" });
 
-    expect(result.name).toBe("Updated Agent");
+    expect(result?.name).toBe("Updated Agent");
     expect(mockPrisma.agent.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { uuid: agentUuid },
+        where: { uuid: agentUuid, ...managed },
         data: { name: "Updated Agent" },
       })
     );
   });
 
-  it("should verify agent belongs to company when companyUuid provided", async () => {
+  it("reads only an agent the user may manage", async () => {
     mockPrisma.agent.findFirst.mockResolvedValue(makeAgent());
     mockPrisma.agent.update.mockResolvedValue(makeAgent());
 
-    await updateAgent(agentUuid, { name: "New Name" }, companyUuid);
+    await updateAgent(auth, agentUuid, { name: "New Name" });
 
     expect(mockPrisma.agent.findFirst).toHaveBeenCalledWith({
-      where: { uuid: agentUuid, companyUuid, builtInKind: null },
-      select: { uuid: true },
+      where: { uuid: agentUuid, ...managed },
+      select: { permissions: true },
     });
   });
 
-  it("should throw when agent not found in company", async () => {
+  it("returns null without writing when the user may not manage the agent", async () => {
     mockPrisma.agent.findFirst.mockResolvedValue(null);
 
-    await expect(
-      updateAgent(agentUuid, { name: "New Name" }, companyUuid)
-    ).rejects.toThrow("Agent not found");
+    expect(await updateAgent(auth, agentUuid, { name: "New Name" })).toBeNull();
+    expect(mockPrisma.agent.update).not.toHaveBeenCalled();
   });
 
   it("replaces prior design access and keeps unrelated custom grants on reassignment", async () => {
@@ -308,11 +310,11 @@ describe("updateAgent", () => {
     const updated = makeAgent({ roles: ["pm_agent", "developer_agent"] });
     mockPrisma.agent.update.mockResolvedValue(updated);
 
-    const result = await updateAgent(agentUuid, { roles: ["pm_agent", "developer_agent"] });
+    const result = await updateAgent(auth, agentUuid, { roles: ["pm_agent", "developer_agent"] });
 
-    expect(result.roles).toEqual(["pm_agent", "developer_agent"]);
+    expect(result?.roles).toEqual(["pm_agent", "developer_agent"]);
     expect(mockPrisma.agent.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { uuid: agentUuid, permissions: { equals: ["task:admin", "design:admin"] } },
+      where: { uuid: agentUuid, ...managed, permissions: { equals: ["task:admin", "design:admin"] } },
       data: { roles: ["pm_agent", "developer_agent"], permissions: ["task:admin", "design:read"] },
     }));
   });
@@ -320,7 +322,7 @@ describe("updateAgent", () => {
 
 // ===== deleteAgent =====
 describe("deleteAgent", () => {
-  const actorUuid = ownerUuid;
+  const actorUuid = auth.actorUuid;
 
   beforeEach(() => {
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(mockPrisma));
@@ -333,7 +335,7 @@ describe("deleteAgent", () => {
 
   it("releases assignments then deletes the agent in one transaction, publishing after commit", async () => {
     const order: string[] = [];
-    mockPrisma.$queryRaw.mockResolvedValue([{ uuid: agentUuid }]);
+    mockPrisma.agent.findFirst.mockResolvedValue({ uuid: agentUuid });
     mockReleaseAgentAssignments.mockImplementation(async () => {
       order.push("release");
       return { releasedTaskUuids: [], releasedIdeaUuids: [], publish: () => { order.push("publish"); } };
@@ -343,13 +345,15 @@ describe("deleteAgent", () => {
       return makeAgent();
     });
 
-    const result = await deleteAgent(companyUuid, agentUuid, actorUuid);
+    const result = await deleteAgent(auth, agentUuid);
 
     expect(result).toEqual(makeAgent());
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     expect(mockPrisma.$queryRaw).toHaveBeenCalledWith(
       expect.arrayContaining([expect.stringContaining("FOR UPDATE")]), agentUuid, companyUuid,
     );
+    expect(mockPrisma.agent.findFirst).toHaveBeenCalledWith({ where: { uuid: agentUuid, ...managed }, select: { uuid: true } });
+    expect(mockPrisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.agent.findFirst.mock.invocationCallOrder[0]);
     expect(mockReleaseAgentAssignments).toHaveBeenCalledWith(companyUuid, agentUuid, actorUuid, mockPrisma);
     expect(mockPrisma.agentPlanLimitSample.deleteMany).toHaveBeenCalledWith({ where: { companyUuid, agentUuid } });
     expect(mockPrisma.designCredential.deleteMany).toHaveBeenCalledWith({ where: { companyUuid, actorType: "agent", actorUuid: agentUuid } });
@@ -358,10 +362,10 @@ describe("deleteAgent", () => {
     expect(order).toEqual(["release", "delete", "publish"]);
   });
 
-  it("returns null without releasing or deleting when the agent is not in the company", async () => {
-    mockPrisma.$queryRaw.mockResolvedValue([]);
+  it("returns null without releasing or deleting when the user may not manage the agent", async () => {
+    mockPrisma.agent.findFirst.mockResolvedValue(null);
 
-    const result = await deleteAgent(companyUuid, agentUuid, actorUuid);
+    const result = await deleteAgent(auth, agentUuid);
 
     expect(result).toBeNull();
     expect(mockReleaseAgentAssignments).not.toHaveBeenCalled();
@@ -369,10 +373,10 @@ describe("deleteAgent", () => {
   });
 
   it("does not publish release events when the delete fails", async () => {
-    mockPrisma.$queryRaw.mockResolvedValue([{ uuid: agentUuid }]);
+    mockPrisma.agent.findFirst.mockResolvedValue({ uuid: agentUuid });
     mockPrisma.agent.delete.mockRejectedValue(new Error("delete failed"));
 
-    await expect(deleteAgent(companyUuid, agentUuid, actorUuid)).rejects.toThrow("delete failed");
+    await expect(deleteAgent(auth, agentUuid)).rejects.toThrow("delete failed");
     expect(mockPublish).not.toHaveBeenCalled();
   });
 });
@@ -382,11 +386,11 @@ describe("syncApiKeyNames", () => {
   it("should update all non-revoked API keys for agent", async () => {
     mockPrisma.apiKey.updateMany.mockResolvedValue({ count: 3 });
 
-    const result = await syncApiKeyNames(agentUuid, "New Agent Name");
+    const result = await syncApiKeyNames(auth, agentUuid, "New Agent Name");
 
     expect(result.count).toBe(3);
     expect(mockPrisma.apiKey.updateMany).toHaveBeenCalledWith({
-      where: { agentUuid, revokedAt: null },
+      where: { agentUuid, revokedAt: null, agent: managed },
       data: { name: "New Agent Name" },
     });
   });
@@ -408,7 +412,7 @@ describe("listApiKeys", () => {
     expect(result.apiKeys[0].agent.name).toBe("Test Agent");
   });
 
-  it("should filter by ownerUuid when provided", async () => {
+  it("reads only a key of an agent the user may manage", async () => {
     mockPrisma.apiKey.findMany.mockResolvedValue([]);
     mockPrisma.apiKey.count.mockResolvedValue(0);
 
@@ -444,19 +448,18 @@ describe("createApiKey", () => {
     const apiKey = makeApiKey();
     mockPrisma.apiKey.create.mockResolvedValue(apiKey);
 
-    const result = await createApiKey({
-      companyUuid,
+    const result = await createApiKey(auth, {
       agentUuid,
       name: "Test Key",
     });
 
-    expect(result.uuid).toBe(apiKeyUuid);
-    expect(result.key).toBe("cho_test_key_12345");
+    expect(result?.uuid).toBe(apiKeyUuid);
+    expect(result?.key).toBe("cho_test_key_12345");
     expect(mockPrisma.apiKey.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: {
-          companyUuid,
-          agentUuid,
+          company: { connect: { uuid: companyUuid } },
+          agent: { connect: { uuid: agentUuid, ...managed } },
           keyHash: "hashed_value",
           keyPrefix: "cho_test",
           name: "Test Key",
@@ -471,8 +474,7 @@ describe("createApiKey", () => {
     const apiKey = makeApiKey({ expiresAt });
     mockPrisma.apiKey.create.mockResolvedValue(apiKey);
 
-    await createApiKey({
-      companyUuid,
+    await createApiKey(auth, {
       agentUuid,
       expiresAt,
     });
@@ -491,23 +493,21 @@ describe("getApiKey", () => {
     const apiKey = makeApiKey();
     mockPrisma.apiKey.findFirst.mockResolvedValue(apiKey);
 
-    const result = await getApiKey(companyUuid, apiKeyUuid);
+    const result = await getApiKey(auth, apiKeyUuid);
 
     expect(result).not.toBeNull();
     expect(result!.uuid).toBe(apiKeyUuid);
     expect(result!.agentUuid).toBe(agentUuid);
   });
 
-  it("should filter by ownerUuid when provided", async () => {
+  it("reads only a key of an agent the user may manage", async () => {
     mockPrisma.apiKey.findFirst.mockResolvedValue(makeApiKey());
 
-    await getApiKey(companyUuid, apiKeyUuid, ownerUuid);
+    await getApiKey(auth, apiKeyUuid);
 
     expect(mockPrisma.apiKey.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({
-          agent: { ownerUuid },
-        }),
+        where: { uuid: apiKeyUuid, companyUuid, agent: managed },
       })
     );
   });
@@ -515,7 +515,7 @@ describe("getApiKey", () => {
   it("should return null when API key not found", async () => {
     mockPrisma.apiKey.findFirst.mockResolvedValue(null);
 
-    const result = await getApiKey(companyUuid, "nonexistent");
+    const result = await getApiKey(auth, "nonexistent");
     expect(result).toBeNull();
   });
 });
@@ -526,11 +526,11 @@ describe("revokeApiKey", () => {
     const revoked = makeApiKey({ revokedAt: now });
     mockPrisma.apiKey.update.mockResolvedValue(revoked);
 
-    const result = await revokeApiKey(apiKeyUuid);
+    const result = await revokeApiKey(auth, apiKeyUuid);
 
     expect(result.revokedAt).toBe(now);
     expect(mockPrisma.apiKey.update).toHaveBeenCalledWith({
-      where: { uuid: apiKeyUuid },
+      where: { uuid: apiKeyUuid, agent: managed },
       data: { revokedAt: expect.any(Date) },
     });
   });
@@ -594,7 +594,7 @@ describe("getAgentsByRole", () => {
     );
   });
 
-  it("should filter by ownerUuid when provided", async () => {
+  it("reads only a key of an agent the user may manage", async () => {
     mockPrisma.agent.findMany.mockResolvedValue([]);
 
     await getAgentsByRole(companyUuid, "pm_agent", ownerUuid);

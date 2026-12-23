@@ -7,7 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { withErrorHandler, parseBody, parsePagination } from "@/lib/api-handler";
 import { success, paginated, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { generateApiKey } from "@/lib/api-key";
+import { areIds } from "@/lib/action-args";
+import { manageableAgents } from "@/lib/agent-management";
+import { createApiKey } from "@/services/agent.service";
 
 // GET /api/api-keys - List API Keys
 export const GET = withErrorHandler(async (request: NextRequest) => {
@@ -26,6 +28,7 @@ export const GET = withErrorHandler(async (request: NextRequest) => {
   const where = {
     companyUuid: auth.companyUuid,
     revokedAt: null,
+    agent: manageableAgents(auth),
   };
 
   const [apiKeys, total] = await Promise.all([
@@ -83,22 +86,9 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
   }>(request);
 
   // Validate required fields
-  if (!body.agentUuid) {
+  if (!areIds(body.agentUuid)) {
     return errors.validationError({ agentUuid: "Agent UUID is required" });
   }
-
-  // Validate Agent exists (query by UUID)
-  const agent = await prisma.agent.findFirst({
-    where: { uuid: body.agentUuid, companyUuid: auth.companyUuid, builtInKind: null },
-    select: { uuid: true, name: true, roles: true },
-  });
-
-  if (!agent) {
-    return errors.notFound("Agent");
-  }
-
-  // Generate API Key
-  const { key, hash, prefix } = generateApiKey();
 
   // Parse expiration time
   let expiresAt: Date | null = null;
@@ -109,34 +99,25 @@ export const POST = withErrorHandler(async (request: NextRequest) => {
     }
   }
 
-  const apiKey = await prisma.apiKey.create({
-    data: {
-      companyUuid: auth.companyUuid,
-      agentUuid: agent.uuid,
-      keyHash: hash,
-      keyPrefix: prefix,
-      name: body.name?.trim() || null,
-      expiresAt,
-    },
-    select: {
-      uuid: true,
-      keyPrefix: true,
-      name: true,
-      expiresAt: true,
-      createdAt: true,
-    },
+  const apiKey = await createApiKey(auth, {
+    agentUuid: body.agentUuid,
+    name: body.name?.trim() || null,
+    expiresAt,
   });
+  if (!apiKey) {
+    return errors.notFound("Agent");
+  }
 
   // Only return the plaintext key at creation time (cannot be recovered later)
   return success({
     uuid: apiKey.uuid,
-    key, // This is the only time the full key is visible
+    key: apiKey.key, // This is the only time the full key is visible
     prefix: apiKey.keyPrefix,
     name: apiKey.name,
     agent: {
-      uuid: agent.uuid,
-      name: agent.name,
-      roles: agent.roles,
+      uuid: apiKey.agent.uuid,
+      name: apiKey.agent.name,
+      roles: apiKey.agent.roles,
     },
     lastUsed: null,
     expiresAt: apiKey.expiresAt?.toISOString() || null,

@@ -6,7 +6,8 @@ import { NextRequest } from "next/server";
 import { withErrorHandler, parseBody } from "@/lib/api-handler";
 import { success, errors } from "@/lib/api-response";
 import { getAuthContext, isUser } from "@/lib/auth";
-import { getSession, closeSession, reopenSession } from "@/services/session.service";
+import { manageableAgents } from "@/lib/agent-management";
+import { getSession, getSessionOwnership, closeSession, reopenSession } from "@/services/session.service";
 
 type RouteContext = { params: Promise<{ uuid: string }> };
 
@@ -23,7 +24,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
     }
 
     const { uuid } = await context.params;
-    const session = await getSession(auth.companyUuid, uuid);
+    const session = await getSession(auth.companyUuid, uuid, manageableAgents(auth));
 
     if (!session) {
       return errors.notFound("Session");
@@ -48,13 +49,18 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     const { uuid } = await context.params;
     const body = await parseBody<{ status: string }>(request);
 
+    const agents = manageableAgents(auth);
+    if (!await getSessionOwnership(auth.companyUuid, uuid, agents)) {
+      return errors.notFound("Session");
+    }
+
     if (body.status === "closed") {
-      const session = await closeSession(auth.companyUuid, uuid);
+      const session = await closeSession(auth.companyUuid, uuid, agents);
       return success(session);
     }
 
     if (body.status === "active") {
-      const session = await reopenSession(auth.companyUuid, uuid);
+      const session = await reopenSession(auth.companyUuid, uuid, agents);
       return success(session);
     }
 
