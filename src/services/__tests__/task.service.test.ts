@@ -2312,7 +2312,7 @@ describe("updateTask — an edit form's save", () => {
     ["a new self-check", [loadedCriteria[0], { ...loadedCriteria[1], devStatus: "failed" }]],
     ["a new self-check time", [loadedCriteria[0], { ...loadedCriteria[1], devMarkedAt: marked.toISOString() }]],
     ["fewer criteria", [loadedCriteria[0]]],
-    ["another order", [loadedCriteria[1], loadedCriteria[0]]],
+    ["one criterion twice", [loadedCriteria[0], loadedCriteria[0]]],
     ["an entry that is no criterion", [loadedCriteria[0], null]],
     ["a text", "c-1,c-2"],
     ["nothing", null],
@@ -2322,6 +2322,19 @@ describe("updateTask — an edit form's save", () => {
 
     expect(mockPrisma.acceptanceCriterion.deleteMany).not.toHaveBeenCalled();
     expect(mockPrisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it("accepts the loaded criteria in another order, since equal sort orders have none", async () => {
+    await updateTask(TASK_UUID, { title: "Mine" }, undefined, "open", { criteria, loaded: { criteria: [loadedCriteria[1], loadedCriteria[0]] } });
+
+    expect(mockPrisma.acceptanceCriterion.createMany).toHaveBeenCalled();
+  });
+
+  it("refuses new criteria in the call that marks the task done", async () => {
+    await expect(updateTask(TASK_UUID, { status: "done" }, undefined, "to_verify", { criteria }))
+      .rejects.toMatchObject({ status: 400 });
+
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 
   it("refuses new criteria when the task left the status the caller read", async () => {

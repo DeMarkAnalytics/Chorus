@@ -1733,11 +1733,12 @@ describe("updateIdea", () => {
       await vi.waitFor(() => expect(mockParseMentions).toHaveBeenCalledWith("locked text", Infinity));
     });
 
-    it("leaves a missing idea to the write", async () => {
+    it("writes nothing when the company has no such idea", async () => {
       stored(undefined);
-      mockPrisma.idea.update.mockRejectedValue(new Error("Record to update not found"));
 
-      await expect(updateIdea(IDEA_UUID, COMPANY_UUID, { title: "Mine" }, undefined, { title: "Idea" })).rejects.toThrow("Record to update not found");
+      await expect(updateIdea(IDEA_UUID, COMPANY_UUID, { title: "Mine" }, undefined, { title: "Idea" })).rejects.toMatchObject({ status: 404 });
+
+      expect(mockPrisma.idea.update).not.toHaveBeenCalled();
     });
   });
 

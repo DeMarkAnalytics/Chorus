@@ -757,12 +757,11 @@ export async function updateIdea(
   const idea = await (loaded ? prisma.$transaction(async (tx) => {
     const [stored] = await tx.$queryRaw<{ title: string; content: string | null }[]>`SELECT "title", "content" FROM "Idea"
       WHERE "uuid" = ${uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
-    if (stored) {
-      assertLoaded("Idea", data.title, loaded.title, stored.title);
-      assertLoaded("Idea", data.content, loaded.content, stored.content);
-      // Mentions are compared with the text that this save replaces.
-      oldContent = stored.content;
-    }
+    if (!stored) throw new ApiError("NOT_FOUND", "Idea not found", 404);
+    assertLoaded("Idea", data.title, loaded.title, stored.title);
+    assertLoaded("Idea", data.content, loaded.content, stored.content);
+    // Mentions are compared with the text that this save replaces.
+    oldContent = stored.content;
     return tx.idea.update(update);
   }) : prisma.idea.update(update)).catch((error: unknown) => {
     if (markChanged && isPrismaNotFound(error)) throw uiMarkLocked();
