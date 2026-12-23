@@ -78,6 +78,8 @@ In OpenSpec/spec-lite modes, resolve the existing spec mode and locator as below
 
 ### Step 1: Create an Empty Proposal
 
+> **The idea may already have a draft proposal.** In a project that requires a design (`requireDesign` on `chorus_get_project`), the idea skill creates the draft proposal and its design task while the idea is still being discussed. Look first: list the project's drafts with `chorus_get_proposals({ projectUuid: "<project-uuid>", status: "draft" })` and check each candidate's `inputUuids` with `chorus_get_proposal`. If a draft exists for this idea, **reuse it and skip this create**. A second proposal for the same idea would leave the design and its task behind. See [Proposals for UI ideas](#proposals-for-ui-ideas-projects-that-require-a-design).
+
 It is generally best to create the proposal container first without any drafts, then incrementally add document and task drafts one by one.
 
 ```
@@ -192,6 +194,32 @@ chorus_pm_remove_task_draft({
   draftUuid: "<draft-uuid>"
 })
 ```
+
+### Proposals for UI ideas (projects that require a design)
+
+This applies when `chorus_get_project` returns `requireDesign: true` and an input idea has `includesUi: true`. **When `requireDesign` is false, skip this section.** The earlier steps (mark the idea, wait for a direction, create the draft proposal and the design task) are in the idea skill.
+
+1. **Reuse the draft proposal** that holds the design task. Add the PRD, the tech design and the task drafts to it (Steps 2 to 4). Never create a second proposal for the idea.
+2. **Wait for the designer.** Write the documents while the designer works, but do not submit until the designer has submitted the design task (`to_verify`).
+3. **Check the design against the brief.** Read the designer's work report (`chorus_get_task`, `chorus_get_comments`) and the frames (`chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })`). Every screen and state in the design task must have a frame with a captured image, or be listed as left out with a reason you accept. If something is missing or wrong, comment on the design task, @mention the designer, and wait. Do not verify the design task. Nobody has to verify it before the proposal is approved, so the person approves the design once, together with the plan.
+4. **Put the design table in the tech design**, under a `## Design` heading: the address of the draft design file, then one row per screen and state.
+
+   | Screen | State | Frame | Notes |
+   |---|---|---|---|
+   | <screen> | <state> | <frame name> | |
+   | <screen> | <state> | not drawn | <why it was left out> |
+
+5. **Add the copy task.** It is a normal task draft (`chorus_pm_add_task_draft` with `kind: "other"`, not a design task) for the designer: after approval, copy the approved frames from the draft file into the official design. Its description tells the designer to compare the draft with the current official screen first, and to ask a person when that screen has changed since the draft was started. Build tasks do not depend on it, because they follow the approved images.
+6. **Validate and submit** (Step 5). The design check adds these issues:
+   - `E-UI-MARK`: an input idea has no mark. Set `includesUi` on the idea.
+   - `E-DESIGN-MISSING`: no frame is linked to the proposal. A link to a whole file does not count.
+   - `E-DESIGN-CAPTURE`: a linked frame has no captured image. Ask the designer to take a snapshot of it.
+   - `I-DESIGN-WAIVED`: a person decided that this proposal needs no design. `chorus_get_proposal` returns it as `designWaiver`.
+
+   The same check runs again when the proposal is approved.
+7. **After approval** the design task can be verified, and the copy task becomes a real task for the designer.
+
+**You cannot waive a design.** Only a person can, on the proposal page. When you think a UI proposal needs no design, or the project has no designer, ask a person in a comment and wait. Do not submit without the design, and do not mark the idea as not including UI to get past the check.
 
 ### Linking designs during proposal generation (optional)
 

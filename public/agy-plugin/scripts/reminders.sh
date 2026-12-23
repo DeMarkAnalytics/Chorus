@@ -74,6 +74,13 @@ CTX
 
 # ---------- chorus_admin_verify_task: archive / code-review / report ----------
 # Needs jq + Chorus; silent when either is unavailable (best-effort, like CC).
+# Archive and report need an approved proposal: a design task can be verified
+# early, as the only task of a draft or pending proposal. The code-review
+# fallback for older servers applies the same gate.
+
+_proposal_approved() {
+  [ "$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null)" = "approved" ]
+}
 
 _tasks_all_terminal() {
   local tj="$1" allow_empty="$2" total returned non_terminal
@@ -92,6 +99,7 @@ _tasks_all_terminal() {
 _branch_openspec_archive() {
   local project_root="$1" desc slug_line slug="" tasks_json total returned not_done
   [ -n "$V_PROPOSAL_UUID" ] || return 0
+  _proposal_approved || return 0
   [ "${CHORUS_ENABLE_OPENSPEC:-true}" = "true" ] || return 0
   [ "${CHORUS_OPENSPEC_MODE:-}" = "off" ] && return 0
   [ -d "${project_root}/openspec" ] || return 0
@@ -127,6 +135,7 @@ CTX
 _branch_idea_report_reminder() {
   local input_type tasks_json docs_json total returned non_terminal existing
   [ -n "$V_PROPOSAL_UUID" ] || return 0
+  _proposal_approved || return 0
   input_type=$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.inputType // empty' 2>/dev/null) || return 0
   [ "$input_type" = "idea" ] || return 0
   tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return 0
@@ -166,6 +175,7 @@ _branch_code_review() {
   if [ -n "$derived" ]; then
     [ "$derived" = "done" ] || return 0
   elif [ -n "$V_PROPOSAL_UUID" ]; then
+    _proposal_approved || return 0
     tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return 0
     _tasks_all_terminal "$tasks_json" no || return 0
     linked_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"ideaUuid\":\"${idea_uuid}\",\"pageSize\":100}" 2>/dev/null) || return 0

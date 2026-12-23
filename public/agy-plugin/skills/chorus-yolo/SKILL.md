@@ -161,6 +161,22 @@ Then claim it:
 chorus_claim_idea({ ideaUuid: "<idea-uuid>" })
 ```
 
+#### Step 1.25: UI Ideas in Projects That Require a Design
+
+Read `requireDesign` and `designerAgent` from `chorus_get_project`. **When `requireDesign` is false, skip this step: yolo is unchanged.** When it is true:
+
+1. **Mark the idea**: `chorus_edit_idea({ ideaUuid: "<idea-uuid>", includesUi: true })`, or `false` when it changes no screen. Decide from the prompt. When you cannot tell, ask a person and stop.
+2. **For an idea that includes UI, follow the same design steps as the idea and proposal skills**, in this order:
+   1. Pick the direction in self-elaboration (Step 1.3), but do not resolve the elaboration yet.
+   2. Create the draft proposal with its locator line (the start of Step 1.4). Its `description` cannot be changed later.
+   3. Create the design task on that proposal (`chorus_create_tasks` with `proposalUuid` and `isDesign: true`, never `ideaUuid`), assign it to `designerAgent`, and end the turn.
+   4. When the designer has submitted the design task, check it against the brief. Do not verify it.
+   5. Add the documents, the design table (in the tech design), the task drafts and the copy task to the same proposal. Never create a second proposal.
+   6. Resolve the elaboration, validate, and submit.
+3. **No designer, or you think no design is needed:** ask a person in a comment that @mentions the idea's owner, and stop. Never draw the design yourself, never choose a designer, and never mark a UI idea `false` to get past the check.
+4. **Stop for a person's approval.** In a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design. After the proposal reviewer's PASS (Phase 2), do **not** call `chorus_admin_approve_proposal`. Post one comment on the proposal that @mentions the idea's owner and asks for approval of the plan and the design, then end the turn. Continue with Phase 3 once a person has approved it.
+5. **After approval**, verify the design task, then run Phase 3 as usual. The copy task is a normal task for the designer.
+
 #### Step 1.3: Self-Elaboration
 
 In `/chorus-yolo` mode, the agent generates elaboration questions and answers them itself -- no interactive user questions. This preserves an audit trail without interrupting the user.
@@ -327,52 +343,6 @@ Every gate in Phases 2, 4 and 4.5 follows the same three steps. They are written
    - **Nothing at all** — respawn ONCE, telling it to stay within its turn budget and reserve its last turns for the VERDICT, then apply this same check again to what the retry posts. An explicit refusal from the retry still means STOP; only a second true silence lets you review the entity yourself as a read-only pass and POST the VERDICT, then proceed on what you posted rather than looping forever.
 
 **Absence is never a PASS**, and a round limit reached by someone else is never yours to clear.
-
----
-
-### Phase 2: Proposal Review Loop
-
-After `chorus_pm_submit_proposal`, the `PostToolUse` hook injects a nudge to spawn the `chorus-proposal-reviewer`. You MUST manually spawn it as a read-only subagent with the `invoke_subagent` tool, then wait for its completion message, then:
-
-1. **Read THIS round's VERDICT:**
-   ```
-   chorus_get_comments({ targetType: "proposal", targetUuid: "<proposal-uuid>" })
-   ```
-   Look for the `VERDICT:` comment posted **after your dispatch** — not an older round's. Do not approve or reject before you have read it; the subagent's completion message is not the verdict.
-
-2. **Act on the VERDICT:**
-
-   - **PASS** or **PASS WITH NOTES** --
-     ```
-     chorus_admin_approve_proposal({
-       proposalUuid: "<proposal-uuid>",
-       reviewNote: "PASS from reviewer. <brief summary of notes if any>"
-     })
-     ```
-     Tasks and documents materialize automatically. Proceed to Phase 3.
-
-   - **FAIL** --
-     Read the BLOCKERs from the reviewer comment. Then:
-     ```
-     chorus_pm_reject_proposal({
-       proposalUuid: "<proposal-uuid>",
-       reviewNote: "FAIL from reviewer. Fixing BLOCKERs: <list>"
-     })
-     ```
-     Revise the drafts (`chorus_pm_update_document_draft`, `chorus_pm_update_task_draft`) to address each BLOCKER, then resubmit:
-     ```
-     chorus_pm_submit_proposal({ proposalUuid: "<proposal-uuid>" })
-     ```
-     After resubmission, the hook injects the nudge again — spawn the reviewer yourself for Round 2.
-
-3. **Max rounds:** Loop up to `maxProposalReviewRounds` (default 3). If exhausted:
-   ```
-   STOP: "Proposal review failed after {maxRounds} rounds.
-          Remaining BLOCKERs: <list>. Human review needed.
-          Proposal UUID: <uuid>"
-   ```
-
-4. **No new VERDICT for this round?** Apply step 3 of the **Reviewer contract**, reviewing the proposal yourself if the reviewer stays silent.
 
 ---
 

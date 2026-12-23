@@ -76,6 +76,13 @@
 #   proposal-linked-done — proposal task, all proposal tasks done AND all
 #                          linked Quick Tasks done -> `spawn code-reviewer`
 #
+# Fixtures for a design task verified before its proposal is approved. The
+# design task is the only task of its proposal, and the proposal carries an
+# OpenSpec slug, so only the proposal status keeps the hook quiet:
+#   design-draft    — proposal still draft   -> no archive, no report, no gateway
+#   design-pending  — proposal submitted     -> no archive, no report, no gateway
+#   design-approved — proposal approved      -> archive and report both fire
+#
 # The fixtures above register no chorus_get_idea response, so they exercise
 # the legacy (older-server) fallback. The mixed-* fixtures (CR-R3 B3)
 # answer chorus_get_idea with/without derivedStatus and assert the gateway
@@ -171,7 +178,7 @@ case "$cmd" in
         echo '{"uuid":"task-3","title":"Task 3","status":"done","proposalUuid":"prop-1","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       positive:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-1","title":"P1","description":"Some intro line.\nOpenSpec change slug: my-feature\nMore body.","inputType":"idea","inputUuids":["idea-1"]}'
+        printf '%s' '{"uuid":"prop-1","status":"approved","title":"P1","description":"Some intro line.\nOpenSpec change slug: my-feature\nMore body.","inputType":"idea","inputUuids":["idea-1"]}'
         ;;
       positive:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-1","status":"done"},{"uuid":"task-2","status":"done"},{"uuid":"task-3","status":"done"}],"total":3,"page":1,"pageSize":100}'
@@ -180,7 +187,7 @@ case "$cmd" in
         echo '{"uuid":"task-2","title":"Task 2","status":"done","proposalUuid":"prop-1","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       not-last-task:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-1","title":"P1","description":"Intro.\nOpenSpec change slug: my-feature\nMore.","inputType":"idea","inputUuids":["idea-1"]}'
+        printf '%s' '{"uuid":"prop-1","status":"approved","title":"P1","description":"Intro.\nOpenSpec change slug: my-feature\nMore.","inputType":"idea","inputUuids":["idea-1"]}'
         ;;
       not-last-task:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-1","status":"done"},{"uuid":"task-2","status":"done"},{"uuid":"task-3","status":"in_progress"}],"total":3,"page":1,"pageSize":100}'
@@ -189,7 +196,7 @@ case "$cmd" in
         echo '{"uuid":"task-3","title":"Task 3","status":"done","proposalUuid":"prop-2","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       no-slug:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-2","title":"P2","description":"Free-form proposal description with no slug marker.","inputType":"idea","inputUuids":["idea-2"]}'
+        printf '%s' '{"uuid":"prop-2","status":"approved","title":"P2","description":"Free-form proposal description with no slug marker.","inputType":"idea","inputUuids":["idea-2"]}'
         ;;
       no-slug:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-1","status":"done"},{"uuid":"task-2","status":"done"},{"uuid":"task-3","status":"done"}],"total":3,"page":1,"pageSize":100}'
@@ -202,7 +209,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       report-positive:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal — no OpenSpec slug here.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal — no OpenSpec slug here.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       report-positive:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -217,7 +224,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       report-existing:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       report-existing:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -231,7 +238,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       report-not-last:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       report-not-last:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"in_progress","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -246,7 +253,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       report-quick-task:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"manual","inputUuids":[]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"manual","inputUuids":[]}'
         ;;
       report-quick-task:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":1,"page":1,"pageSize":100}'
@@ -262,7 +269,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       report-task-overflow:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       report-task-overflow:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"t1","status":"done","proposalUuid":"prop-9"},{"uuid":"t2","status":"done","proposalUuid":"prop-9"},{"uuid":"t3","status":"done","proposalUuid":"prop-9"},{"uuid":"t4","status":"done","proposalUuid":"prop-9"},{"uuid":"t5","status":"done","proposalUuid":"prop-9"}],"total":25,"page":1,"pageSize":100}'
@@ -278,7 +285,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       report-doc-overflow:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       report-doc-overflow:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -295,7 +302,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       codereview-positive:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal — no OpenSpec slug.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal — no OpenSpec slug.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       codereview-positive:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -310,7 +317,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       codereview-not-idea:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Manual proposal.","inputType":"manual","inputUuids":[]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Manual proposal.","inputType":"manual","inputUuids":[]}'
         ;;
       codereview-not-idea:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":1,"page":1,"pageSize":100}'
@@ -324,7 +331,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       codereview-not-last:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       codereview-not-last:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"in_progress","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -340,7 +347,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       codereview-ordering:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal — no slug.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal — no slug.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       codereview-ordering:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -378,7 +385,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       proposal-linked-open:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       proposal-linked-open:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":2,"page":1,"pageSize":100}'
@@ -393,7 +400,7 @@ case "$cmd" in
         echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       proposal-linked-done:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+        printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
         ;;
       proposal-linked-done:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":2,"page":1,"pageSize":100}'
@@ -421,7 +428,7 @@ case "$cmd" in
         echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       mixed-prop-first:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+        printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
         ;;
       mixed-prop-first:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -448,7 +455,7 @@ case "$cmd" in
         echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       mixed-done-prop:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+        printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
         ;;
       mixed-done-prop:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -475,7 +482,7 @@ case "$cmd" in
         echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       mixed-verify-pending:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+        printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
         ;;
       mixed-verify-pending:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -502,7 +509,7 @@ case "$cmd" in
         echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       mixed-legacy-prop-open:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+        printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
         ;;
       mixed-legacy-prop-open:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -520,7 +527,7 @@ case "$cmd" in
         echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
         ;;
       mixed-legacy-prop-done:chorus_get_proposal)
-        printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+        printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
         ;;
       mixed-legacy-prop-done:chorus_list_tasks)
         echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -533,6 +540,24 @@ case "$cmd" in
         ;;
       mixed-legacy-prop-done:chorus_get_documents)
         echo '{"documents":[{"uuid":"doc-rM","type":"report","title":"Idea M — completion report","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
+        ;;
+
+      # ----- Design task verified before its proposal is approved -----
+      # The design task is the only task of its proposal. design-draft and
+      # design-pending differ from design-approved only in the proposal status
+      # (the fixture name's suffix); no chorus_get_idea answer is registered,
+      # so Branch C takes the older-server fallback.
+      design-*:chorus_get_task)
+        echo '{"uuid":"task-D","title":"Design the screens","status":"done","isDesign":true,"proposalUuid":"prop-D","project":{"uuid":"proj-1","name":"P"}}'
+        ;;
+      design-*:chorus_get_proposal)
+        printf '{"uuid":"prop-D","status":"%s","title":"PD","description":"Intro.\\nOpenSpec change slug: my-feature","inputType":"idea","inputUuids":["idea-D"]}' "${fixture#design-}"
+        ;;
+      design-*:chorus_list_tasks)
+        echo '{"tasks":[{"uuid":"task-D","status":"done","isDesign":true,"proposalUuid":"prop-D"}],"total":1,"page":1,"pageSize":100}'
+        ;;
+      design-*:chorus_get_documents)
+        echo '{"documents":[],"total":0,"page":1,"pageSize":100}'
         ;;
 
       # Default for fixtures without explicit linked data: no Quick Tasks
@@ -595,7 +620,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-3","title":"Task 3","status":"done","proposalUuid":"prop-1","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   positive:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-1","title":"P1","description":"Some intro line.\nOpenSpec change slug: my-feature\nMore body.","inputType":"idea","inputUuids":["idea-1"]}'
+    printf '%s' '{"uuid":"prop-1","status":"approved","title":"P1","description":"Some intro line.\nOpenSpec change slug: my-feature\nMore body.","inputType":"idea","inputUuids":["idea-1"]}'
     ;;
   positive:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-1","status":"done"},{"uuid":"task-2","status":"done"},{"uuid":"task-3","status":"done"}],"total":3,"page":1,"pageSize":100}'
@@ -604,7 +629,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-2","title":"Task 2","status":"done","proposalUuid":"prop-1","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   not-last-task:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-1","title":"P1","description":"Intro.\nOpenSpec change slug: my-feature\nMore.","inputType":"idea","inputUuids":["idea-1"]}'
+    printf '%s' '{"uuid":"prop-1","status":"approved","title":"P1","description":"Intro.\nOpenSpec change slug: my-feature\nMore.","inputType":"idea","inputUuids":["idea-1"]}'
     ;;
   not-last-task:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-1","status":"done"},{"uuid":"task-2","status":"done"},{"uuid":"task-3","status":"in_progress"}],"total":3,"page":1,"pageSize":100}'
@@ -613,7 +638,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-3","title":"Task 3","status":"done","proposalUuid":"prop-2","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   no-slug:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-2","title":"P2","description":"Free-form proposal description with no slug marker.","inputType":"idea","inputUuids":["idea-2"]}'
+    printf '%s' '{"uuid":"prop-2","status":"approved","title":"P2","description":"Free-form proposal description with no slug marker.","inputType":"idea","inputUuids":["idea-2"]}'
     ;;
   no-slug:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-1","status":"done"},{"uuid":"task-2","status":"done"},{"uuid":"task-3","status":"done"}],"total":3,"page":1,"pageSize":100}'
@@ -624,7 +649,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   report-positive:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal — no OpenSpec slug here.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal — no OpenSpec slug here.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   report-positive:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -637,7 +662,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   report-existing:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   report-existing:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -650,7 +675,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   report-not-last:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   report-not-last:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"in_progress","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -663,7 +688,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   report-quick-task:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"manual","inputUuids":[]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"manual","inputUuids":[]}'
     ;;
   report-quick-task:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":1,"page":1,"pageSize":100}'
@@ -677,7 +702,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   report-task-overflow:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   report-task-overflow:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"t1","status":"done","proposalUuid":"prop-9"},{"uuid":"t2","status":"done","proposalUuid":"prop-9"},{"uuid":"t3","status":"done","proposalUuid":"prop-9"},{"uuid":"t4","status":"done","proposalUuid":"prop-9"},{"uuid":"t5","status":"done","proposalUuid":"prop-9"}],"total":25,"page":1,"pageSize":100}'
@@ -691,7 +716,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   report-doc-overflow:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   report-doc-overflow:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -707,7 +732,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   codereview-positive:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal — no OpenSpec slug.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal — no OpenSpec slug.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   codereview-positive:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -721,7 +746,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   codereview-not-idea:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Manual proposal.","inputType":"manual","inputUuids":[]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Manual proposal.","inputType":"manual","inputUuids":[]}'
     ;;
   codereview-not-idea:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":1,"page":1,"pageSize":100}'
@@ -735,7 +760,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   codereview-not-last:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   codereview-not-last:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"in_progress","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -750,7 +775,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   codereview-ordering:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal — no slug.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal — no slug.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   codereview-ordering:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-7","status":"done","proposalUuid":"prop-9"},{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":3,"page":1,"pageSize":100}'
@@ -788,7 +813,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   proposal-linked-open:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   proposal-linked-open:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":2,"page":1,"pageSize":100}'
@@ -803,7 +828,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-9","title":"Task 9","status":"done","proposalUuid":"prop-9","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   proposal-linked-done:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-9","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
+    printf '%s' '{"uuid":"prop-9","status":"approved","title":"P9","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-9"]}'
     ;;
   proposal-linked-done:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-8","status":"closed","proposalUuid":"prop-9"},{"uuid":"task-9","status":"done","proposalUuid":"prop-9"}],"total":2,"page":1,"pageSize":100}'
@@ -831,7 +856,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   mixed-prop-first:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+    printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
     ;;
   mixed-prop-first:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -858,7 +883,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   mixed-done-prop:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+    printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
     ;;
   mixed-done-prop:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -885,7 +910,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   mixed-verify-pending:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+    printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
     ;;
   mixed-verify-pending:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -912,7 +937,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   mixed-legacy-prop-open:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+    printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
     ;;
   mixed-legacy-prop-open:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -930,7 +955,7 @@ case "${fixture}:${tool}" in
     echo '{"uuid":"task-M","title":"Task M","status":"done","proposalUuid":"prop-M","project":{"uuid":"proj-1","name":"P"}}'
     ;;
   mixed-legacy-prop-done:chorus_get_proposal)
-    printf '%s' '{"uuid":"prop-M","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
+    printf '%s' '{"uuid":"prop-M","status":"approved","title":"PM","description":"Free-form proposal.","inputType":"idea","inputUuids":["idea-M"]}'
     ;;
   mixed-legacy-prop-done:chorus_list_tasks)
     echo '{"tasks":[{"uuid":"task-M","status":"done","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
@@ -943,6 +968,24 @@ case "${fixture}:${tool}" in
     ;;
   mixed-legacy-prop-done:chorus_get_documents)
     echo '{"documents":[{"uuid":"doc-rM","type":"report","title":"Idea M — completion report","proposalUuid":"prop-M"}],"total":1,"page":1,"pageSize":100}'
+    ;;
+
+  # ----- Design task verified before its proposal is approved -----
+  # The design task is the only task of its proposal. design-draft and
+  # design-pending differ from design-approved only in the proposal status
+  # (the fixture name's suffix); no chorus_get_idea answer is registered,
+  # so Branch C takes the older-server fallback.
+  design-*:chorus_get_task)
+    echo '{"uuid":"task-D","title":"Design the screens","status":"done","isDesign":true,"proposalUuid":"prop-D","project":{"uuid":"proj-1","name":"P"}}'
+    ;;
+  design-*:chorus_get_proposal)
+    printf '{"uuid":"prop-D","status":"%s","title":"PD","description":"Intro.\\nOpenSpec change slug: my-feature","inputType":"idea","inputUuids":["idea-D"]}' "${fixture#design-}"
+    ;;
+  design-*:chorus_list_tasks)
+    echo '{"tasks":[{"uuid":"task-D","status":"done","isDesign":true,"proposalUuid":"prop-D"}],"total":1,"page":1,"pageSize":100}'
+    ;;
+  design-*:chorus_get_documents)
+    echo '{"documents":[],"total":0,"page":1,"pageSize":100}'
     ;;
 
   # Default for fixtures without explicit linked data: no Quick Tasks
@@ -1290,6 +1333,23 @@ for v in claude codex kiro; do
 done
 run_one "mixed-done-qt-wording"  "mixed-done-qt" "claude" "must-contain" "any approved-proposal tasks"
 run_one "mixed-done-qt-no-report" "mixed-done-qt" "claude" "must-not-contain" "" "create idea-completion report"
+
+# ===== Design task verified before its proposal is approved =====
+# D1/D2: the only task of a draft or pending proposal -> nothing is asked for.
+for v in claude codex; do
+  for f in design-draft design-pending; do
+    run_one "$f-no-report"  "$f" "$v" "must-not-contain" "" "create idea-completion report"
+    run_one "$f-no-archive" "$f" "$v" "must-not-contain" "" "openspec archive"
+    run_one "$f-no-gateway" "$f" "$v" "must-not-contain" "" "ode-Review Gateway"
+  done
+  # D3: the last task of an approved proposal still asks for both.
+  run_one "design-approved-report"  "design-approved" "$v" "must-contain" "create idea-completion report"
+  run_one "design-approved-archive" "design-approved" "$v" "must-contain" "openspec archive my-feature"
+done
+for f in design-draft design-pending; do
+  run_one "$f-no-gateway" "$f" "kiro" "must-not-contain" "" "ode-Review Gateway"
+done
+run_one "design-approved-gateway" "design-approved" "kiro" "must-contain" "gateway for idea idea-D"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

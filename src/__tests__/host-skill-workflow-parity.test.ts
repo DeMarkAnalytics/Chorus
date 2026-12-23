@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { joinAgySkill } from "./helpers/agy-skill";
@@ -33,6 +33,7 @@ function toolCalls(text: string, tool: string): string[] {
   return blocks.flatMap((block) => [...block[1].matchAll(new RegExp(`\\b${tool}\\(\\{[\\s\\S]*?\\}\\)`, "g"))].map((call) => call[0]));
 }
 
+// Drops Markdown emphasis, code and quote marks, so `>` is gone too: write "<uuid" in a rule, not "<uuid>".
 function normalized(text: string): string {
   return text.replace(/[`*>]/g, "").replace(/\s+/g, " ");
 }
@@ -85,6 +86,110 @@ const reviewerRules = [
   /do not edit drafts as the reviewer/,
 ] as const;
 
+// ----- Design during the brainstorm (projects that require a design) -----
+
+/** Text from `start` up to the next line matching `end`; throws when either is missing. */
+function section(text: string, start: string, end: RegExp): string {
+  const from = text.indexOf(start);
+  if (from < 0) throw new Error(`missing section: ${start}`);
+  const rest = text.slice(from + start.length);
+  const to = rest.search(end);
+  if (to < 0) throw new Error(`section never ends: ${start}`);
+  return start + rest.slice(0, to);
+}
+
+const designSections = {
+  idea: (text: string) => section(text, "### Step 4.6: Design the UI During the Discussion", /^### Step 5: /m),
+  proposal: (text: string) => section(text, "### Proposals for UI ideas (projects that require a design)", /^### Linking designs /m),
+  develop: (text: string) => section(text, "#### Design tasks (for the designer)", /^#### Live editing |^### Step 5: /m),
+  yolo: (text: string) => section(text, "#### Step 1.25: UI Ideas in Projects That Require a Design", /^#### Step 1\.3: /m),
+} as const;
+
+const designIdeaRules = [
+  /chorus_get_project returns requireDesign and designerAgent/,
+  /When requireDesign is false, skip this step/,
+  /chorus_edit_idea\(\{ ideaUuid: "<idea-uuid", includesUi: true \}\)/,
+  /E-UI-MARK/,
+  /only after a person has picked a direction/,
+  /If designerAgent is null, ask a person/,
+  /Never choose a designer yourself/,
+  /description cannot be changed later/,
+  /This is the idea's only proposal/,
+  /Pass proposalUuid and isDesign: true\. Never pass ideaUuid/,
+  /chorus_pm_assign_task/,
+  /Keep the elaboration open/,
+  /verified only after the proposal is approved/,
+  /Design task template/,
+  /Draft: <idea title/,
+  /\| Screen \| New or changed \| States needed \|/,
+] as const;
+
+// The order an agent must follow; each marker must come after the one before it.
+const designIdeaOrder = ["Mark the idea.", "Wait for a direction.", "Create the draft proposal.", "Create the design task on that proposal", "Keep the elaboration open."] as const;
+const designProposalOrder = ["Reuse the draft proposal", "Wait for the designer.", "Check the design against the brief.", "Put the design table in the tech design", "Add the copy task.", "Validate and submit"] as const;
+
+const designProposalRules = [
+  /If a draft exists for this idea, reuse it and skip this create/,
+  /When requireDesign is false, skip this section/,
+  /Never create a second proposal for the idea/,
+  /do not submit until the designer has submitted the design task/,
+  /Do not verify the design task/,
+  /the person approves the design once, together with the plan/,
+  /\| Screen \| State \| Frame \| Notes \|/,
+  /copy the approved frames from the draft file into the official design/,
+  /E-UI-MARK/,
+  /E-DESIGN-MISSING/,
+  /E-DESIGN-CAPTURE/,
+  /I-DESIGN-WAIVED/,
+  /You cannot waive a design/,
+  /ask a person in a comment and wait/,
+] as const;
+
+const designDevelopRules = [
+  /Design tasks \(for the designer\)/,
+  /It sits on a draft proposal/,
+  /chorus_design_create\(\{ providerId: "<id", title: "Draft: <idea title", proposalUuid: "<draft-proposal-uuid" \}\)/,
+  /Never draw unapproved work in the official design/,
+  /chorus_design_list_assets/,
+  /chorus_design_link/,
+  /chorus_design_snapshot/,
+  /\| Screen \| State \| Frame \|/,
+  /verified only after the proposal is approved/,
+  /pinnedSnapshot\.trigger === "proposal_approve"/,
+  /pinnedSnapshot\.imageUrl/,
+  /GET \/api\/design\/snapshots\/\[uuid\] \(snapshot\.tokens and snapshot\.code\)/,
+] as const;
+
+const designReviewerRules = [
+  /Design coverage \(projects that require a design\)/,
+  /check each input idea's includesUi against the PRD/,
+  /the idea is marked false, raise a BLOCKER/,
+  /compare the design table in the tech design with the PRD/,
+  /A screen or affected state that is neither drawn nor explained is a BLOCKER/,
+  /Skip this check when requireDesign is false/,
+] as const;
+
+// One sentence, shared by the yolo, orchestrate and review skills and by the server's Team message.
+const yoloDesignRule = /In a project that requires a design(?: \(requireDesign on chorus_get_project\))?, a person approves a proposal that includes UI(?: \(includesUi on an input idea\))?, even under YOLO; never try to waive a design/i;
+
+const designYoloRules = [
+  yoloDesignRule,
+  /When requireDesign is false, skip this step: yolo is unchanged/,
+  /chorus_create_tasks with proposalUuid and isDesign: true, never ideaUuid/,
+  /Never create a second proposal/,
+  /do not call chorus_admin_approve_proposal/,
+  /asks for approval of the plan and the design, then end the turn/,
+  /Never draw the design yourself, never choose a designer/,
+  /replace the approve call below with the stop in Step 1\.25/,
+] as const;
+
+function outOfOrder(text: string, markers: readonly string[]): string[] {
+  const positions = markers.map((marker) => text.indexOf(marker));
+  return markers.filter((_, index) => positions[index] < 0 || (index > 0 && positions[index] <= positions[index - 1]));
+}
+
+const designToolNames = /openpencil|open-pencil|figma|penpot|pen\.dev|\.pen\b/i;
+
 function missingRules(text: string, rules: readonly RegExp[]): string[] {
   return rules.filter((rule) => !rule.test(normalized(text))).map(String);
 }
@@ -134,6 +239,49 @@ describe("host skill workflow parity", () => {
         expect(missingRules(readDocument(surface.reviewer), reviewerRules)).toEqual([]);
       });
 
+      it("idea skill designs the UI during the discussion, in order", () => {
+        const text = designSections.idea(readDocument(skillPath(surface, "idea")));
+        expect(missingRules(text, designIdeaRules)).toEqual([]);
+        expect(outOfOrder(text, designIdeaOrder)).toEqual([]);
+        expect(toolCalls(text, "chorus_create_tasks").some((call) => /proposalUuid:/.test(call) && /isDesign: true/.test(call) && !/ideaUuid/.test(call))).toBe(true);
+      });
+
+      it("proposal skill reuses the draft, adds the design table and the copy task, then submits", () => {
+        const whole = readDocument(skillPath(surface, "proposal"));
+        const text = designSections.proposal(whole);
+        expect(missingRules(whole, designProposalRules)).toEqual([]);
+        expect(outOfOrder(text, designProposalOrder)).toEqual([]);
+        // The reuse warning must come before the create call an agent would otherwise run.
+        expect(whole.indexOf("reuse it and skip this create")).toBeLessThan(whole.indexOf("chorus_pm_create_proposal({"));
+      });
+
+      it("develop skill covers the designer's task and the builder's read of the approved design", () => {
+        const whole = readDocument(skillPath(surface, "develop"));
+        expect(missingRules(whole, designDevelopRules)).toEqual([]);
+        expect(outOfOrder(designSections.develop(whole), ["Read the brief", "Create the draft file on the proposal", "Save, link and capture.", "Report", "Self-check and submit"])).toEqual([]);
+      });
+
+      it("proposal reviewer blocks a screen or state that is neither drawn nor explained", () => {
+        const reviewer = readDocument(surface.reviewer);
+        expect(missingRules(reviewer, designReviewerRules)).toEqual([]);
+        expect(missingRules(reviewer.replaceAll("neither drawn nor explained", "not drawn"), designReviewerRules).length).toBeGreaterThan(0);
+      });
+
+      it("yolo, orchestrate and review carry the same design approval rule", () => {
+        const yolo = readDocument(skillPath(surface, "yolo"));
+        expect(missingRules(yolo, designYoloRules)).toEqual([]);
+        for (const skill of ["orchestrate", "review"]) {
+          expect(missingRules(readDocument(skillPath(surface, skill)), [yoloDesignRule]), skill).toEqual([]);
+        }
+        expect(missingRules(yolo.replaceAll("even under YOLO", "unless YOLO applies"), designYoloRules).length).toBeGreaterThan(0);
+      });
+
+      it("names no design tool in the new sections", () => {
+        for (const skill of ["idea", "proposal", "develop", "yolo"] as const) {
+          expect(designSections[skill](readDocument(skillPath(surface, skill))), skill).not.toMatch(designToolNames);
+        }
+      });
+
       it("detects reintroduced report status in this host", () => {
         const text = readDocument(skillPath(surface, "develop"));
         const regressed = text.replace("chorus_report_work({", 'chorus_report_work({ status: "to_verify",');
@@ -155,6 +303,40 @@ describe("host skill workflow parity", () => {
       });
     });
   }
+
+  it("the Team message for a submitted proposal carries the same design approval rule", () => {
+    const listener = readFileSync(path.join(root, "src/services/notification-listener.ts"), "utf8");
+    expect(listener).toMatch(yoloDesignRule);
+  });
+
+  it("every tool, field, issue and route named in the design sections exists in the code", () => {
+    const tools = readdirSync(path.join(root, "src/mcp/tools")).filter((file) => file.endsWith(".ts"))
+      .map((file) => readFileSync(path.join(root, "src/mcp/tools", file), "utf8")).join("\n");
+    const source = (file: string) => readFileSync(path.join(root, file), "utf8");
+    const named = new Set<string>();
+    for (const surface of surfaces) {
+      const texts = (["idea", "proposal", "develop", "yolo"] as const).map((skill) => designSections[skill](readDocument(skillPath(surface, skill))));
+      texts.push(readDocument(surface.reviewer).match(/Design coverage[^\n]*/)?.[0] ?? "");
+      for (const skill of ["orchestrate", "review"]) texts.push(readDocument(skillPath(surface, skill)).match(/Design gate[^\n]*/)?.[0] ?? "");
+      for (const tool of texts.join("\n").matchAll(/\bchorus_[a-z_]+\b/g)) named.add(tool[0]);
+    }
+    expect(named.size).toBeGreaterThan(15);
+    for (const tool of named) expect(tools, tool).toContain(`"${tool}"`);
+
+    const gate = source("src/services/design-plugins/design-gate.service.ts");
+    for (const issue of ["E-UI-MARK", "E-DESIGN-MISSING", "E-DESIGN-CAPTURE", "I-DESIGN-WAIVED", "DESIGN_CHECK_FAILED"]) expect(gate, issue).toContain(issue);
+    expect(tools).toMatch(/includesUi: z\.boolean\(\)/);
+    expect(tools).toMatch(/isDesign: z\.boolean\(\)/);
+    const settings = source("src/services/design-plugins/project-design.service.ts");
+    expect(settings).toMatch(/requireDesign: boolean; designerAgent: DesignerAgent \| null/);
+    expect(source("src/services/proposal.service.ts")).toMatch(/designWaiver: \{/);
+    const snapshots = source("src/services/design-plugins/snapshot.service.ts");
+    for (const field of ["trigger", "sourceSavedAt", "imageUrl", "tokens", "code"]) expect(snapshots, field).toMatch(new RegExp(`\\b${field}\\b`));
+    expect(snapshots).toContain('"proposal_approve"');
+    expect(source("src/services/design-plugins/link-row.ts") + source("src/services/design-plugins/link.service.ts")).toMatch(/pinnedSnapshot/);
+    // GET /api/design/snapshots/[uuid] returns { snapshot } with tokens and code.
+    expect(source("src/app/api/design/snapshots/[uuid]/route.ts")).toMatch(/success\(\{ snapshot: await getSnapshot\(/);
+  });
 
   it("ignores explanatory warnings and legitimate review-list status filters", () => {
     const text = 'Do not call `chorus_report_work({ status: "to_verify" })` before submitting.\n\n```js\nchorus_list_tasks({ status: "to_verify" })\nchorus_report_work({ report: "Done", taskUuid: "task" })\n```';

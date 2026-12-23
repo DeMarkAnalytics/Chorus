@@ -35,6 +35,11 @@
 # Branches A and B are proposal-only: a linked Quick Task (no
 # proposalUuid) can only trigger Branch C.
 #
+# Branches A and B also need the proposal to be approved. A design task
+# sits on a draft or pending proposal and can be verified early; it is
+# then the proposal's only task, and nothing is finished yet. Branch C's
+# older-server fallback applies the same gate.
+#
 # Each branch is computed independently into its own context variable;
 # any non-empty contexts are concatenated and emitted as one
 # `additionalContext` payload at the end, in order [A archive][C code
@@ -115,6 +120,9 @@ if [ -n "$PROPOSAL_UUID" ]; then
   fi
 fi
 
+# Only an approved proposal can be finished. Empty for a Quick Task.
+PROPOSAL_STATUS=$(printf '%s' "$PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null) || true
+
 # ===== Shared: task-list terminal check =====
 #
 # tasks_all_terminal <tasks_json> <allow_empty: yes|no>
@@ -144,8 +152,9 @@ tasks_all_terminal() {
 # hold; returns empty (silent skip) otherwise. Designed to be captured
 # via command substitution: OPENSPEC_CONTEXT=$(branch_openspec_archive)
 branch_openspec_archive() {
-  # Proposal-only branch.
+  # Proposal-only branch, and only once the proposal is approved.
   [ -n "$PROPOSAL_UUID" ] || return 0
+  [ "$PROPOSAL_STATUS" = "approved" ] || return 0
 
   # OpenSpec userConfig toggle — default enabled. The same `enableOpenSpec`
   # switch gates SessionStart detection; if it's off, we skip the archive
@@ -259,8 +268,10 @@ CTX
 #   2. no Document with type="report" attached to this proposal
 # Read-only — the hook never calls chorus_create_report.
 branch_idea_report_reminder() {
-  # Proposal-only branch (chorus_create_report needs a proposalUuid).
+  # Proposal-only branch (chorus_create_report needs a proposalUuid), and
+  # only once the proposal is approved.
   [ -n "$PROPOSAL_UUID" ] || return 0
+  [ "$PROPOSAL_STATUS" = "approved" ] || return 0
 
   # Only idea-rooted proposals get a completion report.
   local input_type
@@ -366,8 +377,9 @@ branch_code_review() {
   if [ -n "$derived_status" ]; then
     [ "$derived_status" = "done" ] || return 0
   elif [ -n "$PROPOSAL_UUID" ]; then
-    # Legacy fallback (no derivedStatus): all tasks of this proposal must be
-    # terminal (zero-task proposal -> skip) ...
+    # Legacy fallback (no derivedStatus): the proposal must be approved and
+    # all its tasks terminal (zero-task proposal -> skip) ...
+    [ "$PROPOSAL_STATUS" = "approved" ] || return 0
     tasks_json=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || return 0
     tasks_all_terminal "$tasks_json" no || return 0
 

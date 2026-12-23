@@ -175,6 +175,8 @@ Spawn `chorus:proposal-reviewer` per the [Review Strategy](#review-strategy) abo
 
 For managed proposals, the approval branch is human-only without exact-Idea human-requested YOLO; a PASS alone is not approval authority.
 
+**Design gate:** in a project that requires a design (`requireDesign` on `chorus_get_project`), a person approves a proposal that includes UI (`includesUi` on an input idea), even under YOLO; never try to waive a design. Approval is refused (`DESIGN_CHECK_FAILED`) while the design check has an error: an idea without a UI mark, no linked frame, or a frame without a captured image. Send the proposal back to its author instead of working around the refusal. Verify a design task (`isDesign`) only after its proposal is approved.
+
 **Approve:**
 
 ```

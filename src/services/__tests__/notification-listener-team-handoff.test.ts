@@ -55,6 +55,7 @@ describe("Idea Team lifecycle handoff", () => {
     expect(message).toContain("A human approves");
     expect(message).toContain("only under human-requested YOLO for this Idea");
     expect(message).toContain("current-round PASS or PASS WITH NOTES VERDICT");
+    expect(message).toContain("In a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design.");
     expect(message).not.toContain("whole-Idea code review");
     expect(mocks.prisma.task.count).not.toHaveBeenCalled();
     expect(mocks.prisma.proposal.findMany).not.toHaveBeenCalled();
@@ -67,6 +68,7 @@ describe("Idea Team lifecycle handoff", () => {
   ])("routes task review and starts whole-Idea review when all other tasks are ready: %o", async (overrides) => {
     await notifyIdeaTeamHandoff(event(overrides));
     const message = mocks.createBatch.mock.calls[0][0][0].message;
+    expect(message).not.toContain("requires a design");
     expect(message).toContain("chorus_recommend_team_agent({ideaUuid, role:'review', taskUuid:'task'})");
     expect(message).toContain("verify only after a current-round PASS or PASS WITH NOTES VERDICT");
     expect(message).toContain("whole-Idea code review via chorus_recommend_team_agent({ideaUuid, role:'review'}) without a taskUuid or proposalUuid target");

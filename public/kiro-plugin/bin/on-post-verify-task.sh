@@ -112,6 +112,7 @@ if [ -n "$PROPOSAL_UUID" ]; then
   fi
 
   IDEA_UUID=$(printf '%s' "$PROPOSAL_JSON" | jq -r '(.inputUuids // [])[0] // empty' 2>/dev/null) || true
+  PROPOSAL_STATUS=$(printf '%s' "$PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null) || true
 else
   IDEA_UUID="$TASK_IDEA_UUID"
 fi
@@ -130,8 +131,10 @@ fi
 if [ -n "$DERIVED_STATUS" ]; then
   [ "$DERIVED_STATUS" = "done" ] || exit 0
 elif [ -n "$PROPOSAL_UUID" ]; then
-  # Legacy fallback (no derivedStatus): all tasks of this proposal must be
-  # terminal (zero-task proposal -> skip) ...
+  # Legacy fallback (no derivedStatus): the proposal must be approved (a
+  # design task can be verified early on a draft or pending proposal) and
+  # all its tasks terminal (zero-task proposal -> skip) ...
+  [ "$PROPOSAL_STATUS" = "approved" ] || exit 0
   TASKS_JSON=$("$API" mcp-tool chorus_list_tasks "$(printf '{"projectUuid":"%s","proposalUuids":["%s"],"pageSize":100}' "$PROJECT_UUID" "$PROPOSAL_UUID")" 2>/dev/null) || exit 0
   tasks_all_terminal "$TASKS_JSON" no || exit 0
 
