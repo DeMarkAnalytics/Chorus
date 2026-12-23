@@ -179,8 +179,8 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
     const proposalUuid = await w.newProposal([ideaUuid], { status: "pending" });
     const targetProjectUuid = await w.newProject("target");
     return {
-      w, proposalUuid, targetProjectUuid,
-      approve: () => approveProposal(proposalUuid, w.companyUuid, w.person.actorUuid),
+      w, ideaUuid, proposalUuid, targetProjectUuid,
+      approve: () => approveProposal(proposalUuid, w.companyUuid, w.person.actorUuid, null, "user", w.person),
       move: () => moveIdea(w.companyUuid, ideaUuid, targetProjectUuid, w.person.actorUuid),
     };
   };
@@ -234,6 +234,28 @@ describe.skipIf(!url)("concurrent proposal changes", () => {
     const [moved, approval] = await whileWaiting(movedProposal.promise, resume.resolve, move(), approve);
     expect(moved).toMatchObject({ value: { moved: { proposals: 1, documents: 0, tasks: 0 } } });
     expect(approval).toHaveProperty("value.status", "approved");
+    expect(await db.document.findMany({ where: { proposalUuid } })).toMatchObject([{ projectUuid: targetProjectUuid }]);
+    expect(await db.task.findMany({ where: { proposalUuid } })).toMatchObject([{ projectUuid: targetProjectUuid }]);
+  });
+
+  it("refuses a second move that started from the same source project", async () => {
+    const { w, ideaUuid, proposalUuid, targetProjectUuid, approve, move } = await pendingIdeaProposal();
+    await approve();
+    const otherTarget = await w.newProject("other target");
+    const movedProposal = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    state.db = db.$extends({ query: { proposal: { updateMany: async ({ args, query }) => {
+      const result = await query(args);
+      movedProposal.resolve();
+      await resume.promise;
+      return result;
+    } } } });
+    const [moved, staleMove] = await whileWaiting(movedProposal.promise, resume.resolve, move(),
+      () => moveIdea(w.companyUuid, ideaUuid, otherTarget, w.person.actorUuid));
+    expect(moved).toMatchObject({ value: { moved: { proposals: 1, documents: 1, tasks: 1 } } });
+    expect(staleMove).toMatchObject({ error: { code: "CONFLICT", status: 409 } });
+    expect(await db.idea.findUniqueOrThrow({ where: { uuid: ideaUuid } })).toMatchObject({ projectUuid: targetProjectUuid });
+    expect(await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } })).toMatchObject({ projectUuid: targetProjectUuid });
     expect(await db.document.findMany({ where: { proposalUuid } })).toMatchObject([{ projectUuid: targetProjectUuid }]);
     expect(await db.task.findMany({ where: { proposalUuid } })).toMatchObject([{ projectUuid: targetProjectUuid }]);
   });

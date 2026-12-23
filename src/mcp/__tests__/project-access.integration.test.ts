@@ -992,7 +992,7 @@ describe("MCP central project access", () => {
           uuid: proposal.uuid, status: "approved",
         });
         expect(originals.chorus_admin_approve_proposal).toHaveBeenCalledOnce();
-        expect(fixture.services.proposal.approveProposal).toHaveBeenCalledWith(proposal.uuid, "company", "agent", null, "agent");
+        expect(fixture.services.proposal.approveProposal).toHaveBeenCalledWith(proposal.uuid, "company", "agent", null, "agent", expect.objectContaining({ actorUuid: "agent" }));
         expect(fixture.services.proposal.validateProposal).not.toHaveBeenCalled();
         expect(fixture.prisma[inputType].findFirst).not.toHaveBeenCalled();
         expect(fixture.prisma[inputType].findMany).not.toHaveBeenCalled();

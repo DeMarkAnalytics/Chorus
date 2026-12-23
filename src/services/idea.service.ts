@@ -1391,9 +1391,12 @@ export async function moveIdea(
     // moved set), so no cross-project lineage edge survives. Descendants keep
     // their parentUuid because their parents ARE in the moved set.
     const ideaUpdate = await tx.idea.updateMany({
-      where: { companyUuid, uuid: { in: movedIdeaUuids } },
+      where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: movedIdeaUuids } },
       data: { projectUuid: targetProjectUuid },
     });
+    if (ideaUpdate.count !== movedIdeaUuids.length) {
+      throw new ApiError("CONFLICT", "The idea or its descendants changed projects. Refresh and try again.", 409);
+    }
     const ideaCount = ideaUpdate.count;
     if (idea.parentUuid) {
       await tx.idea.update({

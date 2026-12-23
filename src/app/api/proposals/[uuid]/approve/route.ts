@@ -52,14 +52,15 @@ export const POST = withErrorHandler<{ uuid: string }>(
       auth.companyUuid,
       auth.actorUuid,
       body.reviewNote,
-      auth.type
+      auth.type,
+      auth,
     ).catch(async (error: unknown) => {
       throw error instanceof DesignGateError ? await readableRefusal(auth, uuid, error) : error;
     });
 
     await createActivity({
       companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
+      projectUuid: updated.projectUuid,
       targetType: "proposal",
       targetUuid: proposal.uuid,
       actorType: auth.type,

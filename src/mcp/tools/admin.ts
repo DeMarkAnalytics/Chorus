@@ -89,7 +89,8 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
           auth.companyUuid,
           auth.actorUuid,  // Admin Agent as reviewer
           reviewNote || null,
-          "agent"
+          "agent",
+          auth,
         );
       } catch (caught) {
         const error = caught instanceof DesignGateError ? await readableRefusal(auth, proposalUuid, caught) : caught;
@@ -100,7 +101,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
 
       await activityService.createActivity({
         companyUuid: auth.companyUuid,
-        projectUuid: proposal.projectUuid,
+        projectUuid: updated.projectUuid,
         targetType: "proposal",
         targetUuid: proposalUuid,
         actorType: "agent",

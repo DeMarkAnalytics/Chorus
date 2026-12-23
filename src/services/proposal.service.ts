@@ -13,7 +13,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { formatCreatedBy, formatReview, resolveAssigneeAgentUuid, batchResolveActorIdentities, type ActorIdentityMap } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
 import { assertNoOpenRound } from "./question-round-gate";
-import { accessibleProjectUuids } from "@/services/project-access.service";
+import { accessibleProjectUuids, requireProjectAccess } from "@/services/project-access.service";
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
 import { ApiError } from "@/lib/api-handler";
@@ -952,7 +952,8 @@ export async function approveProposal(
   companyUuid: string,
   reviewedByUuid: string,
   reviewNote?: string | null,
-  reviewerType?: string
+  reviewerType?: string,
+  reviewerAuth?: AuthContext,
 ): Promise<ApprovalResult> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, companyUuid },
@@ -977,6 +978,9 @@ export async function approveProposal(
         project: { select: { uuid: true, name: true } },
       },
     }).catch(pendingProposalConflict);
+
+    // A move may have committed after the caller checked access in the source project.
+    if (reviewerAuth) await requireProjectAccess(reviewerAuth, updated.projectUuid, "editor", tx);
 
     // Uses the row just locked, so the proposal stays in the project that is checked until the commit.
     await assertDesignGate(updated, tx);

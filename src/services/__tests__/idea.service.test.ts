@@ -1131,7 +1131,7 @@ describe("moveIdea", () => {
     // has no descendants (getDescendantUuids → []) so the set is just the root.
     expect(mockPrisma.idea.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { companyUuid: COMPANY_UUID, uuid: { in: [IDEA_UUID] } },
+        where: { companyUuid: COMPANY_UUID, projectUuid: PROJECT_UUID, uuid: { in: [IDEA_UUID] } },
         data: { projectUuid: TARGET_PROJECT_UUID },
       })
     );

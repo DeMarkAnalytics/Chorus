@@ -46,11 +46,11 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       return { success: false, error: "Proposal is not pending review" };
     }
 
-    await approveProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote || null, auth.type);
+    const updated = await approveProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote || null, auth.type, auth);
 
     await createActivity({
       companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
+      projectUuid: updated.projectUuid,
       targetType: "proposal",
       targetUuid: proposalUuid,
       actorType: auth.type,
@@ -59,8 +59,8 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       value: reviewNote ? { reviewNote } : undefined,
     });
 
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
+    revalidatePath(`/projects/${updated.projectUuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${updated.projectUuid}/proposals`);
 
     return { success: true };
   } catch (caught) {
