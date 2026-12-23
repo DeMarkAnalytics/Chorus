@@ -114,12 +114,19 @@ async function callTool(auth: AuthContext, name: string, args: Record<string, un
   }
 }
 
-/** Stores a forced move by the insider, with the blockers it skipped. */
-async function forceAsInsider() {
-  state.auth = insider;
+/** Stores a forced move, with the blockers it skipped. */
+async function forceAs(viewer: AuthContext) {
+  state.auth = viewer;
   await db.task.update({ where: { uuid: world.task }, data: { status: "assigned" } });
-  expect(await json(patchTaskRoute(request("PATCH", { status: "in_progress", force: true }), context({ uuid: world.task }))))
-    .toMatchObject({ success: true, data: { status: "in_progress" } });
+  const response = await json(patchTaskRoute(request("PATCH", { status: "in_progress", force: true }), context({ uuid: world.task })));
+  expect(response).toMatchObject({ success: true, data: { status: "in_progress" } });
+  return response;
+}
+const forceAsInsider = () => forceAs(insider);
+async function storedMove(viewer: AuthContext) {
+  state.auth = viewer;
+  const { activities } = await getTaskActivitiesAction(world.task);
+  return JSON.parse(activities.find((a) => a.action === "force_status_change")!.value as string);
 }
 const assignTo = (auth: AuthContext, status = "assigned") => db.task.update({
   where: { uuid: world.task }, data: { status, assigneeType: "agent", assigneeUuid: auth.actorUuid },
@@ -248,18 +255,20 @@ describe("the exact answers", () => {
 
   it("shows a stored blocker again once the viewer gets access, and hides a deleted one", async () => {
     await forceAsInsider();
-    const stored = async (viewer: AuthContext) => {
-      state.auth = viewer;
-      const { activities } = await getTaskActivitiesAction(world.task);
-      return JSON.parse(activities.find((a) => a.action === "force_status_change")!.value as string);
-    };
     const full = { from: "assigned", to: "in_progress", blockers: [blocker(), localBlocker()] };
-    expect(await stored(insider)).toEqual(full);
-    expect(await stored(outsider)).toEqual({ ...full, blockers: [HIDDEN, localBlocker()] });
+    expect(await storedMove(insider)).toEqual(full);
+    expect(await storedMove(outsider)).toEqual({ ...full, blockers: [HIDDEN, localBlocker()] });
     await db.project.updateMany({ where: { name: "secret project" }, data: { visibility: "public" } });
-    expect(await stored({ ...outsider })).toEqual(full);
+    expect(await storedMove({ ...outsider })).toEqual(full);
     await db.task.delete({ where: { uuid: world.upstream } });
-    expect((await stored(insider)).blockers).toEqual([HIDDEN, localBlocker()]);
+    expect((await storedMove(insider)).blockers).toEqual([HIDDEN, localBlocker()]);
+  });
+
+  it("records every skipped blocker, and hides them from the person who forced the move", async () => {
+    const response = await forceAs(outsider);
+    for (const secret of secrets()) expect(JSON.stringify(response)).not.toContain(secret);
+    expect((await storedMove(outsider)).blockers).toEqual([HIDDEN, localBlocker()]);
+    expect((await storedMove(insider)).blockers).toEqual([blocker(), localBlocker()]);
   });
 
   it("leaves a new task without links as it was", async () => {

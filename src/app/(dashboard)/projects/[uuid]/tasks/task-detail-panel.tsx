@@ -41,7 +41,7 @@ import { updateTaskStatusAction, verifyTaskAction, createTaskAction, updateTaskF
 import { moveTaskToColumnAction } from "./actions";
 import { HiddenTaskLine } from "./hidden-task-line";
 import { isHiddenTaskLink, visibleTaskLinks } from "@/lib/task-links";
-import type { TaskLink } from "@/services/task.service";
+import type { TaskDependencyInfo, TaskLink } from "@/services/task.service";
 import { canReopenTask } from "@/services/task-completion";
 import { markCriteriaAction, selfCheckCriteriaAction, resetCriterionAction } from "./[taskUuid]/criteria-actions";
 import { UnifiedComments } from "@/components/unified-comments";
@@ -88,12 +88,6 @@ import {
   saveTaskPanelTab,
   type TaskPanelTab,
 } from "@/lib/task-panel-tab";
-
-interface DependencyTask {
-  uuid: string;
-  title: string;
-  status: string;
-}
 
 interface AcceptanceCriterionItem {
   uuid: string;
@@ -324,14 +318,14 @@ export function TaskDetailPanel({
   const [dependsOn, setDependsOn] = useState<TaskLink[]>([]);
   const [dependedBy, setDependedBy] = useState<TaskLink[]>([]);
   const [isLoadingDeps, setIsLoadingDeps] = useState(false);
-  const [allProjectTasks, setAllProjectTasks] = useState<DependencyTask[]>([]);
+  const [allProjectTasks, setAllProjectTasks] = useState<TaskDependencyInfo[]>([]);
   const [depError, setDepError] = useState<string | null>(null);
 
   // Active workers (sessions)
   const [activeWorkers, setActiveWorkers] = useState<TaskSessionInfo[]>([]);
 
   // Pending dependencies for create mode (stored locally until task is created)
-  const [pendingDeps, setPendingDeps] = useState<DependencyTask[]>([]);
+  const [pendingDeps, setPendingDeps] = useState<TaskDependencyInfo[]>([]);
 
   // Edit / Create mode state
   const isCreateMode = task === null;
@@ -1187,9 +1181,7 @@ export function TaskDetailPanel({
                                 </div>
                                 <div className="space-y-1.5">
                                   {dependsOn.map((dep, index) => isHiddenTaskLink(dep) ? (
-                                    <div key={`hidden-${index}`} className="rounded-lg bg-background p-3">
-                                      <HiddenTaskLine />
-                                    </div>
+                                    <HiddenTaskLine key={`hidden-${index}`} className="bg-background" />
                                   ) : (
                                     <div
                                       key={dep.uuid}
@@ -1231,9 +1223,7 @@ export function TaskDetailPanel({
                                 </div>
                                 <div className="space-y-1.5">
                                   {dependedBy.map((dep, index) => isHiddenTaskLink(dep) ? (
-                                    <div key={`hidden-${index}`} className="rounded-lg bg-background p-3">
-                                      <HiddenTaskLine />
-                                    </div>
+                                    <HiddenTaskLine key={`hidden-${index}`} className="bg-background" />
                                   ) : (
                                     <div
                                       key={dep.uuid}

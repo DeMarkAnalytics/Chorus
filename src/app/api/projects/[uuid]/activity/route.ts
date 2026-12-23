@@ -54,7 +54,7 @@ export const GET = withErrorHandler<{ uuid: string }>(
       prisma.activity.count({ where }),
     ]);
 
-    const activities = await hideStoredBlockers(auth, storedActivities);
+    const activities = await hideStoredBlockers(auth, [project.uuid], storedActivities);
     const identities = await batchResolveActorIdentities(auth.companyUuid, activities
       .filter(activity => activity.actorType === "user")
       .map(activity => ({ type: activity.actorType, uuid: activity.actorUuid })));
