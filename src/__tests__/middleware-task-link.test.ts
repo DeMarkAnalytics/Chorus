@@ -12,12 +12,14 @@ import { middleware } from "@/middleware";
 const ORIGIN = "http://localhost:8637";
 const BOARD = "/projects/11111111-1111-4111-8111-111111111111/tasks";
 const TASK = "22222222-2222-4222-8222-222222222222";
+const OLD_TASK = "33333333-3333-0333-0333-333333333333";
 
 const open = (query: string) => middleware(new NextRequest(`${ORIGIN}${BOARD}${query}`));
 
 describe("middleware: legacy ?task= link", () => {
   it.each([
     ["a task ID", `?task=${TASK}`, `/${TASK}`],
+    ["an ID without a UUID version", `?task=${OLD_TASK}`, `/${OLD_TASK}`],
     ["a task ID with other parameters", `?view=list&task=${TASK}&q=a%26b`, `/${TASK}?view=list&q=a%26b`],
   ])("opens the task for %s", async (_name, query, target) => {
     const response = await open(query);
