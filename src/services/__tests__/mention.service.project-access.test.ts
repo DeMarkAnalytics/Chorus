@@ -184,7 +184,6 @@ function mentionContent(...targets: Array<["user" | "agent", string]>): string {
 
 async function mention(...targets: Array<["user" | "agent", string]>) {
   await createMentions({
-    auth: null,
     companyUuid: COMPANY,
     sourceType: "comment",
     sourceUuid: SOURCE,

@@ -275,8 +275,8 @@ export interface CreateMentionsParams {
   actorUuid: string;
   projectUuid: string;
   entityTitle: string;
-  /** The author, who decides whether a folder in the markup is used. Null: never. */
-  auth: AuthContext | null;
+  /** The author. Without it, a folder in the markup is ignored. */
+  auth?: AuthContext;
   excludeMentions?: Pick<MentionRef, "type" | "uuid">[];
   /**
    * Structured review request (chorus_request_review): the review session anchor
@@ -358,7 +358,7 @@ export function parseMentions(content: string): MentionRef[] {
 }
 
 /** The mention without its folder, unless the author may pin work to the agent. */
-async function withAllowedPin(auth: AuthContext | null, mention: MentionRef): Promise<MentionRef> {
+async function withAllowedPin(auth: AuthContext | undefined, mention: MentionRef): Promise<MentionRef> {
   if (mention.pinnedHost === undefined && mention.pinnedCwd === undefined) return mention;
   if (auth && mention.type === "agent" && await mayReadConnections(auth, mention.uuid)) return mention;
   return { type: mention.type, uuid: mention.uuid, displayName: mention.displayName };
@@ -486,17 +486,17 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
   const notifications: notificationService.NotificationCreateParams[] = [];
 
   for (const parsed of validMentions) {
-    const mention = await withAllowedPin(auth, parsed);
     // Check notification preference
     const prefs = await notificationService.getPreferences(
       companyUuid,
-      mention.type,
-      mention.uuid
+      parsed.type,
+      parsed.uuid
     );
     // An explicit structured review dispatch is delivered to its named reviewer even
     // when casual @mention notifications are muted; ordinary mentions respect prefs.
-    const isNamedReviewer = mention.type === "agent" && reviewAnchor?.agentUuid === mention.uuid;
+    const isNamedReviewer = parsed.type === "agent" && reviewAnchor?.agentUuid === parsed.uuid;
     if (!prefs.mentioned && !isNamedReviewer) continue;
+    const mention = await withAllowedPin(auth, parsed);
 
     const message = `${actorName} mentioned you: "${snippet}"`;
     const hasExplicitPin =

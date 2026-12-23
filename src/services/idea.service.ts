@@ -769,7 +769,7 @@ export async function updateIdea(
       data.content,
       actorContext.actorType,
       actorContext.actorUuid,
-      actorContext.auth ?? null,
+      actorContext.auth,
     ).catch((err) => logger.error({ err }, "Failed to process idea mentions"));
   }
 
@@ -1070,7 +1070,7 @@ async function processNewIdeaMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
-  auth: AuthContext | null,
+  auth?: AuthContext,
 ): Promise<void> {
   const oldMentions = oldContent ? mentionService.parseMentions(oldContent) : [];
   const newMentions = mentionService.parseMentions(newContent);

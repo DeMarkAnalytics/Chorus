@@ -107,7 +107,6 @@ describe("createMentions", () => {
     mockPrisma.project.findUnique.mockResolvedValue({ name: "Test Project" });
 
     await createMentions({
-      auth: null,
       companyUuid: COMPANY_UUID, sourceType: "task", sourceUuid: SOURCE_UUID,
       content, actorType: "user", actorUuid: ACTOR_UUID, projectUuid: PROJECT_UUID,
       entityTitle: "Task", excludeMentions: [{ type: "user", uuid: USER_UUID }],
@@ -126,7 +125,6 @@ describe("createMentions", () => {
 
   it("does not validate or notify an entirely excluded recipient set", async () => {
     await createMentions({
-      auth: null,
       companyUuid: COMPANY_UUID, sourceType: "task", sourceUuid: SOURCE_UUID,
       content: `@[Alice](user:${USER_UUID})`, actorType: "user", actorUuid: ACTOR_UUID,
       projectUuid: PROJECT_UUID, entityTitle: "Task",
@@ -150,7 +148,6 @@ describe("createMentions", () => {
     });
 
     await createMentions({
-      auth: null,
       companyUuid: COMPANY_UUID,
       sourceType: "idea",
       sourceUuid: SOURCE_UUID,
@@ -198,7 +195,6 @@ describe("createMentions", () => {
 
   it("should skip if content has no mentions", async () => {
     await createMentions({
-      auth: null,
       companyUuid: COMPANY_UUID,
       sourceType: "idea",
       sourceUuid: SOURCE_UUID,
@@ -217,7 +213,6 @@ describe("createMentions", () => {
     const content = `I @[Me](user:${ACTOR_UUID}) did this.`;
 
     await createMentions({
-      auth: null,
       companyUuid: COMPANY_UUID,
       sourceType: "idea",
       sourceUuid: SOURCE_UUID,
@@ -237,7 +232,6 @@ describe("createMentions", () => {
     mockPrisma.user.findFirst.mockResolvedValue(null);
 
     await createMentions({
-      auth: null,
       companyUuid: COMPANY_UUID,
       sourceType: "idea",
       sourceUuid: SOURCE_UUID,
@@ -263,7 +257,6 @@ describe("createMentions", () => {
     mockGetPreferences.mockResolvedValue({ mentioned: false });
 
     await createMentions({
-      auth: null,
       companyUuid: COMPANY_UUID,
       sourceType: "idea",
       sourceUuid: SOURCE_UUID,
@@ -294,7 +287,6 @@ describe("createMentions", () => {
     });
 
     await createMentions({
-      auth: null,
       companyUuid: COMPANY_UUID,
       sourceType: "comment",
       sourceUuid: SOURCE_UUID,
