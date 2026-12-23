@@ -1348,7 +1348,15 @@ export async function moveIdea(
       },
       select: { uuid: true },
     });
-    const proposalUuids = proposals.map((p) => p.uuid);
+    // Approval and revocation also lock the proposal first. Wait for either to
+    // finish before taking the snapshot of the rows that follow the proposal.
+    const lockedProposals = proposals.length > 0
+      ? await tx.$queryRaw<{ uuid: string }[]>`SELECT "uuid" FROM "Proposal"
+          WHERE "companyUuid" = ${companyUuid} AND "projectUuid" = ${fromProjectUuid}
+            AND "uuid" = ANY(${proposals.map((p) => p.uuid)}::text[])
+          ORDER BY "uuid" FOR UPDATE`
+      : [];
+    const proposalUuids = lockedProposals.map((p) => p.uuid);
 
     // Resolve Document UUIDs via proposalUuid (D2) — skipped when no proposals
     // are linked. Tasks = proposal tasks ∪ Quick Tasks linked to a moved Idea,
@@ -1383,9 +1391,12 @@ export async function moveIdea(
     // moved set), so no cross-project lineage edge survives. Descendants keep
     // their parentUuid because their parents ARE in the moved set.
     const ideaUpdate = await tx.idea.updateMany({
-      where: { companyUuid, uuid: { in: movedIdeaUuids } },
+      where: { companyUuid, projectUuid: fromProjectUuid, uuid: { in: movedIdeaUuids } },
       data: { projectUuid: targetProjectUuid },
     });
+    if (ideaUpdate.count !== movedIdeaUuids.length) {
+      throw new ApiError("CONFLICT", "The idea or its descendants changed projects. Refresh and try again.", 409);
+    }
     const ideaCount = ideaUpdate.count;
     if (idea.parentUuid) {
       await tx.idea.update({

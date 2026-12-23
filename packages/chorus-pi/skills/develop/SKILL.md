@@ -163,9 +163,34 @@ Each task and proposal includes a `commentCount` field — use it to decide whic
 >
 > In the no-OpenSpec, no-spec-lite fallback (free-form: no locator line), edit the Document content directly via the existing MCP tool with no wrapper, no local file step.
 
+#### Design tasks (for the designer)
+
+A design task (`isDesign: true` on `chorus_get_task`) asks you to draw the screens of an idea that is still being discussed. It sits on a **draft** proposal. Claim it and report on it like any other task. Working on it does not start development of the idea.
+
+1. **Read the brief**: the task description (direction, screens, states, where the current design is), the idea and its elaboration (`chorus_get_idea`, `chorus_get_elaboration`), and the draft proposal.
+2. **Create the draft file on the proposal**, named "Draft: <idea title>":
+   ```
+   chorus_design_list_providers({})
+   chorus_design_create({ providerId: "<id>", title: "Draft: <idea title>", proposalUuid: "<draft-proposal-uuid>" })
+   ```
+   Never draw unapproved work in the official design. If the provider cannot create files (code `unsupported`), create the file in the design tool and attach it with `chorus_design_link`.
+3. **Draw.** Start from copies of the current screens, and use the shared component library if there is one. Edit through the design tool's own connection (`agentConnection`). Cover every screen and state in the brief. The requester may edit the same file, or comment, while you work.
+4. **Ask when the design raises a question** about scope or behaviour: comment on the task and @mention the requester. Do not decide it yourself.
+5. **Save, link and capture.** Link each agreed frame to the proposal (`chorus_design_list_assets`, then `chorus_design_link` with the frame's `externalId` as `urlOrId`), and take a snapshot of each frame link with `chorus_design_snapshot({ linkUuid: "<frame-link-uuid>" })`. A link to the whole file does not count as a frame. Look at each captured image, and compare `sourceSavedAt` with your last edit.
+6. **Report** with `chorus_report_work`: the address of the draft file, and a table of screen, state and frame, plus each state you left out and why. The address stays valid if the proposal is deleted, which removes its design links.
+
+   | Screen | State | Frame |
+   |---|---|---|
+   | <screen> | <state> | <frame name> |
+
+7. **Self-check and submit** (Steps 7 and 8), then tell the requester in a comment on the task that @mentions them. The task then waits in `to_verify`: it is verified only after the proposal is approved. The steps after submitting, or a reminder from your host, may say to go on to verification once the task reviewer passes the task. For a design task, stop after the review instead. Change requests arrive as comments in the meantime. Update the frames, take new snapshots, and say what changed in a comment that @mentions the requester.
+8. **After approval**, a separate task asks you to copy the approved frames into the official design. Compare the draft with the current official screen first, and ask a person if that screen has changed since you started the draft.
+
 #### Building from an approved design
 
 With `design:read`, call `chorus_design_list_links({ proposalUuid })` and use each frame's approved `pinnedSnapshot`. Fetch its `imageUrl` and check `sourceSavedAt`. Building from a pin needs no live tab. Follow the editing steps below only when asked to co-design a draft proposal.
+
+For each frame link, read `pinnedSnapshot` and confirm `pinnedSnapshot.trigger === "proposal_approve"`. The approved image is at `pinnedSnapshot.imageUrl`. The design tokens and the generated code are in `GET /api/design/snapshots/[uuid]` (`snapshot.tokens` and `snapshot.code`), where `[uuid]` is `pinnedSnapshot.uuid`. Call both REST paths with your Chorus API key. Either field is null when the design tool provides none. The design table in the tech design says which frame shows which screen and state. Build what the approved image shows. When it disagrees with the task or the PRD, ask instead of choosing. Without `design:read` you cannot see the design at all: ask a person to grant it.
 
 #### Live editing in OpenPencil Cloud
 

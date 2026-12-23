@@ -1,4 +1,47 @@
 <!-- agy-continued-from: SKILL.md (chorus-develop); the first part of this skill is SKILL.md -->
+## Session (Subagents Only)
+
+The Chorus plugin's lifecycle hooks automate the main agent's checkin (`SessionStart`) and heartbeat (`Stop`), and open one Chorus session per worker subagent (its UUID is injected into the subagent's context at its own `SessionStart`) that is closed when the subagent goes idle. A **subagent** that picks up a task does three things manually:
+
+1. `chorus_session_checkin_task({ sessionUuid, taskUuid })` — before starting work
+2. `chorus_session_checkout_task({ sessionUuid, taskUuid })` — when done
+3. Pass `sessionUuid` to `chorus_update_task` and `chorus_report_work` for attribution
+
+**Main agent**: no session needed — call tools without `sessionUuid`.
+
+---
+
+## agy Subagents Integration (parallel execution)
+
+When you (the main agent) want to run multiple tasks in parallel, spawn agy subagents with `invoke_subagent` — keep at most 4 concurrent. Chorus provides full work observability across them.
+
+### Two-Layer Architecture
+
+| Layer | System | Purpose |
+|-------|--------|---------|
+| **Orchestration** | agy subagents (`invoke_subagent`) | Spawning subagents, task dispatch |
+| **Work Tracking** | Chorus | Task lifecycle, session observability, activity stream |
+
+### Orchestrator (main agent) Workflow
+
+```
+# 1. Check in and plan
+chorus_checkin()
+chorus_list_tasks({ projectUuid: "<project-uuid>" })
+
+# 2. Spawn a subagent per ready task (at most 4 concurrent) with invoke_subagent
+#    (TypeName "self" for a developer clone). Give each subagent:
+#      - its Chorus task UUID + the project UUID
+#      - the instruction to follow the /chorus-develop workflow
+#    The plugin opens a Chorus session for it and injects the sessionUuid into
+#    its context at its SessionStart (for attribution).
+```
+
+**What the orchestrator prompt for each subagent needs:**
+- Task UUID(s) + Project UUID
+- Nothing about sessions — the plugin injects the subagent's own sessionUuid for `chorus_update_task` / `chorus_report_work`
+- The instruction: follow `/chorus-develop` (claim -> in_progress -> develop -> report -> self-check AC -> checkout -> submit_for_verify)
+
 ### Subagent Workflow
 
 ```

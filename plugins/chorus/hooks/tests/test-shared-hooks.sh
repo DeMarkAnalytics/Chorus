@@ -52,7 +52,7 @@ if printf '%s' "\$2" | jq -e '(.pageSize // 0) > 100' >/dev/null 2>&1; then exit
 case "\$1" in
   chorus_checkin) printf '{"agent":{"name":"Fixture"},"notifications":{"unread":0}}' ;;
   chorus_get_task) printf '{"uuid":"$T","proposalUuid":"$PR","project":{"uuid":"$PJ"}}' ;;
-  chorus_get_proposal) printf '{"uuid":"$PR","inputType":"idea","inputUuids":["$ID"],"description":"x"}' ;;
+  chorus_get_proposal) printf '{"uuid":"$PR","status":"approved","inputType":"idea","inputUuids":["$ID"],"description":"x"}' ;;
   chorus_list_tasks) printf '{"total":1,"tasks":[{"uuid":"$T","status":"done"}]}' ;;
   chorus_get_documents) printf '{"total":0,"documents":[]}' ;;
   *) exit 1 ;;

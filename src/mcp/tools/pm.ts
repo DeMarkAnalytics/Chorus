@@ -347,11 +347,13 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       // Validate Proposal exists (if provided)
+      let expectedProposalStatus: string | undefined;
       if (proposalUuid) {
         const proposal = await proposalService.getProposalByUuid(auth.companyUuid, proposalUuid);
         if (!proposal) {
           return { content: [{ type: "text", text: "Proposal not found" }], isError: true };
         }
+        expectedProposalStatus = proposal.status;
       }
 
       const document = await documentService.createDocument({
@@ -361,6 +363,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         title,
         content: content || null,
         proposalUuid: proposalUuid || null,
+        ...(expectedProposalStatus !== undefined && { expectedProposalStatus }),
         createdByUuid: auth.actorUuid,
       });
 
@@ -1283,22 +1286,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only reject pending Proposals, current status: ${proposal.status}` }], isError: true };
       }
 
-      const updated = await proposalService.rejectProposal(
-        proposalUuid,
-        auth.actorUuid,
-        reviewNote
-      );
-
-      await activityService.createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: proposal.projectUuid,
-        targetType: "proposal",
-        targetUuid: proposalUuid,
-        actorType: "agent",
-        actorUuid: auth.actorUuid,
-        action: "rejected_to_draft",
-        value: { reviewNote },
-      });
+      const updated = await proposalService.rejectProposal(proposalUuid, auth.actorUuid, reviewNote, auth);
 
       return {
         content: [{ type: "text", text: JSON.stringify({ uuid: updated.uuid, status: updated.status }) }],
@@ -1337,23 +1325,9 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
         proposal.uuid,
         auth.companyUuid,
         auth.actorUuid,
-        reviewNote
+        reviewNote,
+        auth,
       );
-
-      await activityService.createActivity({
-        companyUuid: auth.companyUuid,
-        projectUuid: proposal.projectUuid,
-        targetType: "proposal",
-        targetUuid: proposalUuid,
-        actorType: "agent",
-        actorUuid: auth.actorUuid,
-        action: "revoked",
-        value: {
-          reviewNote,
-          closedTaskCount: result.closedTasks.length,
-          deletedDocumentCount: result.deletedDocuments.length,
-        },
-      });
 
       return {
         content: [{ type: "text", text: JSON.stringify({

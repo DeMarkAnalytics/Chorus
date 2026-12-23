@@ -328,6 +328,8 @@ export function buildMockPrisma() {
       ...projectMemberModel,
       findUnique: projectMemberModel.findFirst,
     },
+    $queryRaw: vi.fn((_sql, companyUuid: string, projectUuid: string, uuids: string[]) =>
+      proposalModel.findMany({ where: { companyUuid, projectUuid, uuid: { in: uuids } } })),
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
       return await fn(mockPrisma);
     }),

@@ -633,6 +633,10 @@ const TEAM_HANDOFF_LABELS: Record<string, string> = {
   "last_task_submitted": "also start the whole-Idea code review via chorus_recommend_team_agent({ideaUuid, role:'review'}) without a taskUuid or proposalUuid target",
 };
 
+// The Yolo rule for UI proposals. The yolo, orchestrate and review skills carry the same sentence.
+const TEAM_HANDOFF_DESIGN_GATE =
+  "In a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design.";
+
 async function ideaSourceProposalUuids(companyUuid: string, ideaUuid: string): Promise<string[]> {
   const proposals = await prisma.proposal.findMany({
     where: { companyUuid, inputType: "idea", inputUuids: { array_contains: [ideaUuid] } },
@@ -680,19 +684,21 @@ export async function notifyIdeaTeamHandoff(event: ActivityEvent): Promise<void>
     ]);
     const recipients = await filterRecipientsByProjectAccess(event.companyUuid, event.projectUuid, agentUuids.map((uuid) => ({ type: "agent", uuid })));
     if (!recipients.length) return;
+    // Design tasks come before the build, so they neither trigger nor hold up the whole-Idea review.
+    const isDesignTask = event.targetType === "task" && Boolean((await prisma.task.findFirst({
+      where: { companyUuid: event.companyUuid, uuid: event.targetUuid }, select: { isDesign: true },
+    }))?.isDesign);
     let reviewGuidance = "";
     if (key === "proposal:submitted") {
       reviewGuidance = ` Route the proposal review via chorus_recommend_team_agent({ideaUuid, role:'review', proposalUuid:'${event.targetUuid}'}). ` +
-        `A human approves; only under human-requested YOLO for this Idea may you approve after a current-round PASS or PASS WITH NOTES VERDICT.`;
+        `A human approves; only under human-requested YOLO for this Idea may you approve after a current-round PASS or PASS WITH NOTES VERDICT. ` +
+        TEAM_HANDOFF_DESIGN_GATE;
     } else if (event.targetType === "task") {
       reviewGuidance = ` Route the task review via chorus_recommend_team_agent({ideaUuid, role:'review', taskUuid:'${event.targetUuid}'}); ` +
-        `verify only after a current-round PASS or PASS WITH NOTES VERDICT.`;
+        `verify only after a current-round PASS or PASS WITH NOTES VERDICT` +
+        (isDesignTask ? `, and, as this is a design task, only once its proposal is approved.` : `.`);
     }
-    // Design tasks come before the build, so they neither trigger nor hold up the whole-Idea review.
-    const isBuildTask = event.targetType === "task" && !(await prisma.task.findFirst({
-      where: { companyUuid: event.companyUuid, uuid: event.targetUuid }, select: { isDesign: true },
-    }))?.isDesign;
-    const lastTaskIdeas = isBuildTask ? (await Promise.all(orchestrators.map(async (entry) => {
+    const lastTaskIdeas = event.targetType === "task" && !isDesignTask ? (await Promise.all(orchestrators.map(async (entry) => {
       const proposalUuids = await ideaSourceProposalUuids(event.companyUuid, entry.ideaUuid);
       const remaining = await prisma.task.count({
         // Proposal tasks ∪ Quick Tasks linked directly to the Idea (task.ideaUuid).
