@@ -1,5 +1,5 @@
 // src/lib/agent-dashboard-access.ts
-// Who may read the company-wide agent dashboard.
+// Who may read the company-wide agent dashboard; src/lib/agent-management.ts also uses the list.
 
 import { isUser } from "@/lib/auth";
 import type { AgentAuthContext, AuthContext } from "@/types/auth";
@@ -20,9 +20,13 @@ function allowListedUserUuids(): Set<string> {
  * True only for a user whose UUID is in CHORUS_AGENT_DASHBOARD_ADMINS; unset → nobody.
  * Matches the server-assigned actorUuid, never the email (users can rewrite it via /api/auth/callback).
  */
-export async function canViewAgentDashboard(auth: AuthContext): Promise<boolean> {
+export function isAgentDashboardAdmin(auth: AuthContext): boolean {
   if (!isUser(auth)) return false;
   return allowListedUserUuids().has(auth.actorUuid.trim().toLowerCase());
+}
+
+export async function canViewAgentDashboard(auth: AuthContext): Promise<boolean> {
+  return isAgentDashboardAdmin(auth);
 }
 
 // Custom permissions never grant access to plan readings.

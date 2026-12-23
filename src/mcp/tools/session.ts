@@ -140,7 +140,7 @@ export function registerSessionTools(server: McpServer, auth: AgentAuthContext) 
         return { content: [{ type: "text", text: "No permission to close this Session" }], isError: true };
       }
 
-      const closed = await sessionService.closeSession(auth.companyUuid, sessionUuid);
+      const closed = await sessionService.closeSession(auth.companyUuid, sessionUuid, { uuid: auth.actorUuid });
 
       return {
         content: [{ type: "text", text: JSON.stringify({ uuid: closed.uuid, status: closed.status }, null, 2) }],
@@ -171,7 +171,7 @@ export function registerSessionTools(server: McpServer, auth: AgentAuthContext) 
         return { content: [{ type: "text", text: `Session is ${session.status}, only closed sessions can be reopened` }], isError: true };
       }
 
-      const reopened = await sessionService.reopenSession(auth.companyUuid, sessionUuid);
+      const reopened = await sessionService.reopenSession(auth.companyUuid, sessionUuid, { uuid: auth.actorUuid });
 
       return {
         content: [{ type: "text", text: JSON.stringify({ uuid: reopened.uuid, status: reopened.status }, null, 2) }],
