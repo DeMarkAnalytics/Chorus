@@ -45,20 +45,27 @@ function pickFields<T extends object>(input: T, fields: Record<string, true>) {
   return Object.fromEntries(Object.entries(input).filter(([key]) => Object.hasOwn(fields, key))) as Omit<T, "uuid">;
 }
 
-// Ensure DocumentDraft has a UUID
+// Only strings: other values can differ here and be equal once they are stored as JSON.
+function draftUuid(uuid: unknown): string {
+  if (!uuid) return randomUUID();
+  if (typeof uuid !== "string") throw new ApiError("VALIDATION_ERROR", "Draft UUIDs must be strings", 422);
+  return uuid;
+}
+
+// The known fields of a DocumentDraft, with a UUID
 export function ensureDocumentDraftUuid(draft: DocumentDraftInput): DocumentDraft {
   return {
     ...pickFields(draft, DOCUMENT_DRAFT_FIELDS),
-    uuid: draft.uuid || randomUUID(),
+    uuid: draftUuid(draft.uuid),
   };
 }
 
-// Ensure TaskDraft has a UUID
+// The known fields of a TaskDraft, with a UUID
 export function ensureTaskDraftUuid(draft: TaskDraftInput): TaskDraft {
   return {
     ...pickFields(draft, TASK_DRAFT_FIELDS),
     acceptanceCriteriaItems: draft.acceptanceCriteriaItems?.map(({ description, required }) => ({ description, required })),
-    uuid: draft.uuid || randomUUID(),
+    uuid: draftUuid(draft.uuid),
   };
 }
 
