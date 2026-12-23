@@ -154,6 +154,7 @@ describe("REST task PATCH isDeploy", () => {
 
 describe("REST task PATCH finishing a task", () => {
   const agent = (...permissions: string[]) => ({ ...auth, type: "agent", permissions });
+  const permitted: [string, object][] = [["agent", agent("task:write", "task:admin")], ["user", auth]];
   const unmet = {
     allowed: false,
     reason: "Not all required acceptance criteria are passed",
@@ -180,10 +181,7 @@ describe("REST task PATCH finishing a task", () => {
     expect(mocks.updateTask).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["agent", agent("task:write", "task:admin")],
-    ["user", auth],
-  ])("refuses done by a permitted %s while a required criterion has not passed", async (_type, context) => {
+  it.each(permitted)("refuses done by a permitted %s while a required criterion has not passed", async (_type, context) => {
     taskIn("to_verify");
     mocks.auth.mockResolvedValue(context);
     mocks.gate.mockResolvedValue(unmet);
@@ -196,10 +194,7 @@ describe("REST task PATCH finishing a task", () => {
     expect(mocks.updateTask).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["agent", agent("task:write", "task:admin")],
-    ["user", auth],
-  ])("lets a permitted %s set done once the criteria pass", async (type, context) => {
+  it.each(permitted)("lets a permitted %s set done once the criteria pass", async (type, context) => {
     taskIn("to_verify");
     mocks.auth.mockResolvedValue(context);
     expect((await patch({ status: "done" })).status).toBe(200);
@@ -208,10 +203,7 @@ describe("REST task PATCH finishing a task", () => {
     }, "to_verify");
   });
 
-  it.each([
-    ["agent", agent("task:write", "task:admin")],
-    ["user", auth],
-  ])("lets a permitted %s close a task without the criteria check", async (_type, context) => {
+  it.each(permitted)("lets a permitted %s close a task without the criteria check", async (_type, context) => {
     taskIn("in_progress");
     mocks.auth.mockResolvedValue(context);
     mocks.gate.mockResolvedValue(unmet);
