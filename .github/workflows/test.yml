@@ -100,6 +100,8 @@ jobs:
           # Post-submit and post-verify reminders of the Claude, Codex / TRAE and Kiro hooks.
           bash public/chorus-plugin/bin/tests/test-on-post-submit-for-verify.sh
           bash public/chorus-plugin/bin/tests/test-on-post-verify-task.sh
+          # MCP wrappers of the Claude, Kiro, Codex and Pi packages: CLI delegation and the curl path.
+          bash public/chorus-plugin/bin/tests/test-mcp-cli-delegation.sh
           # Antigravity CLI (agy) plugin hooks: real agy payload fixtures + fake-CLI behaviour.
           bash public/agy-plugin/scripts/test-syntax.sh
 

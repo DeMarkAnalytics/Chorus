@@ -22,6 +22,8 @@
 #      `npm install -g @chorus-aidlc/chorus` + the >= 0.17.0 floor; non-zero exit;
 #      NO `chorus mcp call` delegation and NO curl fallback.
 #   G. `chorus` present but version UNPARSEABLE -> same upgrade error, no delegation.
+#   J. curl path against a server that returns no session id, then one that does ->
+#      the tool result is printed and the session header is sent only when there is one.
 #
 # Bash 3.2 compatible. No `set -e`: several scenarios intentionally run commands
 # that exit non-zero, and we assert on the captured exit code.
@@ -37,6 +39,7 @@ ORIG_PATH="$PATH"
 # ---- shared credentials + throwaway state locations -----------------------
 export CHORUS_URL="http://127.0.0.1:1"     # guaranteed-unreachable -> curl fails fast
 export CHORUS_API_KEY="cho_testkey"
+unset CHORUS_AGENT_PROFILE   # set in a daemon session; the profile scenarios set their own
 export CHORUS_PLUGIN_STATE_ROOT="$TMP/global"   # CC state (via chorus-paths.sh)
 export CHORUS_STATE_DIR="$TMP/state"            # Kiro state (direct)
 export CLAUDE_PROJECT_DIR="$TMP/proj"
@@ -95,6 +98,33 @@ for _d in $ORIG_PATH; do
   done
 done
 IFS="$_oifs"
+
+# ---- a fake `curl` for scenario J -----------------------------------------
+# Answers tools/call with a sentinel and returns $CHORUS_FAKE_SID as the session id.
+CURLBIN="$TMP/curlbin"
+mkdir -p "$CURLBIN"
+export CHORUS_FAKE_CURLS="$TMP/fake-curls"
+cat > "$CURLBIN/curl" <<'FAKE'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$CHORUS_FAKE_CURLS"
+body=""
+case "$*" in
+  *tools/call*) body='{"result":{"content":[{"type":"text","text":"CURL_SENTINEL_OK"}]}}' ;;
+esac
+out=/dev/stdout
+want_code=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -D) if [ -n "${CHORUS_FAKE_SID:-}" ]; then printf 'Mcp-Session-Id: %s\r\n' "$CHORUS_FAKE_SID" > "$2"; fi; shift ;;
+    -o) out="$2"; shift ;;
+    -w) want_code=1; shift ;;
+  esac
+  shift
+done
+if [ "$out" = /dev/stdout ]; then printf '%s\n' "$body"; else printf '%s\n' "$body" > "$out"; fi
+if [ -n "$want_code" ]; then printf 200; fi
+FAKE
+chmod +x "$CURLBIN/curl"
 
 # ---- assertion helpers ----------------------------------------------------
 FAILS=0
@@ -229,6 +259,18 @@ while read -r NAME MODE REL; do
   GOTARGS=$(head -1 "$CHORUS_FAKE_ARGS" 2>/dev/null || true)
   [ "$GOTARGS" = "$EXPECTED_PROFILE_ARGS" ] && ok "I: profile preferred over url+key" \
     || bad "I: expected --agent delegation, got [$GOTARGS]"
+
+  # J. curl path without and with a session id. Check the output, not only the exit
+  #    code: the Bash 3.2 empty-array crash exits 0 through the EXIT trap.
+  for SID in "" sid-1; do
+    : > "$CHORUS_FAKE_CURLS"
+    OUT=$(CHORUS_FAKE_SID="$SID" run_case "$CURLBIN:$CLEANBIN" 0 ok 2>"$TMP/err"); RC=$?
+    { [ "$RC" = "0" ] && [ "$OUT" = "CURL_SENTINEL_OK" ]; } && ok "J: session id '$SID': prints the tool result" \
+      || bad "J: session id '$SID': exit $RC, got [$OUT], stderr [$(cat "$TMP/err" 2>/dev/null)]"
+    SENT=$(grep 'tools/call' "$CHORUS_FAKE_CURLS" | grep -ci 'mcp-session-id: sid-1' || true)
+    [ "$SENT" = "$([ -n "$SID" ] && echo 1 || echo 0)" ] && ok "J: session id '$SID': header sent only when set" \
+      || bad "J: session id '$SID': $SENT tool calls carried the session header"
+  done
 done <<EOF
 CC     mcp-tool  public/chorus-plugin/bin/chorus-api.sh
 KIRO   mcp-tool  public/kiro-plugin/bin/chorus-api.sh
