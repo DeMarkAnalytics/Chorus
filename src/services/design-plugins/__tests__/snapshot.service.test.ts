@@ -327,21 +327,26 @@ describe("pinForProposal", () => {
     expect(memoryPrisma.designSnapshot.all()[0]).toMatchObject({ createdByUuid: "agent-1" });
   });
 
-  it("pins four frames in one capture with their creator's credential", async () => {
+  it("pins all same-document frames in one capture with their creator's credential", async () => {
     const snapshot = vi.fn(async () => ({}));
+    const dispose = vi.fn(async () => {});
     const capture = vi.fn(async (ctx: ProviderContext, refs: { externalId: string }[]) => {
       expect(ctx.credential).toBe("linker-token");
-      return refs.map(({ externalId }) => ({ ok: true as const, artifacts: { tokens: { externalId } } }));
+      return {
+        read: async (index: number) => ({ ok: true as const, artifacts: { tokens: { externalId: refs[index].externalId } } }),
+        dispose,
+      };
     });
     customProvider({ snapshot, snapshotBatch: { groupKey: ref => ref.externalId.split("/")[0], capture } });
     await setOwnCredential(auth({ ...user, workspaceAdmin: true }), "fake", { token: "linker-token", scope: "read" });
-    for (let i = 0; i < 4; i++) seedLink({ externalId: `doc/1:${i}`, kind: "frame", createdByUuid: "user-1" });
+    for (let i = 0; i < 5; i++) seedLink({ externalId: `doc/1:${i}`, kind: "frame", createdByUuid: "user-1" });
 
-    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 4, failed: 0 });
+    expect(await pinForProposal("p1", "proposal_submit")).toEqual({ pinned: 5, failed: 0 });
+    expect(dispose).toHaveBeenCalledOnce();
     expect(capture).toHaveBeenCalledOnce();
     expect(snapshot).not.toHaveBeenCalled();
     expect(memoryPrisma.designSnapshot.all().map(row => row.tokens)).toEqual(
-      Array.from({ length: 4 }, (_, i) => ({ externalId: `doc/1:${i}` })),
+      Array.from({ length: 5 }, (_, i) => ({ externalId: `doc/1:${i}` })),
     );
   });
 

@@ -16,7 +16,7 @@ const revisionId = "90b4cc19-099b-4cc9-881f-ff277f953426";
 const workspaceId = "8460f899-6a34-4319-b2ce-21fd38dbfe4b";
 const updatedAt = "2025-01-01T00:00:00Z";
 
-async function fixture(t, { saved = true } = {}) {
+async function fixture(t, { saved = true, storedBytes, storageUrl } = {}) {
   const io = new IORegistry(BUILTIN_IO_FORMATS);
   const { graph } = await io.readDocument({
     name: "fixture.pen",
@@ -39,8 +39,8 @@ async function fixture(t, { saved = true } = {}) {
       return res.end(JSON.stringify({ error: { code: "not_found", message: "Document not found" } }));
     }
     return res.end(JSON.stringify({ document: {
-      document, revisionId, checksum, byteSize: data.byteLength, contentType: "application/octet-stream", images: [],
-      download: { url: baseUrl + "/revision", method: "GET", headers: {}, expiresAt: updatedAt },
+      document, revisionId, checksum, byteSize: storedBytes ?? data.byteLength, contentType: "application/octet-stream", images: [],
+      download: { url: storageUrl ?? baseUrl + "/revision", method: "GET", headers: {}, expiresAt: updatedAt },
     } }));
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -117,4 +117,22 @@ test("omits Tailwind JSX larger than the cap in UTF-8", () => {
 
 test("requires HTTPS for OpenPencil rendering outside literal loopback", async () => {
   assert.equal((await render({ baseUrl: "http://pencil.invalid", token, documentId, want: "assets" })).code, "insecure_endpoint");
+});
+
+test("rejects an oversized saved revision before downloading objects", async t => {
+  const { input, requests } = await fixture(t, { storedBytes: 385 * MiB });
+  assert.equal((await render({ ...input, want: "assets" })).code, "document_too_large");
+  assert.equal(requests.length, 1);
+});
+
+test("checks the operator's storage origin restriction before downloading objects", async t => {
+  const { input, requests } = await fixture(t, { storageUrl: "https://storage.invalid/revision" });
+  const old = process.env.OPENPENCIL_RENDER_STORAGE_ORIGINS;
+  t.after(() => {
+    if (old === undefined) delete process.env.OPENPENCIL_RENDER_STORAGE_ORIGINS;
+    else process.env.OPENPENCIL_RENDER_STORAGE_ORIGINS = old;
+  });
+  process.env.OPENPENCIL_RENDER_STORAGE_ORIGINS = "https://trusted-storage.invalid";
+  assert.equal((await render({ ...input, want: "assets" })).code, "untrusted_storage");
+  assert.equal(requests.length, 1);
 });

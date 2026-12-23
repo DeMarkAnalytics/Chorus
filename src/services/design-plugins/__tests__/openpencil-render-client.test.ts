@@ -131,7 +131,13 @@ describe("OpenPencil renderer process", () => {
         ],
       }));
     `);
-    const results = await renderSnapshotBatch(doc, [selection, selection, selection], new AbortController().signal);
+    const batch = await renderSnapshotBatch(doc, [selection, selection, selection], new AbortController().signal);
+    const results = [];
+    try {
+      for (const index of [0, 1, 2]) results.push(await batch.read(index));
+    } finally {
+      await batch.dispose();
+    }
     expect(results).toEqual([
       {
         ok: true, artifacts: {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve as absolutePath } from "node:path";
 import { z } from "zod";
 import logger from "@/lib/logger";
-import { DesignProviderError, type DesignFailure, type DesignProviderErrorCode, type DesignResult, type SnapshotArtifacts } from "../provider";
+import { DesignProviderError, type DesignFailure, type DesignProviderErrorCode, type SnapshotBatch, type SnapshotArtifacts } from "../provider";
 
 const log = logger.child({ module: "openpencil-render" });
 const MiB = 1024 * 1024;
@@ -22,6 +22,8 @@ const failureMessages = {
   no_page: ["not_found", "OpenPencil document has no page"],
   image_unavailable: ["upstream", "OpenPencil image could not be rendered within the 5 MiB limit"],
   tokens_too_large: ["upstream", "OpenPencil design tokens exceed the 1 MiB limit"],
+  document_too_large: ["upstream", "The OpenPencil revision and its images exceed the renderer's 384 MiB download limit"],
+  untrusted_storage: ["upstream", "OpenPencil returned a storage address outside the allowed origins or transport"],
   insecure_endpoint: ["unsupported", "OpenPencil rendering requires HTTPS or a literal loopback IP"],
   upstream: ["upstream", "OpenPencil could not render the saved document"],
 } as const satisfies Record<string, readonly [DesignProviderErrorCode, string]>;
@@ -53,7 +55,6 @@ interface RenderDocument {
 
 type Artifact = "image" | "tokens" | "code";
 interface Target { nodeId?: string; want: Artifact[] }
-type SnapshotResult = DesignResult<{ artifacts: SnapshotArtifacts }>;
 type Request = RenderDocument & (Target | { targets: Target[]; want: Artifact[] } | { want: "assets" });
 
 type Slot = () => void;
@@ -95,6 +96,7 @@ function invoke(path: string, request: Request, outDir: string, signal: AbortSig
       cwd: outDir,
       env: {
         NODE_ENV: "production",
+        OPENPENCIL_RENDER_STORAGE_ORIGINS: process.env.OPENPENCIL_RENDER_STORAGE_ORIGINS,
         NODE_EXTRA_CA_CERTS: extraCa && absolutePath(extraCa),
       },
       stdio: ["pipe", "pipe", "ignore"],
@@ -153,14 +155,25 @@ function invoke(path: string, request: Request, outDir: string, signal: AbortSig
   });
 }
 
-async function withRender<T>(
-  request: Request, signal: AbortSignal, read: (reply: unknown, outDir: string) => Promise<T> | T,
-): Promise<T> {
+async function startRender(request: Request, signal: AbortSignal) {
   const configuredPath = process.env.OPENPENCIL_RENDER_PATH;
   if (!configuredPath) throw unavailable();
   const path = absolutePath(configuredPath);
   const release = await acquireSlot(signal);
   let outDir: string | undefined;
+  let disposed = false;
+  const dispose = async () => {
+    if (disposed) return;
+    disposed = true;
+    try {
+      if (outDir) await rm(outDir, { recursive: true, force: true });
+    } catch {
+      log.warn("Could not clean up OpenPencil renderer files");
+    } finally {
+      release();
+    }
+  };
+
   try {
     try {
       const entry = await open(path, "r");
@@ -170,18 +183,25 @@ async function withRender<T>(
     }
     outDir = await mkdtemp(join(tmpdir(), "chorus-openpencil-"));
     const data = await invoke(path, request, outDir, signal);
-    return await read(data, outDir);
+    return { data, outDir, dispose };
+  } catch (error) {
+    await dispose();
+    if (error instanceof DesignProviderError) throw error;
+    throw failed();
+  }
+}
+
+async function withRender<T>(
+  request: Request, signal: AbortSignal, read: (reply: unknown, outDir: string) => Promise<T> | T,
+): Promise<T> {
+  const workspace = await startRender(request, signal);
+  try {
+    return await read(workspace.data, workspace.outDir);
   } catch (error) {
     if (error instanceof DesignProviderError) throw error;
     throw failed();
   } finally {
-    try {
-      if (outDir) await rm(outDir, { recursive: true, force: true });
-    } catch {
-      log.warn("Could not clean up OpenPencil renderer files");
-    } finally {
-      release();
-    }
+    await workspace.dispose();
   }
 }
 
@@ -235,25 +255,30 @@ export function renderSnapshot(doc: RenderDocument, target: Target, signal: Abor
   });
 }
 
-export function renderSnapshotBatch(doc: RenderDocument, targets: Target[], signal: AbortSignal): Promise<SnapshotResult[]> {
-  return withRender({ ...doc, targets, want: ["image", "tokens", "code"] }, signal, async (data, outDir) => {
+export async function renderSnapshotBatch(doc: RenderDocument, targets: Target[], signal: AbortSignal): Promise<SnapshotBatch> {
+  const { data, outDir, dispose } = await startRender({ ...doc, targets, want: ["image", "tokens", "code"] }, signal);
+  try {
     const reply = requireSuccess(batchSchema.parse(data));
     if (reply.results.length !== targets.length) throw failed();
     let tokens: Promise<unknown> | undefined;
-    const results: SnapshotResult[] = [];
-    for (const [index, result] of reply.results.entries()) {
-      if (!result.ok) results.push(failureOf(result));
-      else {
+    return {
+      async read(index) {
+        const result = reply.results[index];
+        if (!result.ok) return failureOf(result);
         try {
           const artifacts = await readSnapshot(result, outDir, index, reply, () => tokens ??= readTokens(outDir));
-          results.push({ ok: true, artifacts });
+          return { ok: true, artifacts };
         } catch {
-          results.push({ ok: false, code: "upstream", message: "OpenPencil snapshot artifacts could not be read" });
+          return { ok: false, code: "upstream", message: "OpenPencil snapshot artifacts could not be read" };
         }
-      }
-    }
-    return results;
-  });
+      },
+      dispose,
+    };
+  } catch (error) {
+    await dispose();
+    if (error instanceof DesignProviderError) throw error;
+    throw failed();
+  }
 }
 
 export function renderAssets(doc: RenderDocument, signal: AbortSignal) {

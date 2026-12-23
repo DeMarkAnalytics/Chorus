@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stdin, stdout } from "node:process";
 import { CloudAPIError, createCloudAPIClient, downloadCloudDocument } from "@open-pencil/cloud/client";
-import { sendsTokenSafely } from "@open-pencil/cloud/contract";
+import { CLOUD_API_MAX_BODY_BYTES, sendsTokenSafely } from "@open-pencil/cloud/contract";
 import { tailwindJSXFormat } from "@open-pencil/core/io";
 import { exportDesignTokens } from "@open-pencil/core/io/formats/design-tokens";
 import { parseFigFile } from "@open-pencil/core/io/formats/fig";
@@ -11,6 +11,8 @@ import { documentFontStatus, withTextInkMeasurer } from "@open-pencil/core/text"
 import { installFonts } from "./fonts.mjs";
 
 const MiB = 1024 * 1024;
+// Download verification, archive assembly, and graph parsing can hold several copies of these bytes.
+const maxStoredBytes = 384 * MiB;
 const frameId = /^\d+:\d+$/;
 const failure = (code, message) => ({ ok: false, code, message });
 const notSaved = () => failure("never_saved", "This document has no saved version yet");
@@ -62,7 +64,7 @@ async function downloadRevision({ baseUrl, token, documentId }) {
         throw new Error("Unexpected OpenPencil API address");
       }
       const response = await fetch(input, { ...init, credentials: "omit", redirect: "error" });
-      return limitBody(response, 8 * MiB);
+      return limitBody(response, CLOUD_API_MAX_BODY_BYTES);
     },
   });
 
@@ -77,17 +79,31 @@ async function downloadRevision({ baseUrl, token, documentId }) {
   }
   if (download.document.id !== documentId) return upstream();
 
+  const byteTotal = download.images.reduce((total, image) => total + image.byteSize, download.byteSize);
+  if (byteTotal > maxStoredBytes) {
+    return failure("document_too_large", "The OpenPencil revision and its images exceed the renderer's 384 MiB download limit");
+  }
+
   const expectedBytes = new Map(download.images.map(image => [image.download.url, image.byteSize]));
   expectedBytes.set(download.download.url, download.byteSize);
+  const restrictions = process.env.OPENPENCIL_RENDER_STORAGE_ORIGINS;
+  const storageOrigins = restrictions === undefined ? null : new Set([
+    apiUrl.origin, ...restrictions.split(",").filter(value => value.trim()).map(value => new URL(value.trim()).origin),
+  ]);
+  const localCloud = sendsTokenSafely(`http://${apiUrl.host}`);
+  for (const address of expectedBytes.keys()) {
+    const url = new URL(address);
+    if (url.username || url.password ||
+        !(url.protocol === "https:" || localCloud && sendsTokenSafely(url)) ||
+        storageOrigins && !storageOrigins.has(url.origin)) {
+      return failure("untrusted_storage", "OpenPencil returned a storage address outside the allowed origins or transport");
+    }
+  }
+
   let savedAt = null;
   const bytes = await downloadCloudDocument(download, async (input, init) => {
-    const url = new URL(input);
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-      throw new Error("Invalid OpenPencil storage address");
-    }
-    const headers = new Headers(init.headers);
-    headers.delete("authorization");
-    const response = await fetch(url, { ...init, headers, credentials: "omit", redirect: "error" });
+    // The pinned Cloud storage driver signs GETs in the URL and supplies no request headers.
+    const response = await fetch(input, { signal: init.signal, credentials: "omit", redirect: "error" });
     if (!response.ok) {
       await response.body?.cancel();
       return response;

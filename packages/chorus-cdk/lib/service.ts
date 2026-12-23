@@ -5,6 +5,7 @@ import {
   Fn,
   CfnCondition,
   CfnOutput,
+  IgnoreMode,
   aws_ecs as ecs,
   aws_ec2 as ec2,
   aws_elasticloadbalancingv2 as elbv2,
@@ -247,15 +248,7 @@ export class Service extends Construct {
         directory: path.join(__dirname, '../../..'),
         file: 'Dockerfile',
         platform: ecr_assets.Platform.LINUX_AMD64,
-        exclude: [
-          'packages',
-          'node_modules',
-          '.git',
-          '.next',
-          '.env',
-          '.env.*',
-          '!.env.example',
-        ],
+        ignoreMode: IgnoreMode.DOCKER,
       }),
     );
 

@@ -28,6 +28,11 @@ export interface SnapshotArtifacts {
   code?: { lang: string; text: string };
 }
 
+export interface SnapshotBatch {
+  read(index: number): Promise<DesignResult<{ artifacts: SnapshotArtifacts }>>;
+  dispose(): Promise<void>;
+}
+
 export interface AgentConnectionHint {
   serverName: string;
   transport: "http" | "stdio";
@@ -81,7 +86,7 @@ export interface DesignProvider {
   snapshot(ctx: ProviderContext, ref: DesignAssetRef): Promise<SnapshotArtifacts>;
   snapshotBatch?: {
     groupKey(ref: DesignAssetRef): string;
-    capture(ctx: ProviderContext, refs: DesignAssetRef[]): Promise<DesignResult<{ artifacts: SnapshotArtifacts }>[]>;
+    capture(ctx: ProviderContext, refs: DesignAssetRef[]): Promise<SnapshotBatch>;
   };
   editorUrl(ctx: ProviderContext, ref: DesignAssetRef): Promise<string>;
   listAssets?(ctx: ProviderContext, file: DesignAssetRef): Promise<DesignAssetRef[]>;
