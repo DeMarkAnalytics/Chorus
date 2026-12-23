@@ -1621,7 +1621,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         }
 
         if (status === "in_progress") {
-          const depCheck = await taskService.checkDependenciesResolved(task.uuid);
+          const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid);
           if (!depCheck.resolved) {
             const blockerLines = depCheck.blockers.map((b, i) => {
               const assigneeStr = b.assignee

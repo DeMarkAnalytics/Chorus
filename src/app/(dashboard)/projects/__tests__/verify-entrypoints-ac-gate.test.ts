@@ -9,7 +9,7 @@
 // verifyTaskFromPending → verifyTaskAction) or in the gate shows up here.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const TASK = { uuid: "task-1", projectUuid: "project-1", status: "to_verify", updatedAt: new Date("2026-11-28T00:00:00Z") };
+const TASK = { uuid: "11111111-1111-4111-8111-111111111111", projectUuid: "22222222-2222-4222-8222-222222222222", status: "to_verify", updatedAt: new Date("2026-11-28T00:00:00Z") };
 const VERSION = TASK.updatedAt.toISOString();
 
 const mocks = vi.hoisted(() => ({

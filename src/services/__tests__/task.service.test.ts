@@ -1240,7 +1240,7 @@ describe("checkAcceptanceCriteriaGate", () => {
   it("allows transition when no criteria exist (backward compat)", async () => {
     mockPrisma.acceptanceCriterion.findMany.mockResolvedValue([]);
 
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
+    const result = await checkAcceptanceCriteriaGate(COMPANY_UUID, TASK_UUID);
 
     expect(result.allowed).toBe(true);
     expect(result.reason).toBeUndefined();
@@ -1253,7 +1253,7 @@ describe("checkAcceptanceCriteriaGate", () => {
       makeAcceptanceCriterion({ required: false, status: "pending" }),
     ]);
 
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
+    const result = await checkAcceptanceCriteriaGate(COMPANY_UUID, TASK_UUID);
 
     expect(result.allowed).toBe(true);
   });
@@ -1264,7 +1264,7 @@ describe("checkAcceptanceCriteriaGate", () => {
       makeAcceptanceCriterion({ uuid: "c2", required: true, status: "pending" }),
     ]);
 
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
+    const result = await checkAcceptanceCriteriaGate(COMPANY_UUID, TASK_UUID);
 
     expect(result.allowed).toBe(false);
     expect(result.reason).toContain("Not all required acceptance criteria are passed");
@@ -1278,7 +1278,7 @@ describe("checkAcceptanceCriteriaGate", () => {
       makeAcceptanceCriterion({ uuid: "c2", required: true, status: "passed" }),
     ]);
 
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
+    const result = await checkAcceptanceCriteriaGate(COMPANY_UUID, TASK_UUID);
 
     expect(result.allowed).toBe(false);
     expect(result.summary!.requiredFailed).toBe(1);
@@ -1309,7 +1309,7 @@ describe("checkAcceptanceCriteriaGate", () => {
       failedCrit,
     ]);
 
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
+    const result = await checkAcceptanceCriteriaGate(COMPANY_UUID, TASK_UUID);
 
     expect(result.allowed).toBe(false);
     expect(result.unresolvedCriteria).toHaveLength(2);
@@ -1325,7 +1325,7 @@ describe("checkAcceptanceCriteriaGate", () => {
       makeAcceptanceCriterion({ required: false, status: "failed" }),
     ]);
 
-    const result = await checkAcceptanceCriteriaGate(TASK_UUID);
+    const result = await checkAcceptanceCriteriaGate(COMPANY_UUID, TASK_UUID);
 
     expect(result.allowed).toBe(true);
   });
@@ -1627,6 +1627,7 @@ describe("checkDependenciesResolved", () => {
     mockPrisma.taskDependency.findMany.mockResolvedValue([]);
 
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
+      COMPANY_UUID,
       TASK_UUID,
     );
 
@@ -1641,6 +1642,7 @@ describe("checkDependenciesResolved", () => {
     ]);
 
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
+      COMPANY_UUID,
       TASK_UUID,
     );
 
@@ -1656,6 +1658,7 @@ describe("checkDependenciesResolved", () => {
     mockUuidResolver.batchResolveActorIdentities.mockResolvedValue(new Map([["agent:a1", { type: "agent", uuid: "a1", name: "Agent 1" }]]));
 
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
+      COMPANY_UUID,
       TASK_UUID,
     );
 
@@ -1679,6 +1682,7 @@ describe("checkDependenciesResolved", () => {
     mockUuidResolver.batchGetActorNames.mockResolvedValue(new Map());
 
     const result = await (await import("@/services/task.service")).checkDependenciesResolved(
+      COMPANY_UUID,
       TASK_UUID,
     );
 
@@ -1686,6 +1690,7 @@ describe("checkDependenciesResolved", () => {
       sessionUuid: "s1",
       sessionName: "worker-1",
     });
+    expect(mockPrisma.sessionTaskCheckin.findMany.mock.lastCall![0].where).toMatchObject({ session: { companyUuid: COMPANY_UUID } });
   });
 });
 

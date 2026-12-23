@@ -174,7 +174,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       // Check acceptance criteria gate
-      const gate = await taskService.checkAcceptanceCriteriaGate(task.uuid);
+      const gate = await taskService.checkAcceptanceCriteriaGate(auth.companyUuid, task.uuid);
       if (!gate.allowed) {
         return { content: [{ type: "text", text: `Cannot verify task: ${gate.reason}` }], isError: true };
       }
@@ -227,7 +227,7 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
 
       // Check dependencies unless force is true
       if (force !== true) {
-        const depCheck = await taskService.checkDependenciesResolved(task.uuid);
+        const depCheck = await taskService.checkDependenciesResolved(auth.companyUuid, task.uuid);
         if (!depCheck.resolved) {
           return {
             content: [{

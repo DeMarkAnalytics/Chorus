@@ -324,7 +324,7 @@ export async function verifyTaskAction(taskUuid: string) {
     }
 
     // Check acceptance criteria gate
-    const gate = await checkAcceptanceCriteriaGate(taskUuid);
+    const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, taskUuid);
     if (!gate.allowed) {
       return { success: false, error: gate.reason || "Not all required acceptance criteria are passed" };
     }
