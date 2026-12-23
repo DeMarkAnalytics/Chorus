@@ -286,8 +286,8 @@ def verify_task_reminders(
     branch skips only that branch (same as the shell hook).
 
     No branch runs for a design task (``isDesign``) whose proposal is not
-    approved: it can be verified early, as the only task of a draft or
-    pending proposal, and nothing is finished yet. Other tasks are unaffected.
+    approved: only an older server allows verifying it that early, and nothing
+    is finished yet. Other tasks are unaffected.
 
     A Quick Task with no proposal but a linked ``ideaUuid`` runs only branch C;
     A and B stay proposal-only. Branch C resolves the idea (proposal

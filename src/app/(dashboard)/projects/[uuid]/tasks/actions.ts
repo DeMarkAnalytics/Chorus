@@ -112,6 +112,7 @@ export async function forceMoveTaskToColumnAction(
 
     return { success: true };
   } catch (error) {
+    if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to force move task");
     return { success: false, error: "Failed to force move task" };
   }

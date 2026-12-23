@@ -101,8 +101,8 @@ CTX
 
 # ---------- chorus_admin_verify_task: archive / code-review / report ----------
 # Needs jq + Chorus; silent when either is unavailable (best-effort, like CC).
-# Silent too for a design task (isDesign) whose proposal is not approved: it can
-# be verified early, as the only task of a draft or pending proposal.
+# Silent too for a design task (isDesign) whose proposal is not approved: only an
+# older server allows verifying it that early.
 
 _tasks_all_terminal() {
   local tj="$1" allow_empty="$2" total returned non_terminal
