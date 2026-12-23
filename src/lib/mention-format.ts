@@ -92,6 +92,6 @@ export function buildMentionMarker(
   runtimeCwd = false,
 ): string {
   // "]" would end the name early and let the rest be read as markup.
-  const name = displayName.replace(/[\]\r\n]+/g, " ");
+  const name = displayName.replace(/\[/g, "(").replace(/\]/g, ")").replace(/[\r\n]+/g, " ");
   return `@[${name}](${type}:${uuid}${encodePinSuffix(pinnedHost, pinnedCwd, runtimeCwd)})`;
 }

@@ -10,7 +10,8 @@ const UUID = "abcdef12-3456-7890-abcd-ef1234567890";
 
 describe("text inside a mention", () => {
   it("cannot end the display name early", () => {
-    expect(buildMentionMarker("a](b)\n@[c", "agent", UUID)).toBe(`@[a (b) @[c](agent:${UUID})`);
+    expect(buildMentionMarker("a](b)\n@[c", "agent", UUID)).toBe(`@[a)(b) @(c](agent:${UUID})`);
+    expect(buildMentionMarker("Bot [QA]", "agent", UUID)).toBe(`@[Bot (QA)](agent:${UUID})`);
     expect(buildMentionMarker("Bot (QA)", "agent", UUID)).toBe(`@[Bot (QA)](agent:${UUID})`);
   });
 

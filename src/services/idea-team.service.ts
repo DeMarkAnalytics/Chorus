@@ -19,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/api-handler";
 import { computeEffectivePermissions } from "@/lib/authz/permissions";
 import { getAgentTeamRoleEligibility } from "@/lib/agent-team-roles";
+import { buildMentionMarker } from "@/lib/mention-format";
 import type { AuthContext } from "@/types/auth";
 import type { ProjectAgentTeamDto, ProjectTeamMember } from "@/types/project-agent-team";
 import type { IdeaTeamContextDto, IdeaTeamPauseReason, IdeaTeamRecommendationDto, IdeaTeamRoutingRole } from "@/types/idea-team";
@@ -232,7 +233,7 @@ export async function delegateIdeaTeamProduct(auth: AuthContext, ideaUuid: strin
     await createActivity({ companyUuid: auth.companyUuid, projectUuid: state.projectUuid, targetType: "idea", targetUuid: ideaUuid,
       actorType: auth.type, actorUuid: auth.actorUuid, action: "product_delegated", value: { agentUuid } });
     await createComment({ companyUuid: auth.companyUuid, targetType: "idea", targetUuid: ideaUuid, authorType: auth.type === "agent" ? "agent" : "user", authorUuid: auth.actorUuid,
-      content: `@[${member.agentName}](agent:${agentUuid}) Product delegation: call chorus_get_idea_team_context, elaborate this Idea and author/submit its proposal. Do not claim, release or reassign the Idea, resolve elaboration, approve proposals or verify tasks.` });
+      content: `${buildMentionMarker(member.agentName, "agent", agentUuid)} Product delegation: call chorus_get_idea_team_context, elaborate this Idea and author/submit its proposal. Do not claim, release or reassign the Idea, resolve elaboration, approve proposals or verify tasks.` });
   }
   return getIdeaTeamContext(auth, ideaUuid);
 }
