@@ -140,6 +140,7 @@ const secondary: Case[] = [
   ["criterion reset", (id) => criteria.resetCriterionAction("t", id)],
   ["reference update", (id) => references.updateReferenceAction({ uuid: id })],
   ["reference delete", (id) => references.deleteReferenceAction(id)],
+  ["worker counts, one task", (id) => sessions.getBatchWorkerCountsAction(["t", id])],
   ["proposal inputs", (id) => proposals.createProposalAction("p", { title: "t", inputType: "idea", inputUuids: ["i", id] })],
   ["project directory, agent", (id) => project.updateProjectAction("p", cwds([{ agentUuid: id, validationRequestUuid: "v" }], [])), BAD_PROJECT_ARGS],
   ["project directory, validation", (id) => project.updateProjectAction("p", cwds([{ agentUuid: "a", validationRequestUuid: id }], [])), BAD_PROJECT_ARGS],

@@ -8,7 +8,7 @@ import {
   type TaskSessionInfo,
 } from "@/services/session.service";
 import logger from "@/lib/logger";
-import { INVALID_ARGS } from "@/lib/action-args";
+import { INVALID_ARGS, isIdList } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 
 export async function getTaskSessionsAction(taskUuid: string): Promise<{
@@ -41,7 +41,7 @@ export async function getBatchWorkerCountsAction(taskUuids: string[]): Promise<{
   if (!auth) {
     redirect("/login");
   }
-  if (!Array.isArray(taskUuids)) return INVALID_ARGS;
+  if (!isIdList(taskUuids)) return INVALID_ARGS;
   // Silently drop tasks the caller cannot read (badge counts only).
   const checks = await Promise.all(
     taskUuids.map((uuid) => denyUnlessEntityAccess(auth, "task", uuid, "viewer")),
