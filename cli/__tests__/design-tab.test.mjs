@@ -244,13 +244,17 @@ describe("download proof", () => {
   });
 
   it("matches component properties that each export numbers again", () => {
-    const button = (id, label = "Label") => file([
+    const button = (id, label = "Label", text = "Pay") => file([
       { ...frame, componentPropertyDefinitions: [{ id, name: label, type: "TEXT" }], variantPropSpecs: [{ propDefId: id, value: "On" }],
-        pluginData: [{ pluginId: "open-pencil", key: "behaviour", value: JSON.stringify({ property: id }) }] },
-      { ...frame, id: "3:6", componentPropertyReferences: [{ propertyId: id, field: "TEXT" }], componentPropertyAssignments: { [id]: "Pay" } },
+        pluginData: [{ pluginId: "open-pencil", key: "behaviour", value: JSON.stringify({
+          booleans: { on: { propertyId: id, on: text } }, texts: { label: { propertyId: id } }, parts: { icon: id }, states: { propertyId: id, hover: text } }) }] },
+      { ...frame, id: "3:6", componentPropertyReferences: [{ propertyId: id, field: "TEXT" }], componentPropertyAssignments: { [id]: text } },
     ]);
     expect(difference(button("0:2"), button("0:3"))).toBeNull();
     expect(difference(button("0:2"), button("0:3", "Title"))).toBe("componentPropertyDefinitions of layer 3:5");
+    // Text that looks like one of the IDs is still text.
+    expect(difference(button("0:2", "0:2", "0:2"), button("0:3", "0:2", "0:2"))).toBeNull();
+    expect(difference(button("0:2", "Label", "0:2"), button("0:3", "Label", "0:3"))).toBe("pluginData of layer 3:5");
   });
 
   it("exports the tab's file without marking its edits as saved", async () => {
