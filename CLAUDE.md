@@ -53,7 +53,7 @@ messages/
 └── zh.json                 # Chinese translations
 
 public/skill/               # MCP Skill documentation served as static files
-docs/                       # Architecture, PRD, MCP tools reference, design.pen
+docs/                       # Architecture, PRD, MCP tools reference, design/ (where the UI design lives), design.pen (archive)
 packages/chorus-cdk/        # AWS CDK for deployment
 ```
 
@@ -217,9 +217,14 @@ MCP tool roles, agent workflows, session management, and AI-DLC lifecycle are al
 
 ## Development Conventions
 
-### Update design.pen on Every Feature
+### Design Before UI
 
-When implementing any user-facing feature or UI change, you **must** update `docs/design.pen` to reflect the new or modified screens/components. The fork stores `docs/design.pen` as plain JSON. You can edit it with a script that parses the document and writes targeted changes. For append-only changes, preserve the bytes of the existing nodes and document metadata, including `fileToken`. Validate the resulting JSON, node IDs, and placement of the new frames.
+The design of the Chorus UI lives in OpenPencil: one document per area, plus a shared UI Kit library. `docs/design/README.md` lists the areas and has the full rules. In short:
+
+- **Only agents with the designer role edit designs.** If you build UI, you never edit a design, in OpenPencil or in `docs/design.pen`.
+- **BillW approves the design before the UI is built.** A UI change that is part of an idea gets a design task for the designer on its draft proposal. BillW approves the proposal together with the frames captured on it, and the UI is built from those approved images. The idea, proposal and develop skills hold the steps.
+- **A small correction outside a proposal** (a wrong label, color or spacing on a screen that exists) is a task for a designer agent, who changes the document, saves a named version in OpenPencil and links it in the task. Build it once BillW has verified that task.
+- **`docs/design.pen` is a read-only archive** of the old Pencil design. A test fails when it changes.
 
 ## Common Pitfalls
 
@@ -235,7 +240,7 @@ When implementing any user-facing feature or UI change, you **must** update `doc
 
 6. **Task dependencies form a DAG**: Use `TaskDependency` model. Frontend renders with @xyflow/react + dagre for layout. Circular dependency detection is handled at the service level.
 
-7. **Design node IDs are document-wide**: Assign unique IDs to new nodes and preserve existing IDs when updating `docs/design.pen`.
+7. **`docs/design.pen` is frozen**: Never edit it, and never update `docs/design.pen.sha256` to get a change past the archive test. The one exception is a merge from upstream that changes the file: follow "Upstream merges" in `docs/design/README.md`. For any other design change, ask for a design task.
 
 8. **Server Components vs Client Components**: Default to Server Components. Only add `"use client"` when you need interactivity (useState, useEffect, event handlers). Server Actions (`"use server"`) are used for mutations called from client components.
 

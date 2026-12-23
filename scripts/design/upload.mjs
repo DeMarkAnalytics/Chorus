@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { connect, planUpload, uploadAll } from "./lib/cloud.mjs";
+import { connect, planUpload, reasons, uploadAll } from "./lib/cloud.mjs";
 import { KIT_AREA } from "./lib/pen.mjs";
 
 async function main() {
@@ -36,13 +36,6 @@ async function main() {
     await writeFile(mappingPath, `${JSON.stringify({ ...mapping, uploaded }, null, 2)}\n`);
     console.log(`${document.title}: ${uploaded[document.area].url}`);
   });
-}
-
-/** The client reports that a connection failed, and only the cause says why, such as an unknown certificate. */
-function reasons(error) {
-  const messages = [];
-  for (let e = error; e instanceof Error; e = e.cause) messages.push(e.message);
-  return [...new Set(messages.filter(Boolean))].join(": ");
 }
 
 main().catch((error) => {

@@ -1,6 +1,7 @@
 # Design conversion
 
 Moves `docs/design.pen` (Pencil) into OpenPencil: one `.fig` per area, plus a UI Kit that the areas use as a library.
+After the move, `export.mjs` copies the OpenPencil documents back into the repo at each release.
 These scripts have their own dependencies, so nothing here reaches the app:
 
 ```sh
@@ -60,6 +61,31 @@ private certificate authority, set `NODE_EXTRA_CA_CERTS=<ca.pem>`.
 
 It refuses to save over a document that already has a saved version. `--replace` allows that, **and discards what people
 changed there since**.
+
+## Export
+
+```sh
+node scripts/design/export.mjs --token-file <file>
+```
+
+Copies each document listed in `docs/design/documents.json` into `docs/design/` as a `.fig` file, as the release steps
+ask (`.claude/skills/release/SKILL.md`). A document whose saved version is the one already copied is skipped. After each
+copy it records the revision and the day in `documents.json`, so a run that stops halfway can be run again. It ends by
+printing what to put in the release notes; `--notes` prints only that, without asking the server.
+
+The token is a personal access token with read access, in a private file as for the upload. If OpenPencil can't be
+reached, the export says so, changes nothing and exits with an error.
+
+| Option | Default | |
+|---|---|---|
+| `--list` | `docs/design/documents.json` | The documents to copy. |
+| `--out` | the folder of the list | Where the `.fig` files go. |
+| `--server` | `server` in the list | Another OpenPencil server, for a rehearsal. |
+
+## Archive check
+
+`docs/design.pen` must stay as it was when the design moved. `__tests__/archive.test.mjs` compares it with
+`docs/design.pen.sha256`; `docs/design/README.md` says when that checksum may change.
 
 ## OpenPencil version
 

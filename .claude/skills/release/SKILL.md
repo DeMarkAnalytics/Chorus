@@ -113,11 +113,43 @@ Follow [semver](https://semver.org/):
 - **minor** (0.1.0 → 0.2.0): new features, non-breaking changes
 - **major** (0.1.0 → 1.0.0): breaking changes
 
+### 4.1 Copy the design documents into the repo
+
+The design of the Chorus UI lives in OpenPencil (`docs/design/README.md`). Each release keeps a backup copy of every
+document whose design changed since the last one. Do this before the version commit, in both release flows.
+
+```bash
+# Once per checkout: the export's own dependencies
+npm ci --prefix scripts/design --ignore-scripts
+
+node scripts/design/export.mjs --token-file <your-token-file>
+```
+
+- **Whose token:** your own. Whoever runs the release, person or agent, uses a personal access token from their own
+  OpenPencil account, created with **read** access and kept alone in a file only they can read (`chmod 600`). Do not
+  use a designer's token, another agent's, or the credentials Chorus itself uses to reach OpenPencil. The token never
+  goes into the command line, a commit, a comment or the release notes. If you have no account that can open the
+  design documents, ask a designer agent to run this step on the release branch and push the result.
+- **What it does:** writes `docs/design/<area>.fig` for each document in `docs/design/documents.json` whose saved
+  version is newer than the copy, skips the others, and records each new copy in `documents.json`.
+- **Commit:** include `docs/design` in the version commit (Step 5).
+- **Release notes:** the export ends by printing a "Design copies" block that says when each copy was last updated.
+  Put that block at the end of the new CHANGELOG section, so it is part of the release notes in Step 6.
+- **If OpenPencil can't be reached:** the export says so and changes nothing. Try again later. If it still fails you
+  may release without it: run `node scripts/design/export.mjs --notes`, put the block it prints in the release notes,
+  and add a line saying that the copies were not refreshed in this release.
+- **If no document is listed yet:** the export says there is nothing to copy. Carry on.
+
+**Fork releases (`X.Y.Z-demark.N`).** The fork has no `develop` branch: the version bump is a pull request to
+`demark/main`, and the release is created from the merged commit. Run the export on that pull request's branch,
+before its version commit, and commit `docs/design` with it. The fork's release notes are written by hand, so paste
+the "Design copies" block into the notes you pass to `gh release create`.
+
 ### 5. Commit to develop and open PR to main
 
 ```bash
 # Commit the release prep on develop
-git add CHANGELOG.md package.json \
+git add CHANGELOG.md package.json docs/design \
   packages/openclaw-plugin/package.json \
   packages/openclaw-plugin/package-lock.json \
   packages/chorus-dsh/package.json \
@@ -227,6 +259,7 @@ gh release view vX.Y.Z
 - [ ] Every `public/skill/*/SKILL.md` `metadata.version` is the same `X.Y.Z`
 - [ ] Hermes `chorus/plugin.yaml`, `chorus-mcp/plugin.json` and every `chorus/skills/*/SKILL.md` `metadata.version` are the same `X.Y.Z`
 - [ ] OpenClaw `package-lock.json` refreshed for `X.Y.Z` (chorus-pi needs no lockfile refresh)
+- [ ] Design export run (Step 4.1), `docs/design` committed, and the "Design copies" block is in the release notes — or the notes say the copies were not refreshed
 - [ ] Changes committed and pushed to `develop`
 - [ ] PR from `develop` → `main` created, CI passed, and merged
 - [ ] `gh release create` with tag targeting `main`
