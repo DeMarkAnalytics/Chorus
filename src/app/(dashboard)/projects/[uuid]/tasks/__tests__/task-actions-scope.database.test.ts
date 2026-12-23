@@ -1,12 +1,7 @@
 // Task moves only see the caller's company and project. Runs the real actions and services on an in-memory database.
 import { randomUUID } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PrismaClient } from "../../../../../../generated/prisma/client";
+import type { PrismaClient } from "../../../../../../generated/prisma/client";
 
 const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
 vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
@@ -14,12 +9,12 @@ vi.mock("@/generated/prisma/client", async () => import("../../../../../../gener
 vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
+import { startDatabase } from "@/services/design-plugins/__tests__/design-database-kit";
 import { checkAcceptanceCriteriaGate, checkDependenciesResolved } from "@/services/task.service";
 import { forceMoveTaskToColumnAction, moveTaskToColumnAction } from "../actions";
 
-let database: PGlite;
-let server: PGLiteSocketServer;
 let db: PrismaClient;
+let stop: (() => Promise<void>) | undefined;
 
 /** A company with a task blocked by another task, and a submitted task with an unmet criterion. */
 async function createCompany(name: string) {
@@ -40,25 +35,14 @@ let own: Awaited<ReturnType<typeof createCompany>>;
 let other: typeof own;
 
 beforeAll(async () => {
-  database = new PGlite();
-  const migrations = (await readdir("prisma/migrations")).filter((name) => /^\d/.test(name)).sort();
-  for (const migration of migrations) {
-    await database.exec(await readFile(join("prisma/migrations", migration, "migration.sql"), "utf8"));
-  }
-  server = new PGLiteSocketServer({ db: database, host: "127.0.0.1", port: 0 });
-  await server.start();
-  db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://postgres@${server.getServerConn()}/postgres`, max: 1 }) });
+  ({ db, stop } = await startDatabase());
   state.db = db;
   own = await createCompany("own");
   other = await createCompany("other");
   state.auth = own.auth;
 }, 60_000);
 
-afterAll(async () => {
-  await db?.$disconnect();
-  await server?.stop();
-  await database?.close();
-});
+afterAll(() => stop?.());
 
 describe("task moves with two companies", () => {
   it("shows the caller's own blockers and criteria", async () => {
