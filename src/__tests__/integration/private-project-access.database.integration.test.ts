@@ -198,7 +198,7 @@ describe.skipIf(!url)("Private project access — real database end-to-end", () 
     groupService = await import("@/services/project-group.service");
     visitService = await import("@/services/project-visit.service");
     assignmentService = await import("@/services/assignment.service");
-    await import("@/services/notification-listener"); // subscribes to "activity"
+    (await import("@/services/notification-listener")).startNotificationListener();
     ({ createMcpServer } = await import("@/mcp/server"));
     routes = {
       projects: await import("@/app/api/projects/route"),

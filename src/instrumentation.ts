@@ -4,7 +4,9 @@ export async function register() {
     // never sets a fallback secret. Must run before any service is loaded.
     const { warnOnInsecureNextAuthSecret } = await import("./lib/secret-check");
     warnOnInsecureNextAuthSecret();
-    const { startTaskAssignmentRecovery } = await import("./services/notification-listener");
+    // Before recovery and the scheduler, so the events they publish at startup are handled.
+    const { startNotificationListener, startTaskAssignmentRecovery } = await import("./services/notification-listener");
+    startNotificationListener();
     startTaskAssignmentRecovery();
     const { startScheduler } = await import("./services/scheduler");
     startScheduler();
