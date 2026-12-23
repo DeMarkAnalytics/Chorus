@@ -8,7 +8,7 @@ import type { UserAuthContext } from "@/types/auth";
 
 /** The pinned idea that a task follows. */
 export interface FollowedIdea {
-  /** False for an idea below the root: the task follows its session, and uses the fixed folder without one. */
+  /** False for an idea below the root: the task runs where its session is online, else in the owner's fixed folder. */
   isRoot: boolean;
   /** Null when the user can't open the idea. */
   link: { uuid: string; title: string; projectUuid: string } | null;
