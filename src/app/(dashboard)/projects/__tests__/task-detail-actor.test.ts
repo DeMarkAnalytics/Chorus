@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getTask: vi.fn(),
   updateTask: vi.fn(),
   replaceCriteria: vi.fn(),
+  checkCriteria: vi.fn(),
   createTask: vi.fn(),
   createTaskBatch: vi.fn(),
   projectAccess: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("@/services/task.service", () => ({
   getTaskByUuid: mocks.getTask,
   updateTask: mocks.updateTask,
   replaceAcceptanceCriteria: mocks.replaceCriteria,
+  assertReplacementCriteria: mocks.checkCriteria,
   createTask: mocks.createTask,
   createTaskBatch: mocks.createTaskBatch,
 }));
@@ -73,6 +75,15 @@ describe("task detail actor propagation", () => {
     expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({
       title: fields.title, description: fields.description,
     }), { actorType: type, actorUuid: "editor", auth: { ...auth, type } });
+    expect(mocks.replaceCriteria).not.toHaveBeenCalled();
+  });
+
+  it("saves no field when the criteria sent with the edit are refused", async () => {
+    const items = [{ description: "works" }];
+    mocks.checkCriteria.mockRejectedValueOnce(new ApiError("BAD_REQUEST", "Too long", 400));
+    expect(await updateTaskFieldsAction({ ...fields, acceptanceCriteriaItems: items })).toEqual({ success: false, error: "Too long" });
+    expect(mocks.checkCriteria).toHaveBeenCalledWith(auth.companyUuid, "task", items);
+    expect(mocks.updateTask).not.toHaveBeenCalled();
     expect(mocks.replaceCriteria).not.toHaveBeenCalled();
   });
 

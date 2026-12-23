@@ -17,6 +17,7 @@ const mockTaskService = vi.hoisted(() => ({
   addTaskDependency: vi.fn(),
   removeTaskDependency: vi.fn(),
   replaceAcceptanceCriteria: vi.fn(),
+  assertReplacementCriteria: vi.fn(),
   assertValidTaskIdeaLink: vi.fn(),
   TaskUpdateParams: {},
 }));
@@ -404,6 +405,22 @@ describe("chorus_update_task", () => {
     expect(result).toEqual(expect.objectContaining({ isError: true }));
     expect(mockTaskService.replaceAcceptanceCriteria).not.toHaveBeenCalled();
     expect(mockTaskService.updateTask).not.toHaveBeenCalled();
+  });
+
+  it("refuses criteria the service refuses, before any field of the call is saved", async () => {
+    mockTaskService.getTaskByUuid.mockResolvedValue(TASK);
+    mockTaskService.assertReplacementCriteria.mockRejectedValueOnce(new ApiError("BAD_REQUEST", "Too long", 400));
+    const call = () => toolHandlers["chorus_update_task"]({ taskUuid: "task-1", title: "New title", acceptanceCriteriaItems: [{ description: "works" }] });
+
+    expect(await call()).toEqual({ content: [{ type: "text", text: "Too long" }], isError: true });
+    expect(mockTaskService.assertReplacementCriteria).toHaveBeenCalledWith("company-1", "task-1", [{ description: "works" }]);
+
+    // Another failure of the check is not turned into a refusal.
+    mockTaskService.assertReplacementCriteria.mockRejectedValueOnce(new Error("database is down"));
+    await expect(call()).rejects.toThrow("database is down");
+
+    expect(mockTaskService.updateTask).not.toHaveBeenCalled();
+    expect(mockTaskService.replaceAcceptanceCriteria).not.toHaveBeenCalled();
   });
 
   it("does not touch acceptance criteria during a status-only transition", async () => {

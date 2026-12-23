@@ -24,11 +24,14 @@ import type { AuthContext } from "@/types/auth";
 import logger from "@/lib/logger";
 import {
   ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE,
+  MAX_CRITERIA_PER_CREATE,
   MAX_CRITERIA_PER_WRITE,
+  MAX_CRITERION_DESCRIPTION_LENGTH,
   MAX_CRITERION_EVIDENCE_LENGTH,
-  hasNonEmptyAcceptanceCriteria,
+  MAX_TASKS_PER_CREATE,
   normalizeAcceptanceCriteria,
   type AcceptanceCriteriaItemInput,
+  type NormalizedAcceptanceCriteriaItem,
 } from "@/lib/acceptance-criteria";
 
 // ===== Type Definitions =====
@@ -928,12 +931,25 @@ export async function createTask(params: TaskCreateParams): Promise<TaskResponse
 
 // One transaction: no task of the batch is saved without its criteria, and a proposal's batch stays
 // together across moves and revocation. Every task needs at least one criterion with a description.
+// The size limits are checked before the transaction opens, so a batch too large for it gets a clear refusal.
 export async function createTaskBatch(
   inputs: (TaskCreateParams & { acceptanceCriteriaItems: AcceptanceCriteriaItemInput[] })[],
 ) {
+  if (inputs.length > MAX_TASKS_PER_CREATE) {
+    throw new ApiError("BAD_REQUEST", `Create at most ${MAX_TASKS_PER_CREATE} tasks in one call.`, 400);
+  }
   const criteria = inputs.map((input) => normalizeAcceptanceCriteria(input.acceptanceCriteriaItems));
   if (criteria.some((items) => items.length === 0)) {
     throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
+  }
+  if (criteria.some((items) => items.length > MAX_CRITERIA_PER_WRITE)) {
+    throw new ApiError("BAD_REQUEST", `A task can be created with at most ${MAX_CRITERIA_PER_WRITE} acceptance criteria.`, 400);
+  }
+  if (criteria.reduce((total, items) => total + items.length, 0) > MAX_CRITERIA_PER_CREATE) {
+    throw new ApiError("BAD_REQUEST", `Create at most ${MAX_CRITERIA_PER_CREATE} acceptance criteria in one call.`, 400);
+  }
+  if (criteria.some((items) => items.some(isTooLong))) {
+    throw new ApiError("BAD_REQUEST", DESCRIPTION_TOO_LONG_MESSAGE, 400);
   }
   const created = await prisma.$transaction(async (tx) => {
     const batch: Awaited<ReturnType<typeof createTaskInTx>>[] = [];
@@ -1438,6 +1454,49 @@ function assertCriteriaCount(count: number) {
   }
 }
 
+const DESCRIPTION_TOO_LONG_MESSAGE = `An acceptance criterion's description can be at most ${MAX_CRITERION_DESCRIPTION_LENGTH} characters.`;
+
+const isTooLong = ({ description }: { description: string }) => description.length > MAX_CRITERION_DESCRIPTION_LENGTH;
+
+/**
+ * Checks a set that is to replace a task's criteria, and returns it normalized. It needs a criterion with a
+ * description, at most 200 criteria, and descriptions within the limit. A longer description that the task
+ * already stores may be sent back unchanged, as often as the task stores it.
+ *
+ * A caller that saves other fields in the same request calls this first, so a refusal saves nothing;
+ * `replaceAcceptanceCriteria` calls it too. The stored criteria are read only when a description is over the
+ * limit, and outside the task lock: a replacement that runs at the same time may already have removed them.
+ */
+export async function assertReplacementCriteria(
+  companyUuid: string,
+  taskUuid: string,
+  items: AcceptanceCriteriaItemInput[],
+): Promise<NormalizedAcceptanceCriteriaItem[]> {
+  const normalized = normalizeAcceptanceCriteria(items);
+  if (normalized.length === 0) {
+    throw new ApiError("BAD_REQUEST", ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE, 400);
+  }
+  assertCriteriaCount(normalized.length);
+  const tooLong = normalized.filter(isTooLong);
+  if (tooLong.length === 0) return normalized;
+
+  const stored = await prisma.acceptanceCriterion.findMany({
+    where: { taskUuid, task: { companyUuid } },
+    select: { description: true },
+  });
+  const unused = new Map<string, number>();
+  for (const row of stored) {
+    const description = row.description.trim();
+    unused.set(description, (unused.get(description) ?? 0) + 1);
+  }
+  for (const { description } of tooLong) {
+    const left = unused.get(description) ?? 0;
+    if (left === 0) throw new ApiError("BAD_REQUEST", DESCRIPTION_TOO_LONG_MESSAGE, 400);
+    unused.set(description, left - 1);
+  }
+  return normalized;
+}
+
 // Call before any read or lock: the limits bound how long a criteria write holds its locks.
 // The service checks types as well as length.
 function assertCriteriaMarks(marks: { result: unknown; evidence: unknown }[]) {
@@ -1517,11 +1576,7 @@ export async function replaceAcceptanceCriteria(
   items: AcceptanceCriteriaItemInput[],
   readStatus?: string,
 ): Promise<AcceptanceCriterionResponse[]> {
-  if (!hasNonEmptyAcceptanceCriteria(items)) {
-    throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
-  }
-  const normalized = normalizeAcceptanceCriteria(items);
-  assertCriteriaCount(normalized.length);
+  const normalized = await assertReplacementCriteria(companyUuid, taskUuid, items);
 
   const created = await writeCriteria(companyUuid, taskUuid, async (tx) => {
     await tx.acceptanceCriterion.deleteMany({ where: { taskUuid } });

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, replaceAcceptanceCriteria } from "@/services/task.service";
+import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, replaceAcceptanceCriteria, assertReplacementCriteria } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { requirePinnableInstance } from "@/services/daemon-connection.service";
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
@@ -495,6 +495,11 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
     const task = await getTaskByUuid(auth.companyUuid, input.taskUuid);
     if (!task) {
       return { success: false, error: "Task not found" };
+    }
+
+    // Checked before the fields are saved, so refused criteria leave the task as it was.
+    if (input.acceptanceCriteriaItems !== undefined) {
+      await assertReplacementCriteria(auth.companyUuid, input.taskUuid, input.acceptanceCriteriaItems);
     }
 
     const ideaUuid = normalizeIdeaUuid(input.ideaUuid);
