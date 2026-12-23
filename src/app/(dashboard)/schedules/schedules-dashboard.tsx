@@ -26,10 +26,9 @@ import {
   ScheduleStackedItem, ScheduleStatusBadge, type ScheduleRowActions,
 } from "./schedule-card";
 import { VIEW_MODES, ViewModeToggle, type ViewMode } from "@/components/view-mode-toggle";
-import { useFitsWidth } from "@/hooks/use-fits-width";
+import { useElementWidth } from "@/hooks/use-element-width";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useStoredChoice } from "@/hooks/use-stored-choice";
-import { cn } from "@/lib/utils";
 import type { CreateScheduleInput, UpdateScheduleInput } from "@/services/schedule.service";
 import type { ScheduleDto, ScheduleRunDto } from "./schedule-types";
 import { scheduleRequest, ScheduleRequestError, useSchedules } from "./use-schedules";
@@ -42,7 +41,6 @@ const ALL_COLUMNS_MIN_WIDTH = 880;
 const ALL_COLUMNS = {
   name: "w-[18%]", project: "w-[13%]", cron: "w-[20%]", assignee: "w-[12%]", status: "", nextRun: "w-[13%]", lastRun: "",
 } as const;
-const WRAP = "whitespace-normal wrap-anywhere";
 const FOLDED_COLUMNS = { name: "w-[28%]", cron: "w-[28%]", status: "", nextRun: "w-[24%]" } as const;
 
 export function SchedulesDashboard({
@@ -82,7 +80,8 @@ export function SchedulesDashboard({
   // Exactly one view is mounted, so the per-schedule focus-restore refs and aria-labels are never
   // duplicated. Below md the stacked list always shows, whatever the stored choice.
   const showGrid = viewMode === "grid" && !isMobile;
-  const [tableRef, showAllColumns] = useFitsWidth<HTMLDivElement>(ALL_COLUMNS_MIN_WIDTH);
+  const [tableRef, fitsAllColumns] = useElementWidth<HTMLDivElement, boolean>((width) => width >= ALL_COLUMNS_MIN_WIDTH);
+  const showAllColumns = fitsAllColumns ?? true;
   const columns = Object.entries(showAllColumns ? ALL_COLUMNS : FOLDED_COLUMNS) as [keyof typeof ALL_COLUMNS, string][];
 
   function restoreDialogFocus(event: Event) {
@@ -180,6 +179,19 @@ export function SchedulesDashboard({
     };
   }
 
+  /** What every layout shows for a schedule, so the table, the cards and the stacked list cannot drift apart. */
+  function itemProps(schedule: ScheduleDto) {
+    const project = projects.find((item) => item.uuid === schedule.projectUuid);
+    return {
+      schedule,
+      projectName: project?.name,
+      assigneeName: assignees.find((item) => item.uuid === schedule.assigneeUuid)?.name,
+      canEdit: Boolean(project?.canEdit),
+      pending: pending !== null,
+      actions: actionsFor(schedule),
+    };
+  }
+
   function openHistoryFromName(event: MouseEvent<HTMLButtonElement>, schedule: ScheduleDto) {
     returnFocus.current = event.currentTarget;
     setHistory(schedule);
@@ -234,59 +246,33 @@ export function SchedulesDashboard({
         </div>
       ) : schedules.status === "loading" || options.status === "loading" ? (
         <p role="status" className="text-sm text-muted-foreground">{t("loading")}</p>
+      ) : (showGrid || isMobile) && schedules.data?.length === 0 ? (
+        <p className="rounded-lg border bg-card py-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
       ) : showGrid ? (
-        schedules.data?.length === 0 ? (
-          <p className="rounded-lg border bg-card py-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
-        ) : (
-          <ul aria-labelledby="schedules-heading" className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-            {schedules.data?.map((schedule) => {
-              const project = projects.find((item) => item.uuid === schedule.projectUuid);
-              const assignee = assignees.find((item) => item.uuid === schedule.assigneeUuid);
-              return (
-                <li key={schedule.uuid} className="min-w-0">
-                  <ScheduleCard
-                    schedule={schedule}
-                    projectName={project?.name}
-                    assigneeName={assignee?.name}
-                    canEdit={Boolean(project?.canEdit)}
-                    pending={pending !== null}
-                    actions={actionsFor(schedule)}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )
+        <ul aria-labelledby="schedules-heading" className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          {schedules.data?.map((schedule) => (
+            <li key={schedule.uuid} className="min-w-0">
+              <ScheduleCard {...itemProps(schedule)} />
+            </li>
+          ))}
+        </ul>
       ) : isMobile ? (
-        schedules.data?.length === 0 ? (
-          <p className="rounded-lg border bg-card py-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
-        ) : (
-          <ul aria-labelledby="schedules-heading" className="divide-y rounded-lg border bg-card">
-            {schedules.data?.map((schedule) => {
-              const project = projects.find((item) => item.uuid === schedule.projectUuid);
-              const assignee = assignees.find((item) => item.uuid === schedule.assigneeUuid);
-              return (
-                <ScheduleStackedItem
-                  key={schedule.uuid}
-                  schedule={schedule}
-                  projectName={project?.name}
-                  assigneeName={assignee?.name}
-                  canEdit={Boolean(project?.canEdit)}
-                  pending={pending !== null}
-                  actions={actionsFor(schedule)}
-                  onNameClick={(event) => openHistoryFromName(event, schedule)}
-                />
-              );
-            })}
-          </ul>
-        )
+        <ul aria-labelledby="schedules-heading" className="divide-y rounded-lg border bg-card">
+          {schedules.data?.map((schedule) => (
+            <ScheduleStackedItem
+              key={schedule.uuid}
+              {...itemProps(schedule)}
+              onNameClick={(event) => openHistoryFromName(event, schedule)}
+            />
+          ))}
+        </ul>
       ) : (
         <div ref={tableRef} className="rounded-lg border bg-card">
-          <Table aria-labelledby="schedules-heading">
+          <Table aria-labelledby="schedules-heading" className="[&_td]:whitespace-normal [&_th]:whitespace-normal">
             <TableHeader>
               <TableRow>
                 {columns.map(([column, width]) => (
-                  <TableHead key={column} scope="col" className={cn("whitespace-normal", width)}>{t(`columns.${column}`)}</TableHead>
+                  <TableHead key={column} scope="col" className={width}>{t(`columns.${column}`)}</TableHead>
                 ))}
                 <TableHead scope="col"><span className="sr-only">{t("actions")}</span></TableHead>
               </TableRow>
@@ -296,29 +282,28 @@ export function SchedulesDashboard({
                 <TableCell colSpan={columns.length + 1} className="py-8 text-center text-muted-foreground">{t("empty")}</TableCell>
               </TableRow>}
               {schedules.data?.map((schedule) => {
-                const project = projects.find((item) => item.uuid === schedule.projectUuid);
-                const assignee = assignees.find((item) => item.uuid === schedule.assigneeUuid);
+                const { projectName, assigneeName, ...menuProps } = itemProps(schedule);
                 return (
                   <TableRow key={schedule.uuid}>
-                    <TableCell className={WRAP}>
+                    <TableCell className="wrap-anywhere">
                       <ScheduleNameButton name={schedule.name} onClick={(event) => openHistoryFromName(event, schedule)} />
                       {!showAllColumns && (
                         <dl className="mt-1 space-y-0.5 text-xs">
-                          <ScheduleField inline label={t("columns.project")}>{project?.name ?? t("unavailable")}</ScheduleField>
-                          <ScheduleField inline label={t("columns.assignee")}>{assignee?.name ?? t("unavailable")}</ScheduleField>
+                          <ScheduleField inline label={t("columns.project")}>{projectName ?? t("unavailable")}</ScheduleField>
+                          <ScheduleField inline label={t("columns.assignee")}>{assigneeName ?? t("unavailable")}</ScheduleField>
                         </dl>
                       )}
                     </TableCell>
-                    {showAllColumns && <TableCell className={WRAP}>{project?.name ?? t("unavailable")}</TableCell>}
-                    <TableCell className={WRAP}><CronSummary cron={schedule.cron} timezone={schedule.timezone} /></TableCell>
-                    {showAllColumns && <TableCell className={WRAP}>{assignee?.name ?? t("unavailable")}</TableCell>}
+                    {showAllColumns && <TableCell className="wrap-anywhere">{projectName ?? t("unavailable")}</TableCell>}
+                    <TableCell className="wrap-anywhere"><CronSummary cron={schedule.cron} timezone={schedule.timezone} /></TableCell>
+                    {showAllColumns && <TableCell className="wrap-anywhere">{assigneeName ?? t("unavailable")}</TableCell>}
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
                         <ScheduleStatusBadge enabled={schedule.enabled} />
                         {schedule.isDeploy && <DeploymentBadge compact />}
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-normal">
+                    <TableCell>
                       <ScheduleNextRun schedule={schedule} />
                       {!showAllColumns && (
                         <dl className="mt-1 text-xs">
@@ -326,12 +311,9 @@ export function SchedulesDashboard({
                         </dl>
                       )}
                     </TableCell>
-                    {showAllColumns && <TableCell className="whitespace-normal"><ScheduleLastRun schedule={schedule} /></TableCell>}
+                    {showAllColumns && <TableCell><ScheduleLastRun schedule={schedule} /></TableCell>}
                     <TableCell className="text-right">
-                      <ScheduleActionsMenu
-                        schedule={schedule} actions={actionsFor(schedule)} canEdit={Boolean(project?.canEdit)}
-                        pending={pending !== null} includeRunActions
-                      />
+                      <ScheduleActionsMenu {...menuProps} includeRunActions />
                     </TableCell>
                   </TableRow>
                 );

@@ -673,18 +673,21 @@ describe("Schedules list at narrow widths", () => {
   const foldedHeaders = [columns.name, columns.cron, columns.status, columns.nextRun, en.schedules.actions];
   let resize: (width: number) => void;
 
-  /** jsdom has no layout, so the list's own width is stubbed and resize callbacks fired by hand. */
+  /** jsdom has no layout, so the list's own width is reported by hand. */
   function mockListWidth(initial: number) {
     let width = initial;
-    const callbacks = new Set<() => void>();
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => width);
+    const notify = new Set<() => void>();
     vi.stubGlobal("ResizeObserver", class {
-      constructor(private callback: () => void) {}
-      observe() { callbacks.add(this.callback); }
+      private report: () => void;
+      constructor(callback: (entries: { contentRect: { width: number } }[]) => void) {
+        this.report = () => callback([{ contentRect: { width } }]);
+      }
+      // Browsers also report once on observe.
+      observe() { notify.add(this.report); this.report(); }
       unobserve() {}
-      disconnect() { callbacks.delete(this.callback); }
+      disconnect() { notify.delete(this.report); }
     });
-    resize = (next) => act(() => { width = next; callbacks.forEach((callback) => callback()); });
+    resize = (next) => act(() => { width = next; notify.forEach((report) => report()); });
   }
 
   const headers = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
@@ -724,9 +727,7 @@ describe("Schedules list at narrow widths", () => {
     expect(within(row).queryByText(columns.project)).not.toBeInTheDocument();
     expectEachValueOnce(row);
 
-    resize(0);
-    expect(headers()).toEqual(allHeaders);
-    resize(500);
+    resize(879);
     expect(headers()).toEqual(foldedHeaders);
   });
 

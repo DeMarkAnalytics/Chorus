@@ -175,8 +175,6 @@ export function ScheduleCard({
 }) {
   const t = useTranslations("schedules");
   const titleId = useId();
-  const field = "min-w-0 space-y-1";
-  const label = "text-xs text-muted-foreground";
 
   return (
     <Card role="group" aria-labelledby={titleId} className="h-full gap-4 py-4" data-testid="schedule-card">
@@ -191,26 +189,13 @@ export function ScheduleCard({
       </CardHeader>
       <CardContent className="flex-1 px-4 text-sm">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-          <div className={field}>
-            <dt className={label}>{t("columns.project")}</dt>
-            <dd className="break-words">{projectName ?? t("unavailable")}</dd>
-          </div>
-          <div className={field}>
-            <dt className={label}>{t("columns.assignee")}</dt>
-            <dd className="break-words">{assigneeName ?? t("unavailable")}</dd>
-          </div>
-          <div className={`${field} col-span-2`}>
-            <dt className={label}>{t("columns.cron")}</dt>
-            <dd className="break-words"><CronSummary cron={schedule.cron} timezone={schedule.timezone} /></dd>
-          </div>
-          <div className={field}>
-            <dt className={label}>{t("columns.nextRun")}</dt>
-            <dd><ScheduleNextRun schedule={schedule} /></dd>
-          </div>
-          <div className={field}>
-            <dt className={label}>{t("columns.lastRun")}</dt>
-            <dd><ScheduleLastRun schedule={schedule} /></dd>
-          </div>
+          <ScheduleField label={t("columns.project")}>{projectName ?? t("unavailable")}</ScheduleField>
+          <ScheduleField label={t("columns.assignee")}>{assigneeName ?? t("unavailable")}</ScheduleField>
+          <ScheduleField label={t("columns.cron")} className="col-span-2">
+            <CronSummary cron={schedule.cron} timezone={schedule.timezone} />
+          </ScheduleField>
+          <ScheduleField label={t("columns.nextRun")}><ScheduleNextRun schedule={schedule} /></ScheduleField>
+          <ScheduleField label={t("columns.lastRun")}><ScheduleLastRun schedule={schedule} /></ScheduleField>
         </dl>
       </CardContent>
       <CardFooter className="gap-2 border-t px-4 [.border-t]:pt-4">
