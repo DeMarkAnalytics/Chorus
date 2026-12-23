@@ -108,6 +108,13 @@ const mockPrisma = vi.hoisted(() => {
   // Defined lazily so each call sees the live mutated `store`.
   return {
     prisma: {
+      $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma.prisma)),
+      $queryRaw: vi.fn(async (_sql: TemplateStringsArray, uuid: string, companyUuid: string, projectUuid: string) => {
+        const all = (globalThis as unknown as { __reportStore?: typeof store }).__reportStore;
+        return all?.proposals.filter((p) =>
+          p.uuid === uuid && p.companyUuid === companyUuid && p.projectUuid === projectUuid,
+        ) ?? [];
+      }),
       proposal: {
         findFirst: vi.fn(async ({ where }: { where: { uuid: string; companyUuid: string } }) => {
           // store is captured via closure — use globalThis to dodge hoisting init order

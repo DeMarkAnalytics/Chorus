@@ -14,6 +14,7 @@ const mockPrisma = vi.hoisted(() => ({
     findFirst: vi.fn(),
   },
   designLink: { deleteMany: vi.fn() },
+  $queryRaw: vi.fn(async () => [{ status: "approved" }]),
   $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(mockPrisma)),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: mockPrisma }));

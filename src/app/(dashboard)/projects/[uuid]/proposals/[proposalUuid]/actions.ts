@@ -46,11 +46,11 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       return { success: false, error: "Proposal is not pending review" };
     }
 
-    await approveProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote || null, auth.type);
+    const updated = await approveProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote || null, auth.type, auth);
 
     await createActivity({
       companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
+      projectUuid: updated.project.uuid,
       targetType: "proposal",
       targetUuid: proposalUuid,
       actorType: auth.type,
@@ -59,8 +59,8 @@ export async function approveProposalAction(proposalUuid: string, reviewNote?: s
       value: reviewNote ? { reviewNote } : undefined,
     });
 
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals`);
 
     return { success: true };
   } catch (caught) {
@@ -132,21 +132,10 @@ export async function rejectProposalAction(proposalUuid: string, reviewNote?: st
       return { success: false, error: "Proposal is not pending review" };
     }
 
-    await rejectProposal(proposalUuid, auth.actorUuid, reviewNote || "");
+    const updated = await rejectProposal(proposalUuid, auth.actorUuid, reviewNote || "", auth);
 
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
-      targetType: "proposal",
-      targetUuid: proposalUuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "rejected_to_draft",
-      value: reviewNote ? { reviewNote } : undefined,
-    });
-
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals`);
 
     return { success: true };
   } catch (error) {
@@ -173,10 +162,10 @@ export async function closeProposalAction(proposalUuid: string, reviewNote: stri
       return { success: false, error: "Proposal is not pending review" };
     }
 
-    await closeProposal(proposalUuid, auth.actorUuid, reviewNote);
+    const updated = await closeProposal(proposalUuid, auth.actorUuid, reviewNote, auth);
 
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${updated.project.uuid}/proposals`);
 
     return { success: true };
   } catch (error) {
@@ -203,25 +192,10 @@ export async function revokeProposalAction(proposalUuid: string, reviewNote?: st
       return { success: false, error: "Proposal is not approved" };
     }
 
-    const result = await revokeProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote);
+    const { projectUuid } = await revokeProposal(proposalUuid, auth.companyUuid, auth.actorUuid, reviewNote, auth);
 
-    await createActivity({
-      companyUuid: auth.companyUuid,
-      projectUuid: proposal.projectUuid,
-      targetType: "proposal",
-      targetUuid: proposalUuid,
-      actorType: auth.type,
-      actorUuid: auth.actorUuid,
-      action: "revoked",
-      value: {
-        reviewNote,
-        closedTaskCount: result.closedTasks.length,
-        deletedDocumentCount: result.deletedDocuments.length,
-      },
-    });
-
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals/${proposalUuid}`);
-    revalidatePath(`/projects/${proposal.projectUuid}/proposals`);
+    revalidatePath(`/projects/${projectUuid}/proposals/${proposalUuid}`);
+    revalidatePath(`/projects/${projectUuid}/proposals`);
 
     return { success: true };
   } catch (error) {

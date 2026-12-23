@@ -11,6 +11,7 @@ const mockTaskService = vi.hoisted(() => ({
   listTasks: vi.fn(),
   getUnblockedTasks: vi.fn(),
   createTask: vi.fn(),
+  createProposalTaskBatch: vi.fn(),
   getTaskByUuid: vi.fn(),
   updateTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
@@ -153,7 +154,7 @@ describe("chorus_create_tasks", () => {
   it("creates a proposal-linked task and logs activity with proposalUuid", async () => {
     mockProjectService.projectExists.mockResolvedValue(true);
     mockProposalService.getProposalByUuid.mockResolvedValue({ uuid: "prop-1" });
-    mockTaskService.createTask.mockResolvedValue({ uuid: "task-2", title: "Feature" });
+    mockTaskService.createProposalTaskBatch.mockResolvedValue([{ uuid: "task-2", title: "Feature" }]);
 
     await toolHandlers["chorus_create_tasks"]({
       projectUuid: "project-1",
@@ -161,9 +162,9 @@ describe("chorus_create_tasks", () => {
       tasks: [{ title: "Feature", acceptanceCriteriaItems: AC }],
     });
 
-    expect(mockTaskService.createTask).toHaveBeenCalledWith(
+    expect(mockTaskService.createProposalTaskBatch).toHaveBeenCalledWith([
       expect.objectContaining({ proposalUuid: "prop-1" }),
-    );
+    ]);
 
     expect(mockActivityService.createActivity).toHaveBeenCalledWith(
       expect.objectContaining({

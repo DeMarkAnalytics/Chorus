@@ -104,7 +104,10 @@ const fixture = vi.hoisted(() => {
       checkIdeasAssignee: vi.fn<typeof import("@/services/proposal.service").checkIdeasAssignee>(),
       checkIdeasAvailability: vi.fn<typeof import("@/services/proposal.service").checkIdeasAvailability>(),
       createProposal: vi.fn<typeof import("@/services/proposal.service").createProposal>(),
-      approveProposal: vi.fn(async (uuid: string) => ({ ...entity("proposal", uuid), status: "approved" })),
+      approveProposal: vi.fn(async (uuid: string) => {
+        const row = entity("proposal", uuid);
+        return { ...row, status: "approved", project: { uuid: row?.projectUuid } };
+      }),
     },
     activity: { createActivity: vi.fn(async () => undefined) },
     comment: { createComment: vi.fn(async () => ({ uuid: "new-comment" })), resolveProjectUuid: vi.fn(async () => "private") },
@@ -992,7 +995,7 @@ describe("MCP central project access", () => {
           uuid: proposal.uuid, status: "approved",
         });
         expect(originals.chorus_admin_approve_proposal).toHaveBeenCalledOnce();
-        expect(fixture.services.proposal.approveProposal).toHaveBeenCalledWith(proposal.uuid, "company", "agent", null, "agent");
+        expect(fixture.services.proposal.approveProposal).toHaveBeenCalledWith(proposal.uuid, "company", "agent", null, "agent", expect.objectContaining({ actorUuid: "agent" }));
         expect(fixture.services.proposal.validateProposal).not.toHaveBeenCalled();
         expect(fixture.prisma[inputType].findFirst).not.toHaveBeenCalled();
         expect(fixture.prisma[inputType].findMany).not.toHaveBeenCalled();

@@ -7,6 +7,7 @@ import { formatCreatedBy } from "@/lib/uuid-resolver";
 import { eventBus } from "@/lib/event-bus";
 import * as activityService from "@/services/activity.service";
 import logger from "@/lib/logger";
+import { lockProposalForLinkedWrite } from "./proposal-write-lock";
 
 const docLogger = logger.child({ module: "document.service" });
 
@@ -27,6 +28,7 @@ export interface DocumentCreateParams {
   title: string;
   content?: string | null;
   proposalUuid?: string | null;
+  expectedProposalStatus?: string;
   createdByUuid: string;
 }
 
@@ -205,7 +207,7 @@ export async function getDocumentByUuidUnscoped(uuid: string) {
 export async function createDocument(
   params: DocumentCreateParams
 ): Promise<DocumentResponse> {
-  const doc = await prisma.document.create({
+  const insert = (db: Pick<typeof prisma, "document">) => db.document.create({
     data: {
       companyUuid: params.companyUuid,
       projectUuid: params.projectUuid,
@@ -228,6 +230,18 @@ export async function createDocument(
       updatedAt: true,
     },
   });
+
+  const proposalUuid = params.proposalUuid;
+  const doc = proposalUuid
+    ? await prisma.$transaction(async (tx) => {
+      await lockProposalForLinkedWrite(tx, {
+        ...params,
+        proposalUuid,
+        expectedProposalStatus: params.type === "report" ? "approved" : params.expectedProposalStatus,
+      });
+      return insert(tx);
+    })
+    : await insert(prisma);
 
   // Report-only side effects: SSE fan-out (document + idea) and Activity-driven
   // notification. All three are best-effort — the Document insert above is the

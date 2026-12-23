@@ -28,6 +28,7 @@ const {
     activity: { updateMany: vi.fn(), count: vi.fn() },
     designLink: { updateMany: vi.fn() },
     referenceArtifact: { groupBy: vi.fn() },
+    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[]) => Promise.resolve(uuids.map((uuid) => ({ uuid })))),
     $transaction: vi.fn(),
   },
   mockEventBus: { emitChange: vi.fn() },
@@ -674,7 +675,7 @@ describe("moveIdea lineage cascade", () => {
     // subtree moved via updateMany over {R, C1, C2}
     expect(mockPrisma.idea.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { companyUuid: COMPANY, uuid: { in: ["R", "C1", "C2"] } },
+        where: { companyUuid: COMPANY, projectUuid: PROJECT, uuid: { in: ["R", "C1", "C2"] } },
         data: { projectUuid: TARGET },
       }),
     );

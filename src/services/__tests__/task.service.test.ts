@@ -476,6 +476,7 @@ describe("createTask", () => {
   });
 
   it("passes optional fields (description, storyPoints, acceptanceCriteria, proposalUuid)", async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([{ status: "approved" }]);
     mockPrisma.task.create.mockResolvedValue(rawTask());
 
     await createTask({
