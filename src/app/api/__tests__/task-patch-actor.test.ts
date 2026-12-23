@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api-handler";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(), access: vi.fn(), getTask: vi.fn(), updateTask: vi.fn(), dependencies: vi.fn(), record: vi.fn(),
-  activity: vi.fn(), gate: vi.fn(),
+  activity: vi.fn(),
 }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/auth")>(),
@@ -15,7 +15,6 @@ vi.mock("@/services/task.service", async (importOriginal) => ({
   getTaskByUuid: mocks.getTask,
   updateTask: mocks.updateTask,
   checkDependenciesResolved: mocks.dependencies, getBlockersForRecord: mocks.record,
-  checkAcceptanceCriteriaGate: mocks.gate,
 }));
 vi.mock("@/services/project-access.service", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/services/project-access.service")>(),
@@ -24,6 +23,7 @@ vi.mock("@/services/project-access.service", async (importOriginal) => ({
 vi.mock("@/services/activity.service", () => ({ createActivity: mocks.activity }));
 
 import { PATCH } from "@/app/api/tasks/[uuid]/route";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 
 const auth = { type: "user", companyUuid: "company", actorUuid: "actor", permissions: ["task:write"], roles: [] };
 function patch(body: Record<string, unknown>) {
@@ -39,7 +39,6 @@ beforeEach(() => {
     uuid: "task", projectUuid: "project", status: "assigned", assigneeType: "agent", assigneeUuid: "actor",
   });
   mocks.dependencies.mockResolvedValue({ resolved: true });
-  mocks.gate.mockResolvedValue({ allowed: true });
   mocks.record.mockResolvedValue([]);
   mocks.updateTask.mockResolvedValue({ uuid: "task" });
 });
@@ -156,11 +155,7 @@ describe("REST task PATCH isDeploy", () => {
 describe("REST task PATCH finishing a task", () => {
   const agent = (...permissions: string[]) => ({ ...auth, type: "agent", permissions });
   const permitted: [string, object][] = [["agent", agent("task:write", "task:admin")], ["user", auth]];
-  const unmet = {
-    allowed: false,
-    reason: "Not all required acceptance criteria are passed",
-    unresolvedCriteria: [{ uuid: "criterion" }],
-  };
+  const unmet = new UnmetCriteriaError("Not all required acceptance criteria are passed", [{ uuid: "criterion" } as never]);
   function taskIn(status: string) {
     mocks.getTask.mockResolvedValue({
       uuid: "task", projectUuid: "project", status, assigneeType: "agent", assigneeUuid: "actor",
@@ -185,14 +180,12 @@ describe("REST task PATCH finishing a task", () => {
   it.each(permitted)("refuses done by a permitted %s while a required criterion has not passed", async (_type, context) => {
     taskIn("to_verify");
     mocks.auth.mockResolvedValue(context);
-    mocks.gate.mockResolvedValue(unmet);
+    mocks.updateTask.mockRejectedValue(unmet);
     const response = await patch({ status: "done", title: "New title" });
     expect(response.status).toBe(400);
     expect((await response.json()).error).toEqual({
-      code: "BAD_REQUEST", message: unmet.reason, details: { unresolvedCriteria: unmet.unresolvedCriteria },
+      code: "BAD_REQUEST", message: unmet.message, details: { unresolvedCriteria: unmet.unresolvedCriteria },
     });
-    expect(mocks.gate).toHaveBeenCalledWith("company", "task");
-    expect(mocks.updateTask).not.toHaveBeenCalled();
   });
 
   it.each(permitted)("lets a permitted %s set done once the criteria pass", async (type, context) => {
@@ -200,14 +193,13 @@ describe("REST task PATCH finishing a task", () => {
     mocks.auth.mockResolvedValue(context);
     expect((await patch({ status: "done" })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "done" }, {
-      actorType: type, actorUuid: "actor",
+      actorType: type, actorUuid: "actor", auth: context,
     }, "to_verify");
   });
 
-  it.each(permitted)("lets a permitted %s close a task without the criteria check", async (_type, context) => {
+  it.each(permitted)("lets a permitted %s close a task", async (_type, context) => {
     taskIn("in_progress");
     mocks.auth.mockResolvedValue(context);
-    mocks.gate.mockResolvedValue(unmet);
     expect((await patch({ status: "closed" })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalled();
   });
@@ -227,10 +219,9 @@ describe("REST task PATCH finishing a task", () => {
   ])("%s its own task with only task:write", async (_label, from, to) => {
     taskIn(from);
     mocks.auth.mockResolvedValue(agent("task:write"));
-    mocks.gate.mockResolvedValue(unmet);
     expect((await patch({ status: to })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: to }, {
-      actorType: "agent", actorUuid: "actor",
+      actorType: "agent", actorUuid: "actor", auth: agent("task:write"),
     }, from);
   });
 });

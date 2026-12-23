@@ -3,13 +3,14 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved, checkAcceptanceCriteriaGate, DESIGN_TASK_STAYS_FINISHED_MESSAGE } from "@/services/task.service";
+import { listBoardTasks, type BoardScope, listTasks, updateTask, getTaskByUuid, getProjectTaskDependencies, checkDependenciesResolved, DESIGN_TASK_STAYS_FINISHED_MESSAGE } from "@/services/task.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
 import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 
 // Map column IDs to task statuses
 const columnToStatusMap: Record<string, string> = {
@@ -26,7 +27,8 @@ const moveTaskSchema = z.object({
   projectUuid: uuidSchema,
   expectedStatus: z.string().optional(),
 });
-const forceMoveTaskSchema = z.object({ taskUuid: uuidSchema, status: z.string() });
+// A forced move skips the dependency check, which only applies to in_progress.
+const forceMoveTaskSchema = z.object({ taskUuid: uuidSchema, status: z.literal("in_progress") });
 
 export async function moveTaskToColumnAction(
   taskUuid: string,
@@ -77,10 +79,6 @@ export async function moveTaskToColumnAction(
       await updateTask(taskUuid, { status: "to_verify" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
     } else if (newStatus === "done" && task.status === "to_verify") {
       // If task is in to_verify and dragged to done, verify it
-      const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, taskUuid);
-      if (!gate.allowed) {
-        return { success: false, error: gate.reason || "Not all required acceptance criteria are passed", gateBlocked: true, unresolvedCriteria: gate.unresolvedCriteria || [] };
-      }
       await updateTask(taskUuid, { status: "done" }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
     } else {
       await updateTask(taskUuid, { status: newStatus }, { actorType: auth.type, actorUuid: auth.actorUuid }, task.status);
@@ -90,6 +88,9 @@ export async function moveTaskToColumnAction(
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
+    if (error instanceof UnmetCriteriaError) {
+      return { success: false, error: error.message, gateBlocked: true, unresolvedCriteria: error.unresolvedCriteria };
+    }
     if (error instanceof ApiError && error.code === "CONFLICT") {
       return { success: false, error: "Failed to move task", reason: "statusChanged" as const };
     }

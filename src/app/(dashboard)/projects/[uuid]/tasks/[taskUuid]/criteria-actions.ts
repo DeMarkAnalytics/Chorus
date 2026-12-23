@@ -6,6 +6,7 @@ import { markAcceptanceCriteria, reportCriteriaSelfCheck, resetAcceptanceCriteri
 import logger from "@/lib/logger";
 import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
+import { ApiError } from "@/lib/api-handler";
 
 export async function markCriteriaAction(
   taskUuid: string,
@@ -41,6 +42,9 @@ export async function markCriteriaAction(
 
     return { success: true, data: result };
   } catch (error) {
+    if (error instanceof ApiError && error.code === "CONFLICT") {
+      return { success: false, error: "Failed to mark acceptance criteria", reason: "statusChanged" as const };
+    }
     logger.error({ err: error }, "Failed to mark acceptance criteria");
     return { success: false, error: "Failed to mark acceptance criteria" };
   }
@@ -75,6 +79,9 @@ export async function resetCriterionAction(
 
     return { success: true };
   } catch (error) {
+    if (error instanceof ApiError && error.code === "CONFLICT") {
+      return { success: false, error: "Failed to reset acceptance criterion", reason: "statusChanged" as const };
+    }
     logger.error({ err: error }, "Failed to reset acceptance criterion");
     return { success: false, error: "Failed to reset acceptance criterion" };
   }

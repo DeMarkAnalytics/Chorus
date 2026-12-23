@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, deleteTask, checkAcceptanceCriteriaGate, replaceAcceptanceCriteria } from "@/services/task.service";
+import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, deleteTask, replaceAcceptanceCriteria } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { requirePinnableInstance } from "@/services/daemon-connection.service";
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
@@ -16,6 +16,7 @@ import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 
 export async function claimTaskAction(taskUuid: string) {
   const auth = await getServerAuthContext();
@@ -264,6 +265,7 @@ export async function releaseTaskAction(taskUuid: string) {
 }
 
 export async function updateTaskStatusAction(taskUuid: string, newStatus: string) {
+  if (newStatus === "done") return verifyTaskAction(taskUuid);
   const auth = await getServerAuthContext();
   if (!auth) {
     return { success: false, error: "Unauthorized" };
@@ -323,12 +325,6 @@ export async function verifyTaskAction(taskUuid: string) {
       return { success: false, error: "Task is not in to_verify status" };
     }
 
-    // Check acceptance criteria gate
-    const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, taskUuid);
-    if (!gate.allowed) {
-      return { success: false, error: gate.reason || "Not all required acceptance criteria are passed" };
-    }
-
     await updateTask(taskUuid, { status: "done" }, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
@@ -340,6 +336,7 @@ export async function verifyTaskAction(taskUuid: string) {
     return { success: true };
   } catch (error) {
     if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
+    if (error instanceof UnmetCriteriaError) return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to verify task");
     return { success: false, error: "Failed to verify task" };
   }

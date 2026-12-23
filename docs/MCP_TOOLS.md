@@ -2258,7 +2258,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_mark_acceptance_criteria
 
-**Description**: Mark acceptance criteria as passed or failed during admin verification (batch)
+**Description**: Mark acceptance criteria as passed or failed during admin verification (batch). Refused if the task's status changes while the call runs; read the task again and retry.
 
 **Required Permission**: `task:admin` (kept out of `task:write` so developer preset cannot self-approve — see `permission-map.ts`)
 
@@ -2272,7 +2272,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_verify_task
 
-**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible). **Design task gate**: a design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
+**Description**: Verify a Task (to_verify → done). **Acceptance criteria gate**: If the task has structured acceptance criteria, all required criteria must have `status: "passed"` before verification is allowed. Tasks without structured criteria are not gated (backward compatible). The same rule applies wherever a task can become `done`: the task page, the board, the Pending page and `PATCH /api/tasks/:uuid`, which answers 400 with the open criteria in `error.details.unresolvedCriteria`. **Design task gate**: a design task (`isDesign`) is refused until its proposal is approved, whoever verifies it.
 
 **Required Permission**: `task:admin`
 

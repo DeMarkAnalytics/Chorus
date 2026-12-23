@@ -15,6 +15,7 @@ import * as activityService from "@/services/activity.service";
 import * as projectGroupService from "@/services/project-group.service";
 import * as groupMemberService from "@/services/project-group-member.service";
 import { DesignGateError, readableRefusal } from "@/services/design-plugins/design-gate.service";
+import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { zArray } from "./schema-utils";
 import { registerPermissionedTool } from "./register-helpers";
 import { enforceToolClassification } from "./collection-contract";
@@ -173,18 +174,18 @@ export function registerAdminTools(server: McpServer, auth: AgentAuthContext) {
         return { content: [{ type: "text", text: `Can only verify Tasks in to_verify status, current status: ${task.status}` }], isError: true };
       }
 
-      // Check acceptance criteria gate
-      const gate = await taskService.checkAcceptanceCriteriaGate(auth.companyUuid, task.uuid);
-      if (!gate.allowed) {
-        return { content: [{ type: "text", text: `Cannot verify task: ${gate.reason}` }], isError: true };
+      let updated: taskService.TaskResponse;
+      try {
+        updated = await taskService.updateTask(
+          task.uuid,
+          { status: "done" },
+          { actorType: auth.type, actorUuid: auth.actorUuid },
+          task.status
+        );
+      } catch (error) {
+        if (!(error instanceof UnmetCriteriaError)) throw error;
+        return { content: [{ type: "text", text: `Cannot verify task: ${error.message}` }], isError: true };
       }
-
-      const updated = await taskService.updateTask(
-        task.uuid,
-        { status: "done" },
-        { actorType: auth.type, actorUuid: auth.actorUuid },
-        task.status
-      );
 
       await activityService.createActivity({
         companyUuid: auth.companyUuid,

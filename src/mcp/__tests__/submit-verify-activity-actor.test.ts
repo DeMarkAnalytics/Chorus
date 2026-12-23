@@ -17,7 +17,6 @@ const mockTaskService = vi.hoisted(() => ({
   updateTask: vi.fn(),
   isValidTaskStatusTransition: vi.fn(),
   reportCriteriaSelfCheck: vi.fn(),
-  checkAcceptanceCriteriaGate: vi.fn(),
 }));
 
 const mockIdeaService = vi.hoisted(() => ({ getIdeaByUuid: vi.fn(), releaseIdea: vi.fn() }));
@@ -128,7 +127,6 @@ describe("chorus_admin_verify_task — actor attribution", () => {
       status: "to_verify",
       projectUuid: "project-1",
     });
-    mockTaskService.checkAcceptanceCriteriaGate.mockResolvedValue({ allowed: true });
     mockTaskService.updateTask.mockResolvedValue({ uuid: TASK, status: "done" });
 
     const result = await toolHandlers["chorus_admin_verify_task"]({ taskUuid: TASK });

@@ -13,7 +13,6 @@ import {
   deleteTask,
   isValidTaskStatusTransition,
   checkDependenciesResolved,
-  checkAcceptanceCriteriaGate,
   getBlockersForRecord,
 } from "@/services/task.service";
 import { FINISHED_TASK_STATUSES } from "@/services/task-completion";
@@ -153,16 +152,6 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
       if (!isUser(auth)) {
         if (!(await isAssignee(auth, task.assigneeType, task.assigneeUuid))) {
           return errors.permissionDenied("Only assignee can update status");
-        }
-      }
-
-      if (body.status === "done") {
-        const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, task.uuid);
-        if (!gate.allowed) {
-          return errors.badRequest(
-            gate.reason || "Not all required acceptance criteria are passed",
-            { unresolvedCriteria: gate.unresolvedCriteria ?? [] },
-          );
         }
       }
 
