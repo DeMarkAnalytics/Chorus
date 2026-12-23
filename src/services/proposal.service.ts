@@ -17,7 +17,6 @@ import { accessibleProjectUuids, requireProjectAccess } from "@/services/project
 import type { AuthContext } from "@/types/auth";
 import { createDocumentFromProposal } from "./document.service";
 import { ApiError } from "@/lib/api-handler";
-import { documentDraftFields, taskDraftFields } from "@/lib/proposal-draft-fields";
 import { isPrismaNotFound } from "@/lib/errors";
 import { FINISHED_TASK_STATUSES } from "./task-completion";
 import { createTasksFromProposal } from "./task.service";
@@ -32,12 +31,24 @@ type ExtendedTransactionClient = Omit<
   "$connect" | "$disconnect" | "$on" | "$transaction" | "$extends"
 >;
 
-// ===== UUID Helper Functions =====
+// ===== Draft Helper Functions =====
+
+// Records, so that a field added to a draft type has to be listed here too.
+const DOCUMENT_DRAFT_FIELDS: Record<keyof Omit<DocumentDraft, "uuid">, true> = { type: true, title: true, content: true };
+const TASK_DRAFT_FIELDS: Record<keyof Omit<TaskDraft, "uuid">, true> = {
+  title: true, description: true, storyPoints: true, priority: true, isDeploy: true,
+  acceptanceCriteria: true, acceptanceCriteriaItems: true, dependsOnDraftUuids: true, kind: true,
+};
+
+// Drops the UUID and unknown keys. A field sent as undefined stays, because an update clears the stored value that way.
+function pickFields<T extends object>(input: T, fields: Record<string, true>) {
+  return Object.fromEntries(Object.entries(input).filter(([key]) => Object.hasOwn(fields, key))) as Omit<T, "uuid">;
+}
 
 // Ensure DocumentDraft has a UUID
 export function ensureDocumentDraftUuid(draft: DocumentDraftInput): DocumentDraft {
   return {
-    ...documentDraftFields(draft),
+    ...pickFields(draft, DOCUMENT_DRAFT_FIELDS),
     uuid: draft.uuid || randomUUID(),
   };
 }
@@ -45,13 +56,14 @@ export function ensureDocumentDraftUuid(draft: DocumentDraftInput): DocumentDraf
 // Ensure TaskDraft has a UUID
 export function ensureTaskDraftUuid(draft: TaskDraftInput): TaskDraft {
   return {
-    ...taskDraftFields(draft),
+    ...pickFields(draft, TASK_DRAFT_FIELDS),
+    acceptanceCriteriaItems: draft.acceptanceCriteriaItems?.map(({ description, required }) => ({ description, required })),
     uuid: draft.uuid || randomUUID(),
   };
 }
 
-function assertUniqueDraftUuids(drafts: Array<{ uuid: string }> | null | undefined) {
-  if (drafts && new Set(drafts.map((draft) => draft.uuid)).size !== drafts.length) {
+function assertUniqueDraftUuids(drafts: Array<{ uuid: string }> = []) {
+  if (new Set(drafts.map((draft) => draft.uuid)).size !== drafts.length) {
     throw new ApiError("VALIDATION_ERROR", "Draft UUIDs must be unique within a proposal", 422);
   }
 }
@@ -998,6 +1010,7 @@ export async function approveProposal(
 
     const documentDrafts = updated.documentDrafts as DocumentDraft[] | null;
     const taskDrafts = updated.taskDrafts as TaskDraft[] | null;
+    assertUniqueDraftUuids(taskDrafts ?? []);
 
     const matTasks: NonNullable<ApprovalResult["materializedTasks"]> = [];
     const matDocs: Array<{ draftUuid: string; documentUuid: string; title: string }> = [];
@@ -1024,8 +1037,6 @@ export async function approveProposal(
 
     // 3. Batch create tasks (1 SQL)
     if (taskDrafts && taskDrafts.length > 0) {
-      assertUniqueDraftUuids(taskDrafts);
-
       // Validate AC items before materializing — every draft with AC must have
       // at least one non-blank criterion (shared helper = single source of truth).
       for (const draft of taskDrafts) {
@@ -1527,7 +1538,7 @@ export async function updateDocumentDraft(
         throw new Error("Document draft not found");
       }
 
-      existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...documentDraftFields(updates) };
+      existingDrafts[draftIndex] = { ...existingDrafts[draftIndex], ...pickFields(updates, DOCUMENT_DRAFT_FIELDS) };
       const updated = await tx.proposal.update({
         where: { uuid: proposalUuid },
         data: {
@@ -1566,7 +1577,7 @@ export async function updateTaskDraft(
       // Partial-update semantics for acceptance criteria: if the caller supplied the
       // field (including an explicit empty array), it must be non-empty — the field
       // cannot be used to clear AC. If the caller omitted it, existing AC are kept.
-      const appliedUpdates = taskDraftFields(updates);
+      const appliedUpdates = pickFields(updates, TASK_DRAFT_FIELDS);
       if ("acceptanceCriteriaItems" in updates) {
         if (!hasNonEmptyAcceptanceCriteria(updates.acceptanceCriteriaItems)) {
           throw new Error(ACCEPTANCE_CRITERIA_REQUIRED_MESSAGE);
