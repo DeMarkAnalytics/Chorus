@@ -75,7 +75,7 @@ const NON_PROJECT_ROUTES: Record<string, string> = {
   "src/app/api/external-comms/config/[provider]/route.ts": "deployment-wide provider settings; workspace admin of the bound workspace only, no project data",
   "src/app/api/external-comms/config/[provider]/users/route.ts": "active workspace users for a provider mapping; workspace admin of the bound workspace only, no project data",
   "src/app/api/design/config/[providerId]/route.ts": "company-wide plugin config; workspace admin only, no project data",
-  "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); revoking another's needs a workspace admin",
+  "src/app/api/design/credentials/[providerId]/route.ts": "caller's own design token (company and actor scoped); listing all needs a workspace admin; revoking another's needs one or the agent's owner",
   "src/app/api/design/providers/route.ts": "provider list with the caller's own token status; company scoped, no project data",
   "src/app/api/agents/[uuid]/route.ts": "agent management (owner or workspace admin)",
   "src/app/api/agents/[uuid]/capabilities/route.ts": "company agent inventory (dashboard allow-listed users only)",

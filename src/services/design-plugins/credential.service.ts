@@ -7,7 +7,7 @@ import type { AuthContext } from "@/types/auth";
 import { getProviderConfig, requireProvider } from "./config.service";
 import { getDesignProvider } from "./registry";
 import type { CredentialActor, CredentialActorType } from "./credential-cleanup";
-import { requireDesignPermission } from "./permissions";
+import { requireDesignPermission, requireWorkspaceAdmin } from "./permissions";
 
 const log = logger.child({ module: "design-plugins" });
 
@@ -82,9 +82,9 @@ export async function listOwnCredentialStatuses(auth: AuthContext): Promise<Map<
     [row.providerId, toStatus(row, await currentBinding(auth.companyUuid, row.providerId))] as const)));
 }
 
-// Design admin only: list linked actors for provider credential revocation.
+// Workspace admin only: list linked actors for provider credential revocation.
 export async function listProviderCredentials(auth: AuthContext, providerId: string): Promise<CredentialStatusWithActor[]> {
-  requireDesignPermission(auth, "admin");
+  requireWorkspaceAdmin(auth);
   requireProvider(providerId);
   const rows = await prisma.designCredential.findMany({
     where: { companyUuid: auth.companyUuid, providerId },
@@ -159,11 +159,18 @@ export async function setOwnCredential(auth: AuthContext, providerId: string, in
   return toStatus(row, binding);
 }
 
-// Own token by default; naming another actor needs a design admin. Idempotent.
+async function ownsAgent(auth: AuthContext, { actorType, actorUuid }: CredentialActor): Promise<boolean> {
+  if (actorType !== "agent") return false;
+  const where = { uuid: actorUuid, companyUuid: auth.companyUuid, ownerUuid: auth.actorUuid, builtInKind: null };
+  return (await prisma.agent.count({ where })) > 0;
+}
+
+// Own token by default; naming another actor needs that agent's owner or a workspace admin. Idempotent.
 export async function revokeCredential(auth: AuthContext, providerId: string, target?: CredentialActor): Promise<CredentialStatus> {
-  requireDesignPermission(auth, "admin");
   const self = credentialActorOf(auth);
   const actor = target ?? self;
+  if (actor.actorType === self.actorType && actor.actorUuid === self.actorUuid) requireDesignPermission(auth, "admin");
+  else if (!(await ownsAgent(auth, actor))) requireWorkspaceAdmin(auth);
   await prisma.designCredential.deleteMany({ where: { companyUuid: auth.companyUuid, providerId, ...actor } });
   log.info({ providerId, ...actor, revokedBy: self.actorUuid }, "Design credential revoked");
   return UNLINKED;
