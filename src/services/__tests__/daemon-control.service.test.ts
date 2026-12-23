@@ -32,6 +32,7 @@ import {
   authorizeConnectionControl,
 } from "@/services/daemon-control.service";
 import { controlEventName } from "@/lib/event-bus";
+import type { AuthContext } from "@/types/auth";
 
 // ===== Helpers =====
 const companyUuid = "company-0000-0000-0000-000000000001";
@@ -188,69 +189,43 @@ describe("dispatchControl (the single publish seam — q8=a)", () => {
 describe("authorizeConnectionControl", () => {
   it("not_found when the connection does not resolve in-company (404 non-disclosure)", async () => {
     mockPrisma.daemonConnection.findFirst.mockResolvedValue(null);
-    const res = await authorizeConnectionControl({
-      companyUuid,
-      actorUuid: ownerUuid,
-      hasTaskAdmin: false,
-      connectionUuid,
-    });
+    const auth: AuthContext = { type: "user", companyUuid, actorUuid: ownerUuid };
+    const res = await authorizeConnectionControl(auth, connectionUuid, "control");
     expect(res).toEqual({ ok: false, reason: "not_found" });
+    expect(mockPrisma.daemonConnection.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { uuid: connectionUuid, companyUuid } }),
+    );
   });
 
-  it("ok when the caller IS the connection agent's owner", async () => {
-    mockPrisma.daemonConnection.findFirst.mockResolvedValue({
-      agentUuid,
-      agent: { ownerUuid },
-    });
-    const res = await authorizeConnectionControl({
-      companyUuid,
-      actorUuid: ownerUuid,
-      hasTaskAdmin: false,
-      connectionUuid,
-    });
-    expect(res).toEqual({ ok: true, target: { agentUuid, ownerUuid } });
-  });
+  const otherAgent = "agent-0000-0000-0000-000000000002";
+  const user = (actorUuid: string, extra = {}): AuthContext => ({ type: "user", companyUuid, actorUuid, ...extra });
+  const agent = (actorUuid: string, owner?: string, permissions: string[] = ["task:admin"]): AuthContext =>
+    ({ type: "agent", companyUuid, actorUuid, ownerUuid: owner, roles: [], permissions }) as AuthContext;
 
-  it("ok when the caller is not the owner but holds task:admin", async () => {
-    mockPrisma.daemonConnection.findFirst.mockResolvedValue({
-      agentUuid,
-      agent: { ownerUuid },
-    });
-    const res = await authorizeConnectionControl({
-      companyUuid,
-      actorUuid: "someone-else",
-      hasTaskAdmin: true,
-      connectionUuid,
-    });
-    expect(res.ok).toBe(true);
-  });
+  it.each<[string, AuthContext, string | null, control: boolean, report: boolean]>([
+    ["the owner", user(ownerUuid), ownerUuid, true, true],
+    ["another user", user("someone-else"), ownerUuid, false, false],
+    ["a workspace admin who is not the owner", user("someone-else", { workspaceAdmin: true }), ownerUuid, false, false],
+    ["a user, for an agent without an owner", user(ownerUuid), null, false, false],
+    ["a super admin", { type: "super_admin", companyUuid, actorUuid: "sa" } as AuthContext, ownerUuid, true, true],
+    ["a super admin, for an agent without an owner", { type: "super_admin", companyUuid, actorUuid: "sa" } as AuthContext, null, true, true],
+    ["a task:admin agent with the same owner", agent(otherAgent, ownerUuid), ownerUuid, true, true],
+    ["a same-owner agent without task:admin", agent(otherAgent, ownerUuid, ["task:write"]), ownerUuid, false, false],
+    ["a task:admin agent with another owner", agent(otherAgent, "owner-2"), ownerUuid, false, false],
+    ["a task:admin agent without an owner", agent(otherAgent), ownerUuid, false, false],
+    ["a task:admin agent, for an agent without an owner", agent(otherAgent, ownerUuid), null, false, false],
+    ["a task:admin agent, neither having an owner", agent(otherAgent), null, false, false],
+    ["the connection's own agent", agent(agentUuid, ownerUuid, []), ownerUuid, false, true],
+    ["the connection's own agent, without an owner", agent(agentUuid, undefined, []), null, false, true],
+  ])("%s", async (_name, auth, targetOwner, control, report) => {
+    mockPrisma.daemonConnection.findFirst.mockResolvedValue({ agentUuid, agent: { ownerUuid: targetOwner } });
+    const expected = (allowed: boolean) =>
+      allowed
+        ? { ok: true, target: { agentUuid, ownerUuid: targetOwner } }
+        : { ok: false, reason: "forbidden" };
 
-  it("forbidden when the caller is neither the owner nor task:admin", async () => {
-    mockPrisma.daemonConnection.findFirst.mockResolvedValue({
-      agentUuid,
-      agent: { ownerUuid },
-    });
-    const res = await authorizeConnectionControl({
-      companyUuid,
-      actorUuid: "someone-else",
-      hasTaskAdmin: false,
-      connectionUuid,
-    });
-    expect(res).toEqual({ ok: false, reason: "forbidden" });
-  });
-
-  it("forbidden when the agent has no owner and the caller lacks task:admin", async () => {
-    mockPrisma.daemonConnection.findFirst.mockResolvedValue({
-      agentUuid,
-      agent: { ownerUuid: null },
-    });
-    const res = await authorizeConnectionControl({
-      companyUuid,
-      actorUuid: ownerUuid,
-      hasTaskAdmin: false,
-      connectionUuid,
-    });
-    expect(res).toEqual({ ok: false, reason: "forbidden" });
+    expect(await authorizeConnectionControl(auth, connectionUuid, "control")).toEqual(expected(control));
+    expect(await authorizeConnectionControl(auth, connectionUuid, "report")).toEqual(expected(report));
   });
 });
 

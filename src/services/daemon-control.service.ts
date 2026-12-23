@@ -5,7 +5,7 @@
 // This module owns TWO things and nothing else:
 //   1. `resolveConnectionOwner` — the company-scoped, non-disclosing resolution of
 //      a target connection to its owning agent + that agent's human owner, used by
-//      the control endpoint to authorize the caller (owner OR task:admin). It
+//      `authorizeConnectionControl`, the one access rule of the control routes. It
 //      mirrors the connection-resolution / non-disclosure regime of
 //      `daemon-execution.service` exactly: a connection absent within the caller's
 //      company resolves to `null` so the route returns 404, never revealing
@@ -22,6 +22,8 @@
 // Notification table or the wake path.
 
 import { prisma } from "@/lib/prisma";
+import { hasPermission } from "@/lib/auth";
+import type { AgentAuthContext, AuthContext } from "@/types/auth";
 import { eventBus, controlEventName, type ControlEvent } from "@/lib/event-bus";
 import type { OrchestratorAttribution } from "@/services/orchestrator.service";
 
@@ -82,7 +84,7 @@ export type ControlEntityType = (typeof CONTROL_ENTITY_TYPES)[number];
  * The owning identity of a target connection, resolved company-scoped. `agentUuid`
  * is the connection's daemon agent; `ownerUuid` is that agent's human owner (the
  * `Agent.ownerUuid`), which may be null for an unowned/system agent — in which
- * case only a `task:admin` caller can ever be authorized.
+ * case only a super admin may control it.
  */
 export interface ConnectionOwner {
   agentUuid: string;
@@ -119,39 +121,32 @@ export async function resolveConnectionOwner(
   return { agentUuid: row.agentUuid, ownerUuid: row.agent?.ownerUuid ?? null };
 }
 
-/**
- * Authorize a caller to control (interrupt / resume / report-interrupt for) a
- * target daemon connection, applying the shared q2=a rule used by every endpoint
- * on the reverse-control surface:
- *  - resolve the connection's owner company-scoped; absent → `not_found` (the route
- *    returns 404 non-disclosure, never confirming another company's/owner's
- *    connection), then
- *  - allow iff the caller IS that connection agent's human owner, OR the caller
- *    holds `task:admin` (a user caller passes only via ownership; an agent /
- *    super_admin passes via task:admin) → `ok`; else `forbidden` (403).
- *
- * The report-interrupt and resume routes use this helper directly; the control
- * route applies the SAME owner-or-`task:admin` rule inline against
- * `resolveConnectionOwner` (its authz-matrix tests predate this helper). `hasTaskAdmin`
- * is passed in by the caller (it already evaluated `hasPermission` against its typed
- * auth context) so this service stays free of the auth-context types.
- */
 export type ControlAuthz =
   | { ok: true; target: ConnectionOwner }
   | { ok: false; reason: "not_found" }
   | { ok: false; reason: "forbidden" };
 
-export async function authorizeConnectionControl(params: {
-  companyUuid: string;
-  actorUuid: string;
-  hasTaskAdmin: boolean;
-  connectionUuid: string;
-}): Promise<ControlAuthz> {
-  const target = await resolveConnectionOwner(params.companyUuid, params.connectionUuid);
+/**
+ * Authorize a caller on a daemon connection. Allowed: the human owner of the connection's agent, an
+ * agent with `task:admin` and the same owner, and a super admin. `report` (an interrupt outcome)
+ * also allows the connection's own agent. A connection outside the caller's company is `not_found`.
+ */
+export async function authorizeConnectionControl(
+  auth: AuthContext,
+  connectionUuid: string,
+  operation: "control" | "report",
+): Promise<ControlAuthz> {
+  const target = await resolveConnectionOwner(auth.companyUuid, connectionUuid);
   if (!target) return { ok: false, reason: "not_found" };
-  const isOwner = target.ownerUuid != null && params.actorUuid === target.ownerUuid;
-  if (!isOwner && !params.hasTaskAdmin) return { ok: false, reason: "forbidden" };
-  return { ok: true, target };
+  return mayControl(auth, target, operation) ? { ok: true, target } : { ok: false, reason: "forbidden" };
+}
+
+function mayControl(auth: AuthContext, target: ConnectionOwner, operation: "control" | "report"): boolean {
+  if (auth.type === "super_admin") return true;
+  if (auth.type === "user") return target.ownerUuid !== null && auth.actorUuid === target.ownerUuid;
+  if (operation === "report" && auth.actorUuid === target.agentUuid) return true;
+  return target.ownerUuid !== null && auth.ownerUuid === target.ownerUuid &&
+    hasPermission(auth as AgentAuthContext, "task:admin");
 }
 
 // ===== Control dispatch (the swap-able transport seam — q8=a) =====
