@@ -221,7 +221,7 @@ Run `chorus-proposal-reviewer` per the [Review Strategy](#review-strategy) above
 
 #### A4: Approve or Reject
 
-**Design gate:** in a project that requires a design (`requireDesign` on `chorus_get_project`), a person approves a proposal that includes UI (`includesUi` on an input idea), even under YOLO; never try to waive a design. Do not call `chorus_admin_approve_proposal` for such a proposal on your own authority: ask the person once, and approve only when they tell you to. Approval is refused (`DESIGN_CHECK_FAILED`) while the design check has an error: an idea without a UI mark, no linked frame, or a frame without a captured image. Send the proposal back to its author instead of working around the refusal. Verify a design task (`isDesign`) only after its proposal is approved.
+**Design gate:** in a project that requires a design (`requireDesign` on `chorus_get_project`), a person approves a proposal that includes UI (`includesUi` on an input idea), even under YOLO; never try to waive a design. Do not call `chorus_admin_approve_proposal` for such a proposal on your own authority: ask the proposal's human owner once, and approve only when they tell you to. Approval is refused (`DESIGN_CHECK_FAILED`) while the design check has an error: an idea without a UI mark, no linked frame, or a frame without a captured image. Send the proposal back to its author instead of working around the refusal. Verify a design task (`isDesign`) only after its proposal is approved.
 
 **Approve:**
 
@@ -319,7 +319,7 @@ chorus_mark_acceptance_criteria({
 
 #### B4: Verify or Reopen
 
-**Design tasks:** a design task (`isDesign`) whose proposal is not approved yet is not verified now. Stop after the review, and verify it once the proposal is approved.
+**Design tasks:** a design task (`isDesign`) whose proposal is not approved yet is not verified now. On PASS, wait: mark its AC and verify it once the proposal is approved. A FAIL is reopened as usual.
 
 **Verify (all required AC passed):**
 

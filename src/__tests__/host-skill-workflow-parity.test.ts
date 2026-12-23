@@ -198,14 +198,16 @@ const designOrchestrateRules = [
   /existing permissions; the Design gate below is the exception/,
   /a proposal that includes UI is approved by a person even under YOLO \(the Design gate below\)/,
   /it does not count in the last-task check/,
+  /Design tasks \(isDesign\) do not count here: see the Design gate below/,
   /A design task \(isDesign\) is verified only after its proposal is approved/,
 ] as const;
 const designReviewRules = [
   yoloDesignRule,
   /The Design gate below applies to managed work too/,
-  /Do not call chorus_admin_approve_proposal for such a proposal on your own authority/,
+  /Do not call chorus_admin_approve_proposal for such a proposal on your own authority: ask the proposal's human owner once/,
   /Verify a design task \(isDesign\) only after its proposal is approved/,
-  /a design task \(isDesign\) whose proposal is not approved yet is not verified now/,
+  /a design task \(isDesign\) whose proposal is not approved yet is not verified now\. On PASS, wait/,
+  /A FAIL is reopened as usual/,
   /DESIGN_CHECK_FAILED/,
 ] as const;
 
@@ -303,7 +305,7 @@ describe("host skill workflow parity", () => {
         expect(missingRules(readDocument(skillPath(surface, "orchestrate")), designOrchestrateRules)).toEqual([]);
         expect(missingRules(readDocument(skillPath(surface, "review")), designReviewRules)).toEqual([]);
         expect(missingRules(yolo.replaceAll("even under YOLO", "unless YOLO applies"), designYoloRules).length).toBeGreaterThan(0);
-        // No sentence may say that yolo never stops for a person without naming this stop.
+        // A host tip that says yolo never asks the owner (Hermes has one) must name this stop.
         for (const line of yolo.split("\n").filter((entry) => /never asks the owner/.test(entry))) expect(line).toMatch(/Step 1\.25/);
       });
 
