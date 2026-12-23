@@ -984,7 +984,8 @@ async function preserveIdeaExecution(
 export async function updateTask(
   uuid: string,
   data: TaskUpdateParams,
-  actorContext?: { actorType: string; actorUuid: string },
+  // Without `auth`, a folder in a new mention is ignored.
+  actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext },
   readStatus?: string
 ): Promise<TaskResponse> {
   if (data.status !== undefined && (typeof data.status !== "string" || !Object.hasOwn(TASK_STATUS_TRANSITIONS, data.status))) {
@@ -1106,6 +1107,7 @@ export async function updateTask(
       data.description,
       actorContext.actorType,
       actorContext.actorUuid,
+      actorContext.auth ?? null,
     ).catch((err) => logger.error({ err }, "Failed to process task mentions"));
   }
 
@@ -1582,6 +1584,7 @@ async function processNewMentions(
   newContent: string,
   actorType: string,
   actorUuid: string,
+  auth: AuthContext | null,
 ): Promise<void> {
   const oldMentions = oldContent ? mentionService.parseMentions(oldContent) : [];
   const newMentions = mentionService.parseMentions(newContent);
@@ -1602,6 +1605,7 @@ async function processNewMentions(
     actorUuid,
     projectUuid,
     entityTitle,
+    auth,
   });
 
   // Log activity for each new mention

@@ -47,7 +47,7 @@ describe("REST task actor propagation", () => {
     mocks.auth.mockResolvedValue({ ...auth, type });
     expect((await patch({ status: "in_progress" })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "in_progress" }, {
-      actorType: type, actorUuid: "actor",
+      actorType: type, actorUuid: "actor", auth: { ...auth, type },
     }, "assigned");
   });
 
@@ -55,7 +55,7 @@ describe("REST task actor propagation", () => {
     mocks.auth.mockResolvedValue({ ...auth, type });
     expect((await patch({ description: "  New description  " })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { description: "New description" }, {
-      actorType: type, actorUuid: "actor",
+      actorType: type, actorUuid: "actor", auth: { ...auth, type },
     }, "assigned");
   });
 
@@ -91,7 +91,7 @@ describe("REST task actor propagation", () => {
     mocks.record.mockResolvedValue(["upstream"]);
     expect((await patch({ status: "in_progress", force: true })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { status: "in_progress" }, {
-      actorType: "user", actorUuid: "actor",
+      actorType: "user", actorUuid: "actor", auth,
     }, "assigned");
     expect(mocks.activity).toHaveBeenCalledWith(expect.objectContaining({
       action: "force_status_change", actorType: "user", actorUuid: "actor",
@@ -113,7 +113,7 @@ describe("REST task PATCH ideaUuid", () => {
   ])("%s the direct Idea link", async (_label, input, expected) => {
     expect((await patch({ ideaUuid: input })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { ideaUuid: expected }, {
-      actorType: "user", actorUuid: "actor",
+      actorType: "user", actorUuid: "actor", auth,
     }, "assigned");
   });
 
@@ -141,7 +141,7 @@ describe("REST task PATCH isDeploy", () => {
   it("preserves an explicit false when clearing the deploy flag", async () => {
     expect((await patch({ isDeploy: false })).status).toBe(200);
     expect(mocks.updateTask).toHaveBeenCalledWith("task", { isDeploy: false }, {
-      actorType: "user", actorUuid: "actor",
+      actorType: "user", actorUuid: "actor", auth,
     }, "assigned");
   });
 

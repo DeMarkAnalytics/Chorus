@@ -231,7 +231,7 @@ export async function delegateIdeaTeamProduct(auth: AuthContext, ideaUuid: strin
   if (state.productAgentUuid !== agentUuid) {
     await createActivity({ companyUuid: auth.companyUuid, projectUuid: state.projectUuid, targetType: "idea", targetUuid: ideaUuid,
       actorType: auth.type, actorUuid: auth.actorUuid, action: "product_delegated", value: { agentUuid } });
-    await createComment({ companyUuid: auth.companyUuid, targetType: "idea", targetUuid: ideaUuid, authorType: auth.type === "agent" ? "agent" : "user", authorUuid: auth.actorUuid,
+    await createComment({ companyUuid: auth.companyUuid, targetType: "idea", targetUuid: ideaUuid, authorType: auth.type === "agent" ? "agent" : "user", authorUuid: auth.actorUuid, auth,
       content: `@[${member.agentName}](agent:${agentUuid}) Product delegation: call chorus_get_idea_team_context, elaborate this Idea and author/submit its proposal. Do not claim, release or reassign the Idea, resolve elaboration, approve proposals or verify tasks.` });
   }
   return getIdeaTeamContext(auth, ideaUuid);

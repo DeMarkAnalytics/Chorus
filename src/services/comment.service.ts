@@ -13,6 +13,7 @@ import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import { eventBus, type RealtimeEvent } from "@/lib/event-bus";
 import logger from "@/lib/logger";
+import type { AuthContext } from "@/types/auth";
 import { enqueueAdminRelays } from "./external-comms/admin-relay-enqueue";
 import { slackSettings } from "@/services/external-comms/slack-settings";
 
@@ -92,6 +93,8 @@ async function toCommentResponses(
 
 export interface CommentCreateParams {
   companyUuid: string;
+  /** The author. Without it, a folder in a mention is ignored. */
+  auth?: AuthContext;
   targetType: TargetType;
   targetUuid: string;
   content: string;
@@ -299,6 +302,7 @@ export async function createComment(params: CommentCreateParams): Promise<Commen
     content,
     authorType,
     authorUuid,
+    params.auth ?? null,
     reviewAnchor,
   );
   if (reviewAnchor) {
@@ -513,6 +517,7 @@ async function processCommentMentions(
   content: string,
   authorType: string,
   authorUuid: string,
+  auth: AuthContext | null,
   reviewAnchor?: { agentUuid: string; sessionAnchorHint: string },
 ): Promise<mentionService.MentionDelivery[]> {
   const mentions = mentionService.parseMentions(content);
@@ -532,6 +537,7 @@ async function processCommentMentions(
     actorUuid: authorUuid,
     projectUuid,
     entityTitle,
+    auth,
     ...(reviewAnchor ? { reviewAnchor } : {}),
   });
 

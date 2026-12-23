@@ -113,6 +113,7 @@ export async function createCommentAction(
       content: content.trim(),
       authorType: auth.type,
       authorUuid: auth.actorUuid,
+      auth,
     });
 
     // Record activity for notification pipeline

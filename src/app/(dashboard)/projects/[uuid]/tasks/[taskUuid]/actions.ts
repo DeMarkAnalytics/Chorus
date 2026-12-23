@@ -143,6 +143,7 @@ export async function claimTaskToAgentAction(
         ...(resolvedInstanceUuid ? { instanceUuid: resolvedInstanceUuid } : {}),
         ...(target.source === "project_fixed"
           ? {
+              resolvedCwdAgentUuid: target.agentUuid,
               resolvedCwdSource: target.source,
               resolvedCwdHost: target.host,
               resolvedRuntimeCwd: target.cwd,
@@ -499,6 +500,7 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
     }, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
+      auth,
     });
 
     // Only replace structured acceptance criteria when the client explicitly

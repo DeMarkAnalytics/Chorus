@@ -5,6 +5,7 @@
 // named reviewer's wake alone.
 
 import { prisma } from "@/lib/prisma";
+import type { AuthContext } from "@/types/auth";
 import { formatSessionAnchor, type SessionAnchorEntityType } from "@/lib/session-anchor";
 import { buildMentionMarker } from "@/lib/mention-format";
 import * as commentService from "@/services/comment.service";
@@ -19,6 +20,7 @@ export type ReviewTargetType = "task" | "proposal" | "idea";
 export interface RequestReviewParams {
   companyUuid: string;
   actorUuid: string;
+  auth?: AuthContext;
   targetType: ReviewTargetType;
   targetUuid: string;
   reviewerUuid: string;
@@ -92,7 +94,7 @@ export async function requestReview(params: RequestReviewParams) {
 
   const sessionAnchorHint = formatSessionAnchor("review", targetType as SessionAnchorEntityType, targetUuid);
   const comment = await commentService.createComment({
-    companyUuid, targetType, targetUuid, content, authorType: "agent", authorUuid: actorUuid,
+    companyUuid, targetType, targetUuid, content, authorType: "agent", authorUuid: actorUuid, auth: params.auth,
     reviewAnchor: { agentUuid: reviewer.uuid, sessionAnchorHint },
   });
   const dispatch = comment.reviewDispatch;

@@ -555,6 +555,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           content,
           authorType: "agent",
           authorUuid: auth.actorUuid,
+          auth,
         });
 
         // Resolve projectUuid from the target entity
@@ -601,7 +602,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
     async ({ targetType, targetUuid, reviewerUuid, round, note }) => {
       try {
         const result = await reviewRequestService.requestReview({
-          companyUuid: auth.companyUuid, actorUuid: auth.actorUuid,
+          companyUuid: auth.companyUuid, actorUuid: auth.actorUuid, auth,
           targetType, targetUuid, reviewerUuid, round, note,
         });
         return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
@@ -1678,6 +1679,7 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
           const updated = await taskService.updateTask(task.uuid, updateData, {
             actorType: auth.type,
             actorUuid: auth.actorUuid,
+            auth,
           }, task.status);
           updatedStatus = updated.status;
         } catch (error) {

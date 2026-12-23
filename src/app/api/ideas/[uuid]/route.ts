@@ -121,6 +121,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     const updated = await updateIdea(idea.uuid, auth.companyUuid, updateData, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
+      auth,
     });
     return success(updated);
   }

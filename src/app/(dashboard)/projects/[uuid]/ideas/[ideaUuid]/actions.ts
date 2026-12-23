@@ -125,6 +125,7 @@ export async function claimIdeaToAgentAction(
         ...(resolvedInstanceUuid ? { instanceUuid: resolvedInstanceUuid } : {}),
         ...(target.source === "project_fixed"
           ? {
+              resolvedCwdAgentUuid: target.agentUuid,
               resolvedCwdSource: target.source,
               resolvedCwdHost: target.host,
               resolvedRuntimeCwd: target.cwd,

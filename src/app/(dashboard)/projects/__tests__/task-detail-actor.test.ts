@@ -60,7 +60,7 @@ describe("task detail actor propagation", () => {
     expect(await updateTaskFieldsAction(fields)).toEqual({ success: true });
     expect(mocks.updateTask).toHaveBeenCalledWith("task", expect.objectContaining({
       title: fields.title, description: fields.description,
-    }), { actorType: type, actorUuid: "editor" });
+    }), { actorType: type, actorUuid: "editor", auth: { ...auth, type } });
     expect(mocks.replaceCriteria).not.toHaveBeenCalled();
   });
 

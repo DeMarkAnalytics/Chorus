@@ -176,6 +176,7 @@ export const PATCH = withErrorHandler<{ uuid: string }>(
     const updated = await updateTask(task.uuid, updateData, {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
+      auth,
     }, task.status);
     // Logged only once the change is made, so a refused update leaves no entry.
     if (forcedPast) {

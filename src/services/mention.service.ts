@@ -14,6 +14,7 @@ import {
 // inside enrichIdeaContext (see the note there) to break the module cycle
 // mention.service → lineage.service → idea/task.service → mention.service.
 import type { LineageEntityType } from "@/services/lineage.service";
+import type { AuthContext } from "@/types/auth";
 import * as notificationService from "@/services/notification.service";
 import { isLegacySlackMention } from "@/services/external-comms/legacy-mention";
 // Pure mention-markup codec, shared with the client editor so producer and
@@ -34,6 +35,7 @@ export {
 import {
   STALE_THRESHOLD_MS,
   listConnectionsForAgent,
+  mayReadConnections,
 } from "@/services/daemon-connection.service";
 import { ACTIVE_EXECUTION_STATUSES } from "@/services/daemon-execution.service";
 import {
@@ -273,6 +275,8 @@ export interface CreateMentionsParams {
   actorUuid: string;
   projectUuid: string;
   entityTitle: string;
+  /** The author, who decides whether a folder in the markup is used. Null: never. */
+  auth: AuthContext | null;
   excludeMentions?: Pick<MentionRef, "type" | "uuid">[];
   /**
    * Structured review request (chorus_request_review): the review session anchor
@@ -353,6 +357,13 @@ export function parseMentions(content: string): MentionRef[] {
   return mentions;
 }
 
+/** The mention without its folder, unless the author may pin work to the agent. */
+async function withAllowedPin(auth: AuthContext | null, mention: MentionRef): Promise<MentionRef> {
+  if (mention.pinnedHost === undefined && mention.pinnedCwd === undefined) return mention;
+  if (auth && mention.type === "agent" && await mayReadConnections(auth, mention.uuid)) return mention;
+  return { type: mention.type, uuid: mention.uuid, displayName: mention.displayName };
+}
+
 /**
  * Create Mention records and notifications for @mentions found in content.
  * - Parses mentions from content
@@ -384,6 +395,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
     actorUuid,
     projectUuid,
     entityTitle,
+    auth,
     excludeMentions = [],
     reviewAnchor,
   } = params;
@@ -473,7 +485,8 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
   // Create notifications for each mentioned user/agent (respecting preferences)
   const notifications: notificationService.NotificationCreateParams[] = [];
 
-  for (const mention of validMentions) {
+  for (const parsed of validMentions) {
+    const mention = await withAllowedPin(auth, parsed);
     // Check notification preference
     const prefs = await notificationService.getPreferences(
       companyUuid,
@@ -543,6 +556,7 @@ export async function createMentions(params: CreateMentionsParams): Promise<Ment
       pinnedCwd: mention.pinnedCwd,
       ...(resolvedTarget?.source === "project_fixed"
         ? {
+            resolvedCwdAgentUuid: resolvedTarget.agentUuid,
             resolvedCwdSource: resolvedTarget.source,
             resolvedCwdHost: resolvedTarget.host,
             resolvedRuntimeCwd: resolvedTarget.cwd,

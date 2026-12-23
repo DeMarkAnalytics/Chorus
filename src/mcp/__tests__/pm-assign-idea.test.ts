@@ -401,6 +401,7 @@ describe("chorus_pm_assign_idea — instance pin (AC2)", () => {
           assigneeType: "agent",
           assigneeUuid: targetAgentUuid,
           instanceUuid: "fixed-instance",
+          resolvedCwdAgentUuid: targetAgentUuid,
           resolvedCwdSource: "project_fixed",
           resolvedCwdHost: "fixed-host",
           resolvedRuntimeCwd: "/fixed/project",

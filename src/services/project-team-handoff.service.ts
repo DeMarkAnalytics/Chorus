@@ -236,7 +236,7 @@ export async function handoffProjectTeam(auth: AuthContext, projectUuid: string,
         value: {
           assigneeType: "agent", assigneeUuid: request.leadAgentUuid,
           ...(instanceUuid ? { instanceUuid } : {}),
-          ...(preference ? { resolvedCwdSource: "project_fixed", resolvedCwdHost: preference.host, resolvedRuntimeCwd: preference.cwd } : {}),
+          ...(preference ? { resolvedCwdAgentUuid: request.leadAgentUuid, resolvedCwdSource: "project_fixed", resolvedCwdHost: preference.host, resolvedRuntimeCwd: preference.cwd } : {}),
         },
       });
       publish.push(activity.publish, () => eventBus.emitChange({ companyUuid: auth.companyUuid, projectUuid, entityType: "idea", entityUuid: idea.uuid, action: "updated" }));
