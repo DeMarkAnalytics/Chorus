@@ -140,6 +140,13 @@ describe("creating a proposal with drafts", () => {
     expect(await callRoute(POST, { uuid: world.projectUuid }, proposal(over))).toMatchObject({ status: 422, body: { success: false } });
     expect(await db.proposal.count()).toBe(count);
   });
+
+  it.each(["taskDrafts", "documentDrafts"])("refuses an ID in %s that is not a string", async (list) => {
+    const count = await db.proposal.count();
+    const over = { [list]: [{ ...document, uuid: 1 }] };
+    expect(await callRoute(POST, { uuid: world.projectUuid }, proposal(over))).toMatchObject({ status: 422, body: { success: false } });
+    expect(await db.proposal.count()).toBe(count);
+  });
 });
 
 describe("approving", () => {
