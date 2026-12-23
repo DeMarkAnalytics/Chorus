@@ -44,6 +44,12 @@ function formatActivityMessage(activity: ActivityResponse, t: TranslateFn): stri
     // elaboration_followup is no longer emitted; retained for legacy rows.
     case "elaboration_followup":
       return t("activity.elaborationFollowup", { actor: actorName });
+    case "approval_requested":
+      return t("activity.approvalRequested", { actor: actorName });
+    case "approval_answered":
+      return t("activity.approvalAnswered", { actor: actorName });
+    case "approval_withdrawn":
+      return t("activity.approvalWithdrawn", { actor: actorName });
     default:
       return t("activity.genericAction", { actor: actorName, action });
   }

@@ -292,6 +292,7 @@ export const COLLECTION_TOOL_INVENTORY = {
   chorus_get_activity: { mode: "page", collectionKey: "activities", detailSource: "list-authoritative" },
   chorus_get_comments: { mode: "page", collectionKey: "comments", detailSource: "list-authoritative" },
   chorus_get_notifications: { mode: "page", collectionKey: "notifications", detailSource: "list-authoritative" },
+  chorus_get_approval_requests: { mode: "page", collectionKey: "requests", detailSource: "list-authoritative" },
   chorus_list_schedules: { mode: "page", collectionKey: "schedules", detailSource: "single-get" },
   chorus_get_schedule: {
     mode: "bounded",
@@ -426,6 +427,9 @@ export const TOOL_COLLECTION_CLASSIFICATION = {
   chorus_answer_elaboration: "non-collection",
   chorus_answer_questions: "non-collection",
   chorus_ask_questions: "non-collection",
+  chorus_request_approval: "non-collection",
+  chorus_get_approval_requests: "collection",
+  chorus_withdraw_approval_request: "non-collection",
   chorus_checkin: "collection",
   chorus_report_capabilities: "non-collection",
   chorus_claim_idea: "non-collection",

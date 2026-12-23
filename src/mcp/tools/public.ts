@@ -36,6 +36,8 @@ import { answerItemSchema, questionItemSchema, zArray } from "./schema-utils";
 import * as notificationService from "@/services/notification.service";
 import * as elaborationService from "@/services/elaboration.service";
 import * as questionRoundService from "@/services/question-round.service";
+import * as approvalRequestService from "@/services/approval-request.service";
+import { APPROVAL_LIMITS } from "@/types/approval-request";
 import { QUESTION_TARGET_TYPES, type QuestionTargetType } from "@/types/question-round";
 import * as projectGroupService from "@/services/project-group.service";
 import { listGroupMembers } from "@/services/project-group-member.service";
@@ -1192,6 +1194,95 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
         }));
       } catch (error) {
         return questionError("withdraw question round", error);
+      }
+    }
+  );
+
+  // ===== Approval Request Tools (no tool answers a request: people answer in the UI) =====
+
+  const approvalError = (action: string, error: unknown) => ({
+    content: [{
+      type: "text" as const,
+      text: error instanceof approvalRequestService.ApprovalRequestError
+        ? JSON.stringify({ error: { code: error.code, message: error.message } })
+        : `Failed to ${action}: ${error instanceof Error ? error.message : "Unknown error"}`,
+    }],
+    isError: true,
+  });
+
+  // chorus_request_approval - Ask a person for one decision
+  server.registerTool(
+    "chorus_request_approval",
+    {
+      description: "Ask a person for one decision with fixed answers on an Idea, Proposal, Task or Document. You do not have to own it. The request waits in the person's Pending list, and their answer wakes you, so end your turn after asking. Raising the same question again while it is open returns the open request (existing: true). Not for deploys, proposal approval or task verification, which have their own steps.",
+      inputSchema: z.object({
+        targetType: questionTargetSchema,
+        targetUuid: z.string().describe("Target UUID"),
+        question: z.string().describe(`The decision to make (max ${APPROVAL_LIMITS.question} characters)`),
+        options: zArray(z.object({
+          id: z.string().describe("Answer identifier, returned to you with the answer"),
+          label: z.string().describe(`Button text (max ${APPROVAL_LIMITS.optionLabel} characters)`),
+          description: z.string().optional().describe("What choosing this answer means"),
+        })).describe(`Allowed answers (${APPROVAL_LIMITS.optionsMin}-${APPROVAL_LIMITS.optionsMax})`),
+        recommendedOptionId: z.string().optional().describe("The answer you recommend"),
+        details: z.string().optional().describe(`Background in Markdown (max ${APPROVAL_LIMITS.details} characters)`),
+        links: zArray(z.object({
+          label: z.string().describe("Link text"),
+          url: z.string().describe("http or https URL"),
+        })).optional().describe(`Evidence links (max ${APPROVAL_LIMITS.links})`),
+        addressees: zArray(z.object({
+          type: z.literal("user").describe("Only people can answer"),
+          uuid: z.string().describe("User UUID"),
+        })).optional().describe("Who should answer. Omit to ask your owner."),
+        reference: z.string().optional().describe(`Text for your own use, returned unchanged (max ${APPROVAL_LIMITS.reference} characters)`),
+      }),
+    },
+    async (params) => {
+      try {
+        return questionResult(await approvalRequestService.createRequest({ ...params, companyUuid: auth.companyUuid, actor: questionActor }));
+      } catch (error) {
+        return approvalError("request approval", error);
+      }
+    }
+  );
+
+  // chorus_get_approval_requests - Read the requests on a target
+  server.registerTool(
+    "chorus_get_approval_requests",
+    collectionToolConfig({
+      description: "Get the approval requests on an Idea, Proposal, Task or Document, newest first, with their status, answer and note.",
+      inputSchema: z.object({
+        targetType: questionTargetSchema,
+        targetUuid: z.string().describe("Target UUID"),
+        page: collectionPageSchema,
+        pageSize: collectionPageSizeSchema,
+      }),
+    }),
+    async ({ targetType, targetUuid, page, pageSize }) => {
+      try {
+        const requests = await approvalRequestService.listForTarget({ companyUuid: auth.companyUuid, targetType, targetUuid });
+        const rows = requests.slice((page - 1) * pageSize, page * pageSize);
+        return { content: [{ type: "text", text: serializeAuthoritativePage("requests", rows, requests.length, page, pageSize) }] };
+      } catch (error) {
+        return approvalError("get approval requests", error);
+      }
+    }
+  );
+
+  // chorus_withdraw_approval_request - Take back an open request (asker only)
+  server.registerTool(
+    "chorus_withdraw_approval_request",
+    {
+      description: "Withdraw your own open approval request when the decision is no longer needed.",
+      inputSchema: z.object({
+        requestUuid: z.string().describe("Approval request UUID"),
+      }),
+    },
+    async ({ requestUuid }) => {
+      try {
+        return questionResult(await approvalRequestService.withdrawRequest({ companyUuid: auth.companyUuid, actor: questionActor, requestUuid }));
+      } catch (error) {
+        return approvalError("withdraw approval request", error);
       }
     }
   );

@@ -1136,6 +1136,8 @@ model Notification {
   // daemon read the instruction body in the chorus_get_notifications call it already
   // makes, with no extra round-trip. Null for every non-instruction notification.
   instructionText String?
+  // approval_requested only: the request whose state drives stillPending.
+  approvalRequestUuid String?
   wakeTurn DaemonSessionTurn?
   actorType       String // user | agent
   actorUuid       String
@@ -1173,6 +1175,7 @@ model NotificationPreference {
   elaborationAnswered  Boolean  @default(true)
   questionsRequested   Boolean  @default(true)
   questionsAnswered    Boolean  @default(true)
+  approvalRequested    Boolean  @default(true)
   mentioned            Boolean  @default(true)
   // Daily in-app digest of the owner's open pending items (users only; add-pending-actions-view D9)
   pendingDigest        Boolean  @default(true)
@@ -1276,6 +1279,53 @@ model Question {
 
   @@unique([roundUuid, questionId])
   @@index([roundUuid])
+}
+
+// One decision an agent asks a person to make on an item, with fixed answers.
+model ApprovalRequest {
+  id                  Int       @id @default(autoincrement())
+  uuid                String    @unique @default(uuid())
+  companyUuid         String
+  targetType          String // idea | proposal | task | document
+  targetUuid          String
+  question            String
+  details             String?
+  options             Json // [{id, label, description?}], 2-5
+  recommendedOptionId String?
+  links               Json? // [{label, url}]
+  reference           String? // the caller's own text; Chorus never interprets it
+  addressees          Json // [{type: "user", uuid}]
+  status              String    @default("open") // open | answered | withdrawn
+  createdByUuid       String // always an agent
+  selectedOptionId    String?
+  note                String?
+  answeredByUuid      String? // always a user
+  answeredAt          DateTime?
+  withdrawnAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([companyUuid, status])
+  @@index([targetType, targetUuid])
+}
+
+// Slack messages that have no comment behind them.
+model ExternalUserNotice {
+  uuid          String    @id @default(uuid())
+  provider      String
+  companyUuid   String
+  userUuid      String
+  kind          String // approval_request | pending_summary
+  refKey        String // request uuid, or the server-local date (YYYY-MM-DD)
+  createdAt     DateTime  @default(now())
+  nextAttemptAt DateTime? @default(now()) // null = finished
+  attemptedAt   DateTime?
+  channel       String?
+  ts            String? // the sent message; marks its thread as a notice thread
+
+  @@unique([provider, kind, refKey, userUuid])
+  @@index([provider, nextAttemptAt])
+  @@index([provider, channel, ts])
 }
 
 // One plan-limit window observation (agent dashboard v2, tech design C1). Kept 14 days.

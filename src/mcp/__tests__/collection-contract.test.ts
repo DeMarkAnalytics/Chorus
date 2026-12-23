@@ -192,6 +192,7 @@ describe("MCP collection contract", () => {
       "chorus_design_list_assets",
       "chorus_design_list_links",
       "chorus_get_activity",
+      "chorus_get_approval_requests",
       "chorus_get_comments",
       "chorus_get_notifications",
     ]);

@@ -1,0 +1,82 @@
+// Approval requests: one decision with fixed answers that an agent asks a person to make.
+
+import { QUESTION_TARGET_TYPES, isQuestionTargetType, type QuestionTargetType } from "./question-round";
+
+export const APPROVAL_TARGET_TYPES = QUESTION_TARGET_TYPES;
+export type ApprovalTargetType = QuestionTargetType;
+export const isApprovalTargetType: (value: unknown) => value is ApprovalTargetType = isQuestionTargetType;
+
+export const APPROVAL_LIMITS = {
+  question: 300,
+  optionsMin: 2,
+  optionsMax: 5,
+  optionId: 100,
+  optionLabel: 40,
+  optionDescription: 500,
+  details: 2_000,
+  links: 5,
+  linkLabel: 100,
+  linkUrl: 2_000,
+  reference: 200,
+  addressees: 20,
+  note: 2_000,
+  openPerTarget: 10,
+} as const;
+
+export type ApprovalRequestStatus = "open" | "answered" | "withdrawn";
+
+export interface ApprovalOption {
+  id: string;
+  label: string;
+  description?: string;
+}
+
+export interface ApprovalLink {
+  label: string;
+  url: string;
+}
+
+export interface ApprovalAddressee {
+  type: "user";
+  uuid: string;
+}
+
+export interface ApprovalRequestView {
+  uuid: string;
+  companyUuid: string;
+  targetType: ApprovalTargetType;
+  targetUuid: string;
+  question: string;
+  details: string | null;
+  options: ApprovalOption[];
+  recommendedOptionId: string | null;
+  links: ApprovalLink[];
+  reference: string | null;
+  addressees: ApprovalAddressee[];
+  status: ApprovalRequestStatus;
+  createdByUuid: string;
+  /** null when the agent was deleted. */
+  createdByName: string | null;
+  selectedOptionId: string | null;
+  note: string | null;
+  answeredByUuid: string | null;
+  answeredByName: string | null;
+  answeredAt: string | null;
+  withdrawnAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The item is closed, deleted, or a task that is now a deployment. */
+  unavailable: boolean;
+}
+
+export type ApprovalRequestErrorCode =
+  | "INVALID_PARAM"
+  | "NOT_FOUND"
+  | "NOT_ALLOWED"
+  | "DEPLOY_NOT_ALLOWED"
+  | "ALREADY_CLOSED"
+  | "TARGET_CLOSED"
+  | "TOO_MANY_OPEN";
+
+/** Failure codes of `answerApprovalRequestAction`; clients translate them. */
+export type ApprovalRequestActionErrorCode = ApprovalRequestErrorCode | "UNAUTHORIZED" | "INVALID_ARGS" | "FAILED";
