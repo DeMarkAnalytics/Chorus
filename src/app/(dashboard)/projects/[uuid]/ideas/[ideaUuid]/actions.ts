@@ -4,20 +4,14 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import { assignIdea, releaseIdea, getIdeaByUuid } from "@/services/idea.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
-import {
-  listConnectionsForAgent,
-  mayReadConnections,
-  requirePinnableInstance,
-} from "@/services/daemon-connection.service";
-import {
-  resolveProjectAgentCwdTarget,
-  type ResolvedProjectAgentCwdTarget,
-} from "@/services/project-agent-cwd.service";
+import { requirePinnableInstance } from "@/services/daemon-connection.service";
+import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import { createActivity } from "@/services/activity.service";
-import type { InstanceCandidate } from "@/components/agent-presence/instance-picker";
+import { getAgentInstances, NO_AGENT_INSTANCES, type AgentInstances } from "@/lib/agent-instances";
 import logger from "@/lib/logger";
 import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
+import type { UserAuthContext } from "@/types/auth";
 
 export async function claimIdeaAction(ideaUuid: string) {
   const auth = await getServerAuthContext();
@@ -97,11 +91,10 @@ export async function claimIdeaToAgentAction(
       projectUuid: idea.projectUuid,
       agentUuid,
     });
-    const resolvedInstanceUuid =
-      target.source === "project_fixed"
-        ? target.agentInstanceUuid
-        : instanceUuid;
-    if (instanceUuid && target.source !== "project_fixed") {
+    let resolvedInstanceUuid = instanceUuid;
+    if (target.source === "project_fixed") {
+      resolvedInstanceUuid = target.agentInstanceUuid;
+    } else if (instanceUuid) {
       await requirePinnableInstance(auth, agentUuid, instanceUuid);
     }
 
@@ -158,9 +151,7 @@ export async function claimIdeaToAgentAction(
 // omits the `createActivity({action:"assigned"})` call — that activity is what
 // triggers the wake today. The result is a durably-pinned idea that has NOT been
 // woken; the caller (the pin-then-wake button flow) fires the wake as a separate
-// step. `instanceUuid` MUST be one of the agent's own AgentInstance uuids;
-// assignIdea validates it belongs to the company and throws otherwise, which we
-// surface as a clean error result without mutating the assignee.
+// step. `requirePinnableInstance` checks `instanceUuid` before any write.
 export async function reassignIdeaInstanceNoWakeAction(
   ideaUuid: string,
   agentUuid: string,
@@ -180,9 +171,6 @@ export async function reassignIdeaInstanceNoWakeAction(
       return { success: false, error: "Idea not found" };
     }
 
-    // Promote to agent_instance via the non-waking service primitive. A foreign
-    // or missing instance is rejected here and inside assignIdea (resolveAssigneeFields
-    // throws) BEFORE any assignee write, so the assignee is left unchanged.
     await requirePinnableInstance(auth, agentUuid, instanceUuid);
     await assignIdea({
       ideaUuid,
@@ -291,53 +279,10 @@ export async function getPmAgentsAction() {
   }
 }
 
-// The agent's instances (online and offline) for the assign dialog's folder picker. `canPin` is
-// false, with nothing about where the agent runs, unless the user may manage the agent.
-export async function getAgentInstancesAction(
-  agentUuid: string,
-  projectUuid?: string,
-): Promise<{
-  canPin: boolean;
-  instances: InstanceCandidate[];
-  resolvedTarget: ResolvedProjectAgentCwdTarget | null;
-}> {
+// The agent's instances for the assign dialog's folder picker.
+export async function getAgentInstancesAction(agentUuid: string, projectUuid?: string): Promise<AgentInstances> {
   const auth = await getServerAuthContext();
-  if (!auth || auth.type !== "user") {
-    return { canPin: false, instances: [], resolvedTarget: null };
-  }
-  if (!areIds(agentUuid)) return { canPin: false, instances: [], resolvedTarget: null };
-  if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) {
-    return { canPin: false, instances: [], resolvedTarget: null };
-  }
-
-  try {
-    if (!(await mayReadConnections(auth, agentUuid))) {
-      return { canPin: false, instances: [], resolvedTarget: null };
-    }
-    const [connections, resolvedTarget] = await Promise.all([
-      listConnectionsForAgent(auth.companyUuid, agentUuid),
-      projectUuid
-        ? resolveProjectAgentCwdTarget({
-            companyUuid: auth.companyUuid,
-            actorUserUuid: auth.actorUuid,
-            projectUuid,
-            agentUuid,
-          })
-        : null,
-    ]);
-    return {
-      canPin: true,
-      instances: connections.map((c) => ({
-        connectionUuid: c.uuid,
-        agentInstanceUuid: c.agentInstanceUuid,
-        host: c.host,
-        cwd: c.cwd,
-        effectiveStatus: c.effectiveStatus,
-      })),
-      resolvedTarget,
-    };
-  } catch (error) {
-    logger.error({ err: error }, "Failed to get agent instances");
-    return { canPin: false, instances: [], resolvedTarget: null };
-  }
+  if (!auth || auth.type !== "user" || !areIds(agentUuid)) return NO_AGENT_INSTANCES;
+  if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) return NO_AGENT_INSTANCES;
+  return getAgentInstances(auth as UserAuthContext, agentUuid, projectUuid);
 }

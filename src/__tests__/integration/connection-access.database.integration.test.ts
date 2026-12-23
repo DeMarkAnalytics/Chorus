@@ -379,6 +379,7 @@ describe.skipIf(!url)("connection access — real PostgreSQL", () => {
     expect(await search(agentAuth(sibling, owner.actorUuid))).toContain(target.cwd);
     const seen = await search(agentAuth(ownerlessAdmin, null));
     expect(seen).toContain(target.name);
+    expect(seen).toContain(ownerlessAdmin.cwd);
     for (const at of [target, stranger, ownerless]) {
       for (const place of [at.cwd, at.host, at.connection, at.instance]) expect(seen).not.toContain(place);
     }

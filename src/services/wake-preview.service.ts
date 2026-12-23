@@ -15,7 +15,8 @@
 // The three-way outcome (owner choice B, superseding the original Tech Design D1
 // session-origin short-circuit):
 //
-//   if assignee is `agent_instance`            → direct   (already pinned)
+//   if the caller may not manage the agent     → direct   (no instances returned)
+//   elif assignee is `agent_instance`          → direct   (already pinned)
 //   elif no online connection                  → direct   (nothing to pick; server
 //                                                           handles the offline case)
 //   elif exactly one online connection          → auto_pin (persist the sole cwd, no prompt)
@@ -59,7 +60,7 @@ import type { InstanceCandidate } from "@/components/agent-presence/instance-pic
  *  - `auto_pin` — bare `agent` with EXACTLY ONE effectively-online connection. The client
  *                 silently persists that sole instance, then wakes.
  *  - `direct`   — every other case (already `agent_instance`; OR zero online; OR no
- *                 assignee agent). The client wakes as-is, no prompt, no reassign.
+ *                 assignee agent; OR one the caller may not manage). The client wakes as-is, no prompt, no reassign.
  */
 export type WakeTargetOutcome = "pick" | "auto_pin" | "direct";
 
@@ -86,7 +87,7 @@ export interface WakeTargetPreview {
 /**
  * Map an ONLINE `ConnectionView` to the canonical `InstanceCandidate` the picker consumes.
  * Identical projection to the assign-modal instance actions (idea/task
- * `getAgentInstancesAction`) so the "" / null sentinels and the durable
+ * `getAgentInstances`) so the "" / null sentinels and the durable
  * `agentInstanceUuid` pointer never drift across surfaces.
  */
 function toInstanceCandidate(c: ConnectionView): InstanceCandidate {
