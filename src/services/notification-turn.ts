@@ -521,8 +521,11 @@ async function resolvePinnedTarget(
   // root idea and read its assignee; inherit ONLY when the idea is instance-pinned AND
   // that instance belongs to the wake's TARGET agent. A cross-agent child does NOT
   // inherit (it resolves against its own agent → online-first).
-  const rootIdeaUuid = await resolveRootIdeaUuidForPin(ctx);
-  return resolveIdeaInstancePin(ctx, rootIdeaUuid);
+  // A resumed session belongs to the direct idea, as for a comment mention, so an ancestor's pin does not apply.
+  const pinIdeaUuid = ctx.resumeOwnSession
+    ? await resolveDirectIdeaUuid(ctx.companyUuid, ctx.entityType as LineageEntityType, ctx.entityUuid)
+    : await resolveRootIdeaUuidForPin(ctx);
+  return resolveIdeaInstancePin(ctx, pinIdeaUuid);
 }
 
 /**

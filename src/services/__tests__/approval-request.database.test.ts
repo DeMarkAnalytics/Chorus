@@ -538,6 +538,34 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
       expect(await db.daemonSession.findUnique({ where: { uuid } })).toMatchObject({ originConnectionUuid: b.uuid, runtimeCwd: "/b" });
     });
 
+    it.each(["idea", "task"] as const)("ignores a root idea's pin when the %s belongs to an unpinned child idea", async (targetType) => {
+      const { b } = await twoPlaces();
+      const root = await parentIdea({ assigneeType: "agent_instance", assigneeUuid: await instance("/a") });
+      await db.idea.update({ where: { uuid: targets.idea }, data: { parentUuid: root } });
+      await db.task.update({ where: { uuid: targets.task }, data: {
+        ideaUuid: targets.idea, assigneeType: "agent", assigneeUuid: asker.actorUuid,
+      } });
+      const sessionId = targetType === "task" ? `task:${targets.task}` : targets.idea;
+      const { uuid } = await session(sessionId, b.uuid, "/b", targets.idea);
+      await answer((await raise({ targetType })).request.uuid);
+      expect(wake()).toMatchObject({ sessionId, targetConnectionUuid: b.uuid });
+      expect(await db.daemonSession.findUnique({ where: { uuid } })).toMatchObject({ originConnectionUuid: b.uuid });
+    });
+
+    it("wakes nobody when a task's child idea is pinned to an offline place", async () => {
+      const { b } = await twoPlaces();
+      await db.daemonConnection.update({ where: { uuid: b.uuid }, data: { status: "offline" } });
+      const root = await parentIdea();
+      await db.idea.update({ where: { uuid: targets.idea }, data: {
+        parentUuid: root, assigneeType: "agent_instance", assigneeUuid: await instance("/b"),
+      } });
+      await db.task.update({ where: { uuid: targets.task }, data: { ideaUuid: targets.idea } });
+      const { uuid } = await session(targets.idea, b.uuid, "/b", targets.idea);
+      await answer((await raise()).request.uuid);
+      expect(wake()).toMatchObject({ suppressWake: true, targetConnectionUuid: null });
+      expect(await db.daemonSession.findUnique({ where: { uuid } })).toMatchObject({ originConnectionUuid: b.uuid });
+    });
+
     it.each(["with", "without"])("returns to its own session when nothing is pinned (task %s an idea)", async (parent) => {
       const { b } = await twoPlaces();
       const ideaUuid = parent === "with" ? await parentIdea() : null;
@@ -569,7 +597,7 @@ describe.each(backends)("approval requests on %s", (_name, start) => {
         () => raise({ question: "Another?" }),
       ]) {
         const spy = await moveBeforeCommit();
-        await expect(write()).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(write()).rejects.toMatchObject({ name: "ApprovalRequestError", code: "CONFLICT" });
         spy.mockRestore();
         await db.task.update({ where: { uuid: targets.task }, data: { projectUuid } });
       }

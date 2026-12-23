@@ -1,6 +1,5 @@
 // Approval requests: an agent asks a person for one decision on an item; the answer wakes the agent.
 
-import { ApiError } from "@/lib/api-handler";
 import { eventBus } from "@/lib/event-bus";
 import logger from "@/lib/logger";
 import { prisma, type ExtendedTransactionClient } from "@/lib/prisma";
@@ -158,7 +157,7 @@ async function lockTarget(tx: ExtendedTransactionClient, companyUuid: string, re
   await LOCK_TARGET[ref.targetType as ApprovalTargetType](tx, ref.targetUuid);
   const target = await loadTarget(companyUuid, ref, tx);
   if (target && target.projectUuid !== projectUuid) {
-    throw new ApiError("CONFLICT", "This item was moved to another project. Try again.", 409);
+    throw new ApprovalRequestError("CONFLICT", "This item was moved to another project. Try again.");
   }
   return target;
 }
