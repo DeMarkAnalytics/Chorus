@@ -69,10 +69,10 @@ export async function listAgents({ companyUuid, skip, take }: AgentListParams) {
   return { agents, total };
 }
 
-// Get Agent details
-export async function getAgent(companyUuid: string, uuid: string) {
+// Get full details of an agent the user may manage
+export async function getAgent(auth: UserAuthContext, uuid: string) {
   return prisma.agent.findFirst({
-    where: { uuid, companyUuid, builtInKind: null },
+    where: { uuid, ...manageableAgents(auth) },
     include: {
       apiKeys: {
         where: { revokedAt: null },
