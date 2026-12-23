@@ -187,6 +187,25 @@ describe("download proof", () => {
     expect(difference(red, blue, frame.id)).toMatch(/fills/);
   });
 
+  it("accepts the border and effect defaults the file reader fills in, but not real changes", async () => {
+    const project = node => layers({ getAllNodes: () => [{ ...frame, ...node }] });
+    const border = { type: "SOLID", color: { r: 1 }, weight: 1, align: "INSIDE", cap: "NONE", join: "MITER" };
+    const shadow = { type: "DROP_SHADOW", color: { a: 0.2 }, offset: { x: 0, y: 4 }, radius: 12, spread: 0, visible: true };
+    const blur = { ...shadow, type: "LAYER_BLUR" };
+    const read = { blendMode: "NORMAL", showShadowBehindNode: true };
+    const live = await project({ strokes: [border], effects: [shadow, blur] });
+    const saved = (stroke, effect) => project({
+      strokes: [{ ...border, blendMode: "NORMAL", dashPattern: [], ...stroke }],
+      effects: [{ ...shadow, ...read, ...effect }, { ...blur, ...read, type: "FOREGROUND_BLUR" }],
+    });
+    expect(difference(live, await saved())).toBeNull();
+    expect(difference(live, await saved({ dashPattern: [4, 2] }))).toMatch(/strokes/);
+    expect(difference(live, await saved({ weight: 2 }))).toMatch(/strokes/);
+    expect(difference(live, await saved({}, { radius: 13 }))).toMatch(/effects/);
+    expect(difference(live, await saved({}, { blendMode: "MULTIPLY" }))).toMatch(/effects/);
+    expect(difference(live, await saved({}, { showShadowBehindNode: false }))).toMatch(/effects/);
+  });
+
   it("tolerates the float32 origin of a rotated rectangle, but rejects a move", () => {
     const rect = { ...frame, rotation: 30, x: 1, y: 3, width: 50, height: 50 };
     expect(difference([rect], [{ ...rect, x: 1.000000063573637 }])).toBeNull();

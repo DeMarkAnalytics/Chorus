@@ -27,7 +27,8 @@ const TRIGGER_KEYS: Record<string, string> = { manual: "triggerManual", proposal
 function embedSandbox(providerId: string, url: string, configuredOrigin?: string) {
   if (providerId === "openpencil" && configuredOrigin && configuredOrigin !== window.location.origin &&
       URL.canParse(url) && new URL(url).origin === configuredOrigin) {
-    return "allow-scripts allow-same-origin";
+    // Its "Open in OpenPencil" link opens a tab. That tab must leave the sandbox, or signing in there fails.
+    return "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox";
   }
   return "allow-scripts";
 }

@@ -31,7 +31,7 @@ const FIELD_VALUES: Record<CronFieldName, number[]> = {
   dayOfWeek: [1, 2, 3, 4, 5, 6, 0],
 };
 
-const FIELDS: CronFieldName[] = ["minute", "hour", "dayOfMonth", "month", "dayOfWeek"];
+const FIELDS: CronFieldName[] = ["hour", "minute", "dayOfMonth", "month", "dayOfWeek"];
 
 const GRID: Record<CronFieldName, string> = {
   minute: "grid-cols-3 max-w-64",
@@ -43,10 +43,10 @@ const GRID: Record<CronFieldName, string> = {
 
 const FIELDS_ROW = "flex flex-wrap items-start gap-x-4 gap-y-3";
 
-/** Minutes and hours share a row until their basis widths no longer fit, then wrap. */
+/** Hours and minutes share a row until their basis widths no longer fit, then wrap. */
 const FIELD_WIDTH: Record<CronFieldName, string> = {
-  minute: "grow basis-48",
   hour: "basis-64",
+  minute: "grow basis-48",
   dayOfMonth: "basis-full",
   month: "basis-full",
   dayOfWeek: "basis-full",
