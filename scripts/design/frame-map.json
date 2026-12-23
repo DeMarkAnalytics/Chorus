@@ -977,6 +977,21 @@
       "area": "settings-admin",
       "action": "move"
     },
+    "rmtnote01": {
+      "name": "NOTE Settings → Integrations: remove a stored token (task 7311b783)",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "rmtL0000": {
+      "name": "Settings - Integrations: remove a stored token (states) — Light",
+      "area": "settings-admin",
+      "action": "move"
+    },
+    "rmtD0000": {
+      "name": "Settings - Integrations: remove a stored token (states) — Dark",
+      "area": "settings-admin",
+      "action": "move"
+    },
     "dsgnnote01": {
       "name": "NOTE Designs panel + Link design and Add frames dialogs (tasks a4931029, 1e74c3b1)",
       "area": "proposals-documents",
