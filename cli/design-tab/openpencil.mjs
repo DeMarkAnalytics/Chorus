@@ -1,6 +1,6 @@
 import { constants, openSync, closeSync, fstatSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { exportFile, layerName } from "./layers.mjs";
+import { exportFile, image, layerName } from "./layers.mjs";
 import { Worker } from "node:worker_threads";
 import { TabError, toolsDir, ownerUid } from "./browser.mjs";
 
@@ -131,16 +131,23 @@ export async function openPencil(page, { url, email, passwordFile }) {
     if (bytes.length !== document.byteSize || createHash("sha256").update(bytes).digest("base64") !== document.checksum) {
       throw new TabError("Saved file failed its integrity check.");
     }
-    return parseFile(bytes, signal);
+    // Cloud keeps images beside the file, and lists the ones it holds.
+    return [...await parseFile(bytes, signal), ...document.images.map(({ name }) => image(name))];
+  }
+
+  // Through the same writer and parser as the saved file, so equal documents compare equal.
+  async function live(signal) {
+    let file;
+    try { file = await page.evaluate(exportFile, id); }
+    catch { throw new TabError("OpenPencil cannot export this document, so it cannot save it either. Open it in the editor and check for a save error."); }
+    return parseFile(new Uint8Array(Buffer.from(file, "base64")), signal);
   }
 
   return {
     ready,
     expired: async () => !(await json(origin + "/api/auth/get-session"))?.user,
     save: expect => verifySave({
-      current, snapshot,
-      // Through the same writer and parser as the saved file, so equal documents compare equal.
-      live: async signal => parseFile(new Uint8Array(Buffer.from(await page.evaluate(exportFile, id), "base64")), signal),
+      current, snapshot, live,
       layerName: layer => page.evaluate(layerName, layer),
       dirty: () => page.evaluate(() => window.openPencil.getStore().hasUnsavedChanges()),
       press: () => page.keyboard.press("Control+s"),
@@ -213,13 +220,15 @@ export function difference(live, saved, expect) {
     }
     byId.delete(layer.id);
   }
-  return byId.size ? "unexpected layer " + byId.keys().next().value : null;
+  // This tab may not have downloaded an image that another tab added.
+  const extra = [...byId.values()].find(layer => layer.type !== "IMAGE");
+  return extra ? "unexpected layer " + extra.id : null;
 }
 
 // Keep edits that were outstanding at invocation, including deletions.
 // Peers may still change other layers while the upload is in flight.
 function outstanding(initial, target) {
-  const before = new Map(initial.map(n => [n.id, n]));
+  const before = new Map(initial.filter(n => n.type !== "IMAGE").map(n => [n.id, n]));
   const edits = [];
   for (const layer of target) {
     const old = before.get(layer.id);

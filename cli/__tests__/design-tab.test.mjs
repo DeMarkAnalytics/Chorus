@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createConnection } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chromePath, privateDir } from "../design-tab/browser.mjs";
-import { layerName, layers } from "../design-tab/layers.mjs";
+import { exportFile, layerName, layers } from "../design-tab/layers.mjs";
 import { host, lease } from "../design-tab/host.mjs";
 import { difference, documentURL, observeUploads, openPencil, readPassword, verifySave } from "../design-tab/openpencil.mjs";
 
@@ -149,8 +149,8 @@ describe("download proof", () => {
   });
 
   // A parsed file, as the comparison sees it.
-  const file = (nodes, variables = [], collections = []) => layers({
-    getAllNodes: () => nodes, variables: new Map(variables.map(item => [item.id, item])),
+  const file = (nodes, variables = [], collections = [], { images = [], ...graph } = {}) => layers({
+    ...graph, images: new Map(images.map(hash => [hash, 1])), getAllNodes: () => nodes, variables: new Map(variables.map(item => [item.id, item])),
     variableCollections: new Map(collections.map(item => [item.id, item])),
   });
 
@@ -218,6 +218,56 @@ describe("download proof", () => {
     expect(changed({}, { ...root, childIds: ["0:2", "0:1"] })).toBe("childIds of layer 0:0");
     expect(changed({}, root, { ...accent, valuesByMode: { "9:1": { r: 0 } } })).toBe("valuesByMode of layer 9:2");
     expect(changed({}, root, accent, { ...theme, name: "Brand" })).toBe("name of layer 9:0");
+  });
+
+  it("compares page backgrounds, the colour space and image data", () => {
+    const page = color => ({ id: "0:1", type: "CANVAS", source: { fig: { rawNodeFields: { backgroundColor: color, guid: color } } } });
+    const root = { id: "0:0", childIds: ["0:1"] };
+    const saved = (color, documentColorSpace, images) => file([root, page(color)], [], [], { rootId: "0:0", documentColorSpace, images });
+    const live = saved("white", "srgb", ["aa"]);
+    expect(difference(live, saved("white", "srgb", ["aa"]))).toBeNull();
+    expect(difference(live, saved("black", "srgb", ["aa"]))).toBe("background of layer 0:1");
+    expect(difference(live, saved("white", "p3", ["aa"]))).toBe("colorSpace of layer 0:0");
+    expect(difference(live, saved("white", "srgb", []))).toBe("missing layer image aa");
+    // The other way round, this tab hasn't downloaded someone else's image.
+    expect(difference(live, saved("white", "srgb", ["aa", "bb"]))).toBeNull();
+  });
+
+  it("matches the hidden page of variables and styles, which each export gives a new ID", () => {
+    const saved = (id, size) => file([
+      { id: "0:0", childIds: ["0:1", id] }, { id: "0:1", type: "CANVAS", parentId: "0:0", childIds: [] },
+      { id, type: "CANVAS", internalOnly: true, parentId: "0:0", childIds: ["7:1"] },
+      { ...frame, id: "7:1", type: "TEXT", parentId: id, fontSize: size },
+    ]);
+    expect(difference(saved("0:2", 12), saved("0:4", 12))).toBeNull();
+    expect(difference(saved("0:2", 12), saved("0:4", 14))).toBe("fontSize of layer 7:1");
+  });
+
+  it("matches component properties that each export numbers again", () => {
+    const button = (id, label = "Label") => file([
+      { ...frame, componentPropertyDefinitions: [{ id, name: label, type: "TEXT" }], variantPropSpecs: [{ propDefId: id, value: "On" }] },
+      { ...frame, id: "3:6", componentPropertyReferences: [{ propertyId: id, field: "TEXT" }], componentPropertyAssignments: { [id]: "Pay" } },
+    ]);
+    expect(difference(button("0:2"), button("0:3"))).toBeNull();
+    expect(difference(button("0:2"), button("0:3", "Title"))).toBe("componentPropertyDefinitions of layer 3:5");
+  });
+
+  it("exports the tab's file without marking its edits as saved", async () => {
+    const bytes = new Uint8Array(70000).map((_, i) => i), loaded = [];
+    let returned = false;
+    const store = {
+      getStorageBinding: () => ({ documentId: "doc" }), graph: { getPages: () => [{ id: "0:1" }] },
+      loadPageNodes: async id => loaded.push(id),
+      saveFigFileCopy: async write => { await write(bytes); returned = true; },
+    };
+    vi.stubGlobal("window", { openPencil: { getStore: () => store } });
+    try {
+      expect(Buffer.from(await exportFile("doc"), "base64").equals(Buffer.from(bytes))).toBe(true);
+      expect([returned, loaded]).toEqual([false, ["0:1"]]);
+      await expect(exportFile("other")).rejects.toThrow();
+      store.saveFigFileCopy = async () => { throw Error("export failed"); };
+      await expect(exportFile("doc")).rejects.toThrow("export failed");
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("ignores what each tab computes for itself, but not a plugin's data", () => {

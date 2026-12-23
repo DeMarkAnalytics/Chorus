@@ -1,12 +1,20 @@
+// Export numbers component properties again in every tab, so these fields need stable names.
+const PROPERTY_FIELDS = ["componentPropertyDefinitions", "componentPropertyReferences", "componentPropertyAssignments",
+  "componentPropertyValues", "variantPropSpecs"];
+
 // Computed from other fields, by each tab for itself.
 const DERIVED = ["source", "derivedLayout", "derivedTextGlyphs", "derivedTextHeight", "textPicture", "instanceOverrides"];
 
-// Everything a parsed .fig file stores, as one flat list: layers, variables and collections.
+export const image = hash => ({ id: "image " + hash, type: "IMAGE" });
+
+// Everything a parsed .fig file stores, as one flat list: layers, variables, collections and images.
 export function layers(graph) {
   const nodes = new Map([...graph.getAllNodes()].map(node => [node.id, node]));
   const names = new Map();
-  // A .fig file keeps no IDs for the layers inside an instance, so name them by position.
+  // Each export makes up IDs for the layers inside an instance and for the hidden page that holds
+  // variables and styles. Name the layers by position, and that page by what it is.
   function visit(node, name, inInstance) {
+    if (node.type === "CANVAS" && node.internalOnly) name = "hidden page";
     names.set(node.id, name);
     inInstance ||= node.type === "INSTANCE";
     node.childIds?.forEach((id, i) => {
@@ -15,14 +23,33 @@ export function layers(graph) {
   }
   for (const node of nodes.values()) if (!nodes.has(node.parentId)) visit(node, node.id, false);
   const named = id => names.get(id) ?? id;
+  const properties = new Map();
+  for (const node of nodes.values()) {
+    node.componentPropertyDefinitions?.forEach(({ id }, i) => {
+      if (!properties.has(id)) properties.set(id, named(node.id) + "#" + i);
+    });
+  }
+  const renamed = value => {
+    if (typeof value === "string") return properties.get(value) ?? value;
+    if (Array.isArray(value)) return value.map(renamed);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [renamed(key), renamed(item)]));
+  };
   const list = [...nodes.values()].map(node => {
     const layer = { ...node, id: named(node.id), parentId: named(node.parentId), childIds: node.childIds?.map(named) };
+    for (const key of PROPERTY_FIELDS) if (key in layer) layer[key] = renamed(layer[key]);
     for (const key of DERIVED) delete layer[key];
+    // The parser leaves these outside the layer's own fields.
+    if (node.type === "CANVAS") {
+      const { backgroundColor, backgroundPaints } = node.source?.fig?.rawNodeFields ?? {};
+      layer.background = { backgroundColor, backgroundPaints };
+    }
+    if (node.id === graph.rootId) layer.colorSpace = graph.documentColorSpace;
     // OpenPencil's own entries. A tab that loaded a file writes default markers that others don't.
     layer.pluginData = node.pluginData?.filter(entry => entry.pluginId !== "open-pencil" || entry.value !== "AUTO");
     return layer;
   });
-  return [...list, ...graph.variables.values(), ...graph.variableCollections.values()];
+  return [...list, ...graph.variables.values(), ...graph.variableCollections.values(), ...[...graph.images.keys()].map(image)];
 }
 
 // The name `layers` gives one of the editor's layers. Runs in the page.
@@ -42,8 +69,13 @@ export async function exportFile(documentId) {
   if (store.getStorageBinding()?.documentId !== documentId) throw Error();
   for (const page of store.graph.getPages()) await store.loadPageNodes(page.id);
   let text = "";
-  await store.saveFigFileCopy(async bytes => {
-    for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  });
+  const done = Error();
+  try {
+    await store.saveFigFileCopy(async bytes => {
+      for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      // Returning would mark the tab's edits as saved, and the room would believe it.
+      throw done;
+    });
+  } catch (error) { if (error !== done) throw error; }
   return btoa(text);
 }
