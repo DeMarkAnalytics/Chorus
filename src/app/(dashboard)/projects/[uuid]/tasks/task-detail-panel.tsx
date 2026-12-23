@@ -487,7 +487,7 @@ export function TaskDetailPanel({
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
 
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number }>
+    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; statusChanged?: boolean }>
   ) => {
     setIsLoading(true);
     const result = await action();
@@ -496,7 +496,10 @@ export function TaskDetailPanel({
       onClose();
       router.refresh();
     } else {
-      toast.error(result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber }) : result.error);
+      toast.error(
+        result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber })
+          : result.statusChanged ? t("tasks.statusChanged") : result.error
+      );
     }
     return result.success;
   };

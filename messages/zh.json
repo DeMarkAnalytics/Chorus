@@ -949,6 +949,7 @@
     "markAsVerified": "标记为已验证",
     "taskCompleted": "任务已完成",
     "reopen": "重新打开",
+    "statusChanged": "此任务的状态已更改。请确认后重试。",
     "noActionsAvailable": "无可用操作",
     "onlySelectedAgentCanWork": "仅选定的智能体可以处理此任务",
     "selectAgent": "选择智能体",

@@ -949,6 +949,7 @@
     "markAsVerified": "Mark as Verified",
     "taskCompleted": "Task completed",
     "reopen": "Reopen",
+    "statusChanged": "This task's status has changed. Check it and try again.",
     "noActionsAvailable": "No actions available",
     "onlySelectedAgentCanWork": "Only the selected agent can work on this task",
     "selectAgent": "Select an agent",

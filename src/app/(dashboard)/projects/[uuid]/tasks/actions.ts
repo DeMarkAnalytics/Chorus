@@ -39,7 +39,7 @@ export async function moveTaskToColumnAction(
     }
 
     if (expectedStatus !== undefined && task.status !== expectedStatus) {
-      return { success: false, error: "This task has changed. Check its status and try again." };
+      return { success: false, error: "Task status changed", statusChanged: true };
     }
 
     // Get the new status from the column
