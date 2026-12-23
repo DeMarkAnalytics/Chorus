@@ -175,6 +175,13 @@
       "editTitle": "Edit schedule",
       "createTitle": "Create schedule",
       "description": "Set when Chorus creates and assigns a task from this template.",
+      "tabs": {
+        "label": "Schedule form sections",
+        "overview": "Overview",
+        "calendar": "Calendar",
+        "cron": "Cron schedule",
+        "needsAttention": "needs attention"
+      },
       "name": "Schedule name",
       "project": "Project",
       "chooseProject": "Select a project",
@@ -187,10 +194,14 @@
       "cron": "Cron expression",
       "cronExample": "0 6,15 * * *",
       "when": "When it runs",
-      "advanced": "Edit as cron",
       "notRepresentable": "The builder can't show this expression, so edit it as cron text.",
-      "builderNeedsValidCron": "Enter a valid cron expression to switch back to the builder.",
+      "builderPaused": "Enter a valid cron expression to use the builder again.",
       "customSummary": "Custom schedule",
+      "summaryProblem": {
+        "cron": "The schedule is missing or not valid.",
+        "timezone": "The time zone is missing or not valid.",
+        "refused": "The server refused this schedule."
+      },
       "timezone": "Time zone",
       "timezoneExample": "America/Phoenix",
       "nextRuns": "Next 5 runs",

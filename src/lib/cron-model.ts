@@ -279,3 +279,13 @@ function serializeField(field: CronField): string {
 export function serializeCronModel(model: CronModel): string {
   return CRON_FIELD_ORDER.map((name) => serializeField(model[name])).join(" ");
 }
+
+function runValues(model: CronModel): string | null {
+  const result = parseCronFields(serializeCronModel(model));
+  return result.ok ? CRON_FIELD_ORDER.map((name) => result.parsed.fields[name].values.join()).join(" ") : null;
+}
+
+/** Whether two models run at the same times, however each is written: every 30 minutes equals :00 and :30. */
+export function sameRunTimes(a: CronModel, b: CronModel): boolean {
+  return runValues(a) === runValues(b);
+}

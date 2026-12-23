@@ -6,6 +6,7 @@ import {
   cronError,
   parseCronFields,
   parseCronModel,
+  sameRunTimes,
   serializeCronModel,
   type CronField,
   type CronModel,
@@ -90,6 +91,35 @@ describe('parseCronModel / serializeCronModel', () => {
       dayOfWeek: { kind: 'any' },
     };
     expect(() => serializeCronModel(model)).toThrow(/at least one value/);
+  });
+});
+
+describe('sameRunTimes', () => {
+  const model = (cron: string) => {
+    const parsed = parseCronModel(cron);
+    if (!parsed.ok || !parsed.representable) throw new Error(cron);
+    return parsed.model;
+  };
+
+  it.each([
+    ['0 9 * * MON-FRI', '0 9 * * 1,2,3,4,5'],
+    ['*/30 * * * *', '0,30 * * * *'],
+    ['0 9 * * *', '0 9 * * 0-6'],
+    ['0 9 1-31 * *', '0 9 * * *'],
+  ])('treats %s and %s as the same', (a, b) => {
+    expect(sameRunTimes(model(a), model(b))).toBe(true);
+  });
+
+  it.each([
+    ['0 9 * * 1-5', '0 9 * * 1-6'],
+    ['*/30 * * * *', '*/15 * * * *'],
+    ['0 9 1 * *', '0 9 * * 1'],
+  ])('tells %s from %s', (a, b) => {
+    expect(sameRunTimes(model(a), model(b))).toBe(false);
+  });
+
+  it('reads a step of 1 as every value', () => {
+    expect(sameRunTimes({ ...model('0 9 * * *'), hour: { kind: 'every', step: 1 } }, model('0 * * * *'))).toBe(true);
   });
 });
 

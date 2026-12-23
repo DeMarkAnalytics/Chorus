@@ -57,6 +57,8 @@ export interface ScrollableDialogProps {
    * mounted callers map `(o) => { if (!o) onClose(); }`.
    */
   onOpenChange: (open: boolean) => void;
+  /** Forwarded to the dialog, e.g. to focus a field when tabs come first. */
+  onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
   /** Header slot — typically a `<ScrollableDialogTitle>` (+ optional description). */
   header: React.ReactNode;
@@ -86,6 +88,7 @@ export interface ScrollableDialogProps {
 export function ScrollableDialog({
   open,
   onOpenChange,
+  onOpenAutoFocus,
   onCloseAutoFocus,
   header,
   footer,
@@ -106,6 +109,7 @@ export function ScrollableDialog({
           className,
         )}
         overlayClassName={zIndexClassName}
+        onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
         showCloseButton={showCloseButton}
       >

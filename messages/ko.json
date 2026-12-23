@@ -175,6 +175,13 @@
       "editTitle": "일정 수정",
       "createTitle": "일정 만들기",
       "description": "이 템플릿으로 작업을 생성하고 할당할 시점을 설정합니다.",
+      "tabs": {
+        "label": "일정 양식 섹션",
+        "overview": "개요",
+        "calendar": "캘린더",
+        "cron": "Cron 일정",
+        "needsAttention": "확인 필요"
+      },
       "name": "일정 이름",
       "project": "프로젝트",
       "chooseProject": "프로젝트 선택",
@@ -187,10 +194,14 @@
       "cron": "Cron 표현식",
       "cronExample": "0 6,15 * * *",
       "when": "실행 시점",
-      "advanced": "cron으로 편집",
       "notRepresentable": "빌더로 표시할 수 없는 식이므로 cron 텍스트로 편집하세요.",
-      "builderNeedsValidCron": "빌더로 돌아가려면 올바른 cron 식을 입력하세요.",
+      "builderPaused": "올바른 cron 식을 입력하면 빌더를 다시 사용할 수 있습니다.",
       "customSummary": "사용자 지정 일정",
+      "summaryProblem": {
+        "cron": "일정이 없거나 올바르지 않습니다.",
+        "timezone": "시간대가 없거나 올바르지 않습니다.",
+        "refused": "서버가 이 일정을 거부했습니다."
+      },
       "timezone": "시간대",
       "timezoneExample": "America/Phoenix",
       "nextRuns": "다음 실행 5회",
