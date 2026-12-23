@@ -339,6 +339,7 @@ export async function verifyTaskAction(taskUuid: string) {
 
     return { success: true };
   } catch (error) {
+    if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") return { success: false, error: error.message };
     logger.error({ err: error }, "Failed to verify task");
     return { success: false, error: "Failed to verify task" };
   }
