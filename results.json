@@ -1,7 +1,7 @@
 {
   "openpencil": "0.18.0",
   "chorus": "homer-chorus-ope2e:f3b02830",
-  "at": "2026-12-23T05:50:13.321Z",
+  "at": "2026-12-23T06:19:06.498Z",
   "checks": [
     {
       "label": "designer stores its token only while it has design:admin",
@@ -18,20 +18,20 @@
     {
       "label": "design-tab start",
       "passed": true,
-      "detail": "Design tab open. 2.5 s",
-      "seconds": 3
+      "detail": "Design tab open. 2.7 s",
+      "seconds": 4
     },
     {
       "label": "save verifies an image fill, auto-sized text, a variant set, an instance, a variable and a comment",
       "passed": true,
-      "detail": "Verified saved revision 07ead7c0-da6d-4f86-9792-14dea26b7322. 2.5 s",
+      "detail": "Verified saved revision 8ce0b398-68d0-46df-9d0f-a116efc6b931. 2.4 s",
       "seconds": 7
     },
     {
       "label": "both accounts' edits reach each other live",
       "passed": true,
-      "detail": "person drew 795996:23, agent text \"Agent edit 5\"",
-      "seconds": 11
+      "detail": "person drew 521709:23, agent text \"Agent edit 5\"",
+      "seconds": 12
     },
     {
       "label": "the person's tab saves for the document",
@@ -42,110 +42,110 @@
     {
       "label": "save waits for the person's tab and verifies both accounts' edits",
       "passed": true,
-      "detail": "Verified saved revision c51eeb3c-8f16-45d3-887a-934af9cd8fdb. 58.0 s",
-      "seconds": 70
+      "detail": "Verified saved revision 4c31c926-8c67-4290-8694-918f8532fa21. 63.5 s",
+      "seconds": 76
     },
     {
       "label": "one frame linked by the agent and one through the picker",
       "passed": true,
       "detail": "",
-      "seconds": 72
+      "seconds": 83
     },
     {
       "label": "the Chorus preview follows an unsaved edit",
       "passed": true,
       "detail": "",
-      "seconds": 74
+      "seconds": 88
     },
     {
       "label": "save before submit",
       "passed": true,
-      "detail": "Verified saved revision f6959912-9d08-4e54-ad89-5904e13a7c89. 2.6 s",
-      "seconds": 78
+      "detail": "Verified saved revision fd1afc0f-bf7f-4903-acd7-c30622816c82. 8.5 s",
+      "seconds": 101
     },
     {
       "label": "the designer role can't submit",
       "passed": true,
       "detail": "",
-      "seconds": 78
+      "seconds": 101
     },
     {
       "label": "the submitted pin has the last edit",
       "passed": true,
       "detail": "#2563EB → #16A34A → #16A34A",
-      "seconds": 79
+      "seconds": 107
     },
     {
       "label": "the pin's saved time is the last save",
       "passed": true,
-      "detail": "2026-12-23T05:51:29.000Z, revision f6959912-9d08-4e54-ad89-5904e13a7c89",
-      "seconds": 79
+      "detail": "2026-12-23T06:20:42.000Z, revision fd1afc0f-bf7f-4903-acd7-c30622816c82",
+      "seconds": 107
     },
     {
       "label": "all pins succeeded",
       "passed": true,
       "detail": "",
-      "seconds": 79
+      "seconds": 107
     },
     {
       "label": "the card shows the last save",
       "passed": true,
-      "detail": "2026-12-23T05:51:29.000Z",
-      "seconds": 80
+      "detail": "2026-12-23T06:20:42.000Z",
+      "seconds": 108
     },
     {
       "label": "the build agent reads the pinned image, tokens and code",
       "passed": true,
       "detail": "25423 byte PNG, 461 byte tokens, 48011 characters of code",
-      "seconds": 84
+      "seconds": 117
     },
     {
       "label": "the designer opens a session with design:write, without the preview address",
       "passed": true,
       "detail": "",
-      "seconds": 84
+      "seconds": 117
     },
     {
       "label": "the preview route refuses agents",
       "passed": true,
       "detail": "403",
-      "seconds": 84
+      "seconds": 117
     },
     {
       "label": "an agent without design:write can't link, snapshot or open a session",
       "passed": true,
       "detail": "true,true,true,true,true,true",
-      "seconds": 84
+      "seconds": 118
     },
     {
       "label": "a pin taken before the save has the earlier design and time",
       "passed": true,
-      "detail": "canvas #EA580C, pin #16A34A, saved 2026-12-23T05:51:29.000Z",
-      "seconds": 85
+      "detail": "canvas #EA580C, pin #16A34A, saved 2026-12-23T06:20:42.000Z",
+      "seconds": 123
     },
     {
       "label": "save after the early pin finds a layer inside a component instance",
       "passed": true,
-      "detail": "Verified saved revision 39e60077-ad12-4eaa-ad2b-b0211bd3f0d8. 2.5 s",
-      "seconds": 88
+      "detail": "Verified saved revision e15f3511-691f-4086-adbd-ab5d70926bd6. 8.3 s",
+      "seconds": 131
     },
     {
       "label": "with OpenPencil stopped, submit and approve succeed and record the failure",
       "passed": true,
       "detail": "upstream: OpenPencil could not render the saved document; 2 failure activities",
-      "seconds": 90
+      "seconds": 139
     },
     {
       "label": "no agent response has a token or share secret",
       "passed": true,
-      "detail": "66 responses, ",
-      "seconds": 94
+      "detail": "92 responses, ",
+      "seconds": 148
     },
     {
       "label": "the agent's tab reconnects after the server returns",
       "passed": true,
       "detail": "Design tab open. Lease renewed for two hours.",
-      "seconds": 101
+      "seconds": 156
     }
   ]
 }
