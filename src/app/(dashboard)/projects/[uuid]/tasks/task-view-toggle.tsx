@@ -148,9 +148,8 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
     }
   }, [router, pathname, searchParams, view]);
 
-  // Board filters skip the server render that feeds the other views, so refresh
-  // it off the board. Next drops a pending refresh on history.replaceState
-  // (opening a task), so ask again on URL changes until new tasks arrive.
+  // Board filters skip the server render behind the other views. Next drops a pending
+  // refresh on history.replaceState, so ask again on URL changes until tasks arrive.
   const lastScopeKey = useRef(scopeKey);
   const boardFiltered = useRef(false);
   const staleTasks = useRef<Task[] | null>(null);

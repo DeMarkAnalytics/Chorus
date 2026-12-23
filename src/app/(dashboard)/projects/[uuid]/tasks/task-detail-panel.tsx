@@ -152,6 +152,8 @@ interface TaskDetailPanelProps {
   onClose: () => void;
   onCreated?: () => void;
   onDependencyChange?: () => void;
+  /** Called when a reopen is refused, so a host that fetched `task` itself can reload it. */
+  onReopenRefused?: () => void;
   onBack?: () => void;
   /** The `?tab=` value from the host's panel URL, when the host owns one. */
   urlTab?: string | null;
@@ -277,6 +279,7 @@ export function TaskDetailPanel({
   onClose,
   onCreated,
   onDependencyChange,
+  onReopenRefused,
   onBack,
   urlTab,
   onTabChange,
@@ -512,7 +515,9 @@ export function TaskDetailPanel({
   const handleReopen = async () => {
     if (!task) return;
     const reopened = await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid, task.status));
-    if (!reopened) router.refresh();
+    if (reopened) return;
+    router.refresh();
+    onReopenRefused?.();
   };
 
   // The edit form and its error live on Overview; showing it is not a tab preference, so it is not saved.

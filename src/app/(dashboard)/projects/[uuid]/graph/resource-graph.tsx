@@ -233,6 +233,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   // panels behave identically to elsewhere in the app.
   const [selectedTaskUuid, setSelectedTaskUuid] = useState<string | null>(null);
   const [selectedTask, setSelectedTask] = useState<TaskForPanel | null>(null);
+  const [taskReloadKey, setTaskReloadKey] = useState(0);
   const [selectedDoc, setSelectedDoc] = useState<DocumentForPanel | null>(null);
 
   // Set<ideaUuid> of currently-expanded Ideas. Empty default = every Idea
@@ -780,7 +781,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
   }, []);
 
   // Whenever selectedTaskUuid is set, fetch the task once (or refetch on
-  // UUID change). Same pattern as the host's useEffect chain — keeps
+  // UUID change or a refused reopen). Same pattern as the host's useEffect chain — keeps
   // TaskDetailPanel's `task` prop fresh without making it the fetcher.
   useEffect(() => {
     if (!selectedTaskUuid) {
@@ -804,7 +805,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
     return () => {
       cancelled = true;
     };
-  }, [selectedTaskUuid]);
+  }, [selectedTaskUuid, taskReloadKey]);
 
   // Whenever a Document node is clicked, the panel needs full content but
   // the graph aggregation only carries { uuid, type, title }. Fetch the
@@ -956,6 +957,7 @@ export function ResourceGraph({ projectUuid, currentUserUuid }: ResourceGraphPro
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           mode="overlay"
+          onReopenRefused={() => setTaskReloadKey((key) => key + 1)}
           onClose={() => {
             setSelectedTaskUuid(null);
             setSelectedTask(null);

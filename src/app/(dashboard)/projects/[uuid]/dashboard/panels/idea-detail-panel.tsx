@@ -280,6 +280,7 @@ function IdeaDetailPanelContent({
   // Child panel state — only one secondary panel at a time
   const [selectedTaskUuid, setSelectedTaskUuid] = useState<string | null>(null);
   const [selectedTask, setSelectedTask] = useState<TaskForPanel | null>(null);
+  const [taskReloadKey, setTaskReloadKey] = useState(0);
   const [selectedDoc, setSelectedDoc] = useState<{ title: string; type: string; content: string } | null>(null);
 
   const openTask = useCallback((taskUuid: string) => {
@@ -525,7 +526,7 @@ function IdeaDetailPanelContent({
 
   useEffect(() => {
     fetchSelectedTask();
-  }, [fetchSelectedTask]);
+  }, [fetchSelectedTask, taskReloadKey]);
 
   // Re-fetch selected task on SSE task events (status changes, AC updates, etc.)
   useRealtimeEntityTypeEvent("task", fetchSelectedTask);
@@ -1183,6 +1184,7 @@ function IdeaDetailPanelContent({
           projectUuid={projectUuid}
           currentUserUuid={currentUserUuid}
           mode={isWideScreen ? "sidebyside" : "overlay"}
+          onReopenRefused={() => setTaskReloadKey((key) => key + 1)}
           onClose={() => {
             setSelectedTaskUuid(null);
             setSelectedTask(null);

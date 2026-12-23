@@ -55,10 +55,11 @@ const task = {
   storyPoints: null, proposalUuid: null, ideaUuid: null, assignee: null,
 };
 const onClose = vi.fn();
+const onReopenRefused = vi.fn();
 function renderPanel(status: string) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <TaskDetailPanel task={{ ...task, status }} projectUuid="project-1" currentUserUuid="user-1" onClose={onClose} />
+      <TaskDetailPanel task={{ ...task, status }} projectUuid="project-1" currentUserUuid="user-1" onClose={onClose} onReopenRefused={onReopenRefused} />
     </NextIntlClientProvider>,
   );
 }
@@ -78,6 +79,7 @@ describe("TaskDetailPanel — Reopen", () => {
     expect(mocks.updateStatus).not.toHaveBeenCalled();
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(onReopenRefused).not.toHaveBeenCalled();
   });
 
   it("keeps typed edits when a server refresh delivers the same task", async () => {
@@ -101,6 +103,7 @@ describe("TaskDetailPanel — Reopen", () => {
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(en.tasks[reason]));
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(onReopenRefused).toHaveBeenCalledOnce();
   });
 
   it.each(["closed", "open", "assigned", "in_progress", "to_verify"])("offers no Reopen on a %s task", (status) => {
