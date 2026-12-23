@@ -11,6 +11,7 @@ import { StageAdvanceError } from "@/services/stage-advance.service";
 import { prisma } from "@/lib/prisma";
 import logger from "@/lib/logger";
 import { resolveTemporaryRuntimeCwd } from "@/services/project-agent-cwd.service";
+import { areIds, isDirectoryDraft } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 
 type TemporaryCwdInput = { agentUuid: string; validationRequestUuid: string };
@@ -69,6 +70,9 @@ export async function startDevelopmentAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, errorCode: "not_human" };
   }
+  if (!areIds(ideaUuid) || (temporary != null && !isDirectoryDraft(temporary))) {
+    return { success: false, errorCode: "unknown" };
+  }
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) {
     return { success: false, errorCode: denied.error.endsWith("not found") ? "idea_not_found" : "unauthorized" };
@@ -79,7 +83,8 @@ export async function startDevelopmentAction(
       ? await resolveTemporaryRuntimeCwd({
           companyUuid: auth.companyUuid,
           userUuid: auth.actorUuid,
-          ...temporary,
+          agentUuid: temporary.agentUuid,
+          validationRequestUuid: temporary.validationRequestUuid,
         })
       : null;
     await startDevelopment({
@@ -169,6 +174,9 @@ export async function yoloRequestedAction(
   if (auth.type !== "user" && auth.type !== "super_admin") {
     return { success: false, errorCode: "not_human" };
   }
+  if (!areIds(ideaUuid) || (temporary != null && !isDirectoryDraft(temporary))) {
+    return { success: false, errorCode: "unknown" };
+  }
   const denied = await denyUnlessEntityAccess(auth, "idea", ideaUuid, "editor");
   if (denied) {
     return { success: false, errorCode: denied.error.endsWith("not found") ? "idea_not_found" : "unauthorized" };
@@ -179,7 +187,8 @@ export async function yoloRequestedAction(
       ? await resolveTemporaryRuntimeCwd({
           companyUuid: auth.companyUuid,
           userUuid: auth.actorUuid,
-          ...temporary,
+          agentUuid: temporary.agentUuid,
+          validationRequestUuid: temporary.validationRequestUuid,
         })
       : null;
     await requestYolo({

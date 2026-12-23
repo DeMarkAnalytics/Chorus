@@ -28,7 +28,7 @@ export async function createIdeaAction(input: CreateIdeaInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  const denied = await denyUnlessProjectAccess(auth, input.projectUuid, "editor");
+  const denied = await denyUnlessProjectAccess(auth, input?.projectUuid, "editor");
   if (denied) return denied;
 
   try {
@@ -63,7 +63,7 @@ export async function updateIdeaAction(input: UpdateIdeaInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
-  const denied = await denyUnlessEntityAccess(auth, "idea", input.ideaUuid, "editor");
+  const denied = await denyUnlessEntityAccess(auth, "idea", input?.ideaUuid, "editor");
   if (denied) return denied;
 
   try {

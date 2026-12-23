@@ -1,3 +1,4 @@
+import type { ProjectAgentCwdDraftInput } from "@/services/project-agent-cwd.service";
 import type { AnswerInput } from "@/types/elaboration";
 
 // Server actions receive untyped client values; a non-string id would reach Prisma as a filter object.
@@ -9,6 +10,21 @@ export const INVALID_ARGS = { success: false, error: "Invalid arguments" } as co
 
 export function areIds(...values: unknown[]): boolean {
   return values.every((v) => typeof v === "string" && v.length > 0);
+}
+
+export function isIdList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => areIds(id));
+}
+
+/** Like areIds, but an omitted, null or empty ID is fine: callers read those as "none". */
+export function areOptionalIds(...values: unknown[]): boolean {
+  return values.every((v) => v === undefined || v === null || typeof v === "string");
+}
+
+/** The two IDs of a validated project directory choice. */
+export function isDirectoryDraft(draft: unknown): draft is ProjectAgentCwdDraftInput {
+  const { agentUuid, validationRequestUuid } = (draft ?? {}) as Record<string, unknown>;
+  return areIds(agentUuid, validationRequestUuid);
 }
 
 export function isBoundedString(value: unknown, max: number): value is string {

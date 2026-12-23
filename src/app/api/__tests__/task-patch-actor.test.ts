@@ -190,7 +190,7 @@ describe("REST task PATCH finishing a task", () => {
     expect((await response.json()).error).toEqual({
       code: "BAD_REQUEST", message: unmet.reason, details: { unresolvedCriteria: unmet.unresolvedCriteria },
     });
-    expect(mocks.gate).toHaveBeenCalledWith("task");
+    expect(mocks.gate).toHaveBeenCalledWith("company", "task");
     expect(mocks.updateTask).not.toHaveBeenCalled();
   });
 

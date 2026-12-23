@@ -15,6 +15,7 @@ import type { AcceptanceCriteriaItemInput } from "@/lib/acceptance-criteria";
 import type { InstanceCandidate } from "@/components/agent-presence/instance-picker";
 import logger from "@/lib/logger";
 import { ApiError } from "@/lib/api-handler";
+import { areIds, areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 
@@ -84,6 +85,7 @@ export async function claimTaskToAgentAction(
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(agentUuid) || !areOptionalIds(instanceUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
 
@@ -181,6 +183,7 @@ export async function reassignTaskInstanceNoWakeAction(
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(agentUuid, instanceUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
 
@@ -325,7 +328,7 @@ export async function verifyTaskAction(taskUuid: string) {
     }
 
     // Check acceptance criteria gate
-    const gate = await checkAcceptanceCriteriaGate(taskUuid);
+    const gate = await checkAcceptanceCriteriaGate(auth.companyUuid, taskUuid);
     if (!gate.allowed) {
       return { success: false, error: gate.reason || "Not all required acceptance criteria are passed" };
     }
@@ -352,6 +355,7 @@ export async function claimTaskToUserAction(taskUuid: string, userUuid: string) 
   if (!auth || auth.type !== "user") {
     return { success: false, error: "Unauthorized" };
   }
+  if (!areIds(userUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", taskUuid, "editor");
   if (denied) return denied;
 
@@ -421,6 +425,7 @@ export async function createTaskAction(input: CreateTaskInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!input || !areOptionalIds(input.ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessProjectAccess(auth, input.projectUuid, "editor");
   if (denied) return denied;
   const ideaUuid = normalizeIdeaUuid(input.ideaUuid) ?? null;
@@ -479,6 +484,7 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!input || !areOptionalIds(input.ideaUuid)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, "task", input.taskUuid, "editor");
   if (denied) return denied;
 
@@ -626,6 +632,7 @@ export async function getAgentInstancesAction(
   if (!auth || auth.type !== "user") {
     return { instances: [], resolvedTarget: null };
   }
+  if (!areIds(agentUuid)) return { instances: [], resolvedTarget: null };
   if (projectUuid && (await denyUnlessProjectAccess(auth, projectUuid, "viewer"))) {
     return { instances: [], resolvedTarget: null };
   }

@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
 import * as projectService from "@/services/project.service";
 import { isProjectVisibility, type ProjectVisibility } from "@/services/project-access.service";
+import { INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessProjectOperation } from "@/lib/project-access-action";
 
 // Error response type
@@ -61,6 +62,7 @@ export async function updateProject(
   if (!auth) {
     return { success: false, error: "Unauthorized" };
   }
+  if (!data) return INVALID_ARGS;
   const denied = await denyUnlessProjectOperation(auth, uuid, "manage_project");
   if (denied) return denied;
 

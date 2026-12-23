@@ -2,7 +2,8 @@
 import { ApiError } from "@/lib/api-handler";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ update: vi.fn(), createActivity: vi.fn(), status: "done" }));
+const mocks = vi.hoisted(() => ({ update: vi.fn(), createActivity: vi.fn(), status: "done",
+  taskUuid: "11111111-1111-4111-8111-111111111111", projectUuid: "22222222-2222-4222-8222-222222222222" }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth-server", () => ({
@@ -15,7 +16,7 @@ vi.mock("@/lib/project-access-action", () => ({
 vi.mock("@/services/activity.service", () => ({ createActivity: mocks.createActivity }));
 vi.mock("@/services/task.service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/task.service")>()),
-  getTaskByUuid: vi.fn(async () => ({ uuid: "t", projectUuid: "p", status: mocks.status })),
+  getTaskByUuid: vi.fn(async () => ({ uuid: mocks.taskUuid, projectUuid: mocks.projectUuid, status: mocks.status })),
   updateTask: mocks.update,
   checkAcceptanceCriteriaGate: vi.fn(async () => ({ allowed: true })),
 }));
@@ -33,21 +34,21 @@ describe("moving a finished task to To Do", () => {
   });
 
   it.each([["drag", undefined], ["Reopen", "done"]])("%s opens the task and leaves the activity to updateTask", async (_label, expected) => {
-    expect(await moveTaskToColumnAction("t", "todo", "p", expected)).toEqual({ success: true });
-    expect(mocks.update).toHaveBeenCalledExactlyOnceWith("t", { status: "open" }, actor, "done");
+    expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, expected)).toEqual({ success: true });
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith(mocks.taskUuid, { status: "open" }, actor, "done");
     expect(mocks.createActivity).not.toHaveBeenCalled();
   });
 
   it("names the reason when the task changed during the move", async () => {
     mocks.update.mockRejectedValue(new ApiError("CONFLICT", "refused", 409));
-    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toEqual({ success: false, error: "Failed to move task", reason: "statusChanged" });
+    expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, "done")).toEqual({ success: false, error: "Failed to move task", reason: "statusChanged" });
   });
 
   // Dragging a closed card to Done sends it to To Verify first, which is a reopen.
   it.each([["done", "todo"], ["closed", "done"]])("names the reason when a %s design task moved to %s has a closed or deleted proposal", async (status, column) => {
     mocks.status = status;
     mocks.update.mockRejectedValue(new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_STAYS_FINISHED_MESSAGE, 400));
-    expect(await moveTaskToColumnAction("t", column, "p")).toEqual({
+    expect(await moveTaskToColumnAction(mocks.taskUuid, column, mocks.projectUuid)).toEqual({
       success: false, error: DESIGN_TASK_STAYS_FINISHED_MESSAGE, reason: "designTaskStaysFinished",
     });
   });
@@ -55,12 +56,12 @@ describe("moving a finished task to To Do", () => {
   it("does not call an unapproved design task finished", async () => {
     mocks.status = "to_verify";
     mocks.update.mockRejectedValue(new ApiError("INVALID_STATUS_TRANSITION", DESIGN_TASK_UNAPPROVED_MESSAGE, 400));
-    expect(await moveTaskToColumnAction("t", "done", "p")).toEqual({ success: false, error: DESIGN_TASK_UNAPPROVED_MESSAGE });
+    expect(await moveTaskToColumnAction(mocks.taskUuid, "done", mocks.projectUuid)).toEqual({ success: false, error: DESIGN_TASK_UNAPPROVED_MESSAGE });
   });
 
   it.each(["closed", "in_progress"])("refuses a Reopen shown as done when the task is now %s", async (status) => {
     mocks.status = status;
-    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toMatchObject({ success: false, reason: "statusChanged" });
+    expect(await moveTaskToColumnAction(mocks.taskUuid, "todo", mocks.projectUuid, "done")).toMatchObject({ success: false, reason: "statusChanged" });
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });
