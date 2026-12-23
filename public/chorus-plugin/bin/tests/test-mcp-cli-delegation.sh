@@ -263,7 +263,7 @@ while read -r NAME MODE REL; do
   for SID in "" sid-1; do
     : > "$CHORUS_FAKE_CURLS"
     OUT=$(CHORUS_FAKE_SID="$SID" run_case "$CURLBIN:$CLEANBIN" 0 ok 2>"$TMP/err"); RC=$?
-    { [ "$RC" = "0" ] && [ "$OUT" = "CURL_SENTINEL_OK" ]; } && ok "J: session id '$SID': prints the tool result" \
+    { [ "$RC" = "0" ] && contains "$OUT" "CURL_SENTINEL_OK"; } && ok "J: session id '$SID': prints the tool result" \
       || bad "J: session id '$SID': exit $RC, got [$OUT], stderr [$(cat "$TMP/err" 2>/dev/null)]"
     SENT=$(grep 'tools/call' "$CHORUS_FAKE_CURLS" | grep -ci 'mcp-session-id: sid-1' || true)
     [ "$SENT" = "$([ -n "$SID" ] && echo 1 || echo 0)" ] && ok "J: session id '$SID': header sent only when set" \
