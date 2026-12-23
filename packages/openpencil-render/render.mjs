@@ -6,13 +6,17 @@ import { CLOUD_API_MAX_BODY_BYTES, sendsTokenSafely } from "@open-pencil/cloud/c
 import { tailwindJSXFormat } from "@open-pencil/core/io";
 import { exportDesignTokens } from "@open-pencil/core/io/formats/design-tokens";
 import { parseFigFile } from "@open-pencil/core/io/formats/fig";
-import { MAX_RASTER_PIXELS, renderNodesToImage, withHeadlessExport } from "@open-pencil/core/io/formats/raster";
+import { exportBounds, MAX_RASTER_PIXELS, rasterSize, renderNodesToImage, withHeadlessExport } from "@open-pencil/core/io/formats/raster";
 import { documentFontStatus, withTextInkMeasurer } from "@open-pencil/core/text";
 import { installFonts } from "./fonts.mjs";
 
 const MiB = 1024 * 1024;
 // Download verification, archive assembly, and graph parsing can hold several copies of these bytes.
 const maxStoredBytes = 384 * MiB;
+const transparentPixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=",
+  "base64",
+);
 const frameId = /^\d+:\d+$/;
 const failure = (code, message) => ({ ok: false, code, message });
 const notSaved = () => failure("never_saved", "This document has no saved version yet");
@@ -101,16 +105,23 @@ async function downloadRevision({ baseUrl, token, documentId }) {
   }
 
   let savedAt = null;
-  const bytes = await downloadCloudDocument(download, async (input, init) => {
-    // The pinned Cloud storage driver signs GETs in the URL and supplies no request headers.
-    const response = await fetch(input, { signal: init.signal, credentials: "omit", redirect: "error" });
-    if (!response.ok) {
-      await response.body?.cancel();
-      return response;
-    }
-    if (input === download.download.url) savedAt = savedTime(response.headers.get("last-modified"));
-    return limitBody(response, expectedBytes.get(input) ?? 0);
-  });
+  const objectAbort = new AbortController();
+  let bytes;
+  try {
+    bytes = await downloadCloudDocument(download, async (input, init) => {
+      // The pinned Cloud storage driver signs GETs in the URL and supplies no request headers.
+      const response = await fetch(input, { signal: init.signal, credentials: "omit", redirect: "error" });
+      if (!response.ok) {
+        await response.body?.cancel();
+        return response;
+      }
+      if (input === download.download.url) savedAt = savedTime(response.headers.get("last-modified"));
+      return limitBody(response, expectedBytes.get(input) ?? 0);
+    }, { signal: objectAbort.signal });
+  } catch (error) {
+    objectAbort.abort();
+    throw error;
+  }
   return { ok: true, bytes, revisionId: download.revisionId, savedAt };
 }
 
@@ -163,9 +174,16 @@ function pageRenderer(graph, selections) {
     }
     return pngWithinLimit(scale => withTextInkMeasurer(
       node => renderer.measureTextInk(node),
-      () => renderNodesToImage(canvasKit, renderer, graph, pageId, nodeIds, {
-        scale, format: "PNG", trimTransparent: target.scope === "page",
-      }),
+      () => {
+        const png = renderNodesToImage(canvasKit, renderer, graph, pageId, nodeIds, {
+          scale, format: "PNG", trimTransparent: target.scope === "page",
+        });
+        if (png || target.scope === "node") return png;
+        // A page can have layers and still have nothing visible to draw.
+        const bounds = exportBounds(graph, nodeIds);
+        const size = bounds && rasterSize(bounds, scale);
+        return size?.width && size.height ? null : transparentPixel;
+      },
     ));
   });
 }
@@ -179,10 +197,7 @@ async function renderOne(graph, selection, { nodeId, want }, index, outDir, toke
   const files = {};
   const warnings = [];
   if (want.includes("image")) {
-    // A blank page has no export bounds. Render a transparent pixel as its preview.
-    const png = nodeIds.length
-      ? await imageFor(selection)
-      : Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=", "base64");
+    const png = nodeIds.length ? await imageFor(selection) : transparentPixel;
     if (!png) return failure("image_unavailable", "OpenPencil image could not be rendered within the 5 MiB limit");
     files.image = `${index}.png`;
     await writeFile(join(outDir, files.image), png);

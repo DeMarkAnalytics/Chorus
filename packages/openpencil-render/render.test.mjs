@@ -16,7 +16,7 @@ const revisionId = "90b4cc19-099b-4cc9-881f-ff277f953426";
 const workspaceId = "8460f899-6a34-4319-b2ce-21fd38dbfe4b";
 const updatedAt = "2025-01-01T00:00:00Z";
 
-async function fixture(t, { saved = true, storedBytes, storageUrl } = {}) {
+async function fixture(t, { saved = true, storedBytes, storageUrl, hidden = false, failRevision = false } = {}) {
   const io = new IORegistry(BUILTIN_IO_FORMATS);
   const { graph } = await io.readDocument({
     name: "fixture.pen",
@@ -25,21 +25,43 @@ async function fixture(t, { saved = true, storedBytes, storageUrl } = {}) {
       { type: "frame", id: "second", name: "Second frame", x: 50, width: 30, height: 25, fill: "#CC5522" },
     ] })),
   });
+  if (hidden) {
+    for (const id of graph.getPages()[0].childIds) graph.updateNode(id, { visible: false });
+  }
   const { data } = await io.writeDocument("fig", graph, { renderThumbnail: false });
   const checksum = await cloudChecksum(data);
   const requests = [];
+  let markImageStarted;
+  let markImageClosed;
+  const imageStarted = new Promise(resolve => { markImageStarted = resolve; });
+  const imageClosed = new Promise(resolve => { markImageClosed = resolve; });
   const server = createServer((req, res) => {
     requests.push([req.url, req.headers.authorization]);
     const document = { id: documentId, name: "fixture", workspaceId, currentRevisionId: saved ? revisionId : null, version: 1, createdAt: updatedAt, updatedAt };
-    if (req.url === "/revision") return res.end(data);
+    if (req.url === "/image") {
+      res.on("close", markImageClosed);
+      res.writeHead(200);
+      res.flushHeaders();
+      markImageStarted();
+      return;
+    }
+    if (req.url === "/revision") {
+      if (!failRevision) return res.end(data);
+      void imageStarted.then(() => { res.statusCode = 502; res.end(); });
+      return;
+    }
     res.setHeader("content-type", "application/json");
     if (req.url === `/api/documents/${documentId}/summary`) return res.end(JSON.stringify({ document }));
     if (!saved) {
       res.statusCode = 404;
       return res.end(JSON.stringify({ error: { code: "not_found", message: "Document not found" } }));
     }
+    const images = failRevision ? [{
+      name: "image.png", checksum, byteSize: 100,
+      download: { url: baseUrl + "/image", method: "GET", headers: {}, expiresAt: updatedAt },
+    }] : [];
     return res.end(JSON.stringify({ document: {
-      document, revisionId, checksum, byteSize: storedBytes ?? data.byteLength, contentType: "application/octet-stream", images: [],
+      document, revisionId, checksum, byteSize: storedBytes ?? data.byteLength, contentType: "application/octet-stream", images,
       download: { url: storageUrl ?? baseUrl + "/revision", method: "GET", headers: {}, expiresAt: updatedAt },
     } }));
   });
@@ -47,10 +69,11 @@ async function fixture(t, { saved = true, storedBytes, storageUrl } = {}) {
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const outDir = await mkdtemp(join(tmpdir(), "openpencil-render-test-"));
   t.after(async () => {
+    server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
     await rm(outDir, { force: true, recursive: true });
   });
-  return { input: { baseUrl, token, documentId, outDir }, requests };
+  return { input: { baseUrl, token, documentId, outDir }, requests, imageClosed };
 }
 
 test("batches a saved frame and a deleted frame and leaves a missing Last-Modified unknown", async t => {
@@ -82,6 +105,17 @@ test("reports a never-saved summary after the download returns 404", async t => 
   assert.deepEqual(await render({ ...input, want: ["image"] }), {
     ok: false, code: "never_saved", message: "This document has no saved version yet",
   });
+});
+
+
+test("exports a blank first page when its layers are hidden", async t => {
+  const { input } = await fixture(t, { hidden: true });
+  const reply = await render({ ...input, want: ["image", "tokens"] });
+  assert.equal(reply.ok, true);
+  const png = await readFile(join(input.outDir, reply.files.image));
+  assert.equal(png.readUInt32BE(16), 1);
+  assert.equal(png.readUInt32BE(20), 1);
+  assert.ok(reply.files.tokens);
 });
 
 test("uses the stored file's HTTP date only when valid", () => {
@@ -135,4 +169,10 @@ test("checks the operator's storage origin restriction before downloading object
   process.env.OPENPENCIL_RENDER_STORAGE_ORIGINS = "https://trusted-storage.invalid";
   assert.equal((await render({ ...input, want: "assets" })).code, "untrusted_storage");
   assert.equal(requests.length, 1);
+});
+
+test("aborts a sibling image download when the revision object fails", { timeout: 5_000 }, async t => {
+  const { input, imageClosed } = await fixture(t, { failRevision: true });
+  await assert.rejects(render({ ...input, want: "assets" }), /HTTP 502/);
+  await imageClosed;
 });
