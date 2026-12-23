@@ -387,7 +387,7 @@ test("names a reply about another document, and a reply it cannot read, without 
   const page = await fixture(t, { apiBody: `${token} is not a document` });
   const pageError = await render({ ...page.input, want: "assets" }).catch(error => error);
   assert.match(pageError.message, new RegExp(token));
-  // JSON of another shape, with the token in it.
+  // JSON of another shape. The library's error for it does not quote the body, so this one checks the code only.
   const shape = await fixture(t, { apiBody: JSON.stringify({ document: { secret: token } }) });
   const shapeError = await render({ ...shape.input, want: "assets" }).catch(error => error);
   assert.ok(shapeError instanceof Error);
@@ -414,8 +414,8 @@ test("names a failed token export without its error text", async t => {
 
 test("names a frame that could not be stored, and still stores the others", async t => {
   const { input, ids } = await fixture(t);
-  // The folder's name puts the token in the error text. The first frame's image cannot be written, because a
-  // folder already has its name.
+  // The first frame's image cannot be written, because a folder already has its name. The folder's path holds the
+  // token, so the write error names it; the renderer drops that error, and the reply must not carry the path.
   const outDir = join(input.outDir, token);
   await mkdir(join(outDir, "0.png"), { recursive: true });
   const reply = await render({ ...input, outDir, want: ["image"], targets: [

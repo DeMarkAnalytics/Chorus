@@ -2425,7 +2425,7 @@ Without a usable credential, `chorus_design_link`, `chorus_design_create`, `chor
 
 Snapshot metadata includes `sourceRevision`, `sourceSavedAt` (ISO time or `null`) and `saveTimeLabel`. When the provider omits the save time, the label reads “Save time unknown”. `createdAt` records the snapshot capture time.
 
-Snapshot metadata also includes `imageReduced`. It is `true` when the design was over a size limit and the provider stored a smaller image of the whole design, and `false` otherwise. The same field is in the REST results (`GET /api/design/links`, `POST /api/design/links/[uuid]/snapshot` and `GET /api/design/snapshots/[uuid]`), and the design card shows a note under a reduced image. Open the design itself when you need full detail.
+Snapshot metadata also includes `imageReduced`. It is `true` when the design was over a size limit and the provider stored a smaller image of the whole design, and `false` otherwise. The same field is in the REST results (`GET /api/design/links`, `POST /api/design/links/[uuid]/snapshot` and `GET /api/design/snapshots/[uuid]`), and the design card shows a note under a reduced image. Open the design itself when you need full detail. A snapshot taken before this field existed reads `false`, even when its image was reduced.
 
 To edit the canvas, connect to the design tool's own MCP server. The provider's `agentConnection` hint contains `{ serverName, transport, url | command, auth, credential?, preconditions?, setup?, docsUrl? }` or is `null` when the provider has none. The hint is built from the workspace config and never contains a credential.
 
