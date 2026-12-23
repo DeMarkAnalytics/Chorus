@@ -67,7 +67,10 @@ export function FramePicker({ file, target, links, onClose, onLinked }: FramePic
           <DialogDescription>{t("framePickerDesc", { title: file.title || file.externalId })}</DialogDescription>
         </DialogHeader>
         {!frames && !error && <p role="status" className="text-sm text-muted-foreground">{t("loadingFrames")}</p>}
-        {frames?.length === 0 && <p className="text-sm text-muted-foreground">{t("noFrames")}</p>}
+        {frames?.length === 0 && (
+          // OpenPencil lists only the frames placed on a page or in a section, so an empty list can still hide designs.
+          <p className="text-sm text-muted-foreground">{t(file.providerId === "openpencil" ? "noFramesOpenPencil" : "noFrames")}</p>
+        )}
         {frames && frames.length > 0 && (
           <div className="max-h-[45dvh] divide-y divide-border overflow-y-auto rounded-lg border border-border bg-card">
             {frames.map(({ externalId: id, title }) => {

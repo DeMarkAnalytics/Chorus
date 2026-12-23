@@ -242,6 +242,30 @@ describe("OpenPencil renderer process", () => {
     }
   }, 15_000);
 
+  it.each([
+    ["over the pixel limit", ["image_reduced_pixel_limit"], true],
+    ["over the byte limit", ["font_substitutions", "image_reduced_byte_limit"], true],
+    ["at full size with another warning", ["font_substitutions", "code_too_large"], false],
+    ["at full size with no warnings", undefined, false],
+  ])("marks the image of a snapshot stored %s", async (_, warnings, reduced) => {
+    await renderer(`
+      await writeFile(join(input.outDir, "0.png"), "image bytes");
+      stdout.write(JSON.stringify({ ok: true, revisionId: input.documentId, savedAt: null, files: { image: "0.png" }, warnings: ${JSON.stringify(warnings)} }));
+    `);
+    const artifacts = await renderSnapshot(doc, selection, new AbortController().signal);
+    expect(artifacts.image).toEqual({ mime: "image/png", bytes: Buffer.from("image bytes"), ...(reduced && { reduced: true }) });
+  });
+
+  it("marks nothing as reduced when the snapshot has no image", async () => {
+    await renderer(`
+      await writeFile(join(input.outDir, "tokens.json"), "{}");
+      stdout.write(JSON.stringify({ ok: true, revisionId: input.documentId, savedAt: null, files: { tokens: "tokens.json" }, warnings: ["image_reduced_pixel_limit"] }));
+    `);
+    expect(await renderSnapshot(doc, selection, new AbortController().signal)).toEqual({
+      source: { revision: doc.documentId, savedAt: null }, tokens: {},
+    });
+  });
+
   it("returns the same revision for a batch and preserves individual frame errors", async () => {
     await renderer(`
       await writeFile(join(input.outDir, "tokens.json"), '{"applied.tokens.json":{"a":1}}');
@@ -266,7 +290,7 @@ describe("OpenPencil renderer process", () => {
       {
         ok: true, artifacts: {
           source: { revision: doc.documentId, savedAt: null },
-          image: { mime: "image/png", bytes: Buffer.from("image bytes") },
+          image: { mime: "image/png", bytes: Buffer.from("image bytes"), reduced: true },
           tokens: { "applied.tokens.json": { a: 1 } },
         },
       },

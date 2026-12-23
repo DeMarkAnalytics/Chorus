@@ -116,7 +116,7 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
     description:
       "List design links on a proposal, a document or a whole project (give exactly one). Each link carries snapshot metadata " +
       "(latestSnapshot and pinnedSnapshot). Both submission and approval pin snapshots. Check pinnedSnapshot.trigger === 'proposal_approve' before using the latest successful pin as approved. Use the imageUrl REST path to fetch " +
-      "the image; bytes are never inline.",
+      "the image; bytes are never inline. imageReduced: true means the stored image is smaller than the design, so open the design for full detail.",
     inputSchema: z.object({
       proposalUuid: z.string().uuid().optional().describe("Proposal UUID"),
       documentUuid: z.string().uuid().optional().describe("Document UUID"),
@@ -173,7 +173,8 @@ export function registerDesignTools(server: McpServer, auth: AgentAuthContext): 
 
   registerPermissionedTool(server, auth, DESIGN_PERMISSIONS.write, "chorus_design_snapshot", {
     description:
-      "Take a new unpinned snapshot of a linked design with this agent's own credential. Returns the source revision, save time when known, and an imageUrl REST path, never bytes.",
+      "Take a new unpinned snapshot of a linked design with this agent's own credential. Returns the source revision, save time when known, and an imageUrl REST path, never bytes. " +
+      "imageReduced: true means the design was over a size limit and the stored image is smaller than the design.",
     inputSchema: z.object({ linkUuid: linkUuidSchema }),
   }, async ({ linkUuid }) => present(await refreshLink(auth, linkUuid, REQUIRE_CREDENTIAL)));
 

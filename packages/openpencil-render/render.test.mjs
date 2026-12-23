@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { tmpdir } from "node:os";
@@ -28,6 +28,7 @@ const greenImage = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAA
 
 async function fixture(t, {
   saved = true, storedBytes, storageUrl, hidden = false, failRevision = false, children = twoFrames, prepare, lastModified, apiStatus, corrupt = false,
+  answeredId = documentId, apiBody,
 } = {}) {
   const io = new IORegistry(BUILTIN_IO_FORMATS);
   const { graph } = await io.readDocument({
@@ -54,7 +55,7 @@ async function fixture(t, {
   const imageClosed = new Promise(resolve => { markImageClosed = resolve; });
   const server = createServer((req, res) => {
     requests.push([req.url, req.headers.authorization]);
-    const document = { id: documentId, name: "fixture", workspaceId, currentRevisionId: saved ? revisionId : null, version: 1, createdAt: updatedAt, updatedAt };
+    const document = { id: answeredId, name: "fixture", workspaceId, currentRevisionId: saved ? revisionId : null, version: 1, createdAt: updatedAt, updatedAt };
     if (req.url === "/image") {
       res.on("close", markImageClosed);
       res.writeHead(200);
@@ -75,6 +76,7 @@ async function fixture(t, {
       res.statusCode = apiStatus;
       return res.end(JSON.stringify({ error: { code: "internal", message: `refused ${req.headers.authorization}` } }));
     }
+    if (apiBody !== undefined) return res.end(apiBody);
     if (req.url === `/api/documents/${documentId}/summary`) return res.end(JSON.stringify({ document }));
     if (!saved) {
       res.statusCode = 404;
@@ -100,8 +102,10 @@ async function fixture(t, {
     await new Promise(resolve => server.close(resolve));
     await rm(outDir, { force: true, recursive: true });
   });
-  return { input: { baseUrl, token, documentId, outDir }, requests, imageClosed, ids };
+  return { input: { baseUrl, token, documentId, outDir }, requests, imageClosed, ids, sceneGraph: Object.getPrototypeOf(saved_) };
 }
+
+const stepFailed = code => ({ ok: false, code, message: "OpenPencil could not render the saved document" });
 
 // A stored PNG, decoded once: its size, and any pixel as [red, green, blue, alpha].
 async function readImage(input, reply) {
@@ -369,6 +373,62 @@ test("names why the OpenPencil server could not be read, without the token", asy
   const elsewhere = failureOf(Object.assign(new Error(token), { code: "ENOSPC" }));
   assert.equal(elsewhere.code, "unknown");
   assert.doesNotMatch(JSON.stringify([refused, unreachable, corrupt, elsewhere]), new RegExp(token));
+});
+
+test("names a reply about another document, and a reply it cannot read, without the token", async t => {
+  // The server answers with a document other than the one asked for, as a misrouted request would.
+  const other = await fixture(t, { answeredId: "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a" });
+  const wrongDocument = await render({ ...other.input, want: ["image", "tokens"] });
+  assert.deepEqual(wrongDocument, stepFailed("wrong_document"));
+  // Nothing is downloaded from storage for a document that was not asked for.
+  assert.deepEqual(other.requests.map(([url]) => url), [`/api/documents/${documentId}`]);
+
+  // A 200 reply that is not JSON, as a proxy's own page is. The error quotes the start of the body.
+  const page = await fixture(t, { apiBody: `${token} is not a document` });
+  const pageError = await render({ ...page.input, want: "assets" }).catch(error => error);
+  assert.match(pageError.message, new RegExp(token));
+  // JSON of another shape. The library's error for it does not quote the body, so this one checks the code only.
+  const shape = await fixture(t, { apiBody: JSON.stringify({ document: { secret: token } }) });
+  const shapeError = await render({ ...shape.input, want: "assets" }).catch(error => error);
+  assert.ok(shapeError instanceof Error);
+  const replies = [failureOf(pageError), failureOf(shapeError)];
+  assert.deepEqual(replies, [stepFailed("download"), stepFailed("download")]);
+  assert.doesNotMatch(JSON.stringify([wrongDocument, ...replies]), new RegExp(token));
+});
+
+test("names a failed token export without its error text", async t => {
+  const { input, sceneGraph } = await fixture(t);
+  // No saved document was found that makes the pinned library's export throw, so the library's read of the
+  // variable collections is made to fail here, with the token in the error.
+  const collections = t.mock.method(sceneGraph, "getLiveCollections", () => { throw new Error(`cannot read ${token}`); });
+  const error = await render({ ...input, want: ["image", "tokens"] }).catch(value => value);
+  assert.equal(collections.mock.callCount(), 1);
+  assert.match(error.message, new RegExp(token));
+  const reply = failureOf(error);
+  assert.deepEqual(reply, stepFailed("tokens_failed"));
+  assert.doesNotMatch(JSON.stringify(reply), new RegExp(token));
+  // A snapshot that asks for no tokens never runs the export.
+  assert.equal((await render({ ...input, want: ["image"] })).ok, true);
+  assert.equal(collections.mock.callCount(), 1);
+});
+
+test("names a frame that could not be stored, and still stores the others", async t => {
+  const { input, ids } = await fixture(t);
+  // The first frame's image cannot be written, because a folder already has its name. The folder's path holds the
+  // token, so the write error names it; the renderer drops that error, and the reply must not carry the path.
+  const outDir = join(input.outDir, token);
+  await mkdir(join(outDir, "0.png"), { recursive: true });
+  const reply = await render({ ...input, outDir, want: ["image"], targets: [
+    { nodeId: ids["First frame"], want: ["image"] }, { nodeId: ids["Second frame"], want: ["image"] },
+  ] });
+  assert.equal(reply.ok, true);
+  assert.deepEqual(reply.results[0], stepFailed("render_failed"));
+  assert.deepEqual(reply.results[1], { ok: true, files: { image: "1.png" }, warnings: [] });
+  assert.deepEqual((await readImage({ outDir }, reply.results[1])).size, [60, 50]);
+  // A snapshot of one design returns the failure itself.
+  const single = await render({ ...input, outDir, nodeId: ids["First frame"], want: ["image"] });
+  assert.deepEqual(single, stepFailed("render_failed"));
+  assert.doesNotMatch(JSON.stringify([reply, single]), new RegExp(token));
 });
 
 test("reports a redirect as its own failure and does not follow it", async t => {

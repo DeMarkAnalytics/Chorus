@@ -134,7 +134,15 @@ const designIdeaOrder = ["Mark the idea.", "Wait for a direction.", "Create the 
 const designProposalOrder = ["Reuse the draft proposal", "Wait for the designer.", "Check the design against the brief.", "Put the design table in the tech design", "Add the copy task.", "Validate and submit"] as const;
 const designDevelopOrder = ["Read the brief", "Create the draft file on the proposal", "Save, link and capture.", "Report", "Self-check and submit"] as const;
 
+// The frame list can leave out nested frames and components, so each skill says they are linked by address.
+const nestedFrameRules = [
+  /may (?:list|show) only (?:a file's )?top-level frames/,
+  /a nested frame or a component can still be linked by its address/i,
+  /pass <file externalId\/<layer id \(for example [0-9a-f-]{36}\/12:34\), or the file link's url followed by #node=<layer id, as urlOrId/,
+] as const;
+
 const designProposalRules = [
+  ...nestedFrameRules,
   // The default page holds 20 proposals; a draft past it would be missed and a second one created.
   /status: "draft", pageSize: 100 \}\), reading every page until you have seen total proposals/,
   /If a draft exists for this idea, reuse it and skip this create/,
@@ -160,6 +168,7 @@ const designDevelopRules = [
   /Never draw unapproved work in the official design/,
   /chorus_design_list_assets/,
   /chorus_design_link/,
+  ...nestedFrameRules,
   /chorus_design_snapshot/,
   /\| Screen \| State \| Frame \|/,
   /verified only after the proposal is approved/,

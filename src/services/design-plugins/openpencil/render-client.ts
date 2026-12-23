@@ -62,6 +62,8 @@ const warningMessages = {
   image_reduced_pixel_limit: "OpenPencil design exceeded the 8192 × 8192 pixel render limit, so its image was stored at a reduced size",
   image_reduced_byte_limit: "OpenPencil image exceeded 5 MiB at full size and was stored at a reduced size",
 } as const;
+// These are logged like the others, and also recorded on the snapshot for the people who look at the image.
+const reducedWarnings: ReadonlySet<keyof typeof warningMessages> = new Set(["image_reduced_pixel_limit", "image_reduced_byte_limit"] as const);
 const snapshotSchema = z.object({
   ok: z.literal(true),
   files: fileSchema,
@@ -283,7 +285,10 @@ async function readSnapshot(
   const artifacts: SnapshotArtifacts = {
     source: { revision: source.revisionId, savedAt: source.savedAt === null ? null : new Date(source.savedAt) },
   };
-  if (files.image) artifacts.image = { mime: "image/png", bytes: await readArtifact(dir, files.image, 5 * MiB) };
+  if (files.image) {
+    artifacts.image = { mime: "image/png", bytes: await readArtifact(dir, files.image, 5 * MiB) };
+    if (warnings?.some(warning => reducedWarnings.has(warning))) artifacts.image.reduced = true;
+  }
   if (files.tokens) artifacts.tokens = await loadTokens();
   if (files.code) artifacts.code = { lang: "jsx", text: (await readArtifact(dir, files.code, MiB)).toString("utf8") };
   for (const warning of new Set(warnings)) log.info(warningMessages[warning]);

@@ -3146,10 +3146,12 @@
     "framePickerDesc": "Choose frames from {title}. Each frame gets its own link.",
     "loadingFrames": "Loading frames…",
     "noFrames": "This file has no frames.",
+    "noFramesOpenPencil": "No frames sit directly on a page or in a section of this file. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34.",
     "alreadyLinked": "Linked",
     "linkSelected": "Link selected",
     "designSaved": "Design saved {time}",
     "saveTimeUnknown": "Save time unknown",
+    "imageReduced": "Image reduced to fit the size limit. Fine detail may be hard to read.",
     "embedReasons": {
       "not_saved": "Open it in the editor and save once to see a preview.",
       "pending": "Preparing live preview…",

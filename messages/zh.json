@@ -3146,10 +3146,12 @@
     "framePickerDesc": "从「{title}」中选择画框。每个画框都会单独关联。",
     "loadingFrames": "正在加载画框…",
     "noFrames": "此文件中没有画框。",
+    "noFramesOpenPencil": "此文件中没有直接位于页面或分区中的画框。要关联嵌套画框或组件，请选择“关联设计稿”，粘贴文件地址，并在后面加上 #node= 和图层 ID，例如 #node=12:34。",
     "alreadyLinked": "已关联",
     "linkSelected": "关联所选画框",
     "designSaved": "设计保存于 {time}",
     "saveTimeUnknown": "保存时间未知",
+    "imageReduced": "图片已缩小以符合大小限制，细节可能不易辨认。",
     "embedReasons": {
       "not_saved": "请在编辑器中打开设计并保存一次，即可查看预览。",
       "pending": "正在准备实时预览…",

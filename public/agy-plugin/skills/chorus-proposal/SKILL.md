@@ -252,6 +252,7 @@ chorus_design_list_links({ proposalUuid: "<proposal-uuid>" })   # check pinnedSn
 
 - Provider credentials are per caller. Use the temporary admin grant described below with `PUT /api/design/credentials/[providerId]`. Never send tokens through MCP or chat.
 - **Chorus only records links and snapshots. Edit the canvas through the design tool's own MCP.** Read `agentConnection` from `chorus_design_list_providers` or `chorus_design_open_session` (`null` means the provider offers none): `serverName`, `transport`, `url` or `command`, `auth`, and `preconditions` (for example "the file must be open in a signed-in editor"). Connect with its `setup` line for your client (for example `claude mcp add --transport http <serverName> <url> ...`), authenticate as `auth` says, then use that server's tools.
+- `chorus_design_list_assets` may list only a file's top-level frames. A nested frame or a component can still be linked by its address: pass that address to `chorus_design_link` as `urlOrId`. The steps for your design tool below give its form.
 - Submission and approval both pin snapshots. In `chorus_design_list_links`, `pinnedSnapshot` is the latest successful pin. Treat it as an approval capture only when `pinnedSnapshot.trigger === "proposal_approve"`. If the pin is missing or shows `proposal_submit`, check whether approval capture is pending or failed before building. Fetch `imageUrl` and check `sourceSavedAt` for the design save time. A null value means “Save time unknown”.
 
 #### Live editing in OpenPencil Cloud
@@ -269,59 +270,10 @@ For a private CA, set `NODE_EXTRA_CA_CERTS` to the CA file before starting a Nod
 3. **Open the agent's tab** with `chorus design-tab start --url "$URL" --email "$EMAIL" --password-file "$FILE"`. Use the same account and an owner-only password file (mode 0600). Use `--chrome PATH` if Chrome is outside `PATH`. The tab survives the turn. Both `start` and `chorus design-tab status --url "$URL"` renew it for two hours.
 4. **Edit** through OpenPencil MCP. Check every tool result for `isError: true` even on HTTP 200. Agree on frames with the requester.
 5. **Save before submitting.** Run `chorus design-tab save --url "$URL" --expect "$NODE_ID"` (omit `--expect` if no specific layer is required). Wait for verification against the downloaded revision. If it fails, resolve the mismatch and save again before continuing. Autosave can lag by a minute.
-6. **Link the agreed frames.** Call `chorus_design_list_assets` on the file link. Pass each chosen `externalId` as `urlOrId` to `chorus_design_link` with `providerId: "openpencil"` and `proposalUuid`.
+6. **Link the agreed frames.** Call `chorus_design_list_assets` on the file link. Pass each chosen `externalId` as `urlOrId` to `chorus_design_link` with `providerId: "openpencil"` and `proposalUuid`. The list has only the frames placed on a page or in a section. A nested frame or a component can still be linked by its address: pass `<file externalId>/<layer id>` (for example `2167d4a9-8093-4aab-b696-826615b11432/12:34`), or the file link's `url` followed by `#node=<layer id>`, as `urlOrId`. A component set is linked the same way.
 7. **Snapshot each frame** with `chorus_design_snapshot({ linkUuid })` using the frame link UUID. Agents also need `document:write`. Check `sourceSavedAt` against the last edit and inspect the image. A null time means unknown. If stale, save and snapshot again.
 8. **Submit the proposal** through the normal validation and review flow. A `designer_agent` cannot submit. Hand the verified frames and proposal UUID to a person or agent with `proposal:write`. A `pm_agent` can submit but lacks `design:write` by default.
 9. **After submission**, close the agent's tab with `chorus design-tab stop --url "$URL"`.
-
-### Step 5: Validate and Submit
-
-Before submitting, validate to preview issues:
-
-```
-chorus_pm_validate_proposal({ proposalUuid: "<proposal-uuid>" })
-```
-
-Returns `{ valid, issues }` with error, warning, and info levels. Fix errors before submitting.
-
-Dependency errors block submission. Repair drafts while the proposal is in `draft`; if it is pending, use the normal authorized `chorus_pm_reject_proposal` revision flow first.
-
-- `E-DEP-UNKNOWN`: replace unknown or foreign dependencies with task-draft UUIDs returned by `chorus_pm_add_task_draft` in this same proposal (confirm with `chorus_get_proposal`, `section: "tasks"`), or remove invalid edges. Do not use materialized Task UUIDs.
-- `E-DEP-SELF`: remove the current draft's own UUID from its `dependsOnDraftUuids`.
-- `E-DEP-CYCLE`: inspect the reported cycle path and remove or redirect edges to match the real execution order; reordering the displayed task list does not break a cycle.
-
-Replace the affected dependency list with `chorus_pm_update_task_draft`, retaining valid edges (use `[]` if none remain). This update deliberately omits `kind`, preserving its existing value:
-
-```
-chorus_pm_update_task_draft({
-  proposalUuid: "<proposal-uuid>",
-  draftUuid: "<affected-draft-uuid>",
-  dependsOnDraftUuids: ["<valid-same-proposal-draft-uuid>"]
-})
-chorus_pm_validate_proposal({ proposalUuid: "<proposal-uuid>" })
-```
-
-Revalidate after repairs and resolve all errors before `chorus_pm_submit_proposal`.
-
-Kind checks are advisory: `I-KIND` means no draft declares a kind, so classification-based implementation coverage cannot be checked; `W-IMPL` means at least one kind is declared but none is `implementation`. Neither advisory blocks submission. Inspect the actual requested scope, existing repository work, task descriptions and AC rather than trusting labels alone. Add or correct real implementation coverage when required by that scope. A justified docs-only or verification-only proposal is valid: record why no new implementation is needed in its description or review context; never fabricate implementation tasks or relabel unrelated work merely to silence an advisory.
-
-When validation passes:
-
-```
-chorus_pm_submit_proposal({ proposalUuid: "<proposal-uuid>" })
-```
-
-This changes the status from `draft` to `pending`. An Admin will review it (see `/chorus-review`).
-
-Add a comment explaining your reasoning:
-
-```
-chorus_add_comment({
-  targetType: "proposal",
-  targetUuid: "<proposal-uuid>",
-  content: "This proposal covers... Key decisions: ..."
-})
-```
 
 
 <!-- agy-continued -->

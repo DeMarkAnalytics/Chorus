@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../../messages/en.json";
+import ja from "../../../messages/ja.json";
+import ko from "../../../messages/ko.json";
 import zh from "../../../messages/zh.json";
 
 const { authFetch, toast } = vi.hoisted(() => ({ authFetch: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }));
@@ -18,7 +20,7 @@ const unlinked = { linked: false, scope: null, expiresAt: null, updatedAt: null 
 
 const snap = (over: Record<string, unknown> = {}) => ({
   uuid: "s1", linkUuid: "l1", trigger: "manual", pinned: false, createdAt: "2026-12-21T00:00:00Z", createdByUuid: "u",
-  error: null, imageMime: "image/png", imageUrl: "/api/design/snapshots/s1/image", ...over,
+  error: null, imageMime: "image/png", imageUrl: "/api/design/snapshots/s1/image", imageReduced: false, ...over,
 });
 const link = (over: Record<string, unknown> = {}) => ({
   uuid: "l1", projectUuid: "proj", proposalUuid: PROPOSAL, documentUuid: null, providerId: "fake", externalId: "fake-file-1", kind: "file",
@@ -59,7 +61,7 @@ function setup(world: World) {
   return userEvent.setup();
 }
 
-const messages = { en, zh };
+const messages = { en, zh, ja, ko };
 function mount(props: { canWrite: boolean } = { canWrite: true }, locale: keyof typeof messages = "en") {
   return render(
     <NextIntlClientProvider locale={locale} messages={messages[locale]}>
@@ -352,6 +354,18 @@ describe("DesignsPanel", () => {
       await user.click(await screen.findByRole("button", { name: "Add frames" }));
       expect(await screen.findByText("This file has no frames.")).toBeInTheDocument();
     });
+
+    it.each([
+      ["en", "Add frames", /No frames sit directly on a page or in a section of this file\. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34\./],
+      ["zh", "添加画框", /没有直接位于页面或分区中的画框。要关联嵌套画框或组件.*#node=12:34/],
+      ["ja", "フレームを追加", /ページまたはセクションに直接置かれたフレームがありません。ネストされたフレームやコンポーネントをリンクするには.*#node=12:34/],
+      ["ko", "프레임 추가", /페이지나 섹션에 직접 놓인 프레임이 없습니다\. 중첩된 프레임이나 컴포넌트를 연결하려면.*#node=12:34/],
+    ] as const)("tells an OpenPencil user in %s how to link a nested frame or a component when the list is empty", async (locale, button, text) => {
+      const user = setup({ links: [link({ providerId: "openpencil" })], providers: [provider({ id: "openpencil" })] });
+      mount({ canWrite: true }, locale);
+      await user.click(await screen.findByRole("button", { name: button }));
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    });
   });
 
   describe("preview grants", () => {
@@ -408,6 +422,64 @@ describe("DesignsPanel", () => {
     setup({ links: [link({ pinnedSnapshot: snapshot, latestSnapshot: snapshot })], providers: [provider()] });
     mount();
     expect(await screen.findAllByText(/Design saved/)).toHaveLength(1);
+  });
+
+  describe("reduced image", () => {
+    const note = "Image reduced to fit the size limit. Fine detail may be hard to read.";
+
+    it("says under the image that it was reduced, to writers and readers", async () => {
+      setup({ links: [link({ latestSnapshot: snap({ imageReduced: true }) })], providers: [provider()] });
+      const view = mount();
+      expect(await screen.findByTestId("image-reduced-note")).toHaveTextContent(note);
+      expect(screen.getByRole("img", { name: /Latest snapshot/ })).toBeInTheDocument();
+      view.unmount();
+      mount({ canWrite: false });
+      expect(await screen.findByText(note)).toBeInTheDocument();
+    });
+
+    it("says nothing for an image stored at full size", async () => {
+      setup({ links: [link()], providers: [provider()] });
+      mount();
+      expect(await screen.findByRole("img", { name: /Latest snapshot/ })).toBeInTheDocument();
+      expect(screen.queryByTestId("image-reduced-note")).not.toBeInTheDocument();
+    });
+
+    it("follows the image on screen: the pinned one when the latest snapshot failed", async () => {
+      const failed = snap({ uuid: "s3", imageMime: null, imageUrl: null, error: "timeout: Design provider timed out" });
+      const pinned = (imageReduced: boolean) => snap({ uuid: "s2", pinned: true, trigger: "proposal_approve", imageUrl: "/api/design/snapshots/s2/image", imageReduced });
+      setup({ links: [link({ pinnedSnapshot: pinned(true), latestSnapshot: failed })], providers: [provider()] });
+      const view = mount();
+      expect(await screen.findByText(note)).toBeInTheDocument();
+      view.unmount();
+      // A reduced pin is not on screen while a newer full-size snapshot is.
+      setup({ links: [link({ pinnedSnapshot: pinned(true), latestSnapshot: snap() })], providers: [provider()] });
+      mount();
+      expect(await screen.findByTestId("pin-badge")).toBeInTheDocument();
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+    });
+
+    it("says nothing while the live preview is shown, or when the reduced snapshot has no image on screen", async () => {
+      const reduced = snap({ imageReduced: true });
+      setup({ links: [link({ latestSnapshot: reduced })], providers: [provider()], session: () => ok({ editorUrl: "https://fake-design.example/file/fake-file-1/edit", embedUrl: "https://fake-design.example/file/fake-file-1/embed" }) });
+      const view = mount();
+      expect(await screen.findByTitle("Live preview of Checkout flow")).toBeInTheDocument();
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+      view.unmount();
+      setup({ links: [link({ latestSnapshot: snap({ imageReduced: true, imageMime: null, imageUrl: null }) })], providers: [provider()] });
+      mount();
+      expect(await screen.findByTestId("design-placeholder")).toBeInTheDocument();
+      expect(screen.queryByText(note)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["zh", "图片已缩小以符合大小限制，细节可能不易辨认。"],
+      ["ja", "サイズ上限に合わせて画像を縮小しています。細部が見づらい場合があります。"],
+      ["ko", "크기 제한에 맞춰 이미지를 축소했습니다. 세부 내용이 잘 보이지 않을 수 있습니다."],
+    ] as const)("shows the note in %s", async (locale, text) => {
+      setup({ links: [link({ latestSnapshot: snap({ imageReduced: true }) })], providers: [provider()] });
+      mount({ canWrite: true }, locale);
+      expect(await screen.findByTestId("image-reduced-note")).toHaveTextContent(text);
+    });
   });
 
   describe("pinned state", () => {

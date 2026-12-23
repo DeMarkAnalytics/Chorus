@@ -187534,7 +187534,7 @@
       "name": "NOTE Designs panel + Link design and Add frames dialogs (tasks a4931029, 1e74c3b1)",
       "width": 3000,
       "height": 0,
-      "content": "Designs panel (design-plugin proposal: task 4 a4931029, PR #83; updated for task 1e74c3b1 — Add frames, saved time, reader preview). Sidebar card on proposal detail (lg:w-80, Palette icon header, rounded-2xl) and document detail (lg:w-64, Card p-4, muted h3 'Designs').\n• OpenPencil (d25fb7aa) — A new file shows the save-once note. Returning from the editor or choosing Refresh retries the preview. Readers see the live preview after a writer opens it. With no snapshot or frame listing support, Refresh only reloads the preview and Add frames is hidden.\n• Preview (aspect-video, rounded-lg border bg-secondary): sandboxed iframe ONLY when there is an embed address; otherwise the latest snapshot <img> (pinned image if the latest failed); otherwise ImageOff placeholder 'No preview yet'. The mock content inside the preview stands in for the provider's render.\n• Who gets the live preview: a writer's session creates or extends the preview grant for a FILE link. People with only design:read get the same live preview through GET /api/design/links/{uuid}/preview once a writer has opened it, and the snapshot image until then. Frame links never get a live preview. Agents never receive the embed address.\n• Under the preview (text-xs muted): 'Design saved {time}' or 'Save time unknown' for the latest snapshot (localized date and time); a separate 'Pinned · Design saved {time}' line when a snapshot is pinned ('Pinned · Save time unknown' for an undated pin; when the latest snapshot IS the pin, only the pinned line shows); then 'Frame links show snapshots only.' on every frame card; then, on file links of a provider that can embed (the card asks for a preview only there) and gets no embed address, one reason line (role=status) chosen from embedReason — not_saved 'Open it in the editor and save once to see a preview.' · no_credential 'A token with write access is needed to start a live preview.' · pending 'Preparing live preview…' (the card retries for about a minute, then shows failed) · failed 'Live preview is unavailable. Try again later.' · unsupported 'This design tool does not support live previews.' · readers, not_opened 'A designer needs to open this file before a live preview is available.' A snapshot-only provider shows no reason line.\n• Actions (Button xs): Open in editor (outline, ExternalLink, new tab), Refresh (outline, RefreshCw → Loader2 while busy, toast 'Snapshot refreshed'), Add frames (outline, Frame icon — only on FILE links whose provider can list frames; opens the Add frames dialog), Unlink (ghost) → inline 'Confirm unlink' (destructive) + Cancel. All hidden unless canWriteDesign (project editor + design:write, or agent with DESIGN_PERMISSIONS.write). The row is flex-wrap; the pen schema has no wrap, so wrapped rows are drawn as explicit rows.\n• Pin badge: Badge outline with Pin icon, 'Pinned · manual | on submit | on approval'.\n• Errors: 'The last snapshot failed: {code: message}' text-xs text-destructive (raw string, untranslated; a failed latest snapshot has no saved line); 'Live preview unavailable: {error}' text-xs muted when the session request itself fails. Panel load failure: destructive text + Retry.\n• Token prompt (writers only): bg-secondary border rounded-lg, KeyRound icon, link 'Add your token under My design tokens.' → /settings/design-plugins; named variant inside the Link design dialog.\n• Link design dialog (Dialog sm:max-w-lg): Provider Select (enabled providers), URL/ID Input + Link (primary), and — only when capabilities.create — a border-t section 'Or create a new file' + 'Create new file' (outline). Buttons disabled until their input is non-empty.\n• Add frames dialog (Dialog sm:max-w-lg): 'Choose frames from {title}. Each frame gets its own link.' Checkbox rows, one per frame of the file, showing the frame name (its ID if untitled); frames that already have a link are checked, disabled and marked 'Linked' (small muted text, right-aligned). Footer: Cancel + Link selected (primary, disabled until a new frame is selected). While linking: rows and both buttons disabled, close X hidden, spinner before 'Link selected'. On a partial failure the finished rows become 'Linked', unfinished selections stay checked and the error shows below the list. Under the description instead of the list: 'Loading frames…' (plain muted text), 'This file has no frames.', or a red inline error ('The request failed. Try again.' / 'The design tool returned an error. Try again later.').\n• Colors: $chorus-* variables for text/primary/destructive; card/background/secondary/border hex mirror the globals.css tokens (bg-card, bg-background, bg-secondary, border-border) for each Mode. Strings from messages/*.json 'designLinks' (en/zh/ja/ko)."
+      "content": "Designs panel (design-plugin proposal: task 4 a4931029, PR #83; updated for task 1e74c3b1 — Add frames, saved time, reader preview). Sidebar card on proposal detail (lg:w-80, Palette icon header, rounded-2xl) and document detail (lg:w-64, Card p-4, muted h3 'Designs').\n• OpenPencil (d25fb7aa) — A new file shows the save-once note. Returning from the editor or choosing Refresh retries the preview. Readers see the live preview after a writer opens it. OpenPencil takes snapshots (image, tokens, code) and lists a file's top-level frames, so Refresh takes a new snapshot and Add frames shows on every OpenPencil file link. The not-saved card was drawn before that and has no Add frames.\n• Preview (aspect-video, rounded-lg border bg-secondary): sandboxed iframe ONLY when there is an embed address; otherwise the latest snapshot <img> (pinned image if the latest failed); otherwise ImageOff placeholder 'No preview yet'. The mock content inside the preview stands in for the provider's render.\n• Who gets the live preview: a writer's session creates or extends the preview grant for a FILE link. People with only design:read get the same live preview through GET /api/design/links/{uuid}/preview once a writer has opened it, and the snapshot image until then. Frame links never get a live preview. Agents never receive the embed address.\n• Under the preview (text-xs muted): 'Design saved {time}' or 'Save time unknown' for the latest snapshot (localized date and time); a separate 'Pinned · Design saved {time}' line when a snapshot is pinned ('Pinned · Save time unknown' for an undated pin; when the latest snapshot IS the pin, only the pinned line shows); then 'Frame links show snapshots only.' on every frame card; then, on file links of a provider that can embed (the card asks for a preview only there) and gets no embed address, one reason line (role=status) chosen from embedReason — not_saved 'Open it in the editor and save once to see a preview.' · no_credential 'A token with write access is needed to start a live preview.' · pending 'Preparing live preview…' (the card retries for about a minute, then shows failed) · failed 'Live preview is unavailable. Try again later.' · unsupported 'This design tool does not support live previews.' · readers, not_opened 'A designer needs to open this file before a live preview is available.' A snapshot-only provider shows no reason line.\n• Actions (Button xs): Open in editor (outline, ExternalLink, new tab), Refresh (outline, RefreshCw → Loader2 while busy, toast 'Snapshot refreshed'), Add frames (outline, Frame icon — only on FILE links whose provider can list frames; opens the Add frames dialog), Unlink (ghost) → inline 'Confirm unlink' (destructive) + Cancel. All hidden unless canWriteDesign (project editor + design:write, or agent with DESIGN_PERMISSIONS.write). The row is flex-wrap; the pen schema has no wrap, so wrapped rows are drawn as explicit rows.\n• Pin badge: Badge outline with Pin icon, 'Pinned · manual | on submit | on approval'.\n• Errors: 'The last snapshot failed: {code: message}' text-xs text-destructive (raw string, untranslated; a failed latest snapshot has no saved line); 'Live preview unavailable: {error}' text-xs muted when the session request itself fails. Panel load failure: destructive text + Retry.\n• Token prompt (writers only): bg-secondary border rounded-lg, KeyRound icon, link 'Add your token under My design tokens.' → /settings/design-plugins; named variant inside the Link design dialog.\n• Link design dialog (Dialog sm:max-w-lg): Provider Select (enabled providers), URL/ID Input + Link (primary), and — only when capabilities.create — a border-t section 'Or create a new file' + 'Create new file' (outline). Buttons disabled until their input is non-empty.\n• Add frames dialog (Dialog sm:max-w-lg): 'Choose frames from {title}. Each frame gets its own link.' Checkbox rows, one per frame of the file, showing the frame name (its ID if untitled); frames that already have a link are checked, disabled and marked 'Linked' (small muted text, right-aligned). Footer: Cancel + Link selected (primary, disabled until a new frame is selected). While linking: rows and both buttons disabled, close X hidden, spinner before 'Link selected'. On a partial failure the finished rows become 'Linked', unfinished selections stay checked and the error shows below the list. Under the description instead of the list: 'Loading frames…' (plain muted text), 'This file has no frames.', or a red inline error ('The request failed. Try again.' / 'The design tool returned an error. Try again later.').\n• Colors: $chorus-* variables for text/primary/destructive; card/background/secondary/border hex mirror the globals.css tokens (bg-card, bg-background, bg-secondary, border-border) for each Mode. Strings from messages/*.json 'designLinks' (en/zh/ja/ko).\n• Reduced image (task 9ba189dd): a design over the renderer's pixel or byte limit is stored as a smaller image of the whole design, and the snapshot carries imageReduced. When that snapshot's image is the one on screen, one line sits directly under the preview, above the saved lines (text-xs muted, no icon, no badge, no action): 'Image reduced to fit the size limit. Fine detail may be hard to read.' The line follows the image: it shows for the pinned image when the latest snapshot failed, and it is hidden while a live preview is shown, when a newer full-size snapshot is on screen, and when there is no image. Not drawn: the latest-failed case (the line under the pinned image, with the red 'The last snapshot failed' line below the saved lines), the document sidebar (the same line, wrapping at 224px), and the zh / ja / ko text.\n• Add frames on an OpenPencil file with nothing to list: OpenPencil lists only the frames placed on a page or in a section, so the muted text reads 'No frames sit directly on a page or in a section of this file. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34.' Other providers keep 'This file has no frames.' A list that has frames shows no such hint."
     },
     {
       "type": "frame",
@@ -193256,6 +193256,904 @@
                               "fontFamily": "IBM Plex Sans",
                               "fontSize": 14,
                               "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dsgnL680",
+          "name": "Row — reduced image: snapshot image + a note under it",
+          "gap": 24,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dsgnL645",
+              "name": "State — Reduced image — writer, frame link: the design was over a size limit, so the snapshot is a smaller image of the whole design. One line right under the image says so (text-xs muted), above the saved line",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 320,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dsgnL602",
+                  "name": "State caption",
+                  "content": "Reduced image — writer, frame link: the design was over a size limit, so the snapshot is a smaller image of the whole design. One line right under the image says so (text-xs muted), above the saved line",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 320,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "dsgnL644",
+                  "name": "Proposal Designs card",
+                  "layout": "vertical",
+                  "width": 320,
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 16,
+                  "clip": true,
+                  "stroke": "#E5E2DC",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dsgnL605",
+                      "name": "Card header",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "stroke": "#F5F2EC",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "strokeAlignment": "inner",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dsgnL603",
+                          "name": "icon-palette",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "palette",
+                          "library": "lucide",
+                          "fill": "$chorus-primary"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dsgnL604",
+                          "name": "Designs",
+                          "content": "Designs",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dsgnL643",
+                      "name": "Card content — DesignsPanel",
+                      "layout": "vertical",
+                      "gap": 16,
+                      "width": "fill_container",
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dsgnL639",
+                          "name": "Design link — Checkout flow — v3 · 12:34 (frame)",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dsgnL609",
+                              "name": "Link header",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "justifyContent": "space_between",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnL608",
+                                  "name": "Title block",
+                                  "layout": "vertical",
+                                  "gap": 2,
+                                  "width": "fill_container",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnL606",
+                                      "name": "Link title (truncate)",
+                                      "content": "Checkout flow — v3 · 12:34",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "500",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnL607",
+                                      "name": "Provider · kind",
+                                      "content": "OpenPencil · frame",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.4
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dsgnL625",
+                              "name": "Preview — snapshot <img>",
+                              "width": 280,
+                              "height": 158,
+                              "cornerRadius": 8,
+                              "clip": true,
+                              "fill": "#F5F2EC",
+                              "stroke": "#E5E0D8",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "layout": "vertical",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnL624",
+                                  "name": "Design content (mock)",
+                                  "layout": "vertical",
+                                  "width": "fill_container",
+                                  "height": "fill_container",
+                                  "gap": 10,
+                                  "padding": 12,
+                                  "fill": "#FFFFFF",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "dsgnL613",
+                                      "name": "Mock toolbar",
+                                      "width": "fill_container",
+                                      "gap": 4,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnL610",
+                                          "name": "dot",
+                                          "width": 8,
+                                          "height": 8,
+                                          "fill": "#D9CBB8",
+                                          "cornerRadius": 4
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnL611",
+                                          "name": "dot",
+                                          "width": 8,
+                                          "height": 8,
+                                          "fill": "#D9CBB8",
+                                          "cornerRadius": 4
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnL612",
+                                          "name": "bar",
+                                          "width": 60,
+                                          "height": 6,
+                                          "fill": "#D9CBB8",
+                                          "cornerRadius": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "dsgnL623",
+                                      "name": "Mock body",
+                                      "width": "fill_container",
+                                      "height": "fill_container",
+                                      "gap": 10,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "dsgnL617",
+                                          "name": "Mock side",
+                                          "layout": "vertical",
+                                          "width": 56,
+                                          "gap": 6,
+                                          "children": [
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnL614",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#D9CBB8",
+                                              "cornerRadius": 3
+                                            },
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnL615",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#E9E2D6",
+                                              "cornerRadius": 3
+                                            },
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnL616",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#E9E2D6",
+                                              "cornerRadius": 3
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "dsgnL622",
+                                          "name": "Mock main",
+                                          "layout": "vertical",
+                                          "width": "fill_container",
+                                          "gap": 8,
+                                          "children": [
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnL618",
+                                              "name": "hero",
+                                              "width": "fill_container",
+                                              "height": 44,
+                                              "fill": "#E9E2D6",
+                                              "cornerRadius": 4
+                                            },
+                                            {
+                                              "type": "frame",
+                                              "id": "dsgnL621",
+                                              "name": "Mock row",
+                                              "gap": 6,
+                                              "children": [
+                                                {
+                                                  "type": "rectangle",
+                                                  "id": "dsgnL619",
+                                                  "name": "chip",
+                                                  "width": 40,
+                                                  "height": 14,
+                                                  "fill": "#C67A52",
+                                                  "cornerRadius": 4
+                                                },
+                                                {
+                                                  "type": "rectangle",
+                                                  "id": "dsgnL620",
+                                                  "name": "chip",
+                                                  "width": 40,
+                                                  "height": 14,
+                                                  "fill": "#D9CBB8",
+                                                  "cornerRadius": 4
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnL626",
+                              "name": "Reduced image note",
+                              "content": "Image reduced to fit the size limit. Fine detail may be hard to read.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnL627",
+                              "name": "Saved time",
+                              "content": "Design saved Dec 22, 2026, 9:55 AM",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnL628",
+                              "name": "No live preview — reason (frame)",
+                              "content": "Frame links show snapshots only.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dsgnL638",
+                              "name": "Actions (canWrite)",
+                              "width": "fill_container",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnL631",
+                                  "name": "Button outline Open in editor",
+                                  "height": 24,
+                                  "cornerRadius": 6,
+                                  "padding": [
+                                    0,
+                                    6
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "opacity": 1,
+                                  "fill": "#FAF8F4",
+                                  "stroke": "#E5E0D8",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dsgnL629",
+                                      "name": "icon-external-link",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "external-link",
+                                      "library": "lucide",
+                                      "fill": "$chorus-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnL630",
+                                      "name": "Open in editor",
+                                      "content": "Open in editor",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnL634",
+                                  "name": "Button outline Refresh",
+                                  "height": 24,
+                                  "cornerRadius": 6,
+                                  "padding": [
+                                    0,
+                                    6
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "opacity": 1,
+                                  "fill": "#FAF8F4",
+                                  "stroke": "#E5E0D8",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dsgnL632",
+                                      "name": "icon-refresh-cw",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "refresh-cw",
+                                      "library": "lucide",
+                                      "fill": "$chorus-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnL633",
+                                      "name": "Refresh",
+                                      "content": "Refresh",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnL637",
+                                  "name": "Button ghost Unlink",
+                                  "height": 24,
+                                  "cornerRadius": 6,
+                                  "padding": [
+                                    0,
+                                    6
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "opacity": 1,
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dsgnL635",
+                                      "name": "icon-unlink",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "unlink",
+                                      "library": "lucide",
+                                      "fill": "$chorus-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnL636",
+                                      "name": "Unlink",
+                                      "content": "Unlink",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dsgnL642",
+                          "name": "Button outline Link design",
+                          "height": 32,
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            10
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "#FAF8F4",
+                          "stroke": "#E5E0D8",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "dsgnL640",
+                              "name": "icon-plus",
+                              "width": 16,
+                              "height": 16,
+                              "icon": "plus",
+                              "library": "lucide",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnL641",
+                              "name": "Link design",
+                              "content": "Link design",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dsgnL679",
+              "name": "State — Reduced image — read-only, the latest snapshot is the approval pin and nobody has opened the preview: the same line under the image, then only the pinned line. While a live preview is shown, the line is hidden",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 320,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dsgnL646",
+                  "name": "State caption",
+                  "content": "Reduced image — read-only, the latest snapshot is the approval pin and nobody has opened the preview: the same line under the image, then only the pinned line. While a live preview is shown, the line is hidden",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 320,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "dsgnL678",
+                  "name": "Proposal Designs card",
+                  "layout": "vertical",
+                  "width": 320,
+                  "fill": "#FFFFFF",
+                  "cornerRadius": 16,
+                  "clip": true,
+                  "stroke": "#E5E2DC",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dsgnL649",
+                      "name": "Card header",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "stroke": "#F5F2EC",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "strokeAlignment": "inner",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dsgnL647",
+                          "name": "icon-palette",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "palette",
+                          "library": "lucide",
+                          "fill": "$chorus-primary"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dsgnL648",
+                          "name": "Designs",
+                          "content": "Designs",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dsgnL677",
+                      "name": "Card content — DesignsPanel",
+                      "layout": "vertical",
+                      "gap": 16,
+                      "width": "fill_container",
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dsgnL676",
+                          "name": "Design link — Checkout flow — v3",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dsgnL656",
+                              "name": "Link header",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "justifyContent": "space_between",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnL652",
+                                  "name": "Title block",
+                                  "layout": "vertical",
+                                  "gap": 2,
+                                  "width": "fill_container",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnL650",
+                                      "name": "Link title (truncate)",
+                                      "content": "Checkout flow — v3",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "500",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnL651",
+                                      "name": "Provider · kind",
+                                      "content": "OpenPencil · file",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.4
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnL655",
+                                  "name": "Pin badge (on approval)",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    8
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "stroke": "#E5E0D8",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dsgnL653",
+                                      "name": "icon-pin",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "pin",
+                                      "library": "lucide",
+                                      "fill": "$chorus-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnL654",
+                                      "name": "Pinned · on approval",
+                                      "content": "Pinned · on approval",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dsgnL672",
+                              "name": "Preview — snapshot <img>",
+                              "width": 280,
+                              "height": 158,
+                              "cornerRadius": 8,
+                              "clip": true,
+                              "fill": "#F5F2EC",
+                              "stroke": "#E5E0D8",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "layout": "vertical",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnL671",
+                                  "name": "Design content (mock)",
+                                  "layout": "vertical",
+                                  "width": "fill_container",
+                                  "height": "fill_container",
+                                  "gap": 10,
+                                  "padding": 12,
+                                  "fill": "#FFFFFF",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "dsgnL660",
+                                      "name": "Mock toolbar",
+                                      "width": "fill_container",
+                                      "gap": 4,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnL657",
+                                          "name": "dot",
+                                          "width": 8,
+                                          "height": 8,
+                                          "fill": "#D9CBB8",
+                                          "cornerRadius": 4
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnL658",
+                                          "name": "dot",
+                                          "width": 8,
+                                          "height": 8,
+                                          "fill": "#D9CBB8",
+                                          "cornerRadius": 4
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnL659",
+                                          "name": "bar",
+                                          "width": 60,
+                                          "height": 6,
+                                          "fill": "#D9CBB8",
+                                          "cornerRadius": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "dsgnL670",
+                                      "name": "Mock body",
+                                      "width": "fill_container",
+                                      "height": "fill_container",
+                                      "gap": 10,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "dsgnL664",
+                                          "name": "Mock side",
+                                          "layout": "vertical",
+                                          "width": 56,
+                                          "gap": 6,
+                                          "children": [
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnL661",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#D9CBB8",
+                                              "cornerRadius": 3
+                                            },
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnL662",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#E9E2D6",
+                                              "cornerRadius": 3
+                                            },
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnL663",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#E9E2D6",
+                                              "cornerRadius": 3
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "dsgnL669",
+                                          "name": "Mock main",
+                                          "layout": "vertical",
+                                          "width": "fill_container",
+                                          "gap": 8,
+                                          "children": [
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnL665",
+                                              "name": "hero",
+                                              "width": "fill_container",
+                                              "height": 44,
+                                              "fill": "#E9E2D6",
+                                              "cornerRadius": 4
+                                            },
+                                            {
+                                              "type": "frame",
+                                              "id": "dsgnL668",
+                                              "name": "Mock row",
+                                              "gap": 6,
+                                              "children": [
+                                                {
+                                                  "type": "rectangle",
+                                                  "id": "dsgnL666",
+                                                  "name": "chip",
+                                                  "width": 40,
+                                                  "height": 14,
+                                                  "fill": "#C67A52",
+                                                  "cornerRadius": 4
+                                                },
+                                                {
+                                                  "type": "rectangle",
+                                                  "id": "dsgnL667",
+                                                  "name": "chip",
+                                                  "width": 40,
+                                                  "height": 14,
+                                                  "fill": "#D9CBB8",
+                                                  "cornerRadius": 4
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnL673",
+                              "name": "Reduced image note",
+                              "content": "Image reduced to fit the size limit. Fine detail may be hard to read.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnL674",
+                              "name": "Pinned saved time",
+                              "content": "Pinned · Design saved Dec 22, 2026, 9:14 AM",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnL675",
+                              "name": "No live preview — reason (not_opened)",
+                              "content": "A designer needs to open this file before a live preview is available.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
                             }
                           ]
                         }
@@ -200166,6 +201064,904 @@
         },
         {
           "type": "frame",
+          "id": "dsgnD680",
+          "name": "Row — reduced image: snapshot image + a note under it",
+          "gap": 24,
+          "width": "fill_container",
+          "children": [
+            {
+              "type": "frame",
+              "id": "dsgnD645",
+              "name": "State — Reduced image — writer, frame link: the design was over a size limit, so the snapshot is a smaller image of the whole design. One line right under the image says so (text-xs muted), above the saved line",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 320,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dsgnD602",
+                  "name": "State caption",
+                  "content": "Reduced image — writer, frame link: the design was over a size limit, so the snapshot is a smaller image of the whole design. One line right under the image says so (text-xs muted), above the saved line",
+                  "fill": "#B7ADA3",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 320,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "dsgnD644",
+                  "name": "Proposal Designs card",
+                  "layout": "vertical",
+                  "width": 320,
+                  "fill": "#29231F",
+                  "cornerRadius": 16,
+                  "clip": true,
+                  "stroke": "#2A2A2E",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dsgnD605",
+                      "name": "Card header",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "stroke": "#332E29",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "strokeAlignment": "inner",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dsgnD603",
+                          "name": "icon-palette",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "palette",
+                          "library": "lucide",
+                          "fill": "$chorus-primary"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dsgnD604",
+                          "name": "Designs",
+                          "content": "Designs",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dsgnD643",
+                      "name": "Card content — DesignsPanel",
+                      "layout": "vertical",
+                      "gap": 16,
+                      "width": "fill_container",
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dsgnD639",
+                          "name": "Design link — Checkout flow — v3 · 12:34 (frame)",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dsgnD609",
+                              "name": "Link header",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "justifyContent": "space_between",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnD608",
+                                  "name": "Title block",
+                                  "layout": "vertical",
+                                  "gap": 2,
+                                  "width": "fill_container",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnD606",
+                                      "name": "Link title (truncate)",
+                                      "content": "Checkout flow — v3 · 12:34",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "500",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnD607",
+                                      "name": "Provider · kind",
+                                      "content": "OpenPencil · frame",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.4
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dsgnD625",
+                              "name": "Preview — snapshot <img>",
+                              "width": 280,
+                              "height": 158,
+                              "cornerRadius": 8,
+                              "clip": true,
+                              "fill": "#332E29",
+                              "stroke": "#443D37",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "layout": "vertical",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnD624",
+                                  "name": "Design content (mock)",
+                                  "layout": "vertical",
+                                  "width": "fill_container",
+                                  "height": "fill_container",
+                                  "gap": 10,
+                                  "padding": 12,
+                                  "fill": "#2E2924",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "dsgnD613",
+                                      "name": "Mock toolbar",
+                                      "width": "fill_container",
+                                      "gap": 4,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnD610",
+                                          "name": "dot",
+                                          "width": 8,
+                                          "height": 8,
+                                          "fill": "#4A423A",
+                                          "cornerRadius": 4
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnD611",
+                                          "name": "dot",
+                                          "width": 8,
+                                          "height": 8,
+                                          "fill": "#4A423A",
+                                          "cornerRadius": 4
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnD612",
+                                          "name": "bar",
+                                          "width": 60,
+                                          "height": 6,
+                                          "fill": "#4A423A",
+                                          "cornerRadius": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "dsgnD623",
+                                      "name": "Mock body",
+                                      "width": "fill_container",
+                                      "height": "fill_container",
+                                      "gap": 10,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "dsgnD617",
+                                          "name": "Mock side",
+                                          "layout": "vertical",
+                                          "width": 56,
+                                          "gap": 6,
+                                          "children": [
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnD614",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#4A423A",
+                                              "cornerRadius": 3
+                                            },
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnD615",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#3A342E",
+                                              "cornerRadius": 3
+                                            },
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnD616",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#3A342E",
+                                              "cornerRadius": 3
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "dsgnD622",
+                                          "name": "Mock main",
+                                          "layout": "vertical",
+                                          "width": "fill_container",
+                                          "gap": 8,
+                                          "children": [
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnD618",
+                                              "name": "hero",
+                                              "width": "fill_container",
+                                              "height": 44,
+                                              "fill": "#3A342E",
+                                              "cornerRadius": 4
+                                            },
+                                            {
+                                              "type": "frame",
+                                              "id": "dsgnD621",
+                                              "name": "Mock row",
+                                              "gap": 6,
+                                              "children": [
+                                                {
+                                                  "type": "rectangle",
+                                                  "id": "dsgnD619",
+                                                  "name": "chip",
+                                                  "width": 40,
+                                                  "height": 14,
+                                                  "fill": "#BF6F40",
+                                                  "cornerRadius": 4
+                                                },
+                                                {
+                                                  "type": "rectangle",
+                                                  "id": "dsgnD620",
+                                                  "name": "chip",
+                                                  "width": 40,
+                                                  "height": 14,
+                                                  "fill": "#4A423A",
+                                                  "cornerRadius": 4
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnD626",
+                              "name": "Reduced image note",
+                              "content": "Image reduced to fit the size limit. Fine detail may be hard to read.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnD627",
+                              "name": "Saved time",
+                              "content": "Design saved Dec 22, 2026, 9:55 AM",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnD628",
+                              "name": "No live preview — reason (frame)",
+                              "content": "Frame links show snapshots only.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dsgnD638",
+                              "name": "Actions (canWrite)",
+                              "width": "fill_container",
+                              "gap": 6,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnD631",
+                                  "name": "Button outline Open in editor",
+                                  "height": 24,
+                                  "cornerRadius": 6,
+                                  "padding": [
+                                    0,
+                                    6
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "opacity": 1,
+                                  "fill": "#211E1C",
+                                  "stroke": "#443D37",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dsgnD629",
+                                      "name": "icon-external-link",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "external-link",
+                                      "library": "lucide",
+                                      "fill": "$chorus-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnD630",
+                                      "name": "Open in editor",
+                                      "content": "Open in editor",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnD634",
+                                  "name": "Button outline Refresh",
+                                  "height": 24,
+                                  "cornerRadius": 6,
+                                  "padding": [
+                                    0,
+                                    6
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "opacity": 1,
+                                  "fill": "#211E1C",
+                                  "stroke": "#443D37",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dsgnD632",
+                                      "name": "icon-refresh-cw",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "refresh-cw",
+                                      "library": "lucide",
+                                      "fill": "$chorus-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnD633",
+                                      "name": "Refresh",
+                                      "content": "Refresh",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnD637",
+                                  "name": "Button ghost Unlink",
+                                  "height": 24,
+                                  "cornerRadius": 6,
+                                  "padding": [
+                                    0,
+                                    6
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "opacity": 1,
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dsgnD635",
+                                      "name": "icon-unlink",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "unlink",
+                                      "library": "lucide",
+                                      "fill": "$chorus-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnD636",
+                                      "name": "Unlink",
+                                      "content": "Unlink",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dsgnD642",
+                          "name": "Button outline Link design",
+                          "height": 32,
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            10
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "#211E1C",
+                          "stroke": "#443D37",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "dsgnD640",
+                              "name": "icon-plus",
+                              "width": 16,
+                              "height": 16,
+                              "icon": "plus",
+                              "library": "lucide",
+                              "fill": "$chorus-foreground"
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnD641",
+                              "name": "Link design",
+                              "content": "Link design",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dsgnD679",
+              "name": "State — Reduced image — read-only, the latest snapshot is the approval pin and nobody has opened the preview: the same line under the image, then only the pinned line. While a live preview is shown, the line is hidden",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 320,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dsgnD646",
+                  "name": "State caption",
+                  "content": "Reduced image — read-only, the latest snapshot is the approval pin and nobody has opened the preview: the same line under the image, then only the pinned line. While a live preview is shown, the line is hidden",
+                  "fill": "#B7ADA3",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 320,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "dsgnD678",
+                  "name": "Proposal Designs card",
+                  "layout": "vertical",
+                  "width": 320,
+                  "fill": "#29231F",
+                  "cornerRadius": 16,
+                  "clip": true,
+                  "stroke": "#2A2A2E",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dsgnD649",
+                      "name": "Card header",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "stroke": "#332E29",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "strokeAlignment": "inner",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "dsgnD647",
+                          "name": "icon-palette",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "palette",
+                          "library": "lucide",
+                          "fill": "$chorus-primary"
+                        },
+                        {
+                          "type": "text",
+                          "id": "dsgnD648",
+                          "name": "Designs",
+                          "content": "Designs",
+                          "fill": "$chorus-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 13,
+                          "fontWeight": "600"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dsgnD677",
+                      "name": "Card content — DesignsPanel",
+                      "layout": "vertical",
+                      "gap": 16,
+                      "width": "fill_container",
+                      "padding": [
+                        16,
+                        20
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dsgnD676",
+                          "name": "Design link — Checkout flow — v3",
+                          "layout": "vertical",
+                          "gap": 8,
+                          "width": "fill_container",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "dsgnD656",
+                              "name": "Link header",
+                              "width": "fill_container",
+                              "gap": 8,
+                              "justifyContent": "space_between",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnD652",
+                                  "name": "Title block",
+                                  "layout": "vertical",
+                                  "gap": 2,
+                                  "width": "fill_container",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnD650",
+                                      "name": "Link title (truncate)",
+                                      "content": "Checkout flow — v3",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 14,
+                                      "fontWeight": "500",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnD651",
+                                      "name": "Provider · kind",
+                                      "content": "OpenPencil · file",
+                                      "fill": "$chorus-muted-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "normal",
+                                      "textGrowth": "fixed-width",
+                                      "width": "fill_container",
+                                      "lineHeight": 1.4
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnD655",
+                                  "name": "Pin badge (on approval)",
+                                  "cornerRadius": 999,
+                                  "padding": [
+                                    2,
+                                    8
+                                  ],
+                                  "gap": 4,
+                                  "alignItems": "center",
+                                  "stroke": "#443D37",
+                                  "strokeWidth": 1,
+                                  "strokeAlignment": "inner",
+                                  "children": [
+                                    {
+                                      "type": "icon",
+                                      "id": "dsgnD653",
+                                      "name": "icon-pin",
+                                      "width": 12,
+                                      "height": 12,
+                                      "icon": "pin",
+                                      "library": "lucide",
+                                      "fill": "$chorus-foreground"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "dsgnD654",
+                                      "name": "Pinned · on approval",
+                                      "content": "Pinned · on approval",
+                                      "fill": "$chorus-foreground",
+                                      "fontFamily": "IBM Plex Sans",
+                                      "fontSize": 12,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "dsgnD672",
+                              "name": "Preview — snapshot <img>",
+                              "width": 280,
+                              "height": 158,
+                              "cornerRadius": 8,
+                              "clip": true,
+                              "fill": "#332E29",
+                              "stroke": "#443D37",
+                              "strokeWidth": 1,
+                              "strokeAlignment": "inner",
+                              "layout": "vertical",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "dsgnD671",
+                                  "name": "Design content (mock)",
+                                  "layout": "vertical",
+                                  "width": "fill_container",
+                                  "height": "fill_container",
+                                  "gap": 10,
+                                  "padding": 12,
+                                  "fill": "#2E2924",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "dsgnD660",
+                                      "name": "Mock toolbar",
+                                      "width": "fill_container",
+                                      "gap": 4,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnD657",
+                                          "name": "dot",
+                                          "width": 8,
+                                          "height": 8,
+                                          "fill": "#4A423A",
+                                          "cornerRadius": 4
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnD658",
+                                          "name": "dot",
+                                          "width": 8,
+                                          "height": 8,
+                                          "fill": "#4A423A",
+                                          "cornerRadius": 4
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "dsgnD659",
+                                          "name": "bar",
+                                          "width": 60,
+                                          "height": 6,
+                                          "fill": "#4A423A",
+                                          "cornerRadius": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "dsgnD670",
+                                      "name": "Mock body",
+                                      "width": "fill_container",
+                                      "height": "fill_container",
+                                      "gap": 10,
+                                      "children": [
+                                        {
+                                          "type": "frame",
+                                          "id": "dsgnD664",
+                                          "name": "Mock side",
+                                          "layout": "vertical",
+                                          "width": 56,
+                                          "gap": 6,
+                                          "children": [
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnD661",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#4A423A",
+                                              "cornerRadius": 3
+                                            },
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnD662",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#3A342E",
+                                              "cornerRadius": 3
+                                            },
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnD663",
+                                              "name": "line",
+                                              "width": "fill_container",
+                                              "height": 6,
+                                              "fill": "#3A342E",
+                                              "cornerRadius": 3
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "frame",
+                                          "id": "dsgnD669",
+                                          "name": "Mock main",
+                                          "layout": "vertical",
+                                          "width": "fill_container",
+                                          "gap": 8,
+                                          "children": [
+                                            {
+                                              "type": "rectangle",
+                                              "id": "dsgnD665",
+                                              "name": "hero",
+                                              "width": "fill_container",
+                                              "height": 44,
+                                              "fill": "#3A342E",
+                                              "cornerRadius": 4
+                                            },
+                                            {
+                                              "type": "frame",
+                                              "id": "dsgnD668",
+                                              "name": "Mock row",
+                                              "gap": 6,
+                                              "children": [
+                                                {
+                                                  "type": "rectangle",
+                                                  "id": "dsgnD666",
+                                                  "name": "chip",
+                                                  "width": 40,
+                                                  "height": 14,
+                                                  "fill": "#BF6F40",
+                                                  "cornerRadius": 4
+                                                },
+                                                {
+                                                  "type": "rectangle",
+                                                  "id": "dsgnD667",
+                                                  "name": "chip",
+                                                  "width": 40,
+                                                  "height": 14,
+                                                  "fill": "#4A423A",
+                                                  "cornerRadius": 4
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnD673",
+                              "name": "Reduced image note",
+                              "content": "Image reduced to fit the size limit. Fine detail may be hard to read.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnD674",
+                              "name": "Pinned saved time",
+                              "content": "Pinned · Design saved Dec 22, 2026, 9:14 AM",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            },
+                            {
+                              "type": "text",
+                              "id": "dsgnD675",
+                              "name": "No live preview — reason (not_opened)",
+                              "content": "A designer needs to open this file before a live preview is available.",
+                              "fill": "$chorus-muted-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 12,
+                              "fontWeight": "normal",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "lineHeight": 1.45
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
           "id": "dsgnD375",
           "name": "Row — document detail",
           "gap": 24,
@@ -205502,6 +207298,201 @@
             },
             {
               "type": "frame",
+              "id": "dsgfL219",
+              "name": "State — No frames, OpenPencil file — the text says how to link a nested frame or a component by its address; other providers keep “This file has no frames.”",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 512,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dsgfL205",
+                  "name": "State caption",
+                  "content": "No frames, OpenPencil file — the text says how to link a nested frame or a component by its address; other providers keep “This file has no frames.”",
+                  "fill": "#6B6B6B",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 512,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "dsgfL218",
+                  "name": "DialogContent (sm:max-w-lg)",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "width": 512,
+                  "padding": 24,
+                  "fill": "#FAF8F4",
+                  "cornerRadius": 8,
+                  "stroke": "#E5E0D8",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "color": "#0000001F",
+                    "offset": {
+                      "x": 0,
+                      "y": 10
+                    },
+                    "blur": 24
+                  },
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dsgfL210",
+                      "name": "DialogHeader",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dsgfL208",
+                          "name": "Title row",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dsgfL206",
+                              "name": "DialogTitle",
+                              "content": "Add frames",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 18,
+                              "fontWeight": "600",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container"
+                            },
+                            {
+                              "type": "icon",
+                              "id": "dsgfL207",
+                              "name": "icon-x",
+                              "width": 16,
+                              "height": 16,
+                              "icon": "x",
+                              "library": "lucide",
+                              "fill": "$chorus-muted-foreground"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "dsgfL209",
+                          "name": "DialogDescription",
+                          "content": "Choose frames from Checkout flow — v3. Each frame gets its own link.",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal",
+                          "textGrowth": "fixed-width",
+                          "width": 464,
+                          "lineHeight": 1.45
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dsgfL212",
+                      "name": "Dialog body",
+                      "layout": "vertical",
+                      "gap": 16,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dsgfL211",
+                          "name": "No frames — OpenPencil",
+                          "content": "No frames sit directly on a page or in a section of this file. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34.",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal",
+                          "textGrowth": "fixed-width",
+                          "width": 464,
+                          "lineHeight": 1.45
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dsgfL217",
+                      "name": "DialogFooter",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "justifyContent": "end",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dsgfL214",
+                          "name": "Button outline Cancel",
+                          "height": 36,
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "#FAF8F4",
+                          "stroke": "#E5E0D8",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dsgfL213",
+                              "name": "Cancel",
+                              "content": "Cancel",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dsgfL216",
+                          "name": "Button primary Link selected",
+                          "height": 36,
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 0.5,
+                          "fill": "$chorus-primary",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dsgfL215",
+                              "name": "Link selected",
+                              "content": "Link selected",
+                              "fill": "$chorus-primary-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
               "id": "dsgfL201",
               "name": "State — Failed to load — red inline error (role=alert) under the description; a design-tool failure reads “The design tool returned an error. Try again later.”",
               "layout": "vertical",
@@ -208156,6 +210147,201 @@
                             {
                               "type": "text",
                               "id": "dsgfD180",
+                              "name": "Link selected",
+                              "content": "Link selected",
+                              "fill": "$chorus-primary-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dsgfD219",
+              "name": "State — No frames, OpenPencil file — the text says how to link a nested frame or a component by its address; other providers keep “This file has no frames.”",
+              "layout": "vertical",
+              "gap": 8,
+              "width": 512,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "dsgfD205",
+                  "name": "State caption",
+                  "content": "No frames, OpenPencil file — the text says how to link a nested frame or a component by its address; other providers keep “This file has no frames.”",
+                  "fill": "#B7ADA3",
+                  "fontFamily": "IBM Plex Sans",
+                  "fontSize": 11,
+                  "fontWeight": "500",
+                  "textGrowth": "fixed-width",
+                  "width": 512,
+                  "lineHeight": 1.45
+                },
+                {
+                  "type": "frame",
+                  "id": "dsgfD218",
+                  "name": "DialogContent (sm:max-w-lg)",
+                  "layout": "vertical",
+                  "gap": 16,
+                  "width": 512,
+                  "padding": 24,
+                  "fill": "#211E1C",
+                  "cornerRadius": 8,
+                  "stroke": "#443D37",
+                  "strokeWidth": 1,
+                  "strokeAlignment": "inner",
+                  "effect": {
+                    "type": "shadow",
+                    "shadowType": "outer",
+                    "color": "#0000001F",
+                    "offset": {
+                      "x": 0,
+                      "y": 10
+                    },
+                    "blur": 24
+                  },
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "dsgfD210",
+                      "name": "DialogHeader",
+                      "layout": "vertical",
+                      "gap": 8,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dsgfD208",
+                          "name": "Title row",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dsgfD206",
+                              "name": "DialogTitle",
+                              "content": "Add frames",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 18,
+                              "fontWeight": "600",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container"
+                            },
+                            {
+                              "type": "icon",
+                              "id": "dsgfD207",
+                              "name": "icon-x",
+                              "width": 16,
+                              "height": 16,
+                              "icon": "x",
+                              "library": "lucide",
+                              "fill": "$chorus-muted-foreground"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "dsgfD209",
+                          "name": "DialogDescription",
+                          "content": "Choose frames from Checkout flow — v3. Each frame gets its own link.",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal",
+                          "textGrowth": "fixed-width",
+                          "width": 464,
+                          "lineHeight": 1.45
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dsgfD212",
+                      "name": "Dialog body",
+                      "layout": "vertical",
+                      "gap": 16,
+                      "width": "fill_container",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "dsgfD211",
+                          "name": "No frames — OpenPencil",
+                          "content": "No frames sit directly on a page or in a section of this file. To link a nested frame or a component, choose Link design and paste the file's address followed by #node= and the layer ID, for example #node=12:34.",
+                          "fill": "$chorus-muted-foreground",
+                          "fontFamily": "IBM Plex Sans",
+                          "fontSize": 14,
+                          "fontWeight": "normal",
+                          "textGrowth": "fixed-width",
+                          "width": 464,
+                          "lineHeight": 1.45
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "dsgfD217",
+                      "name": "DialogFooter",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "justifyContent": "end",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "dsgfD214",
+                          "name": "Button outline Cancel",
+                          "height": 36,
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 1,
+                          "fill": "#211E1C",
+                          "stroke": "#443D37",
+                          "strokeWidth": 1,
+                          "strokeAlignment": "inner",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dsgfD213",
+                              "name": "Cancel",
+                              "content": "Cancel",
+                              "fill": "$chorus-foreground",
+                              "fontFamily": "IBM Plex Sans",
+                              "fontSize": 14,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dsgfD216",
+                          "name": "Button primary Link selected",
+                          "height": 36,
+                          "cornerRadius": 6,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "gap": 6,
+                          "alignItems": "center",
+                          "opacity": 0.5,
+                          "fill": "$chorus-primary",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "dsgfD215",
                               "name": "Link selected",
                               "content": "Link selected",
                               "fill": "$chorus-primary-foreground",

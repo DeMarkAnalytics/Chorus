@@ -23,8 +23,8 @@ export type SnapshotTrigger = "manual" | "proposal_submit" | "proposal_approve";
 
 // Metadata only: never selects `image`, `tokens` or `code`.
 const META_SELECT = {
-  uuid: true, linkUuid: true, trigger: true, pinned: true, imageMime: true, error: true, createdByUuid: true, createdAt: true,
-  sourceRevision: true, sourceSavedAt: true,
+  uuid: true, linkUuid: true, trigger: true, pinned: true, imageMime: true, imageReduced: true, error: true, createdByUuid: true,
+  createdAt: true, sourceRevision: true, sourceSavedAt: true,
 } as const;
 
 interface SnapshotMetaRow {
@@ -33,6 +33,7 @@ interface SnapshotMetaRow {
   trigger: string;
   pinned: boolean;
   imageMime: string | null;
+  imageReduced: boolean;
   error: string | null;
   createdByUuid: string;
   createdAt: Date;
@@ -53,6 +54,8 @@ export interface DesignSnapshotDto {
   imageMime: string | null;
   // Relative REST path of the image bytes; null when the snapshot has no image.
   imageUrl: string | null;
+  // The stored image is smaller than the design, because the design was over a size limit.
+  imageReduced: boolean;
 }
 
 export function toSnapshotDto(row: SnapshotMetaRow): DesignSnapshotDto {
@@ -68,6 +71,7 @@ export function toSnapshotDto(row: SnapshotMetaRow): DesignSnapshotDto {
     error: row.error ?? null,
     imageMime: row.imageMime ?? null,
     imageUrl: row.imageMime ? `/api/design/snapshots/${row.uuid}/image` : null,
+    imageReduced: row.imageReduced === true,
   };
 }
 
@@ -86,7 +90,7 @@ export async function snapshotSummariesFor(linkUuids: string[]) {
   return { latest, pinned };
 }
 
-type Prepared = { ok: true; data: { imageMime?: string; image?: Uint8Array<ArrayBuffer>; tokens?: Prisma.InputJsonValue; code?: string } } | { ok: false; message: string };
+type Prepared = { ok: true; data: { imageMime?: string; image?: Uint8Array<ArrayBuffer>; imageReduced?: boolean; tokens?: Prisma.InputJsonValue; code?: string } } | { ok: false; message: string };
 
 const mb = (bytes: number) => `${(bytes / MB).toFixed(1)} MB`;
 
@@ -99,6 +103,7 @@ function prepareArtifacts(artifacts: SnapshotArtifacts): Prepared {
     if (image.bytes.length > SNAPSHOT_LIMITS.image) return { ok: false, message: `Snapshot image is ${mb(image.bytes.length)}; the cap is ${mb(SNAPSHOT_LIMITS.image)}` };
     data.imageMime = image.mime;
     data.image = new Uint8Array(image.bytes);
+    if (image.reduced === true) data.imageReduced = true;
   }
   if (tokens !== undefined && tokens !== null) {
     let size: number;
