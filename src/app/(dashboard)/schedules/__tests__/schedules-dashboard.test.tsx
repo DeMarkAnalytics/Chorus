@@ -727,8 +727,45 @@ describe("Schedules list at narrow widths", () => {
     expect(within(row).queryByText(columns.project)).not.toBeInTheDocument();
     expectEachValueOnce(row);
 
-    resize(879);
+    resize(847);
     expect(headers()).toEqual(foldedHeaders);
+  });
+
+  it("does not flip back when folding toggles a ~17px page scrollbar", async () => {
+    mockListWidth(885);
+    mockSchedules();
+    renderLocalized();
+    await screen.findByRole("row", { name: /Daily report/ });
+    expect(headers()).toEqual(allHeaders);
+    resize(868); // eight-column rows add a scrollbar
+    expect(headers()).toEqual(allHeaders);
+    resize(840);
+    expect(headers()).toEqual(foldedHeaders);
+    resize(857); // folded rows drop it again
+    expect(headers()).toEqual(foldedHeaders);
+  });
+
+  it.each(["name", "menu"])("returns focus to the same schedule when the layout changes under a dialog opened from its %s", async (from) => {
+    mockListWidth(1012);
+    let setMobile: ((event: { matches: boolean }) => void) | undefined;
+    vi.stubGlobal("matchMedia", vi.fn(() => ({
+      matches: false,
+      addEventListener: (_: string, listener: typeof setMobile) => { setMobile = listener; },
+      removeEventListener: vi.fn(),
+    })));
+    mockSchedules();
+    renderLocalized();
+    const trigger = await screen.findByRole("button", { name: actionsLabel(report.name) });
+    if (from === "name") fireEvent.click(screen.getByRole("button", { name: report.name }));
+    else {
+      fireEvent.keyDown(trigger, { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("menuitem", { name: en.schedules.history.title }));
+    }
+    const history = await screen.findByRole("dialog", { name: en.schedules.history.title });
+    act(() => setMobile!({ matches: true }));
+    expect(trigger).not.toBeInTheDocument();
+    fireEvent.click(within(history).getByRole("button", { name: en.schedules.close }));
+    await waitFor(() => expect(screen.getByRole("button", { name: actionsLabel(report.name) })).toHaveFocus());
   });
 
   it("spans every folded column with the empty message", async () => {

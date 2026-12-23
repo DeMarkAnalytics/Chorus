@@ -38,6 +38,8 @@ const ALL_PROJECTS = "all";
 export const SCHEDULES_VIEW_MODE_KEY = "chorus_schedules_view_mode";
 /** List width in px from which all eight columns stay readable; narrower lists fold three of them. */
 const ALL_COLUMNS_MIN_WIDTH = 880;
+/** Wider than a scrollbar, so a fold that toggles the page scrollbar cannot unfold itself again. */
+const FOLD_HYSTERESIS = 32;
 const ALL_COLUMNS = {
   name: "w-[18%]", project: "w-[13%]", cron: "w-[20%]", assignee: "w-[12%]", status: "", nextRun: "w-[13%]", lastRun: "",
 } as const;
@@ -57,6 +59,9 @@ export function SchedulesDashboard({
   const rowActions = useRef(new Map<string, HTMLButtonElement>());
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  // Resizing under an open dialog can swap the layout and unmount `returnFocus`; this finds the
+  // same schedule's menu button in the new one.
+  const returnFocusSchedule = useRef<string | null>(null);
   // A card's Run now / Pause button is disabled while its action is pending, which drops focus;
   // it is refocused once the action settles.
   const actionFocus = useRef<HTMLElement | null>(null);
@@ -80,16 +85,21 @@ export function SchedulesDashboard({
   // Exactly one view is mounted, so the per-schedule focus-restore refs and aria-labels are never
   // duplicated. Below md the stacked list always shows, whatever the stored choice.
   const showGrid = viewMode === "grid" && !isMobile;
-  const [tableRef, fitsAllColumns] = useElementWidth<HTMLDivElement, boolean>((width) => width >= ALL_COLUMNS_MIN_WIDTH);
+  const [tableRef, fitsAllColumns] = useElementWidth<HTMLDivElement, boolean>(
+    // All columns are what the first paint shows, so they are also where the first measurement starts.
+    (width, previous) => width >= ALL_COLUMNS_MIN_WIDTH - (previous ?? true ? FOLD_HYSTERESIS : 0),
+  );
   const showAllColumns = fitsAllColumns ?? true;
   const columns = Object.entries(showAllColumns ? ALL_COLUMNS : FOLDED_COLUMNS) as [keyof typeof ALL_COLUMNS, string][];
 
   function restoreDialogFocus(event: Event) {
     event.preventDefault();
-    const target = returnFocus.current;
+    const targets = [
+      returnFocus.current, rowActions.current.get(returnFocusSchedule.current ?? ""), filterTrigger.current,
+    ];
     returnFocus.current = null;
-    if (target?.isConnected && !target.matches(":disabled")) target.focus();
-    else filterTrigger.current?.focus();
+    returnFocusSchedule.current = null;
+    targets.find((target) => target?.isConnected && !target.matches(":disabled"))?.focus();
   }
 
   async function save(input: CreateScheduleInput) {
@@ -155,7 +165,10 @@ export function SchedulesDashboard({
 
   /** One set of handlers per schedule, shared by the table row and the card. */
   function actionsFor(schedule: ScheduleDto): ScheduleRowActions {
-    const rememberRowActions = () => { returnFocus.current = rowActions.current.get(schedule.uuid) ?? null; };
+    const rememberRowActions = () => {
+      returnFocus.current = rowActions.current.get(schedule.uuid) ?? null;
+      returnFocusSchedule.current = schedule.uuid;
+    };
     return {
       menuTriggerRef: (button) => {
         if (button) rowActions.current.set(schedule.uuid, button);
@@ -194,6 +207,7 @@ export function SchedulesDashboard({
 
   function openHistoryFromName(event: MouseEvent<HTMLButtonElement>, schedule: ScheduleDto) {
     returnFocus.current = event.currentTarget;
+    returnFocusSchedule.current = schedule.uuid;
     setHistory(schedule);
   }
 
