@@ -54,6 +54,10 @@ interface ApiKey {
 
 type EditPreset = PresetKey | "custom";
 
+function agentLabel(key: ApiKey): string {
+  return key.name || `${key.keyPrefix}...`;
+}
+
 // A stored agent is treated as preset-mode only when its roles match a single
 // preset AND it has no extra custom permissions layered on top. Any extras
 // (possible via PATCH /api/agents or a future UI) force Custom mode so the
@@ -258,7 +262,7 @@ export default function SettingsPage() {
     }
   };
 
-  const deleteName = keyToDelete ? keyToDelete.name || `${keyToDelete.keyPrefix}...` : "";
+  const deleteName = keyToDelete ? agentLabel(keyToDelete) : "";
 
   if (loading) {
     return (
@@ -420,7 +424,7 @@ export default function SettingsPage() {
                     )}
                     <div>
                       <div className="text-sm font-medium text-foreground">
-                        {key.name || key.keyPrefix + "..."}
+                        {agentLabel(key)}
                       </div>
                       <div className="text-xs text-muted-foreground">
                         {key.keyPrefix}... · {t("settings.created")}{" "}
