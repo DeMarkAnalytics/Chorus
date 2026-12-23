@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AgentAuthContext } from "@/types/auth";
 import * as taskService from "@/services/task.service";
-import { unresolvedTaskLinks } from "@/lib/task-links";
+import { hiddenDependencyHint, visibleUnresolvedLinks } from "@/lib/task-links";
 import * as activityService from "@/services/activity.service";
 import * as commentService from "@/services/comment.service";
 import * as sessionService from "@/services/session.service";
@@ -76,14 +76,16 @@ export function registerDeveloperTools(server: McpServer, auth: AgentAuthContext
         // Build blocking hints
         const hints: string[] = [];
         if (fullTask?.dependsOn?.length) {
-          const unresolved = unresolvedTaskLinks(fullTask.dependsOn);
+          const unresolved = visibleUnresolvedLinks(fullTask.dependsOn);
           if (unresolved.length > 0) {
             const names = unresolved.map((d) => `"${d.title}" (${d.status})`).join(", ");
             hints.push(`⚠ BLOCKED: This task depends on unfinished tasks: ${names}. They must be verified to done by an admin or human before you can proceed.`);
           }
         }
+        const hiddenHint = hiddenDependencyHint(fullTask?.dependsOn ?? []);
+        if (hiddenHint) hints.push(hiddenHint);
         if (fullTask?.dependedBy?.length) {
-          const waiting = unresolvedTaskLinks(fullTask.dependedBy);
+          const waiting = visibleUnresolvedLinks(fullTask.dependedBy);
           if (waiting.length > 0) {
             const names = waiting.map((d) => `"${d.title}"`).join(", ");
             hints.push(`IMPORTANT: Downstream tasks are waiting on this one: ${names}. After you finish, an admin or human must verify this task to done to unblock them.`);

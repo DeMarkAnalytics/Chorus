@@ -563,7 +563,7 @@ Product and development empty/ineligible and offline cases retain manual handlin
 
 ### chorus_get_activity
 
-**Description**: Get the paginated activity stream for a project. There is no single-activity get tool, so each row retains the full activity payload, including `value` and session context.
+**Description**: Get the paginated activity stream for a project. There is no single-activity get tool, so each row retains the full activity payload, including `value` and session context. In a `force_status_change` row, a stored blocker in a project you can't access is `{ "hidden": true }`.
 
 **Input**:
 | Parameter | Type | Required | Description |
@@ -2285,7 +2285,7 @@ Therefore, after approval there is **no need** to manually call `chorus_create_t
 
 ### chorus_admin_reopen_task
 
-**Description**: Reopen a Task (to_verify → in_progress, used when verification fails). If the task has unresolved dependencies, use `force=true` to bypass the dependency check.
+**Description**: Reopen a Task (to_verify → in_progress, used when verification fails). If the task has unresolved dependencies, the request is refused with a `blockers` array, where a blocker in a project you can't access is `{ "hidden": true }`. Use `force=true` to bypass the dependency check.
 
 **Required Permission**: `task:admin`
 
