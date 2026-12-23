@@ -157,6 +157,7 @@ const designDevelopRules = [
   /chorus_design_snapshot/,
   /\| Screen \| State \| Frame \|/,
   /verified only after the proposal is approved/,
+  /The steps after submitting, or a reminder from your host, may say to go on to verification/,
   /For a design task, stop after the review instead/,
   /pinnedSnapshot\.trigger === "proposal_approve"/,
   /pinnedSnapshot\.imageUrl/,
@@ -188,6 +189,7 @@ const designYoloRules = [
   // Team-managed ideas: the approval and verification bullets above the unmanaged workflow.
   /is always approved by a person, even under YOLO: see Step 1\.25/,
   /A design task \(isDesign\) is verified only after its proposal is approved/,
+  /from Step 1\.4 on, use this one and skip the create call/,
 ] as const;
 
 // The Team review routing text must not grant what the Design gate withholds.
@@ -195,12 +197,15 @@ const designOrchestrateRules = [
   yoloDesignRule,
   /existing permissions; the Design gate below is the exception/,
   /a proposal that includes UI is approved by a person even under YOLO \(the Design gate below\)/,
+  /it does not count in the last-task check/,
   /A design task \(isDesign\) is verified only after its proposal is approved/,
 ] as const;
 const designReviewRules = [
   yoloDesignRule,
   /The Design gate below applies to managed work too/,
+  /Do not call chorus_admin_approve_proposal for such a proposal on your own authority/,
   /Verify a design task \(isDesign\) only after its proposal is approved/,
+  /a design task \(isDesign\) whose proposal is not approved yet is not verified now/,
   /DESIGN_CHECK_FAILED/,
 ] as const;
 
@@ -298,6 +303,8 @@ describe("host skill workflow parity", () => {
         expect(missingRules(readDocument(skillPath(surface, "orchestrate")), designOrchestrateRules)).toEqual([]);
         expect(missingRules(readDocument(skillPath(surface, "review")), designReviewRules)).toEqual([]);
         expect(missingRules(yolo.replaceAll("even under YOLO", "unless YOLO applies"), designYoloRules).length).toBeGreaterThan(0);
+        // No sentence may say that yolo never stops for a person without naming this stop.
+        for (const line of yolo.split("\n").filter((entry) => /never asks the owner/.test(entry))) expect(line).toMatch(/Step 1\.25/);
       });
 
       it("names no design tool in the new sections, and words them as the first host does", () => {

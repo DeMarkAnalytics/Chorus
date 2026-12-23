@@ -96,6 +96,15 @@ describe("Idea Team lifecycle handoff", () => {
     expect(mocks.prisma.task.count).not.toHaveBeenCalled();
   });
 
+  it("treats a task it cannot find as a build task", async () => {
+    mocks.prisma.task.findFirst.mockResolvedValue(null);
+    await notifyIdeaTeamHandoff(event());
+    const message = mocks.createBatch.mock.calls[0][0][0].message;
+    expect(message).toContain("verify only after a current-round PASS or PASS WITH NOTES VERDICT.");
+    expect(message).not.toContain("design task");
+    expect(mocks.prisma.task.count).toHaveBeenCalled();
+  });
+
   it("does not start whole-Idea review while another source proposal still has work", async () => {
     mocks.prisma.task.count.mockResolvedValue(1);
     await notifyIdeaTeamHandoff(event());
