@@ -17,9 +17,11 @@ const transparentPixel = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=",
   "base64",
 );
-// A page or frame too large to store at 1x is drawn to fit these pixel counts instead. The largest is a
-// quarter of the library's limit, which leaves memory for a document that is itself large.
-const reducedPixels = [4096 * 4096, 2048 * 2048, 1024 * 1024];
+// A page or frame too large to store at 1x is drawn at about these pixel counts instead. The library draws an
+// image of up to a quarter of its limit at twice the size and shrinks it, which takes as much memory as the
+// limit itself. The largest count is one pixel over that quarter, so it is drawn once at its own size and
+// leaves memory for a document that is itself large.
+const reducedPixels = [MAX_RASTER_PIXELS / 4 + 1, 2048 * 2048, 1024 * 1024];
 const frameId = /^\d+:\d+$/;
 // A component is drawn and exported the way a frame is.
 const snapshotTypes = new Set(["FRAME", "COMPONENT", "COMPONENT_SET"]);
@@ -169,7 +171,8 @@ async function downloadRevision({ baseUrl, token, documentId }) {
 export async function pngWithinLimit(render, bounds) {
   const sizeAt = scale => bounds ? rasterSize(bounds, scale) : { width: 0, height: 0 };
   const fits = scale => !oversizedRaster(sizeAt(scale).width, sizeAt(scale).height);
-  const area = sizeAt(1).width * sizeAt(1).height;
+  // An image is never smaller than its scaled bounds, so each reduced image has at least its pixel count.
+  const area = bounds ? (bounds.maxX - bounds.minX) * (bounds.maxY - bounds.minY) : 0;
   const scales = [2, 1, ...reducedPixels.map(pixels => Math.sqrt(pixels / area)).filter(scale => scale < 1)];
   let reduced = fits(1) ? undefined : "image_reduced_pixel_limit";
   // The size is known before drawing, so a scale the library would refuse is never tried.

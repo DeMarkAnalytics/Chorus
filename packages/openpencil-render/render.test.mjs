@@ -201,7 +201,9 @@ test("draws a design over a 1x limit at the largest reduced size that fits, and 
     return Buffer.alloc(32);
   }, box(width, height));
   assert.equal(scales.length, 1);
-  assert.ok(Math.abs(width * scales[0] * height * scales[0] - 4096 * 4096) < 1);
+  // One pixel over the size the library would draw twice as large and shrink.
+  assert.ok(Math.abs(width * scales[0] * height * scales[0] - (4096 * 4096 + 1)) < 0.001);
+  assert.ok(Math.ceil(width * scales[0]) * Math.ceil(height * scales[0]) > 4096 * 4096);
   assert.equal(overPixels.reduced, "image_reduced_pixel_limit");
 
   // Over the pixel limit at 2x only: 1x is the first size tried, and nothing is reduced.
@@ -235,7 +237,8 @@ test("stores a whole-file snapshot of a page over the pixel limit with its token
   assert.equal(reply.files.tokens, "tokens.json");
   assert.ok(JSON.parse(await readFile(join(input.outDir, reply.files.tokens), "utf8")));
   const image = await readImage(input, reply);
-  assert.deepEqual(image.size, [4096, 4096]);
+  // A square page is the one that would otherwise land exactly on the size the library draws twice as large.
+  assert.deepEqual(image.size, [4097, 4097]);
   // The first frame is still in the top left corner, and the far one in the bottom right.
   assert.deepEqual(image.at(4, 4), [0x22, 0x55, 0xCC, 255]);
   assert.deepEqual(image.at(4090, 4090), [0xCC, 0x55, 0x22, 255]);
