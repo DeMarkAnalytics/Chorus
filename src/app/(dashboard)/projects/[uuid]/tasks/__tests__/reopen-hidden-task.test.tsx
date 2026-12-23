@@ -112,6 +112,7 @@ const reopenButton = () => screen.findByRole("button", { name: "Reopen" });
 const column = (name: string) => screen.getByRole("heading", { name }).closest("div")!.parentElement!.parentElement!;
 
 const originalReplaceState = window.history.replaceState;
+const startAt = (search = "") => originalReplaceState.call(window.history, null, "", `/projects/p/tasks${search}`);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.isMobile = false;
@@ -120,7 +121,7 @@ beforeEach(() => {
     success: true, data: { tasks: [{ ...hidden, status: "open" }], hiddenDoneCount: 0, doneVisibleDays: 7 },
   });
   mocks.lookup.mockResolvedValue(found());
-  originalReplaceState.call(window.history, null, "", "/projects/p/tasks");
+  startAt();
   window.history.replaceState = function (...args) {
     originalReplaceState.apply(window.history, args);
     window.dispatchEvent(new Event("test:url"));
@@ -136,7 +137,7 @@ afterEach(() => {
 
 describe("Reopen from the task panel on the board", () => {
   it("reloads the board at once, with no live event", async () => {
-    originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=hidden");
+    startAt("?panel=hidden");
     render(view([hidden]));
     expect(within(column("To Do")).queryByText(hidden.title)).toBeNull();
     expect(mocks.fetchBoard).not.toHaveBeenCalled();
@@ -155,7 +156,7 @@ describe("a task outside the list's 1,000 rows", () => {
   it.each([
     ["its own URL, which search results also use", () => view(firstThousand, "hidden")],
     ["a ?panel= link", () => {
-      originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=hidden");
+      startAt("?panel=hidden");
       return view(firstThousand);
     }],
   ])("opens from %s and can be reopened there", async (_label, page) => {
@@ -169,7 +170,7 @@ describe("a task outside the list's 1,000 rows", () => {
 
   it("opens in the list view too", async () => {
     mocks.isMobile = true;
-    originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=hidden");
+    startAt("?panel=hidden");
     render(view([row("listed", "Listed", "open")]));
     await userEvent.click(await reopenButton());
     expect(mocks.move).toHaveBeenCalledExactlyOnceWith("hidden", "todo", "p", "done");
@@ -183,7 +184,7 @@ describe("a task outside the list's 1,000 rows", () => {
     ["it belongs to another project", found(hidden, "other")],
   ])("does not open when %s, and drops it from the URL", async (_label, response) => {
     mocks.lookup.mockResolvedValue(response);
-    originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=hidden&tab=comments");
+    startAt("?panel=hidden&tab=comments");
     render(view(firstThousand));
     await waitFor(() => expect(window.location.search).toBe(""));
     expect(mocks.lookup).toHaveBeenCalledExactlyOnceWith("/api/tasks/hidden", expect.any(Object));
@@ -192,7 +193,7 @@ describe("a task outside the list's 1,000 rows", () => {
   });
 
   it("closes an open task that a later server render finds refused", async () => {
-    originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=hidden");
+    startAt("?panel=hidden");
     const { rerender } = render(view(firstThousand));
     await reopenButton();
 
@@ -204,7 +205,7 @@ describe("a task outside the list's 1,000 rows", () => {
 
   it("reads the task again after a server render", async () => {
     mocks.isMobile = true;
-    originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=hidden");
+    startAt("?panel=hidden");
     const { rerender } = render(view([]));
     expect(await screen.findByText(hidden.title)).toBeTruthy();
 
@@ -216,7 +217,7 @@ describe("a task outside the list's 1,000 rows", () => {
 
   it("keeps the open task and the URL when a later read fails", async () => {
     mocks.isMobile = true;
-    originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=hidden");
+    startAt("?panel=hidden");
     const { rerender } = render(view([]));
     await reopenButton();
 
@@ -238,7 +239,7 @@ describe("a task outside the list's 1,000 rows", () => {
     mocks.lookup
       .mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
       .mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
-    originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=hidden");
+    startAt("?panel=hidden");
     const { rerender } = render(view([]));
     rerender(view([]));
     await act(async () => { window.history.replaceState(null, "", "/projects/p/tasks"); });
@@ -250,8 +251,20 @@ describe("a task outside the list's 1,000 rows", () => {
     expect(mocks.logError).not.toHaveBeenCalled();
   });
 
+  it("does not read a card the board already holds", async () => {
+    const card = row("card", "On the board", "done");
+    startAt("?panel=card");
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <TaskViewToggle projectUuid="p" initialTasks={firstThousand} initialBoard={{ tasks: [card], hiddenDoneCount: 0, doneVisibleDays: 7 } as never} initialScopeKey="" currentUserUuid="u" />
+      </NextIntlClientProvider>,
+    );
+    await reopenButton();
+    expect(mocks.lookup).not.toHaveBeenCalled();
+  });
+
   it("does not read a task the list already holds", async () => {
-    originalReplaceState.call(window.history, null, "", "/projects/p/tasks?panel=listed-999");
+    startAt("?panel=listed-999");
     mocks.isMobile = true;
     const listed = firstThousand.slice(990);
     const { rerender } = render(view(listed));

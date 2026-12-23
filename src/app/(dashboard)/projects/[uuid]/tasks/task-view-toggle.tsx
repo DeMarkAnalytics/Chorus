@@ -21,6 +21,7 @@ import { isAgentAssignee } from "@/lib/assignee-identity";
 import { motion } from "framer-motion";
 import { buildTaskScopeQuery, parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
+import { readProjectTask } from "./read-project-task";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 
@@ -92,36 +93,29 @@ const priorityColors: Record<string, string> = {
 };
 
 /**
- * The list holds at most 1,000 tasks. Reads a selected task it does not hold
- * through the access-checked task API, and again after each server render.
+ * The list holds at most 1,000 tasks. Reads a selected task it does not hold,
+ * and again after each server render, as listed tasks are refreshed.
  */
-function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTasks: Task[], onUnavailable: () => void) {
-  const [found, setFound] = useState<{ projectUuid: string; task: TaskResponse } | null>(null);
+function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTasks: Task[], onRefused: () => void) {
+  const [found, setFound] = useState<TaskResponse | null>(null);
   useEffect(() => {
     if (!taskUuid) return;
     const controller = new AbortController();
-
-    async function read(uuid: string) {
-      const response = await fetch(`/api/tasks/${encodeURIComponent(uuid)}`, { signal: controller.signal });
-      const refused = response.status === 401 || response.status === 403 || response.status === 404;
-      // Any other failure may pass, so it keeps the task already shown.
-      if (!response.ok && !refused) return;
-      const task = response.ok ? ((await response.json()) as { data: TaskResponse }).data : null;
-      if (controller.signal.aborted) return;
-      if (task?.uuid === uuid && task.project?.uuid === projectUuid) {
-        setFound({ projectUuid, task });
-      } else {
+    readProjectTask(taskUuid, projectUuid, controller.signal).then((task) => {
+      // A read that failed for another reason keeps the task already shown.
+      if (controller.signal.aborted || task === "unknown") return;
+      if (task === "refused") {
         setFound(null);
-        onUnavailable();
+        onRefused();
+      } else {
+        setFound(task);
       }
-    }
-
-    read(taskUuid).catch((error) => {
+    }).catch((error) => {
       if (!controller.signal.aborted) clientLogger.error("Failed to load selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [projectUuid, taskUuid, listedTasks, onUnavailable]);
-  return found?.projectUuid === projectUuid && found.task.uuid === taskUuid ? found.task : null;
+  }, [projectUuid, taskUuid, listedTasks, onRefused]);
+  return found?.uuid === taskUuid && found.project?.uuid === projectUuid ? found : null;
 }
 
 export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
@@ -214,7 +208,13 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
     () => (selectedTaskUuid ? initialTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
     [selectedTaskUuid, initialTasks]
   );
-  const unlistedTask = useUnlistedTask(projectUuid, listedTask ? null : selectedTaskUuid, initialTasks, closePanel);
+  // The board shows its own cards from its own data, so only other tasks need the read.
+  const boardTasks = (currentBoard?.data ?? initialBoard).tasks;
+  const onBoard = useMemo(
+    () => view === "kanban" && boardTasks.some(t => t.uuid === selectedTaskUuid),
+    [view, boardTasks, selectedTaskUuid]
+  );
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask || onBoard ? null : selectedTaskUuid, initialTasks, closePanel);
   const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {

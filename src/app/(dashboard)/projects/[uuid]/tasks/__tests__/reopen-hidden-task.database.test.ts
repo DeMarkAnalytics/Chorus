@@ -13,8 +13,7 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { NextRequest } from "next/server";
-import { createWorld, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
+import { callRoute, createWorld, startDatabase, type World } from "@/services/design-plugins/__tests__/design-database-kit";
 import { listTasks } from "@/services/task.service";
 import { GET } from "@/app/api/tasks/[uuid]/route";
 import { fetchBoardTasksAction, moveTaskToColumnAction } from "../actions";
@@ -27,10 +26,9 @@ let stranger: World["person"];
 let hidden: string;
 
 /** The read the tasks page uses for a selected task that its list does not hold. */
-async function readTask(auth: unknown) {
+function readTask(auth: unknown) {
   state.auth = auth;
-  const response = await GET(new NextRequest(`http://localhost/api/tasks/${hidden}`), { params: Promise.resolve({ uuid: hidden }) });
-  return { status: response.status, body: await response.json() };
+  return callRoute(GET, { uuid: hidden }, undefined, "GET");
 }
 async function readBoard(auth: unknown) {
   state.auth = auth;

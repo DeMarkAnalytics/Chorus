@@ -36,6 +36,7 @@ import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks, TaskResponse } from "@/services/task.service";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
+import { readProjectTask } from "./read-project-task";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 
 interface Task {
@@ -263,25 +264,19 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }
 
     async function validateSelection(taskUuid: string) {
-      const response = await fetch(`/api/tasks/${encodeURIComponent(taskUuid)}`, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      if (response.status === 401 || response.status === 403 || response.status === 404) {
+      const data = await readProjectTask(taskUuid, projectUuid, controller.signal);
+      if (controller.signal.aborted || data === "unknown") return;
+      if (data === "refused" || !taskMatchesScope(data, taskScope)) {
         closeSelection();
-      } else if (response.ok) {
-        const { data }: { data: TaskResponse } = await response.json();
-        if (controller.signal.aborted) return;
-        if (data.uuid !== taskUuid || data.project?.uuid !== projectUuid || !taskMatchesScope(data, taskScope)) {
-          closeSelection();
-        } else {
-          // Revalidating an identical set of criteria should not reset edits.
-          setTaskDetail((previous) => {
-            const oldTask = previous?.task.uuid === data.uuid ? previous.task : selectedListTask;
-            const acceptanceCriteriaItems = oldTask
-              && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
-              ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
-            return { projectUuid, task: { ...data, acceptanceCriteriaItems } };
-          });
-        }
+      } else {
+        // Revalidating an identical set of criteria should not reset edits.
+        setTaskDetail((previous) => {
+          const oldTask = previous?.task.uuid === data.uuid ? previous.task : selectedListTask;
+          const acceptanceCriteriaItems = oldTask
+            && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
+            ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
+          return { projectUuid, task: { ...data, acceptanceCriteriaItems } };
+        });
       }
     }
 
