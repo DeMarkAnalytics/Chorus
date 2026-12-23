@@ -277,9 +277,11 @@ describe("a task whose idea is already pinned to the agent, with a fixed folder 
 
   it("is re-pinned to the chosen instance", async () => {
     state.auth = owner;
-    const uuid = await taskOf(pinnedTo(other), plain());
-    expect(await taskActions.reassignTaskInstanceNoWakeAction(uuid, runner.actorUuid, chosen)).toEqual({ success: true });
-    expect(await stored("task", uuid)).toEqual(pinnedTo(chosen));
+    for (const before of [plain(), pinnedTo(other)]) {
+      const uuid = await taskOf(pinnedTo(other), before);
+      expect(await taskActions.reassignTaskInstanceNoWakeAction(uuid, runner.actorUuid, chosen)).toEqual({ success: true });
+      expect(await stored("task", uuid)).toEqual(pinnedTo(chosen));
+    }
   });
 
   it("goes to the fixed folder that the task dialog shows", async () => {

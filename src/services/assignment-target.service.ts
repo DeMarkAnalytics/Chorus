@@ -81,8 +81,8 @@ export async function resolveAssignmentTarget(
 }
 
 /**
- * The pin for a re-pin before a wake, or null when the work must stay as it is: with a fixed folder saved, work
- * that is already pinned to the agent keeps its folder. Throws like `resolveAssignmentTarget`.
+ * The pin for a re-pin before a wake, or null when the work must stay as it is: when the fixed folder applies, work
+ * that is already pinned to the agent keeps its own folder. Throws like `resolveAssignmentTarget`.
  */
 export async function resolveRepin(
   auth: AuthContext,
