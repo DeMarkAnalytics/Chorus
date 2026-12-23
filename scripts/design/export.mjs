@@ -3,10 +3,10 @@
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { exportDocuments, readList, releaseNotes, writeList } from "./lib/export.mjs";
+import { exportDocuments, leftBehind, readList, releaseNotes, writeList } from "./lib/export.mjs";
 import { reasons, repo, shown } from "./lib/report.mjs";
 
-let copies = 0;
+const progress = { written: 0, recorded: 0 };
 
 async function main() {
   const { values } = parseArgs({
@@ -32,10 +32,8 @@ async function main() {
   const results = await exportDocuments(cloud, list, folder, {
     download: (saved) => downloadCloudDocument(saved, fetch),
     write: writeFileAtomic,
-    onCopied: async () => {
-      await writeList(values.list, list, writeFileAtomic);
-      copies += 1;
-    },
+    onCopied: () => writeList(values.list, list, writeFileAtomic),
+    progress,
   });
   for (const { title, file, copied } of results) console.log(`${title}: ${copied ? `wrote ${file}` : "unchanged, skipped"}`);
   console.log(`\nFor the release notes:\n\n${notes()}`);
@@ -43,6 +41,6 @@ async function main() {
 
 main().catch((error) => {
   console.error(reasons(error));
-  console.error(copies === 0 ? "No copy was changed." : `Copies written before this: ${copies}. They are recorded, so run the export again to finish.`);
+  console.error(leftBehind(progress));
   process.exitCode = 1;
 });

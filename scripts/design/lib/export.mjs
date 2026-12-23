@@ -38,9 +38,15 @@ export const writeList = (path, list, write = writeFile) => write(path, `${JSON.
 /**
  * Copies every listed document whose saved version is not the one already copied. `download` turns what
  * the server says about a document into the bytes of its .fig, and `write` puts them in a file. `onCopied`
- * runs after each new copy, so a run that stops halfway has recorded what it wrote.
+ * runs after each new copy, so a run that stops halfway has recorded what it wrote. `progress` counts the
+ * copies written and the ones recorded, for `leftBehind` when the run stops.
  */
-export async function exportDocuments(cloud, list, folder, { download, write, onCopied, today = new Date().toISOString().slice(0, 10) }) {
+export async function exportDocuments(
+  cloud,
+  list,
+  folder,
+  { download, write, onCopied, progress = { written: 0, recorded: 0 }, today = new Date().toISOString().slice(0, 10) },
+) {
   const results = [];
   for (const entry of list.documents) {
     const path = join(folder, entry.file);
@@ -48,13 +54,24 @@ export async function exportDocuments(cloud, list, folder, { download, write, on
       throw new Error(`${entry.title} was not copied`, { cause: error });
     });
     if (copied) {
+      progress.written += 1;
       entry.revisionId = copied;
       entry.copiedAt = today;
-      await onCopied();
+      await onCopied().catch((error) => {
+        throw new Error(`${entry.title} was copied to ${entry.file}, but that could not be recorded`, { cause: error });
+      });
+      progress.recorded += 1;
     }
     results.push({ title: entry.title, file: entry.file, copied: Boolean(copied) });
   }
   return results;
+}
+
+/** What a run that stopped has changed, for whoever runs the export again. */
+export function leftBehind({ written, recorded }) {
+  if (written === 0) return "No copy was changed.";
+  if (written > recorded) return `Copies written before this: ${written}. The last one is not recorded, so the next run copies it again.`;
+  return `Copies written before this: ${written}. They are recorded, so run the export again to finish.`;
 }
 
 /** The revision now in `path`, or null when the copy there already holds the saved version. */

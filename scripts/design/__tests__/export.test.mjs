@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { exportDocuments, readList, releaseNotes, writeList } from "../lib/export.mjs";
+import { exportDocuments, leftBehind, readList, releaseNotes, writeList } from "../lib/export.mjs";
 import { skipWithoutOpenPencil } from "./helpers.mjs";
 
 const repo = (path) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
@@ -96,6 +96,27 @@ describe("design export", () => {
     expect(error.cause.message).toBe("Document not found");
     expect((await readList(listPath)).documents.map((d) => d.revisionId)).toEqual([id(7), null]);
     expect((await readdir(folder)).sort()).toEqual(["documents.json", "kit.fig"]);
+  });
+
+  it("tells a copy that was written but not recorded from one that was not written", async () => {
+    const list = { server: "https://design.example", documents: [entry(1, "Kit"), entry(2, "Tasks")] };
+    const revisions = { [id(1)]: id(7), [id(2)]: id(8) };
+    await writeList(listPath, list);
+    const progress = { written: 0, recorded: 0 };
+    const onCopied = async () => {
+      if (progress.recorded === 1) throw new Error("No space left");
+      await writeList(listPath, list);
+    };
+    const { cloud, download } = server(revisions);
+    const error = await exportDocuments(cloud, list, folder, { download, write: writeFile, onCopied, progress }).catch((e) => e);
+    expect(error.message).toBe("Tasks was copied to tasks.fig, but that could not be recorded");
+    expect(error.cause.message).toBe("No space left");
+    expect(progress).toEqual({ written: 2, recorded: 1 });
+    expect(leftBehind(progress)).toBe("Copies written before this: 2. The last one is not recorded, so the next run copies it again.");
+    expect(leftBehind({ written: 1, recorded: 1 })).toMatch(/^Copies written before this: 1\. They are recorded/);
+    expect(leftBehind({ written: 0, recorded: 0 })).toBe("No copy was changed.");
+    const again = await exportTo(await readList(listPath), server(revisions));
+    expect(again.map((r) => r.copied)).toEqual([false, true]);
   });
 
   it("says when each copy was last updated, for the release notes", () => {

@@ -101,6 +101,23 @@ describe.skipIf(skipWithoutOpenPencil)("upload", () => {
       expect(other.message).toBe("OpenPencil at https://design.example can't be used");
     });
 
+    it("sends the token in the clear only to this machine", async () => {
+      const path = join(root, "clear-token");
+      await writeFile(path, "s3cret", { mode: 0o600 });
+      const requests = [];
+      const connectOver = (server) => {
+        vi.stubGlobal("fetch", async (input, init) => {
+          requests.push(new Request(input, init));
+          return Response.json({ ...discovery, apiURL: `${server}/api` });
+        });
+        return cloud.connect(server, path);
+      };
+      await expect(connectOver("http://design.example")).rejects.toThrow(/access token only over HTTPS/);
+      await expect(connectOver("http://127.0.0.1:8787")).resolves.toBeDefined();
+      expect(requests).toHaveLength(2);
+      expect(requests.filter((request) => request.headers.has("authorization"))).toEqual([]);
+    });
+
     it("refuses a server that names another host, which would get the token", async () => {
       await expect(connectTo("https://other.example/api")).rejects.toThrow(/API is at https:\/\/other\.example/);
       await expect(connectTo("https://design.example/api")).resolves.toBeDefined();
