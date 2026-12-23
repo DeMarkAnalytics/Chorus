@@ -11,6 +11,7 @@ import {
 } from "@/services/comment.service";
 import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
+import { areOptionalIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 
 const VALID_TARGET_TYPES = ["idea", "proposal", "task", "document"] as const;
@@ -50,6 +51,7 @@ export async function getCommentsAction(
   if (!VALID_TARGET_TYPES.includes(targetType)) {
     return { success: false, error: `Invalid target type: ${targetType}` };
   }
+  if (!areOptionalIds(opts?.cursor)) return INVALID_ARGS;
   const denied = await denyUnlessEntityAccess(auth, targetType, targetUuid, "viewer");
   if (denied) return denied;
 

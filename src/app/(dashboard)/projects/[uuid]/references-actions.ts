@@ -18,6 +18,7 @@ import {
   type ReferenceArtifactResponse,
 } from "@/services/reference-artifact.service";
 import logger from "@/lib/logger";
+import { areIds, INVALID_ARGS } from "@/lib/action-args";
 import { denyUnlessEntityAccess } from "@/lib/project-access-action";
 import type { AccessEntityType } from "@/services/project-access.service";
 
@@ -125,6 +126,7 @@ export async function updateReferenceAction(input: {
   if (!auth) {
     return { success: false, error: "unauthorized" };
   }
+  if (!areIds(input.uuid)) return INVALID_ARGS;
   const ref = await getReference(auth.companyUuid, input.uuid);
   if (!ref) return { success: false, error: "Reference not found" };
   const denied = await denyUnlessEntityAccess(
@@ -156,6 +158,7 @@ export async function deleteReferenceAction(uuid: string): Promise<DeleteResult>
   if (!auth) {
     return { success: false, error: "unauthorized" };
   }
+  if (!areIds(uuid)) return INVALID_ARGS;
   const ref = await getReference(auth.companyUuid, uuid);
   if (!ref) return { success: false, error: "Reference not found" };
   const denied = await denyUnlessEntityAccess(

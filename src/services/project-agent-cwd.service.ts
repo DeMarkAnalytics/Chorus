@@ -197,7 +197,8 @@ export async function createProjectWithAgentCwds(params: {
     params.agentCwds.map((draft) => resolveValidatedPreference({
       companyUuid: params.companyUuid,
       userUuid: params.userUuid,
-      ...draft,
+      agentUuid: draft.agentUuid,
+      validationRequestUuid: draft.validationRequestUuid,
     })),
   );
   let publishCreated = () => {};
@@ -290,7 +291,8 @@ export async function updateProjectWithAgentCwds(params: {
         return await resolveValidatedPreference({
           companyUuid: params.companyUuid,
           userUuid: params.userUuid,
-          ...draft,
+          agentUuid: draft.agentUuid,
+          validationRequestUuid: draft.validationRequestUuid,
         });
       } catch (error) {
         if (error instanceof CwdServiceError) {
