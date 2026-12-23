@@ -49,14 +49,17 @@ chmod +x "$SANDBOX"/*/*.sh
 
 PASS=0
 FAIL=0
+same() { # <label> <expected> <actual>
+  if [ "$2" = "$3" ]; then
+    PASS=$((PASS + 1)); echo "  PASS  $1"
+  else
+    FAIL=$((FAIL + 1)); echo "  FAIL  $1: expected '$2', got '$3'"
+  fi
+}
 check() { # <label> <has|lacks> <text> <reminder>
   local found=lacks
   if printf '%s' "$4" | grep -Fq -- "$3"; then found=has; fi
-  if [ "$found" = "$2" ]; then
-    PASS=$((PASS + 1)); echo "  PASS  $1"
-  else
-    FAIL=$((FAIL + 1)); echo "  FAIL  $1: reminder $found '$3'"
-  fi
+  same "$1 ('$3')" "$2" "$found"
 }
 
 EVENT='{"session_id":"s1","tool_name":"chorus_submit_for_verify","tool_input":{"taskUuid":"task-1"},"tool_response":{"title":"Task 1"}}'
@@ -85,11 +88,7 @@ for v in claude codex trae kiro; do
   check "build-approved [$v]: no word about design" lacks "design" "$usual"
   check "build-approved [$v]: does not read the proposal" lacks "chorus_get_proposal" "$(cat "$SANDBOX/calls")"
   for f in build-draft design-approved quick; do
-    if [ "$(reminder "$v" "$f")" = "$usual" ]; then
-      PASS=$((PASS + 1)); echo "  PASS  $f [$v]: the usual reminder"
-    else
-      FAIL=$((FAIL + 1)); echo "  FAIL  $f [$v]: differs from the usual reminder"
-    fi
+    same "$f [$v]: the usual reminder" "$usual" "$(reminder "$v" "$f")"
   done
   for f in no-task no-proposal; do
     text=$(reminder "$v" "$f")

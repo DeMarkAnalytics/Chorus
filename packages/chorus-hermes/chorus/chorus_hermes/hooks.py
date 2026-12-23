@@ -397,7 +397,7 @@ class ChorusHooks:
             client = self._client_factory(self._config(), REMINDER_CALL_TIMEOUT)
         except Exception:
             return None
-        return reminders.design_task_waits(task_uuid, lambda name, arguments: client.call_tool(name, arguments))
+        return reminders.design_task_waits(task_uuid, client.call_tool)
 
     def _verify_text(self, task_uuid: Optional[str]) -> str:
         if not task_uuid:
