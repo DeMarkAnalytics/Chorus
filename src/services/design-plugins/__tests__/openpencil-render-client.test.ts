@@ -117,6 +117,30 @@ describe("OpenPencil renderer process", () => {
     expect(logged).toEqual([warned(detail)]);
   }, 15_000);
 
+  // Node reads the temporary directory from TMPDIR everywhere but Windows.
+  it.skipIf(process.platform === "win32")("logs a workspace that could not be made", async () => {
+    await renderer("stdout.write(input.token);");
+    vi.stubEnv("TMPDIR", join(temp, "missing"));
+    await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
+      code: "upstream", message: "The OpenPencil renderer failed",
+    });
+    expect(logged).toEqual([warned({ reason: "workspace_failed" })]);
+  });
+
+  it("logs a renderer process that could not be started", async () => {
+    await renderer("stdout.write(input.token);");
+    const node = process.execPath;
+    process.execPath = join(temp, "no-such-node");
+    try {
+      await expect(renderAssets(doc, new AbortController().signal)).rejects.toMatchObject({
+        code: "upstream", message: "The OpenPencil renderer failed",
+      });
+    } finally {
+      process.execPath = node;
+    }
+    expect(logged).toEqual([warned({ reason: "spawn_failed" })]);
+  });
+
   it.runIf(process.platform === "linux")("stops a renderer over the memory limit and logs that reason", async () => {
     fakeResidentKiB.value = 1537 * 1024;
     await renderer(`console.error(input.token); ${stayAlive}`);
