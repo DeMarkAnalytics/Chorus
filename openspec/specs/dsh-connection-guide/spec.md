@@ -34,6 +34,6 @@ The Chorus design SHALL include the `DeepSeek Harness` onboarding tab and its se
 
 #### Scenario: Designer inspects the onboarding source
 
-- **WHEN** the onboarding install-guide design is opened through Pencil
+- **WHEN** the onboarding install-guide design is opened
 - **THEN** it SHALL show `DeepSeek Harness` between Kiro and OpenCode and represent the dsh setup flow without regressions in the light or dark design states
 

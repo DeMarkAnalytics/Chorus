@@ -58,7 +58,8 @@ Anything that adds a screen, a state or a behavior is not a small correction. It
 difference. Do not update the checksum to get a change through: ask for a design change instead.
 
 If the test fails on a checkout where you changed nothing, the file's line endings were converted, as a Windows clone
-made before this rule does. `git checkout -- docs/design.pen` restores the recorded bytes.
+made before this rule does. Delete the file and check it out again to get the recorded bytes back:
+`rm docs/design.pen && git checkout -- docs/design.pen`.
 
 `scripts/design/frame-map.json` records which area each Pencil frame went to. Frames marked `archive` there were out
 of date and did not move, so the archive is the only place they exist.
