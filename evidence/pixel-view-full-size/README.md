@@ -2,7 +2,7 @@
 
 Evidence for Chorus task c7d190e5 (Pixel View: fit the window to the screen, add the full size toggle and the details panel).
 
-Everything here except the frame rate run was produced from a local production build of the change on `demark/main` at `2a08afbb`, with 20 seeded agents, in headless Chrome 156 driven by Playwright. It was all produced again after the local review's fixes (the scene now sets its height in the next frame, not inside the resize observer's callback). The frame rate run is from before those fixes, with the change built on `demark/main` at `05d4e58d`.
+Everything here except the frame rate run was produced from a local production build of the change on `demark/main` at `2a08afbb`, with 20 seeded agents, in headless Chrome 156 driven by Playwright. It was all produced again after the local review's fixes (the scene now sets its height in the next frame, not inside the resize observer's callback). The size measurements with drawn scrollbars, the interaction checks and the resize check were run once more on the PR head `a4e63083`, with the same results; the screenshots and the hidden-scrollbar run are from `e797ecf1`, and the two later commits do not change what is drawn at pixel ratio 1 or above. The frame rate run is from before those fixes, with the change built on `demark/main` at `05d4e58d`.
 
 ## screenshots/
 
