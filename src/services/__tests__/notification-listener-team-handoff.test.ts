@@ -69,6 +69,7 @@ describe("Idea Team lifecycle handoff", () => {
     await notifyIdeaTeamHandoff(event(overrides));
     const message = mocks.createBatch.mock.calls[0][0][0].message;
     expect(message).not.toContain("requires a design");
+    expect(message).not.toContain("design task");
     expect(message).toContain("chorus_recommend_team_agent({ideaUuid, role:'review', taskUuid:'task'})");
     expect(message).toContain("verify only after a current-round PASS or PASS WITH NOTES VERDICT");
     expect(message).toContain("whole-Idea code review via chorus_recommend_team_agent({ideaUuid, role:'review'}) without a taskUuid or proposalUuid target");
@@ -90,6 +91,7 @@ describe("Idea Team lifecycle handoff", () => {
     await notifyIdeaTeamHandoff(event());
     const message = mocks.createBatch.mock.calls[0][0][0].message;
     expect(message).toContain("Route the task review");
+    expect(message).toContain("as this is a design task, only once its proposal is approved.");
     expect(message).not.toContain("whole-Idea code review");
     expect(mocks.prisma.task.count).not.toHaveBeenCalled();
   });

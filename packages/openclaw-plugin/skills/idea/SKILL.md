@@ -176,6 +176,8 @@ Consume useful findings by reusing existing References or attaching new sources 
 
 ### Step 4.5: Brainstorm Mode (Optional Prelude)
 
+> **UI ideas:** in a project that requires a design (`requireDesign` on `chorus_get_project`), read Step 4.6 before you resolve the elaboration, here or in Step 5. For an idea that includes UI, the elaboration stays open while the designer works.
+
 If the Idea is fuzzy and you'd struggle to enumerate concrete multi-choice questions, offer the user a brainstorm prelude before structured elaboration.
 
 > **OpenClaw note:** there is no `AskUserQuestion` primitive. Ask the user once **as a plain-text prompt** whether they want to brainstorm first or jump straight to structured elaboration, e.g.:
@@ -205,7 +207,7 @@ Do these in order:
    `chorus_get_idea` returns the mark. An idea without a mark cannot have its proposal submitted (`E-UI-MARK`). If a person set a different value, the call is refused: ask that person, and do not work around it. When `includesUi` is `false`, the rest of this step does not apply.
 2. **Wait for a direction.** Start the design only after a person has picked a direction: their answer, in the brainstorm (Step 4.5) or in an elaboration round (Step 5), to the question that decides how the feature works. Run that round first, then come back to this step. Do not start on your own guess, and do not wait for the elaboration to be resolved.
 3. **Check the designer.** If `designerAgent` is null, ask a person: post a comment on the idea (`chorus_add_comment`) that @mentions your owner, then end the turn until they answer. Never choose a designer yourself, and never draw the design in the designer's place.
-4. **Create the draft proposal.** A proposal can be created while the idea is still `elaborating`; only submitting it needs the elaboration resolved. Its `description` cannot be changed later. When a spec mode is in use, choose the spec folder name first and put its locator line in this one call, as Step 1 of the proposal skill describes. The files in that folder can be written later:
+4. **Create the draft proposal.** A proposal can be created while the idea is still `elaborating`; only submitting it needs the elaboration resolved. Its `description` cannot be changed later. When a spec mode is in use, choose the spec folder name first and put its locator line (`OpenSpec change slug: <slug>` or `Spec-lite: .chorus/specs/<slug>/<YYYY-MM-DD>-<change-slug>/`) in this one call. The files in that folder can be written later:
    ```
    chorus_pm_create_proposal({
      projectUuid: "<project-uuid>",

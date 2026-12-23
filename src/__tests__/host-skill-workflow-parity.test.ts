@@ -123,6 +123,7 @@ const designIdeaRules = [
   /Design task template/,
   /Draft: <idea title/,
   /\| Screen \| New or changed \| States needed \|/,
+  /OpenSpec change slug: <slug or Spec-lite: \.chorus\/specs\/<slug\//,
 ] as const;
 
 // The order an agent must follow; each marker must come after the one before it.
@@ -156,6 +157,7 @@ const designDevelopRules = [
   /chorus_design_snapshot/,
   /\| Screen \| State \| Frame \|/,
   /verified only after the proposal is approved/,
+  /For a design task, stop after the review instead/,
   /pinnedSnapshot\.trigger === "proposal_approve"/,
   /pinnedSnapshot\.imageUrl/,
   /GET \/api\/design\/snapshots\/\[uuid\] \(snapshot\.tokens and snapshot\.code\)/,
@@ -168,6 +170,7 @@ const designReviewerRules = [
   /compare the design table in the tech design with the PRD/,
   /A screen or affected state that is neither drawn nor explained is a BLOCKER/,
   /Skip this check when requireDesign is false/,
+  /your host lets a reviewer call it; otherwise rely on the table/,
 ] as const;
 
 // One sentence, shared by the yolo, orchestrate and review skills and by the server's Team message.
@@ -182,6 +185,23 @@ const designYoloRules = [
   /asks for approval of the plan and the design, then end the turn/,
   /Never draw the design yourself, never choose a designer/,
   /replace the approve call below with the stop in Step 1\.25/,
+  // Team-managed ideas: the approval and verification bullets above the unmanaged workflow.
+  /is always approved by a person, even under YOLO: see Step 1\.25/,
+  /A design task \(isDesign\) is verified only after its proposal is approved/,
+] as const;
+
+// The Team review routing text must not grant what the Design gate withholds.
+const designOrchestrateRules = [
+  yoloDesignRule,
+  /existing permissions; the Design gate below is the exception/,
+  /a proposal that includes UI is approved by a person even under YOLO \(the Design gate below\)/,
+  /A design task \(isDesign\) is verified only after its proposal is approved/,
+] as const;
+const designReviewRules = [
+  yoloDesignRule,
+  /The Design gate below applies to managed work too/,
+  /Verify a design task \(isDesign\) only after its proposal is approved/,
+  /DESIGN_CHECK_FAILED/,
 ] as const;
 
 function outOfOrder(text: string, markers: readonly string[]): string[] {
@@ -242,9 +262,12 @@ describe("host skill workflow parity", () => {
       });
 
       it("idea skill designs the UI during the discussion, in order", () => {
-        const text = designSections.idea(readDocument(skillPath(surface, "idea")));
+        const whole = readDocument(skillPath(surface, "idea"));
+        const text = designSections.idea(whole);
         expect(missingRules(text, designIdeaRules)).toEqual([]);
         expect(outOfOrder(text, designIdeaOrder)).toEqual([]);
+        // The brainstorm step can resolve the elaboration, so it must point ahead to Step 4.6.
+        expect(outOfOrder(whole, ["### Step 4.5", "read Step 4.6 before you resolve the elaboration", "### Step 4.6: Design the UI During the Discussion"])).toEqual([]);
         expect(toolCalls(text, "chorus_create_tasks").some((call) => /proposalUuid:/.test(call) && /isDesign: true/.test(call) && !/ideaUuid/.test(call))).toBe(true);
       });
 
@@ -272,15 +295,17 @@ describe("host skill workflow parity", () => {
       it("yolo, orchestrate and review carry the same design approval rule", () => {
         const yolo = readDocument(skillPath(surface, "yolo"));
         expect(missingRules(yolo, designYoloRules)).toEqual([]);
-        for (const skill of ["orchestrate", "review"]) {
-          expect(missingRules(readDocument(skillPath(surface, skill)), [yoloDesignRule]), skill).toEqual([]);
-        }
+        expect(missingRules(readDocument(skillPath(surface, "orchestrate")), designOrchestrateRules)).toEqual([]);
+        expect(missingRules(readDocument(skillPath(surface, "review")), designReviewRules)).toEqual([]);
         expect(missingRules(yolo.replaceAll("even under YOLO", "unless YOLO applies"), designYoloRules).length).toBeGreaterThan(0);
       });
 
-      it("names no design tool in the new sections", () => {
+      it("names no design tool in the new sections, and words them as the first host does", () => {
         for (const skill of designSkills) {
-          expect(designSections[skill](readDocument(skillPath(surface, skill))), skill).not.toMatch(designToolNames);
+          const text = designSections[skill](readDocument(skillPath(surface, skill)));
+          expect(text, skill).not.toMatch(designToolNames);
+          // The develop section ends in older, host-specific text; the other three are new throughout.
+          if (skill !== "develop") expect(text, skill).toBe(designSections[skill](readDocument(skillPath(surfaces[0], skill))));
         }
       });
 
@@ -310,14 +335,19 @@ describe("host skill workflow parity", () => {
     expect(readDocument("src/services/notification-listener.ts")).toMatch(yoloDesignRule);
   });
 
-  it("every tool, field, issue and route named in the design sections exists in the code", () => {
+  it("every Chorus tool named in the design text is registered, and its fields, issue ids and route exist", () => {
     const tools = readdirSync(path.join(root, "src/mcp/tools")).filter((file) => file.endsWith(".ts"))
       .map((file) => readDocument(`src/mcp/tools/${file}`)).join("\n");
     const named = new Set<string>();
     for (const surface of surfaces) {
       const texts = designSkills.map((skill) => designSections[skill](readDocument(skillPath(surface, skill))));
-      texts.push(readDocument(surface.reviewer).match(/Design coverage[^\n]*/)?.[0] ?? "");
-      for (const skill of ["orchestrate", "review"]) texts.push(readDocument(skillPath(surface, skill)).match(/Design gate[^\n]*/)?.[0] ?? "");
+      const line = (file: string, start: RegExp) => {
+        const found = readDocument(file).match(start)?.[0];
+        if (!found) throw new Error(`${file}: missing ${start}`);
+        return found;
+      };
+      texts.push(line(surface.reviewer, /Design coverage[^\n]*/));
+      for (const skill of ["orchestrate", "review"]) texts.push(line(skillPath(surface, skill), /\*\*Design gate[^\n]*/));
       for (const tool of texts.join("\n").matchAll(/\bchorus_[a-z_]+\b/g)) named.add(tool[0]);
     }
     expect(named.size).toBeGreaterThan(15);

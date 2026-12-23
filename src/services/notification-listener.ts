@@ -684,6 +684,10 @@ export async function notifyIdeaTeamHandoff(event: ActivityEvent): Promise<void>
     ]);
     const recipients = await filterRecipientsByProjectAccess(event.companyUuid, event.projectUuid, agentUuids.map((uuid) => ({ type: "agent", uuid })));
     if (!recipients.length) return;
+    // Design tasks come before the build, so they neither trigger nor hold up the whole-Idea review.
+    const isDesignTask = event.targetType === "task" && Boolean((await prisma.task.findFirst({
+      where: { companyUuid: event.companyUuid, uuid: event.targetUuid }, select: { isDesign: true },
+    }))?.isDesign);
     let reviewGuidance = "";
     if (key === "proposal:submitted") {
       reviewGuidance = ` Route the proposal review via chorus_recommend_team_agent({ideaUuid, role:'review', proposalUuid:'${event.targetUuid}'}). ` +
@@ -691,13 +695,10 @@ export async function notifyIdeaTeamHandoff(event: ActivityEvent): Promise<void>
         TEAM_HANDOFF_DESIGN_GATE;
     } else if (event.targetType === "task") {
       reviewGuidance = ` Route the task review via chorus_recommend_team_agent({ideaUuid, role:'review', taskUuid:'${event.targetUuid}'}); ` +
-        `verify only after a current-round PASS or PASS WITH NOTES VERDICT.`;
+        `verify only after a current-round PASS or PASS WITH NOTES VERDICT` +
+        (isDesignTask ? `, and, as this is a design task, only once its proposal is approved.` : `.`);
     }
-    // Design tasks come before the build, so they neither trigger nor hold up the whole-Idea review.
-    const isBuildTask = event.targetType === "task" && !(await prisma.task.findFirst({
-      where: { companyUuid: event.companyUuid, uuid: event.targetUuid }, select: { isDesign: true },
-    }))?.isDesign;
-    const lastTaskIdeas = isBuildTask ? (await Promise.all(orchestrators.map(async (entry) => {
+    const lastTaskIdeas = event.targetType === "task" && !isDesignTask ? (await Promise.all(orchestrators.map(async (entry) => {
       const proposalUuids = await ideaSourceProposalUuids(event.companyUuid, entry.ideaUuid);
       const remaining = await prisma.task.count({
         // Proposal tasks ∪ Quick Tasks linked directly to the Idea (task.ideaUuid).
