@@ -3,7 +3,6 @@ import { NextRequest } from "next/server";
 
 // ===== Mocks =====
 const mockGetAuthContext = vi.fn();
-const mockHasPermission = vi.fn();
 const mockAuthorizeConnectionControl = vi.fn();
 const mockDispatchControl = vi.fn();
 const mockResumeExecution = vi.fn();
@@ -18,7 +17,6 @@ const mockRestoreInterruptedExecution = vi.fn();
 
 vi.mock("@/lib/auth", () => ({
   getAuthContext: (...args: unknown[]) => mockGetAuthContext(...args),
-  hasPermission: (...args: unknown[]) => mockHasPermission(...args),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -77,7 +75,6 @@ function postRequest(body: unknown): NextRequest {
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetAuthContext.mockResolvedValue(ownerUserAuth);
-  mockHasPermission.mockReturnValue(false);
   mockAuthorizeConnectionControl.mockResolvedValue({ ok: true, target: { agentUuid, ownerUuid } });
   mockResumeExecution.mockResolvedValue({ ok: true, resumedFrom: "user" });
   mockPublishExecutionChange.mockResolvedValue(undefined);
