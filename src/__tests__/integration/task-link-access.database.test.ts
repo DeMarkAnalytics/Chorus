@@ -49,7 +49,7 @@ let outsiderAgent: AgentAuthContext;
 let secretAssignee: string;
 let secretSession: string;
 
-type World = { ideaUuid: string; task: string; local: string; upstream: string; downstream: string };
+type World = { secret: string; ideaUuid: string; task: string; local: string; upstream: string; downstream: string };
 let world: World;
 let proposalUuid: string;
 
@@ -95,7 +95,7 @@ beforeEach(async () => {
   await link(task, upstream);
   await link(task, local);
   await link(downstream, task);
-  world = { ideaUuid, task, local, upstream, downstream };
+  world = { secret, ideaUuid, task, local, upstream, downstream };
 });
 
 const context = <T,>(value: T) => ({ params: Promise.resolve(value) });
@@ -177,7 +177,7 @@ const surfaces: Record<string, Surface> = {
   "MCP: activity": { agent: true, links: 1, before: forceAsInsider, run: (auth) => callTool(auth, "chorus_get_activity", { projectUuid: open }) },
 };
 const unescape = (value: unknown) => JSON.stringify(value).replaceAll("\\", "");
-const secrets = () => [world.upstream, world.downstream, secretAssignee, secretSession, "secret"];
+const secrets = () => [world.secret, world.upstream, world.downstream, secretAssignee, secretSession, "secret"];
 
 describe.each(Object.entries(surfaces))("%s", (_name, { agent, before, run, links }) => {
   const answer = async (user: AuthContext, asAgent: AuthContext) => {
@@ -199,6 +199,7 @@ describe.each(Object.entries(surfaces))("%s", (_name, { agent, before, run, link
     const text = await answer(insider, insiderAgent);
     expect(text).toContain(world.upstream);
     if (links === 2) expect(text).toContain(world.downstream);
+    expect(text).not.toContain(world.secret);
     expect(text).not.toContain('"hidden"');
   });
 });
