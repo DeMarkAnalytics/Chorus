@@ -160,6 +160,7 @@ const userSurfaces: Record<string, Surface> = {
   "action: forced move activity": { shows: "id", before: storeForcedMove, run: () => getTaskActivitiesAction(world.task) },
   "action: idea list": { run: () => fetchIdeasAction(world.project) },
   "action: idea panel": { run: () => panels.getIdeaAction(world.idea) },
+  "action: idea parent": { run: () => panels.setIdeaParentAction(world.idea, null) },
   "action: idea activity": { before: storeIdeaAssignment, run: () => getIdeaActivitiesAction(world.idea) },
   "REST: task": { run: () => json(getTaskRoute(request(), context({ uuid: world.task }))) },
   "REST: task update": { run: () => json(patchTaskRoute(request("PATCH", { title: "new title" }), context({ uuid: world.task }))) },
@@ -314,6 +315,20 @@ describe("move preview", () => {
   });
 });
 
+describe("a refused move from the panel", () => {
+  it("names the instance only for a viewer who may see it", async () => {
+    for (const { actorUuid: userUuid } of [member, admin]) {
+      await db.projectMember.create({ data: { companyUuid, projectUuid: world.closed, userUuid, role: "admin" } });
+    }
+    const refused = async (auth: AuthContext) => {
+      state.auth = auth;
+      return panels.moveIdeaAction(world.idea, world.closed);
+    };
+    expect(await refused(member)).toMatchObject({ success: false, blockedAssignees: [{ assigneeType: "agent", assigneeUuid: runner.actorUuid }] });
+    expect(await refused(admin)).toMatchObject({ success: false, blockedAssignees: [{ assigneeType: "agent_instance", assigneeUuid: instance }] });
+  });
+});
+
 describe("reassigning", () => {
   it("still works for a member who may not manage the current agent", async () => {
     state.auth = member;
@@ -337,6 +352,7 @@ describe("stored activity", () => {
   it.each<[string, () => Record<string, unknown>, () => unknown]>([
     ["an assignment", assignment, () => ({ assigneeType: "agent", assigneeUuid: runner.actorUuid })],
     ["a pinned assignee", () => ({ assigneeType: "agent_instance", assigneeUuid: instance, note: "n" }), () => ({ assigneeType: "agent", assigneeUuid: runner.actorUuid, note: "n" })],
+    ["an older assignment", () => ({ assigneeType: "agent", assigneeUuid: runner.actorUuid, targetHost: HOST, targetCwd: FOLDER }), () => ({ assigneeType: "agent", assigneeUuid: runner.actorUuid })],
     ["a temporary folder", () => ({ agentUuid: runner.actorUuid, ...temporary() }), () => ({ agentUuid: runner.actorUuid })],
     ["a fixed folder without its agent", () => ({ resolvedCwdAgentInstanceUuid: instance, resolvedRuntimeCwd: FOLDER }), () => ({})],
   ])("hides %s from others and keeps it for the owner", async (_label, stored, hidden) => {
@@ -355,6 +371,18 @@ describe("stored activity", () => {
     expect(await read(owner, mixed)).toEqual({ assigneeType: "agent", assigneeUuid: stranger.actorUuid });
     expect(await read(admin, mixed)).toEqual(mixed);
     expect(await read(admin, { temporaryHost: HOST, temporaryRuntimeCwd: FOLDER, from: "a" })).toEqual({ from: "a" });
+  });
+
+  it("keeps the name of a stored blocker whose agent was deleted, without its instance", async () => {
+    const gone = "00000000-0000-4000-8000-000000000000";
+    const stored = (assignee: object) => ({ from: "assigned", to: "in_progress", blockers: [{ uuid: world.blocker, projectUuid: world.project, title: "blocker", assignee }] });
+    for (const viewer of [owner, member]) {
+      const [{ value }] = await activitiesForViewer(viewer, [world.project], [
+        { action: "force_status_change", value: stored({ type: "agent_instance", uuid: gone, name: "gone agent" }) },
+      ]);
+      expect((value as { blockers: unknown[] }).blockers).toMatchObject([{ title: "blocker", assignee: { type: "agent", uuid: null, name: "gone agent" } }]);
+      expect(JSON.stringify(value)).not.toContain(gone);
+    }
   });
 
   it("leaves values without a run target untouched", async () => {

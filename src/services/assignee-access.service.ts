@@ -64,7 +64,8 @@ export function assigneeWithInstance<T extends { type: string; uuid: string }>(
   return shown && instance ? { ...shown, instance: instance.info } : shown;
 }
 
-const RUN_TARGET_KEY = /^(instanceUuid|resolvedCwd\w*|resolvedRuntimeCwd|temporary\w*)$/;
+// Older assignments stored targetHost and targetCwd.
+const RUN_TARGET_KEY = /^(instanceUuid|targetHost|targetCwd|resolvedCwd\w*|resolvedRuntimeCwd|temporary\w*)$/;
 
 type StoredBlocker = { assignee: { type: string; uuid: string } };
 const isPinnedBlocker = (blocker: unknown): blocker is StoredBlocker => {
@@ -106,6 +107,9 @@ async function hideRunTargets<T extends { value: unknown }>(viewer: AuthContext,
     prisma,
   );
   const agentOf = (instanceUuid: string) => instances.get(instanceUuid)?.info.agentUuid;
+  // The stored name outlives a deleted agent and its instances.
+  const storedAssignee = (assignee: StoredBlocker["assignee"]) =>
+    assigneeForViewer(assignee, instances) ?? { ...assignee, type: "agent", uuid: null };
 
   return activities.map((activity, index) => {
     const entry = stored[index];
@@ -124,7 +128,7 @@ async function hideRunTargets<T extends { value: unknown }>(viewer: AuthContext,
       value = {
         ...value,
         blockers: (value.blockers as unknown[]).map((blocker) =>
-          isPinnedBlocker(blocker) ? { ...blocker, assignee: assigneeForViewer(blocker.assignee, instances) } : blocker),
+          isPinnedBlocker(blocker) ? { ...blocker, assignee: storedAssignee(blocker.assignee) } : blocker),
       };
     }
     return { ...activity, value: typeof activity.value === "string" ? JSON.stringify(value) : value };
