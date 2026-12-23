@@ -210,7 +210,7 @@ beforeEach(() => {
   svc.updateIdea.mockResolvedValue({ uuid: "i-priv" });
   svc.createIdea.mockResolvedValue({ uuid: "i-new" });
   svc.getProposalByUuid.mockResolvedValue({ uuid: "p-priv", status: "pending", projectUuid: "priv" });
-  svc.approveProposal.mockResolvedValue({});
+  svc.approveProposal.mockResolvedValue({ project: { uuid: "priv", name: "Private" } });
   svc.getDocumentByUuid.mockResolvedValue({ uuid: "d-priv", projectUuid: "priv" });
   svc.updateDocument.mockResolvedValue({});
   svc.createComment.mockResolvedValue({ uuid: "c-new" });
