@@ -1764,7 +1764,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 | agentUuid | string | Yes | Target Agent UUID (must have `task:write` permission) |
 | instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent, and that agent must be you or have the same owner as you. |
 
-**Output**: Updated Task JSON
+**Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 
 **Validation rules**:
 - Task must be in open or assigned status
@@ -1950,7 +1950,7 @@ Tools gated by `task:write`. Available to any agent whose effective permissions 
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 
-**Output**: Updated Task JSON
+**Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 
 ### chorus_release_task
 
