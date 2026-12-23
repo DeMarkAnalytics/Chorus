@@ -36,6 +36,7 @@ let sibling: AgentAuthContext;
 let stranger: AgentAuthContext;
 let chosen: string;
 let other: string;
+let siblings: string;
 
 const FIXED = { host: "fixed-host", cwd: "/fixed/folder" };
 
@@ -59,10 +60,11 @@ beforeAll(async () => {
   runner = await agent("runner", owner.actorUuid);
   sibling = await agent("sibling", owner.actorUuid);
   stranger = await agent("stranger", member.actorUuid);
-  const place = async (cwd: string) =>
-    (await db.agentInstance.create({ data: { companyUuid, agentUuid: runner.actorUuid, host: "host", cwd } })).uuid;
+  const place = async (cwd: string, { actorUuid: agentUuid } = runner) =>
+    (await db.agentInstance.create({ data: { companyUuid, agentUuid, host: "host", cwd } })).uuid;
   chosen = await place("/chosen");
   other = await place("/other");
+  siblings = await place("/siblings", sibling);
 }, 60_000);
 afterAll(() => stop?.());
 
@@ -79,8 +81,8 @@ const pinnedTo = (instance: string): Pin => ({ assigneeType: "agent_instance", a
 const inFolder = (instance: string): Pin =>
   ({ ...pinnedTo(instance), cwdSource: "project_fixed", cwdHost: "old-host", runtimeCwd: "/old/folder" });
 
-async function create(kind: Kind, pin: Pin = unassigned): Promise<string> {
-  const data = { companyUuid, projectUuid, title: "work", createdByUuid: owner.actorUuid, ...pin };
+async function create(kind: Kind, pin: Pin = unassigned, link: { ideaUuid?: string } = {}): Promise<string> {
+  const data = { companyUuid, projectUuid, title: "work", createdByUuid: owner.actorUuid, ...pin, ...link };
   return kind === "task"
     ? (await db.task.create({ data: { ...data, status: pin.assigneeUuid ? "assigned" : "open" } })).uuid
     : (await db.idea.create({ data: { ...data, status: pin.assigneeUuid ? "elaborating" : "open" } })).uuid;
@@ -240,6 +242,51 @@ describe.each([
 
   it("without a fixed folder, pins to the chosen instance", async () => {
     for (const before of [plain(), pinnedTo(other), inFolder(other)]) expect(await run(before)).toEqual(pinnedTo(chosen));
+  });
+});
+
+describe("a task whose idea is already pinned to the agent, with a fixed folder saved later", () => {
+  const { "task route": route, "task tool": mcpTool, "task action": dialog } = assignments;
+  const taskOf = async (idea: Pin, before = unassigned) => create("task", before, { ideaUuid: await create("idea", idea) });
+  beforeEach(() => fixFolder());
+
+  it.each([["route", route, () => owner], ["tool", mcpTool, () => sibling]])(
+    "keeps the idea's folder through the %s, unless the caller sends an instance", async (_name, way, caller) => {
+      state.auth = caller();
+      for (const idea of [pinnedTo(other), inFolder(other)]) {
+        for (const [instance, pin] of [[undefined, plain()], [chosen, pinnedTo(chosen)]] as const) {
+          const uuid = await taskOf(idea);
+          await way.run(uuid, runner.actorUuid, instance);
+          expect(await stored("task", uuid)).toEqual(pin);
+          if (way.logs) expect(JSON.stringify(await assignedValue(uuid))).not.toContain("resolvedCwd");
+        }
+      }
+    },
+  );
+
+  it.each([["route", route, () => owner], ["tool", mcpTool, () => sibling]])(
+    "uses the fixed folder through the %s when the idea is not pinned to that agent", async (_name, way, caller) => {
+      state.auth = caller();
+      for (const idea of [plain(), pinnedTo(siblings)]) {
+        const uuid = await taskOf(idea);
+        await way.run(uuid, runner.actorUuid);
+        expect(await stored("task", uuid)).toEqual(await fixedPin());
+      }
+    },
+  );
+
+  it("is re-pinned to the chosen instance", async () => {
+    state.auth = owner;
+    const uuid = await taskOf(pinnedTo(other), plain());
+    expect(await taskActions.reassignTaskInstanceNoWakeAction(uuid, runner.actorUuid, chosen)).toEqual({ success: true });
+    expect(await stored("task", uuid)).toEqual(pinnedTo(chosen));
+  });
+
+  it("goes to the fixed folder that the task dialog shows", async () => {
+    state.auth = owner;
+    const uuid = await taskOf(pinnedTo(other));
+    await dialog.run(uuid, runner.actorUuid);
+    expect(await stored("task", uuid)).toEqual(await fixedPin());
   });
 });
 

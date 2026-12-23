@@ -1764,7 +1764,7 @@ logical agent without emitting a duplicate `assigned` Activity.
 |-----------|------|----------|-------------|
 | taskUuid | string | Yes | Task UUID |
 | agentUuid | string | Yes | Target Agent UUID (must have `task:write` permission) |
-| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent, and that agent must be you or have the same owner as you. A fixed folder that your owner saved for the agent in this project takes precedence over both. |
+| instanceUuid | string | No | AgentInstance UUID to pin the task to. **Present** → the task is assigned as `agent_instance` (the autonomous wake targets that instance). **Omitted** → a plain `agent` assignment whose wake-time instance is inherited from the root idea (backward-compatible). The instance must belong to the target agent, and that agent must be you or have the same owner as you. A fixed folder that your owner saved for the agent in this project takes precedence over both, unless the root idea is already pinned to that agent. |
 
 **Output**: Updated Task JSON with its linked tasks. A linked task in a project you can't access is `{ "hidden": true }`, and `_hints` says how many dependencies are hidden.
 

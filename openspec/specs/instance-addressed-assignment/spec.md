@@ -24,7 +24,8 @@ assignment as a plain `agent` assignment (see `daemon-cwd-instance-addressing`).
 
 #### Scenario: Un-pinned assignment stays agent
 
-- **WHEN** an Idea is assigned to an agent without choosing an instance
+- **WHEN** an Idea is assigned to an agent without choosing an instance, no fixed folder applies, and the
+  Idea has no pin to that agent that the caller may not see
 - **THEN** its `assigneeType` is `"agent"` and `assigneeUuid` is that `Agent.uuid`
 
 ### Requirement: An agent_instance assignment resolves to its owning agent everywhere

@@ -3,6 +3,8 @@
 
 import { resolveAssigneeAgentUuid } from "@/lib/uuid-resolver";
 import { mayReadConnections, requirePinnableInstance } from "@/services/daemon-connection.service";
+import { getIdeaByUuid } from "@/services/idea.service";
+import { resolveRootIdea } from "@/services/lineage.service";
 import { membershipPrincipal } from "@/services/project-access.service";
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
 import type { AuthContext } from "@/types/auth";
@@ -25,9 +27,16 @@ export interface AssignmentPin {
   runtimeCwd?: string | null;
 }
 
-async function isPinnedToAgent(auth: AuthContext, work: AssignableWork, agentUuid: string): Promise<boolean> {
+async function isPinnedToAgent(auth: AuthContext, work: Pick<AssignableWork, "assigneeType" | "assigneeUuid">, agentUuid: string): Promise<boolean> {
   return work.assigneeType === "agent_instance"
     && (await resolveAssigneeAgentUuid(auth.companyUuid, work.assigneeType, work.assigneeUuid)) === agentUuid;
+}
+
+/** Whether the task's root idea is pinned to the agent, so that the task's wakes inherit the idea's folder. */
+async function inheritsPin(auth: AuthContext, taskUuid: string, agentUuid: string): Promise<boolean> {
+  const { rootIdeaUuid } = await resolveRootIdea(auth.companyUuid, "task", taskUuid);
+  const idea = rootIdeaUuid ? await getIdeaByUuid(auth.companyUuid, rootIdeaUuid) : null;
+  return idea !== null && isPinnedToAgent(auth, idea, agentUuid);
 }
 
 /** The project's fixed folder for the agent: the user's own, or the owner's when an agent assigns. */
@@ -48,12 +57,16 @@ async function fixedFolderPin(auth: AuthContext, projectUuid: string, agentUuid:
  * The target of an assignment to `agentUuid`: the project's fixed folder, else the instance the caller chose, else
  * none. Throws "Agent instance not found" for an instance the caller may not pin to. The pin may be one the caller
  * can't see, so take what you answer from the updated work.
+ *
+ * With `inheritingTaskUuid`, the fixed folder doesn't apply to a task whose root idea is already pinned to the agent.
+ * The task dialog leaves it out, because it shows the fixed folder it assigns to.
  */
 export async function resolveAssignmentTarget(
   auth: AuthContext,
   work: AssignableWork,
   agentUuid: string,
   instanceUuid?: string | null,
+  inheritingTaskUuid?: string,
 ): Promise<AssignmentPin> {
   // The caller sees a plain assignment here, so assigning the same agent again must not clear the pin.
   if (!instanceUuid && (await isPinnedToAgent(auth, work, agentUuid)) && !(await mayReadConnections(auth, agentUuid))) {
@@ -61,7 +74,7 @@ export async function resolveAssignmentTarget(
     return { instanceUuid: assigneeUuid!, cwdSource, cwdHost, runtimeCwd };
   }
   const fixed = await fixedFolderPin(auth, work.projectUuid, agentUuid);
-  if (fixed) return fixed;
+  if (fixed && !(inheritingTaskUuid && (await inheritsPin(auth, inheritingTaskUuid, agentUuid)))) return fixed;
   if (!instanceUuid) return {};
   await requirePinnableInstance(auth, agentUuid, instanceUuid);
   return { instanceUuid };
@@ -76,8 +89,9 @@ export async function resolveRepin(
   work: AssignableWork,
   agentUuid: string,
   instanceUuid: string,
+  inheritingTaskUuid?: string,
 ): Promise<AssignmentPin | null> {
-  const pin = await resolveAssignmentTarget(auth, work, agentUuid, instanceUuid);
+  const pin = await resolveAssignmentTarget(auth, work, agentUuid, instanceUuid, inheritingTaskUuid);
   return pin.cwdSource && (await isPinnedToAgent(auth, work, agentUuid)) ? null : pin;
 }
 

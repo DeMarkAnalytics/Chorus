@@ -13,7 +13,8 @@ availability state, and callers MUST NOT independently reinterpret the preferenc
 This SHALL hold for the assign dialogs, the REST claim routes, `chorus_pm_assign_task`,
 `chorus_pm_assign_idea` and the non-waking re-pin actions, also when the caller sends an instance
 id. The preference is the user's own, or the owner's when an agent assigns. An agent that claims
-work itself is not pinned.
+work itself is not pinned. A Task whose root Idea is already anchored to the same Agent is not new
+work (see "Root Idea anchor governs same-Agent downstream flows").
 
 A target stored with an assignment or stage action for later delivery MUST include the Agent it
 was resolved for. Delivery MUST use the stored target only when that Agent is the recipient; a
@@ -27,7 +28,8 @@ be resolved as if none had been stored. This applies to fixed and one-off folder
 
 #### Scenario: The caller sends another instance
 - **GIVEN** a saved fixed cwd for an Agent
-- **WHEN** a Task or an Idea is assigned to that Agent with the id of another instance, through any of these paths
+- **AND** the work is an Idea, or a Task whose root Idea is not anchored to that Agent
+- **WHEN** it is assigned to that Agent with the id of another instance, through any of these paths
 - **THEN** Chorus MUST persist the fixed host and cwd
 - **AND** without a saved fixed cwd it MUST persist the instance that was sent
 
@@ -58,6 +60,11 @@ stage-advance, Yolo, wake, and continuation entry points inherit that immutable 
 through the shared resolution chain. They MUST NOT reopen an instance/cwd picker or re-read
 a mutable project preference to replace the established anchor.
 
+For a Task whose root Idea is anchored to the same Agent, the REST claim route,
+`chorus_pm_assign_task` and the non-waking re-pin action SHALL NOT apply the fixed cwd. An instance
+that is sent there remains an override for that Task. The task assign dialog shows the fixed cwd
+and SHALL persist what it shows.
+
 #### Scenario: Start Development inherits the root anchor
 - **WHEN** Start Development is invoked for an Idea anchored to a fixed host and cwd
 - **THEN** Chorus MUST use that exact target without another picker
@@ -65,6 +72,12 @@ a mutable project preference to replace the established anchor.
 #### Scenario: Proposal stage advance inherits the root anchor
 - **WHEN** an approval or elaboration transition wakes the same Agent under an anchored Idea
 - **THEN** the wake MUST target the root Idea's host and cwd
+
+#### Scenario: A Task of an anchored Idea is assigned after the preference changed
+- **GIVEN** an Idea anchored to an Agent in one folder, and a fixed cwd for that Agent saved later for another folder
+- **WHEN** a Task of that Idea is assigned to that Agent through the REST claim route or `chorus_pm_assign_task` without an instance id
+- **THEN** the Task MUST be stored without a pin of its own
+- **AND** its wake MUST inherit the Idea's host and cwd
 
 #### Scenario: Preference changes after anchoring
 - **WHEN** a user replaces or clears the project preference after an Idea was anchored
