@@ -1,0 +1,176 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PrismaClient } from "../../../generated/prisma/client";
+import type { AuthContext, UserAuthContext } from "@/types/auth";
+
+vi.mock("@/generated/prisma/client", async () => import("../../../generated/prisma/client"));
+const state = vi.hoisted(() => ({ db: null as unknown, auth: null as unknown }));
+vi.mock("@/lib/prisma", () => ({ get prisma() { return state.db; } }));
+vi.mock("@/lib/auth-server", () => ({ getServerAuthContext: async () => state.auth }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next-intl/server", async () => {
+  const { createTranslator } = await import("next-intl");
+  return { getTranslations: async (namespace: string) => createTranslator({
+    locale: "en", messages: (await import("../../../../messages/en.json")).default, namespace: namespace as never,
+  }) };
+});
+vi.mock("@/lib/auth", async (original) => ({ ...await original<typeof import("@/lib/auth")>(), getAuthContext: async () => state.auth }));
+
+import {
+  approveProposalAction, rejectProposalAction, submitProposalAction,
+} from "@/app/(dashboard)/projects/[uuid]/proposals/[proposalUuid]/actions";
+import { POST as approveRoute } from "@/app/api/proposals/[uuid]/approve/route";
+import { POST as waive } from "@/app/api/proposals/[uuid]/design-waiver/route";
+import { GET as validateRoute } from "@/app/api/projects/[uuid]/proposals/[proposalUuid]/validate/route";
+import { deleteIdea } from "../../idea.service";
+import { callRoute, createWorld, startDatabase, type World } from "./design-database-kit";
+import { fakeProvider, resetWorld } from "./design-test-kit";
+
+const DELETED = "E-DESIGN-IDEA-DELETED";
+
+// A proposal's input idea can be deleted, or sit in a project the person cannot see. The first no longer blocks
+// the checklist and submit; the second still does, also beside a deleted one.
+describe("a proposal whose input idea was deleted or is hidden", () => {
+  let db: PrismaClient;
+  let stop: (() => Promise<void>) | undefined;
+  let w: World;
+  /** An editor of the proposal's project who is not a member of any other project. */
+  let editor: UserAuthContext;
+
+  beforeAll(async () => {
+    ({ db, stop } = await startDatabase());
+    state.db = db;
+  }, 60_000);
+  afterAll(() => stop?.());
+  beforeEach(async () => {
+    resetWorld();
+    fakeProvider();
+    w = await createWorld(db);
+    editor = w.outsider;
+    await db.projectMember.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, userUuid: editor.actorUuid, role: "editor" } });
+  });
+
+  // A fresh object per call, like a request: project access is cached per auth object.
+  const as = <T extends AuthContext>(auth: T): T => (state.auth = { ...auth }) as T;
+  const requireDesign = (on: boolean) => db.project.update({ where: { uuid: w.projectUuid }, data: { requireDesign: on } });
+  const status = async (uuid: string) => (await db.proposal.findUniqueOrThrow({ where: { uuid } })).status;
+  const deletedIdea = async () => {
+    const idea = await w.newIdea({ title: "Deleted title", includesUi: false });
+    return { idea, remove: () => deleteIdea(idea) };
+  };
+  const hiddenIdea = async () => {
+    const idea = await w.newIdea({ title: "Hidden title", includesUi: false });
+    await db.idea.update({ where: { uuid: idea }, data: { projectUuid: await w.newProject("elsewhere") } });
+    return idea;
+  };
+  const checklist = (proposal: string) => {
+    as(editor);
+    return callRoute(validateRoute, { uuid: w.projectUuid, proposalUuid: proposal }, undefined, "GET");
+  };
+  const submit = (proposal: string) => { as(editor); return submitProposalAction(proposal); };
+
+  describe.each([["on", true], ["off", false]])("with the setting %s", (_name, on) => {
+    beforeEach(() => requireDesign(on));
+
+    it("shows the checklist and lets a person submit when the only problem is a deleted idea", async () => {
+      const { idea, remove } = await deletedIdea();
+      const proposal = await w.newProposal([idea, await w.newIdea({ includesUi: false })]);
+      await remove();
+
+      const { status: code, body } = await checklist(proposal);
+      expect(code).toBe(200);
+      const ids = body.data.issues.map((issue: { id: string }) => issue.id);
+      expect(ids.includes(DELETED)).toBe(on);
+      expect(body.data.valid).toBe(!on);
+      expect(JSON.stringify(body)).not.toContain(idea);
+
+      if (on) {
+        // The design check refuses it, not the access check; a waiver is the way on.
+        expect(await submit(proposal)).toEqual({ success: false, error: "Failed to submit proposal" });
+        expect(await status(proposal)).toBe("draft");
+        as(editor);
+        expect((await callRoute(waive, { uuid: proposal }, { reason: "The idea was a duplicate" })).status).toBe(200);
+      }
+      expect(await submit(proposal)).toEqual({ success: true });
+      expect(await status(proposal)).toBe("pending");
+    });
+
+    it("still refuses a hidden idea, alone or beside a deleted one", async () => {
+      const hiddenOnly = await w.newProposal([await hiddenIdea()]);
+      const { idea, remove } = await deletedIdea();
+      const both = await w.newProposal([idea, await hiddenIdea()]);
+      await remove();
+
+      for (const proposal of [hiddenOnly, both]) {
+        const { status: code, body } = await checklist(proposal);
+        expect(code).toBe(404);
+        expect(body.error.message).toBe("Idea not found");
+        expect(JSON.stringify(body)).not.toContain("Hidden title");
+        expect(await submit(proposal)).toEqual({ success: false, error: "Idea not found" });
+        expect(await status(proposal)).toBe("draft");
+      }
+    });
+
+    it("still refuses a deleted input document", async () => {
+      const { uuid: document } = await db.document.create({ data: { companyUuid: w.companyUuid, projectUuid: w.projectUuid, type: "prd", title: "D", createdByUuid: w.person.actorUuid } });
+      const proposal = await w.newProposal([document], { inputType: "document" });
+      await db.document.delete({ where: { uuid: document } });
+
+      expect(await checklist(proposal)).toMatchObject({ status: 404, body: { error: { message: "Document not found" } } });
+      expect(await submit(proposal)).toEqual({ success: false, error: "Document not found" });
+      expect(await status(proposal)).toBe("draft");
+    });
+  });
+
+  describe("with the setting on", () => {
+    beforeEach(() => requireDesign(true));
+
+    it("gives a person the whole way out: refused, back to draft, waive, submit, approve", async () => {
+      const { idea, remove } = await deletedIdea();
+      const proposal = await w.newProposal([idea], { status: "pending" });
+      await remove();
+      const { [DELETED]: why } = (await import("../../../../messages/en.json")).default.proposalValidation;
+
+      as(editor);
+      expect(await approveProposalAction(proposal)).toEqual({ success: false, error: why, designCheckFailed: true });
+      expect(why).not.toContain(idea);
+      as(editor);
+      const refusal = await callRoute(approveRoute, { uuid: proposal }, {});
+      expect(refusal).toMatchObject({ status: 409, body: { error: { code: "DESIGN_CHECK_FAILED" } } });
+      expect(JSON.stringify(refusal.body)).not.toContain(idea);
+      expect(await status(proposal)).toBe("pending");
+
+      as(editor);
+      expect(await rejectProposalAction(proposal, "The design is missing")).toEqual({ success: true });
+      expect(await status(proposal)).toBe("draft");
+      expect((await checklist(proposal)).body.data.issues.map((issue: { id: string }) => issue.id)).toContain(DELETED);
+
+      as(editor);
+      expect((await callRoute(waive, { uuid: proposal }, { reason: "The idea was a duplicate" })).status).toBe(200);
+      const waived = (await checklist(proposal)).body.data;
+      expect(waived.valid).toBe(true);
+      expect(waived.issues.map((issue: { id: string }) => issue.id)).toContain("I-DESIGN-WAIVED");
+
+      expect(await submit(proposal)).toEqual({ success: true });
+      as(editor);
+      expect(await approveProposalAction(proposal)).toEqual({ success: true });
+      expect(await status(proposal)).toBe("approved");
+    });
+
+    it("tells an approver who cannot see another idea about the deleted one, without naming either", async () => {
+      const { idea, remove } = await deletedIdea();
+      const hidden = await hiddenIdea();
+      await db.idea.update({ where: { uuid: hidden }, data: { includesUi: null } });
+      const proposal = await w.newProposal([idea, hidden], { status: "pending" });
+      await remove();
+      const { [DELETED]: why } = (await import("../../../../messages/en.json")).default.proposalValidation;
+
+      as(editor);
+      expect(await approveProposalAction(proposal)).toEqual({ success: false, error: why, designCheckFailed: true });
+      as(editor);
+      const { body } = await callRoute(approveRoute, { uuid: proposal }, {});
+      expect(body.error.details.issues.map((issue: { id: string }) => issue.id)).toEqual([DELETED]);
+      for (const secret of ["Hidden title", "Deleted title", idea, hidden]) expect(JSON.stringify(body)).not.toContain(secret);
+      expect(await status(proposal)).toBe("pending");
+    });
+  });
+});

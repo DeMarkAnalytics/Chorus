@@ -322,6 +322,17 @@ describe("design submit check, waiver, project setting and UI mark", () => {
         expect([...shown][0]).toMatch(/input idea was deleted/);
       });
 
+      it("reports it beside a UI idea that has no frame, and only once a frame is missing", async () => {
+        const gone = await w.newIdea({ includesUi: false });
+        const proposal = await w.newProposal([gone, await w.newIdea({ title: "Export", includesUi: true })], { status: "pending" });
+        await deleteIdea(gone);
+        await refusedEverywhere(proposal, "E-DESIGN-MISSING", "E-DESIGN-IDEA-DELETED");
+        const frame = await link(proposal, FRAME);
+        await refusedEverywhere(proposal, "E-DESIGN-CAPTURE");
+        await refreshLink(w.person, frame);
+        await approved(proposal);
+      });
+
       it("approves with a captured frame", async () => {
         const proposal = await pendingWithDeletedIdea();
         await refreshLink(w.person, await link(proposal, FRAME));

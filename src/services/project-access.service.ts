@@ -526,6 +526,11 @@ export async function privateProjectMemberUuids(companyUuid: string, projectUuid
 // membership removal). Any consumer that reads them on the caller's behalf —
 // validate, submit — must re-check viewer access to EVERY input first; a hidden
 // input 404s exactly like a missing one. Missing proposal → 404 "Proposal".
+//
+// One exception: an input IDEA that no longer exists in the workspace is skipped.
+// It has no title or content left to hide, and refusing it would leave a person
+// with no way to submit the proposal (an agent's submit never ran this check).
+// A hidden idea still refuses, also beside a deleted one. Documents are unchanged.
 export async function requireProposalInputsAccess(auth: AuthContext, proposalUuid: string): Promise<void> {
   const proposal = await prisma.proposal.findFirst({
     where: { uuid: proposalUuid, companyUuid: auth.companyUuid },
@@ -537,6 +542,7 @@ export async function requireProposalInputsAccess(auth: AuthContext, proposalUui
     ? proposal.inputUuids.filter((u): u is string => typeof u === "string")
     : [];
   for (const uuid of inputUuids) {
+    if (inputType === "idea" && !(await resolveEntityProjectUuid(auth.companyUuid, "idea", uuid))) continue;
     await requireEntityAccess(auth, inputType, uuid, "viewer");
   }
 }
