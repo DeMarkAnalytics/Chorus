@@ -7,6 +7,7 @@
 #   design-draft, design-pending     -> says to check the design and wait, never to verify
 #   design-approved, build-*, quick  -> the usual reminder, without a word about design
 #   no-task, no-proposal             -> a read failed: the usual reminder plus the exception
+#   hang (Codex / TRAE)              -> the same, before hooks.json's 10 s limit
 #
 # Each hook runs in a sandbox beside a fake Chorus caller; CHORUS_FIXTURE picks the answers.
 # Bash 3.2 compatible.
@@ -27,6 +28,7 @@ cat > "$SANDBOX/codex/chorus-mcp-call.sh" <<'SHIM'
 #!/usr/bin/env bash
 printf '%s\n' "$1" >> "$CHORUS_CALLS"
 case "$CHORUS_FIXTURE:$1" in
+  hang:*) exec sleep 30 ;;
   no-task:*|no-proposal:chorus_get_proposal) echo "Chorus is down"; exit 1 ;;
   design-*:chorus_get_task|no-proposal:chorus_get_task) echo '{"uuid":"task-1","isDesign":true,"proposalUuid":"prop-1"}' ;;
   build-*:chorus_get_task) echo '{"uuid":"task-1","isDesign":false,"proposalUuid":"prop-1"}' ;;
@@ -96,6 +98,11 @@ for v in claude codex trae kiro; do
     check "$f [$v]: states the exception" has "whose proposal is not approved yet, do NOT verify it after a PASS" "$text"
   done
 done
+
+started=$SECONDS
+text=$(reminder codex hang)
+check "hang [codex]: states the exception" has "whose proposal is not approved yet, do NOT verify it after a PASS" "$text"
+same "hang [codex]: answers within 9 s" yes "$([ $((SECONDS - started)) -le 9 ] && echo yes || echo no)"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

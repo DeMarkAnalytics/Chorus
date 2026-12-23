@@ -144,6 +144,7 @@ const designProposalRules = [
   /Do not verify the design task/,
   /the person approves the design once, together with the plan/,
   /\| Screen \| State \| Frame \| Notes \|/,
+  /If the app has only one theme, say so under the table/,
   /copy the approved frames from the draft file into the official design/,
   /E-UI-MARK/,
   /E-DESIGN-MISSING/,

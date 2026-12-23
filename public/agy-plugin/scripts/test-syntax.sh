@@ -198,6 +198,7 @@ check "invoke_subagent PostToolUse: does NOT close the session" [ "$(calls choru
 run_hook on-session-start.sh "$SUB_START" >"$WORK/sub.json"
 S=$(sysmsg "$WORK/sub.json")
 check "sub SessionStart: injects its Chorus session UUID" sh -c 'case "$1" in *"Your Chorus session UUID is: '"$SUB_SESSION"'"*) exit 0;; esac; exit 1' _ "$S"
+check "sub SessionStart: the hand-over text states the design task exception" sh -c 'case "$1" in *"ACT ON VERDICT"*"For a design task (isDesign) whose proposal is not approved yet, do NOT verify after a PASS"*) exit 0;; esac; exit 1' _ "$S"
 check "sub SessionStart: does NOT inject the full checkin" sh -c 'case "$1" in *"## Checkin"*) exit 1;; esac; exit 0' _ "$S"
 check "sub SessionStart: no chorus_checkin call" [ "$(calls chorus_checkin)" = "0" ]
 check "exactly one Chorus session created for the subagent" [ "$(calls chorus_create_session)" = "1" ]

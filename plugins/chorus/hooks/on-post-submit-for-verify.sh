@@ -28,23 +28,27 @@ if [ ! -t 0 ]; then EVENT=$(cat); fi
 # fall back to tool_input / post_tool_use.tool_input.
 TASK_UUID=$(chorus_event_uuid "$EVENT" taskUuid)
 
-# Is this a design task whose proposal is not approved yet? yes | no | unknown (a read failed).
+# Is this a design task whose proposal is not approved yet? Prints yes | no | unknown (a read failed).
+design_waits() {
+  local task_json is_design proposal_uuid proposal_json status
+  task_json=$("$MCP" chorus_get_task "$(printf '{"taskUuid":"%s"}' "$TASK_UUID")") || task_json=""
+  is_design=$(printf '%s' "$task_json" | jq -r 'if .uuid then .isDesign == true else empty end') || is_design=""
+  [ -n "$is_design" ] || { echo unknown; return 0; }
+  [ "$is_design" = "true" ] || { echo no; return 0; }
+  proposal_uuid=$(printf '%s' "$task_json" | jq -r '.proposalUuid // empty') || proposal_uuid=""
+  proposal_json=$("$MCP" chorus_get_proposal "$(printf '{"proposalUuid":"%s"}' "$proposal_uuid")") || proposal_json=""
+  status=$(printf '%s' "$proposal_json" | jq -r '.status // empty') || status=""
+  case "$status" in
+    approved) echo no ;;
+    "") echo unknown ;;
+    *) echo yes ;;
+  esac
+}
+
+# hooks.json kills this hook after 10 s, so a server that hangs may cost 6 s, not the reminder.
 DESIGN_WAITS=unknown
 if [ -n "$TASK_UUID" ]; then
-  TASK_JSON=$("$MCP" chorus_get_task "$(printf '{"taskUuid":"%s"}' "$TASK_UUID")" 2>/dev/null) || TASK_JSON=""
-  IS_DESIGN=$(printf '%s' "$TASK_JSON" | jq -r 'if .uuid then .isDesign == true else empty end' 2>/dev/null) || IS_DESIGN=""
-  if [ "$IS_DESIGN" = "false" ]; then
-    DESIGN_WAITS=no
-  elif [ "$IS_DESIGN" = "true" ]; then
-    PROPOSAL_UUID=$(printf '%s' "$TASK_JSON" | jq -r '.proposalUuid // empty' 2>/dev/null) || PROPOSAL_UUID=""
-    PROPOSAL_JSON=$("$MCP" chorus_get_proposal "$(printf '{"proposalUuid":"%s"}' "$PROPOSAL_UUID")" 2>/dev/null) || PROPOSAL_JSON=""
-    PROPOSAL_STATUS=$(printf '%s' "$PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null) || PROPOSAL_STATUS=""
-    case "$PROPOSAL_STATUS" in
-      approved) DESIGN_WAITS=no ;;
-      "") ;;
-      *) DESIGN_WAITS=yes ;;
-    esac
-  fi
+  read -r -t 6 DESIGN_WAITS < <(design_waits 2>/dev/null) || DESIGN_WAITS=unknown
 fi
 
 PASS_LINES="- **VERDICT: PASS / PASS WITH NOTES** — Mark AC and call \`chorus_admin_verify_task\`."

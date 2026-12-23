@@ -144,6 +144,12 @@ case "$cmd" in
           "$sessions_db" > "$tmp" && mv "$tmp" "$sessions_db"
         echo '{}'
         ;;
+      chorus_get_task)
+        if [ -n "${CHORUS_STUB_TASK_JSON:-}" ]; then echo "$CHORUS_STUB_TASK_JSON"; else echo '{}'; fi
+        ;;
+      chorus_get_proposal)
+        printf '{"status":"%s"}' "${CHORUS_STUB_PROPOSAL_STATUS:-}"
+        ;;
       chorus_get_session)
         if [ -n "${CHORUS_STUB_SESSION_JSON:-}" ] && [ -f "${CHORUS_STUB_SESSION_JSON}" ]; then
           cat "${CHORUS_STUB_SESSION_JSON}"
@@ -222,6 +228,8 @@ run_hook() {
         CHORUS_STATE_DIR="$STATE_DIR" \
         CHORUS_RECORD="$RECORD" \
         CHORUS_STUB_SESSION_JSON="$STUB_SESSION_JSON" \
+        CHORUS_STUB_TASK_JSON="${STUB_TASK_JSON:-}" \
+        CHORUS_STUB_PROPOSAL_STATUS="${STUB_PROPOSAL_STATUS:-}" \
         CLAUDE_PROJECT_DIR="$SANDBOX/project" \
         /bin/bash "$HOOK_DIR/$hook" >/dev/null 2>"$err" || LAST_RC=$?
   LAST_STDERR=$(cat "$err")
@@ -561,6 +569,33 @@ else
     fi
   fi
 fi
+
+# ===== Case 7b: auto-verify waits for the proposal of a design task =====
+# <case> <isDesign> <proposal status> <expected chorus_admin_verify_task calls>
+auto_verify_case() {
+  new_case "$1"
+  printf '%s\n' '{"checkins":[{"taskUuid":"task-solo","checkoutAt":null}]}' > "$STATE_DIR/session-detail.json"
+  STUB_SESSION_JSON="$STATE_DIR/session-detail.json"
+  STUB_TASK_JSON="{\"uuid\":\"task-solo\",\"status\":\"to_verify\",\"isDesign\":$2,\"proposalUuid\":\"prop-1\",\"acceptanceSummary\":{\"required\":1,\"requiredPassed\":1}}"
+  STUB_PROPOSAL_STATUS="$3"
+  mkdir -p "$STATE_DIR/stubstate"
+  printf 'task:admin' > "$(state_key_file agent_permissions)"
+  pre_spawn "claude"
+  subagent_start "$SOLO" "claude"
+  subagent_stop "$SOLO"
+  if [ "$LAST_RC" -eq 0 ] && [ "$(tool_count chorus_admin_verify_task)" = "$4" ]; then
+    pass "$1 (verify calls: $4)"
+  else
+    fail "$1" "exit $LAST_RC, expected $4 verify calls, got $(tool_count chorus_admin_verify_task)"
+  fi
+  STUB_TASK_JSON=""
+  STUB_PROPOSAL_STATUS=""
+}
+auto_verify_case "auto-verify-build-task" false draft 1
+auto_verify_case "auto-verify-design-approved" true approved 1
+auto_verify_case "auto-verify-design-draft" true draft 0
+auto_verify_case "auto-verify-design-pending" true pending 0
+auto_verify_case "auto-verify-design-unreadable" true "" 0
 
 # ===== Case 8: no unknown-* anywhere across all cases =====
 # Belt-and-braces sweep: no session name recorded by ANY case may match

@@ -17,7 +17,7 @@ The package SHALL explicitly load role tool providers for all three reviewers an
 - **THEN** it loads their provider paths relative to the agent file and exposes the intended tools without forwarding paths as tool names
 
 ### Requirement: Role operations follow the confirmed boundary
-Reviewer Chorus operations SHALL be limited to `chorus_get_*`, `chorus_list_tasks`, `chorus_list_projects`, `chorus_search`, `chorus_checkin`, and `chorus_add_comment`. Workers SHALL additionally support task claim/release/update/report/self-check/submit and task session checkin/checkout. Other mutations and lifecycle/admin operations SHALL NOT be exposed or forwarded by these providers.
+Reviewer Chorus operations SHALL be limited to `chorus_get_*`, `chorus_list_tasks`, `chorus_list_projects`, `chorus_design_list_links`, `chorus_search`, `chorus_checkin`, and `chorus_add_comment`. Workers SHALL additionally support task claim/release/update/report/self-check/submit and task session checkin/checkout. Other mutations and lifecycle/admin operations SHALL NOT be exposed or forwarded by these providers.
 
 #### Scenario: Disallowed operation is denied
 - **WHEN** a reviewer requests approval, task update, verification, session creation or an arbitrary gateway operation
