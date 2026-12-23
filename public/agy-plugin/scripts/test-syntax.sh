@@ -239,7 +239,10 @@ check "failed tool call (error set): no reminder" [ "$(jq -c . "$WORK/rem-err.js
 
 IDEA="1dea0000-0000-4000-8000-0000000000c3"
 PROJ="be0e0000-0000-4000-8000-0000000000d4"
-printf '{"uuid":"%s","proposalUuid":"%s","project":{"uuid":"%s"}}' "$TASK" "$PROP" "$PROJ" >"$MOCK_DIR/chorus_get_task.json"
+mock_task() { # <isDesign: true|false>
+  printf '{"uuid":"%s","isDesign":%s,"proposalUuid":"%s","project":{"uuid":"%s"}}' "$TASK" "$1" "$PROP" "$PROJ" >"$MOCK_DIR/chorus_get_task.json"
+}
+mock_task false
 mock_proposal() { # <status>
   printf '{"uuid":"%s","status":"%s","inputType":"idea","inputUuids":["%s"],"description":"x"}' "$PROP" "$1" "$IDEA" >"$MOCK_DIR/chorus_get_proposal.json"
 }
@@ -255,12 +258,19 @@ check "admin_verify_task (last task): code-review gateway via chorus-code-review
 check "admin_verify_task (last task): idea-completion report reminder" sh -c 'case "$1" in *"Idea-Completion Report Trigger"*) exit 0;; esac; exit 1' _ "$V"
 # A design task verified early is the only task of a draft or pending proposal: no reminder,
 # even while the server still reports the idea "done".
+mock_task true
 for status in draft pending; do
   mock_proposal "$status"
   run_hook on-post-tool.sh "$WORK/post-verify.json" >/dev/null
   run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem-design.json"
-  check "admin_verify_task (only task of a $status proposal): no reminder" [ "$(jq -c . "$WORK/rem-design.json")" = "{}" ]
+  check "admin_verify_task (design task, only task of a $status proposal): no reminder" [ "$(jq -c . "$WORK/rem-design.json")" = "{}" ]
 done
+# A task that is not a design task keeps its reminders on a draft proposal.
+mock_task false
+mock_proposal draft
+run_hook on-post-tool.sh "$WORK/post-verify.json" >/dev/null
+run_hook on-pre-invocation.sh "$PREINV" >"$WORK/rem-build.json"
+check "admin_verify_task (other task of a draft proposal): reminders kept" sh -c 'case "$1" in *"Code-Review Gateway Trigger"*"Idea-Completion Report Trigger"*) exit 0;; esac; exit 1' _ "$(sysmsg "$WORK/rem-build.json")"
 mock_proposal approved
 printf '{"uuid":"%s","derivedStatus":"building"}' "$IDEA" >"$MOCK_DIR/chorus_get_idea.json"
 printf '%s' '{"total":2,"tasks":[{"status":"done"},{"status":"open"}]}' >"$MOCK_DIR/chorus_list_tasks.json"

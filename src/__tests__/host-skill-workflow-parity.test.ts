@@ -132,6 +132,8 @@ const designProposalOrder = ["Reuse the draft proposal", "Wait for the designer.
 const designDevelopOrder = ["Read the brief", "Create the draft file on the proposal", "Save, link and capture.", "Report", "Self-check and submit"] as const;
 
 const designProposalRules = [
+  // The default page holds 20 proposals; a draft past it would be missed and a second one created.
+  /status: "draft", pageSize: 100 \}\), reading every page until you have seen total proposals/,
   /If a draft exists for this idea, reuse it and skip this create/,
   /When requireDesign is false, skip this section/,
   /Never create a second proposal for the idea/,

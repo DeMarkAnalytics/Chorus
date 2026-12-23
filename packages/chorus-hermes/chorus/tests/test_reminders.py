@@ -10,13 +10,13 @@ P, T, PRJ, IDEA = "prop-1", "task-1", "proj-1", "idea-1"
 class FakeChorus:
     def __init__(self, *, tasks=None, total=None, desc="OpenSpec change slug: my-change", input_type="idea",
                  input_uuids=(IDEA,), docs=(), fail=(), linked=(), linked_total=None,
-                 task_proposal=P, task_idea=None, idea=None, status="approved"):
+                 task_proposal=P, task_idea=None, idea=None, status="approved", is_design=False):
         self.tasks = [{"uuid": f"t{i}", "status": s} for i, s in enumerate(["done", "done"] if tasks is None else tasks)]
         self.total = len(self.tasks) if total is None else total
         # Quick Tasks linked directly to the idea (chorus_list_tasks ideaUuid filter).
         self.linked = [{"uuid": f"q{i}", "status": s} for i, s in enumerate(linked)]
         self.linked_total = len(self.linked) if linked_total is None else linked_total
-        self.task_proposal, self.task_idea = task_proposal, task_idea
+        self.task_proposal, self.task_idea, self.is_design = task_proposal, task_idea, is_design
         self.proposal = {"uuid": P, "description": desc, "status": status, "inputType": input_type,
                          "inputUuids": list(input_uuids)}
         self.docs = list(docs)
@@ -32,7 +32,7 @@ class FakeChorus:
             raise RuntimeError(name)
         if name == "chorus_get_task":
             return {"uuid": args["taskUuid"], "proposalUuid": self.task_proposal, "ideaUuid": self.task_idea,
-                    "project": {"uuid": PRJ}}
+                    "isDesign": self.is_design, "project": {"uuid": PRJ}}
         if name == "chorus_get_proposal":
             return self.proposal
         if name == "chorus_list_tasks":
@@ -107,16 +107,24 @@ def test_all_branches_fire_in_order(repo):
 
 @pytest.mark.parametrize("status", ["draft", "pending", None])
 @pytest.mark.parametrize("idea", [None, {"derivedStatus": "done"}])
-def test_only_task_of_unapproved_proposal_asks_for_nothing(repo, status, idea):
+def test_design_task_of_unapproved_proposal_asks_for_nothing(repo, status, idea):
     # The design task is the only task of a draft or pending proposal. Nothing is asked for,
     # whether the server reports the idea "done" or (older server) sends no derivedStatus.
-    chorus = FakeChorus(tasks=["done"], status=status, idea=idea)
+    chorus = FakeChorus(tasks=["done"], status=status, idea=idea, is_design=True)
     assert run_verify(chorus, repo) == ""
     assert [n for n, _ in chorus.calls] == ["chorus_get_task", "chorus_get_proposal"]
 
 
-def test_last_task_of_approved_proposal_still_asks_for_report_and_archive(repo):
-    out = run_verify(FakeChorus(tasks=["done"], status="approved", idea={"derivedStatus": "done"}), repo)
+@pytest.mark.parametrize("is_design", [True, False])
+def test_last_task_of_approved_proposal_still_asks_for_report_and_archive(repo, is_design):
+    out = run_verify(FakeChorus(tasks=["done"], status="approved", idea={"derivedStatus": "done"}, is_design=is_design), repo)
+    assert A in out and C in out and B in out
+
+
+@pytest.mark.parametrize("status", ["draft", "pending"])
+def test_other_task_of_unapproved_proposal_keeps_its_reminders(repo, status):
+    # The server accepts a normal task on a draft proposal; only design tasks are silenced.
+    out = run_verify(FakeChorus(tasks=["done"], status=status, idea={"derivedStatus": "done"}), repo)
     assert A in out and C in out and B in out
 
 

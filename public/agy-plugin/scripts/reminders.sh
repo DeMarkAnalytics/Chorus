@@ -74,7 +74,7 @@ CTX
 
 # ---------- chorus_admin_verify_task: archive / code-review / report ----------
 # Needs jq + Chorus; silent when either is unavailable (best-effort, like CC).
-# Silent too for a task of a proposal that is not approved: a design task can
+# Silent too for a design task (isDesign) whose proposal is not approved: it can
 # be verified early, as the only task of a draft or pending proposal.
 
 _tasks_all_terminal() {
@@ -214,7 +214,9 @@ reminder_verify_task() {
   if [ -n "$V_PROPOSAL_UUID" ]; then
     V_PROPOSAL_JSON=$("$API" mcp-tool chorus_get_proposal "{\"proposalUuid\":\"${V_PROPOSAL_UUID}\"}" 2>/dev/null) || return 0
     [ -n "$V_PROPOSAL_JSON" ] || return 0
-    [ "$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null)" = "approved" ] || return 0
+    if [ "$(printf '%s' "$task_json" | jq -r '.isDesign // false' 2>/dev/null)" = "true" ]; then
+      [ "$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null)" = "approved" ] || return 0
+    fi
   fi
   for part in "$(_branch_openspec_archive "$project_root" || true)" "$(_branch_code_review || true)" "$(_branch_idea_report_reminder || true)"; do
     [ -n "$part" ] || continue

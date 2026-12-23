@@ -78,7 +78,7 @@ In OpenSpec/spec-lite modes, resolve the existing spec mode and locator as below
 
 ### Step 1: Create an Empty Proposal
 
-> **The idea may already have a draft proposal.** In a project that requires a design (`requireDesign` on `chorus_get_project`), the idea skill creates the draft proposal and its design task while the idea is still being discussed. Look first: list the project's drafts with `chorus_get_proposals({ projectUuid: "<project-uuid>", status: "draft" })` and check each candidate's `inputUuids` with `chorus_get_proposal`. If a draft exists for this idea, **reuse it and skip this create**. A second proposal for the same idea would leave the design and its task behind. See [Proposals for UI ideas](#proposals-for-ui-ideas-projects-that-require-a-design).
+> **The idea may already have a draft proposal.** In a project that requires a design (`requireDesign` on `chorus_get_project`), the idea skill creates the draft proposal and its design task while the idea is still being discussed. Look first: list the project's drafts with `chorus_get_proposals({ projectUuid: "<project-uuid>", status: "draft", pageSize: 100 })`, reading every page until you have seen `total` proposals, and check each candidate's `inputUuids` with `chorus_get_proposal`. If a draft exists for this idea, **reuse it and skip this create**. A second proposal for the same idea would leave the design and its task behind. See [Proposals for UI ideas](#proposals-for-ui-ideas-projects-that-require-a-design).
 
 It is generally best to create the proposal container first without any drafts, then incrementally add document and task drafts one by one.
 

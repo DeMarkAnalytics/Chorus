@@ -25,9 +25,9 @@
 #
 # Silent exit 0 (no nudge) when: no parseable taskUuid, the task has neither
 # a proposal nor a linked idea (unlinked Quick Task), the proposal is not
-# idea-rooted or not approved (a design task can be verified early, on a
-# draft or pending proposal), tasks remain non-terminal, or Chorus is
-# unreachable.
+# idea-rooted, the task is a design task (isDesign) whose proposal is not
+# approved yet (it can be verified early, on a draft or pending proposal),
+# tasks remain non-terminal, or Chorus is unreachable.
 #
 # Bash 3.2 compatible (CLAUDE.md pitfall #10). All JSON is parsed with
 # `printf '%s' "$VAR" | jq ...` (echo corrupts multi-line JSON on \n).
@@ -113,9 +113,10 @@ if [ -n "$PROPOSAL_UUID" ]; then
     exit 0
   fi
 
-  # Only an approved proposal can be finished.
+  # A design task verified before its proposal is approved finishes nothing.
+  TASK_IS_DESIGN=$(printf '%s' "$TASK_JSON" | jq -r '.isDesign // false' 2>/dev/null) || true
   PROPOSAL_STATUS=$(printf '%s' "$PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null) || true
-  if [ "$PROPOSAL_STATUS" != "approved" ]; then
+  if [ "$TASK_IS_DESIGN" = "true" ] && [ "$PROPOSAL_STATUS" != "approved" ]; then
     exit 0
   fi
 

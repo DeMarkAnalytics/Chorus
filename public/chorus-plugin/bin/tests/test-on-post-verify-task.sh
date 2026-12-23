@@ -84,6 +84,9 @@
 #   design-draft    — proposal still draft   -> no output at all
 #   design-pending  — proposal submitted     -> no output at all
 #   design-approved — proposal approved      -> archive, report and gateway fire
+#   build-draft     — the same, but the task is not a design task (the server
+#                     accepts a normal task on a draft proposal)
+#                                            -> archive, report and gateway fire
 #
 # The fixtures before the design-* ones register no chorus_get_idea response, so they exercise
 # the legacy (older-server) fallback. The mixed-* fixtures (CR-R3 B3)
@@ -545,22 +548,24 @@ case "$cmd" in
         ;;
 
       # ----- Design task verified before its proposal is approved -----
-      # The design task is the only task of its proposal. design-draft and
-      # design-pending differ from design-approved only in the proposal status
-      # (the fixture name's suffix).
-      design-*:chorus_get_idea)
+      # The task is the only task of its proposal. The fixture name gives the
+      # kind of task (design-* or build-*) and, after the dash, the proposal status.
+      design-*:chorus_get_idea|build-*:chorus_get_idea)
         echo '{"uuid":"idea-D","derivedStatus":"done"}'
         ;;
       design-*:chorus_get_task)
         echo '{"uuid":"task-D","title":"Design the screens","status":"done","isDesign":true,"proposalUuid":"prop-D","project":{"uuid":"proj-1","name":"P"}}'
         ;;
-      design-*:chorus_get_proposal)
-        printf '{"uuid":"prop-D","status":"%s","title":"PD","description":"Intro.\\nOpenSpec change slug: my-feature","inputType":"idea","inputUuids":["idea-D"]}' "${fixture#design-}"
+      build-*:chorus_get_task)
+        echo '{"uuid":"task-D","title":"Build the screens","status":"done","isDesign":false,"proposalUuid":"prop-D","project":{"uuid":"proj-1","name":"P"}}'
         ;;
-      design-*:chorus_list_tasks)
-        echo '{"tasks":[{"uuid":"task-D","status":"done","isDesign":true,"proposalUuid":"prop-D"}],"total":1,"page":1,"pageSize":100}'
+      design-*:chorus_get_proposal|build-*:chorus_get_proposal)
+        printf '{"uuid":"prop-D","status":"%s","title":"PD","description":"Intro.\\nOpenSpec change slug: my-feature","inputType":"idea","inputUuids":["idea-D"]}' "${fixture#*-}"
         ;;
-      design-*:chorus_get_documents)
+      design-*:chorus_list_tasks|build-*:chorus_list_tasks)
+        echo '{"tasks":[{"uuid":"task-D","status":"done","proposalUuid":"prop-D"}],"total":1,"page":1,"pageSize":100}'
+        ;;
+      design-*:chorus_get_documents|build-*:chorus_get_documents)
         echo '{"documents":[],"total":0,"page":1,"pageSize":100}'
         ;;
 
@@ -975,22 +980,24 @@ case "${fixture}:${tool}" in
     ;;
 
   # ----- Design task verified before its proposal is approved -----
-  # The design task is the only task of its proposal. design-draft and
-  # design-pending differ from design-approved only in the proposal status
-  # (the fixture name's suffix).
-  design-*:chorus_get_idea)
+  # The task is the only task of its proposal. The fixture name gives the
+  # kind of task (design-* or build-*) and, after the dash, the proposal status.
+  design-*:chorus_get_idea|build-*:chorus_get_idea)
     echo '{"uuid":"idea-D","derivedStatus":"done"}'
     ;;
   design-*:chorus_get_task)
     echo '{"uuid":"task-D","title":"Design the screens","status":"done","isDesign":true,"proposalUuid":"prop-D","project":{"uuid":"proj-1","name":"P"}}'
     ;;
-  design-*:chorus_get_proposal)
-    printf '{"uuid":"prop-D","status":"%s","title":"PD","description":"Intro.\\nOpenSpec change slug: my-feature","inputType":"idea","inputUuids":["idea-D"]}' "${fixture#design-}"
+  build-*:chorus_get_task)
+    echo '{"uuid":"task-D","title":"Build the screens","status":"done","isDesign":false,"proposalUuid":"prop-D","project":{"uuid":"proj-1","name":"P"}}'
     ;;
-  design-*:chorus_list_tasks)
-    echo '{"tasks":[{"uuid":"task-D","status":"done","isDesign":true,"proposalUuid":"prop-D"}],"total":1,"page":1,"pageSize":100}'
+  design-*:chorus_get_proposal|build-*:chorus_get_proposal)
+    printf '{"uuid":"prop-D","status":"%s","title":"PD","description":"Intro.\\nOpenSpec change slug: my-feature","inputType":"idea","inputUuids":["idea-D"]}' "${fixture#*-}"
     ;;
-  design-*:chorus_get_documents)
+  design-*:chorus_list_tasks|build-*:chorus_list_tasks)
+    echo '{"tasks":[{"uuid":"task-D","status":"done","proposalUuid":"prop-D"}],"total":1,"page":1,"pageSize":100}'
+    ;;
+  design-*:chorus_get_documents|build-*:chorus_get_documents)
     echo '{"documents":[],"total":0,"page":1,"pageSize":100}'
     ;;
 
@@ -1342,16 +1349,20 @@ run_one "mixed-done-qt-no-report" "mixed-done-qt" "claude" "must-not-contain" ""
 
 # ===== Design task verified before its proposal is approved =====
 for v in claude codex kiro; do
-  # D1/D2: the only task of a draft or pending proposal -> the hook prints
-  # nothing (the forbidden pattern "." matches any output).
+  # D1/D2: a design task, the only task of a draft or pending proposal ->
+  # the hook prints nothing (the forbidden pattern "." matches any output).
   run_one "design-draft-silent"   "design-draft"   "$v" "must-not-contain" "" "."
   run_one "design-pending-silent" "design-pending" "$v" "must-not-contain" "" "."
   # D3: the last task of an approved proposal still asks for everything.
   run_one "design-approved-gateway" "design-approved" "$v" "must-contain" "gateway for idea idea-D"
+  # D4: a task that is not a design task keeps its reminders on a draft proposal.
+  run_one "build-draft-gateway" "build-draft" "$v" "must-contain" "gateway for idea idea-D"
 done
 for v in claude codex; do
-  run_one "design-approved-report"  "design-approved" "$v" "must-contain" "create idea-completion report"
-  run_one "design-approved-archive" "design-approved" "$v" "must-contain" "openspec archive my-feature"
+  for f in design-approved build-draft; do
+    run_one "$f-report"  "$f" "$v" "must-contain" "create idea-completion report"
+    run_one "$f-archive" "$f" "$v" "must-contain" "openspec archive my-feature"
+  done
 done
 
 echo ""
