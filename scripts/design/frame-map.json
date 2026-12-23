@@ -772,10 +772,52 @@
     "aguL0304": {
       "name": "Chorus - Agents Dashboard (Usage) — Light",
       "area": "agents",
-      "action": "move"
+      "action": "archive",
+      "reason": "Shows the Accounts section, which was removed from the Usage tab. ulL0000 and ulD0000 are the current list view."
     },
     "aguD0304": {
       "name": "Chorus - Agents Dashboard (Usage) — Dark",
+      "area": "agents",
+      "action": "archive",
+      "reason": "Shows the Accounts section, which was removed from the Usage tab. ulL0000 and ulD0000 are the current list view."
+    },
+    "ugL0000": {
+      "name": "Chorus - Agents Dashboard (Usage, Grid View) — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "ugD0000": {
+      "name": "Chorus - Agents Dashboard (Usage, Grid View) — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "ulL0000": {
+      "name": "Chorus - Agents Dashboard (Usage, List View) — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "ulD0000": {
+      "name": "Chorus - Agents Dashboard (Usage, List View) — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "usL0000": {
+      "name": "Agents Dashboard - Usage sort controls and view toggle — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "usD0000": {
+      "name": "Agents Dashboard - Usage sort controls and view toggle — Dark",
+      "area": "agents",
+      "action": "move"
+    },
+    "ucL0000": {
+      "name": "Agents Dashboard - Usage card at the narrowest width (326px) — Light",
+      "area": "agents",
+      "action": "move"
+    },
+    "ucD0000": {
+      "name": "Agents Dashboard - Usage card at the narrowest width (326px) — Dark",
       "area": "agents",
       "action": "move"
     },
