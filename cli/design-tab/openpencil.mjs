@@ -137,9 +137,8 @@ export async function openPencil(page, { url, email, passwordFile }) {
 
   // Through the same writer and parser as the saved file, so equal documents compare equal.
   async function live(signal) {
-    let file;
-    try { file = await page.evaluate(exportFile, id); }
-    catch { throw new TabError("OpenPencil cannot export this document, so it cannot save it either. Open it in the editor and check for a save error."); }
+    const file = await page.evaluate(exportFile, id);
+    if (file === null) throw new TabError("OpenPencil cannot export this document, so it cannot save it either. Open it in the editor and check for a save error.");
     return parseFile(new Uint8Array(Buffer.from(file, "base64")), signal);
   }
 
@@ -271,10 +270,8 @@ export async function verifySave(session, expect, limit = 88000) {
   });
 
   async function run() {
-    // Read the revision and signed URL together so a racing peer commit
-    // cannot invalidate a separate summary lookup while we fetch the file.
-    // Pin it before reading the tab. A later peer rename must not become
-    // part of the baseline against which we infer our own pending edits.
+    // Read the revision and its signed URL together, and before the tab, so a peer's later
+    // edit can't become part of the baseline for our own pending edits.
     const { revision: initial, read } = await session.snapshot();
     const [original, target] = await Promise.all([read(signal), session.live(signal)]);
     signal.throwIfAborted();
