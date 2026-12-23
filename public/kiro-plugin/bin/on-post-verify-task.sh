@@ -133,7 +133,11 @@ fi
 
 # Server-side completion: the idea's derivedStatus is the single source of
 # truth (same computation as the tracker/dashboard). Fire only on "done".
-IDEA_JSON=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$IDEA_UUID")" 2>/dev/null) || IDEA_JSON=""
+IDEA_JSON=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$IDEA_UUID")" 2>/dev/null) || {
+  # A read stopped by the time limit (status 128 or more) says nothing about the idea: stay silent.
+  [ $? -lt 128 ] || exit 0
+  IDEA_JSON=""
+}
 DERIVED_STATUS=""
 if [ -n "$IDEA_JSON" ]; then
   DERIVED_STATUS=$(printf '%s' "$IDEA_JSON" | jq -r '.derivedStatus // empty' 2>/dev/null) || DERIVED_STATUS=""

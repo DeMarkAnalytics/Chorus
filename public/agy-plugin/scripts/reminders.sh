@@ -190,7 +190,11 @@ _branch_code_review() {
     idea_uuid="$V_TASK_IDEA_UUID"
   fi
   [ -n "$idea_uuid" ] || return 0
-  idea_json=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || idea_json=""
+  idea_json=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || {
+    # A read stopped by the time limit (status 128 or more) says nothing about the idea: stay silent.
+    [ $? -lt 128 ] || return 0
+    idea_json=""
+  }
   [ -n "$idea_json" ] && derived=$(printf '%s' "$idea_json" | jq -r '.derivedStatus // empty' 2>/dev/null)
   if [ -n "$derived" ]; then
     [ "$derived" = "done" ] || return 0

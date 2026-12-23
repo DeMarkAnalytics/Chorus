@@ -4,9 +4,9 @@
 #
 # The real hooks and the real chorus-api.sh run over a fake `chorus` or `curl` that hangs:
 #   submit hook -> the reminder still appears, with the exception for a design task
-#   verify hook -> silent
+#   verify hook -> silent, also when only the idea read hangs and the task lists are all done
 # Both within 13 s (two reads of 6 s at most), with no process or temp file left behind.
-# Then chorus-api.sh alone: no limit unless asked, and a process that ignores TERM.
+# Then chorus-api.sh alone: no limit unless asked, processes that ignore TERM, a bad limit.
 # Bash 3.2 compatible; the cases run side by side.
 set -uo pipefail
 
@@ -15,16 +15,30 @@ SANDBOX=$(mktemp -d)
 trap 'rm -rf "$SANDBOX"' EXIT
 mkdir -p "$SANDBOX/cli" "$SANDBOX/curl"
 
-# HANG names what never answers: every tool, or only chorus_get_proposal.
+# HANG names what never answers: every tool, or only one. A child that ignores TERM is
+# the CLI itself (STUBBORN=cli) or the version check, which outlives its shell (STUBBORN=version).
 cat > "$SANDBOX/cli/chorus" <<'SHIM'
 #!/usr/bin/env bash
-if [ "$1" = "--version" ]; then echo 0.25.0; exit 0; fi
-if [ "$HANG" = all ] || [ "$HANG" = "$3" ]; then
+hang() {
   echo $$ >> "$CASE_DIR/pids"
   if [ -n "${STUBBORN:-}" ]; then trap '' TERM; fi
   sleep "${HANG_FOR:-60}"
+}
+if [ "$1" = "--version" ]; then
+  if [ "${STUBBORN:-}" = version ]; then hang; fi
+  echo 0.25.0
+  exit 0
 fi
-echo '{"uuid":"task-1","isDesign":true,"proposalUuid":"prop-1","project":{"uuid":"proj-1"}}'
+if [ "$HANG" = all ] || [ "$HANG" = "$3" ]; then
+  hang
+fi
+case "$3" in
+  chorus_get_task) echo '{"uuid":"task-1","isDesign":true,"proposalUuid":"prop-1","project":{"uuid":"proj-1"}}' ;;
+  chorus_get_proposal) echo '{"uuid":"prop-1","status":"approved","inputType":"idea","inputUuids":["idea-1"]}' ;;
+  chorus_get_idea) echo '{"uuid":"idea-1","derivedStatus":"done"}' ;;
+  chorus_list_tasks) echo '{"tasks":[{"uuid":"task-1","status":"done"}],"total":1}' ;;
+  chorus_get_documents) echo '{"documents":[{"uuid":"doc-1","proposalUuid":"prop-1"}],"total":1}' ;;
+esac
 SHIM
 cat > "$SANDBOX/curl/curl" <<'SHIM'
 #!/usr/bin/env bash
@@ -66,9 +80,18 @@ while read -r name dir ev submit verify; do
     EVENT="${ev}_submit_for_verify" run "$name-submit-$how" PATH="$path" HANG="${how#*:}" CHORUS_MCP_NO_CLI="$no_cli" -- "$BASH" "$REPO_ROOT/$dir/$submit" &
     EVENT="${ev}_admin_verify_task" run "$name-verify-$how" PATH="$path" HANG="${how#*:}" CHORUS_MCP_NO_CLI="$no_cli" -- "$BASH" "$REPO_ROOT/$dir/$verify" &
   done
-  run "$name-api-unlimited" PATH="$SANDBOX/cli:$PATH" HANG=all HANG_FOR=2 -- "$BASH" "$REPO_ROOT/$dir/chorus-api.sh" mcp-tool chorus_get_task &
+  for hang in chorus_get_idea none; do
+    EVENT="${ev}_admin_verify_task" run "$name-verify-cli:$hang" PATH="$SANDBOX/cli:$PATH" HANG="$hang" -- "$BASH" "$REPO_ROOT/$dir/$verify" &
+  done
+  # 8 s: longer than the hooks' 6 s, so a default limit would show.
+  run "$name-api-unlimited" PATH="$SANDBOX/cli:$PATH" HANG=all HANG_FOR=8 -- "$BASH" "$REPO_ROOT/$dir/chorus-api.sh" mcp-tool chorus_get_task &
   run "$name-api-limited" PATH="$SANDBOX/cli:$PATH" HANG=none CHORUS_MCP_TIME_LIMIT=5 -- "$BASH" "$REPO_ROOT/$dir/chorus-api.sh" mcp-tool chorus_get_task &
-  run "$name-api-stubborn" PATH="$SANDBOX/cli:$PATH" HANG=all STUBBORN=1 CHORUS_MCP_TIME_LIMIT=1 -- "$BASH" "$REPO_ROOT/$dir/chorus-api.sh" mcp-tool chorus_get_task &
+  for who in cli version; do
+    run "$name-api-stubborn-$who" PATH="$SANDBOX/cli:$PATH" HANG=all STUBBORN="$who" CHORUS_MCP_TIME_LIMIT=1 -- "$BASH" "$REPO_ROOT/$dir/chorus-api.sh" mcp-tool chorus_get_task &
+  done
+  echo keep > "$SANDBOX/keep-$name"
+  run "$name-api-inherited" PATH="$SANDBOX/cli:$PATH" HANG=all CHORUS_MCP_TIME_LIMIT=1 headers_file="$SANDBOX/keep-$name" -- "$BASH" "$REPO_ROOT/$dir/chorus-api.sh" mcp-tool chorus_get_task &
+  run "$name-api-badlimit" PATH="$SANDBOX/cli:$PATH" HANG=none CHORUS_MCP_TIME_LIMIT=abc -- "$BASH" "$REPO_ROOT/$dir/chorus-api.sh" mcp-tool chorus_get_task &
 done <<EOF_HOOKS
 $HOOKS
 EOF_HOOKS
@@ -96,8 +119,9 @@ none_alive() { # waits up to 5 s: kill -0 also counts a dead process nobody has 
 no_temp_files() { [ -z "$(find "$1/state" -name '.mcp_*')" ]; }
 
 for name in claude kiro agy; do
-  for how in cli:all cli:chorus_get_proposal curl:all; do
+  for how in cli:all cli:chorus_get_proposal curl:all cli:chorus_get_idea; do
     for hook in submit verify; do
+      if [ "$hook-$how" = submit-cli:chorus_get_idea ]; then continue; fi   # it never reads the idea
       d="$SANDBOX/run-$name-$hook-$how"
       label="$name $hook, $how hangs"
       if [ "$name" = agy ]; then cat "$d"/state/conv/c1/pending/*.txt > "$d/text" 2>/dev/null; else cp "$d/out" "$d/text"; fi
@@ -113,15 +137,25 @@ for name in claude kiro agy; do
       check "$label: no temp file left" no_temp_files "$d"
     done
   done
+  # Control: the same answers without a hang do ask for the code review.
+  d="$SANDBOX/run-$name-verify-cli:none"
+  if [ "$name" = agy ]; then cat "$d"/state/conv/c1/pending/*.txt > "$d/text" 2>/dev/null; else cp "$d/out" "$d/text"; fi
+  check "$name verify, nothing hangs: asks for the code review" has "$d/text" "gateway for idea idea-1"
   d="$SANDBOX/run-$name-api-unlimited"
   check "$name chorus-api.sh: a slow call is not cut off without a limit" has "$d/out" '"uuid":"task-1"'
   d="$SANDBOX/run-$name-api-limited"
   check "$name chorus-api.sh: a call inside the limit prints its result" has "$d/out" '"uuid":"task-1"'
   check "$name chorus-api.sh: and does not wait for the limit" within "$d" 4
-  d="$SANDBOX/run-$name-api-stubborn"
-  check "$name chorus-api.sh: a call that ignores TERM is killed ($(cat "$d/secs") s)" within "$d" 6
-  check "$name chorus-api.sh: and fails" [ "$(cat "$d/rc")" != 0 ]
-  check "$name chorus-api.sh: and leaves no process" none_alive "$d"
+  check "$name chorus-api.sh: and prints nothing to stderr" [ ! -s "$d/err" ]
+  for who in cli version; do
+    d="$SANDBOX/run-$name-api-stubborn-$who"
+    check "$name chorus-api.sh: a $who call that ignores TERM is killed ($(cat "$d/secs") s)" within "$d" 6
+    check "$name chorus-api.sh: and fails" [ "$(cat "$d/rc")" != 0 ]
+    check "$name chorus-api.sh: and leaves no process" none_alive "$d"
+  done
+  check "$name chorus-api.sh: a file named by an inherited variable is kept" [ -s "$SANDBOX/keep-$name" ]
+  d="$SANDBOX/run-$name-api-badlimit"
+  check "$name chorus-api.sh: a limit that is not a number is refused" has "$d/err" "must be a whole number of seconds"
 done
 
 echo ""
