@@ -31,10 +31,13 @@ PASS [details] normal: selecting an agent does not change the scene's size — 1
 PASS [details] normal: the window scrolls for the details, and a scrollbar shows — scroll height 940 > 808
 PASS [details] normal: the window's own size is unchanged
 PASS [details] normal: the details are scrolled into view — details 718..838, window bottom 855
-PASS [details] normal: after the selection grows the details are still in view — last details bottom 792, window bottom 855
-PASS [details] normal: several selected agents all appear — 3 agents: Juno, Kepler, Marvin
-PASS [details] normal: the scene's size is still unchanged — 1230x686@105,-23
-PASS [details] the same agents are listed in the panel after switching to full size — Juno, Kepler, Marvin
+PASS [details] normal, 640x720: the window is at normal size, not the phone layout — size normal, window 576x505@32,107.5
+PASS [details] normal: after the selection grows the details are still in view — 2 agents, details 523.5..595.5, window 107.5..612.5
+PASS [details] normal: several selected agents all appear — 2 agents: Mario, Marvin
+PASS [details] normal: the scene's size is still unchanged — 1230x686@105,107
+PASS [details] the same agents are listed in the panel after switching to full size — Mario, Marvin
+PASS [details] back at normal size the window stays at its top, with the size button in view — scroll top 0, button 62..94
+PASS [details] back at normal size the same agents are below the scene, and the window scrolls to them — scroll height 892 > 808
 PASS [details] full 1440x900: details open in a panel over the right side of the scene — panel 320x822@1103,61, scene area 1408x824@16,60
 PASS [details] full 1440x900: opening the panel does not resize or move the scene — 1406x798@17,73 -> 1406x798@17,73
 PASS [details] full 1440x900: the window does not scroll
@@ -109,4 +112,4 @@ PASS [flat] flat 844x390 phone: every zone and agent can be scrolled to — card
 PASS [flat] flat 844x390 phone: clicking an agent opens its details
 PASS [flat] flat 844x390 phone: with details open, every zone and agent can still be scrolled to and none sits under the panel
 
-110 passed, 0 failed
+113 passed, 0 failed

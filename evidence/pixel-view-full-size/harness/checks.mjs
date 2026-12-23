@@ -32,10 +32,13 @@ async function pick(page, dialog, name) {
  * Select several agents with one click. At desktop scale no two agents overlap, so the browser is shrunk to phone
  * size, where the minimum click targets do, clicked there, and resized back: the selection is kept across a resize.
  */
-async function pickSeveral(page, dialog, want, back) {
-  await page.setViewportSize({ width: 320, height: 700 });
+async function pickSeveral(page, dialog, want, back, at = { width: 320, height: 700 }) {
+  await page.setViewportSize(at);
   await page.waitForTimeout(1200);
   const canvas = dialog.locator('[data-testid="pixel-canvas"]');
+  // At normal size a selection scrolls the window, which moves the scene: go back to the top before each click.
+  const toTop = () => page.evaluate(() => { document.querySelector('[role="dialog"]').scrollTop = 0; });
+  await toTop();
   // Clickable points, found in the page with synthetic mouse moves; the clicks themselves are real.
   const points = await canvas.evaluate((c) => {
     const b = c.getBoundingClientRect();
@@ -48,13 +51,17 @@ async function pickSeveral(page, dialog, want, back) {
   });
   let best = { n: 0, at: null };
   for (const [x, y] of points) {
+    await toTop();
     await page.mouse.click(x, y);
     const n = await regions(dialog).count();
     if (n > best.n) best = { n, at: [x, y] };
     if (n >= want) break;
   }
-  if (best.at) await page.mouse.click(...best.at);
-  await page.setViewportSize(back);
+  if (best.at) {
+    await toTop();
+    await page.mouse.click(...best.at);
+  }
+  if (back) await page.setViewportSize(back);
   await page.waitForTimeout(1200);
   return regions(dialog).count();
 }
@@ -214,18 +221,33 @@ await run("details", async () => {
   check("normal: the window scrolls for the details, and a scrollbar shows", n1.dialogScroll.scrolls && !n0.dialogScroll.scrolls, `scroll height ${n1.dialogScroll.scrollH} > ${n1.dialogScroll.clientH}`);
   check("normal: the window's own size is unchanged", sameBox(n0.dialog, n1.dialog));
   check("normal: the details are scrolled into view", reg.y + reg.height <= n1.dialog.y + n1.dialog.h && reg.y >= n1.dialog.y, `details ${reg.y}..${reg.y + reg.height}, window bottom ${n1.dialog.y + n1.dialog.h}`);
-  const several = await pickSeveral(page, dialog, 3, { width: 1440, height: 900 });
-  const n2 = await boxes(page);
+  // Grow the selection with one click at normal size. No two agents overlap in a wide window, so this uses the
+  // narrowest browser that is not phone size, where the minimum click targets do, then goes back to 1440 x 900.
+  const several = await pickSeveral(page, dialog, 3, null, { width: 640, height: 720 });
+  const g = await boxes(page);
   const regs = await regions(dialog).all();
+  const firstReg = await regs[0].boundingBox();
   const lastReg = await regs[regs.length - 1].boundingBox();
-  check("normal: after the selection grows the details are still in view", lastReg.y + lastReg.height <= n2.dialog.y + n2.dialog.h + 0.5, `last details bottom ${lastReg.y + lastReg.height}, window bottom ${n2.dialog.y + n2.dialog.h}`);
-  check("normal: several selected agents all appear", several >= 2, `${several} agents: ${(await names(dialog)).join(", ")}`);
+  check("normal, 640x720: the window is at normal size, not the phone layout", g.size === "normal" && g.panel === null, `size ${g.size}, window ${fmt(g.dialog)}`);
+  check("normal: after the selection grows the details are still in view", several >= 2 && firstReg.y >= g.dialog.y && lastReg.y + lastReg.height <= g.dialog.y + g.dialog.h + 0.5, `${several} agents, details ${firstReg.y}..${lastReg.y + lastReg.height}, window ${g.dialog.y}..${g.dialog.y + g.dialog.h}`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(1200);
+  const n2 = await boxes(page);
+  check("normal: several selected agents all appear", several >= 2 && (await regions(dialog).count()) === several, `${several} agents: ${(await names(dialog)).join(", ")}`);
   check("normal: the scene's size is still unchanged", same(n0.canvas, n2.canvas) && n0.canvas.x === n2.canvas.x, fmt(n2.canvas));
   // Switch to full size with the selection: the same agents move into the panel.
   const picked = await names(dialog);
   await sizeButton(dialog).click();
   await page.waitForTimeout(800);
   check("the same agents are listed in the panel after switching to full size", JSON.stringify(await dialog.locator("aside").getByRole("region").locator("h3").allInnerTexts()) === JSON.stringify(picked), picked.join(", "));
+  // And back: a switch of size is not a selection, so the window does not scroll away from the button just pressed.
+  await sizeButton(dialog).click();
+  await page.waitForTimeout(800);
+  const back = await boxes(page);
+  const btn = await sizeButton(dialog).boundingBox();
+  const top = await page.evaluate(() => document.querySelector('[role="dialog"]').scrollTop);
+  check("back at normal size the window stays at its top, with the size button in view", back.size === "normal" && top === 0 && btn.y >= back.dialog.y && btn.y + btn.height <= back.dialog.y + back.dialog.h, `scroll top ${top}, button ${btn.y}..${btn.y + btn.height}`);
+  check("back at normal size the same agents are below the scene, and the window scrolls to them", JSON.stringify(await names(dialog)) === JSON.stringify(picked) && back.panel === null && back.dialogScroll.scrolls, `scroll height ${back.dialogScroll.scrollH} > ${back.dialogScroll.clientH}`);
   await browser.close();
 
   // Full size.

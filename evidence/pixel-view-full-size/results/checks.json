@@ -199,27 +199,45 @@
  },
  {
   "section": "details",
+  "name": "normal, 640x720: the window is at normal size, not the phone layout",
+  "ok": true,
+  "detail": "size normal, window 576x505@32,107.5"
+ },
+ {
+  "section": "details",
   "name": "normal: after the selection grows the details are still in view",
   "ok": true,
-  "detail": "last details bottom 792, window bottom 855"
+  "detail": "2 agents, details 523.5..595.5, window 107.5..612.5"
  },
  {
   "section": "details",
   "name": "normal: several selected agents all appear",
   "ok": true,
-  "detail": "3 agents: Juno, Kepler, Marvin"
+  "detail": "2 agents: Mario, Marvin"
  },
  {
   "section": "details",
   "name": "normal: the scene's size is still unchanged",
   "ok": true,
-  "detail": "1230x686@105,-23"
+  "detail": "1230x686@105,107"
  },
  {
   "section": "details",
   "name": "the same agents are listed in the panel after switching to full size",
   "ok": true,
-  "detail": "Juno, Kepler, Marvin"
+  "detail": "Mario, Marvin"
+ },
+ {
+  "section": "details",
+  "name": "back at normal size the window stays at its top, with the size button in view",
+  "ok": true,
+  "detail": "scroll top 0, button 62..94"
+ },
+ {
+  "section": "details",
+  "name": "back at normal size the same agents are below the scene, and the window scrolls to them",
+  "ok": true,
+  "detail": "scroll height 892 > 808"
  },
  {
   "section": "details",
