@@ -174,6 +174,7 @@ describe.each(Object.entries(surfaces))("%s", (_name, { agent, before, run, link
     for (const secret of secrets()) expect(text).not.toContain(secret);
     expect(text.match(/"hidden": ?true/g)).toHaveLength(links);
     expect(text).toContain(world.local);
+    expect(text).not.toContain("undefined");
   });
 
   it("gives a viewer with access the details and no placeholder", async () => {
