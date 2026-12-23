@@ -1,0 +1,162 @@
+[
+  {
+    "label": "saved design.pen as an OpenPencil revision",
+    "value": {
+      "documentId": "ad1ab4e7-f5c8-4ab1-a7ea-dd4c2abf1467",
+      "revision": "bcf82248-134f-4929-bd65-cb1a305d94c6",
+      "figBytes": 1823876
+    }
+  },
+  {
+    "label": "frame list (MCP, first page)",
+    "value": {
+      "total": 207,
+      "returned": 20,
+      "seconds": 3.443,
+      "first": [
+        "Personal Project Team — Light",
+        "Personal Project Team — Dark",
+        "Chorus - Project Proposals"
+      ]
+    }
+  },
+  {
+    "label": "frame list (REST, what the picker loads)",
+    "value": {
+      "status": 200,
+      "count": 207,
+      "bytes": 31164
+    }
+  },
+  {
+    "label": "whole-file snapshot",
+    "value": {
+      "ok": true,
+      "error": null,
+      "seconds": 9.37,
+      "imageBytes": 924547,
+      "imageSize": [
+        1767,
+        9500
+      ],
+      "tokenFiles": 81,
+      "tokenBytes": 571405,
+      "sourceRevision": "bcf82248-134f-4929-bd65-cb1a305d94c6",
+      "sourceSavedAt": "2026-12-23T06:16:51.000Z"
+    }
+  },
+  {
+    "label": "component Graph Node linked and snapshotted",
+    "value": {
+      "kind": "frame",
+      "externalId": "ad1ab4e7-f5c8-4ab1-a7ea-dd4c2abf1467/1:9288",
+      "ok": true,
+      "error": null,
+      "imageSize": [
+        428,
+        120
+      ],
+      "codeChars": 2018
+    }
+  },
+  {
+    "label": "component set Schedule builder linked and snapshotted",
+    "value": {
+      "kind": "frame",
+      "externalId": "ad1ab4e7-f5c8-4ab1-a7ea-dd4c2abf1467/1:14196",
+      "ok": true,
+      "error": null,
+      "imageSize": [
+        9348,
+        1552
+      ],
+      "codeChars": 138835
+    }
+  },
+  {
+    "label": "pins at submit",
+    "value": {
+      "seconds": 12.521,
+      "links": [
+        {
+          "kind": "file",
+          "title": "design.pen",
+          "error": null,
+          "pinned": true
+        },
+        {
+          "kind": "frame",
+          "title": "design.pen · 1:9288",
+          "error": null,
+          "pinned": true
+        },
+        {
+          "kind": "frame",
+          "title": "design.pen · 1:14196",
+          "error": null,
+          "pinned": true
+        },
+        {
+          "kind": "frame",
+          "title": "design.pen · 1:5",
+          "error": null,
+          "pinned": true
+        },
+        {
+          "kind": "frame",
+          "title": "design.pen · 1:37",
+          "error": null,
+          "pinned": true
+        }
+      ]
+    }
+  },
+  {
+    "label": "snapshot with OpenPencil stopped",
+    "value": {
+      "ok": false,
+      "code": "upstream",
+      "message": "OpenPencil could not render the saved document"
+    }
+  },
+  {
+    "label": "renderer log lines for that failure",
+    "value": [
+      "{\"level\":40,\"time\":1798006651772,\"service\":\"chorus\",\"module\":\"openpencil-render\",\"reason\":\"api_status\",\"status\":502,\"msg\":\"OpenPencil render failed\"}"
+    ]
+  },
+  {
+    "label": "renderer log lines in the whole run",
+    "value": [
+      {
+        "level": 30,
+        "msg": "OpenPencil design exceeded the 8192 × 8192 pixel render limit, so its image was stored at a reduced size"
+      },
+      {
+        "level": 30,
+        "msg": "OpenPencil substituted fonts while rendering a snapshot"
+      },
+      {
+        "level": 30,
+        "msg": "OpenPencil design exceeded the 8192 × 8192 pixel render limit, so its image was stored at a reduced size"
+      },
+      {
+        "level": 30,
+        "msg": "OpenPencil substituted fonts while rendering a snapshot"
+      },
+      {
+        "level": 40,
+        "reason": "api_status",
+        "status": 502,
+        "msg": "OpenPencil render failed"
+      }
+    ]
+  },
+  {
+    "label": "log lines containing either OpenPencil token",
+    "value": [
+      0,
+      0
+    ]
+  }
+]
