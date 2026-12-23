@@ -10,7 +10,8 @@ import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePanelUrl } from "@/hooks/use-panel-url";
 import { ProposalFilter } from "@/components/proposal-filter";
-import type { BoardTasks } from "@/services/task.service";
+import type { BoardTasks, TaskResponse } from "@/services/task.service";
+import { clientLogger } from "@/lib/logger-client";
 import { KanbanBoard } from "./kanban-board";
 import { DagView } from "./dag-view";
 import { TaskDetailPanel } from "./task-detail-panel";
@@ -20,6 +21,7 @@ import { isAgentAssignee } from "@/lib/assignee-identity";
 import { motion } from "framer-motion";
 import { buildTaskScopeQuery, parseTaskScopeFilter, taskMatchesScope, toBoardScope, IDEA_UUID_PARAM, PROPOSAL_UUIDS_PARAM } from "./task-scope-filter";
 import { getTaskIdeaSourceAction } from "./[taskUuid]/source-actions";
+import { readProjectTask } from "./read-project-task";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 import { useOpenQuestionTargets } from "@/hooks/use-open-question-targets";
 
@@ -89,6 +91,37 @@ const priorityColors: Record<string, string> = {
   medium: "bg-yellow-100 text-yellow-700",
   low: "bg-blue-100 text-blue-700",
 };
+
+/**
+ * The list holds at most 1,000 tasks. Reads a selected task it does not hold,
+ * and again after each server render, as listed tasks are refreshed.
+ * `listedTasks` must be the server's own array: a new one means a new render.
+ */
+function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTasks: Task[], onRefused: () => void) {
+  const [found, setFound] = useState<TaskResponse | null>(null);
+  useEffect(() => {
+    if (!taskUuid) {
+      // A later selection of the same task must not start from this copy.
+      setFound(null);
+      return;
+    }
+    const controller = new AbortController();
+    readProjectTask(taskUuid, projectUuid, controller.signal).then((task) => {
+      // A read that failed for another reason keeps the task already shown.
+      if (controller.signal.aborted || task === "unknown") return;
+      if (task === "refused") {
+        setFound(null);
+        onRefused();
+      } else {
+        setFound(task);
+      }
+    }).catch((error) => {
+      if (!controller.signal.aborted) clientLogger.error("Failed to load selected task:", error);
+    });
+    return () => { controller.abort(); };
+  }, [projectUuid, taskUuid, listedTasks, onRefused]);
+  return found?.uuid === taskUuid && found.project?.uuid === projectUuid ? found : null;
+}
 
 export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
   const t = useTranslations();
@@ -176,10 +209,13 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const [dagRefreshKey, setDagRefreshKey] = useState(0);
   const [activeFilter, setActiveFilter] = useState("all");
 
-  const selectedTask = useMemo(
+  const listedTask = useMemo(
     () => (selectedTaskUuid ? initialTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
     [selectedTaskUuid, initialTasks]
   );
+  // The board reads a selected task it does not hold itself, so only the other views read here.
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask || view === "kanban" ? null : selectedTaskUuid, initialTasks, closePanel);
+  const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {
     setDagRefreshKey(prev => prev + 1);
@@ -432,7 +468,7 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
       )}
 
       {/* Create Task Panel */}
-      {showCreatePanel && !selectedTask && (
+      {showCreatePanel && !selectedTaskUuid && (
         <TaskDetailPanel
           task={null}
           projectUuid={projectUuid}

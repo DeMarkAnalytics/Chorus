@@ -36,6 +36,7 @@ import { useRealtimeEntityTypeEvent } from "@/contexts/realtime-context";
 import { useCanEditProject } from "@/contexts/project-access-context";
 import type { BoardScope, BoardTasks, TaskResponse } from "@/services/task.service";
 import { buildTaskScopeQuery, taskMatchesScope } from "./task-scope-filter";
+import { readProjectTask } from "./read-project-task";
 import { QuestionsPendingBadge } from "@/components/questions-pending-badge";
 
 interface Task {
@@ -245,16 +246,16 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     ? taskDetail.task : selectedListTask;
   const selectedTask = boardSelectedTask
     ?? (lastKnownTask && taskMatchesScope(lastKnownTask, taskScope) ? lastKnownTask : null);
-  const selectedFallbackUuid = lastKnownTask?.uuid;
 
   // A selected task absent from the board may have aged out, moved, or been deleted.
-  // Validate it directly before relying on its cached details.
+  // Validate it directly before relying on its cached details. With more than 1,000
+  // tasks the list may not hold it either, so this read is then the only copy.
   useEffect(() => {
     if (boardSelectedTask) {
       setTaskDetail({ projectUuid, task: boardSelectedTask });
       return;
     }
-    if (!selectedFallbackUuid) return;
+    if (!selectedTaskUuid) return;
     const controller = new AbortController();
 
     function closeSelection() {
@@ -263,33 +264,27 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
     }
 
     async function validateSelection(taskUuid: string) {
-      const response = await fetch(`/api/tasks/${encodeURIComponent(taskUuid)}`, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      if (response.status === 401 || response.status === 403 || response.status === 404) {
+      const data = await readProjectTask(taskUuid, projectUuid, controller.signal);
+      if (controller.signal.aborted || data === "unknown") return;
+      if (data === "refused" || !taskMatchesScope(data, taskScope)) {
         closeSelection();
-      } else if (response.ok) {
-        const { data }: { data: TaskResponse } = await response.json();
-        if (controller.signal.aborted) return;
-        if (data.uuid !== taskUuid || data.project?.uuid !== projectUuid || !taskMatchesScope(data, taskScope)) {
-          closeSelection();
-        } else {
-          // Revalidating an identical set of criteria should not reset edits.
-          setTaskDetail((previous) => {
-            const oldTask = previous?.task.uuid === data.uuid ? previous.task : selectedListTask;
-            const acceptanceCriteriaItems = oldTask
-              && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
-              ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
-            return { projectUuid, task: { ...data, acceptanceCriteriaItems } };
-          });
-        }
+      } else {
+        // Revalidating an identical set of criteria should not reset edits.
+        setTaskDetail((previous) => {
+          const oldTask = previous?.task.uuid === data.uuid ? previous.task : selectedListTask;
+          const acceptanceCriteriaItems = oldTask
+            && JSON.stringify(oldTask.acceptanceCriteriaItems) === JSON.stringify(data.acceptanceCriteriaItems)
+            ? oldTask.acceptanceCriteriaItems : data.acceptanceCriteriaItems;
+          return { projectUuid, task: { ...data, acceptanceCriteriaItems } };
+        });
       }
     }
 
-    validateSelection(selectedFallbackUuid).catch((error) => {
+    validateSelection(selectedTaskUuid).catch((error) => {
       if (!controller.signal.aborted) clientLogger.error("Failed to validate selected task:", error);
     });
     return () => { controller.abort(); };
-  }, [boardSelectedTask, selectedFallbackUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onPanelClose]);
+  }, [boardSelectedTask, selectedTaskUuid, selectedListTask, tasks, projectUuid, scopeKey, taskScope, onPanelClose]);
 
   const getTasksForColumn = (statuses: string[]) => {
     return tasks.filter((task) => statuses.includes(task.status));
@@ -668,6 +663,7 @@ export function KanbanBoard({ projectUuid, initialBoard, initialScopeKey = "", r
         projectUuid={projectUuid}
         currentUserUuid={currentUserUuid}
         onClose={onPanelClose}
+        onReopened={() => { currentRefetch.current?.(); }}
         onReopenRefused={() => { currentRefetch.current?.(); }}
         urlTab={selectedTab}
         onTabChange={onTabChange}

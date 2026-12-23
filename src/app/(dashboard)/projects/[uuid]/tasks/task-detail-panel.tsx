@@ -152,6 +152,8 @@ interface TaskDetailPanelProps {
   onClose: () => void;
   onCreated?: () => void;
   onDependencyChange?: () => void;
+  /** Called after a successful reopen, so a host that loads its own tasks can reload them without a live event. */
+  onReopened?: () => void;
   /** Called when a reopen is refused, so a host that fetched `task` itself can reload it. */
   onReopenRefused?: () => void;
   onBack?: () => void;
@@ -279,6 +281,7 @@ export function TaskDetailPanel({
   onClose,
   onCreated,
   onDependencyChange,
+  onReopened,
   onReopenRefused,
   onBack,
   urlTab,
@@ -515,7 +518,10 @@ export function TaskDetailPanel({
   const handleReopen = async () => {
     if (!task) return;
     const reopened = await runStatusAction(() => moveTaskToColumnAction(task.uuid, "todo", projectUuid, task.status));
-    if (reopened) return;
+    if (reopened) {
+      onReopened?.();
+      return;
+    }
     router.refresh();
     onReopenRefused?.();
   };
