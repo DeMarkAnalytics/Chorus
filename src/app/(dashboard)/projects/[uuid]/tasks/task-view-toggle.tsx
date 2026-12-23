@@ -10,7 +10,8 @@ import { Card } from "@/components/ui/card";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePanelUrl } from "@/hooks/use-panel-url";
 import { ProposalFilter } from "@/components/proposal-filter";
-import type { BoardTasks } from "@/services/task.service";
+import type { BoardTasks, TaskResponse } from "@/services/task.service";
+import { clientLogger } from "@/lib/logger-client";
 import { KanbanBoard } from "./kanban-board";
 import { DagView } from "./dag-view";
 import { TaskDetailPanel } from "./task-detail-panel";
@@ -89,6 +90,39 @@ const priorityColors: Record<string, string> = {
   medium: "bg-yellow-100 text-yellow-700",
   low: "bg-blue-100 text-blue-700",
 };
+
+/**
+ * The list holds at most 1,000 tasks. Reads a selected task it does not hold
+ * through the access-checked task API, and again after each server render.
+ */
+function useUnlistedTask(projectUuid: string, taskUuid: string | null, listedTasks: Task[], onUnavailable: () => void) {
+  const [found, setFound] = useState<{ projectUuid: string; task: TaskResponse } | null>(null);
+  useEffect(() => {
+    if (!taskUuid) return;
+    const controller = new AbortController();
+
+    async function read(uuid: string) {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(uuid)}`, { signal: controller.signal });
+      const refused = response.status === 401 || response.status === 403 || response.status === 404;
+      // Any other failure may pass, so it keeps the task already shown.
+      if (!response.ok && !refused) return;
+      const task = response.ok ? ((await response.json()) as { data: TaskResponse }).data : null;
+      if (controller.signal.aborted) return;
+      if (task?.uuid === uuid && task.project?.uuid === projectUuid) {
+        setFound({ projectUuid, task });
+      } else {
+        setFound(null);
+        onUnavailable();
+      }
+    }
+
+    read(taskUuid).catch((error) => {
+      if (!controller.signal.aborted) clientLogger.error("Failed to load selected task:", error);
+    });
+    return () => { controller.abort(); };
+  }, [projectUuid, taskUuid, listedTasks, onUnavailable]);
+  return found?.projectUuid === projectUuid && found.task.uuid === taskUuid ? found.task : null;
+}
 
 export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initialScopeKey, currentUserUuid, initialSelectedTaskUuid }: TaskViewToggleProps) {
   const t = useTranslations();
@@ -176,10 +210,12 @@ export function TaskViewToggle({ projectUuid, initialTasks, initialBoard, initia
   const [dagRefreshKey, setDagRefreshKey] = useState(0);
   const [activeFilter, setActiveFilter] = useState("all");
 
-  const selectedTask = useMemo(
+  const listedTask = useMemo(
     () => (selectedTaskUuid ? initialTasks.find(t => t.uuid === selectedTaskUuid) ?? null : null),
     [selectedTaskUuid, initialTasks]
   );
+  const unlistedTask = useUnlistedTask(projectUuid, listedTask ? null : selectedTaskUuid, initialTasks, closePanel);
+  const selectedTask: Task | null = listedTask ?? unlistedTask;
 
   const handleDependencyChange = useCallback(() => {
     setDagRefreshKey(prev => prev + 1);
