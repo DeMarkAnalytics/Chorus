@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerAuthContext } from "@/lib/auth-server";
-import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, replaceAcceptanceCriteria, assertReplacementCriteria } from "@/services/task.service";
+import { claimTask, getTaskByUuid, updateTask, releaseTask, createTask, createTaskBatch, deleteTask, assertReplacementCriteria, type LoadedTask } from "@/services/task.service";
 import { getAssignableAgents, getCompanyUsers } from "@/services/agent.service";
 import { requirePinnableInstance } from "@/services/daemon-connection.service";
 import { resolveProjectAgentCwdTarget } from "@/services/project-agent-cwd.service";
@@ -18,6 +18,7 @@ import type { UserAuthContext } from "@/types/auth";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
 import { UnmetCriteriaError } from "@/services/unmet-criteria-error";
 import { UnresolvedDependenciesError } from "@/services/unresolved-dependencies-error";
+import { EditConflictError } from "@/services/edit-conflict-error";
 
 export async function claimTaskAction(taskUuid: string) {
   const auth = await getServerAuthContext();
@@ -466,11 +467,11 @@ export async function createTaskAction(input: CreateTaskInput) {
   }
 }
 
-// Update task editable fields
+// Update task editable fields. The edit form sends only what the user changed.
 interface UpdateTaskFieldsInput {
   taskUuid: string;
   projectUuid: string;
-  title: string;
+  title?: string;
   description?: string | null;
   priority?: string;
   storyPoints?: number | null;
@@ -478,6 +479,8 @@ interface UpdateTaskFieldsInput {
   acceptanceCriteria?: string | null;
   acceptanceCriteriaItems?: AcceptanceCriteriaItemInput[];
   ideaUuid?: string | null;  // Set / change / clear the direct Idea link; omit to leave unchanged
+  /** What the form loaded. A changed title, description or set of criteria is refused when the task no longer stores it. */
+  loaded?: LoadedTask;
 }
 
 export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
@@ -501,6 +504,10 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
     }
 
     const ideaUuid = normalizeIdeaUuid(input.ideaUuid);
+    // Structured acceptance criteria are replaced only when the client sends
+    // them (i.e. they actually changed). Omitting the field leaves the existing
+    // criteria — and their dev/admin verification marks — untouched. They are
+    // saved in the same transaction as the fields, so a refusal saves neither.
     await updateTask(input.taskUuid, {
       title: input.title,
       description: input.description,
@@ -513,18 +520,14 @@ export async function updateTaskFieldsAction(input: UpdateTaskFieldsInput) {
       actorType: auth.type,
       actorUuid: auth.actorUuid,
       auth,
-    });
-
-    // Only replace structured acceptance criteria when the client explicitly
-    // sends them (i.e. they actually changed). Omitting the field leaves the
-    // existing criteria — and their dev/admin verification marks — untouched.
-    if (input.acceptanceCriteriaItems !== undefined) {
-      await replaceAcceptanceCriteria(auth.companyUuid, input.taskUuid, input.acceptanceCriteriaItems, task.status);
-    }
+    }, task.status, { criteria: input.acceptanceCriteriaItems, loaded: input.loaded });
 
     revalidatePath(`/projects/${input.projectUuid}/tasks`);
     return { success: true };
   } catch (error) {
+    if (error instanceof EditConflictError) {
+      return { success: false, error: error.message, reason: "changedSinceLoaded" as const };
+    }
     logger.error({ err: error }, "Failed to update task");
     return { success: false, error: error instanceof Error ? error.message : "Failed to update task" };
   }

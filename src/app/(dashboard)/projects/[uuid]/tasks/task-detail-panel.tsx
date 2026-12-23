@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useId, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useId, useCallback, useRef } from "react";
 import { useRouter } from "@/hooks/use-progress-router";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -81,6 +81,7 @@ import { useCanEditProject } from "@/contexts/project-access-context";
 import { motion } from "framer-motion";
 import { fadeIn } from "@/lib/animation";
 import { PanelResizeHandle } from "@/components/panel-resize-handle";
+import { changedText, isChangedSinceLoaded } from "@/lib/edit-form";
 import { resizablePanelStyle, useResizablePanelWidth, PANEL_DEFAULT_WIDTH_CLASS } from "@/hooks/use-resizable-panel-width";
 import {
   isTaskPanelTab,
@@ -98,6 +99,9 @@ interface AcceptanceCriterionItem {
   devEvidence: string | null;
   status: string;
   evidence: string | null;
+  // When each mark was set. The edit form sends them back, so the server can tell that the marks changed.
+  markedAt?: string | null;
+  devMarkedAt?: string | null;
   sortOrder: number;
 }
 
@@ -462,28 +466,15 @@ export function TaskDetailPanel({
     loadProjectTasks();
   }, [isCreateMode, projectUuid]);
 
-  // Each server render builds a new criteria array, so compare its content:
-  // an unchanged task must not close an open edit form.
-  const criteriaKey = JSON.stringify(task?.acceptanceCriteriaItems ?? []);
-  // Reset edit state when task changes
+  // The task as the open form loaded it. The form saves what the user changed since.
+  const loadedTask = useRef(task);
+  // Another task closes the form. A change to this task leaves an open form and its text alone: the save reports it.
   useEffect(() => {
-    if (task) {
+    if (task?.uuid) {
       setIsEditing(false);
-      setEditTitle(task.title);
-      setEditDescription(task.description || "");
-      setEditPriority(task.priority);
-      setEditIsDeploy(task.isDeploy ?? false);
-      setEditStoryPoints(task.storyPoints != null ? String(task.storyPoints) : "");
-      setEditCriteriaItems(
-        (task.acceptanceCriteriaItems ?? []).map((item) => ({
-          description: item.description,
-          required: item.required ?? true,
-        }))
-      );
-      setEditIdeaUuid(task.ideaUuid ?? "");
       setEditError(null);
     }
-  }, [task?.ideaUuid, task?.uuid, task?.title, task?.description, task?.priority, task?.isDeploy, task?.storyPoints, criteriaKey]);
+  }, [task?.uuid]);
 
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
 
@@ -535,6 +526,7 @@ export function TaskDetailPanel({
   const handleStartEdit = () => {
     if (!task) return;
     if (activeTab !== "overview") showOverview();
+    loadedTask.current = task;
     setEditTitle(task.title);
     setEditDescription(task.description || "");
     setEditPriority(task.priority);
@@ -615,11 +607,14 @@ export function TaskDetailPanel({
         failSave(result.error || t("tasks.createFailed"));
       }
     } else {
+      // Every field is compared with the task as the form loaded it, and sent only when the user changed it.
+      const loaded = loadedTask.current!;
+      const loadedCriteria = loaded.acceptanceCriteriaItems ?? [];
       // Compute change-detection on structured AC: only send the new items
-      // when they actually differ from the task's current items, so unchanged
+      // when they actually differ from the loaded items, so unchanged
       // saves preserve dev/admin verification marks. Filter blank rows first
       // because the editor allows in-progress empty inputs.
-      const originalItems: AcceptanceCriteriaItemDraft[] = (task!.acceptanceCriteriaItems ?? []).map(
+      const originalItems: AcceptanceCriteriaItemDraft[] = loadedCriteria.map(
         (item) => ({ description: item.description, required: item.required ?? true })
       );
       const filteredEdited = editCriteriaItems.filter(
@@ -639,16 +634,18 @@ export function TaskDetailPanel({
       // Only send the Idea link when it changed (null clears it); proposal
       // tasks never send it.
       const nextIdeaUuid = editIdeaUuid || null;
-      const ideaChanged = canLinkIdea && nextIdeaUuid !== (task!.ideaUuid ?? null);
+      const ideaChanged = canLinkIdea && nextIdeaUuid !== (loaded.ideaUuid ?? null);
+      const title = editTitle.trim();
+      const description = changedText(loaded.description, editDescription);
 
       const result = await updateTaskFieldsAction({
-        taskUuid: task!.uuid,
+        taskUuid: loaded.uuid,
         projectUuid,
-        title: editTitle.trim(),
-        description: editDescription.trim() || null,
-        priority: editPriority,
-        storyPoints: storyPointsValue,
-        ...(editIsDeploy !== (task!.isDeploy ?? false) ? { isDeploy: editIsDeploy } : {}),
+        ...(title !== loaded.title ? { title } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(editPriority !== loaded.priority ? { priority: editPriority } : {}),
+        ...(storyPointsValue !== (loaded.storyPoints ?? null) ? { storyPoints: storyPointsValue } : {}),
+        ...(editIsDeploy !== (loaded.isDeploy ?? false) ? { isDeploy: editIsDeploy } : {}),
         ...(ideaChanged ? { ideaUuid: nextIdeaUuid } : {}),
         ...(acChanged
           ? {
@@ -658,6 +655,17 @@ export function TaskDetailPanel({
               })),
             }
           : {}),
+        loaded: {
+          title: loaded.title,
+          description: loaded.description ?? null,
+          criteria: loadedCriteria.map((item) => ({
+            uuid: item.uuid,
+            status: item.status,
+            devStatus: item.devStatus,
+            markedAt: item.markedAt ?? null,
+            devMarkedAt: item.devMarkedAt ?? null,
+          })),
+        },
       });
 
       setIsSaving(false);
@@ -666,7 +674,7 @@ export function TaskDetailPanel({
         setIsEditing(false);
         router.refresh();
       } else {
-        failSave(result.error || t("tasks.updateFailed"));
+        failSave(isChangedSinceLoaded(result) ? t("tasks.changedSinceLoaded") : result.error || t("tasks.updateFailed"));
       }
     }
   };

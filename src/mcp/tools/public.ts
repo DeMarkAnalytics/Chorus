@@ -1647,15 +1647,19 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
       if (ideaUuid !== undefined) updateData.ideaUuid = ideaUuid || null;
 
       const hasFieldUpdates = Object.keys(updateData).length > 0;
+      const acReplaced = acceptanceCriteriaItems !== undefined;
 
+      // The fields, the status and the criteria are saved in one transaction: a refusal saves none of
+      // them, and then no dependency is changed and no activity is written either. Replacing the
+      // criteria discards prior dev/admin verification marks, which is correct since the AC changed.
       let updatedStatus = task.status;
-      if (hasFieldUpdates) {
+      if (hasFieldUpdates || acReplaced) {
         try {
           const updated = await taskService.updateTask(task.uuid, updateData, {
             actorType: auth.type,
             actorUuid: auth.actorUuid,
             auth,
-          }, task.status);
+          }, task.status, { criteria: acceptanceCriteriaItems });
           updatedStatus = updated.status;
         } catch (error) {
           if (error instanceof UnresolvedDependenciesError) {
@@ -1679,7 +1683,8 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             ].join("\n");
             return { content: [{ type: "text", text: msg }], isError: true };
           }
-          // Idea-link validation (task.service assertValidTaskIdeaLink) → isError.
+          // Idea-link validation (task.service assertValidTaskIdeaLink) or a task that changed
+          // since this call read it → isError.
           if (error instanceof ApiError && !(error instanceof OpenQuestionRoundError)) {
             return { content: [{ type: "text", text: error.message }], isError: true };
           }
@@ -1709,16 +1714,6 @@ export function registerPublicTools(server: McpServer, auth: AgentAuthContext) {
             warnings.push(`removeDependsOn "${depUuid}": ${error instanceof Error ? error.message : "unknown error"}`);
           }
         }
-      }
-
-      // Replace acceptance criteria (validated non-empty above). The service
-      // performs the delete + recreate atomically so a partial failure can't
-      // leave the task with zero criteria; replacing discards prior dev/admin
-      // verification marks, which is correct since the AC changed.
-      let acReplaced = false;
-      if (acceptanceCriteriaItems !== undefined) {
-        await taskService.replaceAcceptanceCriteria(auth.companyUuid, task.uuid, acceptanceCriteriaItems, updatedStatus);
-        acReplaced = true;
       }
 
       // Log activity — merge all changes into a single record

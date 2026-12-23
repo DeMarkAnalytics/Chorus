@@ -1678,6 +1678,65 @@ describe("updateIdea", () => {
     );
   });
 
+  describe("an edit form's save", () => {
+    const stored = (row: { title: string; content: string | null } | undefined) => {
+      mockPrisma.$transaction.mockImplementation(async (fn: (tx: typeof mockPrisma) => Promise<unknown>) => fn(mockPrisma));
+      mockPrisma.$queryRaw.mockResolvedValueOnce(row ? [row] : []);
+      mockPrisma.idea.update.mockResolvedValue(makeIdeaRecord());
+    };
+
+    it("locks the idea, then saves a title and a text that are still as loaded", async () => {
+      stored({ title: "Idea", content: null });
+
+      await updateIdea(IDEA_UUID, COMPANY_UUID, { title: "Mine", content: "My text" }, undefined, { title: "Idea", content: "" });
+
+      expect(mockPrisma.$queryRaw.mock.calls[0][0].join("?")).toMatch(/FROM "Idea"[\s\S]*FOR UPDATE/);
+      expect(mockPrisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(mockPrisma.idea.update.mock.invocationCallOrder[0]);
+      expect(mockPrisma.idea.update).toHaveBeenCalledWith(expect.objectContaining({ data: { title: "Mine", content: "My text" } }));
+    });
+
+    it.each([
+      ["title", { title: "Mine" }, { title: "Theirs", content: "Text" }],
+      ["text", { content: "My text" }, { title: "Idea", content: "Their text" }],
+    ])("refuses a new %s when the stored one is not the loaded one", async (_field, data, row) => {
+      stored(row);
+
+      await expect(updateIdea(IDEA_UUID, COMPANY_UUID, data, { actorType: "user", actorUuid: ACTOR_UUID }, { title: "Idea", content: "Text" }))
+        .rejects.toMatchObject({ name: "EditConflictError", status: 409 });
+
+      expect(mockPrisma.idea.update).not.toHaveBeenCalled();
+      expect(mockEventBus.emitChange).not.toHaveBeenCalled();
+      expect(mockCreateActivity).not.toHaveBeenCalled();
+      expect(mockCreateMentions).not.toHaveBeenCalled();
+    });
+
+    it("saves a field the form did not load, and a loaded field the save leaves alone", async () => {
+      stored({ title: "Theirs", content: "Their text" });
+      await updateIdea(IDEA_UUID, COMPANY_UUID, { isContainer: true }, undefined, { title: "Idea", content: "Text" });
+      stored({ title: "Theirs", content: "Their text" });
+      await updateIdea(IDEA_UUID, COMPANY_UUID, { title: "Mine", content: "My text" }, undefined, {});
+
+      expect(mockPrisma.idea.update).toHaveBeenCalledTimes(2);
+    });
+
+    it("compares new mentions with the text it locked, not with an earlier read", async () => {
+      mockPrisma.idea.findUnique.mockResolvedValue(makeIdeaRecord({ content: "read before the lock" }));
+      stored({ title: "Idea", content: "locked text" });
+      mockParseMentions.mockReturnValue([]);
+
+      await updateIdea(IDEA_UUID, COMPANY_UUID, { content: "My text" }, { actorType: "user", actorUuid: ACTOR_UUID }, { content: "locked text" });
+
+      await vi.waitFor(() => expect(mockParseMentions).toHaveBeenCalledWith("locked text", Infinity));
+    });
+
+    it("leaves a missing idea to the write", async () => {
+      stored(undefined);
+      mockPrisma.idea.update.mockRejectedValue(new Error("Record to update not found"));
+
+      await expect(updateIdea(IDEA_UUID, COMPANY_UUID, { title: "Mine" }, undefined, { title: "Idea" })).rejects.toThrow("Record to update not found");
+    });
+  });
+
   it("should update idea status", async () => {
     const updated = makeIdeaRecord({ status: "elaborated" });
     mockPrisma.idea.update.mockResolvedValue(updated);

@@ -8,6 +8,7 @@ import type { AuthContext } from "@/types/auth";
 import { eventBus } from "@/lib/event-bus";
 import { AlreadyClaimedError, NotClaimedError, isPrismaNotFound } from "@/lib/errors";
 import { ApiError } from "@/lib/api-handler";
+import { EditConflictError, isLoadedText } from "@/services/edit-conflict-error";
 import * as mentionService from "@/services/mention.service";
 import * as activityService from "@/services/activity.service";
 import * as documentService from "@/services/document.service";
@@ -695,13 +696,20 @@ export async function createIdea(params: IdeaCreateParams): Promise<IdeaResponse
   return response;
 }
 
+/** What an edit form loaded. A change to one of these is saved only while the idea still stores the loaded value. */
+export interface LoadedIdea {
+  title?: string;
+  content?: string | null;
+}
+
 // Update Idea
 export async function updateIdea(
   uuid: string,
   companyUuid: string,
   { includesUi, ...data }: { title?: string; content?: string | null; status?: string; isContainer?: boolean; includesUi?: boolean | null },
   // Without `auth`, a folder in a new mention is ignored.
-  actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext }
+  actorContext?: { actorType: string; actorUuid: string; auth?: AuthContext },
+  loaded?: LoadedIdea,
 ): Promise<IdeaResponse> {
   // If content is being updated and we have actor context, capture old content for mention diffing
   let oldContent: string | null = null;
@@ -715,7 +723,7 @@ export async function updateIdea(
   if (mark) assertUiMarkEditable(mark, includesUi, actorContext?.actorType);
   const markChanged = mark !== null && mark.includesUi !== includesUi;
 
-  const idea = await prisma.idea.update({
+  const update = {
     where: {
       uuid,
       // Re-checked in the write: a person may have set the mark since the read above.
@@ -732,7 +740,21 @@ export async function updateIdea(
     include: {
       project: { select: { uuid: true, name: true } },
     },
-  }).catch((error: unknown) => {
+  };
+  // The check of the loaded values and the write share one transaction, with the idea locked in between.
+  const idea = await (loaded ? prisma.$transaction(async (tx) => {
+    const [stored] = await tx.$queryRaw<{ title: string; content: string | null }[]>`SELECT "title", "content" FROM "Idea"
+      WHERE "uuid" = ${uuid} AND "companyUuid" = ${companyUuid} FOR UPDATE`;
+    if (stored) {
+      if (data.title !== undefined && loaded.title !== undefined && stored.title !== loaded.title) throw new EditConflictError("Idea");
+      if (data.content !== undefined && loaded.content !== undefined && !isLoadedText(stored.content, loaded.content)) {
+        throw new EditConflictError("Idea");
+      }
+      // Mentions are compared with the text that this save replaces.
+      oldContent = stored.content;
+    }
+    return tx.idea.update(update);
+  }) : prisma.idea.update(update)).catch((error: unknown) => {
     if (markChanged && isPrismaNotFound(error)) throw uiMarkLocked();
     throw error;
   });
