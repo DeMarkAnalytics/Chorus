@@ -1559,7 +1559,7 @@ describe("rejectProposal", () => {
     const result = await rejectProposal("proposal-uuid", "reviewer-uuid", "Needs work");
 
     expect(mockPrisma.proposal.update).toHaveBeenCalledWith({
-      where: { uuid: "proposal-uuid" },
+      where: { uuid: "proposal-uuid", status: "pending" },
       data: expect.objectContaining({
         status: "draft",
         reviewedByUuid: "reviewer-uuid",
@@ -1596,7 +1596,7 @@ describe("closeProposal", () => {
     const result = await closeProposal("proposal-uuid", "admin-uuid", "No longer needed");
 
     expect(mockPrisma.proposal.update).toHaveBeenCalledWith({
-      where: { uuid: "proposal-uuid" },
+      where: { uuid: "proposal-uuid", status: "pending" },
       data: expect.objectContaining({
         status: "closed",
         reviewedByUuid: "admin-uuid",
@@ -1643,7 +1643,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-uuid-1" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
-      proposal: { update: vi.fn() },
+      proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
 
@@ -1680,7 +1680,7 @@ describe("revokeProposal", () => {
       where: { proposalUuid: proposal.uuid, uuid: { in: ["doc-uuid-1"] } },
     });
     expect(txMock.proposal.update).toHaveBeenCalledWith({
-      where: { uuid: proposal.uuid },
+      where: { uuid: proposal.uuid, companyUuid: COMPANY_UUID, status: "approved" },
       data: {
         status: "draft",
         reviewedByUuid: ACTOR_UUID,
@@ -1731,7 +1731,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-early" }, { uuid: "doc-late" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
-      proposal: { update: vi.fn() },
+      proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
     await revokeProposal(proposal.uuid, COMPANY_UUID, ACTOR_UUID, "scope change");
@@ -1759,7 +1759,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([{ uuid: "doc-a" }, { uuid: "doc-b" }]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
-      proposal: { update: vi.fn() },
+      proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
 
@@ -1788,7 +1788,7 @@ describe("revokeProposal", () => {
       task: { updateMany: vi.fn() },
       document: { findMany: vi.fn().mockResolvedValue([]), deleteMany: vi.fn() },
       designLink: { deleteMany: vi.fn() },
-      proposal: { update: vi.fn() },
+      proposal: { update: vi.fn().mockResolvedValue(proposal) },
     };
     mockPrisma.$transaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock));
 
@@ -1807,7 +1807,7 @@ describe("revokeProposal", () => {
 
     // Proposal update should always happen
     expect(txMock.proposal.update).toHaveBeenCalledWith({
-      where: { uuid: proposal.uuid },
+      where: { uuid: proposal.uuid, companyUuid: COMPANY_UUID, status: "approved" },
       data: {
         status: "draft",
         reviewedByUuid: ACTOR_UUID,

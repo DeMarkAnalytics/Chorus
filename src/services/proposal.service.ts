@@ -942,6 +942,11 @@ export interface RevokeResult {
   deletedDocuments: { uuid: string; title: string }[];
 }
 
+function pendingProposalConflict(error: unknown): never {
+  if (!isPrismaNotFound(error)) throw error;
+  throw new ApiError("CONFLICT", "Proposal is no longer pending review. Refresh and try again.", 409);
+}
+
 export async function approveProposal(
   proposalUuid: string,
   companyUuid: string,
@@ -971,16 +976,13 @@ export async function approveProposal(
       include: {
         project: { select: { uuid: true, name: true } },
       },
-    }).catch((error: unknown) => {
-      if (!isPrismaNotFound(error)) throw error;
-      throw new ApiError("CONFLICT", "Proposal is no longer pending review. Refresh and try again.", 409);
-    });
+    }).catch(pendingProposalConflict);
 
     // Uses the row just locked, so the proposal stays in the project that is checked until the commit.
     await assertDesignGate(updated, tx);
 
-    const documentDrafts = proposal.documentDrafts as DocumentDraft[] | null;
-    const taskDrafts = proposal.taskDrafts as TaskDraft[] | null;
+    const documentDrafts = updated.documentDrafts as DocumentDraft[] | null;
+    const taskDrafts = updated.taskDrafts as TaskDraft[] | null;
 
     const matTasks: NonNullable<ApprovalResult["materializedTasks"]> = [];
     const matDocs: Array<{ draftUuid: string; documentUuid: string; title: string }> = [];
@@ -989,14 +991,14 @@ export async function approveProposal(
     if (documentDrafts && documentDrafts.length > 0) {
       const createdDocs = await tx.document.createManyAndReturn({
         data: documentDrafts.map((draft) => ({
-          companyUuid: proposal.companyUuid,
-          projectUuid: proposal.projectUuid,
+          companyUuid: updated.companyUuid,
+          projectUuid: updated.projectUuid,
           type: draft.type || "prd",
           title: draft.title,
           content: draft.content || null,
           version: 1,
-          proposalUuid: proposal.uuid,
-          createdByUuid: proposal.createdByUuid,
+          proposalUuid: updated.uuid,
+          createdByUuid: updated.createdByUuid,
         })),
         select: { uuid: true, title: true },
       });
@@ -1020,8 +1022,8 @@ export async function approveProposal(
 
       const createdTasks = await tx.task.createManyAndReturn({
         data: taskDrafts.map((draft) => ({
-          companyUuid: proposal.companyUuid,
-          projectUuid: proposal.projectUuid,
+          companyUuid: updated.companyUuid,
+          projectUuid: updated.projectUuid,
           title: draft.title,
           description: draft.description || null,
           status: "open",
@@ -1029,8 +1031,8 @@ export async function approveProposal(
           storyPoints: draft.storyPoints || null,
           isDeploy: draft.isDeploy === true,
           acceptanceCriteria: draft.acceptanceCriteria || null,
-          proposalUuid: proposal.uuid,
-          createdByUuid: proposal.createdByUuid,
+          proposalUuid: updated.uuid,
+          createdByUuid: updated.createdByUuid,
         })),
         select: { uuid: true, title: true, isDeploy: true },
       });
@@ -1079,7 +1081,7 @@ export async function approveProposal(
     return { updatedProposal: updated, materializedTasks: matTasks, materializedDocuments: matDocs };
   }, { timeout: 15000 });
 
-  eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  eventBus.emitChange({ companyUuid: updatedProposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
   pinForProposalInBackground(proposalUuid, "proposal_approve", { actorType: reviewerType, actorUuid: reviewedByUuid });
 
   // Note: We do NOT auto-complete input Ideas here.
@@ -1148,7 +1150,21 @@ export async function revokeProposal(
   const deletedDocuments = docsToDelete.map((d) => ({ uuid: d.uuid, title: d.title }));
 
   // 3. Execute all cleanup within a transaction
-  await prisma.$transaction(async (tx) => {
+  const updatedProposal = await prisma.$transaction(async (tx) => {
+    // Like move and approval, lock the proposal before touching its tasks or documents.
+    const updated = await tx.proposal.update({
+      where: { uuid: proposalUuid, companyUuid, status: "approved" },
+      data: {
+        status: "draft",
+        reviewedByUuid: revokedByUuid,
+        reviewedAt: new Date(),
+        reviewNote: reviewNote || null,
+      },
+    }).catch((error: unknown) => {
+      if (!isPrismaNotFound(error)) throw error;
+      throw new ApiError("CONFLICT", "Proposal is no longer approved. Refresh and try again.", 409);
+    });
+
     const taskUuids = closedTasks.map((t) => t.uuid);
     // Re-read inside the transaction so a document created after the pre-read is cleaned up with its links.
     const docUuids = (await tx.document.findMany({ where: { proposalUuid: proposal.uuid }, select: { uuid: true } })).map((d) => d.uuid);
@@ -1194,19 +1210,10 @@ export async function revokeProposal(
       await tx.designLink.deleteMany({ where: { companyUuid: proposal.companyUuid, documentUuid: { in: docUuids } } });
     }
 
-    // 4h. Update proposal: revert to draft, clear review info, set reviewNote
-    await tx.proposal.update({
-      where: { uuid: proposalUuid },
-      data: {
-        status: "draft",
-        reviewedByUuid: revokedByUuid,
-        reviewedAt: new Date(),
-        reviewNote: reviewNote || null,
-      },
-    });
+    return updated;
   }, { timeout: 15000 });
 
-  eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
+  eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: updatedProposal.projectUuid, entityType: "proposal", entityUuid: proposalUuid, action: "updated" });
 
   return { proposalUuid, closedTasks, deletedDocuments };
 }
@@ -1219,7 +1226,7 @@ export async function rejectProposal(
   reviewNote: string
 ): Promise<ProposalResponse> {
   const proposal = await prisma.proposal.update({
-    where: { uuid: proposalUuid },
+    where: { uuid: proposalUuid, status: "pending" },
     data: {
       status: "draft",
       reviewedByUuid,
@@ -1229,7 +1236,7 @@ export async function rejectProposal(
     include: {
       project: { select: { uuid: true, name: true } },
     },
-  });
+  }).catch(pendingProposalConflict);
 
   eventBus.emitChange({ companyUuid: proposal.companyUuid, projectUuid: proposal.projectUuid, entityType: "proposal", entityUuid: proposal.uuid, action: "updated" });
 
@@ -1264,7 +1271,7 @@ export async function closeProposal(
 ): Promise<ProposalResponse> {
   const { proposal, closedTasks } = await prisma.$transaction(async (tx) => {
     const proposal = await tx.proposal.update({
-      where: { uuid: proposalUuid },
+      where: { uuid: proposalUuid, status: "pending" },
       data: {
         status: "closed",
         reviewedByUuid: closedByUuid,
@@ -1274,7 +1281,7 @@ export async function closeProposal(
       include: {
         project: { select: { uuid: true, name: true } },
       },
-    });
+    }).catch(pendingProposalConflict);
     return { proposal, closedTasks: await closeDesignTasksInTx(tx, proposal.companyUuid, proposalUuid) };
   });
 

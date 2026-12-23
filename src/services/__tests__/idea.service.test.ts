@@ -51,6 +51,7 @@ const { mockPrisma, mockEventBus, mockFormatAssigneeComplete, mockFormatCreatedB
     agent: {
       findFirst: vi.fn(),
     },
+    $queryRaw: vi.fn((_sql, _companyUuid, _projectUuid, uuids: string[]) => Promise.resolve(uuids.map((uuid) => ({ uuid })))),
     $transaction: vi.fn(),
   },
   mockEventBus: { emitChange: vi.fn() },

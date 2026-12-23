@@ -71,7 +71,10 @@ describe("design tasks and role presets", () => {
     const moveTo: Record<string, (proposalUuid: string) => Promise<unknown>> = {
       draft: async () => {},
       pending: (uuid) => submitProposal(uuid, w.companyUuid, actor()),
-      closed: (uuid) => closeProposal(uuid, w.person.actorUuid, "no"),
+      closed: async (uuid) => {
+        await submitProposal(uuid, w.companyUuid, actor());
+        await closeProposal(uuid, w.person.actorUuid, "no");
+      },
       deleted: (uuid) => deleteProposal(uuid, w.companyUuid),
     };
 
@@ -166,7 +169,7 @@ describe("design tasks and role presets", () => {
     });
 
     it("refuses a new design task on a closed proposal", async () => {
-      const proposal = await w.newProposal([await w.newIdea()]);
+      const proposal = await w.newProposal([await w.newIdea()], { status: "pending" });
       await closeProposal(proposal, w.person.actorUuid, "no");
       await expect(newTask(proposal)).rejects.toMatchObject({ status: 400 });
     });
@@ -215,7 +218,7 @@ describe("design tasks and role presets", () => {
     const AFTER = { open: "closed", assigned: "closed", in_progress: "closed", to_verify: "closed", done: "done", closed: "closed" };
 
     it("closing a proposal closes only its unfinished design tasks", async () => {
-      const proposal = await w.newProposal([await w.newIdea()]);
+      const proposal = await w.newProposal([await w.newIdea()], { status: "pending" });
       const other = await newTask(await w.newProposal([await w.newIdea()]));
       const build = await newTask(proposal, { isDesign: false });
       const design = await designTasksIn(proposal);

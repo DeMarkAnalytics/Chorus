@@ -12,7 +12,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 import { updateTaskStatusAction } from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import { moveTaskToColumnAction } from "@/app/(dashboard)/projects/[uuid]/tasks/actions";
 import { registerDeveloperTools } from "@/mcp/tools/developer";
-import { approveProposal, closeProposal, deleteProposal, revokeProposal } from "@/services/proposal.service";
+import { approveProposal, closeProposal, deleteProposal, rejectProposal, revokeProposal } from "@/services/proposal.service";
+import { moveIdea } from "@/services/idea.service";
 import { createTaskInTx } from "@/services/task.service";
 import { createWorld, mcpTools, type World } from "./design-database-kit";
 
@@ -21,7 +22,7 @@ const url = process.env.RESEARCH_DATABASE_URL;
 const APP = `design-task-race-${process.pid}`;
 
 // Needs two real connections, which the in-memory database cannot give.
-describe.skipIf(!url)("a design task while its proposal closes", () => {
+describe.skipIf(!url)("concurrent proposal changes", () => {
   let pool: pg.Pool;
   let db: PrismaClient;
   const companies: string[] = [];
@@ -33,7 +34,7 @@ describe.skipIf(!url)("a design task while its proposal closes", () => {
   });
   afterAll(async () => {
     const where = { companyUuid: { in: companies } };
-    for (const table of ["activity", "task", "proposal", "projectMember", "project", "designPluginConfig", "agent", "user"] as const) {
+    for (const table of ["activity", "task", "document", "proposal", "idea", "projectMember", "project", "designPluginConfig", "agent", "user"] as const) {
       await (db[table] as typeof db.task).deleteMany({ where });
     }
     await db.company.deleteMany({ where: { uuid: { in: companies } } });
@@ -152,6 +153,113 @@ describe.skipIf(!url)("a design task while its proposal closes", () => {
     expect(await db.task.count({ where: { proposalUuid } })).toBe(0);
   });
 
+  // Pause after a real write and let the other operation reach its database lock.
+  async function whileWaiting<T, U>(
+    paused: Promise<void>,
+    resume: () => void,
+    first: Promise<T>,
+    startSecond: () => Promise<U>,
+  ) {
+    const firstResult = first.then((value) => ({ value }), (error: unknown) => ({ error }));
+    let secondResult: Promise<{ value: U } | { error: unknown }>;
+    try {
+      await Promise.race([paused, firstResult.then(() => { throw new Error("First operation did not reach its pause"); })]);
+      secondResult = startSecond().then((value) => ({ value }), (error: unknown) => ({ error }));
+      await vi.waitFor(async () => expect(await waitingOnLock()).toBe(1), { timeout: 2_000 });
+    } finally {
+      resume();
+    }
+    return Promise.all([firstResult, secondResult]);
+  }
+
+  const pendingIdeaProposal = async () => {
+    const w = await createWorld(db);
+    companies.push(w.companyUuid);
+    const ideaUuid = await w.newIdea({ includesUi: false });
+    const proposalUuid = await w.newProposal([ideaUuid], { status: "pending" });
+    const targetProjectUuid = await w.newProject("target");
+    return {
+      w, proposalUuid, targetProjectUuid,
+      approve: () => approveProposal(proposalUuid, w.companyUuid, w.person.actorUuid),
+      move: () => moveIdea(w.companyUuid, ideaUuid, targetProjectUuid, w.person.actorUuid),
+    };
+  };
+
+  it.each([["close", closeProposal], ["reject", rejectProposal]] as const)("refuses a %s after approval commits", async (_action, end) => {
+    const { w, proposalUuid, approve } = await pendingIdeaProposal();
+    const materialized = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    state.db = db.$extends({ query: { task: { createManyAndReturn: async ({ args, query }) => {
+      const rows = await query(args);
+      materialized.resolve();
+      await resume.promise;
+      return rows;
+    } } } });
+    const [approval, ending] = await whileWaiting(materialized.promise, resume.resolve, approve(),
+      () => end(proposalUuid, w.outsider.actorUuid, "stale review"));
+    expect(approval).toHaveProperty("value.status", "approved");
+    expect(ending).toMatchObject({ error: { code: "CONFLICT", status: 409 } });
+    expect(await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } })).toMatchObject({
+      status: "approved", reviewedByUuid: w.person.actorUuid, reviewNote: null,
+    });
+  });
+
+  it("moves tasks materialized while the move waits for approval", async () => {
+    const { proposalUuid, targetProjectUuid, approve, move } = await pendingIdeaProposal();
+    const materialized = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    state.db = db.$extends({ query: { task: { createManyAndReturn: async ({ args, query }) => {
+      const rows = await query(args);
+      materialized.resolve();
+      await resume.promise;
+      return rows;
+    } } } });
+    const [approval, moved] = await whileWaiting(materialized.promise, resume.resolve, approve(), move);
+    expect(approval).toHaveProperty("value.status", "approved");
+    expect(moved).toMatchObject({ value: { moved: { proposals: 1, documents: 1, tasks: 1 } } });
+    expect(await db.document.findMany({ where: { proposalUuid } })).toMatchObject([{ projectUuid: targetProjectUuid }]);
+    expect(await db.task.findMany({ where: { proposalUuid } })).toMatchObject([{ projectUuid: targetProjectUuid }]);
+  });
+
+  it("materializes into the destination when approval waits for the move", async () => {
+    const { proposalUuid, targetProjectUuid, approve, move } = await pendingIdeaProposal();
+    const movedProposal = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    state.db = db.$extends({ query: { proposal: { updateMany: async ({ args, query }) => {
+      const result = await query(args);
+      movedProposal.resolve();
+      await resume.promise;
+      return result;
+    } } } });
+    const [moved, approval] = await whileWaiting(movedProposal.promise, resume.resolve, move(), approve);
+    expect(moved).toMatchObject({ value: { moved: { proposals: 1, documents: 0, tasks: 0 } } });
+    expect(approval).toHaveProperty("value.status", "approved");
+    expect(await db.document.findMany({ where: { proposalUuid } })).toMatchObject([{ projectUuid: targetProjectUuid }]);
+    expect(await db.task.findMany({ where: { proposalUuid } })).toMatchObject([{ projectUuid: targetProjectUuid }]);
+  });
+
+  it("moves an idea whose proposal is being revoked without deadlocking", async () => {
+    const { w, proposalUuid, targetProjectUuid, approve, move } = await pendingIdeaProposal();
+    await approve();
+    const taskLocked = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    state.db = db.$extends({ query: { task: { updateMany: async ({ args, query }) => {
+      const result = await query(args);
+      taskLocked.resolve();
+      await resume.promise;
+      return result;
+    } } } });
+    const [revoked, moved] = await whileWaiting(taskLocked.promise, resume.resolve,
+      revokeProposal(proposalUuid, w.companyUuid, w.person.actorUuid), move);
+    expect(revoked).toMatchObject({ value: { closedTasks: [{ title: "Build" }], deletedDocuments: [{ title: "PRD" }] } });
+    expect(moved).toMatchObject({ value: { moved: { proposals: 1, documents: 0, tasks: 1 } } });
+    expect(await db.proposal.findUniqueOrThrow({ where: { uuid: proposalUuid } })).toMatchObject({
+      status: "draft", projectUuid: targetProjectUuid,
+    });
+    expect(await db.task.findMany({ where: { proposalUuid } })).toMatchObject([{ status: "closed", projectUuid: targetProjectUuid }]);
+    expect(await db.document.count({ where: { proposalUuid } })).toBe(0);
+  });
+
   it.each([["ordinary", { isDesign: false }], ["design", { status: "pending" }]])("still lets a person reopen a closed %s task", async (kind, change) => {
     const { uuid, end, board, stored } = await startedDesignTask("close");
     await end();
@@ -166,7 +274,7 @@ describe.skipIf(!url)("a design task while its proposal closes", () => {
   it.each(["close", "delete"])("closes a new task when the %s starts before the task is committed", async (action) => {
     const w = await createWorld(db);
     companies.push(w.companyUuid);
-    const proposalUuid = await w.newProposal([]);
+    const proposalUuid = await w.newProposal([], { status: "pending" });
     let ending: Promise<unknown> | undefined;
     let ended = false;
     const uuid = await db.$transaction(async (tx) => {
