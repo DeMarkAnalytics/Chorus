@@ -36,6 +36,11 @@ export const POST = withErrorHandler<{ uuid: string }>(
       return errors.notFound("Proposal");
     }
 
+    // Same rule as chorus_pm_reject_proposal
+    if (isAgent(auth) && !hasPermission(auth, "proposal:admin") && proposal.createdByUuid !== auth.actorUuid) {
+      return errors.forbidden("You can only reject your own proposals");
+    }
+
     // Only pending Proposals can be rejected
     if (proposal.status !== "pending") {
       return errors.badRequest("Can only reject pending proposals");
