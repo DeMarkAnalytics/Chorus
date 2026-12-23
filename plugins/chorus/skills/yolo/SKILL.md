@@ -104,9 +104,9 @@ Call `chorus_get_idea_team_context({ideaUuid})` before executing. If `managed: t
 Before reviewing a Team request, you MUST load the current matching proposal/task/code reviewer instructions from the local protocol location, even when reviewing directly in your own session, not only when delegated to a separate reviewer. A wake or mention is not a substitute for loading those instructions. If kind, round, target UUID, protocol location or expected PASS/FAIL recipients are absent, fetch the full request and current entity/Team context; recover only unambiguous values or ask the current orchestrator for a corrected request. Do not guess or emit a verdict until the metadata is resolved and the matching instructions are loaded.
 
 The actual verdict MUST be exactly one plain unformatted line starting at column 1: `VERDICT: PASS`, `VERDICT: PASS WITH NOTES`, or `VERDICT: FAIL`. No bold, backticks, bullets, quotes, fences or extra verdict line in the posted result; the backticks here only delimit documentation examples. Place exactly one actionable routed @mention before that final line, using the recipient table, and re-read current entity/Team context before posting. Remain read-only; no lifecycle writes.
-- **Approval**: only the current orchestrator may approve with existing `proposal:admin` permission after current-round PASS / PASS WITH NOTES and server-confirmed human YOLO for this exact Idea. Otherwise request human approval once and stop.
+- **Approval**: only the current orchestrator may approve with existing `proposal:admin` permission after current-round PASS / PASS WITH NOTES and server-confirmed human YOLO for this exact Idea. Otherwise request human approval once and stop. A proposal that includes UI, in a project that requires a design, is always approved by a person, even under YOLO: see Step 1.25.
 - **Development**: for each ready task use `chorus_recommend_team_agent({ideaUuid, role: "development", taskUuid})` and assign the recommended agent, instead of spawning sub-agents or implementing yourself. If the recommendation is yourself, claim and implement it in this turn.
-- **Verification**: only the current orchestrator verifies with existing permissions after a current-round task PASS / PASS WITH NOTES. Re-read all source Idea contexts before acting. After self-submission, route review immediately (no self-wake), including the all-source-proposals last-task check; start aggregate review in parallel at `to_verify`, not after every task is verified. Its PASS gates report/PR only. Honor paused state, routed mentions, stable IDs, batching and the 3-round human escalation cap.
+- **Verification**: only the current orchestrator verifies with existing permissions after a current-round task PASS / PASS WITH NOTES. Re-read all source Idea contexts before acting. After self-submission, route review immediately (no self-wake), including the all-source-proposals last-task check; start aggregate review in parallel at `to_verify`, not after every task is verified. Its PASS gates report/PR only. Honor paused state, routed mentions, stable IDs, batching and the 3-round human escalation cap. A design task (`isDesign`) is verified only after its proposal is approved.
 - Unmanaged Ideas (`managed: false`): follow the workflow below unchanged.
 
 ## Workflow
@@ -156,6 +156,22 @@ Then claim it:
 ```
 chorus_claim_idea({ ideaUuid: "<idea-uuid>" })
 ```
+
+#### Step 1.25: UI Ideas in Projects That Require a Design
+
+Read `requireDesign` and `designerAgent` from `chorus_get_project`. **When `requireDesign` is false, skip this step: yolo is unchanged.** When it is true:
+
+1. **Mark the idea**: `chorus_edit_idea({ ideaUuid: "<idea-uuid>", includesUi: true })`, or `false` when it changes no screen. Decide from the prompt. When you cannot tell, ask a person and stop. To ask a person, post a comment (`chorus_add_comment`) that @mentions the person who asked for the run, then end the turn.
+2. **For an idea that includes UI, follow the same design steps as the idea and proposal skills** (they hold the detail and the design task template), in this order:
+   1. Pick the direction in self-elaboration (Step 1.3), but do not resolve the elaboration yet.
+   2. Create the draft proposal, with its spec locator line when a spec mode is in use (Step 4.6 of the idea skill gives the formats). Its `description` cannot be changed later.
+   3. Create the design task on that proposal (`chorus_create_tasks` with `proposalUuid` and `isDesign: true`, never `ideaUuid`). Its description lists the direction and every new or changed screen with the states it needs. Assign it to `designerAgent` with `chorus_pm_assign_task`, and end the turn.
+   4. When the designer has submitted the design task, check the report against that list. If a screen or state is missing, comment on the task, @mention the designer, and end the turn again. Do not verify it.
+   5. Add the documents, the design table (screen, state and frame, in the tech design), the task drafts and the copy task (a normal task draft for the designer: copy the approved frames into the official design) to the same proposal. Never create a second proposal: from Step 1.4 on, use this one and skip the create call.
+   6. Resolve the elaboration, validate, and submit.
+3. **No designer, or you think no design is needed:** ask a person, and stop. Never draw the design yourself, never choose a designer, and never mark a UI idea `false` to get past the check.
+4. **Stop for a person's approval.** In a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design. After the proposal reviewer's PASS (Phase 2), do **not** call `chorus_admin_approve_proposal`. Post one comment on the proposal that @mentions the person who asked for the run and asks for approval of the plan and the design, then end the turn. Continue with Phase 3 once a person has approved it.
+5. **After approval**, verify the design task as in Phase 4, then run Phase 3 as usual. The copy task is a normal task: assign it to the designer.
 
 #### Step 1.3: Self-Elaboration
 
@@ -327,6 +343,8 @@ Every gate in Phases 2, 4 and 4.5 follows the same three steps. They are written
 ---
 
 ### Phase 2: Proposal Review Loop
+
+> **Design gate:** in a project that requires a design, a person approves a proposal that includes UI, even under YOLO; never try to waive a design. For such a proposal, replace the approve call below with the stop in Step 1.25, item 4.
 
 After `chorus_pm_submit_proposal`, the PostToolUse hook injects context instructing you to spawn the `chorus-proposal-reviewer` sub-agent. Mount the reviewer skill explicitly:
 

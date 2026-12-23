@@ -1,4 +1,18 @@
 <!-- agy-continued-from: SKILL.md (chorus-orchestrate); the first part of this skill is SKILL.md -->
+## Reversed-Conversation gates (you never auto-ship)
+
+Chorus is **AI proposes, humans verify**. As orchestrator you enforce that, you do not bypass it:
+
+- **Elaboration gate (gateway resolve/skip).** When a child idea you assigned to another agent has its elaboration answered, you can close the elaboration gate yourself via `chorus_pm_validate_elaboration` (or `chorus_pm_skip_elaboration` for a trivially clear idea) even though you are not the assignee — holding `idea:admin` is enough. This is the MCP parity of the UI Verify-Elaborate: it wakes the **assignee** agent to write the proposal. You gatekeep the gate; the assignee still authors the proposal (Reversed-Conversation preserved).
+- **Proposal gate.** Unless a human requested YOLO on the Idea: when a delegated owner submits a proposal, STOP. Run the proposal reviewer, then hand the approve/reject decision to the human owner. Do not self-approve just because you *can* (`proposal:admin`).
+- **Design gate.** In a project that requires a design (`requireDesign` on `chorus_get_project`), a person approves a proposal that includes UI (`includesUi` on an input idea), even under YOLO; never try to waive a design. After the current-round PASS, ask the person for approval once and end the turn. A design task (`isDesign`) on a draft proposal is routed like any other task, but it does not count in the last-task check (it never starts the whole-Idea review), and it is verified only after its proposal is approved.
+- **Verify gate.** (Unmanaged Ideas) When a task reaches `to_verify`, STOP. On a Team-managed Idea you are its orchestrator and verify the task yourself with your existing permissions after reviewing it. Run the task reviewer, then let the human verify. Permission to verify is not authorization to rubber-stamp your own coordinated work.
+- **Never merge or push.** The orchestrator drives work up to "PR ready" and hands it back to the human — it does not merge, push, or otherwise ship autonomously.
+
+@mention the owner at each gate so the handoff is explicit and auditable.
+
+---
+
 ## Derive a child idea vs add a task vs assign directly
 
 | Do this | When |

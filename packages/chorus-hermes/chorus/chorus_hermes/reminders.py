@@ -256,6 +256,10 @@ def verify_task_reminders(
     any failure of a shared lookup skips every branch, a failure inside one
     branch skips only that branch (same as the shell hook).
 
+    No branch runs for a design task (``isDesign``) whose proposal is not
+    approved: it can be verified early, as the only task of a draft or
+    pending proposal, and nothing is finished yet. Other tasks are unaffected.
+
     A Quick Task with no proposal but a linked ``ideaUuid`` runs only branch C;
     A and B stay proposal-only. Branch C resolves the idea (proposal
     ``inputUuids[0]`` or ``task.ideaUuid``) and fires only when the server's
@@ -281,6 +285,8 @@ def verify_task_reminders(
         if proposal_uuid:
             proposal = call("chorus_get_proposal", {"proposalUuid": proposal_uuid})
             if not isinstance(proposal, Mapping):
+                return ""
+            if task.get("isDesign") is True and proposal.get("status") != "approved":
                 return ""
     except Exception:
         return ""

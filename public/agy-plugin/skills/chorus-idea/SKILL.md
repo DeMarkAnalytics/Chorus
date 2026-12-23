@@ -169,6 +169,8 @@ Consume useful findings by reusing existing References or attaching new sources 
 
 ### Step 4.5: Brainstorm Mode (Optional Prelude)
 
+> **UI ideas:** in a project that requires a design (`requireDesign` on `chorus_get_project`), read Step 4.6 before you resolve the elaboration, here or in Step 5. For an idea that includes UI, the elaboration stays open while the designer works.
+
 If the Idea is fuzzy and you'd struggle to enumerate concrete multi-choice questions, offer the user a brainstorm prelude before structured elaboration. Ask the user once — a single interactive question (header `"Brainstorm"`, two options: `"Already clear, run structured elaboration"` and `"Brainstorm first to explore directions"`) — and wait for the answer.
 
 - **"Already clear":** Skip to Step 5.
@@ -181,168 +183,73 @@ When `/chorus-brainstorm` returns, you own the lifecycle decision (the brainstor
 
 Either outcome ends Step 4.5; skip Step 5.
 
-### Step 5: Elaborate on the Idea
+### Step 4.6: Design the UI During the Discussion (projects that require a design)
 
-**Every Idea should go through elaboration.** Skip only when requirements are completely unambiguous (e.g., bug fix with clear steps). Elaboration improves Proposal quality and reduces rejection cycles.
+A project can require a design for UI ideas. `chorus_get_project` returns `requireDesign` and `designerAgent`. **When `requireDesign` is false, skip this step and follow the rest of this skill unchanged.** When it is true, the screens are designed while the idea is still being discussed, so that a person approves the plan and the design together.
 
-#### Simple Ideas (skip elaboration)
+Do these in order:
 
-You may skip elaboration, but **you MUST ask the user for permission first** — an explicit interactive question, wait for their answer — before calling `chorus_pm_skip_elaboration`. Never skip on your own judgment alone.
+1. **Mark the idea.** As soon as you can tell, set `includesUi` to `true` (the idea adds or changes a screen) or to `false`:
+   ```
+   chorus_edit_idea({ ideaUuid: "<idea-uuid>", includesUi: true })
+   ```
+   `chorus_get_idea` returns the mark. An idea without a mark cannot have its proposal submitted (`E-UI-MARK`). If a person set a different value, the call is refused: ask that person, and do not work around it. When `includesUi` is `false`, the rest of this step does not apply.
+2. **Wait for a direction.** Start the design only after a person has picked a direction: their answer, in the brainstorm (Step 4.5) or in an elaboration round (Step 5), to the question that decides how the feature works. Run that round first, then come back to this step. Do not start on your own guess, and do not wait for the elaboration to be resolved.
+3. **Check the designer.** If `designerAgent` is null, ask a person: post a comment on the idea (`chorus_add_comment`) that @mentions your owner, then end the turn until they answer. Never choose a designer yourself, and never draw the design in the designer's place.
+4. **Create the draft proposal.** A proposal can be created while the idea is still `elaborating`; only submitting it needs the elaboration resolved. Its `description` cannot be changed later. When a spec mode is in use, choose the spec folder name first and put its locator line (`OpenSpec change slug: <slug>` or `Spec-lite: .chorus/specs/<slug>/<YYYY-MM-DD>-<change-slug>/`) in this one call. The files in that folder can be written later:
+   ```
+   chorus_pm_create_proposal({
+     projectUuid: "<project-uuid>",
+     title: "<feature name>",
+     description: "<summary>\n\n<locator line in OpenSpec / spec-lite mode>",
+     inputType: "idea",
+     inputUuids: ["<idea-uuid>"]
+   })
+   ```
+   This is the idea's only proposal. The later proposal work continues in it.
+5. **Create the design task on that proposal** and assign it to the designer. Pass `proposalUuid` and `isDesign: true`. Never pass `ideaUuid`: a design task linked to the idea would make the idea look finished.
+   ```
+   chorus_create_tasks({
+     projectUuid: "<project-uuid>",
+     proposalUuid: "<draft-proposal-uuid>",
+     tasks: [{
+       title: "Design: <idea title>",
+       isDesign: true,
+       description: "<the design task template below, filled in>",
+       acceptanceCriteriaItems: [
+         { description: "Every screen and state listed in the task is drawn in a linked frame with a captured image, or is listed as left out with the reason" },
+         { description: "The work report gives the address of the draft design file and a table of screen, state and frame" }
+       ]
+     }]
+   })
+   chorus_pm_assign_task({ taskUuid: "<design-task-uuid>", agentUuid: "<designerAgent.uuid>" })
+   ```
+6. **Keep the elaboration open.** Do not resolve it yet, even when the answers so far cover everything. Continue the discussion while the designer works. When the design raises a question about scope, open another round with `chorus_pm_start_elaboration`. Resolve the elaboration only after the designer has submitted the design task, when neither the discussion nor the design has an open question.
+7. **Continue in the proposal skill, in the same draft.** Write the documents while the designer works. The designer's comment that @mentions you, or the task reaching `to_verify`, tells you the design is ready to check. Do not verify the design task: it is verified only after the proposal is approved.
+
+**Design task template** (the task `description`):
 
 ```
-chorus_pm_skip_elaboration({
-  ideaUuid: "<idea-uuid>",
-  reason: "Bug fix with clear reproduction steps"
-})
+Idea: <idea title> (<idea-uuid>)
+Draft proposal: <proposal-uuid>
+Direction: <the direction the person picked, in two or three sentences>
+
+Screens and states to draw:
+| Screen | New or changed | States needed |
+|---|---|---|
+| <screen> | changed | <for example: light, dark, mobile, empty, error> |
+
+Current design of these screens: <the official design file and the frames in it; ask a person if you do not know>
+
+Steps:
+1. chorus_design_create a file named "Draft: <idea title>" on the draft proposal.
+2. Start from copies of the current screens. Use the shared component library if there is one.
+3. Save, link each agreed frame to the proposal, and take a snapshot of each.
+4. Report the address of the draft file and a table of screen, state and frame, plus each state left out and why.
+5. Submit the task, and tell <your agent name> in a comment that @mentions them.
 ```
 
-#### Standard/Complex Ideas (run elaboration)
-
-> **Elaboration is a loop, not a straight line.** Steps 2–5 below are **one round**. Keep looping back to `chorus_pm_start_elaboration` (a new round) until every open question is settled, then resolve **once** in Step 6. You re-enter the loop whenever:
-> - the answers to a round **derive new questions** or surface a contradiction/gap, **or**
-> - at the resolve gate (Step 5d / Step 6) the **human raises a new concern or correction**.
->
-> Each new round is just another `chorus_pm_start_elaboration` call — there is no separate "follow-up" flag, and you do not resolve until the loop is genuinely done. Round cap is 10.
-
-1. **Determine depth** based on idea complexity:
-   - `"minimal"` — 2-4 questions (small features, minor enhancements)
-   - `"standard"` — 5-10 questions (typical new features)
-   - `"comprehensive"` — 10-15 questions (large features, architectural changes)
-
-2. **Create elaboration questions:**
-
-   > **Note:** Do NOT include an "Other" option in your questions. The UI automatically adds a free-text "Other" option to every question.
-
-   ```
-   chorus_pm_start_elaboration({
-     ideaUuid: "<idea-uuid>",
-     depth: "standard",
-     questions: [
-       {
-         id: "q1",
-         text: "What user roles should have access to this feature?",
-         category: "functional",
-         options: [
-           { id: "a", label: "All users" },
-           { id: "b", label: "Admin only" },
-           { id: "c", label: "Role-based (configurable)" }
-         ]
-       }
-     ]
-   })
-   ```
-
-3. **Present questions to the user interactively.** Do NOT display questions as an undifferentiated wall of plain text. Ask them as clear, single-purpose questions (one decision at a time, offering the option labels you defined), and wait for the human's selections before continuing.
-
-   After the user answers, map their selections back to option IDs and call `chorus_answer_elaboration`. If the user picks a free-text answer that matches none of the options, set `selectedOptionId: null` and put their input in `customText`.
-
-4. **Submit answers:**
-   ```
-   chorus_answer_elaboration({
-     ideaUuid: "<idea-uuid>",
-     roundUuid: "<round-uuid>",
-     answers: [
-       { questionId: "q1", selectedOptionId: "c", customText: null },
-       { questionId: "q2", selectedOptionId: null, customText: "Custom hybrid approach" }
-     ]
-   })
-   ```
-
-   Answer format:
-   - **Select an option**: `selectedOptionId: "a", customText: null`
-   - **Select an option + add a note**: `selectedOptionId: "a", customText: "additional context"`
-   - **Choose "Other" (free text)**: `selectedOptionId: null, customText: "your answer"` — customText is required when no option is selected
-
-   > `roundUuid` is **optional** on `chorus_answer_elaboration`. Omit it and the service auto-locates the Idea's single active (`pending_answers`) round. Pass it explicitly only when you need to target a specific round.
-
-5. **Review answers and confirm with the owner (@mention flow):**
-
-   After answers are submitted, **@mention the answerer** (typically the agent's owner) with a summary of your understanding. This prevents misinterpretation before you resolve.
-
-   a. **Get owner info** from checkin response (`agent.owner`) or search:
-      ```
-      chorus_search_mentionables({ query: "owner-name" })
-      ```
-
-   b. **Post a summary comment** on the idea:
-      ```
-      chorus_add_comment({
-        targetType: "idea",
-        targetUuid: "<idea-uuid>",
-        content: "@[Owner Name](user:owner-uuid) I've reviewed the elaboration answers. Here's my understanding:\n\n- Key requirement 1: ...\n- Key requirement 2: ...\n\nDoes this match your intent?"
-      })
-      ```
-
-   c. **Wait for confirmation** via comments.
-
-   d. **Based on the response — this is the loop decision point:**
-      - **Confirmed, nothing left to discuss** — Treat this as the human confirmation required to resolve; proceed to Step 6 and call `chorus_pm_validate_elaboration`.
-      - **Human raises a new concern / correction / question** — Do **NOT** resolve. Loop back: open a **new round** with `chorus_pm_start_elaboration` capturing the new questions, collect answers (Steps 2–5 again), and re-confirm. Repeat until the human has no remaining concerns.
-      - **The answers themselves derived new questions or a contradiction** — Same as above: loop back to `chorus_pm_start_elaboration` for another round before resolving.
-      - **Unclear** — Ask clarifying questions via another comment, then continue the loop.
-
-6. **Resolve the elaboration (the single commit gate — only when the loop is done):**
-
-   Resolving marks the **whole elaboration phase** complete — it sets `idea.elaborationStatus = "resolved"` (Idea → `elaborated`), which is the gating signal that lets a downstream Proposal be submitted. It is an **Idea-level** action (takes only `ideaUuid`, does not target a round). Resolve **once**, only after the Step 5d loop has fully settled — every derived question answered and the human has no remaining concerns. If anything is still open, go back to `chorus_pm_start_elaboration` instead of resolving.
-
-   > **Precondition:** resolve requires the Idea to have at least one round and **every** round to be fully answered (none left in `pending_answers`). If a round still has open questions, answer it (or it'll be rejected).
-
-   > **⚠️ Human confirmation required.** Outside YOLO automation you MUST obtain explicit human confirmation before resolving. The "Confirmed" reply in step 5d above counts as that confirmation. Never resolve on your own judgment alone.
-
-   > **Permission (N1): `chorus_pm_validate_elaboration` requires `idea:admin`.** The `pm_agent` preset only grants `idea:write`, so a PM-preset agent **cannot** resolve — it must hand off to an `admin_agent`-preset agent (or an admin-preset API key) to perform the resolve. If your key lacks `idea:admin`, surface this to the human and request the handoff instead of failing silently.
-
-   > **Assignee OR idea:admin gateway (N2):** the resolving actor may be the Idea's **assignee**, OR a non-assignee holding **`idea:admin`** acting as a gateway. A gateway resolve (or skip via `chorus_pm_skip_elaboration`) is the MCP analogue of the human UI **Verify-Elaborate**: it logs an `elaboration_verified` activity that wakes the Idea's **assignee** agent to write the proposal. So an orchestrator/admin no longer needs to claim/reassign the Idea to resolve it — holding `idea:admin` is enough. (Assignee self-resolve/skip is unchanged and wakes no one.)
-
-   ```
-   chorus_pm_validate_elaboration({
-     ideaUuid: "<idea-uuid>"
-   })
-   ```
-
-   **Want a follow-up round instead of resolving?** Just call `chorus_pm_start_elaboration` again — there is no separate "open a round" flag. It works while still `elaborating` (a normal follow-up round) and, after you've already resolved, as an **appended round** (`isAppended: true`) that keeps the Idea `elaborated` and never blocks an in-flight Proposal. Per-question issue tagging no longer exists.
-
-7. **Check elaboration status** at any time:
-   ```
-   chorus_get_elaboration({ ideaUuid: "<idea-uuid>" })
-   ```
-
-**Elaboration as audit trail:** Even if the user discusses requirements with you outside the formal elaboration flow, record key decisions as elaboration rounds so they are persisted and visible to the team.
-
-**Question categories:** `functional`, `non_functional`, `business_context`, `technical_context`, `user_scenario`, `scope`
-
----
-
-## Idea Lineage (derive vs. task)
-
-Ideas can form a **single-parent forest**: an idea may have one parent (`parentUuid`), establishing a weak lineage. "Weak" means the parent only shows a read-only `+N derived` rollup of its **direct** children — it never blocks or alters either idea's elaboration/proposal/task flow, and a parent is always a full first-class idea (it can have its own content, proposals, and tasks).
-
-When a new direction surfaces (during elaboration, brainstorm, or review), decide where it belongs:
-
-- **Derive a child idea** (`chorus_pm_create_idea` with `parentUuid`, or `chorus_edit_idea` with `parentUuid` to reparent an existing idea) when the new direction needs **its own elaboration/proposal lifecycle** — it is an independent AI-DLC pass.
-- **Add a task** to the current idea's proposal when the new work is just *how to implement the current idea*.
-- **Create a plain top-level idea** (no `parentUuid`) when there is no lineage to the current idea.
-
-This is a soft heuristic, not a rule — use judgment. Cycle prevention is automatic: you cannot set a parent that is the idea itself or one of its descendants. Parent and child must be in the same project (cross-project lineage is not supported yet). Deleting a parent re-parents its children to top-level (it never cascades).
-
-### Theme ideas
-
-A **theme** is an idea that only *groups* related children under a shared direction — it is not a deliverable itself. Set `isContainer: true` on `chorus_pm_create_idea` / `chorus_edit_idea` (or the detail-panel toggle) to make one; it is freely reversible. The one rule that matters: **a theme cannot create a proposal** — to deliver its direction, derive a child idea (`parentUuid = <theme>`) and write the proposal on the child. A theme may still elaborate (its elaboration is shared context for children), and its status/progress rolls up from its children. Everything else is self-documented on the tool params.
-
-#### Theme decompose (daemon-assisted)
-
-When a theme is created via the conversational "help me break this into child ideas" entry, don't create children immediately — **propose then create**: (1) edit the theme + optionally one short scope-elaboration round; (2) propose the candidate children as an elaboration round (`chorus_pm_start_elaboration`), one single-select question per candidate, for the user to accept/decline in the panel; (3) on the answer re-wake, create each accepted child with `chorus_pm_create_idea` (`parentUuid = <theme>`, left in `open`).
-
----
-
-## Tips
-
-- When combining multiple ideas, explain how they relate in the proposal description
-- Elaboration improves Proposal quality — don't skip it unless the requirements are trivially clear
-- Ask interactive, single-purpose questions for all human decisions — never bury them in a plain-text wall
-- Record decisions made in conversation as elaboration rounds for auditability
-- Always @mention the owner to confirm understanding before resolving
-
----
+List every new or changed screen, and for each one the states that the change affects. The designer follows the "Design tasks" section of the develop skill.
 
 
 <!-- agy-continued -->

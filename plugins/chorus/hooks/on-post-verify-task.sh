@@ -39,6 +39,11 @@
 # Branches A and B are proposal-only: a linked Quick Task (no
 # proposalUuid) can only trigger Branch C.
 #
+# No branch runs for a design task (isDesign) whose proposal is not
+# approved. A design task sits on a draft or pending proposal and can be
+# verified early; it is then often the proposal's only task, and nothing
+# is finished yet. Every other task keeps the checks below.
+#
 # Each branch is computed independently into its own context variable;
 # any non-empty contexts are concatenated and emitted as one
 # `additionalContext` payload at the end, in order [A archive][C code
@@ -112,6 +117,14 @@ PROPOSAL_JSON=""
 if [ -n "$PROPOSAL_UUID" ]; then
   PROPOSAL_JSON=$("$MCP" chorus_get_proposal "$(printf '{"proposalUuid":"%s"}' "$PROPOSAL_UUID")" 2>/dev/null) || exit 0
   if [ -z "$PROPOSAL_JSON" ]; then
+    exit 0
+  fi
+
+  # A design task verified before its proposal is approved finishes nothing
+  # (see the header).
+  TASK_IS_DESIGN=$(printf '%s' "$TASK_JSON" | jq -r '.isDesign // false' 2>/dev/null) || true
+  PROPOSAL_STATUS=$(printf '%s' "$PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null) || true
+  if [ "$TASK_IS_DESIGN" = "true" ] && [ "$PROPOSAL_STATUS" != "approved" ]; then
     exit 0
   fi
 fi
