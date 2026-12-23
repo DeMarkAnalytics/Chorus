@@ -16,7 +16,7 @@ export async function visibleLinkProjects(
 ): Promise<Set<string | undefined>> {
   const visible = new Set(ownProjects);
   const others = [...new Set(linkedProjects)].filter((projectUuid) => !visible.has(projectUuid));
-  if (viewer) {
+  if (viewer && others.length > 0) {
     for (const projectUuid of await filterRowsByProjectAccess(viewer, others, (other) => other)) visible.add(projectUuid);
   }
   return visible;
