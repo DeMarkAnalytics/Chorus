@@ -7,6 +7,8 @@
 #   CHORUS_API_KEY     — Agent API key (cho_xxx)
 #   CHORUS_SESSION_ID  — Claude Code session id (exported by the calling hook);
 #                        selects the per-session state partition.
+#   CHORUS_MCP_TIME_LIMIT — optional, seconds: stop a hung mcp-tool read
+#                        (never set it for a write)
 #
 # State dir: ~/.chorus/plugin/<cwd-slug>/<sessionId>/  (global, gitignore-free)
 #   resolved by chorus-paths.sh. Falls back to $CLAUDE_PROJECT_DIR/.chorus only
@@ -232,7 +234,8 @@ cmd_checkin() {
 # Returns the text content from the tool result
 cmd_mcp_tool() {
   local tool_name="${1:-}"
-  local arguments="${2:-{\}}"
+  local arguments="${2:-}"
+  [ -n "$arguments" ] || arguments='{}'   # Bash 3.2 turns "${2:-{\}}" into {\}
   [ -n "$tool_name" ] || die "Usage: chorus-api.sh mcp-tool <tool_name> [arguments_json]"
 
   # Decide ONCE whether we can delegate to the native `chorus` CLI. `chorus mcp`
@@ -414,6 +417,32 @@ JSONEOF
   fi
 }
 
+# Run a function; with CHORUS_MCP_TIME_LIMIT set, stop it after that many seconds (status 143).
+# For reads only: a write that is cut off may still have reached the server.
+with_time_limit() {
+  local limit="${CHORUS_MCP_TIME_LIMIT:-}" job timer status=0 headers_file="" response_file=""
+  if [ -z "$limit" ]; then "$@"; return; fi
+  case "$limit" in *[!0-9]*) die "CHORUS_MCP_TIME_LIMIT must be a whole number of seconds" ;; esac
+  # Job control gives each job its own process group. Killing only the shell would leave a
+  # hung curl or CLI behind, holding the caller's $(...) open. Stock macOS has no `timeout`.
+  set -m
+  (
+    # cmd_mcp_tool sets the two files in its own locals of the same names.
+    trap 'rm -f "$headers_file" "$response_file"; exit 143' TERM
+    "$@"
+  ) </dev/null &
+  job=$!
+  { sleep "$limit"; kill -TERM -- "-$job"; sleep 1; kill -KILL -- "-$job"; } >/dev/null 2>&1 &
+  timer=$!
+  wait "$job" || status=$?
+  # Stopped: also kill anything in the group that ignored TERM and outlived its shell.
+  if [ "$status" -ge 128 ]; then kill -KILL -- "-$job" 2>/dev/null || true; fi
+  # The wait keeps Bash 3.2 from reporting the timer as "Terminated".
+  { kill -TERM -- "-$timer"; wait "$timer"; } 2>/dev/null || true
+  set +m
+  return "$status"
+}
+
 # ===== Main Dispatch =====
 
 cmd="${1:-}"
@@ -421,7 +450,7 @@ shift || true
 
 case "$cmd" in
   checkin)          cmd_checkin "$@" ;;
-  mcp-tool)         cmd_mcp_tool "$@" ;;
+  mcp-tool)         with_time_limit cmd_mcp_tool "$@" ;;
   state-get)        state_get "${1:-}" ;;
   state-set)        state_set "${1:-}" "${2:-}" ;;
   state-delete)     state_delete "${1:-}" ;;

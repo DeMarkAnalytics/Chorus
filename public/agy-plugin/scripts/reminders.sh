@@ -130,7 +130,7 @@ _branch_openspec_archive() {
   slug_line=$(printf '%s\n' "$desc" | grep -E '^OpenSpec change slug: .+' | head -1 || true)
   [ -n "$slug_line" ] && slug=$(printf '%s' "$slug_line" | sed -e 's/^OpenSpec change slug:[[:space:]]*//' -e 's/[[:space:]]*$//')
   [ -n "$slug" ] || return 0
-  tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return 0
+  tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return $?
   [ -n "$tasks_json" ] || return 0
   total=$(printf '%s' "$tasks_json" | jq -r '.total // 0' 2>/dev/null) || return 0
   returned=$(printf '%s' "$tasks_json" | jq -r '(.tasks // []) | length' 2>/dev/null) || return 0
@@ -158,14 +158,14 @@ _branch_idea_report_reminder() {
   [ -n "$V_PROPOSAL_UUID" ] || return 0
   input_type=$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.inputType // empty' 2>/dev/null) || return 0
   [ "$input_type" = "idea" ] || return 0
-  tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return 0
+  tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return $?
   [ -n "$tasks_json" ] || return 0
   total=$(printf '%s' "$tasks_json" | jq -r '.total // 0' 2>/dev/null) || return 0
   returned=$(printf '%s' "$tasks_json" | jq -r '(.tasks // []) | length' 2>/dev/null) || return 0
   [ "$total" -gt "$returned" ] && return 0
   non_terminal=$(printf '%s' "$tasks_json" | jq -r '[(.tasks // [])[] | select(.status != "done" and .status != "closed")] | length' 2>/dev/null) || return 0
   [ "$non_terminal" = "0" ] || return 0
-  docs_json=$("$API" mcp-tool chorus_get_documents "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"type\":\"report\",\"pageSize\":100}" 2>/dev/null) || return 0
+  docs_json=$("$API" mcp-tool chorus_get_documents "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"type\":\"report\",\"pageSize\":100}" 2>/dev/null) || return $?
   [ -n "$docs_json" ] || return 0
   total=$(printf '%s' "$docs_json" | jq -r '.total // 0' 2>/dev/null) || return 0
   returned=$(printf '%s' "$docs_json" | jq -r '(.documents // []) | length' 2>/dev/null) || return 0
@@ -180,7 +180,7 @@ CTX
 }
 
 _branch_code_review() {
-  local idea_uuid="" input_type idea_json derived="" tasks_json linked_json headline fix_target report_line
+  local idea_uuid="" input_type idea_json status derived="" tasks_json linked_json headline fix_target report_line
   [ "${CHORUS_ENABLE_CODE_REVIEWER:-true}" = "true" ] || return 0
   if [ -n "$V_PROPOSAL_UUID" ]; then
     input_type=$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.inputType // empty' 2>/dev/null) || input_type=""
@@ -190,17 +190,21 @@ _branch_code_review() {
     idea_uuid="$V_TASK_IDEA_UUID"
   fi
   [ -n "$idea_uuid" ] || return 0
-  idea_json=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || idea_json=""
+  idea_json=$("$API" mcp-tool chorus_get_idea "{\"ideaUuid\":\"${idea_uuid}\"}" 2>/dev/null) || {
+    status=$?
+    [ "$status" -lt 128 ] || return "$status"
+    idea_json=""
+  }
   [ -n "$idea_json" ] && derived=$(printf '%s' "$idea_json" | jq -r '.derivedStatus // empty' 2>/dev/null)
   if [ -n "$derived" ]; then
     [ "$derived" = "done" ] || return 0
   elif [ -n "$V_PROPOSAL_UUID" ]; then
-    tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return 0
+    tasks_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"proposalUuids\":[\"${V_PROPOSAL_UUID}\"],\"pageSize\":100}" 2>/dev/null) || return $?
     _tasks_all_terminal "$tasks_json" no || return 0
-    linked_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"ideaUuid\":\"${idea_uuid}\",\"pageSize\":100}" 2>/dev/null) || return 0
+    linked_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"ideaUuid\":\"${idea_uuid}\",\"pageSize\":100}" 2>/dev/null) || return $?
     _tasks_all_terminal "$linked_json" yes || return 0
   else
-    linked_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"ideaUuid\":\"${idea_uuid}\",\"pageSize\":100}" 2>/dev/null) || return 0
+    linked_json=$("$API" mcp-tool chorus_list_tasks "{\"projectUuid\":\"${V_PROJECT_UUID}\",\"ideaUuid\":\"${idea_uuid}\",\"pageSize\":100}" 2>/dev/null) || return $?
     _tasks_all_terminal "$linked_json" no || return 0
   fi
   if [ -n "$V_PROPOSAL_UUID" ]; then
@@ -227,7 +231,7 @@ CTX
 
 # reminder_verify_task <taskUuid> <projectRoot>
 reminder_verify_task() {
-  local task_uuid="$1" project_root="${2:-$PWD}" task_json out="" part
+  local task_uuid="$1" project_root="${2:-$PWD}" task_json out="" branch part
   [ -n "$task_uuid" ] || return 0
   [ "$HAVE_JQ" -eq 1 ] || return 0
   task_json=$("$API" mcp-tool chorus_get_task "{\"taskUuid\":\"${task_uuid}\"}" 2>/dev/null) || return 0
@@ -245,7 +249,10 @@ reminder_verify_task() {
       [ "$(printf '%s' "$V_PROPOSAL_JSON" | jq -r '.status // empty' 2>/dev/null)" = "approved" ] || return 0
     fi
   fi
-  for part in "$(_branch_openspec_archive "$project_root" || true)" "$(_branch_code_review || true)" "$(_branch_idea_report_reminder || true)"; do
+  for branch in _branch_openspec_archive _branch_code_review _branch_idea_report_reminder; do
+    # One read stopped by the time limit (status 128 or more) silences all three: the report
+    # reminder alone would skip the code review that has to come first.
+    part=$("$branch" "$project_root") || { [ $? -lt 128 ] || return 0; }
     [ -n "$part" ] || continue
     if [ -n "$out" ]; then
       out="${out}

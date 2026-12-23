@@ -154,20 +154,21 @@ curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" -D "$HEADERS_FILE" \
   -d "$INIT" "$MCP_URL" >/dev/null || { echo "MCP initialize failed" >&2; exit 2; }
 
 SESSION_ID=$(grep -i '^mcp-session-id:' "$HEADERS_FILE" 2>/dev/null | tr -d '\r' | awk '{print $2}') || true
+# Empty on a stateless server; Bash 3.2 calls an empty array unbound under set -u, hence the ${a[@]+...}.
 SESSION_HEADER=()
 if [ -n "$SESSION_ID" ]; then
   SESSION_HEADER=(-H "Mcp-Session-Id: ${SESSION_ID}")
 fi
 
 # Fire 'initialized' notification (no reply expected)
-curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" "${SESSION_HEADER[@]}" \
+curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" ${SESSION_HEADER[@]+"${SESSION_HEADER[@]}"} \
   -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   "$MCP_URL" >/dev/null || true
 
 # Call the tool
 CALL=$(printf '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"%s","arguments":%s}}' "$TOOL_NAME" "$ARGS")
 
-RAW=$(curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" "${SESSION_HEADER[@]}" \
+RAW=$(curl -s -S -X POST -H "$AUTH" -H "$CT" -H "$ACCEPT" ${SESSION_HEADER[@]+"${SESSION_HEADER[@]}"} \
   -d "$CALL" "$MCP_URL" 2>/dev/null) || { echo "MCP tool call failed" >&2; exit 3; }
 
 # Streamable transport may return SSE framing; strip 'data: ' prefix if present

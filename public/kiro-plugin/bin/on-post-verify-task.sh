@@ -63,6 +63,9 @@ if [ -z "$TASK_UUID" ]; then
   exit 0
 fi
 
+# This hook only reads. A server that hangs may cost 6 s per read, not the hook.
+export CHORUS_MCP_TIME_LIMIT=6
+
 # Resolve the verified task -> proposalUuid / ideaUuid + project.uuid. If
 # the lookup fails or the task has neither a proposal nor a linked idea
 # (unlinked Quick Task), the gateway can't fire.
@@ -130,7 +133,11 @@ fi
 
 # Server-side completion: the idea's derivedStatus is the single source of
 # truth (same computation as the tracker/dashboard). Fire only on "done".
-IDEA_JSON=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$IDEA_UUID")" 2>/dev/null) || IDEA_JSON=""
+IDEA_JSON=$("$API" mcp-tool chorus_get_idea "$(printf '{"ideaUuid":"%s"}' "$IDEA_UUID")" 2>/dev/null) || {
+  # A read stopped by the time limit (status 128 or more) says nothing about the idea: stay silent.
+  [ $? -lt 128 ] || exit 0
+  IDEA_JSON=""
+}
 DERIVED_STATUS=""
 if [ -n "$IDEA_JSON" ]; then
   DERIVED_STATUS=$(printf '%s' "$IDEA_JSON" | jq -r '.derivedStatus // empty' 2>/dev/null) || DERIVED_STATUS=""
