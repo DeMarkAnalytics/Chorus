@@ -204,6 +204,10 @@ test("draws a design over a 1x limit at the largest reduced size that fits, and 
   // One pixel over the size the library would draw twice as large and shrink.
   assert.ok(Math.abs(width * scales[0] * height * scales[0] - (4096 * 4096 + 1)) < 0.001);
   assert.ok(Math.ceil(width * scales[0]) * Math.ceil(height * scales[0]) > 4096 * 4096);
+  // The scale comes from the exact bounds. From the rounded 1x size, this page would land on 4096 by 4096.
+  const fractional = [];
+  await pngWithinLimit(async scale => { fractional.push(Math.ceil(9000.5 * scale)); return Buffer.alloc(32); }, box(9000.5, 9000.5));
+  assert.deepEqual(fractional, [4097]);
   assert.equal(overPixels.reduced, "image_reduced_pixel_limit");
 
   // Over the pixel limit at 2x only: 1x is the first size tried, and nothing is reduced.
