@@ -786,7 +786,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           .describe("Optional AgentInstance UUID — the durable (agent, host, cwd) identity from chorus presence/daemon tools. When provided the task is assigned as `agent_instance` and the autonomous wake targets that instance; omit for a plain `agent` assignment whose wake-time instance is inherited from the root idea. The instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected."),
       }),
     },
-    async ({ taskUuid, agentUuid, instanceUuid }) => {
+    async ({ taskUuid, agentUuid, instanceUuid: requestedInstanceUuid }) => {
+      const instanceUuid = requestedInstanceUuid || null; // an empty ID means no pin
       // Validate task exists
       const task = await taskService.getTaskByUuid(auth.companyUuid, taskUuid);
       if (!task) {
@@ -929,7 +930,8 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
           .describe("Optional AgentInstance UUID — only valid when assigneeType=\"agent\". A configured project-fixed cwd target takes precedence and supplies the effective instance automatically; otherwise this pins the Idea to that durable (agent, host, cwd) instance. When used, the instance must belong to the target agent, and that agent must be you or have the same owner as you, else the call is rejected. Rejected if supplied with assigneeType=\"user\"."),
       }),
     },
-    async ({ ideaUuid, assigneeType, assigneeUuid, instanceUuid }) => {
+    async ({ ideaUuid, assigneeType, assigneeUuid, instanceUuid: requestedInstanceUuid }) => {
+      const instanceUuid = requestedInstanceUuid || null; // an empty ID means no pin
       // Validate the idea exists in this company (clear 404 vs a raw Prisma error).
       const idea = await ideaService.getIdeaByUuid(auth.companyUuid, ideaUuid);
       if (!idea) {
