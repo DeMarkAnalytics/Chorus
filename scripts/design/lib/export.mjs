@@ -70,7 +70,7 @@ export async function exportDocuments(
 /** What a run that stopped has changed, for whoever runs the export again. */
 export function leftBehind({ written, recorded }) {
   if (written === 0) return "No copy was changed.";
-  if (written > recorded) return `Copies written before this: ${written}. The last one is not recorded, so the next run copies it again.`;
+  if (written > recorded) return `Copies written before this: ${written}. The last one could not be recorded: run the export again once the list can be written.`;
   return `Copies written before this: ${written}. They are recorded, so run the export again to finish.`;
 }
 

@@ -32,7 +32,9 @@ edit the design, in OpenPencil or anywhere else.
 BillW approves the design before the UI is built. There are two ways to get there.
 
 **A change that is part of an idea.** This is the usual case. The idea, proposal and develop skills describe each
-step for the agent who does it. In short:
+step for the agent who does it. They take these steps on their own only in a project that requires a design
+(`requireDesign` on `chorus_get_project`). A UI change to Chorus needs them in any project: where the setting is off,
+ask for it to be turned on before the idea's elaboration is resolved. In short:
 
 1. The agent working the idea creates a design task for the designer on the idea's draft proposal
    (`chorus_create_tasks` with `proposalUuid` and `isDesign: true`).

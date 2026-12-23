@@ -222,7 +222,7 @@ MCP tool roles, agent workflows, session management, and AI-DLC lifecycle are al
 The design of the Chorus UI lives in OpenPencil: one document per area, plus a shared UI Kit library. `docs/design/README.md` lists the areas and has the full rules. In short:
 
 - **Only agents with the designer role edit designs.** If you build UI, you never edit a design, in OpenPencil or in `docs/design.pen`.
-- **BillW approves the design before the UI is built.** A UI change that is part of an idea gets a design task for the designer on its draft proposal. BillW approves the proposal together with the frames captured on it, and the UI is built from those approved images. The idea, proposal and develop skills describe each step.
+- **BillW approves the design before the UI is built.** A UI change that is part of an idea gets a design task for the designer on its draft proposal. BillW approves the proposal together with the frames captured on it, and the UI is built from those approved images. The idea, proposal and develop skills describe each step. They apply in a project that requires a design (`requireDesign`); where that setting is off, ask for it to be turned on first.
 - **A small correction outside a proposal** (a wrong label, color or spacing on a screen that exists) is a task for a designer agent. Build it once BillW has verified that task.
 - **`docs/design.pen` is a read-only archive** of the old Pencil design (pitfall 7).
 

@@ -112,7 +112,7 @@ describe("design export", () => {
     expect(error.message).toBe("Tasks was copied to tasks.fig, but that could not be recorded");
     expect(error.cause.message).toBe("No space left");
     expect(progress).toEqual({ written: 2, recorded: 1 });
-    expect(leftBehind(progress)).toBe("Copies written before this: 2. The last one is not recorded, so the next run copies it again.");
+    expect(leftBehind(progress)).toBe("Copies written before this: 2. The last one could not be recorded: run the export again once the list can be written.");
     expect(leftBehind({ written: 1, recorded: 1 })).toMatch(/^Copies written before this: 1\. They are recorded/);
     expect(leftBehind({ written: 0, recorded: 0 })).toBe("No copy was changed.");
     const again = await exportTo(await readList(listPath), server(revisions));
