@@ -239,6 +239,20 @@ describe.skipIf(!url)("wake target access — real PostgreSQL", () => {
       expect(await db.notification.count({ where: { recipientUuid: target.agent } })).toBe(0);
     });
 
+    it("in a review request's note follows the same rule", async () => {
+      for (const [asker, other, place] of [
+        [agentAuth(sibling, owner.actorUuid), stranger, target.chosen], [agentAuth(stranger, member.actorUuid), sibling, target.first],
+      ] as const) {
+        const idea = await newIdea({ assigneeType: "agent", assigneeUuid: asker.actorUuid });
+        state.auth = asker;
+        await tool("chorus_request_review", {
+          targetType: "idea", targetUuid: idea, reviewerUuid: other.agent, round: 1, note: mention(target, target.chosen),
+        });
+        expect(await startOf(target.agent)).toEqual(at(place));
+        await startOf(other.agent);
+      }
+    });
+
     it("keeps the idea's own pin, whoever the author is and whatever folder they name", async () => {
       const idea = () => instanceOf(target.chosen).then((assigneeUuid) => newIdea({ assigneeType: "agent_instance", assigneeUuid }));
       for (const [author, text] of [

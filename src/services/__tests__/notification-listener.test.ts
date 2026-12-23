@@ -1115,6 +1115,18 @@ describe("notification-listener", () => {
       expect(call[0].message).toContain("claim and execute the remaining tasks");
     });
 
+    it("passes on each stored folder with the agent it was chosen for", async () => {
+      mockPrisma.idea.findUnique.mockResolvedValue({
+        createdByUuid: "user-creator", assigneeType: "agent", assigneeUuid: "dev-agent",
+      });
+      const value = {
+        temporaryAgentUuid: "agent-a", temporaryHost: "host", temporaryRuntimeCwd: "/one-off",
+        resolvedCwdAgentUuid: "agent-b", resolvedCwdSource: "project_fixed", resolvedCwdHost: "host", resolvedRuntimeCwd: "/fixed",
+      };
+      await handleActivity(makeEvent({ targetType: "idea", action: "start_development", actorType: "user", actorUuid: "user-clicker", value }));
+      expect(mockNotificationService.createBatch.mock.calls[0][0][0]).toMatchObject(value);
+    });
+
     it("should NOT surface in any human's notification bell (no user recipient is produced)", async () => {
       mockPrisma.idea.findUnique.mockResolvedValue({
         createdByUuid: "user-creator",
