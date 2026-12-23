@@ -1120,7 +1120,8 @@ export async function searchMentionables(params: SearchMentionablesParams): Prom
   // Annotate root-idea assignment context AFTER the slice too (pin-cwd-before-wake,
   // Part 2a) — the resolve is bounded (single root-idea resolve, no per-candidate query).
   if (hasEntityContext) {
-    await enrichIdeaContext(companyUuid, withPlaces, entityType!, entityUuid!);
+    await enrichIdeaContext(companyUuid, sliced, entityType!, entityUuid!);
+    for (const r of sliced) if (!withPlaces.includes(r)) delete r.ideaPin;
     await enrichProjectFixedCwds({
       companyUuid,
       actorType,

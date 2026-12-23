@@ -37,6 +37,9 @@ import { GET as wakePreview } from "@/app/api/ideas/[uuid]/wake-preview/route";
 import { GET as mentionables } from "@/app/api/mentionables/route";
 import * as taskActions from "@/app/(dashboard)/projects/[uuid]/tasks/[taskUuid]/actions";
 import * as ideaActions from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/actions";
+import { startDevelopmentAction, yoloRequestedAction } from "@/app/(dashboard)/projects/[uuid]/ideas/[ideaUuid]/stage-advance-actions";
+import { claimIdea } from "@/services/idea.service";
+import { claimTask } from "@/services/task.service";
 import { registerPmTools } from "@/mcp/tools/pm";
 import { listVisibleRunningSessionActivities } from "@/services/daemon-session.service";
 
@@ -301,6 +304,59 @@ describe.skipIf(!url)("connection access — real PostgreSQL", () => {
     });
   });
 
+  it.each(["task", "idea"] as const)("the %s claim route accepts only a string as an instance or agent ID", async (kind) => {
+    state.auth = owner;
+    const uuid = kind === "task" ? await newTask() : await newIdea();
+    const claim = (body: object) =>
+      rest((kind === "task" ? claimTaskRoute : claimIdeaRoute)(request("POST", body), params({ uuid })));
+    const before = await rows();
+    for (const value of [{ startsWith: "" }, { not: target.instance }, [target.instance], 1, true]) {
+      expect(await claim({ agentUuid: target.agent, instanceUuid: value })).toMatchObject({ status: 400 });
+      expect(await claim({ agentUuid: value })).toMatchObject({ status: 400 });
+    }
+    expect(await rows()).toEqual(before);
+    expect(await claim({ agentUuid: target.agent, instanceUuid: "" })).toMatchObject({ status: 200 });
+  });
+
+  it("the claim services refuse an instance of another agent", async () => {
+    const claim = { companyUuid, assigneeType: "agent", assigneeUuid: target.agent, instanceUuid: sibling.instance };
+    await expect(claimTask({ ...claim, taskUuid: await newTask() })).rejects.toThrow("Agent instance not found");
+    await expect(claimIdea({ ...claim, ideaUuid: await newIdea() })).rejects.toThrow("Agent instance not found");
+  });
+
+  it.each([["start development", startDevelopmentAction], ["yolo", yoloRequestedAction]])(
+    "%s takes a one-off folder only for the agent it was validated for",
+    async (_name, advance) => {
+      const validated = async (at: Seeded, user: UserAuthContext) => (await db.daemonDirectoryRequest.create({
+        data: {
+          companyUuid, callerUserUuid: user.actorUuid, agentUuid: at.agent, targetConnectionUuid: at.connection,
+          operation: "validate", status: "success", limit: 1, completedAt: new Date(), deadlineAt: new Date(),
+          result: { normalizedPath: "/one-off" },
+        },
+      })).uuid;
+      const idea = await newIdea({ status: "elaborated", assigneeType: "agent", assigneeUuid: target.agent });
+      const proposal = await db.proposal.create({
+        data: {
+          companyUuid, projectUuid, title: "P", inputType: "idea", inputUuids: [idea], status: "approved",
+          createdByUuid: owner.actorUuid,
+        },
+      });
+      await newTask({ proposalUuid: proposal.uuid });
+
+      state.auth = member;
+      const before = await rows();
+      const other = { agentUuid: stranger.agent, validationRequestUuid: await validated(stranger, member) };
+      expect(await advance(idea, other)).toEqual({ success: false, errorCode: "unknown" });
+      expect(await rows()).toEqual(before);
+
+      state.auth = owner;
+      expect(await advance(idea, { agentUuid: target.agent, validationRequestUuid: await validated(target, owner) }))
+        .toEqual({ success: true });
+      expect(await db.activity.findFirst({ where: { targetUuid: idea } }))
+        .toMatchObject({ value: { resolvedRuntimeCwd: "/one-off", resolvedCwdHost: target.host } });
+    },
+  );
+
   describe.each([
     ["task", taskActions.getAgentInstancesAction],
     ["idea", ideaActions.getAgentInstancesAction],
@@ -368,6 +424,21 @@ describe.skipIf(!url)("connection access — real PostgreSQL", () => {
     for (const auth of [member, workspaceAdmin]) {
       expect(await seenBy(auth)).toMatchObject([{ agentUuid: target.agent, canOpen: false, originConnectionUuid: null }]);
     }
+  });
+
+  it("shows an agent without an owner who the assignee is, but not where it runs", async () => {
+    const idea = await newIdea({ assigneeType: "agent_instance", assigneeUuid: target.instance });
+    const search = async (auth: AuthContext) => {
+      state.auth = auth;
+      const path = `/api/mentionables?q=Agent&limit=50&withInstances=1&entityType=idea&entityUuid=${idea}`;
+      const { body } = await rest(mentionables(request("GET", undefined, path), params({})));
+      return (body as { data: { uuid: string }[] }).data.find((row) => row.uuid === target.agent);
+    };
+    expect(await search(agentAuth(sibling, owner.actorUuid))).toMatchObject({ isIdeaAssignee: true, ideaPin: { cwd: target.cwd } });
+    const seen = await search(agentAuth(ownerlessAdmin, null));
+    expect(seen).toMatchObject({ isIdeaAssignee: true });
+    expect(seen).not.toHaveProperty("ideaPin");
+    expect(seen).not.toHaveProperty("instances");
   });
 
   it("offers folders in the mention list only for the caller's own agents", async () => {

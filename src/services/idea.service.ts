@@ -241,8 +241,8 @@ export function isValidIdeaStatusTransition(from: string, to: string): boolean {
 
 // Resolve the polymorphic assignee fields for a claim/assign, honoring an
 // optional durable AgentInstance pin (add-agent-instance-addressing). When
-// `instanceUuid` is given we VALIDATE it belongs to `companyUuid` (rejecting a
-// pin to a foreign-company instance) and persist the assignment as
+// `instanceUuid` is given it must be one of the assignee agent's own instances
+// (`requirePinnableInstance` checks the caller first), and we persist the assignment as
 // assigneeType="agent_instance"/assigneeUuid=<instance uuid>; otherwise the
 // caller's own `assigneeType`/`assigneeUuid` are returned unchanged so an
 // un-pinned assignment (or a user assignment) is byte-identical to before.
@@ -256,11 +256,10 @@ async function resolveAssigneeFields(
     return { assigneeType, assigneeUuid, accessActor: { type: assigneeType, uuid: assigneeUuid } };
   }
   const instance = await prisma.agentInstance.findFirst({
-    where: { uuid: instanceUuid, companyUuid },
+    where: { uuid: instanceUuid, companyUuid, agentUuid: assigneeUuid },
     select: { uuid: true, agentUuid: true },
   });
   if (!instance) {
-    // Company-scoped: a non-existent OR foreign-company instance is rejected.
     throw new Error("Agent instance not found");
   }
   // Project access for a pinned instance is decided by the agent it belongs to.

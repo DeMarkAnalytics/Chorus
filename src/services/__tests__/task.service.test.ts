@@ -788,7 +788,7 @@ describe("claimTask", () => {
     // The instance is validated against the company before persisting.
     expect(mockPrisma.agentInstance.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { uuid: INSTANCE_UUID, companyUuid: COMPANY_UUID },
+        where: { uuid: INSTANCE_UUID, companyUuid: COMPANY_UUID, agentUuid: "a1" },
       }),
     );
     const updateData = mockPrisma.task.update.mock.calls[0][0].data;

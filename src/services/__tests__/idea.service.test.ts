@@ -336,7 +336,7 @@ describe("claimIdea", () => {
 
     // Company-scoped validation runs before the write.
     expect(mockPrisma.agentInstance.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { uuid: INSTANCE_UUID, companyUuid: COMPANY_UUID } }),
+      expect.objectContaining({ where: { uuid: INSTANCE_UUID, companyUuid: COMPANY_UUID, agentUuid: ACTOR_UUID } }),
     );
     expect(mockPrisma.idea.update).toHaveBeenCalledWith(
       expect.objectContaining({

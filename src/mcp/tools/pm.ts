@@ -821,7 +821,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       }
 
       try {
-        if (instanceUuid != null) await requirePinnableInstance(auth, agentUuid, instanceUuid);
+        if (instanceUuid) await requirePinnableInstance(auth, agentUuid, instanceUuid);
         await taskService.claimTaskWithAssignmentActivity({
           taskUuid: task.uuid,
           companyUuid: auth.companyUuid,
@@ -1011,7 +1011,7 @@ export function registerPmTools(server: McpServer, auth: AgentAuthContext) {
       // open→elaborating else status preserved) and applies the effective instance
       // pin via resolveAssigneeFields (validates company ownership → agent_instance).
       try {
-        if (instanceUuid != null && !usesProjectFixedTarget) {
+        if (instanceUuid && !usesProjectFixedTarget) {
           await requirePinnableInstance(auth, assigneeUuid, instanceUuid);
         }
         const updated = await ideaService.assignIdea({

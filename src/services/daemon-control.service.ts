@@ -9,7 +9,7 @@
 //      mirrors the connection-resolution / non-disclosure regime of
 //      `daemon-execution.service` exactly: a connection absent within the caller's
 //      company resolves to `null` so the route returns 404, never revealing
-//      another company's / another owner's connection.
+//      another company's connection.
 //   2. `dispatchControl` — the SINGLE function that encapsulates the eventBus
 //      publish (q8=a). The route calls only this; the notification-stream transport
 //      lives behind it, so a future dedicated bidirectional channel can swap the
@@ -127,9 +127,8 @@ export type ControlAuthz =
   | { ok: false; reason: "forbidden" };
 
 /**
- * Authorize a caller on a daemon connection. Allowed: the human owner of the connection's agent, an
- * agent with `task:admin` and the same owner, and a super admin. `report` (an interrupt outcome)
- * also allows the connection's own agent. A connection outside the caller's company is `not_found`.
+ * Allows the human owner of the connection's agent, a `task:admin` agent with the same owner and a
+ * super admin. `report` also allows the connection's own agent.
  */
 export async function authorizeConnectionControl(
   auth: AuthContext,

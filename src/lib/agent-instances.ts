@@ -13,9 +13,8 @@ export interface AgentInstances {
 export const NO_AGENT_INSTANCES: AgentInstances = { canPin: false, instances: [], resolvedTarget: null };
 
 /**
- * The agent's instances (online and offline) for the task and idea assign dialogs. `canPin` is
- * false, with nothing about where the agent runs, unless the user may manage the agent.
- * The caller checks access to the project first.
+ * An agent's instances for the assign dialogs; `canPin` is false when the user may not manage the
+ * agent. The caller checks access to the project first.
  */
 export async function getAgentInstances(
   auth: UserAuthContext,
@@ -48,6 +47,6 @@ export async function getAgentInstances(
     };
   } catch (error) {
     logger.error({ err: error }, "Failed to get agent instances");
-    return NO_AGENT_INSTANCES;
+    return { ...NO_AGENT_INSTANCES, canPin: true };
   }
 }
