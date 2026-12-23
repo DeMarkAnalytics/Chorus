@@ -6,8 +6,8 @@ import { sendsTokenSafely } from "@open-pencil/cloud/contract";
 import { tailwindJSXFormat } from "@open-pencil/core/io";
 import { exportDesignTokens } from "@open-pencil/core/io/formats/design-tokens";
 import { parseFigFile } from "@open-pencil/core/io/formats/fig";
-import { headlessRenderNodes, MAX_RASTER_PIXELS } from "@open-pencil/core/io/formats/raster";
-import { documentFontStatus } from "@open-pencil/core/text";
+import { MAX_RASTER_PIXELS, renderNodesToImage, withHeadlessExport } from "@open-pencil/core/io/formats/raster";
+import { documentFontStatus, withTextInkMeasurer } from "@open-pencil/core/text";
 import { installFonts } from "./fonts.mjs";
 
 const MiB = 1024 * 1024;
@@ -128,21 +128,44 @@ function renderTarget(graph, pages, nodeId) {
   return { target: { scope: "node", nodeId }, pageId: page.id, nodeIds: [nodeId] };
 }
 
-async function renderOne(graph, pages, { nodeId, want }, index, outDir, tokens) {
-  const selection = renderTarget(graph, pages, nodeId);
+function pageRenderer(graph, selections) {
+  const nodesByPage = new Map();
+  for (const selection of selections) {
+    if (!selection) continue;
+    const { pageId, nodeIds } = selection;
+    const nodes = nodesByPage.get(pageId) ?? new Set();
+    for (const id of nodeIds) nodes.add(id);
+    nodesByPage.set(pageId, nodes);
+  }
+  const preparedPages = new Set();
+
+  return ({ target, pageId, nodeIds }) => withHeadlessExport(async (renderer, canvasKit) => {
+    // OpenPencil prepares fonts and recomputes the entire page's layout here.
+    if (!preparedPages.has(pageId)) {
+      await renderer.prepareForExport(graph, pageId, [...nodesByPage.get(pageId)]);
+      preparedPages.add(pageId);
+    }
+    return pngWithinLimit(scale => withTextInkMeasurer(
+      node => renderer.measureTextInk(node),
+      () => renderNodesToImage(canvasKit, renderer, graph, pageId, nodeIds, {
+        scale, format: "PNG", trimTransparent: target.scope === "page",
+      }),
+    ));
+  });
+}
+
+async function renderOne(graph, selection, { nodeId, want }, index, outDir, tokens, imageFor) {
   if (!selection) {
     return failure(nodeId ? "frame_not_found" : "no_page", nodeId ? "OpenPencil frame not found in the saved document" : "OpenPencil document has no page");
   }
 
-  const { target, pageId, nodeIds } = selection;
+  const { target, nodeIds } = selection;
   const files = {};
   const warnings = [];
   if (want.includes("image")) {
     // A blank page has no export bounds. Render a transparent pixel as its preview.
     const png = nodeIds.length
-      ? await pngWithinLimit(scale => headlessRenderNodes(graph, pageId, nodeIds, {
-          scale, trimTransparent: target.scope === "page",
-        }))
+      ? await imageFor(selection)
       : Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=", "base64");
     if (!png) return failure("image_unavailable", "OpenPencil image could not be rendered within the 5 MiB limit");
     files.image = `${index}.png`;
@@ -196,10 +219,12 @@ export async function render(input) {
     await writeFile(join(input.outDir, tokens), json);
   }
 
+  const selections = requests.map(({ nodeId }) => renderTarget(graph, pages, nodeId));
+  const imageFor = pageRenderer(graph, selections.filter((_, index) => requests[index].want.includes("image")));
   const results = [];
   for (const [index, request] of requests.entries()) {
     try {
-      results.push(await renderOne(graph, pages, request, index, input.outDir, tokens));
+      results.push(await renderOne(graph, selections[index], request, index, input.outDir, tokens, imageFor));
     } catch {
       results.push(upstream());
     }
