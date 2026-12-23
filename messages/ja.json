@@ -950,6 +950,7 @@
     "taskCompleted": "課題が完了しました",
     "reopen": "再オープン",
     "statusChanged": "このタスクのステータスが変更されました。確認してからもう一度お試しください。",
+    "designTaskStaysFinished": "提案が終了または削除されているため、このデザインタスクは再オープンできません。",
     "noActionsAvailable": "利用可能な操作はありません",
     "onlySelectedAgentCanWork": "選択したエージェントのみがこの課題を作業できます",
     "selectAgent": "エージェントを選択",

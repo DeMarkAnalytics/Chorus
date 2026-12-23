@@ -1,4 +1,5 @@
 // Reopen and dragging a card to To Do share this action, so they write the same task change and activity.
+import { ApiError } from "@/lib/api-handler";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), createActivity: vi.fn(), status: "done" }));
@@ -35,9 +36,17 @@ describe("moving a finished task to To Do", () => {
     expect(mocks.createActivity).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["CONFLICT", "statusChanged"],
+    ["INVALID_STATUS_TRANSITION", "designTaskStaysFinished"],
+  ])("names the reason when updateTask refuses with %s", async (code, reason) => {
+    mocks.update.mockRejectedValue(new ApiError(code, "refused", 409));
+    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toEqual({ success: false, error: "Failed to move task", reason });
+  });
+
   it.each(["closed", "in_progress"])("refuses a Reopen shown as done when the task is now %s", async (status) => {
     mocks.status = status;
-    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toMatchObject({ success: false, statusChanged: true });
+    expect(await moveTaskToColumnAction("t", "todo", "p", "done")).toMatchObject({ success: false, reason: "statusChanged" });
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });

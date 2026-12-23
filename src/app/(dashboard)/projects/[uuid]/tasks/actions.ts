@@ -8,6 +8,7 @@ import { createActivity } from "@/services/activity.service";
 import logger from "@/lib/logger";
 import { denyUnlessEntityAccess, denyUnlessProjectAccess } from "@/lib/project-access-action";
 import { OpenQuestionRoundError } from "@/services/question-round-gate";
+import { ApiError } from "@/lib/api-handler";
 
 // Map column IDs to task statuses
 const columnToStatusMap: Record<string, string> = {
@@ -39,7 +40,7 @@ export async function moveTaskToColumnAction(
     }
 
     if (expectedStatus !== undefined && task.status !== expectedStatus) {
-      return { success: false, error: "Task status changed", statusChanged: true };
+      return { success: false, error: "Task status changed", reason: "statusChanged" as const };
     }
 
     // Get the new status from the column
@@ -76,6 +77,12 @@ export async function moveTaskToColumnAction(
     return { success: true };
   } catch (error) {
     if (error instanceof OpenQuestionRoundError) return { success: false, error: error.message, openRoundNumber: error.roundNumber };
+    if (error instanceof ApiError && error.code === "CONFLICT") {
+      return { success: false, error: "Failed to move task", reason: "statusChanged" as const };
+    }
+    if (error instanceof ApiError && error.code === "INVALID_STATUS_TRANSITION") {
+      return { success: false, error: "Failed to move task", reason: "designTaskStaysFinished" as const };
+    }
     logger.error({ err: error }, "Failed to move task");
     return { success: false, error: "Failed to move task" };
   }

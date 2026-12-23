@@ -94,11 +94,11 @@ describe("TaskDetailPanel — Reopen", () => {
     expect(screen.getByDisplayValue("Finished work typed")).toBeTruthy();
   });
 
-  it("keeps the panel open, shows the error and refreshes when the move is refused", async () => {
-    mocks.move.mockResolvedValue({ success: false, error: "Task status changed", statusChanged: true });
+  it.each(["statusChanged", "designTaskStaysFinished"] as const)("keeps the panel open, explains the refusal (%s) and refreshes", async (reason) => {
+    mocks.move.mockResolvedValue({ success: false, error: "Failed to move task", reason });
     renderPanel("done");
     await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(en.tasks.statusChanged));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(en.tasks[reason]));
     expect(onClose).not.toHaveBeenCalled();
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });

@@ -487,7 +487,7 @@ export function TaskDetailPanel({
   const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
 
   const runStatusAction = async (
-    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; statusChanged?: boolean }>
+    action: () => Promise<{ success: boolean; error?: string; openRoundNumber?: number; reason?: "statusChanged" | "designTaskStaysFinished" }>
   ) => {
     setIsLoading(true);
     const result = await action();
@@ -498,7 +498,7 @@ export function TaskDetailPanel({
     } else {
       toast.error(
         result.openRoundNumber != null ? t("questions.submitBlocked", { number: result.openRoundNumber })
-          : result.statusChanged ? t("tasks.statusChanged") : result.error
+          : result.reason ? t(`tasks.${result.reason}`) : result.error
       );
     }
     return result.success;
