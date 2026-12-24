@@ -28,7 +28,6 @@ interface SourceIdeasCardProps {
   ideas: SourceIdea[];
   projectUuid: string;
   currentUserUuid: string;
-  /** This project requires a design for UI ideas, so the idea panel shows "Includes UI". */
   requireDesign: boolean;
 }
 

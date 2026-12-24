@@ -303,7 +303,12 @@ export function IdeaDetailPanel({
   const [uiMark, setUiMark] = useState({ includesUi: ideaIncludesUi, setByType: ideaIncludesUiSetByType });
   const [isSavingUiMark, setIsSavingUiMark] = useState(false);
   useEffect(() => {
-    setUiMark({ includesUi: ideaIncludesUi, setByType: ideaIncludesUiSetByType });
+    // The same answer keeps the same object, so the panel does not render again for it.
+    setUiMark((current) =>
+      current.includesUi === ideaIncludesUi && current.setByType === ideaIncludesUiSetByType
+        ? current
+        : { includesUi: ideaIncludesUi, setByType: ideaIncludesUiSetByType },
+    );
   }, [ideaIncludesUi, ideaIncludesUiSetByType]);
 
   // Move-to-project dialog open state. The dialog itself owns project list +

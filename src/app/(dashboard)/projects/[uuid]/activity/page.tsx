@@ -214,7 +214,8 @@ export default async function ActivityPage({ params }: PageProps) {
                         )}
                       </div>
 
-                      {/* Full width, so a long line under the sentence ends with an ellipsis inside the card. */}
+                      {/* The Card is a column, so this block is only as wide as its text unless told otherwise.
+                          Full width lets a long line under the sentence end with an ellipsis inside the card. */}
                       <div className="w-full flex-1 min-w-0">
                         <div className="flex items-center gap-2 text-sm">
                           <span className="font-medium text-foreground">{activity.actorName}</span>
