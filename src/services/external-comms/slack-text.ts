@@ -26,7 +26,8 @@ function escapeMrkdwn(text: string): string {
 }
 
 function link(url: string, label: string): string {
-  if (!url) return label;
+  // Without a scheme, "!channel" or "@U1" in angle brackets would be a mention.
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) return label || escapeMrkdwn(url);
   const target = url.replace(/[<>|]/g, encodeURIComponent);
   return label ? `<${target}|${label}>` : `<${target}>`;
 }
@@ -41,7 +42,7 @@ function richTextInline(element: SlackObject): string {
     case "usergroup": return `<!subteam^${plain("usergroup_id")}>`;
     case "channel": return `<#${plain("channel_id")}>`;
     case "broadcast": return `<!${plain("range")}>`;
-    case "date": return plain("fallback");
+    case "date": return link(string(element.url), plain("fallback"));
     default: return plain("text");
   }
 }
@@ -80,7 +81,7 @@ function attachmentText(attachment: SlackObject): string {
   const titleLink = string(attachment.title_link);
   const text = lines([
     string(attachment.pretext),
-    title && link(titleLink, title),
+    title.trim() && link(titleLink, title),
     string(attachment.text),
     ...objects(attachment.fields).map(field => lines([escapeMrkdwn(string(field.title)), string(field.value)])),
     ...objects(attachment.blocks).map(blockText),

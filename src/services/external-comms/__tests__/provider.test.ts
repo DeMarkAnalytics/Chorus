@@ -423,7 +423,7 @@ describe("Slack-specific behavior", () => {
               },
               {
                 type: "rich_text_list", style: "ordered", indent: 1, offset: 2, elements: [
-                  { type: "rich_text_section", elements: [{ type: "date", timestamp: 1, fallback: "Jan 1" }, { type: "color", value: "#fff" }] },
+                  { type: "rich_text_section", elements: [{ type: "date", timestamp: 1, url: "https://ci.example.com/9", fallback: "Jan 1" }, { type: "color", value: "#fff" }] },
                 ],
               },
             ],
@@ -432,7 +432,7 @@ describe("Slack-specific behavior", () => {
       })).toBe([
         "Nightly run", "*Failed* <https://ci.example.com/1|Build 1>", "env: qa", "2 failures", "by CI at 06:00",
         ":fire: a &lt; b &amp; c &amp; d `main #7` <https://ci.example.com/7|Trace> <https://ci.example.com/8>",
-        "• <@U1><#C1>", "• <!subteam^S1><!here>", "  3. Jan 1",
+        "• <@U1><#C1>", "• <!subteam^S1><!here>", "  3. <https://ci.example.com/9|Jan 1>",
       ].join("\n"));
     });
 
@@ -458,20 +458,37 @@ describe("Slack-specific behavior", () => {
             type: "rich_text_section", elements: [
               { type: "link", url: "https://a.example.com/|b><!here>", text: "Trace" }, { type: "text", text: " " },
               { type: "link", text: "no url" }, { type: "text", text: " " }, { type: "user", user_id: "U1> <!here" },
+              { type: "text", text: " " }, { type: "link", url: "!channel" }, { type: "text", text: " " },
+              { type: "link", url: "@U1", text: "someone" },
             ],
           }] },
         ],
-        attachments: [{ title: "x> <!here", title_link: "https://ci.example.com/1", fields: [{ title: "<!channel>", value: "<https://ci.example.com/2|Build 2>" }] }],
+        attachments: [{ title: "x> <!here", title_link: "https://ci.example.com/1", fields: [{ title: "<!channel>", value: "<https://ci.example.com/2|Build 2>" }] },
+          { title: "Build 3", title_link: "!channel" }],
       })).toBe([
         "&lt;https://evil.example.com|Build 1&gt; &amp; &lt;!channel&gt;",
-        "<https://a.example.com/%7Cb%3E%3C!here%3E|Trace> no url <@U1&gt; &lt;!here>",
+        "<https://a.example.com/%7Cb%3E%3C!here%3E|Trace> no url <@U1&gt; &lt;!here> !channel someone",
         "<https://ci.example.com/1|x&gt; &lt;!here>", "&lt;!channel&gt;", "<https://ci.example.com/2|Build 2>",
+        "Build 3",
       ].join("\n"));
     });
 
-    it("reads the fallback of an attachment whose title is empty", async () => {
-      expect(await readText({ attachments: [{ title: "", title_link: "https://ci.example.com/1", fallback: "Build 1 failed" }] }))
-        .toBe("Build 1 failed");
+    it("reads the fallback of an attachment whose title is blank, with its links", async () => {
+      const fallback = "Build failed: <https://ci.example.com/1|Build 1>";
+      for (const title of ["", " "]) {
+        expect(await readText({ attachments: [{ title, title_link: "https://ci.example.com/1", fallback }] })).toBe(fallback);
+      }
+    });
+
+    it("skips malformed parts and still returns the rest of the page", async () => {
+      const { provider, fetch } = slackFixture();
+      const malformed = [
+        { blocks: "x", attachments: { text: "x" } },
+        { blocks: [null, 1, [], { type: "section", text: 5, fields: "x" }], attachments: [null, { title: 1, fields: [null, { value: {} }], blocks: 2 }] },
+        { blocks: [{ type: "rich_text", elements: [null, { type: "rich_text_list", indent: "1", offset: "2", elements: [null, {}] }] }] },
+      ].map((post, index) => ({ ts: `1700000002.00000${index}`, bot_id: "BJENKINS", ...post }));
+      fetch.mockResolvedValueOnce(Response.json({ ok: true, messages: [...malformed, { ts: reply, user: alice, text: "fine" }] }));
+      expect((await provider.read({ channel })).messages.map(message => message.text)).toEqual(["", "", "•", "fine"]);
     });
 
     it("reads a rich text list with an indent Slack would not send, and adds no blank line before it", async () => {
