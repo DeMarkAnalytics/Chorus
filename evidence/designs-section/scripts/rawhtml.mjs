@@ -1,0 +1,11 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { base, dir, pw } from "./lib.mjs";
+const seed = JSON.parse(readFileSync(`${dir}/seed.json`, "utf8"));
+const api = await pw.request.newContext({ baseURL: base, storageState: `${dir}/state.json` });
+const res = await api.get(`${base}/projects/${seed.projectUuid}/proposals/${seed.twoDesigns}`);
+const html = await res.text();
+writeFileSync(`${dir}/out/raw-twoDesigns.html`, html);
+console.log(res.status(), res.url(), html.length, "testid at", html.indexOf('data-testid="designs-section"'), "escaped at", html.indexOf('designs-section'));
+const i = html.indexOf("designs-section");
+console.log(html.slice(Math.max(0, i - 300), i + 900));
+await api.dispose();

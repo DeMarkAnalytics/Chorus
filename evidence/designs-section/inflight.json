@@ -1,0 +1,9 @@
+{
+ "log": [
+  "reopened after the closing animation: the unlink is still running (ended=false): true|Designs2|rows=2",
+  "reopened after the closing animation: after the unlink ended: true|Designs1|rows=1",
+  "reopened inside the closing animation: the unlink is still running (ended=false): true|Designs1|rows=1",
+  "reopened inside the closing animation: after the unlink ended: true|Designs0|rows=0"
+ ],
+ "problems": []
+}
