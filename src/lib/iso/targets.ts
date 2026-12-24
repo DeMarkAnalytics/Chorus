@@ -1,7 +1,7 @@
 // Where each agent of a scene settles: the place its slot's furniture makes, and at a whiteboard, who writes.
 
 import { propArtId } from "@/lib/iso/assets";
-import { BOARD_PLACES, type IsoBoard, type IsoLayout, type IsoSlot, type IsoSpot } from "@/lib/iso/layout";
+import { BOARD_PLACES, tileCentre, type IsoBoard, type IsoLayout, type IsoProp, type IsoSlot, type IsoSpot } from "@/lib/iso/layout";
 import type { MotionTarget } from "@/lib/iso/motion";
 import { PLACES, placeFor, settledOffset, type PlaceSpec } from "@/lib/iso/places";
 import type { PlacedAgent } from "@/lib/pixel-scene-layout";
@@ -16,14 +16,21 @@ interface Spot extends IsoSpot {
   writing: boolean;
 }
 
-function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: string): MotionTarget {
+// `prop` is the furniture the place belongs to. The agent settles where that is drawn, which for a desk chair is not
+// the middle of its tile, and is covered by what covers it: the seat itself when the agent faces away, else whatever
+// is drawn over the seat (the desk in front of a chair that faces the viewer).
+function target(key: string, spot: IsoSpot, place?: PlaceSpec, prop?: IsoProp): MotionTarget {
   const t: MotionTarget = { key, tx: spot.tx, ty: spot.ty, facing: spot.facing };
   if (!place) return t;
-  const { dx, dy, dz, hidden } = settledOffset(place, spot.facing);
+  const offset = settledOffset(place, spot.facing);
+  const centre = tileCentre(spot.tx, spot.ty);
+  const dx = offset.dx + (prop?.at ? prop.at.gx - centre.gx : 0);
+  const dy = offset.dy + (prop?.at ? prop.at.gy - centre.gy : 0);
   if (dx) t.dx = dx;
   if (dy) t.dy = dy;
-  if (dz) t.dz = dz;
-  if (hidden && prop) t.under = prop;
+  if (offset.dz) t.dz = offset.dz;
+  const under = offset.hidden ? prop?.id : prop?.under;
+  if (under) t.under = under;
   return t;
 }
 
@@ -103,7 +110,7 @@ export function sceneTargets(agents: readonly PlacedAgent[], layout: IsoLayout, 
       continue;
     }
     const prop = slot.prop === undefined ? undefined : props.get(slot.prop);
-    targets.push(target(agent.key, slot, prop && placeFor(prop.kind, propArtId(prop)), prop?.id));
+    targets.push(target(agent.key, slot, prop && placeFor(prop.kind, propArtId(prop)), prop));
   }
   const next = new Map<string, string>();
   for (const [board, members] of atBoard) {

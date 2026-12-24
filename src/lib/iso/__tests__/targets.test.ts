@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { propArtId } from "@/lib/iso/assets";
-import { BOARD_PLACES, buildLayout, navGridFromLayout, type IsoLayout } from "@/lib/iso/layout";
+import { BOARD_PLACES, buildLayout, navGridFromLayout, propDrawable, type IsoLayout } from "@/lib/iso/layout";
 import { settledPosition, type MotionTarget } from "@/lib/iso/motion";
 import { FACING_VECTOR, PLACES, facesAway, placeFor, settledOffset } from "@/lib/iso/places";
 import { sceneTargets, type BoardCrew } from "@/lib/iso/targets";
@@ -55,9 +55,9 @@ describe("places", () => {
     for (const place of Object.values(PLACES)) expect(Object.is(settledOffset(place, "ne").dx, 0)).toBe(true);
   });
 
-  it("keeps every seated agent's footprint inside its seat's tile, so neighbours still sort by tile", () => {
+  it("keeps every seated agent's footprint inside its seat's, so the two sort as occupant and seat", () => {
     for (const id of ["chair-a", "chair-b", "libseat-a", "libseat-b"] as const) {
-      // Half the 0.4 m agent footprint plus the offset stays within the half tile.
+      // Half the 0.4 m agent footprint plus the offset stays within half the seat's one-metre footprint.
       expect(Math.abs(PLACES[id].forward) + 0.2, id).toBeLessThanOrEqual(0.5);
       expect(PLACES[id].forward, id).toBeLessThan(0);
       expect(PLACES[id].up, id).toBeLessThanOrEqual(0);
@@ -78,8 +78,14 @@ describe("sceneTargets", () => {
         const place = placeFor(prop.kind, propArtId(prop))!;
         const want = settledOffset(place, slot.facing);
         expect(t, slot.key).toMatchObject({ key: "a", tx: slot.tx, ty: slot.ty, facing: slot.facing });
-        expect(settledPosition(t), slot.key).toEqual({ gx: slot.tx + 0.5 + want.dx, gy: slot.ty + 0.5 + want.dy, gz: want.dz });
-        expect(t.under, slot.key).toBe(want.hidden ? prop.id : undefined);
+        // From where a seat is drawn when that is not the middle of the slot's tile (a desk chair), else from the tile.
+        const base = prop.at ?? { gx: slot.tx + 0.5, gy: slot.ty + 0.5 };
+        const at = settledPosition(t);
+        expect(at.gx, slot.key).toBeCloseTo(base.gx + want.dx, 12);
+        expect(at.gy, slot.key).toBeCloseTo(base.gy + want.dy, 12);
+        expect(at.gz, slot.key).toBe(want.dz);
+        // Covered by its seat when it faces away, else by whatever covers the seat.
+        expect(t.under, slot.key).toBe(want.hidden ? prop.id : prop.under);
         // The activity picks the clip here.
         expect(t.clip).toBeUndefined();
       }
@@ -89,7 +95,7 @@ describe("sceneTargets", () => {
   it("draws a seat over its occupant only when the occupant has its back to the viewer", () => {
     const one = (activity: AgentActivity, home: number) => sceneTargets([agent("a", activity, home)], layout).targets[0];
     // Desks: the back side of a bench faces the camera, the front side faces away.
-    expect(one("working", 0).under).toBeUndefined();
+    expect(one("working", 0).under).not.toBe("workstation:0:chair");
     expect(one("working", 4).under).toBe("workstation:4:chair");
     // Library: one ring has seats facing all four ways, armchairs and beanbags.
     const ring = layout.zones.library.slots.slice(0, 6);
@@ -97,6 +103,25 @@ describe("sceneTargets", () => {
     expect(ring.map((s) => one("researching", s.index).under)).toEqual([undefined, "library:1:libseat", undefined, "library:3:libseat", "library:4:libseat", undefined]);
     // An arcade player is never hidden by its cabinet.
     expect(one("idle", 0).under).toBeUndefined();
+  });
+
+  it("sits a desk agent at the middle of its desk, pulled up to it, and under the desk when the desk is the nearer", () => {
+    for (const slot of layout.zones.workstation.slots) {
+      const [t] = sceneTargets([agent("a", "working", slot.index)], layout).targets;
+      const desk = propDrawable(props.get(`workstation:${slot.index}:desk`)!);
+      const at = settledPosition(t);
+      // The screen and keyboard are in the middle of the two-tile desk; the slot's tile is the first of the two.
+      expect(at.gx, slot.key).toBe(desk.gx);
+      expect(at.gx).toBe(slot.tx + 1);
+      // Close enough for the hands to come down on the desk, with the body clear of its edge (a desk is 0.7 m deep at most).
+      const gap = Math.abs(at.gy - desk.gy);
+      expect(gap, slot.key).toBeLessThanOrEqual(0.65);
+      expect(gap - 0.35, slot.key).toBeGreaterThanOrEqual(0.2);
+      // On the desk's own side of it, and still on the tile the paths lead to.
+      expect(Math.sign(at.gy - desk.gy)).toBe(slot.facing === "sw" ? -1 : 1);
+      expect([t.tx, t.ty]).toEqual([slot.tx, slot.ty]);
+      expect(t.under).toBe(slot.facing === "sw" ? desk.id : slot.prop);
+    }
   });
 
   it("stands a waiting agent in front of its stool, facing the rug, clear of the stool and off its tile centre", () => {

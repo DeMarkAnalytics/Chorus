@@ -302,22 +302,22 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   const scale = sceneScale(view);
   const spriteDpr = sceneSpriteDpr(view, dpr);
   const heads = new Map<string, number>();
-  // Seats drawn over their occupant. Such a seat casts its shadow before the occupant is drawn, or the shadow would lie
-  // across the occupant's legs.
-  const covering = coveringSeats(order);
+  // Furniture drawn over something else: a seat over its occupant, a desk over the chair and the agent pulled up to it.
+  // It casts its shadow before what it covers is drawn, or the shadow would lie across the occupant's legs.
+  const covering = coveringProps(order);
   const shadowed = new Set<string>();
   // Walls and furniture standing on the floor cast a contact shadow; flat rugs, floors and what hangs on a wall do not.
   const shadow = (item: StaticItem) => {
     if (item.kind !== "prop" || item.mounted || !item.w || !item.d || shadowed.has(item.id)) return;
     const at = gridToScreen(item.gx, item.gy, 0, view.camera);
     drawContactShadow(ctx, item.w, item.d, view.camera, at.sx, at.sy);
-    // Once only: not again when the seat's own turn comes, over its occupant.
+    // Once only: not again when its own turn comes, over what it covers.
     if (covering.has(item.id)) shadowed.add(item.id);
   };
   for (const item of order) {
+    const cover = item.under === undefined ? undefined : covering.get(item.under);
+    if (cover) shadow(cover);
     if (item.kind === "agent") {
-      const seat = item.under === undefined ? undefined : covering.get(item.under);
-      if (seat) shadow(seat);
       heads.set(item.id, drawAgent(ctx, view, item, selected.has(item.id), assets.actors, spriteDpr, scale, now));
       continue;
     }
@@ -333,13 +333,13 @@ export function drawItems({ ctx, layout, labels, view, dpr, assets, order, selec
   return placed;
 }
 
-/** The props of `order` that an agent of it is drawn under, by id. */
-function coveringSeats(order: readonly (StaticItem | AgentItem)[]): Map<string, StaticItem> {
+/** The props of `order` that another item of it is drawn under, by id. */
+function coveringProps(order: readonly (StaticItem | AgentItem)[]): Map<string, StaticItem> {
   const ids = new Set<string>();
-  for (const item of order) if (item.kind === "agent" && item.under !== undefined) ids.add(item.under);
-  const seats = new Map<string, StaticItem>();
-  if (ids.size > 0) for (const item of order) if (item.kind !== "agent" && ids.has(item.id)) seats.set(item.id, item);
-  return seats;
+  for (const item of order) if (item.under !== undefined) ids.add(item.under);
+  const covers = new Map<string, StaticItem>();
+  for (const item of order) if (item.kind !== "agent" && ids.has(item.id)) covers.set(item.id, item);
+  return covers;
 }
 
 /** Draw one agent and return the height of its head in metres, where its name tag goes. */

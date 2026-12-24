@@ -203,9 +203,9 @@ describe("drawItems with places", () => {
     };
     for (const [home, covered] of [[4, true], [0, false]] as const) {
       const agent = agentItem(settledPose(targetAt(layout, "workstation", home)), "Ann", 1, "working", true);
-      expect(agent.under !== undefined).toBe(covered);
       const { calls, order } = draw(assets, [agent]);
       const chair = statics.find((x) => x.id === `workstation:${home}:chair`)!;
+      expect(agent.under === chair.id).toBe(covered);
       const base = gridToScreen(chair.gx, chair.gy, 0, view.camera);
       const shadows = calls.map((c, i) => ({ c, i })).filter((x) => x.c.name === "ellipse" && x.c.args[0] === base.sx && x.c.args[1] === base.sy);
       expect(shadows, `seat ${home}`).toHaveLength(1);
@@ -217,6 +217,25 @@ describe("drawItems with places", () => {
       expect(body < seat).toBe(covered);
       // One shadow each for everything standing on the floor, and one for the agent.
       expect(ellipses(calls)).toHaveLength(statics.filter((o) => o.kind === "prop" && !o.mounted).length + 1);
+    }
+  });
+
+  it("casts the shadow of a desk before the chair and the agent pulled up to it, when the desk is drawn over both", async () => {
+    const { assets } = await makeAssets("ok");
+    const agent = agentItem(settledPose(targetAt(layout, "workstation", 0)), "Ann", 1, "working", true);
+    const desk = statics.find((x) => x.id === "workstation:0:desk")!;
+    expect(agent.under).toBe(desk.id);
+    for (const agents of [[agent], []]) {
+      const { calls, order } = draw(assets, agents);
+      const base = gridToScreen(desk.gx, desk.gy, 0, view.camera);
+      const shadows = calls.map((c, i) => ({ c, i })).filter((x) => x.c.name === "ellipse" && x.c.args[0] === base.sx && x.c.args[1] === base.sy);
+      expect(shadows).toHaveLength(1);
+      const sprites = calls.map((c, i) => ({ c, i })).filter((x) => x.c.name === "drawImage").slice(0, order.length);
+      const drawn = (id: string) => sprites[order.findIndex((o) => o.id === id)].i;
+      // Under the chair too, with or without anyone in it.
+      expect(shadows[0].i).toBeLessThan(drawn("workstation:0:chair"));
+      expect(drawn("workstation:0:chair")).toBeLessThan(drawn(desk.id));
+      if (agents.length) expect(shadows[0].i).toBeLessThan(calls.findIndex(isStrip));
     }
   });
 

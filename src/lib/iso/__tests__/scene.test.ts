@@ -122,10 +122,12 @@ describe("agents merged into the statics", () => {
       expect(agent.lift).toBe(agent.pose.gz);
       expect(agent.gz).toBeUndefined();
       if (slot.facing === "sw") {
-        // A bench's back side: the chair is behind the agent, the desk nearer the camera and over its legs.
-        expect(agent.under).toBeUndefined();
+        // A bench's back side: the chair is behind the agent, and the desk they are pulled up to is nearer the camera
+        // and over the legs of both.
+        expect(agent.under).toBe(desk);
         expect(index(order, "a")).toBeGreaterThan(index(order, chair));
         expect(index(order, "a")).toBeLessThan(index(order, desk));
+        expect(index(order, chair)).toBeLessThan(index(order, desk));
       } else {
         // The front side: the chair's back is to the viewer and covers the agent, which is drawn over the desk.
         expect(slot.facing).toBe("ne");

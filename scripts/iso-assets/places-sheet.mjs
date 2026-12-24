@@ -60,7 +60,9 @@ export function sheetCases(scene, layout) {
       const art = scene.assets.propArtId(props.get(slot.prop));
       if (seen.has(`${art} ${slot.facing}`)) continue;
       seen.add(`${art} ${slot.facing}`);
-      cases.push({ id: `${art}-${slot.facing}`, art, facing: slot.facing, focus: scene.layout.tileCentre(slot.tx, slot.ty), agents: [agent(zone, slot.index)] });
+      // Centred on the seat as it is drawn: a desk chair is not in the middle of its tile.
+      const seat = scene.layout.propDrawable(props.get(slot.prop));
+      cases.push({ id: `${art}-${slot.facing}`, art, facing: slot.facing, focus: { gx: seat.gx, gy: seat.gy }, agents: [agent(zone, slot.index)] });
     }
   }
   const players = layout.zones.arcade.slots.slice(0, 3);
@@ -108,7 +110,7 @@ export function sheetCells(cases) {
 
 /**
  * What one cell draws, back to front: rugs, then furniture and agents in the scene's depth order. Each layer names its
- * sprite and the px of the cell its anchor lands on; an agent's `hidden` says its seat is drawn over it.
+ * sprite and the px of the cell its anchor lands on; an agent's `hidden` says its own seat is drawn over it.
  */
 export function composeCase(scene, layout, statics, sheetCase) {
   const origin = scene.projection.gridToScreen(sheetCase.focus.gx, sheetCase.focus.gy);
@@ -124,6 +126,7 @@ export function composeCase(scene, layout, statics, sheetCase) {
   }
   const targets = scene.targets.sceneTargets(sheetCase.agents, layout).targets;
   const activity = new Map(sheetCase.agents.map((a) => [a.key, a.activity]));
+  const seats = new Map(sheetCase.agents.map((a) => [a.key, layout.zones[a.zone].slots[a.home].prop]));
   const agents = targets.map((t) => {
     const pose = { key: t.key, ...scene.motion.settledPosition(t), facing: t.facing, walking: false, step: 0, clip: t.clip, under: t.under };
     return scene.scene.agentItem(pose, t.key, 1, activity.get(t.key), true);
@@ -137,7 +140,7 @@ export function composeCase(scene, layout, statics, sheetCase) {
     const { pose } = item;
     const { view, flip } = scene.characters.facingView(pose.facing);
     const clip = pose.clip ?? scene.characters.clipFor(item.activity, false);
-    layers.push({ kind: 'agent', id: item.id, clip, view, flip, hidden: pose.under !== undefined, ...at(pose.gx, pose.gy, pose.gz) });
+    layers.push({ kind: 'agent', id: item.id, clip, view, flip, hidden: pose.under !== undefined && pose.under === seats.get(item.id), ...at(pose.gx, pose.gy, pose.gz) });
   }
   return layers;
 }

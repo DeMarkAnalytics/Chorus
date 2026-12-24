@@ -169,18 +169,47 @@ describe("iso/layout geometry", () => {
     }
   });
 
-  it("bridges tiles to grid metres and draws a seated agent over its seat", () => {
-    const layout = buildLayout(0);
+  it("bridges tiles to grid metres, and draws a desk chair at the middle of its desk, pulled up to it", () => {
+    const layout = buildLayout(8);
     const slot = layout.zones.workstation.slots[0];
-    const chair = layout.props.find((p) => p.id === "workstation:0:chair")!;
-    expect(propDrawable(chair)).toEqual({ id: chair.id, gx: slot.tx + 0.5, gy: slot.ty + 0.5, w: 1, d: 1 });
     expect(tileCentre(slot.tx, slot.ty)).toEqual({ gx: slot.tx + 0.5, gy: slot.ty + 0.5 });
-    // The first seat is on a bench's back side, with its desk on the camera side of it.
+    // The first seat is on a bench's back side, with its desk on the camera side of it: two tiles wide, one row on.
     const desk = propDrawable(layout.props.find((p) => p.id === "workstation:0:desk")!);
-    expect(desk).toMatchObject({ gx: slot.tx + 1, gy: slot.ty + 1.5, w: 2, d: 1 });
-    const agent = { id: "0-agent", ...tileCentre(slot.tx, slot.ty), w: 0.6, d: 0.6 };
-    const order = sortDrawables([agent, propDrawable(chair), desk]).map((d) => d.id);
-    expect(order.indexOf(agent.id)).toBeGreaterThan(order.indexOf(chair.id));
+    expect(desk).toEqual({ id: "workstation:0:desk", gx: slot.tx + 1, gy: slot.ty + 1.5, w: 2, d: 1 });
+    // The chair stays on the slot's tile for paths and blocking, and is drawn half a tile along and half a metre in.
+    const chair = layout.props.find((p) => p.id === "workstation:0:chair")!;
+    expect([chair.tx, chair.ty, chair.w, chair.d, chair.blocks]).toEqual([slot.tx, slot.ty, 1, 1, false]);
+    expect(propDrawable(chair)).toEqual({ id: chair.id, gx: desk.gx, gy: desk.gy - 0.5, w: 1, d: 1, under: desk.id });
+    // Its footprint now reaches under the desk's, where the smaller of two is drawn in front: the desk is named.
+    for (const pair of [[propDrawable(chair), desk], [desk, propDrawable(chair)]]) expect(sortDrawables(pair).map((d) => d.id)).toEqual([chair.id, desk.id]);
+    // Across the bench the chair is the nearer of the two, which the footprints already say.
+    const front = layout.zones.workstation.slots[4];
+    const frontDesk = propDrawable(layout.props.find((p) => p.id === "workstation:4:desk")!);
+    const frontChair = propDrawable(layout.props.find((p) => p.id === "workstation:4:chair")!);
+    expect(frontChair).toEqual({ id: "workstation:4:chair", gx: frontDesk.gx, gy: frontDesk.gy + 0.5, w: 1, d: 1 });
+    expect([frontChair.gx, frontChair.gy]).toEqual([front.tx + 1, front.ty]);
+    expect(sortDrawables([frontChair, frontDesk]).map((d) => d.id)).toEqual([frontDesk.id, frontChair.id]);
+    // An agent on the chair's footprint is the smaller of the two and is drawn over it.
+    const agent = { id: "0-agent", gx: desk.gx, gy: desk.gy - 0.6, w: 0.4, d: 0.4 };
+    const order = sortDrawables([agent, propDrawable(chair)]).map((d) => d.id);
+    expect(order).toEqual([chair.id, agent.id]);
+  });
+
+  it("draws every desk chair at its own desk at any headcount, and no chair where another is", () => {
+    for (const count of [1, 8, 20, 60]) {
+      const layout = buildLayout(count);
+      const byId = new Map(layout.props.map((p) => [p.id, p]));
+      const seen = new Set<string>();
+      for (const slot of layout.zones.workstation.slots) {
+        const chair = propDrawable(byId.get(slot.prop!)!);
+        const desk = propDrawable(byId.get(`workstation:${slot.index}:desk`)!);
+        expect(chair.gx, slot.key).toBe(desk.gx);
+        expect(chair.gy - desk.gy, slot.key).toBe(slot.facing === "sw" ? -0.5 : 0.5);
+        expect(chair.under, slot.key).toBe(slot.facing === "sw" ? desk.id : undefined);
+        expect(seen.has(`${chair.gx},${chair.gy}`)).toBe(false);
+        seen.add(`${chair.gx},${chair.gy}`);
+      }
+    }
   });
 
   it("blocks exactly the tiles of blocking props", () => {
@@ -477,8 +506,8 @@ describe("iso/layout room", () => {
       // Along the middle of the players' row, a little towards the cabinets they stand up to.
       for (const r of pair) expect(r.at!.gy - bank.ty).toBeCloseTo(1.3);
     }
-    // No other prop is drawn off its footprint.
-    expect(layout.props.filter((p) => p.at).every((p) => p.kind === "rug" && p.zone === "arcade")).toBe(true);
+    // Only these rugs and the desk chairs are drawn off their footprint's centre.
+    expect(layout.props.filter((p) => p.at).every((p) => (p.kind === "rug" && p.zone === "arcade") || p.kind === "chair")).toBe(true);
   });
 
   it("lays rugs flat: never blocking, never under a blocking prop", () => {

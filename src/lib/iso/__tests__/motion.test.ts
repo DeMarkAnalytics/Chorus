@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLayout, navGridFromLayout, tileCentre } from "@/lib/iso/layout";
+import { buildLayout, navGridFromLayout, propDrawable, tileCentre } from "@/lib/iso/layout";
 import { IsoMotion, STEP_MS, TILES_PER_SECOND, settledPosition, type AgentPose, type MotionTarget } from "@/lib/iso/motion";
 import { settledPose, targetAt } from "@/lib/iso/__tests__/settled";
 import type { ZoneId } from "@/lib/pixel-scene-layout";
@@ -207,7 +207,11 @@ describe("IsoMotion with places", () => {
     expect(settledPosition(place("workstation", 4)).gz).toBeLessThan(0);
     const seat = place("workstation", 4);
     expect(seat.under).toBe("workstation:4:chair");
-    expect(settledPosition(seat).gy).toBeGreaterThan(at(seat).gy);
+    // Back in the chair, which is drawn at the middle of its desk and not on the tile's centre.
+    const chair = propDrawable(layout.props.find((p) => p.id === seat.under)!);
+    expect(settledPosition(seat).gx).toBe(chair.gx);
+    expect(settledPosition(seat).gy).toBeGreaterThan(chair.gy);
+    expect(chair.gx).not.toBe(at(seat).gx);
     expect(settledPosition(place("arcade", 4)).gy).toBeLessThan(at(place("arcade", 4)).gy);
   });
 

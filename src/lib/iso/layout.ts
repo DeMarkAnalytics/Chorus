@@ -65,6 +65,9 @@ export interface IsoProp {
   // Base centre in grid metres, when the art does not lie in the middle of the footprint: a rug laid to one side of
   // the area it belongs to. The footprint still sizes the room.
   at?: { gx: number; gy: number };
+  // Id of a prop that is drawn over this one whatever their footprints say: the desk a chair is pulled up to, when
+  // the desk is the nearer of the two.
+  under?: string;
 }
 
 // Kinds that lie flat on the floor: they never block, and the floor pass draws them, outside the depth sort.
@@ -119,6 +122,8 @@ interface PropSpec {
   mounted?: true;
   // Base centre relative to the zone's origin tile, when it is not the middle of the footprint.
   at?: { dx: number; dy: number };
+  // Kind of the slot's own prop that is drawn over this one, whatever their footprints say.
+  under?: IsoProp["kind"];
 }
 
 interface Placed {
@@ -157,6 +162,16 @@ const BENCH = 8;
 const BENCH_SIDE = BENCH / 2;
 const BENCH_DEPTH = 5;
 const DESK_W = 9;
+// A desk is two tiles wide with its screen and keyboard in the middle, and a little over half a metre deep in the
+// middle of its tile row. Its chair's tile is the first of the two, a full tile row away. So the chair is drawn half a
+// tile along, at the middle of the desk, and this far towards it: the hands then come down on the keyboard.
+const CHAIR_ALONG = 0.5;
+const CHAIR_IN = 0.5;
+// A desk chair as it is drawn: `towards` is +1 when its desk is the next row (+gy), -1 when it is the row before.
+const deskChair = (x: number, y: number, occupant: Facing8, towards: 1 | -1): PropSpec => ({
+  ...seat("chair", x, y, occupant),
+  at: { dx: x + 0.5 + CHAIR_ALONG, dy: y + 0.5 + towards * CHAIR_IN },
+});
 
 // Library: one band along the back-right wall. A bay is five wall tiles (four shelves, then a lamp) with a ring of six
 // reading seats round a rug in front of it: two face each other across the rug, two face the books, two sit with
@@ -235,11 +250,12 @@ const SPECS: Record<ZoneId, ZoneSpec> = {
       const x = (bench % 2) + (i % BENCH_SIDE) * 2;
       if (i % BENCH < BENCH_SIDE) {
         // Back side: sits facing the camera, desk turned towards them.
-        const props = [seat("chair", x, y0, "sw"), block("desk", x, y0 + 1, 2, 1, 180)];
+        // The desk is nearer the camera than the chair pulled up to it, and is drawn over it.
+        const props = [{ ...deskChair(x, y0, "sw", 1), under: "desk" as const }, block("desk", x, y0 + 1, 2, 1, 180)];
         if (i % BENCH === 0) props.push(block("plant", bench % 2 ? 0 : DESK_W - 1, y0 + 3));
         return { slot: { dx: x, dy: y0, seated: true, facing: "sw" }, props };
       }
-      return { slot: { dx: x, dy: y0 + 3, seated: true, facing: "ne" }, props: [block("desk", x, y0 + 2, 2, 1, 0), seat("chair", x, y0 + 3, "ne")] };
+      return { slot: { dx: x, dy: y0 + 3, seated: true, facing: "ne" }, props: [block("desk", x, y0 + 2, 2, 1, 0), deskChair(x, y0 + 3, "ne", -1)] };
     },
     decor: [block("plant", 0, 0), block("lamp", DESK_W - 1, 0)],
   },
@@ -325,7 +341,7 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
   const blocked = new Set<number>();
   const idCount = new Map<string, number>();
   const addProp = (zone: ZoneId, index: number, spec: PropSpec, tx: number, ty: number): IsoProp => {
-    const { kind, w, d, blocks, facing, variant, mounted, at } = spec;
+    const { kind, w, d, blocks, facing, variant, mounted, at, under } = spec;
     // Room decor can repeat a kind (the book wall's shelves), so later ones get a numbered id, in the order they are added.
     const base = `${zone}:${index}:${kind}`;
     const n = (idCount.get(base) ?? 0) + 1;
@@ -336,6 +352,7 @@ export function buildLayout(onlineAgentCount: number, minCapacity = 0): IsoLayou
     if (variant !== undefined) prop.variant = variant;
     if (mounted) prop.mounted = true;
     if (at) prop.at = { gx: tx - spec.dx + at.dx, gy: ty - spec.dy + at.dy };
+    if (under) prop.under = `${zone}:${index}:${under}`;
     props.push(prop);
     if (blocks) for (let x = tx; x < tx + w; x++) for (let y = ty; y < ty + d; y++) blocked.add(tileKey(x, y));
     return prop;
@@ -434,5 +451,7 @@ export function tileCentre(tx: number, ty: number): { gx: number; gy: number } {
 
 /** A prop as a depth-sortable drawable: base centre and footprint in grid metres. */
 export function propDrawable(p: IsoProp): Drawable {
-  return { id: p.id, gx: p.at?.gx ?? p.tx + p.w / 2, gy: p.at?.gy ?? p.ty + p.d / 2, w: p.w, d: p.d };
+  const drawable: Drawable = { id: p.id, gx: p.at?.gx ?? p.tx + p.w / 2, gy: p.at?.gy ?? p.ty + p.d / 2, w: p.w, d: p.d };
+  if (p.under) drawable.under = p.under;
+  return drawable;
 }
